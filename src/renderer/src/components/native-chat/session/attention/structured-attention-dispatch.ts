@@ -43,6 +43,10 @@ import {
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { shouldDeferTabCompletionNotification } from '@/attention/tab-all-done-notification-gate'
+import {
+  clearDeferredTabCompletionForPane,
+  retainDeferredTabCompletion
+} from '@/attention/tab-deferred-completion-queue'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
@@ -87,16 +91,16 @@ function dispatchStructuredAttention(
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
   readFrontier?: () => StructuredAttentionRead | undefined
-): void {
+): boolean {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
   if (!news) {
-    return
+    return false
   }
   const sessionId = edge.type === 'prompt' ? edge.prompt.sessionId : edge.completion.sessionId
   // Recheck session ownership where the pane key is minted so old news cannot mark a rebound tab.
   if (sessionId !== tab.entityId) {
-    return
+    return false
   }
   const origin = structuredAttentionOrigin(edge)
   const promptWasRead = (): boolean => {
@@ -104,12 +108,12 @@ function dispatchStructuredAttention(
     return edge.type === 'prompt' && read !== undefined && attentionOriginWasRead(origin, read)
   }
   if (promptWasRead()) {
-    return
+    return false
   }
   const bots = readBots()
   const botHome = botHomeOfSession(sessionId)
   if (isBotAttentionSilenced(bots, botHome ?? tab.worktreeId, news)) {
-    return
+    return false
   }
   const attentionKey = agentSessionAttentionKey(edge)
   const state = useAppStore.getState()
@@ -122,11 +126,19 @@ function dispatchStructuredAttention(
       agentState: news.agentState
     })
   ) {
+    retainDeferredTabCompletion({
+      worktreeId: tab.worktreeId,
+      paneKey,
+      retry: () => dispatchStructuredAttention(tab, edge, subscriptionTarget, readFrontier)
+    })
     recordAgentFinishDropped('tab-agents-still-working', {
       workspaceId: tab.worktreeId,
       paneKey
     })
-    return
+    return false
+  }
+  if (edge.type === 'completion') {
+    clearDeferredTabCompletionForPane(paneKey)
   }
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const readExecutionHostId = () =>
@@ -170,7 +182,7 @@ function dispatchStructuredAttention(
     ) {
       noteWorktreeAgentActivity(state, tab.worktreeId)
     }
-    return
+    return false
   }
   const row = state.agentStatusByPaneKey.get(paneKey)
   // The viewer's own Home is "Home"; every other chat, a teammate's Home too, by the host's name.
@@ -238,6 +250,7 @@ function dispatchStructuredAttention(
       )
     }
   })
+  return true
 }
 
 /** Whether the session answers a Slack thread, per the links its folder workspace keeps. */

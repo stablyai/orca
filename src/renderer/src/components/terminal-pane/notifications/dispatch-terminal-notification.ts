@@ -49,6 +49,7 @@ import {
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
+import { isAgentNeedsInputAlert } from '../../../../../shared/notifications/mobile-push-alert'
 import { shouldDeferTabCompletionNotification } from '@/attention/tab-all-done-notification-gate'
 import {
   clearDeferredTabCompletionForPane,
@@ -226,9 +227,7 @@ export function dispatchTerminalNotification(
       retainDeferredTabCompletion({
         worktreeId,
         paneKey: event.paneKey,
-        retry: () => {
-          dispatchTerminalNotification(worktreeId, event)
-        }
+        retry: () => dispatchTerminalNotification(worktreeId, event)
       })
     }
     recordAgentFinishDropped('tab-agents-still-working', {
@@ -237,7 +236,7 @@ export function dispatchTerminalNotification(
     })
     return false
   }
-  if (event.source === 'agent-task-complete') {
+  if (event.source === 'agent-task-complete' && !isAgentNeedsInputAlert(event.source, turnState)) {
     clearDeferredTabCompletionForPane(event.paneKey)
   }
   if (event.source === 'agent-task-complete' && attentionDecision.unread === null) {

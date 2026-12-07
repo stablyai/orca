@@ -279,6 +279,9 @@ export function createAgentCompletionCoordinator(
     completionIdentityFor,
     openStampedTail: (timestamp) => identityScope.openStampedTail(timestamp),
     rememberHandledTurnCompletedAt,
+    rememberDeferredTurnCompletedAt: (timestamp) =>
+      identityScope.rememberDeferredTurnCompletedAt(timestamp),
+    isDeferredTurnCompletedAt: (timestamp) => identityScope.isDeferredTurnCompletedAt(timestamp),
     turnCompletedAtAlreadyHandled,
     consumePendingStampedTailForAgent,
     consumeStampedTailForCurrentCoordinator,

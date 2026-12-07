@@ -6,6 +6,10 @@ import {
   parseLegacyNumericPaneKey,
   parsePaneKey
 } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  selectVisibleAgentOrchestration,
+  type VisibleOrchestrationState
+} from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { getWorktreeStatus } from '@/lib/workspace/activity/worktree-status'
 
 export type TabAllDoneNotificationGateState = Pick<
@@ -17,7 +21,8 @@ export type TabAllDoneNotificationGateState = Pick<
   | 'runtimePaneTitlesByTabId'
   | 'terminalLayoutsByTabId'
   | 'paneForegroundAgentByPaneKey'
->
+> &
+  Partial<VisibleOrchestrationState>
 
 export type TabAllDoneNotificationCheck = {
   worktreeId: string
@@ -73,18 +78,29 @@ export function shouldDeferTabCompletionNotification(
   }
 
   const terminalPane = resolveTerminalTabPaneIdentity(input.paneKey)
-  if (!terminalPane) {
-    return false
+  const tabPaneKeys = new Set<string>()
+  if (input.paneKey) {
+    tabPaneKeys.add(input.paneKey)
+  }
+  if (terminalPane) {
+    for (const siblingKey of state.agentStatusByPaneKey.projection.tabKeys(terminalPane.tabId)) {
+      tabPaneKeys.add(siblingKey)
+      if (siblingKey === input.paneKey) {
+        continue
+      }
+      const sibling = state.agentStatusByPaneKey.get(siblingKey)
+      if (sibling && isFreshNonDoneAgentStatus(sibling, now)) {
+        return true
+      }
+    }
   }
 
-  for (const siblingKey of state.agentStatusByPaneKey.projection.tabKeys(terminalPane.tabId)) {
-    if (siblingKey === input.paneKey) {
-      continue
-    }
-    const sibling = state.agentStatusByPaneKey.get(siblingKey)
-    if (sibling && isFreshNonDoneAgentStatus(sibling, now)) {
-      return true
-    }
+  if (tabPaneKeys.size > 0 && hasActiveOrchestratedDescendant(state, tabPaneKeys, now)) {
+    return true
+  }
+
+  if (!terminalPane) {
+    return false
   }
 
   const tab = state.tabsByWorktree?.[input.worktreeId]?.find(
@@ -113,6 +129,54 @@ export function shouldDeferTabCompletionNotification(
     }
   )
   return heuristic === 'working' || heuristic === 'permission'
+}
+
+function hasActiveOrchestratedDescendant(
+  state: TabAllDoneNotificationGateState,
+  seedPaneKeys: ReadonlySet<string>,
+  now: number
+): boolean {
+  const childrenByParent = new Map<string, Set<string>>()
+  const link = (parentKey: string | undefined, childKey: string) => {
+    if (!parentKey || parentKey === childKey) {
+      return
+    }
+    let children = childrenByParent.get(parentKey)
+    if (!children) {
+      children = new Set()
+      childrenByParent.set(parentKey, children)
+    }
+    children.add(childKey)
+  }
+
+  const visibleOrchestration = selectVisibleAgentOrchestration(state)
+  for (const [childKey, context] of Object.entries(visibleOrchestration)) {
+    link(context.parentPaneKey, childKey)
+  }
+  for (const entry of state.agentStatusByPaneKey.values()) {
+    link(entry.orchestration?.parentPaneKey, entry.paneKey)
+  }
+
+  const visited = new Set<string>(seedPaneKeys)
+  const queue = [...seedPaneKeys]
+  while (queue.length > 0) {
+    const parentKey = queue.shift()!
+    const children = childrenByParent.get(parentKey)
+    if (!children) {
+      continue
+    }
+    for (const childKey of children) {
+      const childStatus = state.agentStatusByPaneKey.get(childKey)
+      if (childStatus && isFreshNonDoneAgentStatus(childStatus, now)) {
+        return true
+      }
+      if (!visited.has(childKey)) {
+        visited.add(childKey)
+        queue.push(childKey)
+      }
+    }
+  }
+  return false
 }
 
 function withSuppressedPaneId(
