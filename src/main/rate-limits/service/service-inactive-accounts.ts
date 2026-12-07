@@ -74,6 +74,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             const current = this.inactiveClaudeCache.get(account.id) ?? null
             const applied = this.mergeInactiveClaudeFetch(fresh, before, current, startedAt)
             this.inactiveClaudeCache.set(account.id, applied)
+            this.recordUsageReading(applied, account.id)
           } else {
             this.inactiveClaudeCache.delete(account.id)
           }
@@ -197,6 +198,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       const cached = this.inactiveCodexCache.get(account.id) ?? null
       const applied = this.applyStalePolicy(fresh, cached)
       this.inactiveCodexCache.set(account.id, applied)
+      this.recordUsageReading(applied, account.id)
     } catch {
       // Isolate per-account failures so sibling previews continue.
     } finally {

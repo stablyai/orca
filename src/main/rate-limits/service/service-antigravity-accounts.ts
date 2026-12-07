@@ -55,6 +55,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const changed = push && !readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)
     if (!push || changed) {
       this.antigravityAccounts = next
+      this.recordAntigravityReadings(next)
     }
     if (changed) {
       this.pushToRenderer()

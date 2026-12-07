@@ -31,6 +31,28 @@ import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-a
 import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
+import {
+  createEmptyUsageReadingsSnapshot,
+  LOCAL_USAGE_READINGS_HOST_ID,
+  type UsageReadingsSnapshot
+} from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { UsageReadingsStore } from '../readings/usage-readings-store'
+
+const INTERNAL_STATE_PROVIDER_KEYS: readonly (keyof InternalRateLimitState)[] = [
+  'claude',
+  'codex',
+  'gemini',
+  'opencodeGo',
+  'kimi',
+  'minimax',
+  'grok',
+  'antigravity',
+  'cursor',
+  'copilot',
+  'zcode',
+  'muse',
+  'deepseek'
+]
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -186,6 +208,7 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
+  protected readingsStore: UsageReadingsStore | null = null
   constructor() {}
 
   protected abstract getState(): Promise<RateLimitState>
@@ -234,8 +257,47 @@ export abstract class RateLimitServiceState {
           : { home, provenance }
   }
 
+  setReadingsStore(store: UsageReadingsStore | null): void {
+    this.readingsStore = store
+  }
+
+  getUsageReadings(hostId?: string): UsageReadingsSnapshot {
+    return this.readingsStore?.getSnapshot(hostId) ?? createEmptyUsageReadingsSnapshot()
+  }
+
+  deleteAccountReadings(
+    provider: ProviderRateLimits['provider'],
+    accountId: string,
+    hostId = LOCAL_USAGE_READINGS_HOST_ID
+  ): void {
+    this.readingsStore?.deleteAccount(hostId, provider, accountId)
+  }
+
+  protected recordAntigravityReadings(accounts: readonly AntigravityAccountUsage[]): void {
+    this.readingsStore?.recordAntigravityAccounts(LOCAL_USAGE_READINGS_HOST_ID, accounts)
+  }
+
+  protected recordUsageReading(
+    limits: ProviderRateLimits | null | undefined,
+    explicitAccountKey?: string | null
+  ): void {
+    this.readingsStore?.recordProviderLimits(
+      LOCAL_USAGE_READINGS_HOST_ID,
+      limits,
+      explicitAccountKey
+    )
+  }
+
   protected updateState(next: InternalRateLimitState): void {
+    const previous = this.state
     this.state = next
+    if (this.readingsStore) {
+      for (const key of INTERNAL_STATE_PROVIDER_KEYS) {
+        if (next[key] !== previous[key]) {
+          this.recordUsageReading(next[key])
+        }
+      }
+    }
     this.pushToRenderer()
   }
 
