@@ -26,6 +26,8 @@ const unlandedProofs = new UnlandedBranchProofs()
 export async function localBranchHasNoUnmergedChanges(args: {
   cwd: string
   branchName: string
+  /** Optional commit OID already read for `branchName`; avoids re-resolving and locks the proof to that tip. */
+  branchOid?: string
   /** Defaults to the branch-cleanup targets, which include `cwd`'s HEAD: pass explicit refs from a linked worktree. */
   targetRefs?: string[]
   /** Fetch stale remote targets before giving up; false keeps the proof offline, partial-clone blob fetches included. */
@@ -96,14 +98,16 @@ export async function localBranchHasNoUnmergedChanges(args: {
                 branchName,
                 targetRefs,
                 capabilities,
-                memo
+                memo,
+                args.branchOid
               )
             : branchHasNoUnmergedChangesOnAnyTarget(
                 runGit,
                 branchName,
                 targetRefs,
                 capabilities,
-                memo
+                memo,
+                args.branchOid
               )
         }
       )
