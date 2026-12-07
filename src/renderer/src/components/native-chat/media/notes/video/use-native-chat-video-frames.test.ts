@@ -232,10 +232,9 @@ it('a file cut short never has its last picture captured under a later time', as
   }
 })
 
-it('a capture just after the viewer narrows reads the picture where it settles, not under the panel', async () => {
-  const { video, hook, layer, picture } = setup()
-  // The viewport beside the notes panel: x 0 to 856 in a 1200 px window. The panel is on top
-  // of everything right of it.
+/** Puts the picture in the viewer's viewport beside the notes panel: x 0 to 856 in a 1200 px
+ *  window, with the panel on top of everything right of it. */
+function besideNotesPanel({ layer, picture }: { layer: HTMLElement; picture: HTMLElement }): void {
   const viewport = document.createElement('div')
   viewport.setAttribute('data-native-chat-media-viewport', '')
   viewport.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 856, height: 780 })
@@ -247,6 +246,14 @@ it('a capture just after the viewer narrows reads the picture where it settles, 
     configurable: true,
     value: (x: number) => (x > 856 ? panel : layer)
   })
+}
+
+/** The picture's place for the full 1200 px width, before the viewer's new size reaches it. */
+const fullWidthPlace = (): DOMRect => DOMRect.fromRect({ x: 96, y: 64, width: 1008, height: 567 })
+
+it('a capture just after the viewer narrows reads the picture where it settles, not under the panel', async () => {
+  const { video, hook, layer, picture } = setup()
+  besideNotesPanel({ layer, picture })
   // The picture keeps its place for the full 1200 px width until the viewer's new size reaches
   // it, three frames after the click.
   let frames = 0
@@ -256,14 +263,33 @@ it('a capture just after the viewer narrows reads the picture where it settles, 
     return 0
   })
   layer.getBoundingClientRect = () =>
-    frames < 3
-      ? DOMRect.fromRect({ x: 96, y: 64, width: 1008, height: 567 })
-      : DOMRect.fromRect({ x: 20, y: 160, width: 816, height: 459 })
+    frames < 3 ? fullWidthPlace() : DOMRect.fromRect({ x: 20, y: 160, width: 816, height: 459 })
   video.currentTime = 1
   await act(async () => {
     expect(await hook.result.current.ensure(1)).toBe('held')
   })
   expect(await drawnFrom(hook, 1)).toBe(captured(1))
+})
+
+it('a capture in a window that draws no frames gives up within its bound, keeping nothing', async () => {
+  const { video, hook, layer, picture } = setup()
+  besideNotesPanel({ layer, picture })
+  layer.getBoundingClientRect = fullWidthPlace
+  // No animation callbacks ever run.
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    video.currentTime = 1
+    let result: string | undefined
+    void hook.result.current.ensure(1).then((settled) => (result = settled))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+    })
+    expect(result).toBe('failed')
+  } finally {
+    vi.useRealTimers()
+  }
+  await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
 })
 
 it('refuses a frame something covers', async () => {

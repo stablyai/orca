@@ -91,10 +91,12 @@ export class NativeChatVideoSnapshots {
   }
 
   /** The viewer closed. The frames and their share of the ledger go once no hand-off reads them:
-   *  one that outlives the viewer (it closed mid-hand-off) keeps them until it ends. */
+   *  one that outlives the viewer (it closed mid-hand-off) keeps them until it ends. Judged a
+   *  moment later, not now: a viewer that goes without closing hands its notes off from a cleanup
+   *  that runs after this one in the same pass, and that hand-off must still find the frames. */
   leave(): void {
     this.left = true
-    this.releaseIfDone()
+    queueMicrotask(() => this.releaseIfDone())
   }
 
   /** A hand-off is reading these frames: they and their share stay until the returned end runs. */
@@ -317,7 +319,7 @@ export function nativeChatFrameCovered(
 
 /** Resolves once the video's current frame has been presented. */
 export function nextVideoFrame(video: HTMLVideoElement): Promise<void> {
-  return new Promise((resolve) => {
+  const presented = new Promise<void>((resolve) => {
     if (typeof video.requestVideoFrameCallback === 'function' && !video.paused) {
       video.requestVideoFrameCallback(() => resolve())
       return
@@ -325,4 +327,20 @@ export function nextVideoFrame(video: HTMLVideoElement): Promise<void> {
     // A paused video presents no new frames: two animation frames let the seeked one paint.
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   })
+  return withNativeChatFrameTimeout(presented, NATIVE_CHAT_FRAME_WAIT_MS)
+}
+
+/** The longest a wait for a frame to paint lasts: a window that draws no frames (hidden, or
+ *  covered) runs no frame callbacks, and a capture must not wait on one forever. */
+const NATIVE_CHAT_FRAME_WAIT_MS = 1000
+
+/** `wait`, or a timer of `timeoutMs`, whichever ends first. */
+function withNativeChatFrameTimeout(wait: Promise<void>, timeoutMs: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    wait,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs)
+    })
+  ]).finally(() => clearTimeout(timer))
 }

@@ -110,12 +110,28 @@ export async function nativeChatPictureSettled(
   layer: HTMLElement,
   timeoutMs: number = NATIVE_CHAT_PICTURE_SETTLE_TIMEOUT_MS
 ): Promise<boolean> {
-  const deadline = performance.now() + timeoutMs
-  while (!nativeChatPictureInViewport(layer)) {
-    if (performance.now() >= deadline) {
-      return false
+  let expired = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // One deadline for the whole wait, kept by a timer: a window that draws no frames runs no
+  // animation callbacks.
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      expired = true
+      resolve()
+    }, timeoutMs)
+  })
+  try {
+    while (!nativeChatPictureInViewport(layer)) {
+      if (expired) {
+        return false
+      }
+      await Promise.race([
+        deadline,
+        new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      ])
     }
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  } finally {
+    clearTimeout(timer)
   }
   return true
 }

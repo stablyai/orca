@@ -209,6 +209,27 @@ describe('NativeChatVideoSnapshots', () => {
     expect(second.add(sized(1, 2 * quarter), [0, 1])).toBe(true)
   })
 
+  it('a viewer that goes without closing keeps its frames for the hand-off its going starts', async () => {
+    const frames = fresh()
+    expect(frames.add(sized(0, 10), [0])).toBe(true)
+    // Unmounting: the frames' cleanup runs first, then the one that hands the notes off.
+    frames.leave()
+    const handOff = frames.hold()
+    await Promise.resolve()
+    expect(frames.find(0)).toBeDefined()
+    expect(nativeChatMediaBytesHeld().frames).toBe(10)
+    handOff()
+    expect(frames.size).toBe(0)
+    expect(nativeChatMediaBytesHeld().frames).toBe(0)
+    // With no hand-off, they go a moment after the viewer does.
+    const other = fresh()
+    expect(other.add(sized(0, 10), [0])).toBe(true)
+    other.leave()
+    await Promise.resolve()
+    expect(other.size).toBe(0)
+    expect(nativeChatMediaBytesHeld().frames).toBe(0)
+  })
+
   it('a viewer mounted again keeps its frames when a hand-off ends', () => {
     const frames = fresh()
     // A remount leaves, then enters again, with the viewer still open.
