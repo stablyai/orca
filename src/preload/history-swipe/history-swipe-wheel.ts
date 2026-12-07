@@ -145,27 +145,22 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
         return
       }
       const { deltaX, deltaY } = event
+      let blocked = false
       if (frozen) {
         // Why: JS-driven scrollers (xterm, virtual lists) never see wheel input under a locked swipe; skip DOM walks.
         event.stopPropagation()
-        ipc.send(HISTORY_SWIPE_WHEEL_CHANNEL, {
-          gestureId,
-          deltaX,
-          deltaY,
-          blocked: false
-        })
-        return
+      } else {
+        lastPath = event.composedPath()
+        blocked =
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          event.shiftKey ||
+          event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
+          ownsHorizontalScroll(event)
       }
-      lastPath = event.composedPath()
-      const blocked =
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey ||
-        event.shiftKey ||
-        event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
-        ownsHorizontalScroll(event)
-      // Wait for page listeners in the same dispatch turn to cancel the event, with zero timer lag.
-      queueMicrotask(() => {
+      // Why: a microtask runs between native listeners; a task sees page cancellation and keeps sample order.
+      setTimeout(() => {
         if (activeId === gestureId) {
           ipc.send(HISTORY_SWIPE_WHEEL_CHANNEL, {
             gestureId,

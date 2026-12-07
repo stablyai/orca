@@ -45,7 +45,7 @@ describe('history swipe wheel reporting', () => {
       Object.defineProperty(event, key, { value: init[key] ?? false })
     }
     document.getElementById('content')!.dispatchEvent(event)
-    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve))
   }
 
   function scroller(scrollLeft: number): void {
