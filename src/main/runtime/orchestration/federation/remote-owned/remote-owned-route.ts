@@ -26,7 +26,7 @@ import {
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
 import {
-  answeredWorktreeId,
+  answeredWorktree,
   inServerTerms,
   paramsForServer,
   serverNeverAnswered
@@ -301,7 +301,7 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
   if (!dispatchId || !taskId) {
     return
   }
-  const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
+  const seen = { taskId, dispatchId, ...answeredWorktree(answer) }
   runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
     if (open) {

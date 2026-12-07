@@ -32,6 +32,11 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
       }
+      const worktreeInstanceId =
+        value.worker.worktreeInstanceId ?? value.projection?.workspace?.instanceId
+      if (worktreeInstanceId) {
+        lines.push(`Worktree instance: ${worktreeInstanceId}`)
+      }
       const progress = workerProgressText(value)
       if (progress) {
         lines.push(`Progress: ${progress}`)

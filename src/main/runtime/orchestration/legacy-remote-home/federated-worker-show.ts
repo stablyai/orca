@@ -106,13 +106,19 @@ export async function showFederatedWorker(args: {
     )
   }
   const observation = exposeFederatedWorkerObservation(remote.observation, observationProjected)
+  const federatedAfter = db.getFederatedDispatch(dispatchId)
   // A deadline from an observation the fence rejected is as stale as the observation.
   const autoReleaseAt =
     (observationProjected ? remote.autoReleaseAt : null) ??
-    liveFederatedHomeAutoReleaseAt(db.getFederatedDispatch(dispatchId))
+    liveFederatedHomeAutoReleaseAt(federatedAfter)
+  const exposedWorker = exposeWorker(worker)
   return {
     dispatch: exposeDispatchContext(db.getDispatchContextById(dispatchId) ?? args.dispatch),
-    worker: exposeWorker(worker),
+    worker: {
+      ...exposedWorker,
+      worktreeInstanceId:
+        exposedWorker.worktreeInstanceId ?? federatedAfter?.remote_worktree_instance_id ?? null
+    },
     projection: projectFederatedFleetWorker({
       runtime,
       db,
@@ -123,8 +129,7 @@ export async function showFederatedWorker(args: {
     }),
     server: { environmentId: server.environmentId, name: server.name },
     remoteRuntimeEpoch:
-      db.getFederatedDispatch(dispatchId)?.remote_runtime_epoch ??
-      (observationProjected ? remote.runtimeEpoch : null),
+      federatedAfter?.remote_runtime_epoch ?? (observationProjected ? remote.runtimeEpoch : null),
     terminal: observationProjected ? remote.terminal : null,
     observation,
     autoReleaseAt
@@ -156,6 +161,7 @@ function reconcileFederatedAttachment(args: {
       stage: attachment.stage,
       lastError: attachment.last_error,
       worktreeId: attachment.worktree_id,
+      worktreeInstanceId: attachment.worktree_instance_id ?? null,
       terminalHandle: attachment.terminal_handle,
       setupState: attachment.setup_state,
       effects: attachment.effects,
@@ -170,6 +176,7 @@ function reconcileFederatedAttachment(args: {
       dispatchId,
       remoteRuntimeEpoch: remote.runtimeEpoch,
       worktreeId: attachment.worktree_id,
+      worktreeInstanceId: attachment.worktree_instance_id ?? null,
       terminalHandle: attachment.terminal_handle
     })
   } else {

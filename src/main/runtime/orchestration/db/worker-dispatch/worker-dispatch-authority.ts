@@ -13,6 +13,7 @@ export function prepareStartingWorkerAuthority(
     processIncarnation: string | null
     launchTokenHash?: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     effects: unknown[]
     setupState: string
     hostScope?: string | null
@@ -99,13 +100,16 @@ export function prepareStartingWorkerAuthority(
     const workerUpdate = this.db
       .prepare(
         `UPDATE worker_dispatches
-         SET stage = ?, worktree_id = ?, agent_terminal_handle = ?,
+         SET stage = ?, worktree_id = ?,
+             worktree_instance_id = COALESCE(?, worktree_instance_id),
+             agent_terminal_handle = ?,
              setup_state = ?, effects = ?, residual_resources = ?, updated_at = datetime('now')
          WHERE dispatch_id = ? AND state = 'starting'`
       )
       .run(
         params.stage ?? 'authority_attached',
         params.worktreeId,
+        params.worktreeInstanceId ?? null,
         params.handle,
         params.setupState,
         JSON.stringify(params.effects),

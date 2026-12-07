@@ -118,17 +118,26 @@ export function updateFederatedDispatchResources(
     dispatchId: string
     remoteRuntimeEpoch: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
   }
 ): FederatedDispatchRow {
   this.db
     .prepare(
       `UPDATE federated_dispatches
-       SET remote_runtime_epoch = ?, remote_worktree_id = ?, remote_terminal_handle = ?,
+       SET remote_runtime_epoch = ?, remote_worktree_id = ?,
+           remote_worktree_instance_id = COALESCE(?, remote_worktree_instance_id),
+           remote_terminal_handle = ?,
            updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
-    .run(params.remoteRuntimeEpoch, params.worktreeId, params.terminalHandle, params.dispatchId)
+    .run(
+      params.remoteRuntimeEpoch,
+      params.worktreeId,
+      params.worktreeInstanceId ?? null,
+      params.terminalHandle,
+      params.dispatchId
+    )
   const row = this.getFederatedDispatch(params.dispatchId)
   if (!row) {
     throw new OrchestrationError(

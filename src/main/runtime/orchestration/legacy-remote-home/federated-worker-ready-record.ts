@@ -11,12 +11,14 @@ export function recordReadyFederatedDispatch(
     dispatchId,
     remoteRuntimeEpoch: remote.runtimeEpoch,
     worktreeId: remote.worktreeId,
+    worktreeInstanceId: remote.worktreeInstanceId ?? null,
     terminalHandle: remote.terminalHandle
   })
   db.recordWorkerStage({
     dispatchId,
     stage: 'remote_input_accepted',
     worktreeId: remote.worktreeId,
+    worktreeInstanceId: remote.worktreeInstanceId ?? null,
     terminalHandle: remote.terminalHandle,
     setupState: remote.setup?.state,
     effects: remote.effects,

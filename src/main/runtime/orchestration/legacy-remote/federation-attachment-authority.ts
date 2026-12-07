@@ -9,6 +9,7 @@ export function prepareFederatedAttachmentAuthority(args: {
   dispatchId: string
   terminalHandle: string
   worktreeId: string
+  worktreeInstanceId?: string | null
   setup: WorkerSetupReceipt
   effects: FederationEffect[]
   reusesTerminal: boolean
@@ -26,6 +27,7 @@ export function prepareFederatedAttachmentAuthority(args: {
     paneKey,
     processIncarnation,
     worktreeId: args.worktreeId,
+    worktreeInstanceId: args.worktreeInstanceId ?? null,
     terminalHandle,
     setupState: args.setup.state,
     effects: args.effects,

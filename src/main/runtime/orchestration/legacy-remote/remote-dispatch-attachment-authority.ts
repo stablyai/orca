@@ -10,6 +10,7 @@ export function prepareRemoteAttachmentAuthority(
     paneKey: string
     processIncarnation: string
     worktreeId: string
+    worktreeInstanceId?: string | null
     terminalHandle: string
     setupState: string
     effects: unknown[]
@@ -37,7 +38,9 @@ export function prepareRemoteAttachmentAuthority(
       .prepare(
         `UPDATE remote_dispatch_attachments
          SET stage = 'authority_attached', pane_key = ?,
-             process_incarnation = ?, worktree_id = ?, terminal_handle = ?, setup_state = ?,
+             process_incarnation = ?, worktree_id = ?,
+             worktree_instance_id = COALESCE(?, worktree_instance_id),
+             terminal_handle = ?, setup_state = ?,
              effects = ?, residual_resources = ?, updated_at = datetime('now'),
              consumer_generation = consumer_generation + 1
          WHERE dispatch_id = ? AND state = 'starting'`
@@ -46,6 +49,7 @@ export function prepareRemoteAttachmentAuthority(
         params.paneKey,
         params.processIncarnation,
         params.worktreeId,
+        params.worktreeInstanceId ?? null,
         params.terminalHandle,
         params.setupState,
         JSON.stringify(params.effects),

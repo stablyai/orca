@@ -91,7 +91,8 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
       state: record.worker_state ?? record.status,
       stage: 'server_record',
       agentTerminalHandle: null,
-      worktreeId: null,
+      worktreeId: record.worktree_id,
+      worktreeInstanceId: record.worktree_instance_id,
       lastError: record.last_failure,
       updatedAt: server.asOf
     },

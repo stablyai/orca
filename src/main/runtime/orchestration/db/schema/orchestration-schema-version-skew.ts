@@ -65,7 +65,10 @@ const VERSIONED_POST_V6_COLUMNS = [
   { version: 53, table: 'dispatch_contexts', column: 'brief_context' },
   { version: 54, table: 'dispatch_contexts', column: 'acts_for' },
   { version: 55, table: 'dispatch_contexts', column: 'starter_person' },
-  { version: 55, table: 'coordinator_runs', column: 'starter_person' }
+  { version: 55, table: 'coordinator_runs', column: 'starter_person' },
+  { version: 56, table: 'worker_dispatches', column: 'worktree_instance_id' },
+  { version: 56, table: 'federated_dispatches', column: 'remote_worktree_instance_id' },
+  { version: 56, table: 'remote_dispatch_attachments', column: 'worktree_instance_id' }
 ] as const
 
 // v34 stamps can lack these repairs; v35 probes must verify their stored defaults.

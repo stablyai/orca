@@ -223,7 +223,15 @@ export function projectOrchestrationFleetWorker(
     parent: worker.parentTaskId ? { taskId: worker.parentTaskId } : null,
     provider: activity?.agentType ? { id: activity.agentType, model: activity.model } : null,
     host: projectHost(activity?.connectionId ?? null, worker.resource?.hostScope),
-    workspace: workspaceId ? { id: workspaceId, kind: 'folder_or_worktree' } : null,
+    workspace: workspaceId
+      ? {
+          id: workspaceId,
+          kind: 'folder_or_worktree',
+          ...(worker.worktreeInstanceId && (!worker.worktreeId || workspaceId === worker.worktreeId)
+            ? { instanceId: worker.worktreeInstanceId }
+            : {})
+        }
+      : null,
     stage: {
       worker: worker.workerState,
       dispatch: worker.dispatchStatus,

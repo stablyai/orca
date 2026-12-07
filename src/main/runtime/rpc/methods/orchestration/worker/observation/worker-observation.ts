@@ -160,6 +160,7 @@ function exposeContextOnlyWorker(dispatch: DispatchContextRow) {
     // Without a worker row only context is supervised; inject paste has no durable record.
     stage: 'context_only',
     worktreeId: null,
+    worktreeInstanceId: null,
     agentTerminalHandle: dispatch.assignee_handle,
     setupState: 'not_applicable',
     effects: [] as unknown[],
@@ -195,6 +196,7 @@ export function exposeWorker(worker: WorkerDispatchRow) {
     state: worker.state,
     stage: worker.stage,
     worktreeId: worker.worktree_id,
+    worktreeInstanceId: worker.worktree_instance_id,
     agentTerminalHandle: worker.agent_terminal_handle,
     setupState: worker.setup_state,
     effects: JSON.parse(worker.effects) as unknown[],
@@ -275,6 +277,8 @@ export async function callFederatedWorkerShow(
     stage: string
     last_error: string | null
     worktree_id: string | null
+    /** Absent from older servers that predate bound worktree instance IDs. */
+    worktree_instance_id?: string | null
     terminal_handle: string | null
     setup_state: string
     effects: unknown[]

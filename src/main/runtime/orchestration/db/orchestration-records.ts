@@ -152,6 +152,7 @@ export type WorkerDispatchRow = {
   state: WorkerDispatchState
   stage: string
   worktree_id: string | null
+  worktree_instance_id: string | null
   agent_terminal_handle: string | null
   setup_state: string
   effects: string
@@ -183,6 +184,7 @@ export type FederatedDispatchRow = {
   remote_runtime_epoch: string | null
   protocol_version: number
   remote_worktree_id: string | null
+  remote_worktree_instance_id: string | null
   remote_terminal_handle: string | null
   to_home_imported_sequence: number
   to_home_acknowledged_sequence: number
@@ -209,6 +211,7 @@ export type RemoteDispatchAttachmentRow = {
   state: WorkerDispatchState
   stage: string
   worktree_id: string | null
+  worktree_instance_id: string | null
   terminal_handle: string | null
   setup_state: string
   effects: string

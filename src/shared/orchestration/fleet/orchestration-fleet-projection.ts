@@ -30,6 +30,7 @@ export type FleetDurableWorker = {
   agentTerminalHandle: string | null
   paneKey: string | null
   worktreeId: string | null
+  worktreeInstanceId?: string | null
   terminalState: FleetTerminalState | null
   pendingInput?: boolean
   pendingApproval?: boolean
@@ -121,7 +122,7 @@ export type OrchestrationFleetWorker = {
   parent: { taskId: string } | null
   provider: { id: string; model: string | null } | null
   host: { kind: 'local' | 'remote'; id: string }
-  workspace: { id: string; kind: 'folder_or_worktree' } | null
+  workspace: { id: string; kind: 'folder_or_worktree'; instanceId?: string } | null
   stage: {
     worker: string
     dispatch: string

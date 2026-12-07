@@ -12,7 +12,7 @@ import {
   refuseUnmatchedWorkerSelector,
   workerStartTargetLabel
 } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
-import type { FederationEffect } from './federation-effects'
+import { reusedFederationWorktreeEffects, type FederationEffect } from './federation-effects'
 import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
 import {
@@ -134,7 +134,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         state: createsWorktree ? 'not_configured' : 'not_applicable'
       }
       try {
-        const launchAgent = (existing?: { id: string }) =>
+        const launchAgent = (existing?: { id: string; instanceId?: string }) =>
           launchFederatedWorkerAgent({
             runtime,
             db,
@@ -158,10 +158,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               `Worktree ${params.worktree} was not found on the selected worker server.`
             )
           })
-          effects.push(
-            { kind: 'worktree', action: 'reused', id: worktree.id },
-            { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
-          )
+          effects.push(...reusedFederationWorktreeEffects(worktree))
           if (terminalHandle) {
             const terminal = await runtime.showTerminal(terminalHandle)
             if (terminal.worktreeId !== worktree.id) {
@@ -199,6 +196,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           db,
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
+          worktreeInstanceId: worktree.instanceId ?? null,
           terminalHandle,
           setup,
           effects
@@ -231,6 +229,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           db,
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
+          worktreeInstanceId: worktree.instanceId ?? null,
           terminalHandle,
           setup,
           effects,
@@ -278,6 +277,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           stage: attachment.stage,
           runtimeEpoch: runtime.getRuntimeId(),
           worktreeId: worktree.id,
+          worktreeInstanceId: worktree.instanceId ?? null,
           terminalHandle,
           setup,
           launch: launch.receipt,

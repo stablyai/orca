@@ -180,6 +180,7 @@ export function listWorkerTerminalResources(
               COALESCE(w.agent_terminal_handle, d.assignee_handle) AS raw_agent_terminal_handle,
               COALESCE(r.pane_key, d.assignee_pane_key) AS raw_pane_key,
               COALESCE(w.worktree_id, r.worktree_id) AS worktree_id,
+              w.worktree_instance_id AS worktree_instance_id,
               w.stage AS worker_stage,
               ${WORKER_TERMINAL_HANDED_ON_TO_SQL} AS handed_on_to,
               t.parent_id AS parent_task_id,
@@ -207,6 +208,7 @@ export function listWorkerTerminalResources(
     raw_agent_terminal_handle: string | null
     raw_pane_key: string | null
     worktree_id: string | null
+    worktree_instance_id: string | null
     worker_stage: string | null
     handed_on_to: string | null
     parent_task_id: string | null
@@ -243,6 +245,7 @@ export function listWorkerTerminalResources(
       agentTerminalHandle,
       paneKey,
       worktreeId: row.worktree_id,
+      worktreeInstanceId: row.worktree_instance_id,
       terminalState: deriveWorkerTerminalListState({
         workerState: row.worker_state,
         agentTerminalHandle,

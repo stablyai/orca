@@ -112,6 +112,7 @@ const PROJECTION_COLUMNS = new Set([
   'termination_reason',
   'stage',
   'worktree_id',
+  'worktree_instance_id',
   'agent_terminal_handle',
   'setup_state',
   'effects',

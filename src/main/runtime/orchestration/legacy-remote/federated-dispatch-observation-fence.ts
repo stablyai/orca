@@ -9,6 +9,7 @@ export type FederatedDispatchObservationFence = {
   dispatch_id: string
   remote_runtime_epoch: string | null
   remote_worktree_id: string | null
+  remote_worktree_instance_id: string | null
   remote_terminal_handle: string | null
   dispatch_status: string
   task_status: string
@@ -16,6 +17,7 @@ export type FederatedDispatchObservationFence = {
   worker_state: string
   worker_stage: string
   worker_worktree_id: string | null
+  worker_worktree_instance_id: string | null
   worker_terminal_handle: string | null
   worker_setup_state: string
   worker_effects: string
@@ -24,10 +26,11 @@ export type FederatedDispatchObservationFence = {
 }
 
 const OBSERVATION_FENCE_SQL = `SELECT fd.dispatch_id, fd.remote_runtime_epoch, fd.remote_worktree_id,
-              fd.remote_terminal_handle, dc.status AS dispatch_status,
+              fd.remote_worktree_instance_id, fd.remote_terminal_handle, dc.status AS dispatch_status,
               t.status AS task_status, wd.runtime_epoch AS worker_runtime_epoch,
               wd.state AS worker_state, wd.stage AS worker_stage,
               wd.worktree_id AS worker_worktree_id,
+              wd.worktree_instance_id AS worker_worktree_instance_id,
               wd.agent_terminal_handle AS worker_terminal_handle,
               wd.setup_state AS worker_setup_state, wd.effects AS worker_effects,
               wd.residual_resources AS worker_residual_resources,

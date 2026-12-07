@@ -16,7 +16,11 @@ const WorktreeEffects = lazyZodSchema(() =>
   })
 )
 const WorktreeEffect = lazyZodSchema(() =>
-  z.object({ kind: z.literal('worktree'), id: z.string().min(1) })
+  z.object({
+    kind: z.literal('worktree'),
+    id: z.string().min(1),
+    instanceId: z.string().min(1).optional()
+  })
 )
 
 /** This Orca's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */
@@ -38,13 +42,31 @@ export function paramsForServer(
   return Object.fromEntries(Object.entries(values).filter(([field]) => !local.has(field)))
 }
 
+/** The bound worktree id and stable instance UUID from a server's start or follow-up answer. */
+export function answeredWorktree(answer: unknown): {
+  worktreeId: string | null
+  worktreeInstanceId: string | null
+} {
+  const worktree = answeredWorktreeEffect(answer)
+  return { worktreeId: worktree?.id ?? null, worktreeInstanceId: worktree?.instanceId ?? null }
+}
+
 /** The workspace a server's start (or follow-up) answer says its worker runs in, created or reused. */
 export function answeredWorktreeId(answer: unknown): string | null {
+  return answeredWorktreeEffect(answer)?.id ?? null
+}
+
+/** The bound worktree's stable instance UUID from a server's start (or follow-up) answer, if present. */
+export function answeredWorktreeInstanceId(answer: unknown): string | null {
+  return answeredWorktreeEffect(answer)?.instanceId ?? null
+}
+
+function answeredWorktreeEffect(answer: unknown): { id: string; instanceId?: string } | null {
   const parsed = WorktreeEffects.safeParse(answer)
   for (const effect of parsed.success ? parsed.data.effects : []) {
     const worktree = WorktreeEffect.safeParse(effect)
     if (worktree.success) {
-      return worktree.data.id
+      return worktree.data
     }
   }
   return null

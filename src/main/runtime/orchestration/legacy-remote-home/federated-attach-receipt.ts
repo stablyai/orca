@@ -5,6 +5,7 @@ export type RemoteFederatedWorkerStartReceipt = {
   state: string
   runtimeEpoch?: string
   worktreeId?: string
+  worktreeInstanceId?: string | null
   terminalHandle?: string
   setup?: { state: string }
   launch?: OrchestrationWorkerLaunchReceipt

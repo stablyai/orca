@@ -20,6 +20,7 @@ export function reconcileFederatedWorkerStart(
     stage: string
     lastError?: string | null
     worktreeId?: string | null
+    worktreeInstanceId?: string | null
     terminalHandle?: string | null
     setupState?: string
     effects?: unknown[]
@@ -50,6 +51,7 @@ export function reconcileFederatedWorkerStart(
         projection: {
           stage: params.stage,
           worktree_id: params.worktreeId ?? worker.worktree_id,
+          worktree_instance_id: params.worktreeInstanceId ?? worker.worktree_instance_id,
           agent_terminal_handle: params.terminalHandle ?? worker.agent_terminal_handle,
           setup_state: params.setupState ?? worker.setup_state,
           effects: params.effects ? JSON.stringify(params.effects) : worker.effects,
