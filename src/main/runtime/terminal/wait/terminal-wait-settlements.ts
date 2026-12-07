@@ -254,7 +254,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
 
-  protected deliveryRefusal(ptyId: string, _deliveryTakesOver = false): DeliveryRefusal {
+  protected deliveryRefusal(
+    ptyId: string,
+    _deliveryTakesOver = false,
+    recognizedAgent?: boolean
+  ): DeliveryRefusal {
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       return 'no-terminal'
@@ -275,7 +279,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     const { verdict, readScreenInputVeto } = this.deliveryTuiVerdict(pty)
     return terminalDeliveryRefusal({
       verdict,
-      recognizedAgent: !!this.getPaneTerminalAgent(ptyId),
+      recognizedAgent: recognizedAgent ?? !!this.getPaneTerminalAgent(ptyId),
       readScreenInputVeto
     })
   }

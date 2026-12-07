@@ -20,7 +20,10 @@ import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mai
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import { ptyTuiIdleEvidence } from '../wait/tui-idle-evidence-source'
+import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { resolveTurnStopAgent } from './turn-stop-agent'
 
 /** The interrupted send: the Dispatch the sender named, and the mailbox routing stored the mail in. */
 type TurnStopRoute = { addressed: string; mailbox: string }
@@ -71,11 +74,15 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   }
 
   // Esc would answer a prompt that ordinary mail can skip.
-  private refusesTurnStop(ptyId: string): boolean {
+  private refusesTurnStop(ptyId: string, agent: TerminalAgent | null): boolean {
     const pty = this.ptysById.get(ptyId)
+    if (!pty || super.deliveryRefusal(ptyId, false, agent !== null) !== null) {
+      return true
+    }
+    const screenLines =
+      agent === 'claude' ? this.tuiIdleEvidenceSource.readScreenLines(ptyId) : null
     return (
-      !pty ||
-      super.deliveryRefusal(ptyId) !== null ||
+      (screenLines !== null && showsClaudeDialog(screenLines)) ||
       ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
         readTerminalWaitText(pty)
       ).readTailBlockedReason() !== null
@@ -127,7 +134,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
         !turn ||
         this.terminalTurnStops.isSpent(target.ptyId, turn) ||
         !this.ownsTurnStopMailbox(target) ||
-        !this.mayPressTerminalTurnStop(target.ptyId)
+        !this.mayPressTerminalTurnStop(target, this.resolveTurnStopAgentForTarget(target))
       ) {
         return null
       }
@@ -169,7 +176,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       return null
     }
     const { processIncarnation } = submit
-    return { ptyId, handle, paneKey, mailbox, processIncarnation, hookStartedAt }
+    return { dispatchId, ptyId, handle, paneKey, mailbox, processIncarnation, hookStartedAt }
   }
 
   /** The PTY reads the mailbox the mail was stored in (a nested Run's, when routing moved it there). */
@@ -240,29 +247,47 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     ].join('|')
   }
 
+  private resolveTurnStopAgentForTarget(target: TerminalTurnStopTarget): TerminalAgent | null {
+    const pty = this.ptysById.get(target.ptyId)
+    return resolveTurnStopAgent({
+      paneAgent: this.getPaneTerminalAgent(target.ptyId),
+      handle: target.handle,
+      paneKey: target.paneKey,
+      hookRows: this.publicPaneStatusFn?.(target.paneKey) ?? [],
+      turnStartedAt: pty?.lastAgentStatusWorkingStartedAtEpochMs,
+      lastOscTitle: pty?.lastOscTitle,
+      lastAgentStatusObservedLive: pty?.lastAgentStatusObservedLive,
+      workerStartOptions: this._orchestrationDb?.getWorkerDispatch(target.dispatchId)?.start_options
+    })
+  }
+
   /** Esc reaches only the turn itself: no input may be queued in it (a stopped turn hands queued
    *  input back to the composer as a draft), so the turn must have started at rest after the last
    *  input; a permission answered mid-turn restarts the working clock without ending the turn. */
-  private mayPressTerminalTurnStop(ptyId: string): boolean {
+  private mayPressTerminalTurnStop(
+    target: TerminalTurnStopTarget,
+    agent: TerminalAgent | null
+  ): boolean {
+    const { ptyId } = target
     const pty = this.ptysById.get(ptyId)
     const startedAt = pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null
     const lastInputAt = this.terminalRunFacts.readLastInputAt(ptyId)
     return (
       !!pty &&
       !pty.lastAgentStatusEndedTurn &&
-      agentTurnStopWrite(this.getPaneTerminalAgent(ptyId)) !== null &&
+      agentTurnStopWrite(agent) !== null &&
       startedAt !== null &&
       (lastInputAt === null || lastInputAt < startedAt) &&
       !this.orchestrationMailboxPointerDelivery.hasFlight(ptyId) &&
       this._orchestrationDb?.hasPendingMailboxPointerForPty(ptyId) === false &&
-      !this.refusesTurnStop(ptyId)
+      !this.refusesTurnStop(ptyId, agent)
     )
   }
 
   /** One write, never retried: only a refused write proves no byte left, so only it ends the hold early;
    *  an unverifiable or rejected one keeps the deadline. Anything failing before the write releases. */
   private async pressTerminalTurnStop({ route, target, lease }: ArmedTurnStop): Promise<void> {
-    const agent = this.getPaneTerminalAgent(target.ptyId)
+    const agent = this.resolveTurnStopAgentForTarget(target)
     const key = agentTurnStopWrite(agent)
     // The agent itself must be in front: a shell, or a program the agent started, gets no Esc.
     const foreground =
@@ -271,6 +296,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
         : 'unknown'
     // Every binding is read again: the Dispatch, its mailbox or the turn may have moved meanwhile.
     const current = foreground === 'agent' ? this.resolveTurnStopTarget(route) : null
+    const currentAgent = current ? this.resolveTurnStopAgentForTarget(current) : null
     if (
       !key ||
       !current ||
@@ -278,9 +304,10 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       current.processIncarnation !== target.processIncarnation ||
       // A hook turn that appeared or changed during the read may be a newer turn.
       current.hookStartedAt !== target.hookStartedAt ||
+      currentAgent !== agent ||
       !lease.holds() ||
       !this.ownsTurnStopMailbox(current) ||
-      !this.mayPressTerminalTurnStop(target.ptyId)
+      !this.mayPressTerminalTurnStop(current, currentAgent)
     ) {
       lease.release()
       return

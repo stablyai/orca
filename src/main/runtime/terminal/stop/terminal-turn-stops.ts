@@ -5,6 +5,7 @@ const MAX_STOPPED_TURNS = 256
 
 /** The agent turn a Stop is pressed in, and the mailbox whose mail waits for that turn to end. */
 export type TerminalTurnStopTarget = {
+  dispatchId: string
   ptyId: string
   handle: string
   paneKey: string
