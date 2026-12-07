@@ -446,3 +446,34 @@ it('skips rewriting the Antigravity vault when seeding an identical or older usa
   })
   expect(writeSpy).toHaveBeenCalledTimes(2)
 })
+
+it('preserves missing-credentials provenance on the fetching snapshot across account-change refresh', async () => {
+  const rateLimits = new RateLimitService()
+  try {
+    const signedOut: ProviderRateLimits = {
+      provider: 'antigravity',
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: 'Sign in with agy',
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials' }
+    }
+    const followUp = Promise.withResolvers<ProviderRateLimits>()
+    vi.mocked(fetchAntigravityRateLimits)
+      .mockResolvedValueOnce(signedOut)
+      .mockImplementationOnce(() => followUp.promise)
+    await rateLimits.refreshAntigravity()
+
+    const switchRefresh = rateLimits.refreshForAntigravityAccountChange(undefined, {
+      awaitFetch: true
+    })
+    const midSwitch = await rateLimits.getState()
+    expect(midSwitch.antigravity?.status).toBe('fetching')
+    expect(midSwitch.antigravity?.usageMetadata?.failureKind).toBe('missing-credentials')
+    followUp.resolve(signedOut)
+    await switchRefresh
+  } finally {
+    rateLimits.stop()
+  }
+})

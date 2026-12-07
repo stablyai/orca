@@ -175,6 +175,10 @@ export function isAntigravityUsageConfigured(options: {
   if (options.isWslOwner) {
     return hasAccounts
   }
+  // If the displayed runtime proved agy is missing, do not let another runtime's PATH detection override it.
+  if (options.antigravity?.usageMetadata?.failureKind === 'cli-unavailable' && !hasAccounts) {
+    return false
+  }
   return options.detectedAgentIds?.includes('antigravity') === true || hasAccounts
 }
 

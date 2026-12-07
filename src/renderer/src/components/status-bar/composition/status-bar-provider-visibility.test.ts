@@ -110,6 +110,31 @@ describe('Antigravity status-bar visibility', () => {
         ]
       })
     ).toBe(false)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: true,
+        isWslOwner: false,
+        detectedAgentIds: null,
+        disabledTuiAgents: [],
+        antigravity: { ...FETCHING_AGY, usageMetadata: { failureKind: 'missing-credentials' } },
+        antigravityAccounts: []
+      })
+    ).toBe(true)
+
+    expect(
+      isAntigravityUsageConfigured({
+        remoteOwned: false,
+        isWslOwner: false,
+        detectedAgentIds: ['antigravity'],
+        disabledTuiAgents: [],
+        antigravity: {
+          ...UNAVAILABLE('antigravity'),
+          usageMetadata: { failureKind: 'cli-unavailable' }
+        },
+        antigravityAccounts: []
+      })
+    ).toBe(false)
   })
 
   it('keeps Antigravity item available during switch/sign-out when backed by saved accounts outside PATH', () => {

@@ -36,11 +36,12 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
   }
 
-  private pendingAntigravitySnapshot(
-    enabled = this.isProviderUsageEnabled('antigravity')
-  ): ProviderRateLimits {
+  private pendingAntigravitySnapshot(enabled = this.isProviderUsageEnabled('antigravity')) {
     return enabled
-      ? this.withFetchingStatus(null, 'antigravity')
+      ? readingFetch.withSwitchProvenance(
+          this.withFetchingStatus(null, 'antigravity'),
+          this.state.antigravity
+        )
       : providerDisabledUsageSnapshot('antigravity')
   }
 
