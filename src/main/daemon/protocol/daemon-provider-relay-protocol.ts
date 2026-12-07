@@ -388,6 +388,11 @@ export type ProviderRelayInfo = {
   exitDelivered?: true
   /** A close on this relay failed to prove its descendant tree exited; keep for retry. */
   treeCloseUnproven?: true
+  /**
+   * With `treeCloseUnproven`: this daemon can still prove it by a retried close, so it decides
+   * alone. Absent on an older daemon, or one whose agent's tree can never be observed again.
+   */
+  treeCloseRetryable?: true
   /** Its agent's tool grants are held by this start's front (a newer daemon only). */
   toolGrants?: true
   /**
