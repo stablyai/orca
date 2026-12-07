@@ -16,6 +16,7 @@ const SESSION_STARTS = ['session/new', 'session/load', 'session/resume']
 const SESSION_REOPENS = ['session/load', 'session/resume']
 const SET_CONFIG = 'session/set_config_option'
 const SET_MODEL = 'session/set_model'
+const AUTHENTICATE = 'authenticate'
 const PROMPT = 'session/prompt'
 const STATE_UPDATES = ['config_option_update', 'current_mode_update', 'available_commands_update']
 
@@ -35,13 +36,21 @@ const ACP_RELAY_KEEP: ProviderRelayKeepSpec = {
 }
 
 /** With the dialect's fixed housekeeping replies; never one for a request Orca shows the person. */
-export function acpRelayKeep(dialect: AcpLaunchSpec['dialect']): ProviderRelayKeepSpec {
+export function acpRelayKeep(
+  dialect: AcpLaunchSpec['dialect'],
+  options?: { perSession?: boolean }
+): ProviderRelayKeepSpec {
   const replies = Object.entries(dialect.detachedReplies ?? {}).filter(
     ([method]) => dialect.request?.(method, {}) === undefined
   )
-  return replies.length > 0
-    ? { ...ACP_RELAY_KEEP, replies: Object.fromEntries(replies) }
+  const base: ProviderRelayKeepSpec = options?.perSession
+    ? {
+        ...ACP_RELAY_KEEP,
+        perSession: true,
+        requests: [...(ACP_RELAY_KEEP.requests ?? []), AUTHENTICATE]
+      }
     : ACP_RELAY_KEEP
+  return replies.length > 0 ? { ...base, replies: Object.fromEntries(replies) } : base
 }
 
 /** A kept state change, replayed as the `session/update` the agent sent or implied. */
@@ -52,12 +61,16 @@ export type AcpKeptAgent = {
   /** The earlier app's highest request id; this app's ids start above it. */
   requestFloor: number
   initialize: InitializeResponse | null
+  /** The auth method accepted by this server before restart, if any. */
+  authMethodId: string | null
   /** The latest session start the agent answered; a reopen with the session its request named. */
   sessionStart: { method: string; result: unknown; sessionId?: string } | null
   /** State changes since that start, oldest first. */
   updates: AcpKeptUpdate[]
   /** The earlier app's latest prompt the agent still owes or answers in the replay; null: none. */
   earlierPromptId: number | null
+  /** All earlier prompts the agent still owes or answers in the replay, oldest first. */
+  earlierPromptIds: number[]
   /** Every line the agent sent for that prompt is in the replay, so its turn reads as live. */
   earlierPromptWhole: boolean
   /** The model picked since that start; null: the start's own. */
@@ -96,28 +109,70 @@ function keptUpdate(name: string, line: string): AcpKeptUpdate | null {
     : null
 }
 
-/** Read once per attach: the launch and the session both use it. */
-const keptAgents = new WeakMap<RelayedProviderChild, AcpKeptAgent>()
+/** Every session id named in a per-session relay's kept state or outstanding prompts. */
+export function acpKeptSessionIds(child: RelayedProviderChild): Set<string> {
+  const sids = new Set<string>()
+  const attach = child.attachResult
+  for (const { name } of attach?.kept ?? []) {
+    if (name.startsWith('l:')) {
+      const first = name.indexOf('":')
+      const last = name.lastIndexOf('":')
+      if (first > 2 && last > first) {
+        sids.add(name.slice(last + 2))
+      }
+    } else {
+      const at = name.indexOf(':', 2)
+      if (at > 2) {
+        sids.add(name.slice(at + 1))
+      }
+    }
+  }
+  for (const req of attach?.outstanding ?? []) {
+    if (req.sessionId) {
+      sids.add(req.sessionId)
+    }
+  }
+  return sids
+}
 
-export function acpKeptAgent(child: RelayedProviderChild): AcpKeptAgent {
-  let kept = keptAgents.get(child)
+/** Read once per (child, sessionId): the launch and the session both use it. */
+const keptAgents = new WeakMap<RelayedProviderChild, Map<string | undefined, AcpKeptAgent>>()
+
+export function acpKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKeptAgent {
+  let bySession = keptAgents.get(child)
+  if (!bySession) {
+    keptAgents.set(child, (bySession = new Map()))
+  }
+  let kept = bySession.get(sessionId)
   if (!kept) {
-    kept = readKeptAgent(child)
-    keptAgents.set(child, kept)
+    bySession.set(sessionId, (kept = readKeptAgent(child, sessionId)))
   }
   return kept
 }
 
-function readKeptAgent(child: RelayedProviderChild): AcpKeptAgent {
+function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKeptAgent {
   const attach = child.attachResult
   let sessionStart: (AcpKeptAgent['sessionStart'] & { seq: number }) | null = null
   const updates: { seq: number; update: AcpKeptUpdate }[] = []
   let model: { seq: number; id: string } | null = null
+  let authMethodId: string | null = null
   const reopens: { seq: number; method: string; sessionId: string | null }[] = []
-  for (const { seq, name } of attach?.kept ?? []) {
+  const suffix = sessionId === undefined ? null : `:${sessionId}`
+  for (const { seq, name: rawName } of attach?.kept ?? []) {
     const lines = child.kept.at(seq)
     if (lines.length === 0) {
       continue
+    }
+    if (rawName === `q:${AUTHENTICATE}`) {
+      authMethodId = keptRequestParam(lines, AUTHENTICATE, 'methodId') ?? authMethodId
+      continue
+    }
+    let name = rawName
+    if (suffix !== null) {
+      if (!rawName.endsWith(suffix)) {
+        continue
+      }
+      name = rawName.slice(0, -suffix.length)
     }
     if (name === `q:${SET_MODEL}`) {
       const id = keptRequestParam(lines, SET_MODEL, 'modelId')
@@ -150,7 +205,20 @@ function readKeptAgent(child: RelayedProviderChild): AcpKeptAgent {
     }
   }
   const startSeq = sessionStart?.seq ?? Number.POSITIVE_INFINITY
-  const prompt = (attach?.outstanding ?? []).findLast((request) => request.method === PROMPT)
+  const matching = (attach?.outstanding ?? []).filter(
+    (request) =>
+      request.method === PROMPT && (sessionId === undefined || request.sessionId === sessionId)
+  )
+  const unanswered = matching.filter((request) => request.answered !== true)
+  const prompts =
+    sessionId === undefined
+      ? matching.slice(-1)
+      : unanswered.length >= 2
+        ? unanswered.slice(-2)
+        : matching.slice(-2)
+  const earlierPromptIds = prompts
+    .map((request) => request.id)
+    .filter((id): id is number => typeof id === 'number')
   const initialize = InitializeResponseSchema.safeParse(jsonRpcResultOf(child.initializeLine))
   return {
     requestFloor: attach?.maxClientRequestId ?? 0,
@@ -158,6 +226,7 @@ function readKeptAgent(child: RelayedProviderChild): AcpKeptAgent {
       initialize.success && initialize.data.protocolVersion === ACP_PROTOCOL_VERSION
         ? initialize.data
         : null,
+    authMethodId,
     sessionStart: sessionStart && {
       method: sessionStart.method,
       result: sessionStart.result,
@@ -169,8 +238,9 @@ function readKeptAgent(child: RelayedProviderChild): AcpKeptAgent {
       .filter((entry) => entry.seq > startSeq || entry.update.sessionId !== undefined)
       .sort((a, b) => a.seq - b.seq)
       .map((entry) => entry.update),
-    earlierPromptId: typeof prompt?.id === 'number' ? prompt.id : null,
-    earlierPromptWhole: prompt?.replayedWhole === true,
+    earlierPromptId: earlierPromptIds.at(-1) ?? null,
+    earlierPromptIds,
+    earlierPromptWhole: prompts[0]?.replayedWhole === true,
     modelId: model && model.seq > startSeq ? model.id : null
   }
 }

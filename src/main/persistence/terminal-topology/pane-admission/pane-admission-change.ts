@@ -1,6 +1,6 @@
 // Write a pane admission's change back: a sliced load patches key by key, a whole load keeps its build's write.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   loadWorkspaceLayoutWithoutReport,
@@ -72,7 +72,7 @@ export function patchSlicedSession(
  * (workspace-layout-record-patch.ts).
  */
 export function loadPaneChange(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   ids: PaneCommandIds
 ): {

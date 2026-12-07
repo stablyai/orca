@@ -48,6 +48,7 @@ export function createSupervisorSessionEstablisher(args: {
     bundle: args.bundle,
     adoptBundle: args.adoptBundle,
     recordMigration: () => {
+      args.controller.failureCount.handoffs.noteConnected()
       args.clearRotationPending()
       args.hysteresis.recordMigration(args.dependencies.now())
       relayDiagnosticLog.logRelayConnected(args.logRelay)
@@ -147,7 +148,8 @@ export async function executeRelayRecoveryDial(args: {
       withdrewWithoutDial: true
     }
   }
-  args.logical.setRecoveryPath('relay', args.relayReconnect.getFailureCount())
+  args.logical.setRecoveryPath('relay', args.relayReconnect.failureCount.current())
+  args.relayReconnect.failureCount.handoffs.beginDial()
   const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
   if (dialed.outcome === 'established') {
     return {

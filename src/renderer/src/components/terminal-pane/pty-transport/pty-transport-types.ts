@@ -1,3 +1,4 @@
+import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import type { PaneAttachReply } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
@@ -60,6 +61,8 @@ export type PtyBufferSnapshot = {
    *  means unknown; never rewrite that silence into a known `0`. */
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  /** OSC 4/10/11/12 sets and resets the image cannot hold; absent means unknown, so keep the pane's colors. */
+  colorState?: TerminalColorState
   /** The host's tracked title when this image was taken; absent from older hosts. */
   lastTitle?: string
 }
@@ -231,6 +234,8 @@ export type PtyTransport = {
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
+  /** True while this pane's own viewport claim awaits the host's answer. */
+  isViewportClaimInFlight?: () => boolean
   /** Capability-negotiated paired-runtime delivery gate; false preserves legacy delivery. */
   setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
   /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */

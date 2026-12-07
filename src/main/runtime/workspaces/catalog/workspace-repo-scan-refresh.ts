@@ -50,7 +50,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       const known = peekWorktreeCatalog(repo, runtimeKey)
       return known?.current
         ? runtimeResultForObservation(known.observation)
-        : { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+        : { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     // Admission and the owner route must agree: a route replaced while the distro check ran is not read.
     const live = this.store
@@ -61,7 +61,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       getLocalProjectWorktreeGitOptionsForRuntime(repo, live.projectRuntime).wslDistro !==
         gitOptions.wslDistro
     ) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     const known = peekWorktreeCatalog(repo, runtimeKey)
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
@@ -113,7 +113,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       }
     )
     if (!observation) {
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     if (observation.outcome.kind === 'failed') {
       // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
@@ -122,7 +122,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
         const lastGood = runtimeResultForObservation(fallback.observation)
         return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
       }
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo) }
+      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     const result = runtimeResultForObservation(observation)
     // Mutations kept overtaking scans: publish the rows as non-authoritative, never as current truth.

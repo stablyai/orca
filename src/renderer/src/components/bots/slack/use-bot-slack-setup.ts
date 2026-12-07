@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { refreshBotSlack, slackReturnUrl } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -43,7 +44,8 @@ export function useBotSlackSetup(
   bot: Bot,
   teamId: string | undefined,
   /** Slack's page opened in Orca's browser, behind the dialog. */
-  onStepAside?: () => void
+  onStepAside?: () => void,
+  returningToTokenForm = false
 ) {
   // Subscribed so the host's bot list is read when setup starts.
   useBots()
@@ -82,22 +84,6 @@ export function useBotSlackSetup(
     [remember]
   )
 
-  // Slack's page on the bot's computer; stays on the step when nothing there could open it.
-  const openOnHost = useCallback(
-    (teamId: string, link: SlackInstallLink): boolean => {
-      const opened = openBotHostPageOrSay(bot.hostId, link.authorizeUrl, { bot, local: 'system' })
-      if (opened === 'unrouted') {
-        return false
-      }
-      wait(teamId, link, false)
-      if (opened === 'orca-browser') {
-        onStepAside?.()
-      }
-      return true
-    },
-    [bot, wait, onStepAside]
-  )
-
   // This computer's own bots open Slack's page at once, as before. A paired computer's wait for
   // Open Slack, so Copy link stays in reach before the dialog folds into the pill, unless the
   // owner already asked to open it.
@@ -109,27 +95,23 @@ export function useBotSlackSetup(
       if (!current()) {
         return
       }
-      if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
-        // Remembered at once: stepping aside mounts the flow anew, which must not open Slack again.
-        remember(teamId, link)
-        if (
-          openBotHostPageOrSay(bot.hostId, link.authorizeUrl, { bot, local: 'system' }) ===
-          'orca-browser'
-        ) {
-          onStepAside?.()
-        }
-      }
+      const shouldOpen = bot.hostId === LOCAL_EXECUTION_HOST_ID || openNow
+      const opened = shouldOpen
+        ? await openConnectorPageByDefault('cloud', bot, link.authorizeUrl, {
+            signal: mount?.admission.signal
+          })
+        : false
       await fresh
       if (!current()) {
         return
       }
-      if (bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+      if (opened) {
         wait(teamId, link, false)
-      } else if (!openNow || !openOnHost(teamId, link)) {
+      } else {
         setStep({ kind: 'ready', teamId, link })
       }
     },
-    [bot, onStepAside, remember, wait, openOnHost]
+    [bot, wait]
   )
 
   const setUp = useCallback(
@@ -229,19 +211,17 @@ export function useBotSlackSetup(
         setStep({ kind: 'failed', code: view.status === 'failed' ? view.error : '' })
         return
       }
-      const initial = await initialSlackSetupStep(
-        bot,
-        view.slack,
-        teamId,
-        resume,
-        viaHandOff,
-        mount.admission.signal
-      )
+      const signal = mount.admission.signal
+      const next = await initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff, signal)
       if (mounted.current === mount) {
-        setStep(initial)
+        setStep(
+          returningToTokenForm && (next.kind === 'pick' || next.kind === 'prepare')
+            ? { kind: 'token', reconnect: false, error: null }
+            : next
+        )
       }
     },
-    [bot, teamId]
+    [bot, teamId, returningToTokenForm]
   )
 
   const submitToken = useCallback(
@@ -272,11 +252,17 @@ export function useBotSlackSetup(
     [step, bot.hostId, hostName, setUp, handOff]
   )
 
-  const approve = useCallback(() => {
-    if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
-      openOnHost(step.teamId, step.link)
-    }
-  }, [step, openOnHost])
+  const approved = useCallback(
+    (destination: ConnectorBrowser) => {
+      if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
+        wait(step.teamId, step.link, false)
+        if (destination !== 'regular') {
+          onStepAside?.()
+        }
+      }
+    },
+    [step, wait, onStepAside]
+  )
 
   const copyLink = useCallback(
     async (byHand = false) => {
@@ -335,7 +321,7 @@ export function useBotSlackSetup(
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,
-    approve,
+    approved,
     openNewLink: (newLinkTeam: string) => setUp(newLinkTeam, mounted.current, true),
     copyLink
   }

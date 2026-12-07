@@ -22,7 +22,7 @@ afterEach(() => {
   }
 })
 
-it('restores the selected Windows agy account across PTY, chat, and exit-time restores after an older agy refreshes over it', async () => {
+async function setupWindowsRestoreHarness() {
   vi.resetModules()
   dir = mkdtempSync(join(tmpdir(), 'orca-agy-win-restore-'))
   const homeDir = join(dir, 'home')
@@ -38,22 +38,26 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
     { setWindowsSecurityForTests },
     { AGY_HOST_SELECTION },
     { getAntigravityAccountService, getAntigravityAccountVaultPath },
-    { prepareAntigravityAccountForLaunch, restoreSelectedAntigravityAccount }
+    { prepareAntigravityAccountForLaunch, restoreSelectedAntigravityAccount },
+    { createAntigravityWindowsCredentialBackend }
   ] = await Promise.all([
     import('../../shared/app-lifecycle/app-environment'),
     import('../../shared/secure-storage/secret-store'),
     import('../../shared/secure-storage/windows-security-addon'),
     import('./agy-account-selection'),
     import('./native-account-host'),
-    import('./native-account-launch')
+    import('./native-account-launch'),
+    import('./native-windows-credentials')
   ])
   const fakeSecurity = createFakeWindowsSecurity()
+  const rawRead = fakeSecurity.readGenericCredential
+  const rawWrite = fakeSecurity.writeGenericCredential
   const readNative = (): string | null => {
-    const bytes = fakeSecurity.readGenericCredential('gemini:antigravity')
+    const bytes = rawRead('gemini:antigravity')
     return bytes ? new TextDecoder().decode(bytes) : null
   }
   const writeNative = (contents: string): void => {
-    fakeSecurity.writeGenericCredential('gemini:antigravity', 'antigravity', Buffer.from(contents))
+    rawWrite('gemini:antigravity', 'antigravity', Buffer.from(contents))
   }
   setWindowsSecurityForTests(fakeSecurity)
   setSecretStore({
@@ -75,6 +79,34 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
   setAppEnvironment(environment)
   // FakeWindowsSecurity stores DACLs per path and does not follow fs.rename from atomic staging.
   fakeSecurity.dacls.set(getAntigravityAccountVaultPath(), hardenedDaclSddl(FAKE_USER_SID, false))
+
+  return {
+    dir,
+    homeDir,
+    fakeSecurity,
+    rawRead,
+    rawWrite,
+    readNative,
+    writeNative,
+    AGY_HOST_SELECTION,
+    getAntigravityAccountService,
+    prepareAntigravityAccountForLaunch,
+    restoreSelectedAntigravityAccount,
+    createAntigravityWindowsCredentialBackend,
+    setWindowsSecurityForTests
+  }
+}
+
+it('restores the selected Windows agy account across PTY, chat, and exit-time restores after an older agy refreshes over it', async () => {
+  const {
+    dir: testDir,
+    readNative,
+    writeNative,
+    AGY_HOST_SELECTION,
+    getAntigravityAccountService,
+    prepareAntigravityAccountForLaunch,
+    restoreSelectedAntigravityAccount
+  } = await setupWindowsRestoreHarness()
 
   const service = await getAntigravityAccountService({ runtime: 'host' })
   writeNative(credential('a', 1))
@@ -147,9 +179,9 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
 
   // Mixed-case Windows UserProfile override is treated as foreign without touching gemini:antigravity.
   writeNative(refreshedA3)
-  expect(await restoreSelectedAntigravityAccount({ UserProfile: join(dir, 'other-home') })).toEqual(
-    { foreign: true }
-  )
+  expect(
+    await restoreSelectedAntigravityAccount({ UserProfile: join(testDir, 'other-home') })
+  ).toEqual({ foreign: true })
   expect(readNative()).toBe(refreshedA3)
 
   // Exit of the last old-account agy process restores B quietly on Windows.
@@ -167,4 +199,158 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
     await prepareAntigravityAccountForLaunch({ command: 'agy.EXE', env: { AGY_ADC_AUTH: '1' } })
   ).toBeUndefined()
   expect(readNative()).toBe(unsaved)
+})
+
+it('preserves a concurrent standalone Windows sign-in across direct writes and automatic restores', async () => {
+  const {
+    homeDir,
+    fakeSecurity,
+    rawWrite,
+    readNative,
+    writeNative,
+    AGY_HOST_SELECTION,
+    getAntigravityAccountService,
+    prepareAntigravityAccountForLaunch,
+    restoreSelectedAntigravityAccount,
+    createAntigravityWindowsCredentialBackend
+  } = await setupWindowsRestoreHarness()
+
+  const a = credential('a', 1)
+  const b = credential('b', 2)
+  const standaloneC = credential('c', 3)
+  const backend = createAntigravityWindowsCredentialBackend(homeDir, () => false)
+
+  // Intercept publish-time CAS to simulate standalone agy.EXE writing unsaved login C immediately before CredWriteW.
+  const rawCas = fakeSecurity.compareAndWriteGenericCredential
+  let injectBeforeCas: string | null = null
+  let casCalls = 0
+  fakeSecurity.compareAndWriteGenericCredential = (target, user, bytes, expected) => {
+    casCalls += 1
+    if (injectBeforeCas !== null) {
+      const injected = injectBeforeCas
+      injectBeforeCas = null
+      rawWrite(target, 'antigravity', Buffer.from(injected))
+    }
+    return rawCas(target, user, bytes, expected)
+  }
+
+  // 1. Direct backend.write(B, null) with empty slot: standalone C arriving before native CAS is preserved.
+  injectBeforeCas = standaloneC
+  await expect(backend.write(b, null)).rejects.toThrow(
+    'The native Antigravity credential changed during selection; refresh before retrying.'
+  )
+  expect(readNative()).toBe(standaloneC)
+
+  // 2. Direct backend.write(B, A) with non-null expected: standalone C arriving before native CAS is preserved.
+  writeNative(a)
+  injectBeforeCas = standaloneC
+  await expect(backend.write(b, a)).rejects.toThrow(
+    'The native Antigravity credential changed during selection; refresh before retrying.'
+  )
+  expect(readNative()).toBe(standaloneC)
+
+  // 3. Automatic Windows restore paths (PTY launch, chat/listing, PTY exit) preserve standalone C.
+  const service = await getAntigravityAccountService({ runtime: 'host' })
+  writeNative(a)
+  const accountA = (await service.addCurrentAccount()).activeAccountId!
+  writeNative(b)
+  const accountB = (await service.addCurrentAccount()).activeAccountId!
+  await service.selectAccount(accountB)
+
+  const refreshedA = refreshedWithoutIdToken(4, 'refresh-1')
+
+  // 3a. PTY launch restore.
+  writeNative(refreshedA)
+  injectBeforeCas = standaloneC
+  await expect(prepareAntigravityAccountForLaunch({ command: 'agy.EXE' })).rejects.toThrow(
+    'The native Antigravity credential changed during selection; refresh before retrying.'
+  )
+  expect(readNative()).toBe(standaloneC)
+
+  // 3b. Chat / listing restore.
+  writeNative(refreshedA)
+  injectBeforeCas = standaloneC
+  expect(await restoreSelectedAntigravityAccount({})).toEqual({
+    key: '?',
+    target: accountB,
+    failure: 'The native Antigravity credential changed during selection; refresh before retrying.'
+  })
+  expect(readNative()).toBe(standaloneC)
+
+  // 3c. Old-account PTY exit restore.
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  writeNative(refreshedA)
+  const casBeforeExit = casCalls
+  injectBeforeCas = standaloneC
+  const disposeOld = AGY_HOST_SELECTION.track(accountA)
+  disposeOld()
+  await vi.waitFor(() => {
+    expect(casCalls).toBe(casBeforeExit + 1)
+    expect(warn).toHaveBeenCalledWith(
+      "[antigravity] the selected account wasn't put back:",
+      expect.any(Error)
+    )
+  })
+  expect(readNative()).toBe(standaloneC)
+})
+
+it('fails closed without blind writeGenericCredential when a stale addon lacks compareAndWriteGenericCredential', async () => {
+  const {
+    homeDir,
+    fakeSecurity,
+    readNative,
+    writeNative,
+    createAntigravityWindowsCredentialBackend,
+    setWindowsSecurityForTests
+  } = await setupWindowsRestoreHarness()
+
+  const a = credential('a', 1)
+  const b = credential('b', 2)
+  writeNative(a)
+
+  const blindWrite = vi.fn(fakeSecurity.writeGenericCredential)
+  fakeSecurity.writeGenericCredential = blindWrite
+  fakeSecurity.hasNativeExport = (name) => name !== 'compareAndWriteGenericCredential'
+  setWindowsSecurityForTests(fakeSecurity)
+
+  const backend = createAntigravityWindowsCredentialBackend(homeDir, () => false)
+  await expect(backend.write(b, a)).rejects.toThrow(
+    'The Antigravity Windows credential store could not be updated safely.'
+  )
+  expect(blindWrite).not.toHaveBeenCalled()
+  expect(readNative()).toBe(a)
+})
+
+it('supports raw staged .node bindings without index.js hasNativeExport (orcad) and fails closed when CAS export is missing', async () => {
+  const {
+    homeDir,
+    fakeSecurity,
+    readNative,
+    writeNative,
+    createAntigravityWindowsCredentialBackend,
+    setWindowsSecurityForTests
+  } = await setupWindowsRestoreHarness()
+
+  const a = credential('a', 1)
+  const b = credential('b', 2)
+  writeNative(a)
+
+  // Orcad loads windows-security.node directly, which has no index.js hasNativeExport wrapper.
+  const { hasNativeExport: _omitWrapper, ...rawBinding } = fakeSecurity
+  setWindowsSecurityForTests(rawBinding)
+  const backend = createAntigravityWindowsCredentialBackend(homeDir, () => false)
+  await backend.write(b, a)
+  expect(readNative()).toBe(b)
+
+  const blindWrite = vi.fn(rawBinding.writeGenericCredential)
+  const { compareAndWriteGenericCredential: _omitCas, ...staleRawBinding } = {
+    ...rawBinding,
+    writeGenericCredential: blindWrite
+  }
+  setWindowsSecurityForTests(staleRawBinding)
+  await expect(backend.write(a, b)).rejects.toThrow(
+    'The Antigravity Windows credential store could not be updated safely.'
+  )
+  expect(blindWrite).not.toHaveBeenCalled()
+  expect(readNative()).toBe(b)
 })

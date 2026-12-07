@@ -3,6 +3,8 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../shared/git/commands/git-output-locale'
 import { parseGitRepositoryIdentity } from '../../../shared/plugins/catalog/plugin-marketplace'
 import {
   pluginCatalogReleaseEntry,
@@ -40,30 +42,39 @@ export type PluginCatalogReleaseReport = {
   sourcePath?: string
   /** Why there is no entry, or that uncommitted changes are left out of it. */
   note?: string
+  /** Git failed for a reason other than a missing repository or commit, so the CLI asks the
+   *  author to fix Git rather than commit. */
+  gitError?: string
   /** The `origin` owner Orca lists the plugin under differs from the declared publisher. */
   ownerWarning?: string
 }
 
+/** Git ran and exited non-zero, so its stderr is an answer; spawn failures and timeouts are not. */
+class GitExitError extends Error {}
+
 const runGitBytes: PluginGitBytesRunner = async (args, options) => {
+  const failure = (detail: string) => `git ${args[0]} failed: ${detail}`
   const result = await runProcess({
     program: 'git',
     args,
     cwd: options.cwd,
-    // Why: `status` would otherwise take the index lock the author's own Git may hold.
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+    // Why: `status` would otherwise take the index lock the author's own Git may hold, and the
+    // not-a-repository check reads Git's English message.
+    env: { ...process.env, ...UNTRANSLATED_GIT_OUTPUT_ENV, GIT_OPTIONAL_LOCKS: '0' },
     timeoutMs: options.timeoutMs,
     maxOutputBytes: options.maxBytes,
     killOnOutputLimit: true,
     captureStdoutAsBytes: true,
     ...(options.stdin !== undefined ? { input: options.stdin } : {})
+  }).catch((error: unknown) => {
+    throw new Error(failure(errorMessage(error)))
   })
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
-    const detail = result.timedOut
-      ? 'timed out'
-      : result.outputTruncated
-        ? 'output too large'
-        : result.stderr.trim().split('\n')[0] || `exit ${result.code}`
-    throw new Error(`git ${args[0]} failed: ${detail}`)
+  if (result.timedOut || result.outputTruncated) {
+    throw new Error(failure(result.timedOut ? 'timed out' : 'output too large'))
+  }
+  if (result.code !== 0) {
+    const message = failure(result.stderr.trim().split('\n')[0] || `exit ${result.code}`)
+    throw result.code === null ? new Error(message) : new GitExitError(message)
   }
   return result.stdoutBytes ?? Buffer.alloc(0)
 }
@@ -191,15 +202,24 @@ async function publisherOwnerWarning(pluginDir: string): Promise<string | undefi
     : undefined
 }
 
+function gitErrorReport(error: unknown): { note: string; gitError: string } {
+  const gitError = errorMessage(error)
+  return { note: `no catalog release entry: ${gitError}`, gitError }
+}
+
 /** The catalog release entry for the committed HEAD of the repository holding `pluginDir`,
  *  hashed from the commit's blobs exactly as install does. Offline; never runs plugin code. */
 export async function pluginCatalogReleaseForHead(
   pluginDir: string
 ): Promise<PluginCatalogReleaseReport> {
   // Why --show-prefix: it is the plugin's directory in the repository, always with `/`.
-  const prefix = await gitText(pluginDir, ['rev-parse', '--show-prefix']).catch(() => null)
-  if (prefix === null) {
-    return { note: 'no catalog release entry: the plugin is not in a Git repository' }
+  let prefix: string
+  try {
+    prefix = await gitText(pluginDir, ['rev-parse', '--show-prefix'])
+  } catch (error) {
+    return error instanceof GitExitError && /not a git repository/i.test(error.message)
+      ? { note: 'no catalog release entry: the plugin is not in a Git repository' }
+      : gitErrorReport(error)
   }
   const sourcePath = prefix.replace(/\/$/, '') || undefined
   if (sourcePath !== undefined && !isPluginRepositoryPath(sourcePath)) {
@@ -207,10 +227,15 @@ export async function pluginCatalogReleaseForHead(
   }
   const ownerWarning = await publisherOwnerWarning(pluginDir)
   const withWarning = ownerWarning ? { ownerWarning } : {}
-  const commit = await gitText(pluginDir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
-    .then((sha) => (/^[0-9a-f]{40}$/.test(sha) ? sha : null))
-    .catch(() => null)
-  if (commit === null) {
+  let commit = ''
+  try {
+    commit = await gitText(pluginDir, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])
+  } catch (error) {
+    if (!(error instanceof GitExitError)) {
+      return { ...(sourcePath ? { sourcePath } : {}), ...gitErrorReport(error), ...withWarning }
+    }
+  }
+  if (!/^[0-9a-f]{40}$/.test(commit)) {
     return {
       ...(sourcePath ? { sourcePath } : {}),
       note: 'no catalog release entry: HEAD is not a SHA-1 commit; commit the plugin first',

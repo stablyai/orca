@@ -39,6 +39,8 @@ export type RuntimeFileListState = {
   recentError?: string | null
   truncated?: boolean
   operationOwner?: FileExplorerOperationOwner
+  /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
+  querySkipped?: boolean
 }
 
 /** Files settled for one request key; local listings key without the query, so they answer every query. */
@@ -300,6 +302,7 @@ export function useRuntimeFileListForWorktree({
     loadError,
     truncated: currentListing.truncated,
     recentError: currentListing.recentError,
-    operationOwner: listedOperationOwner
+    operationOwner: listedOperationOwner,
+    querySkipped: enabled && usesRuntimePathSearch && remoteQueryTooLarge
   }
 }

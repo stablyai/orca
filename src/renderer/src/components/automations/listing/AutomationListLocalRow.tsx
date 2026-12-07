@@ -1,4 +1,4 @@
-import { automationNextRunLabel } from '../details/automation-when-label'
+import { automationNextRunDisplay } from '../details/automation-when-label'
 import { useBots } from '@/lib/bot-catalog'
 import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
 import { automationTargetLabel } from '../authoring/automation-bot-target-label'
@@ -156,9 +156,7 @@ export function AutomationListLocalRow({
   const scheduleLabel = automation.bot
     ? botAutomationWhen(automation)
     : formatUiAutomationSchedule(automation.rrule, t, intlLocale)
-  const nextRunLabel = automation.enabled
-    ? automationNextRunLabel(automation, relativeNow, t, intlLocale)
-    : t('auto.components.automations.enablement.paused', 'Paused')
+  const nextRunLabel = automationNextRunDisplay(automation, relativeNow, t, intlLocale).label
   const nextRunTitle = automation.nextRunAt
     ? formatAutomationDateTime(automation.nextRunAt, t, intlLocale)
     : undefined

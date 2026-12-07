@@ -754,19 +754,20 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
   expect(submission?.source?.kind).toBe('user')
 
   // A receipt miss on a profile with no orchestration DB returns receipt_unavailable without opening one.
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
   const getDbSpy = vi.spyOn(runtime, 'getOrchestrationDb')
+  const getReceiptDbSpy = vi.spyOn(runtime, 'getOrchestrationDbForReceipts')
   expect(
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId: REQUEST_B, timeoutMs: 50 }))
   ).toMatchObject({ status: 'unproven', reason: 'receipt_unavailable' })
   // A local replay-only retry miss also does not open/create an orchestration DB.
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
   expect(await send(REQUEST_B, 'missing', { replayOnly: true })).toMatchObject({
     ok: false,
     error: { code: 'retry_not_replayable' }
   })
   // A fresh send to an unsupported terminal handle on a cold profile also opens no DB.
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValueOnce(null)
+  vi.spyOn(runtime, 'getExistingOrchestrationDbForReceipts').mockReturnValueOnce(null)
   expect(
     await dispatch(
       'agent.send',
@@ -775,6 +776,7 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
     )
   ).toMatchObject({ ok: false, error: { code: 'agent_terminal_handle' } })
   expect(getDbSpy).not.toHaveBeenCalled()
+  expect(getReceiptDbSpy).not.toHaveBeenCalled()
 })
 
 it('preserves local short-RPC connection headroom and aborts queued receipt reads on disconnect or deadline', async () => {

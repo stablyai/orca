@@ -329,6 +329,8 @@ export type RuntimeMobileSessionTabsResult = {
   tabGroupLayout?: TabGroupLayoutNode | null
   retiredTerminalSurfaces?: RuntimeMobileSessionRetiredTerminalSurface[]
   tabs: RuntimeMobileSessionClientTab[]
+  /** A teammate's own list: when it last gained or lost a tab. Absent from older hosts. */
+  tabListChangedAt?: number
   /** After restart, client-hosted browser rows may be unknown while terminals are authoritative. Preserve absent
    * client-hosted rows until reattachment; clear this flag on host attach or deadline so absent hosts cannot hold rows forever. */
   clientHostedPagesUnreconciled?: true

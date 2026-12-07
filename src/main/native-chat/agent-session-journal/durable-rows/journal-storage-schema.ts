@@ -144,6 +144,7 @@ const block = lazyZodSchema(() =>
         .object({ operationId: z.string(), afterFence: z.number(), clearedAt: z.number() })
         .optional(),
       failure: storedFailureFact.optional(),
+      liveRetryShown: z.literal(true).optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,
@@ -160,6 +161,13 @@ const block = lazyZodSchema(() =>
           fromAgent: z.string(),
           toAgent: z.string(),
           toModel: z.string().optional()
+        })
+        .optional(),
+      compaction: z
+        .object({
+          tokensBefore: z.number().optional(),
+          tokensAfter: z.number().optional(),
+          idle: z.literal(true).optional()
         })
         .optional()
     }),
@@ -281,7 +289,14 @@ export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
-    origin: z.enum(['client', 'host']).optional()
+    origin: z.enum(['client', 'host']).optional(),
+    targetSelection: z
+      .object({
+        agent: z.string(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional()
   })
 )
 
