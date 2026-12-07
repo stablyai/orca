@@ -158,7 +158,8 @@ export async function readWorkerOnOwningServer(
 export async function readWorkspaceOnOwningServer(
   runtime: OwnerServerRuntime,
   worker: BotWorkWorker,
-  link: RemoteRunLinkRow
+  link: RemoteRunLinkRow,
+  deadline = Number.POSITIVE_INFINITY
 ): Promise<BotWorkWorkspace | null> {
   const worktreeId = worker.worktreeId
   if (!worktreeId) {
@@ -178,8 +179,9 @@ export async function readWorkspaceOnOwningServer(
       await call('worktree.show', { worktree: `id:${worktreeId}` })
     )
     const repoId = splitWorktreeId(worktreeId)?.repoId
+    // A list that stopped waiting has no use for the PR, so its server is not asked.
     const review =
-      repoId && worktree.branch
+      repoId && worktree.branch && Date.now() < deadline
         ? ServerReview.safeParse(
             await call('hostedReview.forBranch', {
               repo: `id:${repoId}`,

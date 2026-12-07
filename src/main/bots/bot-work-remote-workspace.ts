@@ -44,11 +44,12 @@ async function pinnedServerCall(
 
 /** The workspace on its server, or null when the Dispatch, server or workspace can't be read; a
  *  remote read never proves a deletion. `cache` deduplicates identical pinned worktree reads across
- *  one batch. */
+ *  one batch; no call starts after `deadline`. */
 export async function readRemoteWorkspace(
   runtime: BotWorkRemoteRuntime,
   worker: BotWorkWorker,
-  cache?: Map<string, Promise<BotWorkWorkspace | null>>
+  cache?: Map<string, Promise<BotWorkWorkspace | null>>,
+  deadline = Number.POSITIVE_INFINITY
 ): Promise<BotWorkWorkspace | null> {
   const federated = worker.worktreeId
     ? runtime.getOrchestrationDb().getFederatedDispatch(worker.dispatchId)
@@ -57,7 +58,7 @@ export async function readRemoteWorkspace(
     return null
   }
   if (!federated) {
-    return readServerOwnedWorkspace(runtime, worker, cache)
+    return readServerOwnedWorkspace(runtime, worker, cache, deadline)
   }
   const cacheKey = `${federated.environment_id}\0${federated.peer_fingerprint}\0${worker.worktreeId}`
   const existing = cache?.get(cacheKey)
@@ -67,6 +68,9 @@ export async function readRemoteWorkspace(
   const worktreeId = worker.worktreeId
   const read = (async (): Promise<BotWorkWorkspace | null> => {
     const pinned = await pinnedServerCall(runtime, federated, worktreeId)
+    if (Date.now() >= deadline) {
+      return null
+    }
     const { worktree } = await pinned.call<{
       worktree: Pick<Worktree, 'displayName' | 'branch' | 'head'>
     }>('worktree.show', { worktree: `id:${pinned.worktreeId}` })
@@ -86,7 +90,8 @@ export async function readRemoteWorkspace(
 function readServerOwnedWorkspace(
   runtime: BotWorkRemoteRuntime,
   worker: BotWorkWorker,
-  cache?: Map<string, Promise<BotWorkWorkspace | null>>
+  cache?: Map<string, Promise<BotWorkWorkspace | null>>,
+  deadline = Number.POSITIVE_INFINITY
 ): Promise<BotWorkWorkspace | null> {
   const { readMachineName, getRuntimeId, notifyMessageArrived } = runtime
   if (!readMachineName || !getRuntimeId || !notifyMessageArrived) {
@@ -105,7 +110,8 @@ function readServerOwnedWorkspace(
   const read = readWorkspaceOnOwningServer(
     { ...runtime, readMachineName, getRuntimeId, notifyMessageArrived },
     worker,
-    link
+    link,
+    deadline
   )
   cache?.set(cacheKey, read)
   return read

@@ -270,6 +270,13 @@ describe('a bot work row for a worker a paired server runs', () => {
       pullRequest: null
     })
     expect(methods).toEqual(['worktree.show', 'hostedReview.forBranch'])
+
+    // Its list stopped waiting while the workspace was read: no PR lookup starts after that.
+    methods.length = 0
+    expect(
+      await readRemoteWorkspace(reader, worker('ctx_openlink0001'), new Map(), Date.now())
+    ).toMatchObject({ name: 'report', pullRequest: null })
+    expect(methods).toEqual(['worktree.show'])
   })
 
   it("holds a list no longer than its budget, and never asks about a finished worker's workspace", async () => {
