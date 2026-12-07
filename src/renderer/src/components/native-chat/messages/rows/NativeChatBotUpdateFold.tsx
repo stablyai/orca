@@ -3,9 +3,15 @@
 // clicked again. The row is one line whatever arrives, and changes calmly: at most once every 1.5s,
 // latest wins, its number fading up and its line crossfading, with no movement.
 import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
-import { Bot, ChevronRight, Zap } from 'lucide-react'
+import { Brain, ChevronRight, ListTodo, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import {
+  nativeChatBotCardOf,
+  nativeChatBotMessageCardOf
+} from '../../../../../../shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { nativeChatNoticeBlock } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
@@ -31,18 +37,64 @@ function memberOf(message: NativeChatMessage): FoldMember {
   return member
 }
 
-function UpdateMark({ message }: { message: NativeChatMessage }): React.JSX.Element {
+type UpdateMarkKind = 'agent' | 'item' | 'automation' | 'tool' | 'memory' | 'request'
+
+function updateMarkKind(message: NativeChatMessage): UpdateMarkKind {
   if (message.from) {
-    return <NativeChatAgentMessageMark message={message} from={message.from} />
+    return isBotItemMailSource(message.from) ? 'item' : 'agent'
   }
-  return message.automationRun ||
+  if (
+    message.automationRun ||
     message.automationSaved ||
     message.waitEnded ||
-    message.blocks.some((block) => block.type === 'text' && block.automationResult) ? (
-    <Zap aria-hidden className="size-3.5 text-chat-foreground-faint" />
-  ) : (
-    <Bot aria-hidden className="size-3.5 text-chat-foreground-faint" />
-  )
+    message.blocks.some((block) => block.type === 'text' && block.automationResult)
+  ) {
+    return 'automation'
+  }
+  const notice = nativeChatNoticeBlock(message.blocks)
+  const cardBlock =
+    notice ??
+    message.blocks.find((block) => block.type === 'text' && nativeChatBotCardOf(block) !== null)
+  const card =
+    nativeChatBotMessageCardOf(message) ??
+    (cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null)
+  if (card?.kind === 'toolAdded') {
+    return 'tool'
+  }
+  if (card?.kind === 'memoryUpdated') {
+    return 'memory'
+  }
+  if (card?.kind === 'botRequest' || card?.kind === 'sentSessionRequest') {
+    return 'request'
+  }
+  return 'item'
+}
+
+function UpdateMark({
+  message,
+  kind
+}: {
+  message: NativeChatMessage
+  kind: UpdateMarkKind
+}): React.JSX.Element {
+  switch (kind) {
+    case 'agent':
+      return message.from ? (
+        <NativeChatAgentMessageMark message={message} from={message.from} />
+      ) : (
+        <ListTodo aria-hidden className="size-[11px]" strokeWidth={2.2} />
+      )
+    case 'automation':
+      return <Zap aria-hidden className="size-[11px]" strokeWidth={2.2} />
+    case 'tool':
+      return <Wrench aria-hidden className="size-[11px]" strokeWidth={2.2} />
+    case 'memory':
+      return <Brain aria-hidden className="size-[11px]" strokeWidth={2.2} />
+    case 'request':
+      return <Send aria-hidden className="size-[10.5px]" strokeWidth={2.2} />
+    case 'item':
+      return <ListTodo aria-hidden className="size-[11px]" strokeWidth={2.2} />
+  }
 }
 
 export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
@@ -101,6 +153,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
+  const markKind = updateMarkKind(head.newest)
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
@@ -129,8 +182,11 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
           aria-hidden
           className="pointer-events-none relative flex min-h-lh shrink-0 items-center"
         >
-          <span className="relative flex size-3.5 items-center justify-center">
-            <UpdateMark message={head.newest} />
+          <span
+            data-native-chat-bot-fold-mark={markKind}
+            className="relative inline-flex size-[18px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--foreground)_7%,var(--chat-canvas))] text-chat-foreground-faint dark:bg-[color-mix(in_srgb,var(--foreground)_9%,var(--chat-canvas))]"
+          >
+            <UpdateMark message={head.newest} kind={markKind} />
           </span>
         </span>
         <span

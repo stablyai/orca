@@ -258,7 +258,7 @@ it('folds a long run into one slot whatever its length', () => {
   expect(slots[0]?.kind === 'message' && slots[0].updates?.length).toBe(500)
 })
 
-it('leaves failed requests and timed approvals in order and treats hidden request mail as a boundary', () => {
+it('leaves failed requests and timed approvals in order and skips hidden request mail without splitting folds', () => {
   const hidden = mail('pointer')
   const from = hidden.from!
   hidden.from = {
@@ -303,7 +303,88 @@ it('leaves failed requests and timed approvals in order and treats hidden reques
         }
       )
     )
-  ).toEqual(['one', 'two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+  ).toEqual(['fold:one,two', 'approval-anchor', 'request-failed', 'fold:three,four'])
+})
+
+it('folds sent requests and importDone with adjacent starts while keeping action cards and open asks outside', () => {
+  const reopened: NativeChatMessage = { ...mail('reopened', 'Quill'), agentStart: true }
+  const sentRequest: NativeChatMessage = {
+    ...row('handed-to', 'system', 'Handed to Search'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Search',
+        botRequest: {
+          toBotId: 'b2',
+          toBotName: 'Search',
+          purpose: 'handoff',
+          subject: 'PR 892: review fixes',
+          messageId: 'msg-sent'
+        }
+      }
+    ]
+  }
+  const sentSession: NativeChatMessage = {
+    ...row('sent-session', 'system', 'Handed to Audit: Check logs'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Audit: Check logs',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const imported: NativeChatMessage = {
+    ...row('import-done', 'system', 'Import finished'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Import finished',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+  const offer: NativeChatMessage = {
+    ...row('offer', 'system', 'Connect Slack'),
+    blocks: [
+      {
+        type: 'text',
+        text: 'Connect Slack',
+        connectorOffer: { botId: 'b1', source: 'slack' }
+      }
+    ]
+  }
+  expect(
+    shape(
+      slotsOf([
+        reopened,
+        sentRequest,
+        sentSession,
+        askNote('ask', 'q1'),
+        imported,
+        mail('m1'),
+        offer,
+        mail('m2')
+      ])
+    )
+  ).toEqual([
+    'fold:reopened,handed-to,sent-session',
+    'needs-you:item-7',
+    'fold:import-done,m1',
+    'offer',
+    'm2'
+  ])
 })
 
 it('keeps a loaded fold key when an earlier page joins it and a worker row is merged', () => {

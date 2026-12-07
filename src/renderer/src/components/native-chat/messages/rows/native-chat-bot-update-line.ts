@@ -5,6 +5,7 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
+import { botRequestCardText } from '../../../../../../shared/bots/bot-request-card'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf
@@ -30,6 +31,8 @@ function cardLine(kind: string, t: Translate): string {
       return t('components.native-chat.botFold.memoryUpdated', 'Memory updated')
     case 'toolAdded':
       return t('components.native-chat.botFold.toolAdded', 'Tool added')
+    case 'importDone':
+      return t('components.native-chat.botFold.importDone', 'Import finished')
     default:
       return ''
   }
@@ -83,8 +86,18 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
       mark: 'automation'
     }
   }
-  const noticeCard = notice ? nativeChatBotCardOf(notice) : null
+  const cardBlock =
+    notice ??
+    message.blocks.find((block) => block.type === 'text' && nativeChatBotCardOf(block) !== null)
+  const noticeCard = cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null
   if (noticeCard) {
+    if (noticeCard.kind === 'botRequest') {
+      return { sender: null, line: firstLine(botRequestCardText(noticeCard.value)), mark: 'orca' }
+    }
+    if (noticeCard.kind === 'sentSessionRequest') {
+      const text = cardBlock && cardBlock.type === 'text' ? cardBlock.text : ''
+      return { sender: null, line: firstLine(text), mark: 'orca' }
+    }
     return { sender: null, line: cardLine(noticeCard.kind, t), mark: 'orca' }
   }
   return {

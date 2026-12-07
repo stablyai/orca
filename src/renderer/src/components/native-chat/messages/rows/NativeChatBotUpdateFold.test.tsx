@@ -127,3 +127,166 @@ it('shows the latest same-ID edit at the existing calm deadline', () => {
   act(() => vi.advanceTimersByTime(1))
   expect(preview()).toBe('Quill: Latest edit')
 })
+
+it('renders each update kind icon inside a neutral round badge', () => {
+  const itemMail: NativeChatMessage = {
+    id: 'im1',
+    role: 'user',
+    source: 'transcript',
+    timestamp: 2,
+    blocks: [{ type: 'text', text: 'Billing CSV export moved' }],
+    from: {
+      kind: 'agent',
+      senders: [
+        {
+          party: { address: 'orca:items', terminalHandle: null, orcaSessionId: null },
+          name: 'Orca'
+        }
+      ],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'relay',
+        dispatchId: null,
+        messages: [{ messageId: 'm1', runId: 'r1', from: 'orca:items' }]
+      }
+    }
+  }
+  const automation: NativeChatMessage = {
+    id: 'a1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 3,
+    blocks: [],
+    automationSaved: {
+      change: 'created',
+      automation: {
+        id: 'auto-1',
+        name: 'Nightly check',
+        enabled: true,
+        nextRunAt: 0,
+        updatedAt: 0,
+        dtstart: 0,
+        rrule: 'FREQ=DAILY',
+        workspaceId: null
+      }
+    }
+  }
+  const toolAdded: NativeChatMessage = {
+    id: 't1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 4,
+    blocks: [],
+    toolAdded: {
+      botId: 'b1',
+      tool: { name: 'metrics-probe', detail: 'Queue lag', remote: false },
+      addedAt: 4
+    }
+  }
+  const memoryUpdated: NativeChatMessage = {
+    id: 'mem1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 5,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Memory updated',
+        presentation: 'bot-memory-updated',
+        botMemoryUpdated: {
+          botId: 'b1',
+          added: ['Retry cap is 60s'],
+          removed: [],
+          topics: [],
+          otherChanges: 0
+        }
+      }
+    ]
+  }
+
+  const sentRequest: NativeChatMessage = {
+    id: 'req1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 6,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Search',
+        botRequest: {
+          toBotId: 'b2',
+          toBotName: 'Search',
+          purpose: 'handoff',
+          subject: 'PR 892: review fixes',
+          messageId: 'msg-sent'
+        }
+      }
+    ]
+  }
+  const sentSessionRequest: NativeChatMessage = {
+    id: 'sreq1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 7,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Handed to Audit · Check logs',
+        sentSessionRequest: {
+          purpose: 'handoff',
+          recipient: 'Audit',
+          subject: 'Check logs'
+        }
+      }
+    ]
+  }
+  const importDone: NativeChatMessage = {
+    id: 'imp1',
+    role: 'system',
+    source: 'transcript',
+    timestamp: 8,
+    blocks: [
+      {
+        type: 'text',
+        text: 'Imported',
+        botImportDone: {
+          app: 'OpenClaw',
+          name: 'Relay',
+          botId: 'b1',
+          created: [],
+          stayed: [],
+          paused: 0
+        }
+      }
+    ]
+  }
+
+  const cases: [NativeChatMessage, string, boolean, string?][] = [
+    [mail('m2'), 'agent', true],
+    [itemMail, 'item', false],
+    [automation, 'automation', false],
+    [toolAdded, 'tool', false],
+    [memoryUpdated, 'memory', false],
+    [sentRequest, 'request', false, 'Handed to Search: PR 892: review fixes'],
+    [sentSessionRequest, 'request', false, 'Handed to Audit · Check logs'],
+    [importDone, 'item', false, 'Import finished']
+  ]
+
+  for (const [newest, expectedKind, expectsAgentMark, expectedLine] of cases) {
+    const view = renderFold([mail('m1'), newest])
+    const badge = view.container.querySelector('[data-native-chat-bot-fold-mark]')!
+    expect(badge.getAttribute('data-native-chat-bot-fold-mark')).toBe(expectedKind)
+    expect(badge.className).toContain('rounded-full')
+    expect(badge.className).toContain('size-[18px]')
+    expect(Boolean(badge.querySelector('[data-mark]'))).toBe(expectsAgentMark)
+    if (!expectsAgentMark) {
+      expect(badge.querySelector('svg')).not.toBeNull()
+    }
+    if (expectedLine) {
+      expect(view.container.querySelector('[data-native-chat-bot-fold-line]')?.textContent).toBe(
+        expectedLine
+      )
+    }
+    view.unmount()
+  }
+})
