@@ -40,6 +40,12 @@ describe('agent.launch.before veto on the replay-safe launch path', () => {
     expect(replayError?.message).toBe(
       'agent.launch.before denied by plugin acme.guard: no agents here'
     )
+    expect(replayError?.data).toEqual(firstError?.data)
+    expect(replayError?.data).toEqual({
+      event: 'agent.launch.before',
+      pluginKey: 'acme.guard',
+      reason: 'no agents here'
+    })
     expect(classifyAgentLaunchReplayRefusal(replayError!, true)).toBe('failed')
   })
 })

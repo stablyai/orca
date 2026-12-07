@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import {
+  isPluginHookName,
   PLUGIN_HOOK_DENIED_CODE,
   type PluginHookName
 } from '../../../shared/plugins/contributions/plugin-hook-contribution'
@@ -42,6 +43,14 @@ export class PluginHookDeniedError extends Error {
     super(`${event} denied by plugin ${pluginKey}: ${reason}`)
     this.name = 'PluginHookDeniedError'
     this.data = { event, pluginKey, reason }
+  }
+
+  /** Rebuilds a recorded denial from its message, the form a replayed refusal keeps. */
+  static fromMessage(message: string): PluginHookDeniedError | null {
+    const match = /^(\S+) denied by plugin (\S+): ([\s\S]*)$/.exec(message)
+    return match && isPluginHookName(match[1])
+      ? new PluginHookDeniedError(match[1], match[2], match[3])
+      : null
   }
 }
 
