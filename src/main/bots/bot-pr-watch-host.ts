@@ -5,7 +5,8 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeBotAutomationSessions } from './bot-automation-sessions'
 import { fetchGitHubPrMeta } from './bot-pr-watch-github'
 import { BotPrWatchRuntime } from './bot-pr-watch-runtime'
-
+const isChanged = (e: unknown) =>
+  Boolean(e && typeof e === 'object' && 'code' in e && e.code === 'item_changed')
 export function createRuntimeBotPrWatch(runtime: OrcaRuntimeService, store: Store) {
   const sessions = runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true })
   const prWatch = new BotPrWatchRuntime({
@@ -22,13 +23,23 @@ export function createRuntimeBotPrWatch(runtime: OrcaRuntimeService, store: Stor
       void (await sessions.sendToBotChat(bot, chatId, text, run, 'owner')),
     handOffItem: async (itemUid, comment) => {
       const items = runtime.botItems.openedStore() ?? (await runtime.botItems.existingStore(false))
-      const item = items ? await items.get(itemUid) : null
-      if (items && item && isOpenBotItemStatus(item.status)) {
-        const actor = { kind: 'bot' as const, botId: item.ownerBotId, chatId: item.chatId }
-        await (item.status === 'needs_you'
-          ? items.comment(item.uid, comment, actor)
-          : items.set(item.uid, { status: 'needs_you', comment }, actor))
-        runtime.botItems.changed([item])
+      for (let i = 0; items && i < 2; i++) {
+        const item = await items.get(itemUid)
+        if (!item || !isOpenBotItemStatus(item.status)) {
+          return
+        }
+        const actor = { kind: 'bot' as const, botId: item.ownerBotId, chatId: item.chatId },
+          next = { status: 'needs_you' as const, comment, expectedVersion: item.version }
+        try {
+          await (item.status === 'needs_you'
+            ? items.comment(item.uid, comment, actor)
+            : items.set(item.uid, next, actor))
+          return runtime.botItems.changed([item])
+        } catch (err) {
+          if (i > 0 || !isChanged(err)) {
+            throw err
+          }
+        }
       }
     }
   })

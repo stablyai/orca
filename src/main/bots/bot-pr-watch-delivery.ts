@@ -4,18 +4,14 @@ import type { BotItemsRemote } from './bot-items-ops'
 import type { BotRunFields } from './bot-run-message-body'
 import { automationRunMemoryLabel } from './bot-turn-source'
 import * as gh from './bot-pr-watch-github'
-import {
-  evaluateBotPrWatchEvent,
-  preDraftRejection,
-  type BotPrWatchSettings
-} from './bot-pr-watch-policy'
+import * as pol from './bot-pr-watch-policy'
 import * as tr from './bot-pr-watch-triggers'
 export type BotPrWatchStoreHandle = Pick<
   BotItemsRemote,
   'prWatchByPr' | 'prWatchArm' | 'prWatchUpdate' | 'prWatchMarkTerminal' | 'prWatchSync'
 >
 export type BotPrWatchDeliveryDeps = {
-  settings: () => BotPrWatchSettings
+  settings: () => pol.BotPrWatchSettings
   githubCache: () => { pr: gh.PrCacheRecord }
   wakeBot: (bot: Bot, chatId: string, text: string, run: BotRunFields) => Promise<void>
   handOffItem: (itemUid: string, message: string) => Promise<void>
@@ -25,11 +21,6 @@ export type BotPrWatchDeliveryChange = {
   updated?: tr.BotPrWatchRecord
   terminalPr?: string
   clearMetaPr?: string
-}
-type Snap = {
-  settings: BotPrWatchSettings
-  eligible: ReadonlyMap<string, Bot>
-  hasExplicit: boolean
 }
 export type BotPrWatchDeliveryCtx = {
   store: BotPrWatchStoreHandle
@@ -42,7 +33,11 @@ export type BotPrWatchDeliveryCtx = {
   isWatchActive: (itemUid: string) => boolean
   flushIfPending: () => Promise<void> | null
   hasPendingItem: (uid: string) => boolean
-  snapshot: () => Snap
+  snapshot: () => {
+    settings: pol.BotPrWatchSettings
+    eligible: ReadonlyMap<string, Bot>
+    hasExplicit: boolean
+  }
   fetchMeta: (
     pr: string,
     sha: string | null,
@@ -51,56 +46,43 @@ export type BotPrWatchDeliveryCtx = {
   onChanged: (out: BotPrWatchDeliveryChange) => void
 }
 const DEFAULT_RETRY_MS = [250, 1_000] as const,
+  RB_SKIP = ['itemUid', 'chatId', 'ownerEventId', 'scannedEventId', 'humanAt'] as const,
   warn = (err: unknown) => console.warn('[bots] pr-watch delivery error', err),
   isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError',
   rollback = ({ botId: _b, prSubject: _p, createdAt: _c, ...r }: tr.BotPrWatchRecord) => {
     const p: tr.BotPrWatchPatch = r
-    return (
-      delete p.itemUid,
-      delete p.chatId,
-      delete p.ownerEventId,
-      delete p.scannedEventId,
-      delete p.humanAt,
-      p
-    )
+    RB_SKIP.forEach((k) => delete p[k])
+    return p
   },
   patchApplied = (u: tr.BotPrWatchRecord | null, p: tr.BotPrWatchPatch) => {
-    const vals = u ? new Map(Object.entries(u)) : null
-    return Boolean(
-      vals && Object.entries(p).every(([k, v]) => v === undefined || vals.get(k) === v)
-    )
+    const m = u ? new Map(Object.entries(u)) : null
+    return Boolean(m && Object.entries(p).every(([k, v]) => v === undefined || m.get(k) === v))
   }
 function wakeRun(ctx: BotPrWatchDeliveryCtx, beforeDelivery: () => boolean): BotRunFields {
-  const { botId, pr, eventKind, event, now } = ctx,
-    actor = event.actor?.trim() || undefined
-  const triggeredBy = {
-    source: 'github' as const,
-    event: eventKind,
-    place: pr,
-    ...(actor ? { actor } : {})
-  }
-  const ev = { ...triggeredBy, ...(event.url ? { url: event.url } : {}) }
-  const automation = {
-    id: tr.botPrWatchAutomationId(botId),
-    name: 'PR Watch',
-    enabled: true,
-    nextRunAt: 0,
-    dtstart: 0,
-    rrule: '',
-    workspaceId: '',
-    updatedAt: now
-  }
+  const { botId, pr, eventKind: event, event: e, now } = ctx,
+    actor = e.actor?.trim() || undefined,
+    triggeredBy = { source: 'github' as const, event, place: pr, ...(actor ? { actor } : {}) },
+    ev = { ...triggeredBy, ...(e.url ? { url: e.url } : {}) }
   return {
     memorySource: automationRunMemoryLabel('PR Watch', ev),
     triggeredBy,
+    beforeDelivery,
     automationRun: {
-      runId: `pr-watch:${botId}:${event.key}`,
-      automation,
+      runId: `pr-watch:${botId}:${e.key}`,
       trigger: 'event',
-      event: { ...ev, occurredAt: event.occurredAt },
-      instructionsLength: 0
-    },
-    beforeDelivery
+      event: { ...ev, occurredAt: e.occurredAt },
+      instructionsLength: 0,
+      automation: {
+        id: tr.botPrWatchAutomationId(botId),
+        name: 'PR Watch',
+        enabled: true,
+        nextRunAt: 0,
+        dtstart: 0,
+        rrule: '',
+        workspaceId: '',
+        updatedAt: now
+      }
+    }
   }
 }
 export async function admitBotPrWatchDelivery(
@@ -119,14 +101,15 @@ export async function admitBotPrWatchDelivery(
       watches.filter((w) => snap.eligible.has(w.botId)),
       snap.hasExplicit
     )
+    const ev = {
+      event: eventKind,
+      actor: event.actor,
+      prHeadSha: headSha,
+      occurredAt: event.occurredAt
+    }
     return {
       watch: watch!,
-      event: {
-        event: eventKind,
-        actor: event.actor,
-        prHeadSha: headSha,
-        occurredAt: event.occurredAt
-      },
+      event: ev,
       settings: snap.settings,
       isSingleOwner: Boolean(bot && owner?.botId === botId),
       hasOtherOwner: Boolean(owner && owner.botId !== botId),
@@ -168,7 +151,7 @@ export async function admitBotPrWatchDelivery(
       cur = input()
     }
   }
-  let decision = preDraftRejection(cur)
+  let decision = pol.preDraftRejection(cur)
   if (!decision) {
     const bypass = eventKind === 'pr_closed' || eventKind === 'pr_pushed'
     const c = !bypass ? gh.lookupCachedPr(deps.githubCache().pr, pr) : null
@@ -177,7 +160,7 @@ export async function admitBotPrWatchDelivery(
       now - c.fetchedAt <= gh.PR_WATCH_FRESH_CACHE_MS &&
       c.data.state !== 'merged' &&
       c.data.state !== 'closed' &&
-      (watch.draft !== true || c.fetchedAt > watch.updatedAt)
+      (watch.draft === null || c.fetchedAt > watch.updatedAt)
     if (fresh && (!headSha || c.data.headSha?.toLowerCase() === headSha.toLowerCase())) {
       prIsDraft = c.data.state === 'draft'
       headSha ??= c.data.headSha ?? null
@@ -186,7 +169,7 @@ export async function admitBotPrWatchDelivery(
       watch.draftCheckedAt === null ||
       now - watch.draftCheckedAt >= tr.PR_WATCH_DRAFT_RETRY_COOLDOWN_MS
     ) {
-      const live = await ctx.fetchMeta(pr, headSha, bypass)
+      const live = await ctx.fetchMeta(pr, headSha, bypass || watch.draft === true)
       const r = await reload(watch.itemUid)
       if (r !== 'ok') {
         return r === 'ack'
@@ -196,30 +179,32 @@ export async function admitBotPrWatchDelivery(
         if (input().isSingleOwner && !watch.pausedReason) {
           await store.prWatchUpdate(botId, pr, { draftCheckedAt: now })
         }
-      } else if (live.state !== 'open' && eventKind !== 'pr_merged' && eventKind !== 'pr_closed') {
+      } else if (
+        eventKind === 'pr_closed'
+          ? live.state === 'open'
+          : live.state !== 'open' && eventKind !== 'pr_merged'
+      ) {
         return true
       } else {
         prIsDraft = live.draft
         headSha ??= live.headSha
       }
     }
-    decision = evaluateBotPrWatchEvent({ ...input(), prIsDraft })
+    decision = pol.evaluateBotPrWatchEvent({ ...input(), prIsDraft })
   }
   if (!synced && (decision.kind === 'wake' || decision.kind === 'pause')) {
     const r = await reload(watch.itemUid)
     if (r !== 'ok') {
       return r === 'ack'
     }
-    decision = evaluateBotPrWatchEvent({ ...input(), prIsDraft })
+    decision = pol.evaluateBotPrWatchEvent({ ...input(), prIsDraft })
   }
-  const persist = async (
-    patch?: tr.BotPrWatchPatch,
-    term?: 'merged' | 'closed'
-  ): Promise<boolean> => {
+  const persist = async (patch?: tr.BotPrWatchPatch, term?: 'merged' | 'closed') => {
     if (term) {
-      return (await store.prWatchMarkTerminal(pr, term, event.key, now))
-        ? (ctx.onChanged({ terminalPr: pr }), true)
-        : false
+      return Boolean(
+        (await store.prWatchMarkTerminal(pr, term, event.key, now)) &&
+        (ctx.onChanged({ terminalPr: pr }), true)
+      )
     }
     const u = patch ? await store.prWatchUpdate(botId, pr, patch) : null
     return !patch ? true : patchApplied(u, patch) ? (ctx.onChanged({ updated: u! }), true) : false
@@ -242,12 +227,29 @@ export async function admitBotPrWatchDelivery(
   ) {
     return false
   }
+  const undo = (list: tr.BotPrWatchRecord[], paused: tr.BotPrWatchPauseReason | null) =>
+    Promise.all(
+      list.map(async (w) => {
+        const ex = { lastKey: event.key, itemUid: w.itemUid, pausedReason: paused },
+          min = { lastKey: w.lastKey, ...(paused !== null ? { pausedReason: w.pausedReason } : {}) }
+        const r =
+          (await store
+            .prWatchUpdate(w.botId, pr, rollback(w), { ...ex, ownerEventId: w.ownerEventId })
+            .catch(() => null)) ??
+          (await store.prWatchUpdate(w.botId, pr, min, ex).catch(() => null))
+        void (r && ctx.onChanged({ updated: r }))
+      })
+    )
   if (decision.kind === 'pause') {
-    if (signal.aborted || !ctx.snapshot().eligible.has(botId)) {
-      return false
+    if (!signal.aborted && ctx.snapshot().eligible.has(botId)) {
+      try {
+        await deps.handOffItem(watch.itemUid, decision.handOffMessage)
+        return true
+      } catch (err) {
+        warn(err)
+      }
     }
-    await deps.handOffItem(watch.itemUid, decision.handOffMessage).catch(warn)
-    return true
+    return (await undo([watch], decision.patch.pausedReason ?? null), false)
   }
   const stillWanted = () => {
     const s = ctx.snapshot()
@@ -279,14 +281,6 @@ export async function admitBotPrWatchDelivery(
       sync?.updatedWatches?.forEach((updated) => !signal.aborted && ctx.onChanged({ updated }))
     }
   }
-  const ex = { lastKey: event.key, pausedReason: term ?? null }
-  await Promise.all(
-    (term ? watches : [watch]).map((w) =>
-      store.prWatchUpdate(w.botId, pr, rollback(w), { ...ex, itemUid: w.itemUid }).then(
-        (r) => r && ctx.onChanged({ updated: r }),
-        () => undefined
-      )
-    )
-  )
+  await undo(term ? watches : [watch], term ?? null)
   return false
 }

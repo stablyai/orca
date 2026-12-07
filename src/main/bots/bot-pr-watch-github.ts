@@ -8,12 +8,13 @@ type PrSum = Pick<PRInfo, 'url' | 'state' | 'headSha'>
 export type PrCacheRecord = Readonly<Record<string, { data: PrSum | null; fetchedAt: number }>>
 export type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 export type BotPrWatchEventPayload = Exclude<TriggerDelivery['event'], { webhook: unknown }>
-export type BotPrWatchLiveMeta = {
-  draft: boolean
-  headSha: string | null
-  state: 'open' | 'closed' | 'merged'
-}
+type PrState = 'open' | 'closed' | 'merged'
+export type BotPrWatchLiveMeta = { draft: boolean; headSha: string | null; state: PrState }
 export const PR_WATCH_FRESH_CACHE_MS = 60_000
+export const setCapped = <K, V>(m: Map<K, V>, k: K, v: V) => (
+  m.size >= 512 && !m.has(k) && m.delete(m.keys().next().value!),
+  m.set(k, v)
+)
 const cacheIdx = new WeakMap<object, Map<string, { data: PrSum; fetchedAt: number }>>()
 const LABELS: Record<BotPrWatchEventKind, string> = {
   ci_failed: 'CI failed',
@@ -27,16 +28,14 @@ const LABELS: Record<BotPrWatchEventKind, string> = {
   pr_pushed: 'Commits pushed',
   pr_ready: 'PR ready for review'
 }
-export function waitAbortable(ms: number, signal: AbortSignal): Promise<boolean> {
-  if (signal.aborted) {
-    return Promise.resolve(false)
-  }
-  return new Promise((resolve) => {
-    const onAbort = () => (clearTimeout(t), resolve(false))
-    const t = setTimeout(() => (signal.removeEventListener('abort', onAbort), resolve(true)), ms)
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-}
+export const waitAbortable = (ms: number, s: AbortSignal): Promise<boolean> =>
+  s.aborted
+    ? Promise.resolve(false)
+    : new Promise((resolve) => {
+        const a = () => (clearTimeout(t), resolve(false))
+        const t = setTimeout(() => (s.removeEventListener('abort', a), resolve(true)), ms)
+        s.addEventListener('abort', a, { once: true })
+      })
 export function lookupCachedPr(cache: PrCacheRecord, pr: string) {
   const url = botItemPrUrl(pr)?.toLowerCase()
   if (!url) {
@@ -91,16 +90,19 @@ export async function fetchGitHubPrMeta(
     return null
   }
   try {
-    const jq = '{draft:.draft,headSha:.head.sha,state:.state,merged:.merged}'
-    const opts = { timeout: 5_000, idempotent: true, ...(signal ? { signal } : {}) }
     const { stdout } = await ghExecFileAsync(
-      ['api', `repos/${repo}/pulls/${num}`, '--jq', jq],
-      opts
+      [
+        'api',
+        `repos/${repo}/pulls/${num}`,
+        '--jq',
+        '{draft:.draft,headSha:.head.sha,state:.state,merged:.merged}'
+      ],
+      { timeout: 5_000, idempotent: true, ...(signal ? { signal } : {}) }
     )
-    const raw: unknown = JSON.parse(stdout.trim())
-    const m =
-      raw && typeof raw === 'object' && !Array.isArray(raw) ? new Map(Object.entries(raw)) : null
-    const draft = m?.get('draft'),
+    const raw: unknown = JSON.parse(stdout.trim()),
+      m =
+        raw && typeof raw === 'object' && !Array.isArray(raw) ? new Map(Object.entries(raw)) : null,
+      draft = m?.get('draft'),
       sha = m?.get('headSha')
     return !m || typeof draft !== 'boolean'
       ? null
@@ -120,8 +122,8 @@ export function createBotPrWatchMetaCache(
   now: () => number,
   signal: AbortSignal
 ) {
-  const inflight = new Map<string, Promise<BotPrWatchLiveMeta | null>>()
-  const fresh = new Map<string, { meta: BotPrWatchLiveMeta; fetchedAt: number }>()
+  const inflight = new Map<string, Promise<BotPrWatchLiveMeta | null>>(),
+    fresh = new Map<string, { meta: BotPrWatchLiveMeta; fetchedAt: number }>()
   return {
     delete: (pr: string) => void fresh.delete(pr),
     clear: () => (fresh.clear(), inflight.clear()),
@@ -129,22 +131,20 @@ export function createBotPrWatchMetaCache(
       void (bypass && fresh.delete(pr))
       const hit = !bypass ? fresh.get(pr) : undefined
       const ok =
-        hit && now() - hit.fetchedAt <= PR_WATCH_FRESH_CACHE_MS && hit.meta.state === 'open'
-      if (ok && (!sha || hit.meta.headSha?.toLowerCase() === sha.toLowerCase())) {
+        hit &&
+        now() - hit.fetchedAt <= PR_WATCH_FRESH_CACHE_MS &&
+        hit.meta.state === 'open' &&
+        (!sha || hit.meta.headSha?.toLowerCase() === sha.toLowerCase())
+      if (ok) {
         return Promise.resolve(hit.meta)
       }
-      const existing = !bypass ? inflight.get(pr) : undefined
-      if (existing) {
-        return existing
+      if (!bypass && inflight.has(pr)) {
+        return inflight.get(pr)!
       }
       const req = fetchPrMeta(pr, signal)
-        .then((meta) => {
-          if (meta && !signal.aborted) {
-            void (fresh.size >= 512 && !fresh.has(pr) && fresh.delete(fresh.keys().next().value!))
-            fresh.set(pr, { meta, fetchedAt: now() })
-          }
-          return meta
-        })
+        .then(
+          (m) => (m && !signal.aborted && setCapped(fresh, pr, { meta: m, fetchedAt: now() }), m)
+        )
         .catch(() => null)
         .finally(() => void (inflight.get(pr) === req && inflight.delete(pr)))
       return !bypass ? (inflight.set(pr, req), req) : req
@@ -155,10 +155,9 @@ export function createPrLaneQueue() {
   const lanes = new Map<string, Promise<void>>(),
     noop = () => undefined
   return <T>(pr: string, op: () => Promise<T>): Promise<T> => {
-    const next = (lanes.get(pr) ?? Promise.resolve()).catch(noop).then(op)
-    const tail = next.then(noop, noop)
+    const next = (lanes.get(pr) ?? Promise.resolve()).catch(noop).then(op),
+      tail = next.then(noop, noop)
     lanes.set(pr, tail)
-    void tail.finally(() => void (lanes.get(pr) === tail && lanes.delete(pr)))
-    return next
+    return (void tail.finally(() => void (lanes.get(pr) === tail && lanes.delete(pr))), next)
   }
 }

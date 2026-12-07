@@ -540,9 +540,10 @@ describe('BotPrWatchRuntime', () => {
         now: NOW
       })
       ro.reopenReadOnly()
-      const ok = await ro.runtime.handleTriggerDelivery(
-        delivery('bot-a', 'bpw:comment', { key: 'k-ro-1', occurredAt: NOW + 1_000 })
-      )
+      ro.runtime.start()
+      await ro.runtime.flush()
+      expect(ro.runtime.triggers().length).toBeGreaterThan(0)
+      const ok = await ro.send('bot-a', 'bpw:comment', { key: 'k-ro-1', occurredAt: NOW + 1_000 })
       expect(ok).toBe(false)
       expect(ro.wakes).toHaveLength(0)
     } finally {
