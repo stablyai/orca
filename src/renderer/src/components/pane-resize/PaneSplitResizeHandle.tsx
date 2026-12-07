@@ -301,7 +301,15 @@ export function ResizeHandle({
       const handle = event.currentTarget
       const firstPane = handle.previousElementSibling as HTMLElement | null
       const secondPane = handle.nextElementSibling as HTMLElement | null
-      if (!firstPane || !secondPane || activeResizeCleanupRef.current) {
+      // Modified arrows belong to app and OS shortcuts.
+      if (
+        !firstPane ||
+        !secondPane ||
+        activeResizeCleanupRef.current ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
         return
       }
       const current =
@@ -361,6 +369,8 @@ export function ResizeHandle({
       aria-valuenow={Math.round(ratio * 100)}
       aria-valuetext={`${Math.round(ratio * 100)}%`}
       onPointerDown={onPointerDown}
+      // Why: a pointer press must not leave focus here; arrows should go back to the pane, not resize it.
+      onMouseDown={(event) => event.preventDefault()}
       onKeyDown={onKeyDown}
     >
       {grabSegments?.map((style, index) => (

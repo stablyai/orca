@@ -2477,10 +2477,23 @@ html.native-shell .app-layout {
 }
 
 .panel-drag-handle:is(.is-vertical, .is-horizontal, .is-edge-left):focus-visible
-  > .panel-drag-handle-band::before,
-.tab-group-split-resize-handle:not(.is-gutter):focus-visible::after {
+  > .panel-drag-handle-band::before {
   background-color: var(--muted-foreground);
   opacity: 1;
+}
+
+/* A plain split handle already shows a line at rest; focus outlines the handle instead. */
+.tab-group-split-resize-handle:not(.is-gutter):focus-visible {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
+
+/* Forced colors drop the themed line; keep a system focus outline. */
+@media (forced-colors: active) {
+  .panel-drag-handle:focus-visible,
+  .tab-group-split-resize-handle:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 
 /* Crossing a thin seam or card gutter should not flash it; the highlight waits for a resting pointer, but a drag shows it at once. */
