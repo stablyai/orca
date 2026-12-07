@@ -78,6 +78,7 @@ export async function buildRuntimePtySpawnOptions(
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     selectedCodexHomePath: ctx.selectedCodexHomePath,
     shellOverride: ctx.daemonShellOverride,
+    gitBashAvailable: ctx.gitBashAvailable,
     paneKey: ctx.spawnIdentityPaneKey,
     sessionId: ctx.sessionId,
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
@@ -100,6 +101,7 @@ export async function buildRuntimePtySpawnOptions(
     isFreshSessionId: ctx.ownsNewIncarnation,
     // Host requests, including defaults, are intentional; only a live cached grid outranks them.
     requestIsUnmeasured: false,
+    startGridUnmeasured: args.startGridUnmeasured === true,
     cols: args.cols,
     rows: args.rows
   })

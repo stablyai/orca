@@ -1,3 +1,4 @@
+import { isWatcherChildConnected } from '../child-lifecycle/parcel-watcher-child-messaging'
 import type { ChildProcess } from 'node:child_process'
 import {
   resetPendingSubscribeAttempt,
@@ -162,7 +163,12 @@ export function createHostWatcherSubscription({
       return killWatcherChildIfIdle()
     }
     const child = getChild()
-    if (!child?.connected) {
+    const childExited = child !== null && (child.exitCode !== null || child.signalCode !== null)
+    if (!isWatcherChildConnected(child)) {
+      if (childExited) {
+        // Child already exited and is draining final buffered stdout frames; let EOF drive recovery.
+        return Promise.resolve()
+      }
       return terminateUnavailableChild(child)
     }
     return new Promise((resolve, reject) => {

@@ -324,10 +324,11 @@ export function structuredChatNaming(
   if (!record) {
     return null
   }
-  const tab = sources.chatTab(record.location.workspaceId, record.sessionId)
-  const fallback = tab?.label.trim() || defaultAgentChatLabel(record.provider)
-  const shownName = sources.records ? agentSessionRecordShownName(sources.records, record) : null
-  const botName = homeBotName(sources.store, record.location.workspaceId)
-  const ownName = botName || structuredChatDisplayName(tab?.customLabel, shownName, '') || null
-  return { ownName, fallback, agent: record.provider, bot: Boolean(botName) }
+  const { location, provider, conversationNameSource } = record
+  const tab = sources.chatTab(location.workspaceId, record.sessionId)
+  const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
+  const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
+  const botName = homeBotName(sources.store, location.workspaceId)
+  const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
+  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
 }

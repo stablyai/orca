@@ -1,20 +1,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
-import { ChevronsUpDown } from 'lucide-react-native'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import {
+  triggerError,
+  triggerSelection,
+  triggerSuccess
+} from '../../../../platform/haptics/haptics'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
-import { normalizeHostedReviewHeadRef } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import {
+  hostedReviewBaseLabel,
+  normalizeHostedReviewHeadRef
+} from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
 } from '../../creation/hosted-review-copy'
-import '../../creation/mobile-hosted-review-create-intent'
 import type { MobileHostedReviewCreateIntentProgress } from '../../creation/mobile-hosted-review-create-intent'
 
 import {
@@ -220,6 +226,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       return
     }
     createInFlightRef.current = true
+    triggerSelection()
     const createdKey = keptKey
     setCreating(true)
     setMessage(null)
@@ -369,24 +376,26 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
             <ListRow
               key="base"
               title={t('pullRequest.createSheet.base', 'Base')}
-              value={fields.base}
-              accessory={<ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} />}
+              value={hostedReviewBaseLabel(fields.base)}
+              picker
               onPress={() => setPickingBase(true)}
               // Generated text describes the base it was asked about, so the base waits for it.
               disabled={creating || generating}
             />
-            <ListRow
-              key="draft"
-              title={t('pullRequest.createSheet.draft', 'Create as draft')}
-              accessory={
-                <MobileSwitch
-                  value={fields.draft}
-                  onValueChange={(value) => update({ draft: value })}
-                  disabled={creating}
-                  accessibilityLabel={t('pullRequest.createSheet.draft', 'Create as draft')}
-                />
-              }
-            />
+            {hostedReviewProviderSupportsDraft(fields.provider) ? (
+              <ListRow
+                key="draft"
+                title={t('pullRequest.createSheet.draft', 'Create as draft')}
+                accessory={
+                  <MobileSwitch
+                    value={fields.draft}
+                    onValueChange={(value) => update({ draft: value })}
+                    disabled={creating}
+                    accessibilityLabel={t('pullRequest.createSheet.draft', 'Create as draft')}
+                  />
+                }
+              />
+            ) : null}
           </ListGroup>
           {commitFailure ? (
             <MobileCommitFailurePanel failure={commitFailure} action={commitFailureAction} />

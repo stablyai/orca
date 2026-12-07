@@ -36,6 +36,7 @@ export const BOT_ERROR_CODES = [
   'bot_avatar_invalid',
   'bot_avatar_changed',
   'bot_avatar_home_unreadable',
+  'bot_memory_no_fact',
   BOT_OFFER_ALREADY_ANSWERED
 ] as const
 
@@ -57,6 +58,8 @@ export const BotCreate = lazyZodSchema(() =>
     avatarColor: BotAvatarColorSchema.optional(),
     /** Absent, the mascot wears nothing. Any well-formed id, so a newer client's outfit is kept for it. */
     avatarOutfit: BotStoredOutfitSchema.optional(),
+    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
+    projectId: z.string().min(1).max(256).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -100,9 +103,21 @@ export const BotCreate = lazyZodSchema(() =>
 
 /** `orca bot create --offer`: a card in the calling bot's chat proposing a new bot; Orca picks its mascot. */
 export const BotCreateOfferRequest = lazyZodSchema(() =>
-  BotProposalSchema.omit({ mascot: true }).extend({
-    callerSessionId: requiredString("Run this from a bot's chat.")
-  })
+  BotProposalSchema.omit({ mascot: true, destination: true })
+    .extend({
+      callerSessionId: requiredString("Run this from a bot's chat."),
+      on: z
+        .string()
+        .refine((value) => value.trim().length > 0, 'Missing saved Orca server for --on.')
+        .optional()
+    })
+    .refine(({ on, worktrees }) => on === undefined || !worktrees?.length, {
+      message: '--on cannot be combined with --worktree.'
+    })
+)
+
+export const BotAgentChoices = lazyZodSchema(() =>
+  z.object({ proposedName: BotNameSchema.optional() })
 )
 
 /** Sent to each paired server when a bot is deleted, so its links there go too. */
@@ -159,6 +174,8 @@ export const BotUpdate = lazyZodSchema(() =>
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+        projectId: z.string().min(1).max(256).nullable().optional(),
+        projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
         // Only the changed fields; the host merges them into the saved setting.
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
         // Only the changed fields, like Look around.

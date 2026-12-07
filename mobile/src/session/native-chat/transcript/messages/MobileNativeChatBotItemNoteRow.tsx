@@ -8,6 +8,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import type {
   BotItemNoteItem,
   BotItemNoteView
@@ -20,14 +21,17 @@ import {
 } from '../../../../../../src/shared/bots/bot-item-note-lines'
 import { botItemStatusName } from '../../../../../../src/shared/bots/bot-item-status-name'
 import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-item-open'
+import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { Prose } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
+import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
 import { scaledType, stylesSheet } from './mobile-native-chat-message-styles'
 
@@ -157,10 +161,12 @@ function leadLength({ lead, chat, link }: BotItemNoteLine & { kind: 'line' }): n
 
 function QuietLine({
   line,
-  fontScale
+  fontScale,
+  ownerName
 }: {
   line: BotItemNoteLine & { kind: 'line' }
   fontScale: number
+  ownerName?: string | null
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesThemedSheet)
@@ -171,6 +177,7 @@ function QuietLine({
   const chips = allChips ? line.items : line.items.slice(0, CHIPS_SHOWN)
   const hiddenChips = line.items.length - chips.length
   const end = lineEnd(line)
+  const ownerBadge = ownerName ? <OwnerBadge name={ownerName} type={type} /> : null
   // A detail's colon stays on the chip's line when the rest wraps.
   const glued = !line.tail && line.detail ? ':' : null
   const icon = (
@@ -189,6 +196,7 @@ function QuietLine({
             {glued ? <Text style={[styles.text, styles.lead, type]}>{glued}</Text> : null}
           </View>
           {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+          {ownerBadge}
         </View>
       </View>
     )
@@ -221,6 +229,7 @@ function QuietLine({
             </Pressable>
           ) : null}
           {end ? <Text style={[styles.text, type]}>{end}</Text> : null}
+          {ownerBadge}
         </View>
       </View>
     </View>
@@ -229,32 +238,67 @@ function QuietLine({
 
 function CommentLine({
   line,
+  rowId,
   fontScale,
-  belowAnother
+  belowAnother,
+  ownerName
 }: {
   line: BotItemNoteLine & { kind: 'comment' }
+  rowId: string
   fontScale: number
   belowAnother: boolean
+  ownerName?: string | null
 }): React.JSX.Element {
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
   const open = useContext(BotItemOpenContext)
+  const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const images = line.images?.length ? line.images : null
+  const visible = useMobileNativeChatRowVisible(images ? rowId : null)
   // The comment's images go with its mail, so the [Image #N] its send wrote go, as on desktop.
   const text = stripSentImagePromptMarkers(line.text, line.images?.length ?? 0)
   return (
     // A message, so a row gap below what the note drew above it, not the lines' 3 pt.
-    <View style={[messageStyles.userBubble, styles.comment, belowAnother && styles.belowAnother]}>
-      <View style={styles.commentOn}>
-        <ListTodo size={12 * fontScale} strokeWidth={2} color={colors.textMuted} />
-        <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
-          {t('bots.items.chat.commentOn', 'On')}
-        </Text>
-        <ItemChip item={line.item} fontScale={fontScale} open={open} />
+    <View style={[styles.commentColumn, belowAnother && styles.belowAnother]}>
+      {images ? (
+        <View style={styles.commentImages}>
+          <MobileBotItemCommentImages
+            images={images}
+            source={imageSource ?? null}
+            inChat
+            visible={visible}
+          />
+        </View>
+      ) : null}
+      <View style={[messageStyles.userBubble, styles.comment]}>
+        <View style={styles.commentOn}>
+          <ListTodo size={12 * fontScale} strokeWidth={2} color={colors.textMuted} />
+          <Text style={[styles.text, scaledType(typography.metaSize, fontScale)]}>
+            {t('bots.items.chat.commentOn', 'On')}
+          </Text>
+          <ItemChip item={line.item} fontScale={fontScale} open={open} />
+          {ownerName ? (
+            <OwnerBadge name={ownerName} type={scaledType(typography.metaSize, fontScale)} />
+          ) : null}
+        </View>
+        {text.trim() ? (
+          <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
+        ) : null}
       </View>
-      <Prose block={{ type: 'text', text }} text={text} userMessage fontScale={fontScale} />
     </View>
+  )
+}
+
+function OwnerBadge({ name, type }: { name: string; type: ReturnType<typeof scaledType> }) {
+  const styles = useThemedStyles(stylesThemedSheet)
+  const t = useMobileTranslation()
+  return (
+    <Text style={[styles.text, type]}>
+      {`· ${t('bots.items.chat.forBotLead', 'For')} `}
+      <Text style={styles.ownerName}>{name}</Text>
+    </Text>
   )
 }
 
@@ -273,18 +317,28 @@ export function MobileNativeChatBotItemNoteRow({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   const t = useMobileTranslation()
+  const lines = noteLines(note, t)
+  const ownerName = resolveBotItemOwnerName(note.owner)
+  const firstActivityIndex = lines.findIndex((line) => line.kind === 'line')
   return (
     <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
-      {noteLines(note, t).map((line, index) =>
+      {lines.map((line, index) =>
         line.kind === 'comment' ? (
           <CommentLine
             key={`comment:${line.item.uid}`}
             line={line}
+            rowId={rowId}
             fontScale={fontScale}
             belowAnother={index > 0}
+            ownerName={firstActivityIndex === -1 && index === 0 ? ownerName : null}
           />
         ) : (
-          <QuietLine key={`line:${line.items[0]!.uid}`} line={line} fontScale={fontScale} />
+          <QuietLine
+            key={`line:${line.items[0]!.uid}`}
+            line={line}
+            fontScale={fontScale}
+            ownerName={index === firstActivityIndex ? ownerName : null}
+          />
         )
       )}
     </View>
@@ -323,9 +377,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     alignItems: 'flex-start',
     gap: spacing.sm
   },
-  icon: {
-    justifyContent: 'center'
-  },
+  icon: { justifyContent: 'center' },
   // One item: the lead, its chip and the rest flow as one sentence.
   flow: {
     flex: 1,
@@ -335,40 +387,14 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     columnGap: spacing.xs
   },
-  flowChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    maxWidth: '100%',
-    flexShrink: 1
-  },
-  beside: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.xs
-  },
-  stacked: {
-    flex: 1,
-    minWidth: 0
-  },
-  lead: {
-    flexShrink: 0
-  },
-  chips: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'flex-start',
-    paddingVertical: 2.5,
-    gap: 5
-  },
-  text: {
-    color: colors.textMuted,
-    flexShrink: 1
-  },
-  more: {
-    color: colors.textSecondary
-  },
+  flowChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
+  beside: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
+  stacked: { flex: 1, minWidth: 0 },
+  lead: { flexShrink: 0 },
+  chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
+  text: { color: colors.textMuted, flexShrink: 1 },
+  ownerName: { color: colors.textPrimary, fontWeight: '500' },
+  more: { color: colors.textSecondary },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -383,14 +409,14 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     color: colors.textSecondary
   },
-  comment: {
-    alignSelf: 'flex-end',
-    gap: spacing.xs
-  },
+  commentColumn: { alignItems: 'flex-end', gap: spacing.xs },
+  commentImages: { width: '88%' },
+  comment: { gap: spacing.xs },
   // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
   belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
   commentOn: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 6
   }

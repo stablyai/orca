@@ -9,12 +9,17 @@ import { ArtifactPreview } from './ArtifactPreview'
 export function ArtifactDetailDrawer({
   item,
   deleting,
+  deleteDisabled,
   onClose,
+  onClosed,
   onDelete
 }: {
   item: ArtifactListItem | null
   deleting: boolean
+  deleteDisabled: boolean
   onClose: () => void
+  /** After the sheet returns focus on close; refocuses the page if the row that opened it was deleted. */
+  onClosed: () => void
   onDelete: (item: ArtifactListItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -23,6 +28,7 @@ export function ArtifactDetailDrawer({
       <SheetContent
         side="right"
         showCloseButton={false}
+        onCloseAutoFocus={onClosed}
         // Electron webviews cannot paint within transformed ancestors; suppress the sheet slide. Reserve macOS traffic-light width; the variable is zero on Windows/Linux.
         className="h-full w-[min(96rem,calc(100vw-var(--mac-traffic-lights-width,0px)))] max-w-none translate-x-0 p-0 sm:max-w-[min(96rem,calc(100vw-var(--mac-traffic-lights-width,0px)))] data-[state=closed]:translate-x-0 data-[state=open]:translate-x-0"
       >
@@ -38,6 +44,7 @@ export function ArtifactDetailDrawer({
             </VisuallyHidden.Root>
             <ArtifactDetailHeader
               deleting={deleting}
+              deleteDisabled={deleteDisabled}
               item={item}
               title={
                 <SheetTitle className="truncate text-base font-semibold">

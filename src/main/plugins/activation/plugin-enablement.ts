@@ -56,12 +56,17 @@ export async function applyPluginConsent(input: {
   await pluginService.reconcileActivationState()
 }
 
-/** Drops a plugin's recorded approval without disabling it, so it waits for review. */
-export async function revokePluginConsent(input: {
+/**
+ * Drops a plugin's recorded approval without disabling it, so it waits for review. Returns the
+ * step that applies the drop to running plugins.
+ * Why two steps: applying waits on the plugin service queue, which an uninstall holds while it
+ * waits for the install queue. An install drops inside its queue and applies after leaving it.
+ */
+export function revokePluginConsent(input: {
   store: Store
   pluginService: PluginService | null
   pluginKey: string
-}): Promise<void> {
+}): () => Promise<void> {
   const { store, pluginService, pluginKey } = input
   // Why throw: an install that cannot drop the old approval must not publish.
   if (!pluginService) {
@@ -69,11 +74,11 @@ export async function revokePluginConsent(input: {
   }
   const consents = normalizePluginConsents(store.getSettings().pluginConsents)
   if (!(pluginKey in consents)) {
-    return
+    return async () => undefined
   }
   delete consents[pluginKey]
   store.updateSettings({ pluginConsents: consents }, { notifyListeners: true })
-  await pluginService.reconcileActivationState()
+  return () => pluginService.reconcileActivationState()
 }
 
 /** Enabling cannot bypass missing/stale consent. */

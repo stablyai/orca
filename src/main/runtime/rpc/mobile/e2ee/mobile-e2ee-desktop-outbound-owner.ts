@@ -2,7 +2,6 @@ import type { WebSocket } from 'ws'
 import type { WsOutboundBackpressureQueue } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import {
   createLegacyMobileE2EEReplyQueue,
-  isMobileE2EEOutboundItemWithinLimit,
   type MobileE2EEOutboundBudgetClose,
   type MobileE2EEOutboundCap
 } from './mobile-e2ee-outbound-admission'
@@ -80,11 +79,11 @@ export class MobileE2EEDesktopOutboundOwner {
     method: string,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
-    if (!isMobileE2EEOutboundItemWithinLimit(plain)) {
+    const plainBytes = desktopMobileE2EEV2OutboundItemBytes(plain)
+    if (!Number.isFinite(plainBytes)) {
       this.onClose({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
       return false
     }
-    const item = compressMobileE2EEV2Item(plain, this.clientCapabilities.current, options)
     if (!this.socketMemory) {
       this.overflow('socketSources')
       return false
@@ -96,7 +95,14 @@ export class MobileE2EEDesktopOutboundOwner {
       socketMemory: this.socketMemory,
       onOverflow: (evidence) => this.overflow(evidence.cap)
     })
-    const bytes = desktopMobileE2EEV2OutboundItemBytes(item)
+    // Drop backlogged frames before running synchronous gzip compression.
+    if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(plainBytes)) {
+      return 'backlogged'
+    }
+    const itemWithBytes: DesktopMobileE2EEV2OutboundItem =
+      plain.kind === 'text' ? { ...plain, byteLength: plainBytes - 82 } : plain
+    const item = compressMobileE2EEV2Item(itemWithBytes, this.clientCapabilities.current, options)
+    const bytes = item === itemWithBytes ? plainBytes : desktopMobileE2EEV2OutboundItemBytes(item)
     if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
       return 'backlogged'
     }

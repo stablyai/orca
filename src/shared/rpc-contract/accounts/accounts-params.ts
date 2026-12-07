@@ -1,5 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  CLAUDE_RESET_GRANT_ID_REGEX,
+  CLAUDE_RESET_REQUEST_ID_REGEX
+} from '../../agent-usage/rate-limits/claude-reset-grants'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
@@ -59,7 +63,9 @@ export const SelectClaudeAccountParams = lazyZodSchema(() =>
     // The switching client's own choice for the host's running terminals; older hosts strip this.
     runningSessions: z.enum(['ask', 'restart', 'keep']).optional(),
     // Answers the Ask an earlier switch to this account left open; never switches accounts itself.
-    answersAsk: z.literal(true).optional()
+    answersAsk: z.literal(true).optional(),
+    // Identifies the Ask being answered so an older toast cannot stop a later switch's sessions.
+    answersAskId: z.string().min(1).optional()
   })
 )
 
@@ -104,6 +110,16 @@ export const ConsumeCodexResetCreditParams = lazyZodSchema(() =>
     .strict()
 )
 
+export const UseClaudeResetGrantParams = lazyZodSchema(() =>
+  z
+    .object({
+      accountId: z.string().min(1).max(512).nullable(),
+      grantId: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX, 'Invalid grantId'),
+      requestId: z.string().regex(CLAUDE_RESET_REQUEST_ID_REGEX, 'Invalid requestId')
+    })
+    .strict()
+)
+
 export const AddClaudeFromConfigDirParams = lazyZodSchema(() =>
   z.object({
     configDir: z.string().min(1, 'Missing configDir'),
@@ -125,12 +141,33 @@ export const AddCodexFromHomeParams = lazyZodSchema(() =>
   })
 )
 
+export const ExplicitUsageRefreshProvider = lazyZodSchema(() =>
+  z.enum([
+    'claude',
+    'codex',
+    'antigravity',
+    'grok',
+    'cursor',
+    'copilot',
+    'opencode-go',
+    'zcode',
+    'deepseek'
+  ])
+)
+export type ExplicitUsageRefreshProvider = z.infer<typeof ExplicitUsageRefreshProvider>
+
 // Account list opts out: forced usage refresh bypasses throttle/Retry-After and costs a serial round trip per account.
 export const ListAccountsParams = lazyZodSchema(() =>
   z.object({
     refreshUsage: z.boolean().default(true),
     // Older hosts strip this and skip the refresh, which matches their prior behavior.
-    refreshStaleUsage: z.boolean().optional()
+    refreshStaleUsage: z.boolean().optional(),
+    // Older hosts strip this and fall back to refreshUsage, preserving backwards compatibility.
+    refreshProvider: ExplicitUsageRefreshProvider.optional(),
+    displayedAccounts: z
+      .array(z.enum(['claude', 'codex']))
+      .max(2)
+      .optional()
   })
 )
 

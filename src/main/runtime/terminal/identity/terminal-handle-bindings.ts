@@ -7,8 +7,9 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import { randomUUID } from 'node:crypto'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import type { TerminalHandleAccess } from '../../agent-senders/runtime-agent-sender-associations'
-import { readIssuedTerminalHandles } from './terminal-issued-handle-reader'
+import { readIssuedTerminalHandlesFromIdentity } from './terminal-issued-handle-reader'
 
 export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntimeWithBuildPtyTerminalSummary {
   protected bindPtyIncarnationHandle(
@@ -116,15 +117,14 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
     return {
       issueLeafHandle: (leaf) => this.issueHandle(leaf),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
-      ...readIssuedTerminalHandles({
-        leafHandle: (leaf) => this.handleByLeafKey.get(this.getLeafKey(leaf.tabId, leaf.leafId)),
-        ptyHandles: () => this.handleByPtyId,
-        incarnations: () => this.handleByPtyIncarnation,
-        ptys: () => this.ptysById,
-        handles: () => this.handles,
-        runtimeId: () => this.runtimeId,
-        rendererGraphEpoch: () => this.rendererGraphEpoch
-      })
+      terminalBindingRevision: () => this.terminalIdentity.bindingRevision,
+      // Lazy: runtime-service-state initializes agentProjections before this subclass initializes terminalIdentity.
+      ...readIssuedTerminalHandlesFromIdentity(
+        () => this.terminalIdentity,
+        (tabId, leafId) => this.getLeafKey(tabId, leafId),
+        () => this.runtimeId,
+        ORCA_LAYOUT_OWNER_IS_MAIN ? () => startedMainTerminalSurfaces(this)?.surfaces() : undefined
+      )
     }
   }
 

@@ -89,7 +89,8 @@ const ENTRIES: AgentPickerEntry[] = [
   entry('claude-agent-teams', 'Claude agent teams', ['terminal'], claudeModels),
   entry('codex', 'Codex', ['chat', 'terminal'], codexModels),
   entry('grok', 'Grok', ['terminal']),
-  entry('opencode', 'OpenCode', [])
+  entry('opencode', 'OpenCode', []),
+  entry('gemini', 'Gemini', ['terminal'])
 ]
 
 function menuModel(entries: AgentPickerEntry[]): NewTabAgentMenuModel {
@@ -147,6 +148,16 @@ function HandOffField({ entries = ENTRIES }: { entries?: AgentPickerEntry[] }): 
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200))
 const click = (selector: string) => document.querySelector<HTMLElement>(selector)?.click()
+// The prompt composer is lazy; wait for it so the card has its full height.
+const composerLoaded = async () => {
+  for (
+    let i = 0;
+    i < 50 && !document.querySelector('[data-agent-launch-setup] [contenteditable]');
+    i++
+  ) {
+    await settle()
+  }
+}
 const openDropdown = async () => {
   const trigger = document.querySelector<HTMLElement>('[data-agent-launch-picker-trigger]')
   trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
@@ -344,13 +355,35 @@ export const newTabSubmenuCodex = defineFixture({
   }
 })
 
-/** Antigravity isn't installed, so its chat offers to install it. */
+/** Antigravity's card at full height: models, effort, prompt and both Launch buttons. */
+export const newTabSubmenuAntigravity = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
+  interact: async () => {
+    click('[aria-label="Configure Antigravity"]')
+    await composerLoaded()
+  }
+})
+
+/** A short window caps the card: the model list gives up room, the Launch row keeps its padding. */
+export const newTabSubmenuShortWindow = defineFixture({
+  width: 760,
+  render: () => <NewTabMenu entries={[...ENTRIES.slice(0, 3), AGY_ENTRIES[1]]} />,
+  interact: async () => {
+    click('[aria-label="Configure Antigravity"]')
+    await composerLoaded()
+    const card = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-content"]')
+    card?.style.setProperty('max-height', '320px')
+    await settle()
+  }
+})
+
+/** No agent is ready, so the list holds the ones to install: Antigravity's chat offers to. */
 export const newTabSetupChat = defineFixture({
   width: 320,
   render: () => (
     <NewTabMenu
       entries={[
-        ...ENTRIES.slice(0, 3),
         {
           ...entry('antigravity', 'Antigravity', ['chat']),
           rows: [{ kind: 'chat', agent: 'antigravity', setup: true }],

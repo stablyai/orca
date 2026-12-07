@@ -1,14 +1,20 @@
 // Scanner-owned SQLite rows back the hot cache; failures fall back to transcript parsing (#9210).
 import { stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
 import { importLegacySessionParseCacheJson } from './session-parse-cache-legacy-json'
+import { withSessionParseCacheTrace } from './session-parse-cache-trace'
+import {
+  pruneOtherSessionParseCacheVersions,
+  sessionParseCacheDatabasePath
+} from './session-parse-cache-version-files'
 import {
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
+  trimSessionParseCacheForIdle,
   type PersistedSessionParseCacheEntry,
   type SessionScopeCwdRead,
   type SessionScopeCwdStamp
@@ -24,7 +30,6 @@ const RECHECK_BATCH_ROWS = 1_000
 // Never stat WSL rows: stopped distros can boot or hang; expire unused rows after 180 days instead.
 const WSL_PATH_GLOB = '[\\/][\\/][wW][sS][lL][.$]*'
 const WSL_EXPIRE_AFTER_MS = 180 * 24 * 60 * 60_000
-const SQLITE_SESSION_AGENTS = ['opencode', 'opencode2', 'zcode', 'hermes'] as const
 
 export type SessionParseCachePersistenceOptions = {
   // The legacy JSON file; the database sits beside it.
@@ -76,22 +81,38 @@ export function resetSessionParseCachePersistenceForTests(): void {
   setSessionParseCacheColdTier(null)
 }
 
-/** Flush queued chunks before exit instead of waiting for debounce. */
-export async function flushSessionParseCachePersist(): Promise<void> {
+/** Flush queued chunks before exit or idle trim instead of waiting for debounce. */
+export async function flushSessionParseCachePersist(options?: {
+  canTrim?: () => boolean
+}): Promise<void> {
   clearWriteTimer()
-  while (pendingWrites.size > 0) {
-    const chunk = takeWriteChunk(pendingWrites)
-    openedDatabase()?.write(chunk, Date.now())
-    if (pendingWrites.size > 0) {
-      await yieldToEventLoop()
-    }
+  if (pendingWrites.size > 0 || pendingScopeCwds.size > 0) {
+    await withSessionParseCacheTrace('flush', async () => {
+      while (pendingWrites.size > 0) {
+        const chunk = takeWriteChunk(pendingWrites)
+        openedDatabase()?.write(chunk, Date.now())
+        if (pendingWrites.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+      while (pendingScopeCwds.size > 0) {
+        const chunk = takeWriteChunk(pendingScopeCwds)
+        openedDatabase()?.writeScopeCwds(chunk, Date.now())
+        if (pendingScopeCwds.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+    })
   }
-  while (pendingScopeCwds.size > 0) {
-    const chunk = takeWriteChunk(pendingScopeCwds)
-    openedDatabase()?.writeScopeCwds(chunk, Date.now())
-    if (pendingScopeCwds.size > 0) {
-      await yieldToEventLoop()
-    }
+  // Recheck idle and SQLite availability after yields so a new scan never loses scopeKnowledge or unbacked rows.
+  if (
+    options?.canTrim?.() &&
+    database?.isOpen === true &&
+    pendingWrites.size === 0 &&
+    pendingScopeCwds.size === 0
+  ) {
+    trimSessionParseCacheForIdle()
+    database.shrinkMemory()
   }
 }
 
@@ -112,11 +133,13 @@ function openedDatabase(): SessionParseCacheDatabase | null {
     return database ?? null
   }
   try {
-    database = new SessionParseCacheDatabase(
-      join(dirname(options.filePath), 'session-parse-cache.sqlite')
-    )
+    const directory = dirname(options.filePath)
+    const path = sessionParseCacheDatabasePath(directory)
+    database = new SessionParseCacheDatabase(path)
     importLegacySessionParseCacheJson(options.filePath, database, Date.now())
-    void dropRowsForMissingTranscripts(database)
+    pruneOtherSessionParseCacheVersions(directory, path)
+    const opened = database
+    void withSessionParseCacheTrace('prune', () => dropRowsForMissingTranscripts(opened))
   } catch (error) {
     console.debug('[ai-vault] session parse cache database unavailable', error)
     database = null
@@ -143,9 +166,7 @@ async function dropRowsForMissingTranscripts(db: SessionParseCacheDatabase): Pro
 
 // Synthetic db#session keys use the database file as the transcript for existence checks.
 async function transcriptMissing(path: string): Promise<boolean> {
-  const sqliteSession = SQLITE_SESSION_AGENTS.map((agent) =>
-    splitOpenCodeSqliteCandidate(path, agent)
-  ).find((split) => split !== null)
+  const sqliteSession = splitOpenCodeSqliteCandidate(path, 'any')
   return (await pathMissing(path)) && (!sqliteSession || (await pathMissing(sqliteSession.dbPath)))
 }
 

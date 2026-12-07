@@ -15,6 +15,7 @@ import {
   windowsProcessTreeAddonPath
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { disableMsbuildFileTrackingOnWindows } from '../windows/msbuild-file-tracking.mjs'
+import { assertRebuiltWindowsRegistryAddon } from '../windows/windows-registry-contract.cjs'
 import { warnAboutNodeModulesAboveSharedStore } from '../../node-resolution/ancestor-modules/store-ancestor-node-modules.mjs'
 import {
   nativeRuntimeModules,
@@ -167,6 +168,7 @@ try {
   restoreNodePtyWindowsConptyRuntime()
   assertWindowsProcessTreeAddonIsPatched()
   assertNodePtyConptyDeniesMsysBreakaway()
+  assertRebuiltWindowsRegistryAddon(projectDir, rebuildPlatform, rebuildArch, modulesToRebuild)
 } catch (/** @type {any} */ err) {
   console.error('[rebuild] Native module rebuild failed:', err?.message ?? err)
   if (isWindowsNativeLockError(err)) {
@@ -570,14 +572,12 @@ function loadNativeModule(moduleName) {
     return
   }
   if (moduleName === '@orca/windows-registry') {
-    const registry = projectRequire(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    projectRequire('./config/scripts/native-build/windows/windows-registry-contract.cjs').probeWindowsRegistryModule(projectRequire, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = projectRequire(moduleName)
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync')) throw new Error('stale build without the newest export; rebuild it')
+    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('compareAndWriteGenericCredential')) throw new Error('stale build without the newest export; rebuild it')
     return
   }
   if (moduleName === 'node-pty') {

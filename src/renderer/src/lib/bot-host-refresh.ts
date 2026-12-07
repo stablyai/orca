@@ -8,6 +8,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   botChangeConcerns,
+  readNumbers,
   type BotChangeKind,
   type BotNeedsYouCounts
 } from '../../../shared/bots/bot-change-scope'
@@ -80,9 +81,13 @@ type BotsListAnswer = {
   threadReplies?: boolean
   webhooks?: boolean
   waits?: BotListWaits
+  // Read loosely: a paired host of another version may send anything.
+  pairedServerAskBotIds?: unknown
   needsYou?: Record<string, number>
   needsYouAt?: number
   needsYouStaleInMs?: number
+  // Read loosely: a paired host of another version may send anything.
+  needsYouOthersLast?: unknown
   connectorNeedsSignIn?: boolean
   connectorStatus?: BotHostConnectorStatus
 }
@@ -116,9 +121,13 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
         threadReplies: result.threadReplies === true,
         webhooks: result.webhooks,
         waits: result.waits,
+        pairedServerAskBotIds: Array.isArray(result.pairedServerAskBotIds)
+          ? result.pairedServerAskBotIds.filter((id): id is string => typeof id === 'string')
+          : undefined,
         needsYou: result.needsYou,
         needsYouAt: result.needsYouAt,
         needsYouStaleInMs: result.needsYouStaleInMs,
+        needsYouOthersLast: readNumbers(result.needsYouOthersLast),
         connectorNeedsSignIn: result.connectorNeedsSignIn,
         connectorStatus: result.connectorStatus
       },
@@ -162,7 +171,7 @@ function readWhenNeedsYouGoesStale(hostId: ExecutionHostId, state: HostRefresh):
 const BOT_LIST_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
 
 /** Re-reads a host's list on its notices. An items notice carries the host's Needs you counts, so it
- *  reads nothing; an older host's reads the list. */
+ *  reads nothing; an older host's, or a shared agent's (whose counts are the owner's), reads the list. */
 export function followBotHostNotices(): () => void {
   return onBotsChanged(
     (hostId, scope) => {

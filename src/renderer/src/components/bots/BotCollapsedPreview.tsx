@@ -5,18 +5,22 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotHomeTab } from '@/lib/bot-catalog'
+import { isBotHostDown } from '@/lib/bot-host-views'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
+  readBotPairedServerAsk,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import {
   botPreviewFacts,
   botPreviewSignal,
-  rankBotsForPreview
+  rankBotsForPreview,
+  type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -31,46 +35,62 @@ import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
-import { useBotHomeWorkers } from './use-bot-sidebar-arrangement'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
+import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
   botPreviewFaceStart,
   PREVIEW_TRACK_HEIGHT,
   useBotPreviewScroll
 } from './use-bot-preview-scroll'
 
-export function useBotPreviewFacts(rows: { bot: Bot; home: FolderWorkspace }[]) {
-  const homes = useMemo(() => rows.map(({ home }) => home), [rows])
-  const homeWorkers = useBotHomeWorkers(homes)
-  const readItemsAttention = (): string =>
+const EMPTY_WORKER_STATUSES: readonly WorktreeStatus[] = []
+
+export function useBotPreviewFacts(
+  rows: { bot: Bot; home: FolderWorkspace }[],
+  homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
+) {
+  // Per row: 'a' for a live, unpaused bot with Needs you items, 'p' for one whose paired server asks,
+  // 'd' for an offline or connecting host. Only 'a' marks the folded faces; the others rank the list.
+  const readHostMarks = (): string =>
     rows
-      .filter(
-        ({ bot }) =>
-          !bot.paused &&
-          readBotHostState(bot.hostId) === 'live' &&
-          (readBotItemsNeedingOwner(bot) ?? 0) > 0
-      )
-      .map(({ bot }) => botSidebarEntryKey(bot))
-      .join('\n')
-  const itemAttentionKeys = useSyncExternalStore(
-    subscribeToBotChanges,
-    readItemsAttention,
-    readItemsAttention
+      .map(({ bot }) => {
+        if (isBotHostDown(bot.hostId)) {
+          return 'd'
+        }
+        if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
+          return '-'
+        }
+        return (readBotItemsNeedingOwner(bot) ?? 0) > 0
+          ? 'a'
+          : readBotPairedServerAsk(bot)
+            ? 'p'
+            : '-'
+      })
+      .join('')
+  const hostMarks = useSyncExternalStore(subscribeToBotChanges, readHostMarks, readHostMarks)
+  return useMemo(
+    () =>
+      rows.map(({ bot, home }, index) => {
+        const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
+        const mark = hostMarks[index]
+        const facts = botPreviewFacts({
+          own: entry?.own ?? 'inactive',
+          workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
+          homeUnread: home.isUnread,
+          paused: bot.paused
+        })
+        const attention = facts.attention || mark === 'a'
+        // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
+        const sortSignal: BotPreviewSignal =
+          mark === 'd'
+            ? null
+            : mark === 'p'
+              ? 'attention'
+              : botPreviewSignal({ ...facts, attention })
+        return { ...facts, bot, home, attention, sortSignal }
+      }),
+    [rows, homeWorkersByHostIdentity, hostMarks]
   )
-  const itemsAttention = useMemo(() => new Set(itemAttentionKeys.split('\n')), [itemAttentionKeys])
-  return rows.map(({ bot, home }, index) => {
-    const facts = botPreviewFacts({
-      own: homeWorkers[index]!.own,
-      workspaces: homeWorkers[index]!.workerStatuses,
-      homeUnread: home.isUnread,
-      paused: bot.paused
-    })
-    return {
-      ...facts,
-      bot,
-      home,
-      attention: facts.attention || itemsAttention.has(botSidebarEntryKey(bot))
-    }
-  })
 }
 
 type Facts = ReturnType<typeof useBotPreviewFacts>[number]
@@ -91,6 +111,10 @@ function label(fact: Facts, t: Translate): string {
 // Each face is its own target, spread apart and still under the pointer; the header around them still folds.
 const FACE_CLASS_NAME =
   'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
+
+// The gap sits inside the face so the ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
+const ATTENTION_RING_CLASS_NAME =
+  'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap),0_0_0_1.5px_var(--color-status-warning-text)]'
 
 export function BotCollapsedPreview({
   facts,
@@ -264,9 +288,16 @@ export function BotCollapsedPreview({
                           aria-current={isCurrent || undefined}
                           className={cn(
                             FACE_CLASS_NAME,
-                            isCurrent
-                              ? 'ring-sidebar-foreground'
-                              : 'ring-sidebar hover:ring-sidebar-ring'
+                            signal === 'attention'
+                              ? cn(
+                                  ATTENTION_RING_CLASS_NAME,
+                                  isCurrent
+                                    ? 'after:[--gap:var(--color-sidebar-foreground)]'
+                                    : 'after:[--gap:var(--color-worktree-sidebar)]'
+                                )
+                              : isCurrent
+                                ? 'ring-sidebar-foreground'
+                                : 'ring-sidebar hover:ring-sidebar-ring'
                           )}
                           style={{ left: botPreviewFaceStart(index) }}
                           onFocus={(event) => {

@@ -6,7 +6,10 @@ import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-s
 import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
 import { changeBotToolEntries, writeBotToolServers } from '../bots/bot-tools-file'
 import { setMcpServerAgentEnabled } from './mcp-host-list'
+import { deliverHostMcpServers, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 import {
+  createSessionLaunchedToolsStore,
+  sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
   sessionMcpLaunchTools
@@ -30,7 +33,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
   useBotToolCredentialsRoot(null)
   _resetSecretStoreForTests()
   for (const dir of dirs.splice(0)) {
@@ -64,34 +66,7 @@ const session = (provider: string, workspaceId: string) => ({
 })
 
 describe('the MCP servers a chat launches with', () => {
-  it('adds nothing from the host list while the switch is off, even to a bot that opted in', async () => {
-    const hostFolder = await hostList()
-    const botFolder = tempDir('bot-home-')
-    await writeBotToolServers(botFolder, [{ name: 'notion', command: 'npx', args: ['bot-notion'] }])
-    const chat = await sessionMcpLaunchTools(null, session('claude', 'repo-1::/r'), '/r', {
-      relay,
-      hostFolder
-    })
-    expect(chat.tools.servers).toEqual([])
-    expect(chat.tools.env).toEqual({})
-    expect(chat.launched).toBeNull()
-
-    const bot = await sessionMcpLaunchTools(
-      { id: 'scout', hostMcpServers: true },
-      session('claude', 'folder:h'),
-      botFolder,
-      {
-        relay,
-        hostFolder
-      }
-    )
-    expect(bot.tools.servers).toEqual([{ name: 'notion', command: 'npx', args: ['bot-notion'] }])
-    expect(bot.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
-    expect(bot.launched?.host).toBeNull()
-  })
-
   it('gives each session the servers on for its agent and workspace, and a bot its own first', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
     const hostFolder = await hostList()
     const names = async (provider: string, workspaceId: string) =>
       (
@@ -144,19 +119,41 @@ describe('the MCP servers a chat launches with', () => {
     expect((await launchBot(false)).tools.servers).toEqual([own])
 
     const opted = await launchBot(true)
-    // Its home isn't a user workspace, so postgres comes too; its own notion wins the name.
-    expect(opted.tools.servers.map((server) => server.name)).toEqual([
-      'notion',
-      'linear',
-      'postgres',
-      'sentry'
-    ])
+    // Bots follow `workspaces.later`, so repo-1-only postgres is excluded; its own notion wins.
+    expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
     expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
   })
 
+  it('tracks bridged host servers as delivered so edits restart running chats and surface changes', async () => {
+    const hostFolder = await hostList()
+    const { tools, launched } = await sessionMcpLaunchTools(
+      null,
+      session('grok', 'repo-2::/d'),
+      '/d',
+      { relay, hostFolder }
+    )
+    if (!launched) {
+      throw new Error('expected host launch tools')
+    }
+    const kept = await deliverHostMcpServers('grok-session-1', 'grok', tools, async () => ({
+      own: ['notion', 'linear-orca-abc123'],
+      bridged: ['linear']
+    }))
+    // Bridged `linear` is excluded from direct launch args so Grok doesn't load it twice.
+    expect(kept.servers.map((server) => server.name)).toEqual(['sentry'])
+    const delivered = sessionHostMcpDelivered('grok-session-1')
+    expect(delivered instanceof Set && delivered.has('linear')).toBe(true)
+    expect(delivered instanceof Set && delivered.has('notion')).toBe(false)
+
+    await setMcpServerAgentEnabled('id-linear-1', 'grok', false, hostFolder)
+    expect(await sessionHostMcpChanges(launched, delivered)).toEqual(
+      new Map([['linear', 'removed']])
+    )
+    expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+  })
+
   it('restarts a running chat only when a server it got, or would get now, changes', async () => {
-    process.env.ORCA_MCP_SERVERS = '1'
     const hostFolder = await hostList()
     const { launched } = await sessionMcpLaunchTools(null, session('claude', 'repo-2::/d'), '/d', {
       relay,
@@ -180,5 +177,42 @@ describe('the MCP servers a chat launches with', () => {
     expect(await sessionLaunchToolsChanged(ignoring, 'ignored')).toBe(false)
 
     expect(await sessionLaunchToolsChanged(launched, delivered)).toBe(true)
+  })
+
+  it('isolates empty regular-chat launches so they cannot evict warm chats with MCP servers', async () => {
+    const hostFolder = await hostList()
+    const emptyFolder = tempDir('mcp-host-list-empty-')
+    const store = createSessionLaunchedToolsStore(3)
+
+    const warm = await sessionMcpLaunchTools(null, session('claude', 'repo-1::/w'), '/w', {
+      relay,
+      hostFolder
+    })
+    expect(warm.launched).not.toBeNull()
+    store.set('warm-chat', warm.launched)
+
+    for (let i = 0; i < 6; i += 1) {
+      const empty = await sessionMcpLaunchTools(
+        null,
+        session('claude', `repo-empty-${i}::/w`),
+        '/w',
+        {
+          relay,
+          hostFolder: emptyFolder
+        }
+      )
+      store.set(`empty-chat-${i}`, empty.launched)
+    }
+
+    // Warm chat with actual MCP servers survives unbounded empty regular-chat churn.
+    expect(store.get('warm-chat')).toBe(warm.launched)
+    expect(store.getWithServers('warm-chat')).toBe(warm.launched)
+    // Recent empty launches are still tracked so enabling a server reaches their next turn.
+    const recentEmpty = store.get('empty-chat-5')
+    expect(recentEmpty).toBeDefined()
+    expect(store.getWithServers('empty-chat-5')).toBeUndefined()
+    await changeBotToolEntries(emptyFolder, () => [{ server: linear, extras: { id: 'id-new-1' } }])
+    expect(sessionLaunchToolsOutdated(recentEmpty!)).toBe(true)
+    expect(await sessionLaunchToolsChanged(recentEmpty!, undefined)).toBe(true)
   })
 })

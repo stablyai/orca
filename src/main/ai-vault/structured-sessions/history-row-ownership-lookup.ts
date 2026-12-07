@@ -1,10 +1,29 @@
+import {
+  sessionHistoryBinaryNames,
+  type StructuredAgentResumeInvocation,
+  type StructuredAgentSessionHistory
+} from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
+import { commandName, commandProgramIndex, shellCommands } from './shell-command-words'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import {
+  isOrcaJournalSessionPath,
+  splitOrcaJournalSessionPath
+} from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { agentArgTerminatorIndex } from '../../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
   structuredAgentRuntimeMetadata
 } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
+import {
+  conversationFamily,
+  recordConversationKey
+} from '../../native-chat/conversation-adoption/structured-conversation-key'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   listStructuredProviderSessionOwnership,
@@ -13,7 +32,11 @@ import {
 
 // Each row asks the store's ownership index, so a projection never walks every saved chat.
 export function historyRowOwnershipLookup():
-  | ((row: { agent: string; sessionId: string }) => StructuredProviderSessionOwnership | null)
+  | ((row: {
+      agent: string
+      sessionId: string
+      filePath?: string
+    }) => StructuredProviderSessionOwnership | null)
   | null {
   const host = getStructuredAgentSessionHost()
   if (!host) {
@@ -31,39 +54,99 @@ export function historyRowOwnershipLookup():
     return byKey
   }
   return (row) => {
+    const journal = row.filePath ? splitOrcaJournalSessionPath(row.filePath) : null
+    if (journal) {
+      const view = store.getConversation(journal.orcaSessionId)
+      return view && view.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+        ? journalConversationOwnership(view, row.sessionId)
+        : null
+    }
     // Per provider the first head link, else the first link, in listing order.
-    const found = historyRowOwners(row.agent).flatMap((owner) => {
+    const owners = historyRowOwners(row.agent)
+    const found = owners.flatMap((owner) => {
       const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
       const owned = store
         .conversationsKeyedBy(ownershipKeys, key)
         .flatMap((view) => ownedBy(view).get(key) ?? [])
       return owned.find((ownership) => ownership.role === 'head') ?? owned[0] ?? []
     })
-    return found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
+    const matched = found.find((ownership) => ownership.role === 'head') ?? found[0] ?? null
+    if (matched || row.filePath) {
+      return matched
+    }
+    // Redacted search rows without a filePath may carry an Orca sessionId when no provider handle exists yet.
+    const direct = store.getConversation(row.sessionId)
+    return direct &&
+      direct.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+      owners.includes(direct.provider)
+      ? journalConversationOwnership(direct, row.sessionId)
+      : null
   }
 }
 
 export type HistoryRowWithOwner<Row> = {
   row: Row
   ownership: StructuredProviderSessionOwnership | null
+  filePath?: string
 }
 
-/** Every conversation a chat held opens and deletes that one chat, so it lists once: its head row, else its first. */
+/** Every conversation a chat held opens and deletes that one chat, so it lists once: its best head row, else its first. */
 export function oneRowPerChat<Row>(rows: readonly HistoryRowWithOwner<Row>[]): Row[] {
-  const kept = new Map<string, { index: number; head: boolean }>()
-  rows.forEach(({ ownership }, index) => {
+  const kept = new Map<string, { index: number; priority: number }>()
+  rows.forEach(({ ownership, filePath }, index) => {
     if (!ownership) {
       return
     }
-    const head = ownership.role === 'head'
+    const priority = chatRowPriority(ownership, filePath)
     const current = kept.get(ownership.sessionId)
-    if (!current || (head && !current.head)) {
-      kept.set(ownership.sessionId, { index, head })
+    if (!current || priority > current.priority) {
+      kept.set(ownership.sessionId, { index, priority })
     }
   })
   return rows.flatMap(({ row, ownership }, index) =>
     !ownership || kept.get(ownership.sessionId)?.index === index ? [row] : []
   )
+}
+
+function chatRowPriority(
+  ownership: StructuredProviderSessionOwnership,
+  filePath: string | undefined
+): number {
+  if (ownership.role !== 'head') {
+    return 0
+  }
+  if (filePath && isCursorAcpSessionStorePath(filePath)) {
+    return 1
+  }
+  if (filePath && isOrcaJournalSessionPath(filePath)) {
+    return 2
+  }
+  return 3
+}
+
+function journalConversationOwnership(
+  view: AgentSessionConversationView,
+  rowSessionId: string
+): StructuredProviderSessionOwnership {
+  const head = view.providerHandleChain.at(-1)
+  const history = structuredAgentRuntimeMetadata(view.provider)?.sessionHistory
+  const headKey = head ? recordConversationKey(view, head) : null
+  const providerSessionId = (head && history ? history.rowSessionId(head) : null) ?? rowSessionId
+  return {
+    sessionId: view.sessionId,
+    wslDistro: view.location.wslDistro,
+    workspaceId: view.location.workspaceId,
+    provider: view.provider,
+    providerSessionId,
+    conversationName: view.conversationName,
+    ownerObservation: view.ownerObservation,
+    role: 'head',
+    key: headKey ?? {
+      family: conversationFamily(view.provider),
+      id: providerSessionId,
+      home: view.accountHome
+    }
+  }
 }
 
 /** Whether a deleted chat held the row's conversation: Orca never lists or resumes it again. */
@@ -107,4 +190,69 @@ for (const { definition, sessionHistory } of STRUCTURED_AGENT_RUNTIME_METADATA) 
 
 export function historyRowOwners(rowAgent: string): readonly StructuredAgentId[] {
   return HISTORY_ROW_OWNERS.get(rowAgent) ?? []
+}
+/** Match path-derived ownership only within the request's local or WSL distro namespace. */
+export function ownershipMatchesResumePath(
+  ownership: Pick<StructuredProviderSessionOwnership, 'providerSessionId' | 'wslDistro'>,
+  filePath: string
+): boolean {
+  const requestDistro = parseWslUncPath(filePath)?.distro.toLowerCase() ?? null
+  if ((ownership.wslDistro?.toLowerCase() ?? null) !== requestDistro) {
+    return false
+  }
+  const segments = filePath.split(/[\\/]/)
+  const fileName = segments.at(-1) ?? ''
+  return (
+    fileName.includes(ownership.providerSessionId) ||
+    segments.at(-2) === ownership.providerSessionId
+  )
+}
+
+type ResumeInvocation = StructuredAgentResumeInvocation & {
+  provider: StructuredAgentId
+  history: StructuredAgentSessionHistory
+}
+
+export function resumesOwnedSession(
+  invocation: ResumeInvocation,
+  ownership: StructuredProviderSessionOwnership
+): boolean {
+  if (invocation.provider !== ownership.provider) {
+    return false
+  }
+  // A targetless resume could open any owned session, so require a provably different target.
+  if (invocation.target === null) {
+    return true
+  }
+  const matches = invocation.history.resumeTargetMatches ?? sameIdInAnyCase
+  return matches(invocation.target, ownership.providerSessionId)
+}
+
+function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
+  return target.toLowerCase() === rowSessionId.toLowerCase()
+}
+
+export function parseResumeInvocations(command: string): ResumeInvocation[] {
+  // One binary can run the chats of several agents; a resume of it is checked against each.
+  const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
+  for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
+    for (const name of sessionHistoryBinaryNames(registration.sessionHistory)) {
+      binaries.set(name, [...(binaries.get(name) ?? []), registration])
+    }
+  }
+  // Match programs only; agent names in arguments and prompts cannot resume sessions.
+  const invocations: ResumeInvocation[] = []
+  for (const words of shellCommands(command)) {
+    const program = commandProgramIndex(words)
+    const args = words.slice(program + 1)
+    for (const registration of binaries.get(commandName(words[program] ?? '')) ?? []) {
+      const history = registration.sessionHistory
+      const terminator = agentArgTerminatorIndex(registration.definition.agent, args)
+      const invocation = history.parseResumeArgs(args.slice(0, terminator))
+      if (invocation) {
+        invocations.push({ ...invocation, provider: registration.definition.agent, history })
+      }
+    }
+  }
+  return invocations
 }

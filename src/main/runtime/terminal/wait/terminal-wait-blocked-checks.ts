@@ -3,15 +3,16 @@ import { OrcaRuntimeWithOnPtyData } from '../output/pty-output-ingestion'
 import {
   appendWaitBlockedCarry,
   createWaitBlockedCheckState,
+  matchWaitBlockedKeyword,
   readWaitBlockedCarry,
   resetWaitBlockedCarry,
   type WaitBlockedCheckState
 } from './wait-blocked-check-state'
+import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason
 } from './terminal-wait-tail-state'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
 import { createTerminalAgentStatusProcessor } from '../../../../shared/program-status/terminal-agent-status-processor'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
@@ -20,12 +21,6 @@ import type { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/t
 import type { OrcaRuntimeWithEmitDaemonPtyTransientFact } from '../output/terminal-transient-facts'
 import type { OrcaRuntimeWithGetUnpersistedTrackedTitleForPty } from '../output/terminal-title-tracker'
 const WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS = 50
-
-// New-chunk/short-carry prompt matches bypass throttling so blocked status publishes immediately.
-const WAIT_BLOCKED_KEYWORD_PATTERN =
-  /press enter|press t to trust|do you trust|trust this|trusted workspace|permission required|requires permission|allow once|allow always|update available|choose working directory|codex just got an upgrade|hooks need review/
-
-const WAIT_BLOCKED_KEYWORD_CARRY_CHARS = 31
 
 export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntimeWithOnPtyData {
   protected abstract recordAgentPromptPermissionObservation(
@@ -52,11 +47,7 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       state = createWaitBlockedCheckState()
       this.waitBlockedCheckStateByPtyId.set(ptyId, state)
     }
-    // Fold carry and chunk once; per-chunk lowercasing would add another full copy.
-    const keywordWindow = `${state.keywordCarry}${appendedText}`.toLowerCase()
-    const keywordHit = WAIT_BLOCKED_KEYWORD_PATTERN.test(keywordWindow)
-    // Own the tiny retained carry so it cannot pin the full lowercased output window.
-    state.keywordCarry = ownRetainedString(keywordWindow.slice(-WAIT_BLOCKED_KEYWORD_CARRY_CHARS))
+    const keywordHit = matchWaitBlockedKeyword(state, appendedText)
     appendWaitBlockedCarry(state.appended, appendedText)
     const elapsed = at - state.lastAt
     if (keywordHit || elapsed >= WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS || elapsed < 0) {
@@ -91,10 +82,8 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       resetWaitBlockedCarry(state.appended)
       return
     }
-    const nextWaitState = computeTerminalTailWaitState(
-      pty.tailBuffer,
-      pty.tailPartialLine,
-      pty.preview
+    const nextWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
+      readTerminalTailPreview(pty)
     )
     const previousWaitState = state.lastWaitState ?? {
       waitText: '',
@@ -146,10 +135,8 @@ export abstract class OrcaRuntimeWithScheduleWaitBlockedCheck extends OrcaRuntim
       this.waitBlockedCheckStateByPtyId.set(ptyId, state)
     }
     if (state.lastWaitState === null) {
-      state.lastWaitState = computeTerminalTailWaitState(
-        pty.tailBuffer,
-        pty.tailPartialLine,
-        pty.preview
+      state.lastWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
+        readTerminalTailPreview(pty)
       )
     }
   }

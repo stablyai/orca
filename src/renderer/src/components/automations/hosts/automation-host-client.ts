@@ -9,6 +9,7 @@ import type {
   AutomationCreateInput,
   AutomationUpdateInput
 } from '../../../../../shared/automations/automation-definition'
+import { canonicalAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -97,7 +98,9 @@ export function getAutomationOwnerTarget(
 export function toRuntimeAutomationCreateInput(
   input: AutomationCreateInput
 ): RuntimeAutomationCreateInput {
-  const { projectId, workspaceId, ...rest } = input
+  const { projectId, workspaceId, ...fields } = input
+  // Why: an older host's parser matches only uppercase keywords, so send the form the host stores.
+  const rest = { ...fields, rrule: canonicalAutomationSchedule(fields.rrule) }
   // A bot automation's folder comes from its bot, so it names no project or workspace.
   if (input.bot) {
     return rest
@@ -116,6 +119,7 @@ export function toRuntimeAutomationUpdateInput(
   const { projectId, workspaceId, ...rest } = input
   return {
     ...rest,
+    ...(rest.rrule !== undefined ? { rrule: canonicalAutomationSchedule(rest.rrule) } : {}),
     ...(projectId !== undefined ? { repo: `id:${projectId}` } : {}),
     ...(workspaceId !== undefined
       ? { workspace: workspaceId ? `id:${workspaceId}` : undefined }

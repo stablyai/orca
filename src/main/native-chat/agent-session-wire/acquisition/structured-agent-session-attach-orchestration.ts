@@ -27,9 +27,10 @@ import {
 import '../termination/structured-agent-session-dead-generation-settlement'
 import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import type {
-  StructuredAgentSessionAttachContext,
-  StructuredAgentSessionAttachOptions
+import {
+  attachStartupAttemptFields,
+  type StructuredAgentSessionAttachContext,
+  type StructuredAgentSessionAttachOptions
 } from './structured-agent-session-attach-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { structuredAgentSessionAttachPermission } from '../options/structured-agent-session-launch-permission'
@@ -215,7 +216,7 @@ async function runAttachUnderAbort(
       recordPhase,
       acquireSignal: lock.signal,
       lock,
-      ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
+      ...attachStartupAttemptFields(options),
       onStartupAttempt: (startup) => {
         const record = context.deps.store.getRecord(sessionId)
         if (record) {
@@ -224,7 +225,6 @@ async function runAttachUnderAbort(
         attempt.startup = startup
         return context.runtimeState.startupAttempts.track(sessionId, startup)
       },
-      ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
       launchPermissionMode: structuredAgentSessionAttachPermission(context, options, lock),
       assertNoTerminalWriter: async (record) => {
         await lock.wait(Promise.resolve(context.deps.assertNoTerminalWriter?.(record)))
@@ -239,7 +239,7 @@ async function runAttachUnderAbort(
       },
       onAcquisitionReleased: (cause, verdict) =>
         endStructuredAgentSessionReleasedChild(context, sessionId, cause, verdict),
-      onAttached: async (attached, acquisitionGeneration, owner, accountHome) => {
+      onAttached: async (attached, acquisitionGeneration, owner, launched) => {
         const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
         const current = context.sessions.get(sessionId)?.child ?? null
         // Reattach preserves the live child’s existing sink.
@@ -266,6 +266,8 @@ async function runAttachUnderAbort(
           publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
           publishPromptSuggestion: (suggestion) =>
             context.subscribers.promptSuggestions.publish(sessionId, suggestion),
+          publishContextUsage: (usage) =>
+            context.subscribers.contextUsage.publish(sessionId, usage),
           liveTextReaders: () => context.subscribers.liveTextReaders(sessionId),
           publishLiveText: (read) => {
             if (context.sessions.get(sessionId)?.journal === attached.journal) {
@@ -277,7 +279,7 @@ async function runAttachUnderAbort(
         })
         const { journal } = attached
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
-        attempt.bound = accountHome ? { ...bound, accountHome } : bound
+        attempt.bound = { ...bound, ...launched }
       },
       // Drain outside commits; proven children also resolve uncertain rewinds before publication.
       beforePublish: async (owner) => {

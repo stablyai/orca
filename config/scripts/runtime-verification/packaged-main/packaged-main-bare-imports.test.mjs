@@ -6,6 +6,14 @@ const everyPackageMissing = (specifier) =>
   !specifier.startsWith('.') && !specifier.startsWith('node:')
 
 describe('missingBareImports', () => {
+  it('finds imports in deeply nested generated expressions', () => {
+    const source = `const data = (require('codec-before')${', entry'.repeat(12_000)}, import('codec-after'))`
+    expect(missingBareImports(source, 'chunk.js', everyPackageMissing)).toEqual([
+      'codec-before',
+      'codec-after'
+    ])
+  })
+
   it('ignores require() text that code generators keep in strings', () => {
     // ajv's own bundled shape: codegen text for its standalone output, never run as a require.
     const source =

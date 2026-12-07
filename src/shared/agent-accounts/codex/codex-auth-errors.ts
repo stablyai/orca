@@ -55,6 +55,14 @@ export function isCodexUsageSignInRequired(limits: {
   )
 }
 
+/** The login has no ChatGPT usage to read (API key, Bedrock, unreadable); no refresh or sign-in changes that. */
+export function isCodexUsageUnavailable(limits: {
+  provider: string
+  usageMetadata?: { failureKind?: string }
+}): boolean {
+  return limits.provider === 'codex' && limits.usageMetadata?.failureKind === 'usage-unavailable'
+}
+
 export function isCodexApiKeyRateLimitError(error: string | null | undefined): boolean {
   return CODEX_API_KEY_RATE_LIMIT_ERROR_RE.test(error?.trim() ?? '')
 }

@@ -39,6 +39,7 @@ import * as liveText from './agent-session-subscriber-live-text'
 export type SubscriberDeliveryPort = {
   hooks: SubscriberFieldHooks & {
     readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
+    readSessionJournal?: (sessionId: string) => AgentSessionJournal | undefined
     readCurrentWork?: (
       sessionId: string,
       journal: AgentSessionJournal

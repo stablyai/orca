@@ -20,7 +20,8 @@ import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 export function shouldShowMobileButton(
   settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
 ): boolean {
-  return settings?.showMobileButton !== false
+  // Default-off: existing profiles without a choice were migrated to an explicit true on load.
+  return settings?.showMobileButton === true
 }
 
 export function shouldShowAutomationsButton(

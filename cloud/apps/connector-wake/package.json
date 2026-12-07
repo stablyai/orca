@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8790 --ip 127.0.0.1",
+    "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:protocol": "tsx test/wake-protocol.ts",
@@ -19,13 +20,9 @@
     "@types/node": "^24.19.2",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3",
+    "typescript": "^7.0.2",
     "vitest": "^5.0.5",
     "wrangler": "^4.157.0",
     "ws": "^8.22.2"
-  },
-  "allowScripts": {
-    "workerd@1.20261103.1": true,
-    "esbuild@0.28.2": true
   }
 }

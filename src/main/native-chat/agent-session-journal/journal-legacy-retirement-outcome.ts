@@ -6,19 +6,21 @@ import {
   type legacyJournalRetirementSchema
 } from '../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { LEGACY_SOURCE_INVENTORY, type LegacyProofCounts } from './journal-legacy-retirement-state'
-import { isSqliteCorruption, isSqliteStorageFailure } from '../../sqlite/sqlite-read-failure'
-import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
 
 export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetirementSchema>
 
-/**
- * Where the process running the cleanup reports an outcome. The desktop's main process registers
- * it; a host without one (headless orcad) reports to its log only.
- */
+export type LegacyJournalRetirementOffer = {
+  signature: string
+  event: LegacyJournalRetirementEvent
+  commit: () => Promise<boolean>
+}
+
 type Host = {
-  report: (event: LegacyJournalRetirementEvent) => Promise<unknown>
+  report?: (event: LegacyJournalRetirementEvent) => Promise<unknown>
   /** Whether a report would be taken now; a cheap check before resending one that wasn't. */
   accepting?: () => boolean
+  offer?: (report: LegacyJournalRetirementOffer) => () => void
+  refreshOffer?: () => void
 }
 let host: Host | undefined
 
@@ -28,7 +30,16 @@ export function setLegacyJournalRetirementHost(next: Host | undefined): void {
 
 export type LegacyJournalRetirementOutcome = Pick<
   LegacyJournalRetirementEvent,
-  'outcome' | 'reason' | 'defer' | 'artifact' | 'error' | 'deletes' | 'completeness' | 'resumed'
+  | 'outcome'
+  | 'reason'
+  | 'defer'
+  | 'artifact'
+  | 'error'
+  | 'delete_step'
+  | 'delete_errno'
+  | 'deletes'
+  | 'completeness'
+  | 'resumed'
 > & {
   counts: LegacyProofCounts | null
   /** The counts cover every page from the first, so they only grow; never sent. */
@@ -107,7 +118,7 @@ export async function sendLegacyJournalRetirement(
 ): Promise<boolean> {
   // Reporting never fails the cleanup.
   try {
-    return (await host?.report(event)) === true
+    return (await host?.report?.(event)) === true
   } catch {
     return false
   }
@@ -173,6 +184,7 @@ function durationBucket(
 export class LegacyJournalRetirementReporter {
   private last: string | null | undefined
   private readonly logged = new Set<string>()
+  private withdrawOffer?: () => void
   /** The latest report the usage client didn't take, sent again once it would. */
   private unsent: { event: LegacyJournalRetirementEvent; signature: string } | null = null
 
@@ -181,7 +193,7 @@ export class LegacyJournalRetirementReporter {
       maintain(operation: { kind: 'legacy-retirement-reported'; value: string }): Promise<unknown>
     },
     private readonly version: string | null,
-    private readonly deletes: boolean
+    private readonly deletes: () => boolean
   ) {}
 
   /** What the store last recorded; read once per launch, before the first report. */
@@ -192,7 +204,7 @@ export class LegacyJournalRetirementReporter {
   async report(fields: Partial<LegacyJournalRetirementOutcome>): Promise<void> {
     const event = legacyJournalRetirementEvent({
       ...fields,
-      deletes: this.deletes
+      deletes: this.deletes()
     })
     const outcome = JSON.stringify([
       event.outcome,
@@ -204,7 +216,8 @@ export class LegacyJournalRetirementReporter {
       event.completeness,
       // A refusal stands whatever the file's size since; only the size of a file still in play is news.
       event.outcome === 'refused' ? null : event.source_bytes_bucket,
-      this.version
+      this.version,
+      ...(event.delete_step ? [event.delete_step, event.delete_errno] : [])
     ])
     // Progress by bucket, once counts cover every page: a walk that got further is reported, a few
     // times at most. Only forward: a launch that restarted below unsaved progress isn't news.
@@ -221,13 +234,27 @@ export class LegacyJournalRetirementReporter {
     }
     // Whatever it says, this observation supersedes a refused older one.
     this.unsent = null
-    if (this.news(outcome, progress)) {
+    if (!this.news(outcome, progress)) {
+      this.withdrawOffer?.()
+      this.withdrawOffer = undefined
+    } else if (host?.offer) {
+      // An unversioned run cannot safely record a cross-launch claim.
+      if (this.version) {
+        this.withdrawOffer = host.offer({
+          signature,
+          event,
+          commit: () => this.commitAccepted(signature)
+        })
+      }
+    } else {
       await this.deliver(event, signature)
     }
+    host?.refreshOffer?.()
   }
 
   /** A report the usage client refused (no consent yet, say) goes once it would take it. */
   async resendUnsent(): Promise<void> {
+    host?.refreshOffer?.()
     if (this.unsent && host?.accepting?.() === true) {
       await this.deliver(this.unsent.event, this.unsent.signature)
     }
@@ -240,11 +267,20 @@ export class LegacyJournalRetirementReporter {
       return
     }
     this.unsent = null
+    await this.commitAccepted(signature)
+  }
+
+  private async commitAccepted(signature: string): Promise<boolean> {
+    // The desktop already captured it. Keep that true in memory while retrying a failed write.
     this.last = signature
-    // A failed note only means the next launch sends it again; it never fails the cleanup.
-    await this.writer
-      .maintain({ kind: 'legacy-retirement-reported', value: signature })
-      .catch(() => {})
+    try {
+      return (
+        (await this.writer.maintain({ kind: 'legacy-retirement-reported', value: signature })) ===
+        true
+      )
+    } catch {
+      return false
+    }
   }
 
   /** A different outcome than last reported, or the same one further along. */
@@ -261,66 +297,4 @@ export class LegacyJournalRetirementReporter {
     const before: unknown[] = last[1]
     return progress.some((bucket, index) => bucket > Number(before[index] ?? -1))
   }
-}
-
-/**
- * What a failed attempt reports, by kind only: an error's text can name paths or chats. A refusal
- * reports at once; anything else is tried again, and a check still waiting to settle (a compare,
- * an older Orca's writes) reads as pending.
- */
-export function legacyProofFailureOutcome(
-  error: unknown,
-  {
-    counts,
-    resumed,
-    whole
-  }: { counts: LegacyProofCounts | null; resumed: boolean; whole: boolean },
-  proven: boolean,
-  stopping = false
-): Partial<LegacyJournalRetirementOutcome> {
-  const walked = {
-    completeness: 'partial',
-    counts,
-    cumulative: whole && counts !== null,
-    resumed
-  } as const
-  if (error instanceof JournalLegacyRetentionError) {
-    return error.reason
-      ? {
-          outcome: 'refused',
-          reason: error.reason,
-          artifact: error.artifact ?? 'unknown',
-          ...walked,
-          // A saved refusal keeps no counts, so later launches can't repeat these: not keyed on.
-          cumulative: false
-        }
-      : { outcome: 'proving', error: 'pending', ...walked }
-  }
-  // After a finished proof, only the removal itself (its commit or lock) can fail.
-  // Quitting closes what the proof waits on, whatever that failure then says.
-  const kind = stopping ? 'interrupted' : legacyProofErrorKind(error)
-  return proven
-    ? { outcome: 'delete_failed', error: kind, ...walked }
-    : { outcome: 'proving', error: kind, ...walked }
-}
-
-function legacyProofErrorKind(error: unknown): LegacyJournalRetirementEvent['error'] {
-  if (!(error instanceof Error)) {
-    return 'other'
-  }
-  if (
-    error.name === 'AbortError' ||
-    error.message === 'legacy proof was interrupted' ||
-    // Quitting stops the conversion the proof waits on.
-    error.message === 'journal maintenance stopped'
-  ) {
-    return 'interrupted'
-  }
-  if (error.message.includes('conversion')) {
-    if (error.name === 'JournalConversionStorageError') {
-      return 'storage'
-    }
-    return 'conversion'
-  }
-  return isSqliteStorageFailure(error) || isSqliteCorruption(error) ? 'storage' : 'other'
 }

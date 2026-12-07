@@ -2,6 +2,7 @@
 // are found by its home without scanning every record. The one seam between bots and the record store's
 // commit hooks (onRecordsChanged, conversationCount, recordStamp, lineageRevision): a store rewrite
 // re-wires this file only.
+import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
 /** A committed record and the workspace it was in and is in now (undefined: not there). */
@@ -27,7 +28,8 @@ export class BotHomeRecords {
   constructor(
     private readonly onChanged: (
       changes: readonly RecordWorkspaceChange[],
-      tabsChanged: boolean
+      tabsChanged: boolean,
+      lineageChanged: boolean
     ) => void
   ) {}
 
@@ -90,6 +92,23 @@ export class BotHomeRecords {
     return this.idsByWorkspace.get(workspaceId) ?? new Set()
   }
 
+  recordsIn(
+    workspaceId: string,
+    reader: AgentSessionRecordReader | null
+  ): AgentSessionConversationView[] {
+    if (!reader) {
+      return []
+    }
+    if (!this.following) {
+      // A reader that can't say its commits is read whole, as before the index.
+      return reader.listRecords()
+    }
+    return [...this.idsIn(workspaceId)].flatMap((id) => {
+      const record = reader.getRecord(id)
+      return record ? [record] : []
+    })
+  }
+
   workspaceOfSession(sessionId: string): string | undefined {
     return this.workspaceOf.get(sessionId)
   }
@@ -134,13 +153,15 @@ export class BotHomeRecords {
     if (!followed) {
       return
     }
-    followed.lineage = followed.reader.lineageRevision?.()
+    const nextLineage = followed.reader.lineageRevision?.()
+    const lineageChanged = !followed.reader.lineageRevision || nextLineage !== followed.lineage
+    followed.lineage = nextLineage
     const changes = ids.map((sessionId): RecordWorkspaceChange => {
       const before = this.workspaceOf.get(sessionId)
       const after = followed.reader.getRecord(sessionId)?.location.workspaceId
       this.track(sessionId, after)
       return { sessionId, before, after }
     })
-    this.onChanged(changes, tabsChanged)
+    this.onChanged(changes, tabsChanged, lineageChanged)
   }
 }

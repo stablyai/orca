@@ -37,6 +37,7 @@ import {
   assertNoIndependentSshAccess,
   assertPairingReplaceableByAdd
 } from './runtime-environment-pairing-replace-guards'
+import { LAST_USED_PERSIST_INTERVAL_MS } from './runtime-environment-used-throttle'
 
 export function listEnvironments(
   userDataPath: string,
@@ -216,9 +217,6 @@ export function resolveEnvironmentPairingOffer(
 ): PairingOffer {
   return getPreferredPairingOffer(resolveEnvironment(userDataPath, selector))
 }
-
-// Throttle lastUsedAt: per-RPC secure-file/Windows ACL rewrites block main; coarse freshness is enough.
-const LAST_USED_PERSIST_INTERVAL_MS = 60_000
 
 export function markEnvironmentUsed(
   userDataPath: string,

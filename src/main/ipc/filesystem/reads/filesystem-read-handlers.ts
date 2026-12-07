@@ -7,14 +7,17 @@ import {
   type PathExistenceResult
 } from '../../../../shared/file-access/path-existence-batch'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import type { ConvertedImageDestination } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath,
@@ -42,11 +45,14 @@ import {
   type LocalFileContent
 } from '../../../filesystem/local-file-io/filesystem-file-content-inspection'
 
-export function registerFilesystemReadHandlers(context: FilesystemHandlerContext): void {
-  registerFilesystemChunkReadHandler(context)
+export function registerFilesystemReadHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  registerFilesystemChunkReadHandler(context, ipc)
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:readDir',
     async (
       _event,
@@ -97,7 +103,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:readFile',
     async (
       event,
@@ -140,13 +146,13 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:readPreviewRange',
     (event, args: { url: string; offset: number; length: number }) =>
       readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
   )
 
-  ipcMain.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
+  ipc.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
     const remote = parseRemoteFilePreviewAddress(args)
     if (!remote) {
       throw new Error('Invalid preview path')
@@ -154,7 +160,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     return grantRemoteFilePreview(event, remote, store)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:listMarkdownDocuments',
     async (
       _event,
@@ -183,7 +189,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:stat',
     async (
       _event,
@@ -193,7 +199,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         access?: LocalFileAccess
         wakeWslDistro?: boolean
       }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<PathStat> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
@@ -202,14 +208,37 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         async () => {
           const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
-          return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+          return {
+            size: stats.size,
+            isDirectory: stats.isDirectory(),
+            mtime: stats.mtimeMs,
+            mode: stats.mode & 0o777
+          }
         },
         { wake: args.wakeWslDistro === true }
       )
     }
   )
 
-  ipcMain.handle(
+  // A HEIC/TIFF attachment the renderer converted; main accepts only JPEG bytes under the agent cap.
+  ipc.handle(
+    'fs:saveConvertedImage',
+    async (
+      _event,
+      args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
+    ) => {
+      const { saveConvertedAgentImage } =
+        await import('../../../native-chat/image-conversion/converted-agent-image-save')
+      return saveConvertedAgentImage(args)
+    }
+  )
+  ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {
+    const { discardConvertedAgentImages } =
+      await import('../../../native-chat/image-conversion/converted-agent-image-save')
+    return discardConvertedAgentImages(paths)
+  })
+
+  ipc.handle(
     'fs:findSymlinkBelowRoot',
     (
       _event,
@@ -226,7 +255,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
       })
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:pathsExist',
     async (
       _event,
@@ -258,7 +287,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'fs:pathExists',
     async (
       _event,

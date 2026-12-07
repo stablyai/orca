@@ -6,8 +6,10 @@ import {
   mediaPickResultSchema,
   mediaReadResultSchema,
   mediaReleaseResultSchema,
+  mediaSkippedResultSchema,
   type BridgeMediaChunk,
   type BridgeMediaItem,
+  type BridgeMediaSkipped,
   type BridgeMediaSource
 } from './bridge-media-verbs'
 import {
@@ -21,6 +23,10 @@ import {
   a11yAnnounceResultSchema,
   clipboardWriteResultSchema,
   pdfViewResultSchema,
+  documentViewResultSchema,
+  fileShareResultSchema,
+  type BridgeDocumentOpenParams,
+  type BridgeFileShareParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
   type BridgePdfOpenParams
@@ -48,12 +54,14 @@ export type NativeVerbs = {
   // Require pick/read/release together; swallowed release refusal would retain every staged file until TTL and exhaust eight handles. Clipboard image availability uses the same complete path.
   canPickMedia: boolean
   canNameMedia: boolean
+  canReadMediaSkipped: boolean
   writeClipboardText: (value: string) => Promise<boolean>
   readClipboardText: () => Promise<string>
   pickMedia: (source: BridgeMediaSource, multiple: boolean) => Promise<readonly BridgeMediaItem[]>
   readMedia: (handle: string, offset: number, length: number) => Promise<BridgeMediaChunk>
   releaseMedia: (handle: string) => Promise<boolean>
   nameMedia: (handle: string) => Promise<string | null>
+  readMediaSkipped: () => Promise<BridgeMediaSkipped>
   startAudio: (sampleRate: number) => Promise<z.infer<typeof audioStartResultSchema>>
   readAudio: (maxBytes: number) => Promise<BridgeAudioChunk>
   // Stop carries final ring audio; stopped:false is normal after a repeated stop or an OS-ended capture.
@@ -61,6 +69,12 @@ export type NativeVerbs = {
   canOpenPdf: boolean
   openPdf: (params: BridgePdfOpenParams) => Promise<void>
   cancelPdf: () => Promise<void>
+  canOpenDocuments: boolean
+  openDocument: (params: BridgeDocumentOpenParams) => Promise<void>
+  cancelDocument: () => Promise<void>
+  canShareFiles: boolean
+  shareFile: (params: BridgeFileShareParams) => Promise<void>
+  cancelFileShare: () => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
   runImageAction: (params: BridgeImageRunParams) => Promise<void>
@@ -108,7 +122,9 @@ export const NATIVE_VERB_REASONS = [
   'native_verb_not_a_stream',
   'native_audio_not_capturing',
   'native_pdf_no_viewer',
+  'native_document_no_viewer',
   'native_pdf_host_outdated',
+  'native_file_host_outdated',
   'native_image_permission_denied',
   'native_verb_not_a_verb',
   'bridge_cap_exceeded',
@@ -170,6 +186,7 @@ export function useNativeVerbs(): NativeVerbs {
       canPickMedia:
         has('native.media.pick') && has('native.media.read') && has('native.media.release'),
       canNameMedia: has('native.media.name'),
+      canReadMediaSkipped: has('native.media.skipped'),
       writeClipboardText: async (value) =>
         (await call('native.clipboard.write', { mime, value }, clipboardWriteResultSchema)).written,
       readClipboardText: async () =>
@@ -182,6 +199,7 @@ export function useNativeVerbs(): NativeVerbs {
         (await call('native.media.release', { handle }, mediaReleaseResultSchema)).released,
       nameMedia: async (handle) =>
         (await call('native.media.name', { handle }, mediaNameResultSchema)).name,
+      readMediaSkipped: () => call('native.media.skipped', {}, mediaSkippedResultSchema),
       startAudio: (sampleRate) =>
         call('native.audio.start', { sampleRate }, audioStartResultSchema),
       readAudio: (maxBytes) => call('native.audio.read', { maxBytes }, audioReadResultSchema),
@@ -192,6 +210,20 @@ export function useNativeVerbs(): NativeVerbs {
       },
       cancelPdf: async () => {
         await call('native.pdf.view', { action: 'cancel' }, pdfViewResultSchema)
+      },
+      canOpenDocuments: has('native.document.view'),
+      openDocument: async (params) => {
+        await call('native.document.view', { action: 'open', ...params }, documentViewResultSchema)
+      },
+      cancelDocument: async () => {
+        await call('native.document.view', { action: 'cancel' }, documentViewResultSchema)
+      },
+      canShareFiles: has('native.file.share'),
+      shareFile: async (params) => {
+        await call('native.file.share', { action: 'open', ...params }, fileShareResultSchema)
+      },
+      cancelFileShare: async () => {
+        await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
       },
       canActOnImages: has('native.image.act'),
       stageImage: async (offset, base64) => {

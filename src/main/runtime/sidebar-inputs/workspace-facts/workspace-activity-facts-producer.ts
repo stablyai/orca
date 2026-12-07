@@ -19,6 +19,7 @@ import {
 } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
 import type { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { SidebarClock } from '../sidebar-clock'
+import { isOwnerFiled } from '../../terminal/records/pty-audience'
 
 export type WorkspaceSurfaceActivity = Omit<WorkspaceActivityFacts, 'agent'>
 
@@ -30,8 +31,9 @@ export type AgentStatusStoreView = Pick<
   | 'subscribeStatusRowMutations'
   | 'subscribeStatusFreshness'
 > &
-  /** The hook server's enriched rows, which main's generated titles follow. */
-  Partial<Pick<AgentHookServer, 'subscribeEnrichedStatus'>>
+  /** The hook server's enriched rows, which main's generated titles follow, and where its rows are
+   *  filed (`hookRowWorkspace`). */
+  Partial<Pick<AgentHookServer, 'subscribeEnrichedStatus' | 'setHookRowWorkspace'>>
 
 const AGENT_FRESHNESS_DEADLINE = 'agent-freshness'
 
@@ -61,6 +63,10 @@ export class WorkspaceActivityFactsProducer {
 
   /** Re-reads the workspace's surfaces; the runtime calls this per publication. */
   refreshWorkspace(worktreeId: string): void {
+    // The owner's sidebar: a teammate's own workspace has no row here.
+    if (!isOwnerFiled(worktreeId)) {
+      return
+    }
     this.publish(worktreeId, this.deps.readSurfaces(worktreeId))
     for (const listener of this.refreshListeners) {
       listener(worktreeId)
@@ -148,7 +154,12 @@ export class WorkspaceActivityFactsProducer {
       }
       // The window's own attribution rule, over this runtime's tabs.
       const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
-      if (row.providerSessionOnly || !worktreeId || !isFreshNonDoneAgentStatus(entry, now)) {
+      if (
+        row.providerSessionOnly ||
+        !worktreeId ||
+        !isOwnerFiled(worktreeId) ||
+        !isFreshNonDoneAgentStatus(entry, now)
+      ) {
         continue
       }
       live.push({

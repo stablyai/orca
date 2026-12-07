@@ -26,6 +26,14 @@ export const CLAUDE_MCP_CONFIG_FLAG: ClaudeCliFlag = {
   firstVersion: '0.0.0'
 }
 
+/** MCP servers sent over stdin in the initialize request, which keeps their env and headers off the
+ *  command line. The SDK starts Claude with this flag for them; older CLIs exit on it or, before
+ *  2.1.326, start without the servers. */
+export const CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY: ClaudeCliFlag = {
+  option: '--await-initialize',
+  firstVersion: '2.1.326'
+}
+
 export const CLAUDE_EFFORT_FLAG: ClaudeCliFlag = {
   option: '--effort',
   firstVersion: '2.1.38'
@@ -51,6 +59,9 @@ export const CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS = 10_000
 /** Reads a version an earlier check or prewarm already learned. */
 export const CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS = 250
 
+/** Re-probe org-managed sideload refusals periodically so policy re-enablement recovers without restart. */
+export const CLAUDE_MANAGED_REFUSAL_TTL_MS = 5 * 60 * 1_000
+
 // Only an explicit unknown-option or managed-settings refusal proves flag rejection.
 const UNKNOWN_OPTION_DIAGNOSTIC = /unknown option '(--[a-z][a-z0-9-]*)'/
 // Lists every refused item, e.g. `--plugin-dir, --agents, plugins (initialize request), CLAUDE_CODE_PLUGIN_DIRS are`.
@@ -58,12 +69,17 @@ const SIDELOAD_ITEM = String.raw`(?:--[a-z][a-z0-9-]*|[A-Z][A-Z0-9_]+|[a-z]+ \([
 const MANAGED_SIDELOAD_REFUSAL = new RegExp(
   String.raw`(?<![\w-])((?:${SIDELOAD_ITEM}, )*${SIDELOAD_ITEM}) (?:is|are) disabled by your organization's managed settings \(disableSideloadFlags\)`
 )
+// The SDK's error when it ends a session whose CLI could not read the servers sent in initialize.
+const MCP_SERVERS_INITIALIZE_TOO_OLD = /too old to read MCP servers/
 
 // Managed settings can come from the signed-in account, so their refusals hold only for its config folder.
 function refusedOptions(message: string): { options: string[]; perAccount: boolean } {
   const unknown = UNKNOWN_OPTION_DIAGNOSTIC.exec(message)?.[1]
   if (unknown) {
     return { options: [unknown], perAccount: false }
+  }
+  if (MCP_SERVERS_INITIALIZE_TOO_OLD.test(message)) {
+    return { options: [CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY.option], perAccount: false }
   }
   return {
     options: MANAGED_SIDELOAD_REFUSAL.exec(message)?.[1].split(', ') ?? [],
@@ -153,7 +169,7 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 type BinaryFacts = {
   version?: string
   refused: Set<string>
-  refusedByAccount: Map<string, Set<string>>
+  refusedByAccount: Map<string, Map<string, number>>
 }
 
 export function createClaudeCliFlagSupport(
@@ -162,6 +178,7 @@ export function createClaudeCliFlagSupport(
     keyOf: (command: string, cwd: string) => Promise<string | null>
     budgetMs: number
     now: () => number
+    managedRefusalTtlMs?: number
   } = {
     probe: probeClaudeCliVersion,
     keyOf: claudeBinaryKey,
@@ -169,6 +186,7 @@ export function createClaudeCliFlagSupport(
     now: () => performance.now()
   }
 ): ClaudeCliFlagSupport {
+  const managedRefusalTtlMs = deps.managedRefusalTtlMs ?? CLAUDE_MANAGED_REFUSAL_TTL_MS
   const keyOf = async (launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd'>) => {
     const key = await deps.keyOf(launch.command, launch.cwd)
     return key === null ? null : JSON.stringify([key, launch.prefixArgs ?? []])
@@ -178,7 +196,7 @@ export function createClaudeCliFlagSupport(
   const touch = (key: string): BinaryFacts => {
     const facts = known.get(key) ?? {
       refused: new Set<string>(),
-      refusedByAccount: new Map<string, Set<string>>()
+      refusedByAccount: new Map<string, Map<string, number>>()
     }
     known.delete(key)
     known.set(key, facts)
@@ -198,11 +216,30 @@ export function createClaudeCliFlagSupport(
   }
   const versionOf = (key: string): string | undefined =>
     known.has(key) ? touch(key).version : undefined
+  const isAccountRefused = (
+    facts: BinaryFacts | undefined,
+    account: string,
+    option: string
+  ): boolean => {
+    const accountRefused = facts?.refusedByAccount.get(account)
+    const expiresAt = accountRefused?.get(option)
+    if (expiresAt === undefined) {
+      return false
+    }
+    if (deps.now() < expiresAt) {
+      return true
+    }
+    accountRefused?.delete(option)
+    if (accountRefused && accountRefused.size === 0) {
+      facts?.refusedByAccount.delete(account)
+    }
+    return false
+  }
   const answer = (key: string, flag: ClaudeCliFlag, launch: ClaudeCliLaunch): ClaudeCliFlagFact => {
     const facts = known.get(key)
     if (
       facts?.refused.has(flag.option) ||
-      facts?.refusedByAccount.get(defaultClaudeConfigDir(launch.env))?.has(flag.option)
+      isAccountRefused(facts, defaultClaudeConfigDir(launch.env), flag.option)
     ) {
       return 'unsupported'
     }
@@ -268,13 +305,15 @@ export function createClaudeCliFlagSupport(
           return
         }
         const facts = touch(key)
-        let refused = facts.refused
         if (perAccount) {
           const account = defaultClaudeConfigDir(launch.env)
-          refused = facts.refusedByAccount.get(account) ?? new Set<string>()
-          facts.refusedByAccount.set(account, refused)
+          const expiresAt = deps.now() + managedRefusalTtlMs
+          const accountRefused = facts.refusedByAccount.get(account) ?? new Map<string, number>()
+          facts.refusedByAccount.set(account, accountRefused)
+          options.forEach((option) => accountRefused.set(option, expiresAt))
+        } else {
+          options.forEach((option) => facts.refused.add(option))
         }
-        options.forEach((option) => refused.add(option))
       })
     }
   }

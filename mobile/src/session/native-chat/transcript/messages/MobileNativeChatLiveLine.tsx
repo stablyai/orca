@@ -3,23 +3,30 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { nativeChatReasoningDisclosureKey } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { formatMobileNativeChatActiveTurnLabel } from './native-chat-turn-status-copy'
+import { MobileNativeChatDivider } from '../MobileNativeChatDivider'
+import { describeNativeChatActiveTurnLabel } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
-import { feedback, spacing, typography } from '../../../../theme/mobile-theme'
+import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
+import { TRANSCRIPT_GLYPH_SLOT, turnLineHit } from './mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatReasoningBody } from '../message-content/MobileNativeChatReasoningRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatLiveLine as LiveLine } from '../turn-state/use-mobile-native-chat-turn-disclosure'
+import { useMobileRetryCountdownSeconds } from './use-mobile-retry-countdown-seconds'
 
 // Keep the clock in the turn bar; the live line may disclose reasoning whose standalone row is hidden.
 export function MobileNativeChatLiveLine({
   line,
+  waitingOn,
   onToggleReasoning,
   fontScale
 }: {
   line: LiveLine
+  /** The chat's agent, named on the line until the turn's first output. */
+  waitingOn: string | null
   onToggleReasoning: (key: string) => void
   fontScale: number
 }): React.JSX.Element {
@@ -28,9 +35,24 @@ export function MobileNativeChatLiveLine({
   const t = useMobileTranslation()
   const { reasoning, reasoningExpanded } = line
   const open = reasoning !== null && reasoningExpanded
-  const label = formatMobileNativeChatActiveTurnLabel(line, t)
+  const waitingFor = line.awaitsAgent ? waitingOn : null
+  const resolved = describeNativeChatActiveTurnLabel({ ...line, waitingFor })
+  const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
+  const remainingRetrySeconds = useMobileRetryCountdownSeconds(retryAt)
+  const label = formatMobileNativeChatActiveTurnLabel(
+    { ...line, waitingFor },
+    t,
+    remainingRetrySeconds
+  )
   // Android has no inline selection; the finished row's long-press sheet copies the live text too.
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
+  if (resolved.source === 'compacting') {
+    return (
+      <View style={styles.body}>
+        <MobileNativeChatDivider label={label} state="running" />
+      </View>
+    )
+  }
   return (
     <View>
       {/* One element for every state of the line, so TalkBack hears each new label; the body
@@ -42,15 +64,13 @@ export function MobileNativeChatLiveLine({
             ? () => onToggleReasoning(nativeChatReasoningDisclosureKey(reasoning.message.id))
             : undefined
         }
-        // With the row's 32 pt height, the 44 pt target the reasoning row has.
-        hitSlop={6}
         accessibilityRole={reasoning ? 'button' : undefined}
         accessibilityState={reasoning ? { expanded: open } : undefined}
         accessibilityLabel={label}
         accessibilityLiveRegion="polite"
       >
         <View style={styles.glyph}>
-          <LoadingSpinner size={15} color={colors.textMuted} />
+          <LoadingSpinner size={14} color={colors.textMuted} />
         </View>
         <Text style={styles.label} numberOfLines={1}>
           {label}
@@ -76,18 +96,17 @@ export function MobileNativeChatLiveLine({
   )
 }
 
-// Match the finished reasoning row’s geometry so its takeover cannot shift the text.
+// Match the finished reasoning row's geometry so its takeover cannot shift the text.
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: 32,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: layout.screenInset,
+    ...turnLineHit
   },
-  // The spinner is wider than the brain; centred in the brain's slot it keeps the text column.
   glyph: {
-    width: 15,
+    width: TRANSCRIPT_GLYPH_SLOT,
     alignItems: 'center',
     overflow: 'visible'
   },
@@ -95,14 +114,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   label: {
+    ...type.footnote,
     color: colors.textMuted,
-    fontSize: typography.bodySize,
     flexShrink: 1
   },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },
   body: {
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: layout.screenInset
   }
 }))

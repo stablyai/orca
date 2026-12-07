@@ -89,13 +89,8 @@ export function installLockFenceStatement(lockDir: string, owner: InstallLockOwn
   ].join(' ')
 }
 
-/** True (exit 0) when the lock at `lockPath` is marked flock-backed and nothing holds its file. */
-function posixHolderGoneTest(lockPath: string, fd: number): string {
-  const holder = quotePosixShell(holderPath(lockPath))
-  return (
-    `[ "$(head -c 16 ${holder} 2>/dev/null)" = ${HOLDER_MARKER} ] && ` +
-    `( exec ${fd}<${holder} && flock -x -n ${fd} ) 2>/dev/null`
-  )
+function posixHolderMarkedTest(holder: string): string {
+  return `[ "$(head -c 16 ${holder} 2>/dev/null)" = ${HOLDER_MARKER} ]`
 }
 
 /** Prints `HOLDER_EXITED <dirKey> <token>` only when one lock generation is flock-backed and
@@ -106,12 +101,13 @@ export function installLockHolderExitedProbeCommand(
 ): string {
   const lock = quotePosixShell(lockDir)
   const owner = quotePosixShell(ownerPath(lockDir, ownerFileName))
+  const holder = quotePosixShell(holderPath(lockDir))
   const identity = (variable: string): string =>
     `${variable}=$(stat -c %Y:%i ${lock} 2>/dev/null || stat -f %m:%i ${lock} 2>/dev/null)`
   return [
     `${identity('before_key')} || exit 0;`,
     `before_owner=$(head -c 128 ${owner} 2>/dev/null) || exit 0;`,
-    `${posixHolderGoneTest(lockDir, 8)} || exit 0;`,
+    `${posixHolderMarkedTest(holder)} && ( exec 8<${holder} && flock -x -n 8 ) 2>/dev/null || exit 0;`,
     `${identity('after_key')} || exit 0;`,
     `[ "$before_key" = "$after_key" ] && [ "$(head -c 128 ${owner} 2>/dev/null)" = "$before_owner" ] || exit 0;`,
     `echo "${HOLDER_EXITED} $before_key $before_owner"`
@@ -201,15 +197,15 @@ export function posixHolderStealParts(
   const ownedBy = `[ "$(cat ${quotePosixShell(ownerPath(lockDir, owner.fileName))} 2>/dev/null)" = ${quotePosixShell(exit.token)} ]`
   const sameGeneration = (key: string): string => `[ "$${key}" = ${quotePosixShell(exit.dirKey)} ]`
   return {
-    // Cheap pre-mutex gate: the named generation still looks gone.
-    check: `holder_exited=0; if ${sameGeneration('lock_key')} && ${ownedBy} && ${posixHolderGoneTest(lockDir, 8)}; then holder_exited=1; fi;`,
+    // Defer flock until the steal mutex is held so a losing contender cannot block the winner.
+    check: `holder_exited=0; if ${sameGeneration('lock_key')} && ${ownedBy} && ${posixHolderMarkedTest(holder)}; then holder_exited=1; fi;`,
     gate: ' && [ "$holder_exited" != 1 ]',
     // Inside the steal mutex: fd 6's exclusive lock lasts to the end of the steal, so no fenced
     // command of the old owner can start while the lock is replaced.
     claimCheck: [
       'current_holder_exited=0;',
       `if ${sameGeneration('current_key')} && ${openFd(`6<${holder}`)}; then`,
-      `if flock -x -n 6 2>/dev/null && [ "$(head -c 16 ${holder} 2>/dev/null)" = ${HOLDER_MARKER} ] && ${ownedBy}; then current_holder_exited=1; fi;`,
+      `if flock -x -n 6 2>/dev/null && ${posixHolderMarkedTest(holder)} && ${ownedBy}; then current_holder_exited=1; fi;`,
       'fi;'
     ].join(' '),
     claim: ' || [ "$current_holder_exited" = 1 ]',

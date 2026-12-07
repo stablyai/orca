@@ -12,6 +12,7 @@ import type {
   GoogleSetupFoundKey
 } from '../../shared/google/google-setup-ipc-types'
 import { findGoogleKeyInFolder, watchFolderForGoogleKey } from '../google/google-key-download-watch'
+import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 const FindKeyArgs = lazyZodSchema(() =>
   z.object({
     since: z.number().nonnegative(),
@@ -71,14 +72,19 @@ async function saveAppFile(event: Electron.IpcMainInvokeEvent, raw: unknown): Pr
 
 const downloadWatches = new Map<number, () => void>()
 
-/** One Downloads watch per window; a new one replaces it. */
+/** One Downloads watch per window; a new one replaces it, and it ends with the window. */
 function watchDownloads(event: Electron.IpcMainInvokeEvent): Promise<GoogleSetupFileResult> {
   const id = event.sender.id
   downloadWatches.get(id)?.()
   const stop = new AbortController()
   const cancel = (): void => stop.abort()
   downloadWatches.set(id, cancel)
-  return watchFolderForGoogleKey(app.getPath('downloads'), stop.signal).finally(() => {
+  const downloadsFolder = app.getPath('downloads')
+  // Why: the renderer stops the watch from an effect cleanup, which never runs when its window closes, reloads or crashes.
+  const lifetime = abortWhenRendererGone(event.sender)
+  lifetime.signal.addEventListener('abort', cancel, { once: true })
+  return watchFolderForGoogleKey(downloadsFolder, stop.signal).finally(() => {
+    lifetime.dispose()
     if (downloadWatches.get(id) === cancel) {
       downloadWatches.delete(id)
     }

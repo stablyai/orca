@@ -10,6 +10,8 @@ import {
   resetLocalImageCacheState
 } from './local-image-src-cache'
 import { useLocalImageSrcResult } from './useLocalImageSrc'
+import { localImagePathToSrc } from './local-image-src-path'
+import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 
 vi.mock('./local-image-src-reader', () => ({ readLocalImagePreview: vi.fn() }))
 vi.mock('@/diagnostics/crash-reporting/crash-breadcrumb-recorder', () => ({
@@ -133,4 +135,116 @@ it('reads again when shown after the window refocused while its pane was hidden'
   expect(latest?.status).toBe('ready')
   expect(latest?.src).toBeDefined()
   expect(latest?.src).not.toBe(first)
+})
+
+it('never returns a revoked blob URL when shown again after the 30s invalidation grace window', async () => {
+  vi.useFakeTimers()
+  try {
+    let resolveReread: ((value: Read) => void) | undefined
+    vi.mocked(readLocalImagePreview)
+      .mockResolvedValueOnce({ content: 'AAAA', isBinary: true, mimeType: 'image/png' })
+      .mockImplementationOnce(
+        () =>
+          new Promise<Read>((resolve) => {
+            resolveReread = resolve
+          })
+      )
+    const snapshots: ReturnType<typeof useLocalImageSrcResult>[] = []
+    function Image(): null {
+      const result = useLocalImageSrcResult('/tmp/a.png', '/tmp/a.png')
+      snapshots.push(result)
+      return null
+    }
+    const pane = (visible: boolean) => (
+      <Activity mode={visible ? 'visible' : 'hidden'}>
+        <Image />
+      </Activity>
+    )
+    const { rerender } = render(pane(true))
+    await act(async () => {})
+    const first = snapshots.at(-1)?.src
+    expect(first).toMatch(/^blob:/)
+
+    rerender(pane(false))
+    act(() => invalidateLocalImageCache())
+    act(() => {
+      vi.advanceTimersByTime(30_000)
+    })
+
+    snapshots.length = 0
+    rerender(pane(true))
+    expect(snapshots.some((snap) => snap.src === first)).toBe(false)
+    expect(snapshots.at(-1)?.status).toBe('loading')
+
+    await act(async () => {
+      resolveReread?.({ content: 'BBBB', isBinary: true, mimeType: 'image/png' })
+    })
+    expect(snapshots.at(-1)?.status).toBe('ready')
+    expect(snapshots.at(-1)?.src).toMatch(/^blob:/)
+    expect(snapshots.at(-1)?.src).not.toBe(first)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('updates a previously failed consumer when another consumer caches the same file and drops expired grace URLs', async () => {
+  vi.useFakeTimers()
+  try {
+    vi.mocked(readLocalImagePreview)
+      .mockRejectedValueOnce(new Error('missing'))
+      .mockResolvedValueOnce({ content: 'AAAA', isBinary: true, mimeType: 'image/png' })
+      .mockImplementationOnce(() => new Promise<Read>(() => {}))
+
+    const first = renderHook(() => useLocalImageSrcResult('/tmp/late.png', '/tmp/late.png'))
+    await act(async () => {})
+    expect(first.result.current.status).toBe('failed')
+
+    const second = renderHook(() => useLocalImageSrcResult('/tmp/late.png', '/tmp/late.png'))
+    await act(async () => {})
+    const cachedUrl = second.result.current.src
+    expect(cachedUrl).toMatch(/^blob:/)
+    expect(first.result.current.status).toBe('ready')
+    expect(first.result.current.src).toBe(cachedUrl)
+
+    act(() => invalidateLocalImageCache())
+    expect(first.result.current.src).toBe(cachedUrl)
+    expect(first.result.current.status).toBe('loading')
+    expect(second.result.current.src).toBe(cachedUrl)
+    expect(second.result.current.status).toBe('loading')
+
+    act(() => {
+      vi.advanceTimersByTime(30_000)
+    })
+    expect(first.result.current.src).toBeUndefined()
+    expect(second.result.current.src).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('preserves #, ?, and % in absolute paths while keeping relative refs, URLs, tokens, and surrogates safe', () => {
+  const specialPosix = '/tmp/Screenshot #1 (50%)?.png'
+  expect(resolveImageAbsolutePath(localImagePathToSrc(specialPosix), specialPosix)).toBe(
+    specialPosix
+  )
+  const specialWindows = 'C:\\Users\\me\\Screenshot #1 (50%)?.png'
+  expect(resolveImageAbsolutePath(localImagePathToSrc(specialWindows), specialWindows)).toBe(
+    'C:/Users/me/Screenshot #1 (50%)?.png'
+  )
+  expect(resolveImageAbsolutePath(localImagePathToSrc('shot.png'), '/project/shot.png')).toBe(
+    '/project/shot.png'
+  )
+  expect(localImagePathToSrc('https://example.invalid/a#b?c=1')).toBe(
+    'https://example.invalid/a#b?c=1'
+  )
+  expect(localImagePathToSrc('file:///tmp/already%20%231.png')).toBe(
+    'file:///tmp/already%20%231.png'
+  )
+  expect(localImagePathToSrc('orca-browser-file:abc/shot.png')).toBe(
+    'orca-browser-file:abc/shot.png'
+  )
+  expect(() => localImagePathToSrc('/tmp/bad-\uD800.png')).not.toThrow()
+  expect(
+    resolveImageAbsolutePath(localImagePathToSrc('/tmp/bad-\uD800.png'), '/tmp/bad-\uD800.png')
+  ).toBe(null)
 })

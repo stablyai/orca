@@ -4,7 +4,8 @@ import { runWithRequestedPageUrl } from '../../browser/cdp/input/browser-expecte
 import type { RuntimeBrowserCommandHost } from '../browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../browser/commands/browser-commands'
 import type { RuntimeEmulatorCommands } from '../emulator/runtime-emulator-commands'
-import { RuntimeBrowserScreencastController } from '../browser/screencast/runtime-browser-screencast-controller'
+import { EmulatorViewers } from '../emulator/emulator-viewers'
+import type { RuntimeBrowserScreencastController } from '../browser/screencast/runtime-browser-screencast-controller'
 import { createRuntimeBrowserCommands } from '../browser/installation/runtime-browser-commands-factory'
 import type { RuntimeJiraCommands } from '../integrations/jira/runtime-jira-commands'
 import type { RpcBinarySender } from '../rpc/transports/rpc-binary-sender'
@@ -23,15 +24,19 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
   ): Promise<void>
 }
 
+type ViewedEmulatorCommand = 'emulatorAttach' | 'emulatorShutdown' | 'emulatorKill'
+
 export type RuntimeEdgeCommandSurface = BrowserSurface &
   PublicMethods<RuntimeJiraCommands> &
-  PublicMethods<RuntimeEmulatorCommands>
+  Omit<PublicMethods<RuntimeEmulatorCommands>, ViewedEmulatorCommand> &
+  Pick<EmulatorViewers, ViewedEmulatorCommand>
 
 type ScreencastDependencies = ConstructorParameters<typeof RuntimeBrowserScreencastController>[0]
 type EmulatorHost = ConstructorParameters<typeof RuntimeEmulatorCommands>[0]
@@ -61,6 +66,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserScreencast',
   'browserEval',
   'browserTabList',
+  'browserOwnListTabs',
   'browserProceedCertificate',
   'browserTabShow',
   'browserTabCurrent',
@@ -117,6 +123,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserGrabPickedPresent',
   'browserGrabCaptureSelection',
   'browserGrabExtractHover',
+  'browserGrabNavigate',
   'browserGrabViewportBridge',
   'browserGrabWatch',
   'browserStorageLocalGet',
@@ -166,8 +173,11 @@ export class RuntimeEdgeCommandController {
   private emulatorInstance: RuntimeEmulatorCommands | null = null
   private emulatorPromise: Promise<RuntimeEmulatorCommands> | null = null
   private readonly emulatorHost: EmulatorHost
+  private readonly emulatorViewers: EmulatorViewers
   private readonly browser: RuntimeBrowserCommands
-  private readonly screencasts: RuntimeBrowserScreencastController
+  private screencasts: RuntimeBrowserScreencastController | null = null
+  private screencastsPromise: Promise<RuntimeBrowserScreencastController> | null = null
+  private readonly screencastDeps: ScreencastDependencies
   readonly surface: RuntimeEdgeCommandSurface
 
   constructor(args: {
@@ -179,11 +189,12 @@ export class RuntimeEdgeCommandController {
   }) {
     this.jiraHost = args.jiraHost
     this.emulatorHost = args.emulatorHost
+    this.emulatorViewers = new EmulatorViewers(args.emulatorHost, () => this.loadEmulator())
     this.browser = createRuntimeBrowserCommands(args.browserHost)
-    this.screencasts = new RuntimeBrowserScreencastController({
+    this.screencastDeps = {
       ...args.screencast,
       getCommands: () => args.getBrowserCommands?.() ?? this.browser
-    })
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bound name lists are checked against the classes above; spreading loses their key types.
     this.surface = {
       ...bindLazyAsyncMethods(() => this.loadJira(), JIRA_ASYNC_COMMAND_NAMES),
@@ -193,7 +204,12 @@ export class RuntimeEdgeCommandController {
           : { ok: true },
       ...bindBrowserMethods(this.browser, BROWSER_COMMAND_NAMES),
       ...bindLazyAsyncMethods(() => this.loadEmulator(), EMULATOR_COMMAND_NAMES),
-      browserScreencast: (params, options) => this.screencasts.start(params, options)
+      // Attaches and pane closes are counted per viewer, so one person's close keeps another's stream.
+      emulatorAttach: this.emulatorViewers.emulatorAttach.bind(this.emulatorViewers),
+      emulatorShutdown: this.emulatorViewers.emulatorShutdown.bind(this.emulatorViewers),
+      emulatorKill: this.emulatorViewers.emulatorKill.bind(this.emulatorViewers),
+      browserScreencast: async (params, options) =>
+        (await this.loadScreencasts()).start(params, options)
     } as RuntimeEdgeCommandSurface
   }
 
@@ -236,16 +252,39 @@ export class RuntimeEdgeCommandController {
     return this.emulatorPromise
   }
 
+  private loadScreencasts(): Promise<RuntimeBrowserScreencastController> {
+    if (this.screencasts) {
+      return Promise.resolve(this.screencasts)
+    }
+    if (!this.screencastsPromise) {
+      this.screencastsPromise =
+        import('../browser/screencast/runtime-browser-screencast-controller')
+          .then(({ RuntimeBrowserScreencastController }) => {
+            this.screencasts = new RuntimeBrowserScreencastController(this.screencastDeps)
+            return this.screencasts
+          })
+          .catch((error: unknown) => {
+            this.screencastsPromise = null
+            throw error
+          })
+    }
+    return this.screencastsPromise
+  }
+
   cancelScreencast(browserPageId: string): void {
-    this.screencasts.cancelMobilePage(browserPageId, true)
+    this.screencasts?.cancelMobilePage(browserPageId, true)
   }
 
   publishBrowserDriver(browserPageId: string, driver: RuntimeTerminalDriverState): void {
-    this.screencasts.publishDriver(browserPageId, driver)
+    this.screencasts?.publishDriver(browserPageId, driver)
+  }
+
+  emulatorPortsWatchedBy(device: string): ReadonlySet<number> {
+    return this.emulatorViewers.portsWatchedBy(device)
   }
 
   getBrowserRemoteViewerPages(): string[] {
-    return this.screencasts.getRemoteViewerPages()
+    return this.screencasts?.getRemoteViewerPages() ?? []
   }
 
   getBrowserCommands(): RuntimeBrowserCommands {

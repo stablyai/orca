@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
+  createFolderSiblingNames,
   goneFolderKey,
   goneFolderOf,
   isStillGone,
@@ -10,8 +11,23 @@ import {
   type GoneFolder,
   type ListedFolders
 } from './deleted-workspace-folders'
+import { listedCatalogRevision } from './listed-catalog-revision'
 
-export type ChatHistorySweepResult = { deleted: number; failed: number; freedBytes: number }
+export type ChatHistorySweepResult = {
+  deleted: number
+  failed: number
+  freedBytes: number
+  /** Chats left for a later sweep, neither deleted nor failed. */
+  /** Chats left for a later try: an older Orca's copy of each is still being converted. */
+  skipped?: string[]
+}
+
+export type GoneFolderGroupKeptCounts = {
+  stillExists: number
+  notInParent: number
+  listedClaim: number
+  stillAllowedFalse: number
+}
 
 export type GoneFolderSweepScope = {
   store: RuntimeStore
@@ -21,6 +37,7 @@ export type GoneFolderSweepScope = {
   /** Complete: an incomplete read can't prove any folder unclaimed. */
   listed: ListedFolders
   parentIds: Set<string>
+  kept?: GoneFolderGroupKeptCounts
 }
 
 /**
@@ -35,7 +52,8 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     folderKey: string,
     chats: T[],
     stillGone: () => Promise<boolean>
-  ) => Promise<ChatHistorySweepResult>
+  ) => Promise<ChatHistorySweepResult>,
+  onGroupsReady?: (groups: readonly T[][]) => Promise<void> | void
 ): Promise<ChatHistorySweepResult> {
   const result: ChatHistorySweepResult = { deleted: 0, failed: 0, freedBytes: 0 }
   const goneByPath = new Map<string, Promise<GoneFolder | null>>()
@@ -52,11 +70,23 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     const folder = await pending
     // Deleted means: the first missing folder sits directly in an Orca workspace parent, and Orca no
     // longer lists it or anything inside it. A missing parent (unmounted volume) never qualifies.
-    if (!folder || !scope.parentIds.has(folder.ancestorId)) {
+    if (!folder) {
+      if (scope.kept) {
+        scope.kept.stillExists += 1
+      }
+      continue
+    }
+    if (!scope.parentIds.has(folder.ancestorId)) {
+      if (scope.kept) {
+        scope.kept.notInParent += 1
+      }
       continue
     }
     const key = goneFolderKey(folder)
     if (scope.listed.claims.has(key)) {
+      if (scope.kept) {
+        scope.kept.listedClaim += 1
+      }
       continue
     }
     const group = byFolder.get(key) ?? { folder, chats: [] }
@@ -65,17 +95,32 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
   }
 
   // Re-read Orca's rows after each folder was seen gone, but stat them again only when they changed.
-  type CurrentRows = { fingerprint: string; listed: ListedFolders; parentIds: Set<string> }
+  type CurrentRows = {
+    fingerprint: string
+    revision: number | null
+    listed: ListedFolders
+    parentIds: Set<string>
+  }
   let current: CurrentRows | null = null
+  const siblings = createFolderSiblingNames()
   const readCurrent = async (): Promise<CurrentRows> => {
-    const fingerprint = listedCatalogFingerprint(scope.store)
+    // Read first: a write while the fingerprint is built bumps it, so the next check rebuilds.
+    const revision = listedCatalogRevision(scope.store)
+    const fingerprint =
+      current && revision !== null && current.revision === revision
+        ? current.fingerprint
+        : listedCatalogFingerprint(scope.store)
     // Claims also follow symlinks, which can be retargeted without any catalog change.
-    if (current?.fingerprint === fingerprint && (await listedLinksUnchanged(current.listed))) {
+    if (
+      current?.fingerprint === fingerprint &&
+      (await listedLinksUnchanged(current.listed, scope.signal))
+    ) {
+      current.revision = revision
       return current
     }
-    const listedNow = await readListedFolders(scope.store)
-    const parentsNow = await readWorkspaceParents(scope.store, listedNow)
-    current = { fingerprint, listed: listedNow, parentIds: parentsNow.ids }
+    const listedNow = await readListedFolders(scope.store, scope.signal)
+    const parentsNow = await readWorkspaceParents(scope.store, listedNow, scope.signal)
+    current = { fingerprint, revision, listed: listedNow, parentIds: parentsNow.ids }
     return current
   }
   // A workspace archived or renamed during the scan or earlier deletions keeps its row, and that
@@ -91,15 +136,25 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     !scope.signal?.aborted &&
     scope.isEnabled() &&
     (await isUnclaimed(key, folder)) &&
-    (await isStillGone(folder))
+    (await isStillGone(folder, siblings)) &&
+    !scope.signal?.aborted
+  if (byFolder.size > 0 && !scope.signal?.aborted) {
+    await onGroupsReady?.([...byFolder.values()].map((group) => group.chats))
+  }
   for (const [key, { folder, chats: group }] of byFolder) {
     if (!(await stillGone(key, folder))) {
+      if (scope.kept) {
+        scope.kept.stillAllowedFalse += group.length
+      }
       continue
     }
     const removed = await remove(key, group, () => stillGone(key, folder))
     result.deleted += removed.deleted
     result.failed += removed.failed
     result.freedBytes += removed.freedBytes
+    for (const sessionId of removed.skipped ?? []) {
+      ;(result.skipped ??= []).push(sessionId)
+    }
   }
   return result
 }

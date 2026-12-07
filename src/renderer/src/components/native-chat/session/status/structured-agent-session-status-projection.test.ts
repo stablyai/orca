@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import { structuredAgentSessionPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { projectStatus } from './structured-agent-session-status-projection'
 import type { StructuredTab } from './structured-agent-session-tabs'
@@ -18,7 +18,7 @@ if (!isStructuredTab(chatTab)) {
   throw new Error('fixture is not a chat tab')
 }
 const tab: StructuredTab = chatTab
-const paneKey = structuredAgentSessionPaneKey(tab.id, tab.entityId)
+const paneKey = chatPaneKey(tab.entityId)
 const openedAt = Date.UTC(2026, 0, 15, 12, 0, 0)
 
 function summary(overrides: Partial<AgentSessionStatusSummary> = {}): AgentSessionStatusSummary {
@@ -92,4 +92,15 @@ it('keeps the opened time when the host republishes a chat that has no request y
   project(summary())
   const republished = project(summary({ model: 'opus', updatedAt: openedAt + 60_000 })).get(paneKey)
   expect(republished).toMatchObject({ model: 'opus', stateStartedAt: openedAt })
+})
+
+it('accepts an authoritative harness switch on reconnect within 30 minutes without terminal child suppression', () => {
+  project(
+    summary({ agent: 'claude', status: 'working', latestPrompt: 'hello', updatedAt: openedAt + 1 })
+  )
+  const switched = project(
+    summary({ agent: 'codex', status: 'idle', latestPrompt: 'hello', updatedAt: openedAt + 5_000 })
+  )
+  expect(switched.get(paneKey)?.agentType).toBe('codex')
+  expect(switched.projection.tabBar().tabAgentTypesByTabId[tab.id]).toBe('codex')
 })

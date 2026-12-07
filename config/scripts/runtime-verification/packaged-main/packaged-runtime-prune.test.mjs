@@ -1,0 +1,162 @@
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join, relative, sep } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+
+const require = createRequire(import.meta.url)
+const {
+  createPackagedRuntimeNodeModuleResources,
+  prunePackagedNodePty,
+  prunePackagedRuntimeNodeModules,
+  readPackage
+} = require('../../../packaged-runtime-node-modules.cjs')
+const { copyPackagedTranscribeCpp } = require('../../../packaged-transcribe-cpp.cjs')
+const {
+  prunedRuntimeModuleReferences,
+  snapshotRuntimeModulePaths
+} = require('../../../packaged-runtime-module-references.cjs')
+
+describe('packaged runtime node_modules prune', () => {
+  let resourcesDir
+
+  afterEach(() => {
+    rmSync(resourcesDir, { recursive: true, force: true })
+  })
+
+  it('flags only imports whose target the prune deleted', () => {
+    resourcesDir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-runtime-prune-')))
+    const nodeModulesDir = join(resourcesDir, 'node_modules')
+    const packageDir = join(nodeModulesDir, 'ffi')
+    mkdirSync(join(packageDir, 'src'), { recursive: true })
+    writeFileSync(
+      join(packageDir, 'package.json'),
+      JSON.stringify({ name: 'ffi', exports: { '.': { import: './index.js' } } })
+    )
+    writeFileSync(
+      join(packageDir, 'index.js'),
+      "import { loadStatic } from './src/static.js'\nimport 'gone'\ntry { require('./build/addon.node') } catch {}\n"
+    )
+    writeFileSync(join(packageDir, 'src', 'static.js'), 'export const loadStatic = () => null\n')
+    mkdirSync(join(nodeModulesDir, 'gone'))
+    writeFileSync(join(nodeModulesDir, 'gone', 'package.json'), '{"name":"gone"}')
+    const pathsBeforePrune = snapshotRuntimeModulePaths(nodeModulesDir)
+
+    rmSync(join(packageDir, 'src'), { recursive: true })
+    rmSync(join(nodeModulesDir, 'gone'), { recursive: true })
+
+    expect(prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune)).toEqual([
+      'ffi/index.js -> ./src/static.js',
+      'ffi/index.js -> gone'
+    ])
+  })
+
+  it('scopes exemptPaths to package.json exports so retained JS imports to pruned files still fail', () => {
+    resourcesDir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-runtime-prune-')))
+    const nodeModulesDir = join(resourcesDir, 'node_modules')
+    const sdkDir = join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk')
+    mkdirSync(sdkDir, { recursive: true })
+    writeFileSync(
+      join(sdkDir, 'package.json'),
+      JSON.stringify({
+        name: '@anthropic-ai/claude-agent-sdk',
+        exports: {
+          '.': { import: './sdk.mjs' },
+          './bridge': { import: './bridge.mjs' },
+          './core': { import: './core.mjs' }
+        }
+      })
+    )
+    writeFileSync(join(sdkDir, 'sdk.mjs'), "import './bridge.mjs'\n")
+    writeFileSync(join(sdkDir, 'bridge.mjs'), 'export const bridge = 1\n')
+    writeFileSync(join(sdkDir, 'core.mjs'), 'export const core = 1\n')
+    const pathsBeforePrune = snapshotRuntimeModulePaths(nodeModulesDir)
+
+    rmSync(join(sdkDir, 'bridge.mjs'))
+    rmSync(join(sdkDir, 'core.mjs'))
+
+    const exemptPaths = [
+      join('@anthropic-ai', 'claude-agent-sdk', 'bridge.mjs'),
+      join('@anthropic-ai', 'claude-agent-sdk', 'core.mjs')
+    ]
+    // package.json ./core export is exempted, but sdk.mjs importing ./bridge.mjs must still be flagged.
+    expect(prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, exemptPaths)).toEqual([
+      '@anthropic-ai/claude-agent-sdk/sdk.mjs -> ./bridge.mjs'
+    ])
+  })
+
+  it('preserves node-pty build/Debug and Unix prebuilds unless build/Release is verified for the target arch', () => {
+    const makeElf64 = (type, machine) => {
+      const buf = Buffer.alloc(20)
+      buf[0] = 0x7f
+      buf[1] = 0x45
+      buf[2] = 0x4c
+      buf[3] = 0x46
+      buf[4] = 2 // ELFCLASS64
+      buf[5] = 1 // little-endian
+      buf.writeUInt16LE(type, 16)
+      buf.writeUInt16LE(machine, 18)
+      return buf
+    }
+
+    resourcesDir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-runtime-prune-')))
+    const nodePtyDir = join(resourcesDir, 'node_modules', 'node-pty')
+    mkdirSync(join(nodePtyDir, 'build', 'Release', 'obj.target'), { recursive: true })
+    mkdirSync(join(nodePtyDir, 'build', 'Debug', 'obj.target'), { recursive: true })
+    mkdirSync(join(nodePtyDir, 'prebuilds', 'linux-x64'), { recursive: true })
+    mkdirSync(join(nodePtyDir, 'bin', 'linux-x64-123'), { recursive: true })
+    writeFileSync(join(nodePtyDir, 'build', 'Makefile'), 'all:\n')
+    writeFileSync(join(nodePtyDir, 'build', 'Debug', 'pty.node'), makeElf64(3, 0x3e))
+    writeFileSync(join(nodePtyDir, 'prebuilds', 'linux-x64', 'pty.node'), makeElf64(3, 0x3e))
+    writeFileSync(join(nodePtyDir, 'bin', 'linux-x64-123', 'node-pty.node'), makeElf64(3, 0x3e))
+    // Relocatable object (ET_REL = 1), not a loadable ET_DYN shared library.
+    writeFileSync(join(nodePtyDir, 'build', 'Release', 'pty.node'), makeElf64(1, 0x3e))
+
+    prunePackagedNodePty(resourcesDir, 'linux', 'x64')
+    expect(existsSync(join(nodePtyDir, 'build', 'Debug', 'pty.node'))).toBe(true)
+    expect(existsSync(join(nodePtyDir, 'build', 'Debug', 'obj.target'))).toBe(false)
+    expect(existsSync(join(nodePtyDir, 'build', 'Makefile'))).toBe(false)
+    expect(existsSync(join(nodePtyDir, 'prebuilds', 'linux-x64', 'pty.node'))).toBe(true)
+    expect(existsSync(join(nodePtyDir, 'bin', 'linux-x64-123', 'node-pty.node'))).toBe(true)
+
+    // Once build/Release/pty.node is a valid 64-bit ET_DYN x64 ELF, Debug/prebuilds/bin are pruned.
+    writeFileSync(join(nodePtyDir, 'build', 'Release', 'pty.node'), makeElf64(3, 0x3e))
+    prunePackagedNodePty(resourcesDir, 'linux', 'x64')
+    expect(existsSync(join(nodePtyDir, 'build', 'Release', 'pty.node'))).toBe(true)
+    expect(existsSync(join(nodePtyDir, 'build', 'Debug'))).toBe(false)
+    expect(existsSync(join(nodePtyDir, 'prebuilds'))).toBe(false)
+    expect(existsSync(join(nodePtyDir, 'bin'))).toBe(false)
+  })
+
+  it('keeps every file the installed runtime packages import', { timeout: 120_000 }, () => {
+    resourcesDir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-runtime-prune-')))
+    for (const { from, to } of createPackagedRuntimeNodeModuleResources(process.platform)) {
+      cpSync(from, join(resourcesDir, to), {
+        recursive: true,
+        dereference: true,
+        // Why not the returned electron-builder globs: cpSync takes a predicate. This mirrors their
+        // process-host dist-only and native .staging/.unusable rules; extra files only widen the walk.
+        filter: (source) =>
+          !relative(from, source)
+            .split(sep)
+            .some(
+              (segment) => segment === 'node_modules' || /\.(?:staging|unusable)-/.test(segment)
+            )
+      })
+    }
+    copyPackagedTranscribeCpp(readPackage, resourcesDir, process.platform, process.arch)
+
+    // Throws when a prune rule deletes a file a packaged entry point imports (#52890).
+    expect(() =>
+      prunePackagedRuntimeNodeModules(resourcesDir, process.platform, process.arch)
+    ).not.toThrow()
+  })
+})

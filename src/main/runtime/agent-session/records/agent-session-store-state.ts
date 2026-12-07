@@ -29,6 +29,10 @@ export type AgentSessionStoreState = {
   runtimeEnds?: ReadonlyMap<string, AgentSessionOrcaStopCause> | null
 }
 
+export type LoadedAgentSessionStoreState = AgentSessionStoreState & {
+  clearPredecessors: Map<string, Set<string>>
+}
+
 export function heldAgentSessionIds(state: AgentSessionStoreState): string[] {
   return [...state.records.keys(), ...state.unreadableRecords.keys()]
 }

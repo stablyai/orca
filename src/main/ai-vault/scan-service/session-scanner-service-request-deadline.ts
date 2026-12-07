@@ -7,8 +7,12 @@ import type {
   AiVaultServiceRequest
 } from './session-scanner-service-protocol'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 
 export const AI_VAULT_SERVICE_INTERACTIVE_TIMEOUT_MS = 15_000
+
+// The pages of each scan answer in flight; a retried send starts over.
+const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]>()
 
 export type AiVaultServiceScanListener = {
   work: (work: AiVaultScanWork) => void
@@ -44,6 +48,7 @@ export function sendAiVaultServiceCall(
     return
   }
   armAiVaultServiceRequestDeadline(call, onTimeout)
+  scanSessionPages.delete(call)
   call.sent = true
   child.send(call.request)
 }
@@ -61,16 +66,36 @@ export function noteAiVaultServiceScanProgress(
 /** Returns whether the child's answer finished the call. */
 export function answerAiVaultServiceCall(
   call: AiVaultServicePendingCall,
-  message: Extract<AiVaultServiceChildMessage, { type: 'result' | 'error' | 'progress' }>
+  message: Extract<
+    AiVaultServiceChildMessage,
+    { type: 'result' | 'error' | 'progress' | 'sessions' }
+  >
 ): boolean {
   if (message.type === 'progress') {
     noteAiVaultServiceScanProgress(call, message.work)
     return false
   }
+  if (message.type === 'sessions') {
+    if (!call.cancelled && call.sent) {
+      const sessions = scanSessionPages.get(call) ?? []
+      scanSessionPages.set(call, sessions)
+      for (const session of message.sessions) {
+        sessions.push(session)
+      }
+    }
+    return false
+  }
   clearAiVaultServiceCall(call)
+  const scanSessions = scanSessionPages.get(call) ?? []
+  scanSessionPages.delete(call)
   if (!call.cancelled) {
     if (message.type === 'error') {
       call.reject(new Error(message.message))
+    } else if (message.operation === 'scan') {
+      call.resolve({
+        ...message.value,
+        result: { ...message.value.result, sessions: scanSessions }
+      })
     } else {
       call.resolve(message.value)
     }

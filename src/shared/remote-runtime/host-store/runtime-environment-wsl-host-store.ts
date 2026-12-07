@@ -54,6 +54,19 @@ export async function setWslHostPendingStop(
   return reply.value
 }
 
+export async function setWslHostConnectOnLaunch(
+  ...args: Parameters<typeof core.setWslHostConnectOnLaunch>
+): Promise<ReturnType<typeof core.setWslHostConnectOnLaunch>> {
+  const reply = await submitEnvironmentStoreCommand({
+    operation: 'setWslHostConnectOnLaunch',
+    args
+  })
+  if (reply.operation !== 'setWslHostConnectOnLaunch') {
+    throw new Error('Unexpected environment store response')
+  }
+  return reply.value
+}
+
 export async function removeWslHostEnvironment(
   ...args: Parameters<typeof core.removeWslHostEnvironment>
 ): Promise<ReturnType<typeof core.removeWslHostEnvironment>> {

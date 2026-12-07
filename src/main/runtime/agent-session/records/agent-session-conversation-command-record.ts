@@ -39,7 +39,11 @@ export function commitConversationClearRecord(
   if (source.lease.ownerProcess !== null || source.lease.claimStatus !== 'released') {
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
-  const kept = withoutAgentSessionInstructionsKey(source)
+  const {
+    providerHandoff: _providerHandoff,
+    providerSwitchDivider: _clearedDivider,
+    ...kept
+  } = withoutAgentSessionInstructionsKey(source)
   state.records.set(clear.sessionId, {
     ...(kept.conversationNameSource === 'user'
       ? kept

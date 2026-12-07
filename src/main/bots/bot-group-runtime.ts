@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { BotGroupRead } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -11,7 +12,7 @@ import type {
   StructuredMailOwner
 } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
@@ -31,6 +32,8 @@ import {
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
+import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
@@ -50,6 +53,36 @@ import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
 import type { BotChatLookup } from '../runtime/integrations/automations/runtime-automation-target'
 
 const runtimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
+
+/** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
+export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
+  return runtimes.get(runtime)?.homeFolderIds() ?? []
+}
+/** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
+ *  else the room's reply bot, else its first member. */
+export function groupHomeMemberBot(
+  runtime: OrcaRuntimeService,
+  workspaceKey: string,
+  sessionId: string | undefined
+): { botId: string; folderWorkspaceId: string } | undefined {
+  const groups = runtimes.get(runtime)
+  if (!groups?.homeFolderIds().some((id) => folderWorkspaceKey(id) === workspaceKey)) {
+    return undefined
+  }
+  const group = groups.store
+    .list()
+    .find((g) => folderWorkspaceKey(g.folderWorkspaceId) === workspaceKey)
+  if (!group) {
+    return undefined
+  }
+  const members = botGroupRoomMembers(group).flat()
+  const botId =
+    members.find((member) => member.sessionId === sessionId)?.botId ??
+    (group.replyMode.kind === 'bot' ? group.replyMode.botId : undefined) ??
+    members[0]?.botId
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  return bot ? { botId: bot.id, folderWorkspaceId: bot.folderWorkspaceId } : undefined
+}
 /** `homeChat`, also finding the group rooms a bot is a member of, where its automations may run. */
 export function withGroupRoomChats(
   runtime: OrcaRuntimeService,
@@ -118,6 +151,30 @@ export function assertBotGroupQueuedMessageAllowed(
   }
 }
 
+export function isBotGroupHomeFolderWorkspace(
+  runtime: Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  folderWorkspaceId: string
+): boolean {
+  const orchestration = runtime.getExistingOrchestrationDb?.()
+  if (!orchestration) {
+    return false
+  }
+  return new BotGroupStore(orchestration)
+    .list()
+    .some((group) => group.folderWorkspaceId === folderWorkspaceId)
+}
+
+export function assertNotBotGroupHomeFolderWorkspace(
+  runtime: Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  folderWorkspaceId: string
+): void {
+  if (isBotGroupHomeFolderWorkspace(runtime, folderWorkspaceId)) {
+    throw new Error(
+      'Cannot delete a bot group home folder workspace directly. Delete the bot group instead.'
+    )
+  }
+}
+
 export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () => boolean): void {
   setTimeout(() => {
     // A database closed before this ran (shutdown, tests) has nothing left to start.
@@ -126,6 +183,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
       if (isCurrent()) {
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
+        void import('./bot-group-latest')
+          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
           .then(() => groups.resumePending())
@@ -143,6 +203,8 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
 /** One host's group rooms: the store plus the per-room queue and in-flight deliveries. */
 export class BotGroupRuntime {
   readonly store: BotGroupStore
+  private readonly homeFolderIdSet = new Set<string>()
+  private homeFolderIdSnapshot: readonly string[] = []
   /** Serializes membership, send and stop per room. */
   readonly queues = new Map<string, Promise<void>>()
   /** Operations whose native admission is in flight. */
@@ -154,12 +216,29 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    this.store = new BotGroupStore(runtime.getOrchestrationDb().db)
+    this.store = new BotGroupStore(runtime.getOrchestrationDb())
   }
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
   changed(groupId?: string): void {
     this.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+  }
+
+  homeFolderIds(): readonly string[] {
+    return this.homeFolderIdSnapshot
+  }
+
+  trackHomeFolderId(folderWorkspaceId: string): void {
+    if (folderWorkspaceId && !this.homeFolderIdSet.has(folderWorkspaceId)) {
+      this.homeFolderIdSet.add(folderWorkspaceId)
+      this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+    }
+  }
+
+  untrackHomeFolderId(folderWorkspaceId: string): void {
+    if (this.homeFolderIdSet.delete(folderWorkspaceId)) {
+      this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+    }
   }
 
   /** Names the members' chats after their rooms, once `group` is saved with new members or names. */
@@ -180,15 +259,26 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (groupId: string, beforeSequence?: number, threadId?: string) =>
-    readBotGroup(this, groupId, beforeSequence, threadId)
+  read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
+    const { groupId, threadId, includeReplies, replyRange } = params
+    if (includeReplies && replyRange) {
+      return readBotGroupReplies(this, groupId, threadId, replyRange)
+    }
+    const page = readBotGroup(this, groupId, params.beforeSequence, threadId)
+    return includeReplies
+      ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
+      : page
+  }
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
-  peerScope = (sessionId: string, targetBotId: string, rootItemId: string | null) =>
-    groupPeerScope(this, sessionId, targetBotId, rootItemId)
+  peerScope = (
+    sessionId: string,
+    targetBotId: string,
+    sending: Parameters<typeof groupPeerScope>[3]
+  ) => groupPeerScope(this, sessionId, targetBotId, sending)
   assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
     if (scope) {
       assertGroupPeerScope(this, scope)
@@ -196,11 +286,11 @@ export class BotGroupRuntime {
   }
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
-  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle'>>(
+  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
     sessionId: string,
     messages: T[]
   ) => narrowGroupMailBatch(this, sessionId, messages)
-  captureWorkerOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
+  captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)
