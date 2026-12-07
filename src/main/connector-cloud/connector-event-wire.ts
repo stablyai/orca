@@ -181,17 +181,5 @@ export function answerFor(
     const prose = answerTextFor(said, cloudFeatures)
     return prose === event.prose ? event : { ...event, prose }
   }
-  if (
-    event.kind === 'workers' &&
-    (event.open !== undefined || event.active !== undefined) &&
-    !cloudFeatures.has(CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE)
-  ) {
-    return {
-      kind: 'workers',
-      conversation: event.conversation,
-      paneKey: event.paneKey,
-      running: event.running
-    }
-  }
   return event
 }

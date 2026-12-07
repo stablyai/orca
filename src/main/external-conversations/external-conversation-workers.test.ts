@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE } from '../../shared/connector-cloud-features'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { ConnectorActiveConversations } from '../connector-cloud/connector-active-conversations'
-import { answerFor, toConnectorEvent } from '../connector-cloud/connector-event-wire'
+import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { connectorSnapshot } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
 import type { LinkedConversation } from './external-conversation-links'
 import {
   CONVERSATION_WORKERS_MAX_RUNNING_MS,
+  CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS,
   CONVERSATION_WORKERS_POLL_MS,
   ConversationWorkers,
   conversationWorkerActivities,
@@ -189,6 +190,98 @@ describe('desktop conversation workers status counts', () => {
     expect(scheduledRun).toBeNull()
   })
 
+  it('keeps open count non-zero past the 15-minute unverifiable bound and recovers when the host returns', async () => {
+    const link = makeLink()
+    let now = START
+    let currentWorkers: { state: 'working' | 'unverifiable'; activity: 'working' | 'done' }[] = [
+      { state: 'working', activity: 'working' },
+      { state: 'working', activity: 'working' }
+    ]
+    const emitted: ConversationEvent[] = []
+    let scheduledRun: (() => void) | null = null
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links) =>
+        conversationWorkerActivities(
+          { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
+          links
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: (run) => {
+        scheduledRun = run
+        return {
+          cancel: () => {
+            scheduledRun = null
+          }
+        }
+      },
+      now: () => now
+    })
+
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 2, active: 2 })
+
+    // Paired host becomes unreachable -> unverifiable for 16 minutes (> 15m bound).
+    currentWorkers = [
+      { state: 'unverifiable', activity: 'done' },
+      { state: 'unverifiable', activity: 'done' }
+    ]
+    now += CONVERSATION_WORKERS_POLL_MS
+    await tracker.check(link.paneKey, 'poll')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 2, active: 0 })
+
+    now += CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS + 60_000
+    await tracker.check(link.paneKey, 'poll')
+    // Legacy `running` drops to false, but `open` stays 2 so the cloud does not permanently latch.
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: false, open: 2, active: 0 })
+    expect(scheduledRun).not.toBeNull()
+
+    // Host returns at 20 minutes: resumes active spinning.
+    currentWorkers = [
+      { state: 'working', activity: 'working' },
+      { state: 'working', activity: 'working' }
+    ]
+    now += 4 * 60_000
+    await tracker.check(link.paneKey, 'poll')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 2, active: 2 })
+  })
+
+  it('does not reset the 6-hour cap on follow-up turns while workers remain open', async () => {
+    const link = makeLink()
+    let now = START
+    const currentWorkers = [{ state: 'working' as const, activity: 'working' as const }]
+    const emitted: ConversationEvent[] = []
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links) =>
+        conversationWorkerActivities(
+          { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
+          links
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: () => ({ cancel: () => {} }),
+      now: () => now
+    })
+
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', open: 1, active: 1 })
+
+    // 5 hours in: a follow-up turn ends while the worker is still open.
+    now += 5 * 60 * 60 * 1000
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(tracker.snapshotOf(link.paneKey)).toEqual({
+      workersRunning: true,
+      workers: { open: 1, active: 1 }
+    })
+
+    // 1 hour later (6 hours from original start): cap expires open to 0.
+    now += 60 * 60 * 1000
+    await tracker.check(link.paneKey, 'poll')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: false, open: 0, active: 0 })
+  })
+
   it('gates { open, active } behind workers.status for new vs old cloud compatibility', () => {
     const link = makeLink()
     const event: ConversationEvent = {
@@ -225,9 +318,6 @@ describe('desktop conversation workers status counts', () => {
     })
     expect('open' in toOld!).toBe(false)
     expect('active' in toOld!).toBe(false)
-
-    // Queued event rolled back to an older cloud strips counts
-    expect(answerFor(toNew!, new Set(['workers']))).toEqual(toOld)
 
     // Snapshot includes workers counts only when cloud lists workers.status
     const rawSnapshot = {
