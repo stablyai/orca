@@ -37,7 +37,11 @@ const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}`, 
 const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
-const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/|\s+`, 'gu')
+// The last alternative is a run of what ends a url other than a paren: whitespace, quotes, `<`.
+const PAREN_OR_SCHEME = new RegExp(
+  String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/|[${HTTP_URL_EXCLUDED_CHARS.replace('()', '')}]+`,
+  'gu'
+)
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)

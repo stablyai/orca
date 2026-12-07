@@ -56,6 +56,16 @@ describe('orcaCliDisplayToolInput', () => {
       'arithmetic left-shift is not treated as heredoc',
       `echo $((1 << 2))\n${launcher} real`,
       'echo $((1 << 2))\norca real'
+    ],
+    [
+      'arithmetic command left-shift is not treated as heredoc',
+      `(( x = 1 << 2 ))\n${launcher} real`,
+      '(( x = 1 << 2 ))\norca real'
+    ],
+    [
+      'nested subshells still rewrite',
+      `((${launcher} a); ${launcher} b)\n${launcher} real`,
+      '((orca a); orca b)\norca real'
     ]
   ])('%s', (_case, input, expected) => {
     expect(orcaCliDisplayToolInput('Bash', input)).toBe(expected)

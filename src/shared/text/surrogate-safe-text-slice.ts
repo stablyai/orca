@@ -1,5 +1,11 @@
 // UTF-16 slice bounds can split surrogate pairs and multi-codepoint grapheme clusters (ZWJ, flags, combining marks).
 
+// Why a window: `segment()` copies its whole input, which a bound in a multi-megabyte terminal line
+// would pay on every call. A break depends only on the text before it, so the window is exact unless
+// the cluster reaches its edge. That cluster (stacked combining marks) is cut inside, keeping
+// surrogate pairs, so a slice to a limit above the window always makes progress.
+const GRAPHEME_WINDOW_UNITS = 64
+
 let graphemeSegmenter: Intl.Segmenter | null | undefined
 
 function getGraphemeSegmenter(): Intl.Segmenter | null {
@@ -25,15 +31,34 @@ function graphemeBoundsAt(value: string, index: number): [start: number, end: nu
   if (prev < 0x80 && next < 0x80 && !(prev === 0x0d && next === 0x0a)) {
     return [index, index]
   }
+  const pairBounds: [number, number] =
+    isHighSurrogate(prev) && isLowSurrogate(next) ? [index - 1, index + 1] : [index, index]
   const segmenter = getGraphemeSegmenter()
   if (!segmenter) {
-    return isLowSurrogate(next) && isHighSurrogate(prev) ? [index - 1, index + 1] : [index, index]
+    return pairBounds
   }
-  const hit = segmenter.segment(value).containing(index)
-  if (!hit || index === hit.index) {
-    return [index, index]
+  let from = Math.max(0, index - GRAPHEME_WINDOW_UNITS)
+  if (from > 0 && isSurrogatePairAt(value, from - 1)) {
+    from -= 1
   }
-  return [hit.index, hit.index + hit.segment.length]
+  let to = Math.min(value.length, index + GRAPHEME_WINDOW_UNITS)
+  if (to < value.length && isSurrogatePairAt(value, to - 1)) {
+    to += 1
+  }
+  const hit = segmenter.segment(value.slice(from, to)).containing(index - from)
+  if (!hit) {
+    return pairBounds
+  }
+  const start = from + hit.index
+  const end = start + hit.segment.length
+  if ((start === from && from > 0) || (end === to && to < value.length)) {
+    return pairBounds
+  }
+  return start === index ? [index, index] : [start, end]
+}
+
+function isSurrogatePairAt(value: string, index: number): boolean {
+  return isHighSurrogate(value.charCodeAt(index)) && isLowSurrogate(value.charCodeAt(index + 1))
 }
 
 /** Largest extended grapheme cluster boundary at or before `index`. */

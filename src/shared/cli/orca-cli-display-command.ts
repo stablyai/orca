@@ -124,6 +124,7 @@ function rewriteDisplayCommand(input: string): string {
   let i = 0
   let atCommandStart = true
   let expectTimeoutDuration = false
+  let arithmeticEnd = 0
 
   while (i < input.length) {
     const ch = input[i]
@@ -145,6 +146,10 @@ function rewriteDisplayCommand(input: string): string {
       continue
     }
     if (ch === ';' || ch === '&' || ch === '|' || ch === '(') {
+      // An arithmetic command: its `<<` is a shift. Still scanned, as `((a); b)` nests subshells.
+      if (ch === '(' && input[i + 1] === '(' && i >= arithmeticEnd) {
+        arithmeticEnd = scanArithmeticExpansionEnd(input, i - 1)
+      }
       out += ch
       i += 1
       atCommandStart = true
@@ -162,7 +167,7 @@ function rewriteDisplayCommand(input: string): string {
       if (input.startsWith('<<<', i)) {
         out += '<<<'
         i += 3
-      } else if (input.startsWith('<<', i)) {
+      } else if (input.startsWith('<<', i) && i >= arithmeticEnd) {
         const opStart = i
         const stripTabs = input[i + 2] === '-'
         i += stripTabs ? 3 : 2

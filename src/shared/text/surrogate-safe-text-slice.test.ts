@@ -64,6 +64,25 @@ describe('surrogate-safe slices', () => {
     expect(sliceAtCodeUnitLimit(`a${accented}b`, 2)).toBe('a')
     expect(sliceFromCodeUnitStart(`a${accented}b`, 2)).toBe('b')
   })
+
+  it('finds a cluster deep inside a long non-ASCII line', () => {
+    const family = '👨\u200d👩\u200d👧\u200d👦'
+    const rule = '\u2500'.repeat(5000)
+    const line = `${rule}${family}${rule}`
+
+    expect(sliceAtCodeUnitLimit(line, 5004)).toBe(rule)
+    expect(sliceFromCodeUnitStart(line, 5004)).toBe(rule)
+    expect(sliceTailAtCodeUnitLimit(line, 5003)).toBe(rule)
+    expect(sliceAtCodeUnitLimit(line, 2500)).toBe(rule.slice(0, 2500))
+  })
+
+  it('cuts inside an oversized cluster so a slice by limit still makes progress', () => {
+    const stacked = `a${'\u0301'.repeat(40_000)}`
+
+    expect(sliceAtCodeUnitLimit(stacked, 500)).toHaveLength(500)
+    expect(sliceFromCodeUnitStart(stacked, 500)).toHaveLength(stacked.length - 500)
+    expect(sliceAtCodeUnitLimit(`${stacked}🟢${stacked}`, stacked.length + 1)).toBe(stacked)
+  })
 })
 
 describe('clipAtWord', () => {

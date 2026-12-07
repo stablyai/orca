@@ -52,4 +52,31 @@ describe('retained redraw rows', () => {
     eraseRetainedRow(accented, 0, 3)
     expect(retainedRowSnapshot(accented)).toBe('ab')
   })
+
+  it('keeps a cluster whose redraw arrives split across chunks', () => {
+    const write = (row: ReturnType<typeof retainedRow>, column: number, text: string): void =>
+      writeRetainedRow(row, column, text, 0, text.length)
+
+    const status = retainedRow('\ud83d\udc68\u200d\ud83d\udcbb Working 45%', false)
+    write(status, 0, '\ud83d\udc68')
+    write(status, 2, '\u200d\ud83d\udcbb Working 46%')
+    expect(retainedRowSnapshot(status)).toBe('\ud83d\udc68\u200d\ud83d\udcbb Working 46%')
+
+    const toned = retainedRow('\ud83d\udc4d\ud83c\udffd ok', false)
+    write(toned, 2, '\ud83c\udfff no')
+    expect(retainedRowSnapshot(toned)).toBe('\ud83d\udc4d\ud83c\udfff no')
+
+    const halves = retainedRow('\ud83d\ude00abc', false)
+    write(halves, 1, '\ude01')
+    expect(retainedRowSnapshot(halves)).toBe('\ud83d\ude01abc')
+    write(halves, 0, '\ud83d')
+    expect(retainedRowSnapshot(halves)).toBe('\ud83d\ude01abc')
+    write(halves, 0, '\ud83e')
+    expect(retainedRowSnapshot(halves)).toBe('\ud83e\ude01abc')
+
+    // A mark written over a pair's low half would otherwise join the stranded high half.
+    const marked = retainedRow('a\ud83c\uddfa b', false)
+    write(marked, 2, '\ufe0fx')
+    expect(retainedRowSnapshot(marked)).toBe('a \ufe0fxb')
+  })
 })

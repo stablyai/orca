@@ -44,8 +44,12 @@ type Spelling = { term: string; lead: string; trail: string }
 // keyEnds: the last letter of each key, as a char code.
 type Dictionary = { byKey: Map<string, Spelling>; longestKey: number; keyEnds: Set<number> }
 
+function isHangulSyllable(code: number): boolean {
+  return code >= HANGUL_SYLLABLE_START && code <= HANGUL_SYLLABLE_END
+}
+
 function particleMatchesStem(stemLastCharCode: number, particle: string): boolean {
-  if (stemLastCharCode < HANGUL_SYLLABLE_START || stemLastCharCode > HANGUL_SYLLABLE_END) {
+  if (!isHangulSyllable(stemLastCharCode)) {
     return true
   }
   const jongseong = (stemLastCharCode - HANGUL_SYLLABLE_START) % 28
@@ -70,11 +74,12 @@ function isKoreanParticles(
   stemLastCharCode: number,
   fullStemLength: number
 ): boolean {
+  // Why Hangul stems only: a particle after a Latin stem ("AI랑") can't be the rest of a Korean word.
+  const coreOnly = fullStemLength === 2 && isHangulSyllable(stemLastCharCode)
+  const allowedOnStem = (particle: string): boolean =>
+    !coreOnly || particle.length > 1 || CORE_SHORT_STEM_PARTICLES.has(particle)
   if (KOREAN_PARTICLES.has(text)) {
-    if (fullStemLength === 2 && text.length === 1 && !CORE_SHORT_STEM_PARTICLES.has(text)) {
-      return false
-    }
-    return particleMatchesStem(stemLastCharCode, text)
+    return allowedOnStem(text) && particleMatchesStem(stemLastCharCode, text)
   }
   for (let n = 1; n < text.length && n <= MAX_PARTICLE_LENGTH; n++) {
     const first = text.slice(0, n)
@@ -82,6 +87,8 @@ function isKoreanParticles(
     if (
       KOREAN_PARTICLES.has(first) &&
       KOREAN_PARTICLES.has(second) &&
+      // "코로나는" is "코로나" + "는", not "코로" + "나" + "는".
+      allowedOnStem(first) &&
       particleMatchesStem(stemLastCharCode, first) &&
       particleMatchesStem(first.charCodeAt(first.length - 1), second)
     ) {

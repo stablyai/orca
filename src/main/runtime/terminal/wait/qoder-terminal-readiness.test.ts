@@ -99,6 +99,26 @@ describe('isQoderComposerReady', () => {
     expect(await readiness(rows, [7, 4])).toBe(false)
   })
 
+  it('follows the status row when the mode banner wraps onto a second row', async () => {
+    const wrapped = (hint: string, composer: string): string[] => {
+      const rows = qoderScreen(composer, RULE, RULE, hint)
+      rows.splice(5, 0, ' 2 AGENTS.md files')
+      return rows
+    }
+    expect(await readiness(wrapped('? for shortcuts', SUGGESTION), [8, 4])).toBe(true)
+
+    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
+    const rows = wrapped('', draft)
+    rows[1] = `${' '.repeat(62)}? for shortcuts`
+    expect(await readiness(rows, [8, 4])).toBe(false)
+  })
+
+  it('refuses a bannerless caret-at-start draft below a transcript hint and rule', async () => {
+    const draft = ' * \x1b[7mr\x1b[27mm -rf build and then'
+    const rows = [`${' '.repeat(62)}? for shortcuts`, CLASSIC_RULE, '', RULE, draft, RULE, ' Model']
+    expect(await readiness(rows, [5, 4])).toBe(false)
+  })
+
   it('accepts the Chinese empty-buffer hint that qoder-cn shows', async () => {
     expect(await readiness(qoderScreen(SUGGESTION, RULE, RULE, '按 ? 查看快捷键'), [7, 4])).toBe(
       true

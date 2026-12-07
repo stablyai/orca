@@ -27,6 +27,10 @@ describe('splitAtProseUrlTerminators', () => {
       '(https://a.com/x),(https://b.com/y)대로',
       ['(https://a.com/x),(https://b.com/y)', '', '대로']
     ],
+    [
+      '{"a":"https://a.com/(x","b":"(https://b.com/y)대로"}',
+      ['{"a":"https://a.com/(x","b":"(https://b.com/y)', '', '대로"}']
+    ],
     ['https://a.com/items[0]данные', ['https://a.com/items[0]данные']],
     ['[https://a.com/x]대로', ['[https://a.com/x]대로']],
     ['(https://x.com/a)abc', ['(https://x.com/a)abc']],

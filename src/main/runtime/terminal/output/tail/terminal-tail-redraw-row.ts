@@ -1,7 +1,9 @@
 import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
 import {
   graphemeBoundaryCeil,
-  graphemeBoundaryFloor
+  graphemeBoundaryFloor,
+  isHighSurrogate,
+  isLowSurrogate
 } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 // Splice strings once per run; unchanged/revisited rows reuse cached newline snapshots.
@@ -74,8 +76,15 @@ export function writeRetainedRow(
     } else {
       // Why: columns are UTF-16 units, so writing or erasing part of a multi-unit grapheme cluster
       // would strand its remaining code units; blank the whole cluster, as a terminal clears a cell.
-      const headCut = graphemeBoundaryFloor(text, column)
-      const tailCut = graphemeBoundaryCeil(text, writeEnd)
+      // A run that carries the cluster on (a chunk split inside an emoji) strands nothing.
+      const headFloor = graphemeBoundaryFloor(text, column)
+      const headCut =
+        headFloor < column && continuesCluster(text, headFloor, column, source, start, end)
+          ? column
+          : headFloor
+      const keepsLowHalf =
+        isHighSurrogate(source.charCodeAt(end - 1)) && isLowSurrogate(text.charCodeAt(writeEnd))
+      const tailCut = keepsLowHalf ? writeEnd : graphemeBoundaryCeil(text, writeEnd)
       const head =
         headCut < column
           ? `${text.slice(0, headCut)}${' '.repeat(column - headCut)}${text.slice(column, at)}`
@@ -95,6 +104,25 @@ export function writeRetainedRow(
     }
   }
   noteWrite(row, writeStart, writeEnd, writtenEnd(column, source, start, end))
+}
+
+/** Whether source[start, end) carries on the cluster that text[headFloor, column) begins. */
+function continuesCluster(
+  text: string,
+  headFloor: number,
+  column: number,
+  source: string,
+  start: number,
+  end: number
+): boolean {
+  // Why first: the segmenter joins a lone high surrogate to a mark after it, which would strand it.
+  if (isHighSurrogate(text.charCodeAt(column - 1)) && isLowSurrogate(text.charCodeAt(column))) {
+    return isLowSurrogate(source.charCodeAt(start))
+  }
+  // A break depends only on the text before it, so the cluster's head and one code point decide.
+  const seam = column - headFloor
+  const probe = `${text.slice(headFloor, column)}${source.slice(start, Math.min(end, start + 2))}`
+  return graphemeBoundaryFloor(probe, seam) < seam
 }
 
 function writtenEnd(column: number, source: string, start: number, end: number): number {
