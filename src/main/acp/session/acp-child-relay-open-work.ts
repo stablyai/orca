@@ -10,6 +10,22 @@ function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
   )
 }
 
+function unknownRelayWorkKey(session: AcpStructuredChild): 'subagent' | 'async' | null {
+  const midTurn = session.turns?.running !== false || session.lane?.openTurnId !== null
+  if (session.spec.agent === 'droid') {
+    const translator = session.lane?.translator
+    return midTurn ||
+      translator?.subagents.anyStarted ||
+      (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0
+      ? 'subagent'
+      : null
+  }
+  if (session.spec.agent === 'omp') {
+    return midTurn || ompHasUnknownBackgroundWork(session) ? 'async' : null
+  }
+  return null
+}
+
 /**
  * The open work a detached agent's idle stop counts. OMP's background jobs/services and Droid's
  * subagents can outlive their closed calls with no line the daemon reads, so once a session may
@@ -32,19 +48,7 @@ export function acpChildRelayOpenWork(
     ],
     subagents: translator.subagents.openIds
   })
-  const unknownKey =
-    session.spec.agent === 'droid' &&
-    (session.turns?.running !== false ||
-      session.lane?.openTurnId !== null ||
-      translator.subagents.anyStarted ||
-      (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
-      ? 'subagent'
-      : session.spec.agent === 'omp' &&
-          (session.turns?.running !== false ||
-            session.lane?.openTurnId !== null ||
-            ompHasUnknownBackgroundWork(session))
-        ? 'async'
-        : null
+  const unknownKey = unknownRelayWorkKey(session)
   return unknownKey ? { ...work, [ACP_UNKNOWN_WORK]: [[unknownKey]] } : work
 }
 

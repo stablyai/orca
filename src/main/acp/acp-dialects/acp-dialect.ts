@@ -81,7 +81,6 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     fallbackKind?: NativeChatBackgroundTaskBlock['kind']
   }
 
-/** Background work whose completion may go unreported after the turn ends (gates idle stop only). */
 export type AcpIdleWorkChange = {
   open?: readonly string[]
   settled?: readonly string[]
@@ -259,7 +258,7 @@ export type AcpDialect = {
     tool: AgentJournalToolCallItem
   ): AcpBackgroundTaskUpdate[]
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
-  /** Background work whose completion may not arrive once the prompt turn ends (gates idle stop). */
+  /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
     tool: AgentJournalToolCallItem

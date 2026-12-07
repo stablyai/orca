@@ -3,12 +3,9 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
-import type {
-  AcpDialect,
-  AcpDialectNotification,
-  AcpIdleWorkChange
-} from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import type { AcpIdleWork } from './acp-idle-work'
 import type { AcpSubagents } from './acp-subagents'
 import type { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import type { AcpTimelineOwnership } from './acp-timeline-ownership'
@@ -71,31 +68,9 @@ export type AcpPreparedSessionUpdateContext = {
   dialect: AcpDialect
   backgroundTasks: AcpBackgroundTaskTimeline
   subagents: AcpSubagents
-  idleWork: Set<string>
+  idleWork: AcpIdleWork
   threadGoal: AcpThreadGoalTimeline
   failures: AcpTurnFailures
-}
-
-function applyAcpIdleWorkChange(
-  idleWork: Set<string> | undefined,
-  change: AcpIdleWorkChange | undefined
-): void {
-  if (!idleWork || !change) {
-    return
-  }
-  if (change.clearPrefix !== undefined) {
-    for (const key of idleWork) {
-      if (key.startsWith(change.clearPrefix)) {
-        idleWork.delete(key)
-      }
-    }
-  }
-  for (const key of change.settled ?? []) {
-    idleWork.delete(key)
-  }
-  for (const key of change.open ?? []) {
-    idleWork.add(key)
-  }
 }
 
 export function translatePreparedAcpSessionUpdate(
@@ -143,7 +118,7 @@ export function acpSessionUpdate(
     dialect: AcpDialect
     backgroundTasks: AcpBackgroundTaskTimeline
     subagents: AcpSubagents
-    idleWork?: Set<string>
+    idleWork: AcpIdleWork
     failures: AcpTurnFailures
     messageKey?: string
     scope?: AgentJournalTurnScope
@@ -220,8 +195,13 @@ export function acpSessionUpdate(
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
-      if (call) {
-        applyAcpIdleWorkChange(context.idleWork, dialect.toolIdleWork?.(update, call))
+      if (call && dialect.toolIdleWork) {
+        context.idleWork.observeCall(update.toolCallId)
+        context.idleWork.apply(
+          update.toolCallId,
+          dialect.toolIdleWork(update, call),
+          update.status === 'completed' || update.status === 'failed'
+        )
       }
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.

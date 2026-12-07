@@ -5,18 +5,24 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpIdleWorkChange } from './acp-dialect'
 
 const TERMINAL_ASYNC_STATES = new Set(['completed', 'failed', 'cancelled'])
-const TERMINAL_SERVICE_STATES = new Set(['exited', 'failed', 'stopped', 'crashed', 'killed'])
-const TERMINAL_OPERATION_STATES = new Set(['completed', 'failed', 'cancelled', 'aborted', 'error'])
+const TERMINAL_SERVICE_STATES = new Set(['exited', 'failed'])
+const TERMINAL_OPERATION_STATES = new Set(['completed', 'partial', 'cancelled', 'failed'])
 const SETTLED_CANCEL_STATUSES = new Set(['cancelled', 'already_completed', 'not_found'])
 
 const detailsEnvelopeSchema = lazyZodSchema(() =>
   z.looseObject({ details: z.looseObject({}).optional() })
 )
+const recordSchema = lazyZodSchema(() => z.looseObject({}))
 const asyncDetailsSchema = lazyZodSchema(() =>
   z.looseObject({ state: z.string().optional(), jobId: z.string().min(1).optional() })
 )
-const serviceDetailsSchema = lazyZodSchema(() =>
-  z.looseObject({ name: z.string().trim().min(1).optional(), state: z.string().optional() })
+// DaemonSnapshot (17.x–18.x) uses `name`; UnitSnapshot (19.x+) uses `key`.
+const daemonSnapshotSchema = lazyZodSchema(() =>
+  z.looseObject({
+    name: z.string().trim().min(1).optional(),
+    key: z.string().trim().min(1).optional(),
+    state: z.string().optional()
+  })
 )
 const operationDetailsSchema = lazyZodSchema(() =>
   z.looseObject({ operationId: z.string().min(1), phase: z.string().optional() })
@@ -27,24 +33,16 @@ const jobRowSchema = lazyZodSchema(() =>
 const agentRowSchema = lazyZodSchema(() =>
   z.looseObject({ id: z.string().min(1), live: z.boolean().optional() })
 )
-const asyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
-const filteredWaitInputSchema = lazyZodSchema(() =>
-  z.object({
-    id: z.unknown().optional(),
-    ids: z.unknown().optional(),
-    jobId: z.unknown().optional(),
-    job_id: z.unknown().optional(),
-    jobIds: z.unknown().optional(),
-    job_ids: z.unknown().optional()
-  })
-)
+export const ompAsyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
+const filteredWaitInputSchema = lazyZodSchema(() => z.looseObject({ ids: z.unknown().optional() }))
 
 function hasWaitJobFilter(input: unknown): boolean {
   const parsed = filteredWaitInputSchema.safeParse(input)
-  return (
-    parsed.success &&
-    Object.values(parsed.data).some((value) => value !== undefined && value !== null)
-  )
+  if (!parsed.success) {
+    return false
+  }
+  const { ids } = parsed.data
+  return ids !== undefined && ids !== null && (!Array.isArray(ids) || ids.length > 0)
 }
 
 function parseRows<T>(value: unknown, schema: z.ZodType<T>): T[] {
@@ -61,11 +59,75 @@ function parseRows<T>(value: unknown, schema: z.ZodType<T>): T[] {
   return rows
 }
 
-/**
- * Tracks OMP background work (`details.async` jobs/subagents, `details.service` daemons,
- * `details.operation` background scans) from live tool updates so idle eviction preserves sessions
- * with unconfirmed background work while reaping idle sessions that have none.
- */
+function recordDaemonState(
+  rawDaemon: unknown,
+  fallbackId: string | undefined,
+  allowOpen: boolean,
+  open: string[],
+  settled: string[]
+): void {
+  const parsed = daemonSnapshotSchema.safeParse(rawDaemon)
+  const name = parsed.success ? (parsed.data.name ?? parsed.data.key) : undefined
+  const key = name ? `service:${name}` : fallbackId ? `service:${fallbackId}` : undefined
+  if (!key) {
+    return
+  }
+  const state = parsed.success ? parsed.data.state : undefined
+  if (state !== undefined && TERMINAL_SERVICE_STATES.has(state)) {
+    settled.push(key)
+  } else if (allowOpen) {
+    open.push(key)
+  }
+}
+
+function applyCoordinationDetails(
+  source: Record<string, unknown>,
+  options: { allowWaitClear: boolean; completed: boolean; input: unknown },
+  open: string[],
+  settled: string[]
+): string | undefined {
+  const op =
+    source.op === 'wait' || source.op === 'cancel' || source.op === 'jobs' ? source.op : undefined
+  if (!op) {
+    return undefined
+  }
+  const jobs = parseRows(source.jobs, jobRowSchema)
+  const agents = parseRows(source.agents, agentRowSchema)
+  const clearsPriorAsync =
+    options.allowWaitClear &&
+    op === 'wait' &&
+    options.completed &&
+    source.interrupted !== true &&
+    Array.isArray(source.jobs) &&
+    jobs.length === source.jobs.length &&
+    !hasWaitJobFilter(options.input)
+
+  for (const job of jobs) {
+    const key = `async:job:${job.id}`
+    if (job.status && TERMINAL_ASYNC_STATES.has(job.status)) {
+      settled.push(key)
+    } else {
+      open.push(key)
+    }
+  }
+  for (const entry of parseRows(source.cancelled, jobRowSchema)) {
+    if (entry.status && SETTLED_CANCEL_STATUSES.has(entry.status)) {
+      settled.push(`async:job:${entry.id}`, `async:agent:${entry.id}`)
+    }
+  }
+  for (const agent of agents) {
+    const key = `async:agent:${agent.id}`
+    // 17.0.5 omits `live` (all listed agents are running); 18.0+ sets `live: false` when stale.
+    if (agent.live === false) {
+      settled.push(key)
+    } else {
+      open.push(key)
+    }
+  }
+  return clearsPriorAsync ? 'async:' : undefined
+}
+
+// Tracks OMP background jobs, services, and scans so idle stops spare live work and reap idle sessions.
 export function ompToolIdleWork(
   update: ToolCallUpdate,
   tool: AgentJournalToolCallItem
@@ -95,78 +157,64 @@ export function ompToolIdleWork(
     } else {
       open.push(callKey)
     }
-  } else if (update.status === 'completed' && asyncInputSchema.safeParse(tool.input).success) {
+  } else if (update.status === 'completed' && ompAsyncInputSchema.safeParse(tool.input).success) {
     open.push(`async:call:${update.toolCallId}`)
   }
 
-  const op = details?.op === 'wait' || details?.op === 'cancel' ? details.op : undefined
-  if (op) {
-    const jobs = parseRows(details?.jobs, jobRowSchema)
-    const agents = parseRows(details?.agents, agentRowSchema)
-    if (
-      op === 'wait' &&
-      update.status === 'completed' &&
-      details?.interrupted !== true &&
-      Array.isArray(details?.jobs) &&
-      jobs.length === details.jobs.length &&
-      !hasWaitJobFilter(tool.input)
-    ) {
-      // A completed, unfiltered OMP `wait` snapshots every owned job; replace prior async entries with it.
-      clearPrefix = 'async:'
-      for (const job of jobs) {
-        if (!job.status || !TERMINAL_ASYNC_STATES.has(job.status)) {
-          open.push(`async:job:${job.id}`)
+  if (details) {
+    clearPrefix = applyCoordinationDetails(
+      details,
+      { allowWaitClear: true, completed: update.status === 'completed', input: tool.input },
+      open,
+      settled
+    )
+    if (details.service != null) {
+      recordDaemonState(details.service, update.toolCallId, true, open, settled)
+    }
+    if (details.daemon != null) {
+      const startsService = details.op === 'start' || details.op === 'restart'
+      recordDaemonState(
+        details.daemon,
+        startsService ? update.toolCallId : undefined,
+        startsService,
+        open,
+        settled
+      )
+    }
+    const proc = recordSchema.safeParse(details.proc).data
+    if (proc) {
+      applyCoordinationDetails(
+        proc,
+        { allowWaitClear: false, completed: update.status === 'completed', input: tool.input },
+        open,
+        settled
+      )
+      if (proc.daemon != null) {
+        recordDaemonState(proc.daemon, undefined, false, open, settled)
+      }
+      if (proc.job != null) {
+        const job = jobRowSchema.safeParse(proc.job).data
+        if (job?.status && TERMINAL_ASYNC_STATES.has(job.status)) {
+          settled.push(`async:job:${job.id}`)
         }
       }
-      for (const agent of agents) {
-        if (agent.live === true) {
-          open.push(`async:agent:${agent.id}`)
+      if (proc.op !== 'cancel') {
+        for (const agent of parseRows(proc.agents, agentRowSchema)) {
+          if (agent.live === false) {
+            settled.push(`async:agent:${agent.id}`)
+          }
         }
       }
-    } else {
-      for (const job of jobs) {
-        const key = `async:job:${job.id}`
-        if (job.status && TERMINAL_ASYNC_STATES.has(job.status)) {
+    }
+    if (details.operation != null) {
+      const parsed = operationDetailsSchema.safeParse(details.operation)
+      if (parsed.success) {
+        const key = `operation:${parsed.data.operationId}`
+        if (parsed.data.phase !== undefined && TERMINAL_OPERATION_STATES.has(parsed.data.phase)) {
           settled.push(key)
         } else {
           open.push(key)
         }
-      }
-      for (const entry of parseRows(details?.cancelled, jobRowSchema)) {
-        if (entry.status && SETTLED_CANCEL_STATUSES.has(entry.status)) {
-          settled.push(`async:job:${entry.id}`)
-        }
-      }
-      for (const agent of agents) {
-        const key = `async:agent:${agent.id}`
-        if (agent.live === true) {
-          open.push(key)
-        } else if (agent.live === false) {
-          settled.push(key)
-        }
-      }
-    }
-  }
-
-  if (details?.service != null) {
-    const parsed = serviceDetailsSchema.safeParse(details.service)
-    const key = `service:${parsed.success && parsed.data.name ? parsed.data.name : update.toolCallId}`
-    const state = parsed.success ? parsed.data.state : undefined
-    if (state !== undefined && TERMINAL_SERVICE_STATES.has(state)) {
-      settled.push(key)
-    } else {
-      open.push(key)
-    }
-  }
-
-  if (details?.operation != null) {
-    const parsed = operationDetailsSchema.safeParse(details.operation)
-    if (parsed.success) {
-      const key = `operation:${parsed.data.operationId}`
-      if (parsed.data.phase !== undefined && TERMINAL_OPERATION_STATES.has(parsed.data.phase)) {
-        settled.push(key)
-      } else {
-        open.push(key)
       }
     }
   }

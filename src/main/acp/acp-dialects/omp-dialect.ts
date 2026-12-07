@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
-import { ompToolIdleWork } from './omp-idle-work'
+import { ompAsyncInputSchema, ompToolIdleWork } from './omp-idle-work'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -30,7 +30,6 @@ const toolResultSchema = lazyZodSchema(() =>
       .optional()
   })
 )
-const asyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
 const steeringSupportSchema = lazyZodSchema(() =>
   z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )
@@ -93,7 +92,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     (details?.signal === undefined || details.signal === null) &&
     details?.async === undefined &&
     details?.service === undefined &&
-    !asyncInputSchema.safeParse(update.rawInput).success
+    !ompAsyncInputSchema.safeParse(update.rawInput).success
       ? 0
       : undefined)
   return {

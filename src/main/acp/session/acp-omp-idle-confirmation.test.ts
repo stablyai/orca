@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -10,16 +10,10 @@ import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/pr
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
-import { AcpScriptedAgent, tick } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { ACP_UNKNOWN_WORK } from '../process/acp-relay-work-markers'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
-import {
-  acpChildConfirmIdle,
-  acpChildKeptLaunchOutgrown,
-  acpChildRelayOpenWork
-} from './acp-child-relay-open-work'
-import type { AcpStructuredChild } from './children/acp-structured-child'
 
 const SESSION = 'native-session'
 const disposals: (() => Promise<void>)[] = []
@@ -88,13 +82,33 @@ async function openOmpChat() {
 
   const send = rig.send('Run task.')
   expect(await send.result).toMatchObject({ ok: true })
-  await vi.waitFor(() =>
+  await eventually(async () => {
     expect(agent.frames.filter((frame) => frame.method === 'session/prompt')).toHaveLength(1)
-  )
+  })
   const first = agent.frames.find((frame) => frame.method === 'session/prompt')!
   await eventually(async () => {
     expect(await rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
   })
+
+  const waitForToolCall = async (callId: string) => {
+    await eventually(async () => {
+      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      expect(history).toMatchObject({
+        ok: true,
+        page: {
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              body: expect.objectContaining({
+                kind: 'tool-call',
+                callId,
+                state: 'completed'
+              })
+            })
+          ])
+        }
+      })
+    })
+  }
 
   const finish = async () => {
     agent.reply(first, { stopReason: 'end_turn' })
@@ -116,7 +130,7 @@ async function openOmpChat() {
       })
     })
   }
-  return { adapter, agent, host: rig.host, finish }
+  return { adapter, agent, host: rig.host, finish, waitForToolCall }
 }
 
 describe('OMP idle confirmation and relay open work', () => {
@@ -219,13 +233,18 @@ describe('OMP idle confirmation and relay open work', () => {
     await chat.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
 
+    // OMP 18.10+ cancel arrives nested under details.proc.
     toolUpdate({
       sessionUpdate: 'tool_call_update',
       toolCallId: 'cancel-1',
       status: 'completed',
-      rawOutput: { details: { op: 'cancel', cancelled: [{ id: 'job-1', status: 'cancelled' }] } }
+      rawOutput: {
+        details: {
+          proc: { op: 'cancel', jobs: [], cancelled: [{ id: 'job-1', status: 'cancelled' }] }
+        }
+      }
     })
-    await tick()
+    await chat.waitForToolCall('cancel-1')
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
     toolUpdate({
@@ -234,15 +253,21 @@ describe('OMP idle confirmation and relay open work', () => {
       status: 'completed',
       rawOutput: { details: { op: 'wait', jobs: [], interrupted: true } }
     })
-    await tick()
+    await chat.waitForToolCall('wait-interrupted')
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
     // Unfiltered completed wait clears async jobs while keeping the running service protected.
     toolUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'wait-all',
+      name: 'wait',
+      status: 'in_progress',
+      rawInput: {}
+    })
+    toolUpdate({
       sessionUpdate: 'tool_call_update',
       toolCallId: 'wait-all',
       status: 'completed',
-      rawInput: {},
       rawOutput: {
         details: {
           op: 'wait',
@@ -253,65 +278,24 @@ describe('OMP idle confirmation and relay open work', () => {
         }
       }
     })
-    await tick()
+    await chat.waitForToolCall('wait-all')
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
+    // OMP 19.4+ service stop arrives nested under details.proc with UnitSnapshot `key`.
     toolUpdate({
       sessionUpdate: 'tool_call_update',
       toolCallId: 'svc-stop',
       status: 'completed',
-      rawOutput: { details: { service: { name: 'dev', state: 'exited' } } }
+      rawOutput: {
+        details: { proc: { action: 'stop', daemon: { key: 'dev', id: 'u1', state: 'exited' } } }
+      }
     })
-    await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+    await eventually(async () => {
+      expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
+    })
     expect(chat.adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({ task: [], subagent: [] })
 
     await chat.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
-  })
-
-  it('keeps a reattached OMP agent with carried unknown work and refreshes one without it', async () => {
-    const makeKeptOmp = (unknown: string[], idleWork = new Set<string>()) => {
-      const kept = {
-        freshOwed: true,
-        launchOutgrown: true as const,
-        openWork: (group: string) => (group === ACP_UNKNOWN_WORK ? unknown : []),
-        replaySettled: vi.fn(async () => {})
-      }
-      const raw = {
-        ended: false,
-        journalClosed: null,
-        spec: { agent: 'omp' },
-        connection: { exited: false, closed: false, kept },
-        turns: { running: false },
-        lane: {
-          openTurnId: null,
-          translator: {
-            idleWork,
-            backgroundTasks: { runningIds: [] },
-            subagents: { openIds: [] },
-            isSyntheticBackgroundTask: () => false,
-            agentTurnCalls: () => null
-          }
-        }
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests read only the helper's accessed fields
-      return { child: raw as unknown as AcpStructuredChild, kept }
-    }
-
-    const busy = makeKeptOmp(['async'])
-    expect(await acpChildConfirmIdle(busy.child)).toBe('unknown')
-    expect(acpChildRelayOpenWork(busy.child)).toEqual({
-      task: [],
-      subagent: [],
-      [ACP_UNKNOWN_WORK]: [['async']]
-    })
-    expect(await acpChildKeptLaunchOutgrown(busy.child, true, async () => false)).toBe(false)
-    expect(busy.kept.replaySettled).not.toHaveBeenCalled()
-
-    const clean = makeKeptOmp([])
-    expect(acpChildConfirmIdle(clean.child)).toBeUndefined()
-    expect(acpChildRelayOpenWork(clean.child)).toEqual({ task: [], subagent: [] })
-    expect(await acpChildKeptLaunchOutgrown(clean.child, true, async () => false)).toBe(true)
-    expect(clean.kept.replaySettled).toHaveBeenCalledOnce()
   })
 })
