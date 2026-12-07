@@ -14,7 +14,9 @@ export type SidebarFeedWindowExtras = {
   newExternalWorktreesInboxByRepo?: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   /** Fixed project-window membership scope (U3); replaces repo/host filters using O1's lineage-root rule. */
   projectWindowScope?: ProjectWindowScope
-  /** Foreign-owned workspaces never read as asleep in this window. */
+  /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
+  /** Main-window-only filter: hide workspaces and folder workspaces owned by another window. */
+  hidePoppedOutWorkspaces?: boolean
 }

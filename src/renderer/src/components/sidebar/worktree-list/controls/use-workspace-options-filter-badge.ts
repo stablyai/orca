@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import {
+  canHidePoppedOut,
   isProjectWindow,
   isSingleWorkspaceWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -14,6 +15,7 @@ export function useWorkspaceOptionsFilterBadge(): {
   showClearProjectFilter: boolean
 } {
   const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const canHide = canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStore((s) => s.repos)
   const hasProjectSelection = !projectScoped && filterState.filterRepoIds.length > 0
@@ -44,13 +46,15 @@ export function useWorkspaceOptionsFilterBadge(): {
         listedRepoIds,
         (id) => hiddenRepoIds.has(id)
       )
+    const poppedOutCount = canHide && filterState.hidePoppedOutWorkspaces === true ? 1 : 0
+    const totalActiveFilterCount = activeFilterCount + poppedOutCount
     return {
-      hasAnyFilter: activeFilterCount > 0,
-      activeFilterCount,
+      hasAnyFilter: totalActiveFilterCount > 0,
+      activeFilterCount: totalActiveFilterCount,
       showClearProjectFilter:
         !projectScoped &&
         projectFilterCount > 0 &&
         (listedRepoIds.length <= 1 || selectedRepoCount === 0)
     }
-  }, [filterState, listedRepoIds, hiddenRepoIds, projectScoped])
+  }, [canHide, filterState, listedRepoIds, hiddenRepoIds, projectScoped])
 }

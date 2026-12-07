@@ -142,6 +142,7 @@ function createFakeStore(initial: Partial<PersistedUIState> = {}): Store {
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,
     hideWorkspacesFromOtherDevices: false,
+    hidePoppedOutWorkspaces: false,
     petVisible: true,
     ...initial
   }
@@ -257,7 +258,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'hideAutomationGeneratedWorkspaces', nextValue: true },
     { key: 'hideCliCreatedWorkspaces', nextValue: true },
     { key: 'hideDetachedHeadWorkspaces', nextValue: true },
-    { key: 'hideWorkspacesFromOtherDevices', nextValue: true }
+    { key: 'hideWorkspacesFromOtherDevices', nextValue: true },
+    { key: 'hidePoppedOutWorkspaces', nextValue: true }
   ]
 
   it('isolates all 12 per-window chrome fields across secondary and main windows', async () => {
