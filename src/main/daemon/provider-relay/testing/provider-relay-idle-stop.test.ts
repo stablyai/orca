@@ -175,14 +175,14 @@ describe('provider relay idle stop', () => {
     r.detach({ turn: [], command: [[T, 'cmd-1']] })
     r.state.attached = true
     r.idle.disarm()
-    expect(r.idle.carriedWork().openWork).toEqual({ turn: [], command: [[T, 'cmd-1']] })
+    expect(r.idle.carriedWork()).toEqual({ openWork: { turn: [], command: [[T, 'cmd-1']] } })
     // The attached app sees the command end and acks it, then is killed: its stream just drops.
     r.line(command('item/completed', 'completed'))
     r.state.attached = false
     r.idle.arm(null)
     r.state.attached = true
     r.idle.disarm()
-    expect(r.idle.carriedWork().openWork).toEqual({})
+    expect(r.idle.carriedWork()).toEqual({ openWork: {}, openWorkUntracked: true })
     // The next app's own detach then names nothing open, so the idle stop runs.
     r.detach({ turn: [], command: [] })
     vi.advanceTimersByTime(IDLE_MS)

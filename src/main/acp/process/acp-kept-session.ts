@@ -264,6 +264,12 @@ export class AcpKeptSession {
     return (work?.[group] ?? []).flatMap((key) => key[0] ?? [])
   }
 
+  /** True when the daemon did not carry a tracked open-work snapshot from the prior detach. */
+  get openWorkUntracked(): boolean {
+    const result = this.child.attachResult
+    return !result?.openWork || result.openWorkUntracked === true || !('task' in result.openWork)
+  }
+
   /** Lets the held output through once the chat can route it. */
   releaseOutput(): void {
     this.onRelease?.()

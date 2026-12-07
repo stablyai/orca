@@ -11,7 +11,16 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpKeptSession } from '../process/acp-kept-session'
+import { AcpRelayTurns } from '../process/acp-relay-turns'
 import { ACP_UNKNOWN_WORK } from '../process/acp-relay-work-markers'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { AcpPendingCalls } from '../transport/acp-pending-calls'
+import {
+  acpChildConfirmIdle,
+  acpChildKeptLaunchOutgrown,
+  acpChildRelayOpenWork
+} from './acp-child-relay-open-work'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
 
@@ -90,47 +99,42 @@ async function openOmpChat() {
     expect(await rig.submission(send.id)).toMatchObject({ dispatchState: 'accepted' })
   })
 
-  const waitForToolCall = async (callId: string) => {
-    await eventually(async () => {
+  const waitForItem = (body: Record<string, unknown>) =>
+    eventually(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
       expect(history).toMatchObject({
         ok: true,
         page: {
           items: expect.arrayContaining([
-            expect.objectContaining({
-              body: expect.objectContaining({
-                kind: 'tool-call',
-                callId,
-                state: 'completed'
-              })
-            })
+            expect.objectContaining({ body: expect.objectContaining(body) })
           ])
         }
       })
     })
-  }
+
+  const waitForToolCall = (callId: string) =>
+    waitForItem({ kind: 'tool-call', callId, state: 'completed' })
 
   const finish = async () => {
     agent.reply(first, { stopReason: 'end_turn' })
-    await eventually(async () => {
-      const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
-      expect(history).toMatchObject({
-        ok: true,
-        page: {
-          items: expect.arrayContaining([
-            expect.objectContaining({
-              body: expect.objectContaining({
-                kind: 'turn',
-                userItemId: agentJournalSubmissionKey(send.id),
-                state: 'completed'
-              })
-            })
-          ])
-        }
-      })
+    await waitForItem({
+      kind: 'turn',
+      userItemId: agentJournalSubmissionKey(send.id),
+      state: 'completed'
     })
   }
-  return { adapter, agent, host: rig.host, finish, waitForToolCall }
+  const toolUpdate = (update: Record<string, unknown>, meta?: Record<string, unknown>) =>
+    agent.notify('session/update', { sessionId: SESSION, ...(meta ? { _meta: meta } : {}), update })
+  const completeTool = (
+    toolCallId: string,
+    rawOutput: Record<string, unknown>,
+    meta?: Record<string, unknown>
+  ) =>
+    toolUpdate(
+      { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput },
+      meta
+    )
+  return { adapter, host: rig.host, finish, waitForToolCall, toolUpdate, completeTool }
 }
 
 describe('OMP idle confirmation and relay open work', () => {
@@ -142,41 +146,25 @@ describe('OMP idle confirmation and relay open work', () => {
       [ACP_UNKNOWN_WORK]: [['async']]
     })
 
-    chat.agent.notify('session/update', {
-      sessionId: SESSION,
-      update: {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'sync-bash',
-        name: 'bash',
-        title: '$ ls',
-        kind: 'execute',
-        status: 'in_progress',
-        rawInput: { command: 'ls' }
-      }
+    chat.toolUpdate({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'sync-bash',
+      name: 'bash',
+      title: '$ ls',
+      kind: 'execute',
+      status: 'in_progress',
+      rawInput: { command: 'ls' }
     })
-    chat.agent.notify('session/update', {
-      sessionId: SESSION,
-      update: {
-        sessionUpdate: 'tool_call_update',
-        toolCallId: 'sync-bash',
-        status: 'completed',
-        rawOutput: {
-          content: [{ type: 'text', text: 'ok' }],
-          details: { exitCode: 0, wallTimeMs: 12 }
-        }
-      }
+    chat.completeTool('sync-bash', {
+      content: [{ type: 'text', text: 'ok' }],
+      details: { exitCode: 0, wallTimeMs: 12 }
     })
     // Historical replay of an earlier async job must not pin a fresh OMP process.
-    chat.agent.notify('session/update', {
-      sessionId: SESSION,
-      _meta: { isReplay: true },
-      update: {
-        sessionUpdate: 'tool_call_update',
-        toolCallId: 'old-async',
-        status: 'completed',
-        rawOutput: { details: { async: { state: 'running', jobId: 'stale-job', type: 'task' } } }
-      }
-    })
+    chat.completeTool(
+      'old-async',
+      { details: { async: { state: 'running', jobId: 'stale-job', type: 'task' } } },
+      { isReplay: true }
+    )
     await chat.finish()
 
     expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
@@ -188,8 +176,7 @@ describe('OMP idle confirmation and relay open work', () => {
 
   it('retains an OMP session with unconfirmed async tasks/services and releases it once settled', async () => {
     const chat = await openOmpChat()
-    const toolUpdate = (update: Record<string, unknown>) =>
-      chat.agent.notify('session/update', { sessionId: SESSION, update })
+    const { toolUpdate, completeTool } = chat
 
     // Batch task call with two spawns: settling only the primary job id must keep it protected.
     toolUpdate({
@@ -198,29 +185,19 @@ describe('OMP idle confirmation and relay open work', () => {
       name: 'task',
       status: 'in_progress'
     })
-    toolUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'batch-task',
-      status: 'completed',
-      rawOutput: {
-        content: [{ type: 'text', text: 'started' }],
-        details: {
-          async: { state: 'running', jobId: 'job-1', type: 'task' },
-          progress: [
-            { id: 'a1', status: 'completed' },
-            { id: 'a2', status: 'running' }
-          ]
-        }
+    completeTool('batch-task', {
+      content: [{ type: 'text', text: 'started' }],
+      details: {
+        async: { state: 'running', jobId: 'job-1', type: 'task' },
+        progress: [
+          { id: 'a1', status: 'completed' },
+          { id: 'a2', status: 'running' }
+        ]
       }
     })
-    toolUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'svc-1',
-      status: 'completed',
-      rawOutput: {
-        content: [{ type: 'text', text: 'dev: running' }],
-        details: { service: { name: 'dev', state: 'running' } }
-      }
+    completeTool('svc-1', {
+      content: [{ type: 'text', text: 'dev: running' }],
+      details: { service: { name: 'dev', state: 'running' } }
     })
     await chat.finish()
 
@@ -234,25 +211,15 @@ describe('OMP idle confirmation and relay open work', () => {
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
 
     // OMP 18.10+ cancel arrives nested under details.proc.
-    toolUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'cancel-1',
-      status: 'completed',
-      rawOutput: {
-        details: {
-          proc: { op: 'cancel', jobs: [], cancelled: [{ id: 'job-1', status: 'cancelled' }] }
-        }
+    completeTool('cancel-1', {
+      details: {
+        proc: { op: 'cancel', jobs: [], cancelled: [{ id: 'job-1', status: 'cancelled' }] }
       }
     })
     await chat.waitForToolCall('cancel-1')
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
-    toolUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'wait-interrupted',
-      status: 'completed',
-      rawOutput: { details: { op: 'wait', jobs: [], interrupted: true } }
-    })
+    completeTool('wait-interrupted', { details: { op: 'wait', jobs: [], interrupted: true } })
     await chat.waitForToolCall('wait-interrupted')
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
@@ -264,31 +231,21 @@ describe('OMP idle confirmation and relay open work', () => {
       status: 'in_progress',
       rawInput: {}
     })
-    toolUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'wait-all',
-      status: 'completed',
-      rawOutput: {
-        details: {
-          op: 'wait',
-          jobs: [
-            { id: 'job-1', status: 'cancelled' },
-            { id: 'job-2', status: 'completed' }
-          ]
-        }
+    completeTool('wait-all', {
+      details: {
+        op: 'wait',
+        jobs: [
+          { id: 'job-1', status: 'cancelled' },
+          { id: 'job-2', status: 'completed' }
+        ]
       }
     })
     await chat.waitForToolCall('wait-all')
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('unknown')
 
     // OMP 19.4+ service stop arrives nested under details.proc with UnitSnapshot `key`.
-    toolUpdate({
-      sessionUpdate: 'tool_call_update',
-      toolCallId: 'svc-stop',
-      status: 'completed',
-      rawOutput: {
-        details: { proc: { action: 'stop', daemon: { key: 'dev', id: 'u1', state: 'exited' } } }
-      }
+    completeTool('svc-stop', {
+      details: { proc: { action: 'stop', daemon: { key: 'dev', id: 'u1', state: 'exited' } } }
     })
     await eventually(async () => {
       expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined()
@@ -297,5 +254,45 @@ describe('OMP idle confirmation and relay open work', () => {
 
     await chat.host.releaseIdleSession(HOST_TEST_SESSION, true)
     expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(false)
+  })
+
+  it('fails closed for kept OMP sessions after untracked detaches while allowing clean tracked idle', async () => {
+    const keptOmp = (attachResult: Record<string, unknown>) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal kept child stub.
+      const child = {
+        kept: { at: () => [], drop: () => {} },
+        replayAcked: () => true,
+        attachResult
+      } as never
+      const kept = new AcpKeptSession(
+        { child, turns: new AcpRelayTurns(), freshOwed: true },
+        new AcpPendingCalls(() => undefined),
+        () => {}
+      )
+      const translator = new AcpTimelineTranslator({ sessionId: SESSION })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ready OMP session stub.
+      return {
+        spec: { agent: 'omp' },
+        ended: false,
+        journalClosed: null,
+        connection: { exited: false, closed: false, kept },
+        turns: { running: false },
+        lane: { openTurnId: null, translator }
+      } as unknown as Parameters<typeof acpChildRelayOpenWork>[0]
+    }
+    for (const untracked of [
+      {},
+      { openWork: { subagent: [] } },
+      { openWork: { task: [['t1']], subagent: [] }, openWorkUntracked: true }
+    ]) {
+      const session = keptOmp(untracked)
+      expect(await acpChildConfirmIdle(session)).toBe('unknown')
+      expect(await acpChildKeptLaunchOutgrown(session, true, async () => false)).toBe(false)
+      expect(acpChildRelayOpenWork(session)?.[ACP_UNKNOWN_WORK]).toEqual([['async']])
+    }
+    const clean = keptOmp({ openWork: { task: [], subagent: [] } })
+    expect(acpChildConfirmIdle(clean)).toBeUndefined()
+    expect(await acpChildKeptLaunchOutgrown(clean, true, async () => false)).toBe(true)
+    expect(acpChildRelayOpenWork(clean)).toEqual({ task: [], subagent: [] })
   })
 })

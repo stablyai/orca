@@ -3,10 +3,12 @@ import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-ma
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
 function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
+  const kept = session.connection.kept
   return (
     session.spec.agent === 'omp' &&
     ((session.lane?.translator.idleWork.size ?? 0) > 0 ||
-      (session.connection.kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
+      kept?.openWorkUntracked === true ||
+      (kept?.openWork(ACP_UNKNOWN_WORK).length ?? 0) > 0)
   )
 }
 

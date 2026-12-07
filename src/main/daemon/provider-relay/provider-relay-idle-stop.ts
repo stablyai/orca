@@ -49,6 +49,7 @@ export class ProviderRelayIdleStop {
   private reader: ProviderRelayWorkReader | null = null
   private work: ProviderRelayOpenWork | null = null
   private carried: Record<string, string[][]> | null = null
+  private carriedUntracked = false
   /** What the attached app was handed, followed until it ends: the app may ack an end, then drop. */
   private handed: ProviderRelayOpenWork | null = null
   private ended: Record<string, string[][]> | null = null
@@ -189,10 +190,15 @@ export class ProviderRelayIdleStop {
   }
 
   /** The work open when an app attached, which it can't see yet; null when none was tracked. */
-  carriedWork(): { openWork?: Record<string, string[][]>; endedWork?: Record<string, string[][]> } {
+  carriedWork(): {
+    openWork?: Record<string, string[][]>
+    endedWork?: Record<string, string[][]>
+    openWorkUntracked?: true
+  } {
     return {
       ...(this.carried ? { openWork: this.carried } : {}),
-      ...(this.ended ? { endedWork: this.ended } : {})
+      ...(this.ended ? { endedWork: this.ended } : {}),
+      ...(this.carried && this.carriedUntracked ? { openWorkUntracked: true as const } : {})
     }
   }
 
@@ -200,6 +206,7 @@ export class ProviderRelayIdleStop {
     // A takeover or a dropped stream hands on what the last app was handed and hasn't ended since.
     const prior = this.carried
     const unread = prior && this.reader ? this.reader.endable(prior, false) : {}
+    this.carriedUntracked = this.work === null
     this.carried = this.work?.keys(true) ?? (prior && { ...unread, ...this.handed?.keys() })
     // Only work a marker can end is followed; the rest stays carried as it is.
     const readable = this.carried && (this.reader?.endable(this.carried) ?? this.carried)
