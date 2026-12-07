@@ -41,7 +41,9 @@ function canRecheckAfterDelayChange(status: UpdateStatus): boolean {
   )
 }
 
-export function UpdateDelaySetting(): React.JSX.Element {
+export function UpdateDelaySetting({
+  forceVisible = false
+}: { forceVisible?: boolean } = {}): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const delayDays = useAppStore((s) => normalizeUpdateDelayDays(s.settings?.updateDelayDays))
@@ -84,6 +86,7 @@ export function UpdateDelaySetting(): React.JSX.Element {
         'security',
         'supply chain'
       ]}
+      forceVisible={forceVisible}
     >
       <SettingsRow
         label={title}

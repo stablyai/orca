@@ -244,18 +244,28 @@ export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
   ...getGeneralUpdatesHeadingSearchEntries()
 ])
 
-export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() => [
+/** The card's own name and its old About name; a match on these shows every update row. */
+export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('settings.general.about.title', 'Orca Updates'),
     keywords: [
       ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
       ...translateSearchKeyword('settings.general.search.keywords.aboutTitle', 'About'),
       ...translateSearchKeyword('settings.general.search.keywords.update', 'update'),
-      ...translateSearchKeyword('settings.general.search.keywords.version', 'version'),
-      ...translateSearchKeyword('settings.general.search.keywords.star', 'star')
+      ...translateSearchKeyword('settings.general.search.keywords.version', 'version')
     ]
   }
 ])
+
+export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() =>
+  getGeneralUpdatesTitleSearchEntries().map((entry) => ({
+    ...entry,
+    keywords: [
+      ...(entry.keywords ?? []),
+      ...translateSearchKeyword('settings.general.search.keywords.star', 'star')
+    ]
+  }))
+)
 
 export function getGeneralUpdatesCardSearchEntries(): SettingsSearchEntry[] {
   return [
