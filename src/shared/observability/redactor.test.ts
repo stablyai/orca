@@ -183,4 +183,17 @@ describe('redactor — server-mode path redaction', () => {
     expect(span.attributes.cwd).toBe('[redacted:path]')
     expect(span.exit.cause).toBe('Error: spawn git ENOENT in [redacted:path]')
   })
+
+  it('redacts whole Windows and space-containing home paths without touching tilde prose', () => {
+    const input =
+      'read ~\\acme\\secret.txt and "~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+    const once = redactString(input, 'server')
+    expect(once).toBe(
+      'read [redacted:path] and [redacted:path], [redacted:path], [redacted:path] and [redacted:path]'
+    )
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+    expect(redactString(prose, 'server')).toBe(prose)
+  })
 })

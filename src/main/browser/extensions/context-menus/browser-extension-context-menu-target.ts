@@ -43,11 +43,24 @@ export function contextMenuTargetFromParams(
   return redactContextMenuTarget(contextMenuTargetForChecks(params, pageUrl, inSubframe))
 }
 
+function isFileUrl(url: string | undefined): boolean {
+  return url !== undefined && /^file:/i.test(url)
+}
+
+function isActionMenuTarget(target: ContextMenuTarget): boolean {
+  return ACTION_MENU_CONTEXTS.some((context) => target.contexts.has(context))
+}
+
 export function redactContextMenuTarget(target: ContextMenuTarget): ContextMenuTarget {
+  const hasFileDocument = isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl)
+  const { frameUrl, linkUrl, srcUrl, selectionText, ...rest } = target
   return {
-    ...target,
-    pageUrl: redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl ? { frameUrl: redactKagiSessionToken(target.frameUrl) } : {})
+    ...rest,
+    pageUrl: isFileUrl(target.pageUrl) ? '' : redactKagiSessionToken(target.pageUrl),
+    ...(frameUrl && !isFileUrl(frameUrl) ? { frameUrl: redactKagiSessionToken(frameUrl) } : {}),
+    ...(linkUrl && !isFileUrl(linkUrl) ? { linkUrl } : {}),
+    ...(srcUrl && !isFileUrl(srcUrl) ? { srcUrl } : {}),
+    ...(!hasFileDocument && selectionText ? { selectionText } : {})
   }
 }
 
@@ -99,6 +112,10 @@ function matchesAny(patterns: string[] | undefined, url: string | undefined): bo
 
 function itemApplies(item: StoredContextMenuItem, target: ContextMenuTarget): boolean {
   if (!item.visible) {
+    return false
+  }
+  // Extensions run with allowFileAccess: false, so page/frame menus must never expose file:// pages.
+  if (!isActionMenuTarget(target) && (isFileUrl(target.pageUrl) || isFileUrl(target.frameUrl))) {
     return false
   }
   const contextMatches =
@@ -202,7 +219,8 @@ export function buildContextMenuOnClickData(args: {
   wasChecked?: boolean
   checked?: boolean
 }): chrome.contextMenus.OnClickData {
-  const { item, target } = args
+  const { item } = args
+  const target = redactContextMenuTarget(args.target)
   return {
     menuItemId: item.id,
     ...(item.parentId !== undefined ? { parentMenuItemId: item.parentId } : {}),
@@ -211,8 +229,8 @@ export function buildContextMenuOnClickData(args: {
       : {}),
     ...(target.linkUrl ? { linkUrl: target.linkUrl } : {}),
     ...(target.srcUrl ? { srcUrl: target.srcUrl } : {}),
-    pageUrl: redactKagiSessionToken(target.pageUrl),
-    ...(target.frameUrl ? { frameUrl: redactKagiSessionToken(target.frameUrl) } : {}),
+    pageUrl: target.pageUrl,
+    ...(target.frameUrl ? { frameUrl: target.frameUrl } : {}),
     frameId: args.frameId,
     ...(target.selectionText ? { selectionText: target.selectionText } : {}),
     editable: args.editable,
