@@ -29,7 +29,10 @@ import {
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
-import { createClaudeImportAssistantIdentityResolver } from './claude-reused-message-ids'
+import {
+  claudeTranscriptAssistantIdentities,
+  createClaudeReusedMessageIdObserver
+} from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import {
@@ -55,25 +58,11 @@ export function createClaudeTranscriptImportPlan(input: {
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
   runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
-  /** Message ids already known reused before rows are restored (e.g. from `throughMessage`). */
-  initialReusedIds?: Iterable<string>
-  /** The stopping leaf row before the tail, observed so repeats across the leaf are caught. */
-  leafRow?: Record<string, unknown>
-  /** True when scanning from the conversation's first prompt (first-turn recovery). */
-  fromConversationStart?: boolean
-  /** True when the tail starts strictly after a saved message leaf (not a `throughMessage` replay). */
-  afterSavedLeaf?: boolean
-  /** Verified `throughMessage` anchor id so later rows under other ids cannot claim earlier blocks. */
-  throughMessage?: string
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
-  const assistantIdentities = createClaudeImportAssistantIdentityResolver({
-    ...input,
-    saved,
-    fromConversationStart: input.fromConversationStart === true
-  })
+  const reusedIds = createClaudeReusedMessageIdObserver()
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
@@ -160,7 +149,7 @@ export function createClaudeTranscriptImportPlan(input: {
     restore: async (row: Record<string, unknown>) => {
       try {
         input.check()
-        assistantIdentities.observe(row)
+        reusedIds.observe(row)
         const frame = claudeTranscriptRowFrame(row)
         if (!frame) {
           return
@@ -183,13 +172,13 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const scope =
-            historicalScope?.kind === 'turn' ? historicalScope : translator.currentTurnScope()
-          const activeTurnId =
-            scope.kind === 'turn' && (scope === historicalScope || mutations.has(scope.turnItemId))
-              ? scope.turnItemId
-              : null
-          matchSource(assistantIdentities.resolve(envelope, row, activeTurnId))
+          const { source, frame: own } = claudeTranscriptAssistantIdentities(
+            envelope,
+            row,
+            reusedIds
+          )
+          // A saved frame row is this reply's alone; its id's source block can be another reply's.
+          matchSource(source && !saved(agentJournalItemKey(own)) ? [source, own] : [own])
         }
         if (envelope) {
           for (const tool of claudeToolUses(envelope)) {
@@ -232,8 +221,6 @@ export function createClaudeTranscriptImportPlan(input: {
           // A hidden physical prompt still separates turns; caller-owned results settle first.
           if (internalTurnStart) {
             idle()
-            historicalScope = null
-            assistantIdentities.onPrompt(false)
           }
           return
         }
@@ -261,12 +248,9 @@ export function createClaudeTranscriptImportPlan(input: {
                 (scope?.kind === 'turn' && scope.turnItemId === running.itemId))
           )
         }
-        if (!queued) {
-          assistantIdentities.onPrompt(!existing || scope !== undefined)
-        }
         if (existing) {
           compactions.sawSavedHistory()
-          historicalScope = queued ? (scope ?? historicalScope) : (scope ?? null)
+          historicalScope = scope ?? historicalScope
           return
         }
         const into = historicalScope ?? translator.currentTurnScope()

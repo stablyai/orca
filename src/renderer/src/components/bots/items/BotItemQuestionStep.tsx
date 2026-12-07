@@ -142,8 +142,8 @@ export function BotItemQuestionStep({
       (!shownMulti ? rows.current?.querySelector<HTMLElement>('[aria-pressed="true"]') : null) ??
         (reopened === null || shownMulti
           ? null
-          : rows.current?.querySelector<HTMLElement>('input')) ??
-        rows.current?.querySelector<HTMLElement>('button, input') ??
+          : rows.current?.querySelector<HTMLElement>('textarea')) ??
+        rows.current?.querySelector<HTMLElement>('button, textarea') ??
         sendButton.current
     )
   })
