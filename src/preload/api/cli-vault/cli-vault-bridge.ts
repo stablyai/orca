@@ -5,6 +5,7 @@ export const cliVaultApi: CliVaultApi = {
   getStatus: () => ipcRenderer.invoke('cliVault:getStatus'),
   getShieldStatus: () => ipcRenderer.invoke('cliVault:getShieldStatus'),
   setShieldEnabled: (args) => ipcRenderer.invoke('cliVault:setShieldEnabled', args),
+  updateShieldConfig: (patch) => ipcRenderer.invoke('cliVault:updateShieldConfig', patch),
   pickDotenvFile: () => ipcRenderer.invoke('cliVault:pickDotenvFile'),
   list: () => ipcRenderer.invoke('cliVault:list'),
   importFromHost: (args) => ipcRenderer.invoke('cliVault:importFromHost', args),

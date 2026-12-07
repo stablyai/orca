@@ -50,13 +50,32 @@ export function getManagedScript(
     ].join('\r\n')
   }
 
+  const postLines = buildPosixFormHookPostCommand({
+    pathname: '/hook/antigravity',
+    includeLaunchToken: true,
+    decisionHeaderVar: 'orca_hook_decides',
+    dataUrlencodeFields: [
+      'paneKey=${ORCA_PANE_KEY}',
+      'tabId=${ORCA_TAB_ID}',
+      'worktreeId=${ORCA_WORKTREE_ID}',
+      'env=${ORCA_AGENT_HOOK_ENV}',
+      'version=${ORCA_AGENT_HOOK_VERSION}',
+      'hook_event_name=${ORCA_ANTIGRAVITY_EVENT}',
+      'agentProcess=${orca_agent_process}',
+      'tmuxPane=${orca_tmux_pane}'
+    ]
+  })
+  const postCommand = postLines.join('\n')
+
   return [
     '#!/bin/sh',
+    'orca_hook_decides=""',
     'case "$ORCA_ANTIGRAVITY_EVENT" in',
     '  Stop)',
     '    printf \'{"decision":""}\\n\'',
     '    ;;',
     '  PreToolUse)',
+    '    orca_hook_decides="antigravity-pre-tool-use-v1"',
     '    ;;',
     '  *)',
     '    printf "{}\\n"',
@@ -73,22 +92,15 @@ export function getManagedScript(
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    // Keep large payloads and tokens off command lines.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/antigravity',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}',
-        'hook_event_name=${ORCA_ANTIGRAVITY_EVENT}',
-        'agentProcess=${orca_agent_process}',
-        'tmuxPane=${orca_tmux_pane}'
-      ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
+    // Keep large payloads and tokens off command lines; print PreToolUse deny decisions when returned.
+    'if [ -n "$orca_hook_decides" ]; then',
+    `  orca_reply="$(${postCommand} 2>/dev/null)" || { spool_hook_event; exit 0; }`,
+    '  if [ -n "$orca_reply" ]; then',
+    '    printf "%s\\n" "$orca_reply"',
+    '  fi',
+    'else',
+    `${postCommand} >/dev/null 2>&1 || spool_hook_event`,
+    'fi',
     'exit 0',
     ''
   ].join('\n')

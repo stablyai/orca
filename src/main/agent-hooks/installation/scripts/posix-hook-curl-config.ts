@@ -38,6 +38,7 @@ export function resolveCurlFdLine(indent: string): string {
 export type PosixFormHookPostOptions = {
   pathname: string
   includeLaunchToken?: boolean
+  decisionHeaderVar?: string
   dataUrlencodeFields: readonly string[]
   suffix?: string
 }
@@ -47,6 +48,9 @@ export function buildPosixFormHookPostCommand(options: PosixFormHookPostOptions)
   const curlCommand = posixCurlCommand()
   const url = `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}${options.pathname}"`
   const suffix = options.suffix ?? ''
+  const decisionHeaderLine = options.decisionHeaderVar
+    ? `-H "X-Orca-Hook-Decision: \${${options.decisionHeaderVar}:-}" \\`
+    : null
   const curlLines = (
     cfgFlags: readonly string[],
     lineIndent: string,
@@ -57,6 +61,7 @@ export function buildPosixFormHookPostCommand(options: PosixFormHookPostOptions)
     `${lineIndent}  --connect-timeout 0.5 --max-time 1.5 \\`,
     `${lineIndent}  --noproxy "127.0.0.1" \\`,
     ...cfgFlags.map((flag) => `${lineIndent}  ${flag} \\`),
+    ...(decisionHeaderLine ? [`${lineIndent}  ${decisionHeaderLine}`] : []),
     `${lineIndent}  -H "Content-Type: application/x-www-form-urlencoded" \\`,
     ...options.dataUrlencodeFields.map((field) => `${lineIndent}  --data-urlencode "${field}" \\`),
     `${lineIndent}  --data-urlencode "payload@-"${tail}`

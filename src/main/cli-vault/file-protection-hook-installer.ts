@@ -1,0 +1,262 @@
+/**
+ * Installs and refreshes the standalone Orca File Protection `PreToolUse` guard hook so Mode 1
+ * (`Soft + Scrub`) blocks direct AI reads/greps/cat of protected files across ALL sessions
+ * (Antigravity Native Chat, Terminal PTY, Subagents, and CLI) without requiring `ORCA_PANE_KEY`.
+ */
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { DEFAULT_FILE_PROTECTION_RULES } from '../../shared/agent-secrets/file-protection-rules'
+import { getAntigravityHookConfigPath } from '../antigravity/hook-command'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+
+const GUARD_SCRIPT_NAME = 'orca-file-protection-guard.mjs'
+const ANTIGRAVITY_HOOK_BUNDLE_KEY = 'orca-file-protection'
+
+export function getFileProtectionGuardScriptPath(): string {
+  return getSharedManagedScriptPath(GUARD_SCRIPT_NAME)
+}
+
+export function buildFileProtectionGuardScript(settingsPath: string): string {
+  const defaultRulesJson = JSON.stringify(DEFAULT_FILE_PROTECTION_RULES)
+  const settingsPathJson = JSON.stringify(settingsPath)
+  return `#!/usr/bin/env node
+import fs from 'node:fs'
+
+const SETTINGS_PATH = ${settingsPathJson}
+const DEFAULT_RULES = ${defaultRulesJson}
+const AGENT = process.argv[2] || 'antigravity'
+
+const FILE_TOOLS = new Set([
+  'read', 'read_file', 'view_file', 'edit', 'edit_file', 'multiedit',
+  'write', 'write_file', 'notebookedit', 'grep', 'grep_search',
+  'glob', 'find_by_name', 'replace_file_content', 'multi_replace_file_content'
+])
+const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'execute_command', 'terminal', 'exec'])
+const FILE_KEYS = ['file_path', 'filePath', 'path', 'Path', 'target_file', 'TargetFile', 'filename', 'notebook_path']
+const SHELL_READ_CMDS = new Set([
+  'cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'tac', 'rev',
+  'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed', 'awk', 'gawk',
+  'cut', 'sort', 'uniq', 'wc', 'strings', 'xxd', 'od', 'hexdump',
+  'base64', 'cp', 'mv', 'tee', 'source', '.', 'code', 'vi', 'vim',
+  'nano', 'python', 'python3', 'node', 'perl', 'ruby', 'php'
+])
+const REGEX_META = /[.+^$\{}()|[\\]\\\\]/g
+
+function loadConfig() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'))
+    return {
+      softScrubEnabled: typeof parsed.softScrubEnabled === 'boolean' ? parsed.softScrubEnabled : true,
+      fileRules: Array.isArray(parsed.fileRules) ? parsed.fileRules : DEFAULT_RULES
+    }
+  } catch {
+    return { softScrubEnabled: true, fileRules: DEFAULT_RULES }
+  }
+}
+
+function globToRegExp(pattern) {
+  const norm = String(pattern).replace(/\\\\/g, '/').replace(/\\/+/g, '/').trim().replace(/^!\\s*/, '')
+  let out = '^'
+  for (let i = 0; i < norm.length; ) {
+    const ch = norm[i]
+    if (ch === '*') {
+      if (norm[i + 1] === '*') {
+        if (norm[i + 2] === '/') { out += '(?:.*/)?'; i += 3; continue }
+        out += '.*'; i += 2; continue
+      }
+      out += '[^/]*'; i += 1; continue
+    }
+    if (ch === '?') { out += '[^/]'; i += 1; continue }
+    out += ch.replace(REGEX_META, '\\\\$&'); i += 1
+  }
+  return new RegExp(out + '$', 'i')
+}
+
+function matchGlob(pattern, candidate) {
+  const p = String(pattern || '').trim()
+  if (!p) return false
+  const norm = String(candidate || '').replace(/\\\\/g, '/').replace(/\\/+/g, '/').replace(/^\\.\\//, '')
+  const re = globToRegExp(p)
+  if (re.test(norm)) return true
+  if (!p.includes('/')) return re.test(norm.split('/').pop() || norm)
+  return false
+}
+
+function evalPath(candidate, rules) {
+  let hard = null
+  let soft = null
+  for (const r of rules) {
+    if (!r || r.enabled === false || !matchGlob(r.pattern, candidate)) continue
+    if (r.mode === 'allow') return { mode: 'allow', rule: r }
+    if (r.mode === 'hard' && !hard) hard = r
+    else if (r.mode === 'soft-scrub' && !soft) soft = r
+  }
+  if (hard) return { mode: 'hard', rule: hard }
+  return soft ? { mode: 'soft-scrub', rule: soft } : null
+}
+
+function tokenize(seg) {
+  const tokens = []
+  let cur = '', q = null
+  for (let i = 0; i < seg.length; i += 1) {
+    const ch = seg[i]
+    if (q) {
+      if (ch === q) q = null
+      else if (ch === '\\\\' && q === '"' && i + 1 < seg.length) cur += seg[++i]
+      else cur += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") { q = ch; continue }
+    if (/\\s/.test(ch)) { if (cur) { tokens.push(cur); cur = '' } continue }
+    if (ch === '\\\\' && i + 1 < seg.length) { cur += seg[++i]; continue }
+    cur += ch
+  }
+  if (cur) tokens.push(cur)
+  return tokens
+}
+
+function evaluate(toolName, input, rules) {
+  const tool = String(toolName || '').trim().toLowerCase()
+  const active = rules.filter((r) => r && r.enabled !== false)
+  if (!tool || active.length === 0) return null
+  if (FILE_TOOLS.has(tool) && input && typeof input === 'object') {
+    const cands = []
+    for (const k of FILE_KEYS) if (typeof input[k] === 'string' && input[k].trim()) cands.push(input[k].trim())
+    if (Array.isArray(input.paths)) for (const x of input.paths) if (typeof x === 'string' && x.trim()) cands.push(x.trim())
+    for (const c of cands) {
+      const m = evalPath(c, active)
+      if (m && m.mode !== 'allow') {
+        return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): direct access to "\${c}" is not allowed.\`
+      }
+    }
+    return null
+  }
+  if (SHELL_TOOLS.has(tool)) {
+    const cmd = typeof input === 'string'
+      ? input
+      : input && typeof input === 'object'
+        ? input.command || input.CommandLine || input.cmd || input.script || ''
+        : ''
+    if (!cmd) return null
+    for (const seg of String(cmd).split(/&&|\\|\\||;|\\||\\n/)) {
+      const toks = tokenize(seg.trim())
+      let idx = 0
+      while (idx < toks.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[idx])) idx += 1
+      const cmdTok = toks[idx]
+      if (!cmdTok) continue
+      const base = (cmdTok.split('/').pop() || cmdTok).toLowerCase()
+      if (!SHELL_READ_CMDS.has(base) && !seg.includes('<')) continue
+      for (let i = idx + 1; i < toks.length; i += 1) {
+        const arg = toks[i]
+        if (arg.startsWith('-') && !arg.includes('=')) continue
+        const clean = arg.replace(/^</, '').replace(/^--?[A-Za-z0-9_-]+=/, '')
+        if (!clean) continue
+        const cands = [clean]
+        if (clean.includes('.env') || clean.toLowerCase().includes('secret')) {
+          const extra = clean.match(/[A-Za-z0-9_./~-]+/g)
+          if (extra) cands.push(...extra)
+        }
+        for (const c of cands) {
+          const m = evalPath(c, active)
+          if (m && m.mode !== 'allow') {
+            return \`Blocked by Orca File Protection (\${m.mode}, rule "\${m.rule.pattern}"): command "\${base}" cannot read "\${c}".\`
+          }
+        }
+      }
+    }
+  }
+  return null
+}
+
+let raw = ''
+try { raw = fs.readFileSync(0, 'utf8') } catch { process.exit(0) }
+if (!raw.trim()) process.exit(0)
+
+let payload
+try { payload = JSON.parse(raw) } catch { process.exit(0) }
+
+const cfg = loadConfig()
+if (!cfg.softScrubEnabled) process.exit(0)
+
+const toolName = payload?.toolCall?.name ?? payload?.tool_name ?? payload?.toolName ?? payload?.tool ?? ''
+const toolInput = payload?.toolCall?.args ?? payload?.tool_input ?? payload?.toolInput ?? payload?.input ?? null
+const reason = evaluate(toolName, toolInput, cfg.fileRules)
+if (!reason) process.exit(0)
+
+if (AGENT === 'claude') {
+  process.stdout.write(JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason
+    }
+  }) + '\\n')
+} else {
+  process.stdout.write(JSON.stringify({ decision: 'deny', reason }) + '\\n')
+}
+`
+}
+
+function buildAntigravityGuardCommand(scriptPath: string): string {
+  if (process.platform === 'win32') {
+    return `cmd.exe /d /v:off /c "set ELECTRON_RUN_AS_NODE=1&& "${process.execPath}" "${scriptPath}" antigravity"`
+  }
+  return `ELECTRON_RUN_AS_NODE=1 "${process.execPath}" "${scriptPath}" antigravity`
+}
+
+/**
+ * Writes the standalone guard script and registers/removes the `"orca-file-protection"` bundle
+ * in `~/.gemini/config/hooks.json` so Antigravity Native Chat + CLI enforce Mode 1 (`Soft + Scrub`).
+ */
+export async function syncFileProtectionHooks(
+  settingsPath: string,
+  softScrubEnabled: boolean
+): Promise<void> {
+  try {
+    const scriptPath = getFileProtectionGuardScriptPath()
+    await fs.mkdir(path.dirname(scriptPath), { recursive: true, mode: 0o700 })
+    await fs.writeFile(scriptPath, buildFileProtectionGuardScript(settingsPath), { mode: 0o700 })
+
+    const hooksJsonPath = getAntigravityHookConfigPath()
+    let existing: Record<string, unknown> = {}
+    try {
+      const raw = await fs.readFile(hooksJsonPath, 'utf8')
+      const parsed: unknown = JSON.parse(raw)
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        existing = parsed as Record<string, unknown>
+      }
+    } catch {
+      // Only create ~/.gemini/config/hooks.json if ~/.gemini exists (Antigravity is installed).
+      try {
+        await fs.stat(path.join(os.homedir(), '.gemini'))
+      } catch {
+        return
+      }
+    }
+
+    if (softScrubEnabled) {
+      existing[ANTIGRAVITY_HOOK_BUNDLE_KEY] = {
+        PreToolUse: [
+          {
+            matcher: '*',
+            hooks: [
+              {
+                type: 'command',
+                command: buildAntigravityGuardCommand(scriptPath),
+                timeout: 5
+              }
+            ]
+          }
+        ]
+      }
+    } else {
+      delete existing[ANTIGRAVITY_HOOK_BUNDLE_KEY]
+    }
+
+    await fs.mkdir(path.dirname(hooksJsonPath), { recursive: true, mode: 0o700 })
+    await fs.writeFile(hooksJsonPath, `${JSON.stringify(existing, null, 2)}\n`, { mode: 0o600 })
+  } catch {
+    // Non-fatal: never break shield refresh if hooks.json is unwritable.
+  }
+}

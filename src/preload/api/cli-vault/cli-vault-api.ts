@@ -9,6 +9,7 @@ import type {
   CliVaultUpdateInput
 } from '../../../shared/cli-vault/cli-vault-types'
 import type { AgentSecretSandboxStatus } from '../../../shared/agent-secrets/agent-secret-sandbox'
+import type { AgentSecretShieldConfig } from '../../../shared/agent-secrets/file-protection-rules'
 import type { VaultScope } from '../../../shared/agent-secrets/vault-scope'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type { ProjectSecretBindingSummary } from '../../../shared/project/secrets/project-secret-types'
@@ -27,6 +28,7 @@ export type CliVaultApi = {
   getStatus: () => Promise<CliVaultStatus>
   getShieldStatus: () => Promise<AgentSecretSandboxStatus>
   setShieldEnabled: (args: { enabled: boolean }) => Promise<AgentSecretSandboxStatus>
+  updateShieldConfig: (patch: Partial<AgentSecretShieldConfig>) => Promise<AgentSecretSandboxStatus>
   pickDotenvFile: () => Promise<PickDotenvFileResult>
   list: () => Promise<CliVaultStoreResult<CliVaultEntry[]>>
   importFromHost: (args: CliVaultImportInput) => Promise<CliVaultSaveResult>

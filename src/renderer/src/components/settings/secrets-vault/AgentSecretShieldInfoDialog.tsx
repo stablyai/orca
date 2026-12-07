@@ -30,14 +30,30 @@ export function AgentSecretShieldInfoDialog({
         <div className="scrollbar-sleek max-h-[75vh] space-y-4 overflow-y-auto pr-1 text-xs">
           <div className="space-y-1.5">
             <div className="font-medium text-foreground">
-              {t('settings.secretsVault.shieldWhenOnTitle', 'When enabled ({{backend}})', {
-                backend
-              })}
+              {t('settings.secretsVault.shieldMode1Title', 'Mode 1: Soft + Scrub (Harness guard)')}
+            </div>
+            <p className="text-muted-foreground">
+              {t(
+                'settings.secretsVault.shieldMode1Body',
+                'Keeps normal .env files in your repos so NestJS, TypeORM, Jest, and dev servers work with zero changes. Orca blocks direct AI tool reads/greps/cat on matched patterns and registers secret values in memory to scrub accidental leaks from output.'
+              )}
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="font-medium text-foreground">
+              {t(
+                'settings.secretsVault.shieldWhenOnTitle',
+                'Mode 2: Hard OS surgical ({{backend}})',
+                {
+                  backend
+                }
+              )}
             </div>
             <p className="text-muted-foreground">
               {t(
                 'settings.secretsVault.shieldWhenOnBody',
-                'Every new agent session launches inside an OS sandbox that hides {{count}} detected credential path(s) (~/.aws, ~/.config/gh, ~/.config/gcloud, ~/.ssh, ~/.gnupg, ~/.npmrc, Orca vaults) and isolates /proc so agents cannot inspect sibling process environments. Your own terminals keep normal access.',
+                'Hides only Hard file rules (e.g. .env.prod*, *secret*, *.pem, *.key) and the {{count}} $HOME credential path(s) you leave checked. PID isolation is off by default so ps, lsof, and local dev-service monitors keep working.',
                 { count: hiddenPathsCount }
               )}
             </p>

@@ -7,11 +7,16 @@ import {
   pluginHookWanted,
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
+import {
+  evaluateAgentToolFileProtection,
+  isSoftFileProtectionActive
+} from '../../cli-vault/agent-secret-shield-runtime'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
 
 /** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
 export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
 export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
+export const ANTIGRAVITY_PRE_TOOL_USE_DECISION = 'antigravity-pre-tool-use-v1'
 // Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
 const DECISION_BUDGET_MS = 6_000
 
@@ -37,7 +42,8 @@ export async function answerAgentToolPluginHooks(
   owner: AgentToolCallOwner
 ): Promise<string | null> {
   const wantsBefore = pluginHookWanted('agent.tool.before')
-  if (!wantsBefore && !pluginHookWanted('agent.tool.after')) {
+  const wantsFileProtection = isSoftFileProtectionActive()
+  if (!wantsBefore && !wantsFileProtection && !pluginHookWanted('agent.tool.after')) {
     return null
   }
   const call = readAgentToolCall(source, body, owner)
@@ -48,10 +54,26 @@ export async function answerAgentToolPluginHooks(
     notifyPluginHook('agent.tool.after', call.payload)
     return null
   }
-  const decides =
+  const decidesClaude =
     source === 'claude' && headers[AGENT_TOOL_DECISION_HEADER] === CLAUDE_PRE_TOOL_USE_DECISION
-  if (!wantsBefore || !decides) {
-    notifyPluginHook('agent.tool.before', call.payload)
+  const decidesAntigravity =
+    source === 'antigravity' &&
+    headers[AGENT_TOOL_DECISION_HEADER] === ANTIGRAVITY_PRE_TOOL_USE_DECISION
+  if ((decidesClaude || decidesAntigravity) && wantsFileProtection) {
+    const fileDecision = evaluateAgentToolFileProtection(call.payload.tool, call.payload.input)
+    if (!fileDecision.allowed) {
+      return decidesAntigravity
+        ? JSON.stringify({ decision: 'deny', reason: fileDecision.reason })
+        : claudePreToolUse({
+            permissionDecision: 'deny',
+            permissionDecisionReason: fileDecision.reason
+          })
+    }
+  }
+  if (!wantsBefore || !decidesClaude) {
+    if (wantsBefore) {
+      notifyPluginHook('agent.tool.before', call.payload)
+    }
     return null
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -98,9 +120,11 @@ export async function respondAfterAgentToolPluginHooks(
   headers: IncomingHttpHeaders,
   owner: AgentToolCallOwner | null
 ): Promise<void> {
-  // The usual case: no plugin listens, so answer at once without reading the call.
+  // The usual case: no plugin or file-protection rule listens, so answer at once.
   const wantsToolHooks =
-    pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
+    pluginHookWanted('agent.tool.before') ||
+    pluginHookWanted('agent.tool.after') ||
+    isSoftFileProtectionActive()
   if (!owner || !wantsToolHooks) {
     res.writeHead(204, wantsToolHooks ? TOOL_HOOKS_ENABLED_HEADERS : TOOL_HOOKS_DISABLED_HEADERS)
     res.end()

@@ -15,9 +15,11 @@ import {
 import type { AgentSecretSandboxStatus } from '../../../shared/agent-secrets/agent-secret-sandbox'
 import { normalizeVaultScope } from '../../../shared/agent-secrets/vault-scope'
 import type { PickDotenvFileResult } from '../../../preload/api/cli-vault/cli-vault-api'
+import type { AgentSecretShieldConfig } from '../../../shared/agent-secrets/file-protection-rules'
 import {
   refreshAgentSecretShieldRuntime,
-  setAgentSecretShieldEnabled
+  setAgentSecretShieldEnabled,
+  updateAgentSecretShieldConfig
 } from '../../cli-vault/agent-secret-shield-runtime'
 import { apiKeysDirectory } from '../../api-keys/api-key-store'
 import { getBrowserPasswordVaultProfileDirectory } from '../../browser-passwords/browser-password-vault-directory'
@@ -113,6 +115,16 @@ function vaultDirs(): string[] {
   return dirs
 }
 
+const UNTRUSTED_SHIELD_STATUS: AgentSecretSandboxStatus = {
+  available: false,
+  backend: 'none',
+  platform: process.platform,
+  pidIsolation: false,
+  hiddenPaths: [],
+  detail: 'Not available here.',
+  enabled: false
+}
+
 export function registerCliVaultIpcHandlers(ipc: IpcHandleRegistrar): void {
   handle<CliVaultStatus>(ipc, 'cliVault:getStatus', () => cliVaultStore().status(), {
     available: false,
@@ -123,30 +135,21 @@ export function registerCliVaultIpcHandlers(ipc: IpcHandleRegistrar): void {
     ipc,
     'cliVault:getShieldStatus',
     () => refreshAgentSecretShieldRuntime(vaultDirs()),
-    {
-      available: false,
-      backend: 'none',
-      platform: process.platform,
-      pidIsolation: false,
-      hiddenPaths: [],
-      detail: 'Not available here.',
-      enabled: false
-    }
+    UNTRUSTED_SHIELD_STATUS
   )
 
   handle<AgentSecretSandboxStatus>(
     ipc,
     'cliVault:setShieldEnabled',
     (raw) => setAgentSecretShieldEnabled(raw.enabled === true, vaultDirs()),
-    {
-      available: false,
-      backend: 'none',
-      platform: process.platform,
-      pidIsolation: false,
-      hiddenPaths: [],
-      detail: 'Not available here.',
-      enabled: false
-    }
+    UNTRUSTED_SHIELD_STATUS
+  )
+
+  handle<AgentSecretSandboxStatus>(
+    ipc,
+    'cliVault:updateShieldConfig',
+    (raw) => updateAgentSecretShieldConfig(raw as Partial<AgentSecretShieldConfig>, vaultDirs()),
+    UNTRUSTED_SHIELD_STATUS
   )
 
   handle<PickDotenvFileResult>(

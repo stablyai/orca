@@ -300,7 +300,7 @@ export function createProviderSpawnSpec(
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
-  const effective = supervised ? wrapLaunchWithAgentSecretShield(launch) : launch
+  const effective = wrapLaunchWithAgentSecretShield(launch, { osSandbox: supervised })
   const ownerArgs = [
     '--cli-input-fd7',
     String(stdinEndGraceMs),
