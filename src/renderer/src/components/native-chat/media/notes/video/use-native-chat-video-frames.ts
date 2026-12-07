@@ -14,18 +14,23 @@ import {
   nextVideoFrame,
   type NativeChatVideoSnapshot
 } from './native-chat-video-frames'
+import { nativeChatPictureSettled } from './native-chat-video-placement'
 import {
-  nativeChatPictureSettled,
-  nativeChatVideoShowsTime,
-  nextPresentedPicture,
-  NATIVE_CHAT_VIDEO_PICTURE_WAIT_MS
+  nativeChatVideoPictureLabel,
+  nativeChatVideoPictures,
+  nativeChatVideoSettleOnPicture
 } from './native-chat-video-picture'
 
-/** What capturing a frame came to: held, failed, refused because the frames kept are full,
- *  refused because something was on top of the picture and would have been sent with it, or
- *  refused because the file has no picture at that time (it is cut short) and the one on screen
- *  is from earlier. */
+/** What capturing a frame came to: held, failed (it may work again), refused because the frames
+ *  kept are full, refused because something was on top of the picture and would have been sent
+ *  with it, or refused because the video can't say which picture it shows. */
 export type NativeChatVideoCaptureResult = 'held' | 'failed' | 'full' | 'covered' | 'unreadable'
+
+/** A held frame comes with its label: the time of the picture captured, which the playhead was
+ *  moved to and which a note on it takes. */
+export type NativeChatVideoCapture =
+  | { result: 'held'; time: number }
+  | { result: Exclude<NativeChatVideoCaptureResult, 'held'> }
 
 /** The capture rect: the frame's on-screen box, inset to whole pixels so no letterbox edge shows. */
 function frameRect(layer: HTMLElement): { x: number; y: number; width: number; height: number } {
@@ -39,95 +44,92 @@ function sameRect(a: ReturnType<typeof frameRect>, b: ReturnType<typeof frameRec
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
 
-/** Captures the frame at `time` from the window, in the media-work queue, and offers it to `add`.
- *  Kept only if the video is still paused on that frame once the screen was read. */
+/** Captures the picture the video shows from the window, in the media-work queue, and offers it
+ *  to `add`. The playhead is first moved to that picture's own time, which labels it; the
+ *  capture is kept only if that same picture, from the same seek of the same file, is still on
+ *  screen once the screen was read. */
 async function captureVideoFrame({
-  time,
   video,
   layer,
   alive,
   add
 }: {
-  time: number
   video: React.RefObject<HTMLVideoElement | null>
   layer: React.RefObject<HTMLElement | null>
   alive: React.RefObject<boolean>
   add: (snapshot: NativeChatVideoSnapshot) => boolean
-}): Promise<NativeChatVideoCaptureResult> {
+}): Promise<NativeChatVideoCapture> {
   const captureFrame = window.api.nativeChat.captureFrame
-  // Still on that frame, paused and decoded: what is on screen is the frame the note is made on.
-  const onFrame = (): HTMLVideoElement | null => {
-    const element = video.current
-    return alive.current &&
-      element &&
-      element.paused &&
-      nativeChatVideoHasCurrentFrame(element) &&
-      nativeChatSameVideoFrame(element.currentTime, time)
-      ? element
-      : null
-  }
   try {
-    return await queueNativeChatMediaWork(async () => {
-      // A seek still decoding shows the previous picture, and a first frame still loading shows
-      // none: the capture waits for the picture at this time.
-      const pending = video.current
-      // The element and file this capture was asked for: a wait that ends on another file's
-      // picture (the source swapped while it decoded) is not this request's frame.
-      const source = pending?.currentSrc
-      if (
-        pending &&
-        !(
-          (await nativeChatVideoSeekSettled(pending)) &&
-          (await nativeChatVideoCurrentFrameReady(pending))
-        )
-      ) {
-        return 'failed'
-      }
-      // A file cut short says it is longer than its pictures and holds its last one past them: a
-      // picture labelled with this time must be this time's.
-      if (pending && !nativeChatVideoShowsTime(pending, time)) {
-        // The picture of a time just moved to may still be on its way to the screen.
-        await nextPresentedPicture(pending, NATIVE_CHAT_VIDEO_PICTURE_WAIT_MS)
-        if (!nativeChatVideoShowsTime(pending, time)) {
-          return 'unreadable'
-        }
-      }
-      const element = onFrame()
+    return await queueNativeChatMediaWork(async (): Promise<NativeChatVideoCapture> => {
+      const element = video.current
       const target = layer.current
-      if (!captureFrame || !element || !target || element !== pending) {
-        return 'failed'
+      if (!captureFrame || !element || !target || !alive.current) {
+        return { result: 'failed' }
       }
-      if (element.currentSrc !== source) {
-        return 'failed'
+      // The file this capture is for: a wait that ends on another file's picture is not its frame.
+      const source = element.currentSrc
+      const pictures = nativeChatVideoPictures(element)
+      if (!pictures) {
+        return { result: 'unreadable' }
+      }
+      // A seek still decoding shows the previous picture, and a first frame still loading shows
+      // none: wait for the picture at the playhead.
+      const settled = async (): Promise<boolean> =>
+        (await nativeChatVideoSeekSettled(element)) &&
+        (await nativeChatVideoCurrentFrameReady(element)) &&
+        element.currentSrc === source
+      if (!(await settled())) {
+        return { result: 'failed' }
+      }
+      const picture = await nativeChatVideoSettleOnPicture(element, pictures, settled)
+      if (!picture) {
+        return { result: 'unreadable' }
+      }
+      const time = nativeChatVideoPictureLabel(picture.time)
+      // Still that picture, from that seek of that file, paused and decoded at its own time.
+      const onPicture = (): boolean => {
+        const shown = pictures.current()
+        return (
+          alive.current &&
+          video.current === element &&
+          element.paused &&
+          nativeChatVideoHasCurrentFrame(element) &&
+          element.currentSrc === source &&
+          shown?.seek === picture.seek &&
+          shown.time === picture.time &&
+          nativeChatSameVideoFrame(element.currentTime, time)
+        )
+      }
+      if (!onPicture()) {
+        return { result: 'failed' }
       }
       const showOverlays = hideNativeChatCaptureOverlays()
       let shot: Awaited<ReturnType<typeof captureFrame>>
       let rect: ReturnType<typeof frameRect>
       try {
-        // The marks, focus ring and overlays are hidden by now: let that paint, then read.
-        await nextVideoFrame(element)
         // Measured only once the picture has its place for the viewer's present size: measured
         // earlier, a resize or the notes panel opening moves the picture off the rect, and the
         // cover check and the read both land beside it.
         if (!(await nativeChatPictureSettled(target))) {
-          return 'failed'
+          return { result: 'failed' }
         }
+        // The marks, focus ring and overlays hidden, and the picture in its place: let that
+        // paint, then read.
+        await nextVideoFrame(element)
         rect = frameRect(target)
-        const picture = target.parentElement ?? target
-        if (nativeChatFrameCovered(picture, rect)) {
-          return 'covered'
+        const area = target.parentElement ?? target
+        if (nativeChatFrameCovered(area, rect)) {
+          return { result: 'covered' }
         }
         shot = await captureFrame(rect)
       } finally {
         showOverlays()
       }
-      // Published only if nothing moved while it was read: the frame, the file, or the picture.
-      if (
-        onFrame() !== element ||
-        element.currentSrc !== source ||
-        !sameRect(frameRect(target), rect)
-      ) {
-        return 'failed'
+      // Published only if nothing moved while it was read: the picture, its seek, the file, or
+      // the place it is shown at.
+      if (!onPicture() || !sameRect(frameRect(target), rect)) {
+        return { result: 'failed' }
       }
       const snapshot: NativeChatVideoSnapshot = {
         time,
@@ -136,11 +138,11 @@ async function captureVideoFrame({
         width: shot.width,
         height: shot.height
       }
-      return add(snapshot) ? 'held' : 'full'
+      return add(snapshot) ? { result: 'held', time } : { result: 'full' }
     })
   } catch (error) {
     console.error('[native-chat] video frame capture failed', error)
-    return 'failed'
+    return { result: 'failed' }
   }
 }
 
@@ -161,8 +163,9 @@ export function useNativeChatVideoFrames({
 }): {
   /** True while a capture runs: marks and the focus ring are hidden so they aren't in the frame. */
   capturing: boolean
-  /** The frame at `time` is held, capturing it now if it isn't. */
-  ensure: (time: number) => Promise<NativeChatVideoCaptureResult>
+  /** The frame at `time` is held, capturing the picture shown now if it isn't: held at that
+   *  picture's own time, which the playhead moves to. */
+  ensure: (time: number) => Promise<NativeChatVideoCapture>
   frame: NativeChatNotesFrameSource
   hold: () => () => void
 } {
@@ -185,32 +188,30 @@ export function useNativeChatVideoFrames({
     }
   }, [])
 
-  const capture = useCallback(
-    async (time: number): Promise<NativeChatVideoCaptureResult> => {
-      if (!window.api.nativeChat.captureFrame) {
-        return 'failed'
-      }
-      setCapturing(true)
-      const result = await captureVideoFrame({
-        time,
-        video,
-        layer,
-        alive,
-        add: (snapshot) => snapshots.current.add(snapshot, kept.current)
-      })
-      if (alive.current) {
-        setCapturing(false)
-      }
-      return result
-    },
-    [layer, video]
-  )
+  const capture = useCallback(async (): Promise<NativeChatVideoCapture> => {
+    if (!window.api.nativeChat.captureFrame) {
+      return { result: 'failed' }
+    }
+    setCapturing(true)
+    const result = await captureVideoFrame({
+      video,
+      layer,
+      alive,
+      add: (snapshot) => snapshots.current.add(snapshot, kept.current)
+    })
+    if (alive.current) {
+      setCapturing(false)
+    }
+    return result
+  }, [layer, video])
 
   // One capture at a time: a second click waits for the first, then finds its frame held.
   const ensure = useCallback(
-    (time: number): Promise<NativeChatVideoCaptureResult> => {
-      const run = queue.current.then(() =>
-        snapshots.current.find(time) ? ('held' as const) : capture(time)
+    (time: number): Promise<NativeChatVideoCapture> => {
+      const run = queue.current.then(
+        (): Promise<NativeChatVideoCapture> | NativeChatVideoCapture =>
+          // A frame already held keeps its label: notes on it stay with it.
+          snapshots.current.find(time) ? { result: 'held', time } : capture()
       )
       queue.current = run.catch(() => undefined)
       return run

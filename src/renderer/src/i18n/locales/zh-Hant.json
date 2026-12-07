@@ -23056,6 +23056,7 @@
         "videoNotLocal": "影片畫面備註適用於這台電腦上工作區中的影片，不適用於 SSH 主機或已配對伺服器上的影片。",
         "zoomWhileAnnotating": "備註會加在整個畫面上",
         "seekValue": "{{time}} / {{duration}}",
+        "movedToFrame": "正在顯示 {{time}} 的畫格。",
         "captureUnreadable": "無法讀取影片的這個時間點。",
         "closeBusy": "正在加入其他備註。請稍後再關閉。",
         "addingNotes": "正在將備註加入訊息…",

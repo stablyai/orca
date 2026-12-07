@@ -1,22 +1,43 @@
 // @vitest-environment happy-dom
-// Each note is drawn on the picture that was on screen, decoded and uncovered, at its own frame.
-// Every capture here returns different bytes, and a drawn frame reports which capture it came from
-// (its width is the PNG's byte length), so each test checks the picture a note would be drawn on.
+// Each note is drawn on the picture that was on screen, decoded and uncovered, labelled with that
+// picture's own time. The element here presents pictures the way Chrome does: a move to another
+// time presents the picture there (the frame whose span covers it, the next frame across a gap,
+// the last frame past the end of a file cut short); a move to the very same time, or from past
+// such an end to past it again, presents nothing. A capture's bytes say which picture was on
+// screen (in milliseconds), so each test checks the picture a note would be drawn on.
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { followNativeChatVideoPictures } from './native-chat-video-picture'
-import { useNativeChatVideoFrames } from './use-native-chat-video-frames'
+import {
+  nativeChatNotesImageName,
+  nativeChatNoteTimeDigits,
+  type NativeChatMediaNote
+} from '../native-chat-media-notes'
+import { nativeChatVideoPictures } from './native-chat-video-picture'
+import {
+  useNativeChatVideoFrames,
+  type NativeChatVideoCapture
+} from './use-native-chat-video-frames'
 
+/** Which picture a move to `time` shows, by its media time. */
+type Pictures = (time: number) => number
+
+/** A constant frame rate: the frame whose span covers the time. */
+const everyFrameAt =
+  (fps: number): Pictures =>
+  (time) =>
+    Math.floor(time * fps + 1e-6) / fps
+
+let onScreen = 0
 let captures = 0
+// A read of the screen: its length is the picture's time in milliseconds.
 const captureFrame = vi.fn(async (_rect: unknown) => {
   captures += 1
-  // Capture n is n + 3 bytes long: the drawn frame's width names it.
-  return { png: new Uint8Array(captures + 3), width: 960, height: 540 }
+  return { png: new Uint8Array(Math.round(onScreen * 1000)), width: 960, height: 540 }
 })
 const closed = (): void => {}
-const captured = (n: number): number => n + 3
 
 beforeEach(() => {
+  onScreen = 0
   captures = 0
   captureFrame.mockClear()
   Object.assign(window, { api: { nativeChat: { captureFrame } } })
@@ -31,23 +52,91 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   document.body.replaceChildren()
 })
 
-function setup(keepTimes: readonly number[] = []) {
+function setup({
+  keepTimes = [],
+  pictureAt = everyFrameAt(30),
+  lastPicture = Number.POSITIVE_INFINITY,
+  presents = true,
+  canAsk = true
+}: {
+  keepTimes?: readonly number[]
+  pictureAt?: Pictures
+  /** The last picture of a file cut short. A move from past its span to past it again presents
+   *  nothing: the picture on screen stays the same. */
+  lastPicture?: number
+  /** False: the element never says which picture it presented. */
+  presents?: boolean
+  /** False: the element has no way to say which picture it shows. */
+  canAsk?: boolean
+} = {}) {
   const video = document.createElement('video')
-  Object.defineProperty(video, 'duration', { value: 4 })
+  Object.defineProperty(video, 'duration', { value: 20 })
   let paused = true
   Object.defineProperty(video, 'paused', { get: () => paused })
-  let seeking = false
-  Object.defineProperty(video, 'seeking', { get: () => seeking })
   // HAVE_ENOUGH_DATA: decoded and playable.
   let readyState = 4
   Object.defineProperty(video, 'readyState', { get: () => readyState })
   let currentSrc = 'orca-media://grant/demo.mp4'
   Object.defineProperty(video, 'currentSrc', { get: () => currentSrc })
+  const waiting = new Map<number, VideoFrameRequestCallback>()
+  let handles = 0
+  if (!canAsk) {
+    Object.defineProperty(video, 'requestVideoFrameCallback', { value: undefined })
+  } else {
+    video.requestVideoFrameCallback = (callback) => {
+      handles += 1
+      waiting.set(handles, callback)
+      return handles
+    }
+    video.cancelVideoFrameCallback = (handle) => void waiting.delete(handle)
+  }
+  const present = (mediaTime: number): void => {
+    onScreen = mediaTime
+    const callbacks = [...waiting.values()]
+    waiting.clear()
+    for (const callback of callbacks) {
+      callback(0, {
+        mediaTime,
+        presentationTime: 0,
+        expectedDisplayTime: 0,
+        width: 960,
+        height: 540,
+        presentedFrames: 1
+      })
+    }
+  }
+  let time = 0
+  let seeking = false
+  let holding = false
+  let from = 0
+  Object.defineProperty(video, 'seeking', { get: () => seeking })
+  const finishSeek = (): void => {
+    seeking = false
+    video.dispatchEvent(new Event('seeked'))
+    const end = lastPicture + 1 / 30
+    const stuck = from >= end && time >= end
+    if (presents && time !== from && !stuck) {
+      present(Math.min(pictureAt(time), lastPicture))
+    }
+  }
+  Object.defineProperty(video, 'currentTime', {
+    get: () => time,
+    set: (to: number) => {
+      from = seeking ? from : time
+      time = to
+      seeking = true
+      video.dispatchEvent(new Event('seeking'))
+      if (!holding) {
+        finishSeek()
+      }
+    }
+  })
   const picture = document.createElement('div')
   const layer = document.createElement('div')
   picture.append(video, layer)
@@ -60,6 +149,8 @@ function setup(keepTimes: readonly number[] = []) {
     configurable: true,
     value: () => onTop
   })
+  // Followed from its first picture, as the player does.
+  nativeChatVideoPictures(video)
   const hook = renderHook(
     ({ keep }: { keep: readonly number[] }) =>
       useNativeChatVideoFrames({
@@ -73,7 +164,12 @@ function setup(keepTimes: readonly number[] = []) {
     video,
     hook,
     play: () => (paused = false),
-    seek: (to: boolean) => (seeking = to),
+    /** Seeks stay under way until `finishSeek`. */
+    holdSeeks: () => (holding = true),
+    finishSeek: () => {
+      holding = false
+      finishSeek()
+    },
     decode: (state: number) => (readyState = state),
     swapSource: (src: string) => (currentSrc = src),
     cover: (element: Element) => (onTop = element),
@@ -82,78 +178,172 @@ function setup(keepTimes: readonly number[] = []) {
   }
 }
 
-const drawnFrom = async (hook: ReturnType<typeof setup>['hook'], time: number): Promise<number> =>
-  (await hook.result.current.frame(time)).width
+type Hook = ReturnType<typeof setup>['hook']
 
-it('captures the picture’s whole pixels, and a frame once: asking again keeps the first', async () => {
-  // Notes are on both frames, so both are kept.
-  const { video, hook } = setup([1, 1.017])
-  video.currentTime = 1
+const held = (time: number): NativeChatVideoCapture => ({ result: 'held', time })
+
+/** The picture, by its time, that the frame held at `time` was read from. */
+const drawnFrom = async (hook: Hook, time: number): Promise<number> =>
+  (await hook.result.current.frame(time)).width / 1000
+
+/** Captures at the playhead, as a mark on the frame shown does. */
+async function captureAt(hook: Hook, video: HTMLVideoElement): Promise<NativeChatVideoCapture> {
+  let capture!: NativeChatVideoCapture
   await act(async () => {
-    expect(await hook.result.current.ensure(1)).toBe('held')
-    expect(await hook.result.current.ensure(1)).toBe('held')
+    capture = await hook.result.current.ensure(video.currentTime)
   })
-  expect(await drawnFrom(hook, 1)).toBe(captured(1))
-  // The next frame of a 60 fps video is its own frame, drawn on its own picture.
-  video.currentTime = 1.017
-  await act(async () => {
-    expect(await hook.result.current.ensure(1.017)).toBe('held')
-  })
-  expect(await drawnFrom(hook, 1.017)).toBe(captured(2))
-  expect(await drawnFrom(hook, 1)).toBe(captured(1))
+  return capture
+}
+
+it('labels a frame with the time of the picture shown, moving the playhead to it', async () => {
+  const { video, hook } = setup({ keepTimes: [1, 1.034] })
+  // Between two frames of a 30 fps video: the picture shown is the one at 1 s.
+  video.currentTime = 1.02
+  expect(await captureAt(hook, video)).toEqual(held(1))
+  expect(video.currentTime).toBe(1)
+  expect(await drawnFrom(hook, 1)).toBe(1)
+  // Asking again for the frame held keeps the first capture.
+  expect(await captureAt(hook, video)).toEqual(held(1))
+  expect(captures).toBe(1)
+  // The next frame, at 1.0333 s, is labelled a millisecond on, which shows it again.
+  video.currentTime = 1.05
+  expect(await captureAt(hook, video)).toEqual(held(1.034))
+  expect(await drawnFrom(hook, 1.034)).toBe(1.033)
+  // Two frames never read the same, in the notes text or in their images' names.
+  const notes: NativeChatMediaNote[] = [1, 1.034].map((at, index) => ({
+    id: String(index),
+    number: index + 1,
+    text: 'note',
+    time: at,
+    mark: { kind: 'pin' as const, x: 0.5, y: 0.5 }
+  }))
+  const digits = nativeChatNoteTimeDigits(notes)
+  expect(nativeChatNotesImageName('demo.mp4', 1, digits)).not.toBe(
+    nativeChatNotesImageName('demo.mp4', 1.034, digits)
+  )
 })
 
-it('keeps no capture when the video moved, played or changed file while it was read', async () => {
+it('captures every frame of a 2 fps or a 1 fps video at its own time, refusing none', async () => {
+  for (const fps of [2, 1]) {
+    const { video, hook } = setup({ pictureAt: everyFrameAt(fps), keepTimes: [0, 0.5, 1, 2, 3] })
+    const labels: number[] = []
+    for (const at of [0.3, 0.7, 1.2, 2.9, 3.99]) {
+      video.currentTime = at
+      const capture = await captureAt(hook, video)
+      expect(capture.result).toBe('held')
+      const time = capture.result === 'held' ? capture.time : Number.NaN
+      expect(time).toBe(Math.floor(at * fps) / fps)
+      expect(await drawnFrom(hook, time)).toBe(time)
+      labels.push(time)
+    }
+    expect(labels).toEqual(fps === 2 ? [0, 0.5, 1, 2.5, 3.5] : [0, 0, 1, 2, 3])
+    hook.unmount()
+  }
+})
+
+it('in a gap of a variable-rate file, captures the next frame at its own time', async () => {
+  // Frames up to 4.967 s, then none until 15 s: a move into the gap shows the frame at 15 s.
+  const pictureAt: Pictures = (time) =>
+    time <= 4.967 ? everyFrameAt(30)(time) : time < 15 ? 15 : everyFrameAt(30)(time)
+  const { video, hook } = setup({ pictureAt, keepTimes: [15] })
+  video.currentTime = 8
+  expect(await captureAt(hook, video)).toEqual(held(15))
+  expect(video.currentTime).toBe(15)
+  expect(await drawnFrom(hook, 15)).toBe(15)
+  // A note on it stays on that frame and its label when the video is moved into the gap again.
+  video.currentTime = 10
+  expect(await captureAt(hook, video)).toEqual(held(15))
+  expect(await drawnFrom(hook, 15)).toBe(15)
+  await expect(hook.result.current.frame(10)).rejects.toThrow('not held')
+})
+
+it('past the end of a file cut short, captures its last picture at that picture’s time', async () => {
+  // Says 20 s; its pictures end at 8.8667 s, which the element keeps showing past it.
+  const { video, hook } = setup({ lastPicture: 8.866667, keepTimes: [8.867] })
+  video.currentTime = 15
+  expect(await captureAt(hook, video)).toEqual(held(8.867))
+  expect(video.currentTime).toBe(8.867)
+  expect(await drawnFrom(hook, 8.867)).toBe(8.867)
+  await expect(hook.result.current.frame(15)).rejects.toThrow('not held')
+})
+
+it('refuses, keeping nothing, when the video never says which picture it shows', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const silent = setup({ presents: false })
+  silent.video.currentTime = 2
+  let result: NativeChatVideoCapture | undefined
+  void silent.hook.result.current.ensure(2).then((settled) => (result = settled))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000)
+  })
+  // Not the playhead's time instead: that is where the video was moved, not what it shows.
+  expect(result).toEqual({ result: 'unreadable' })
+  expect(captureFrame).not.toHaveBeenCalled()
+  silent.hook.unmount()
+  vi.useRealTimers()
+  // An element with no way to say refuses at once.
+  const unable = setup({ canAsk: false })
+  unable.video.currentTime = 2
+  expect(await captureAt(unable.hook, unable.video)).toEqual({ result: 'unreadable' })
+  expect(captureFrame).not.toHaveBeenCalled()
+})
+
+it('gives up on a picture that a move to its time never shows again', async () => {
+  // Every move shows a picture just before the one asked for.
+  const { video, hook } = setup({ pictureAt: (time) => time - 0.0101 })
+  video.currentTime = 2
+  expect(await captureAt(hook, video)).toEqual({ result: 'unreadable' })
+  expect(captureFrame).not.toHaveBeenCalled()
+})
+
+it('keeps no capture when the video moved, played, emptied or changed file while it was read', async () => {
   const { video, hook, play, swapSource } = setup()
+  const readThen = (change: () => void): void => {
+    captureFrame.mockImplementationOnce(async () => {
+      change()
+      return { png: new Uint8Array(4), width: 960, height: 540 }
+    })
+  }
+  // A seek to the adjacent frame mid-read.
   video.currentTime = 1
-  captureFrame.mockImplementationOnce(async () => {
-    // An adjacent frame: a seek of one frame at 30 fps.
-    video.currentTime = 1.034
-    return { png: new Uint8Array(4), width: 960, height: 540 }
-  })
-  await act(async () => {
-    expect(await hook.result.current.ensure(1)).toBe('failed')
-  })
-  video.currentTime = 1
-  captureFrame.mockImplementationOnce(async () => {
-    play()
-    return { png: new Uint8Array(4), width: 960, height: 540 }
-  })
-  await act(async () => {
-    expect(await hook.result.current.ensure(1)).toBe('failed')
-  })
-  // Nothing was published for that time: drawing it fails rather than use the wrong picture.
+  readThen(() => (video.currentTime = 1.034))
+  expect(await captureAt(hook, video)).toEqual({ result: 'failed' })
   await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
   // Another file loaded into the element mid-read: its picture isn't this video's frame.
-  video.currentTime = 2
-  captureFrame.mockImplementationOnce(async () => {
-    swapSource('orca-media://grant/other.mp4')
-    return { png: new Uint8Array(4), width: 960, height: 540 }
-  })
-  await act(async () => {
-    expect(await hook.result.current.ensure(2)).toBe('failed')
-  })
-  await expect(hook.result.current.frame(2)).rejects.toThrow('not held')
+  video.currentTime = 3
+  readThen(() => swapSource('orca-media://grant/other.mp4'))
+  expect(await captureAt(hook, video)).toEqual({ result: 'failed' })
+  await expect(hook.result.current.frame(3)).rejects.toThrow('not held')
+  video.currentTime = 1
+  readThen(play)
+  expect(await captureAt(hook, video)).toEqual({ result: 'failed' })
+  await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
+  // Every read happened: each capture got as far as the screen before it was refused.
+  expect(captureFrame).toHaveBeenCalledTimes(3)
+  const { video: second, hook: secondHook } = setup()
+  second.currentTime = 2
+  readThen(() => second.dispatchEvent(new Event('emptied')))
+  expect(await captureAt(secondHook, second)).toEqual({ result: 'failed' })
+  await expect(secondHook.result.current.frame(2)).rejects.toThrow('not held')
 })
 
 it('waits for a seek still decoding before it reads the frame', async () => {
-  const { video, hook, seek } = setup()
+  const { video, hook, holdSeeks, finishSeek } = setup()
+  holdSeeks()
   video.currentTime = 3
-  seek(true)
   let settled = false
-  let result!: Promise<string>
+  let result!: Promise<NativeChatVideoCapture>
   act(() => {
     result = hook.result.current.ensure(3).finally(() => (settled = true))
   })
   // The previous picture is still on screen: the capture hasn't happened.
   await act(async () => {})
   expect(settled).toBe(false)
-  seek(false)
   await act(async () => {
-    video.dispatchEvent(new Event('seeked'))
-    expect(await result).toBe('held')
+    finishSeek()
+    expect(await result).toEqual(held(3))
   })
-  expect(await drawnFrom(hook, 3)).toBe(captured(1))
+  expect(await drawnFrom(hook, 3)).toBe(3)
 })
 
 it('waits for the first frame to be decoded: metadata alone has no picture yet', async () => {
@@ -162,7 +352,7 @@ it('waits for the first frame to be decoded: metadata alone has no picture yet',
   // Size and length are known, but no frame is decoded yet.
   decode(1)
   let settled = false
-  let result!: Promise<string>
+  let result!: Promise<NativeChatVideoCapture>
   act(() => {
     result = hook.result.current.ensure(0.5).finally(() => (settled = true))
   })
@@ -172,64 +362,9 @@ it('waits for the first frame to be decoded: metadata alone has no picture yet',
   decode(2)
   await act(async () => {
     video.dispatchEvent(new Event('loadeddata'))
-    expect(await result).toBe('held')
+    expect(await result).toEqual(held(0.5))
   })
-  expect(await drawnFrom(hook, 0.5)).toBe(captured(1))
-})
-
-it('a file cut short never has its last picture captured under a later time', async () => {
-  // Says 20 s; its pictures end at 8.867 s. Moved past them, the element keeps showing the last.
-  const times = [2, 15, 19.9, 9, 8.85, 5]
-  const { video, hook } = setup(times)
-  const lastPicture = 8.867
-  let onScreen = 0
-  const waiting: VideoFrameRequestCallback[] = []
-  video.requestVideoFrameCallback = (callback) => waiting.push(callback)
-  // Puts the picture for the video's time on screen; an unchanged picture is not presented again.
-  const moveTo = (time: number): void => {
-    video.currentTime = time
-    const picture = Math.min(time, lastPicture)
-    if (picture !== onScreen) {
-      onScreen = picture
-      for (const callback of waiting.splice(0)) {
-        callback(0, {
-          mediaTime: picture,
-          presentationTime: 0,
-          expectedDisplayTime: 0,
-          width: 960,
-          height: 540,
-          presentedFrames: 1
-        })
-      }
-    }
-  }
-  followNativeChatVideoPictures(video)
-  // A capture reads the screen: its bytes say which picture it holds (in milliseconds).
-  const readScreen = async () => ({
-    png: new Uint8Array(Math.round(onScreen * 1000)),
-    width: 960,
-    height: 540
-  })
-  Object.assign(window, { api: { nativeChat: { captureFrame: readScreen } } })
-  const results: Record<number, string> = {}
-  for (const time of times) {
-    moveTo(time)
-    await act(async () => {
-      results[time] = await hook.result.current.ensure(time)
-    })
-  }
-  expect(results).toEqual({
-    2: 'held',
-    15: 'unreadable',
-    19.9: 'unreadable',
-    9: 'unreadable',
-    8.85: 'held',
-    5: 'held'
-  })
-  // Every frame kept holds the picture of its own time.
-  for (const time of times.filter((at) => results[at] === 'held')) {
-    expect((await drawnFrom(hook, time)) / 1000).toBe(time)
-  }
+  expect(await drawnFrom(hook, 0.5)).toBe(0.5)
 })
 
 /** Puts the picture in the viewer's viewport beside the notes panel: x 0 to 856 in a 1200 px
@@ -265,10 +400,8 @@ it('a capture just after the viewer narrows reads the picture where it settles, 
   layer.getBoundingClientRect = () =>
     frames < 3 ? fullWidthPlace() : DOMRect.fromRect({ x: 20, y: 160, width: 816, height: 459 })
   video.currentTime = 1
-  await act(async () => {
-    expect(await hook.result.current.ensure(1)).toBe('held')
-  })
-  expect(await drawnFrom(hook, 1)).toBe(captured(1))
+  expect(await captureAt(hook, video)).toEqual(held(1))
+  expect(await drawnFrom(hook, 1)).toBe(1)
 })
 
 it('a capture in a window that draws no frames gives up within its bound, keeping nothing', async () => {
@@ -277,18 +410,15 @@ it('a capture in a window that draws no frames gives up within its bound, keepin
   layer.getBoundingClientRect = fullWidthPlace
   // No animation callbacks ever run.
   vi.stubGlobal('requestAnimationFrame', () => 0)
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  try {
-    video.currentTime = 1
-    let result: string | undefined
-    void hook.result.current.ensure(1).then((settled) => (result = settled))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2000)
-    })
-    expect(result).toBe('failed')
-  } finally {
-    vi.useRealTimers()
-  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  video.currentTime = 1
+  let result: NativeChatVideoCapture | undefined
+  void hook.result.current.ensure(1).then((settled) => (result = settled))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000)
+  })
+  expect(result).toEqual({ result: 'failed' })
+  vi.useRealTimers()
   await expect(hook.result.current.frame(1)).rejects.toThrow('not held')
 })
 
@@ -299,9 +429,7 @@ it('refuses a frame something covers', async () => {
   document.body.append(dialog)
   cover(dialog)
   video.currentTime = 2
-  await act(async () => {
-    expect(await hook.result.current.ensure(2)).toBe('covered')
-  })
+  expect(await captureAt(hook, video)).toEqual({ result: 'covered' })
   await expect(hook.result.current.frame(2)).rejects.toThrow('not held')
 })
 
@@ -313,11 +441,11 @@ it('a second click waits for the first capture and finds its frame held', async 
     () =>
       new Promise((resolve) => {
         captures += 1
-        finish = () => resolve({ png: new Uint8Array(captured(1)), width: 960, height: 540 })
+        finish = () => resolve({ png: new Uint8Array(2000), width: 960, height: 540 })
       })
   )
-  let first!: Promise<string>
-  let second!: Promise<string>
+  let first!: Promise<NativeChatVideoCapture>
+  let second!: Promise<NativeChatVideoCapture>
   act(() => {
     first = hook.result.current.ensure(2)
     second = hook.result.current.ensure(2)
@@ -325,25 +453,25 @@ it('a second click waits for the first capture and finds its frame held', async 
   await vi.waitFor(() => expect(hook.result.current.capturing).toBe(true))
   await act(async () => finish())
   await act(async () => {
-    expect(await first).toBe('held')
-    expect(await second).toBe('held')
+    expect(await first).toEqual(held(2))
+    expect(await second).toEqual(held(2))
   })
   // The second click drew on the first capture, not a second one taken over it.
-  expect(await drawnFrom(hook, 2)).toBe(captured(1))
+  expect(captures).toBe(1)
   expect(hook.result.current.capturing).toBe(false)
 })
 
 it('keeps the frame of a note still being written when another frame is captured', async () => {
   const { video, hook } = setup()
   video.currentTime = 1
-  await act(async () => void (await hook.result.current.ensure(1)))
+  await captureAt(hook, video)
   // A note is being written on frame 1 (not added yet): its frame is kept.
   hook.rerender({ keep: [1] })
   video.currentTime = 2
-  await act(async () => void (await hook.result.current.ensure(2)))
+  await captureAt(hook, video)
   video.currentTime = 3
-  await act(async () => void (await hook.result.current.ensure(3)))
-  expect(await drawnFrom(hook, 1)).toBe(captured(1))
+  await captureAt(hook, video)
+  expect(await drawnFrom(hook, 1)).toBe(1)
   // Frame 2 had no note and is not the newest: it was let go.
   await expect(hook.result.current.frame(2)).rejects.toThrow('not held')
 })

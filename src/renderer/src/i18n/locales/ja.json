@@ -22312,6 +22312,7 @@
         "videoNotLocal": "動画フレームへのメモは、このコンピュータ上のワークスペースにある動画で使えます。SSH ホストやペアリングしたサーバー上の動画では使えません。",
         "zoomWhileAnnotating": "メモはフレーム全体に付けます",
         "seekValue": "{{time}} / {{duration}}",
+        "movedToFrame": "{{time}} のフレームを表示しています。",
         "captureUnreadable": "この時点の動画を読み込めません。",
         "closeBusy": "ほかのメモを追加中です。少ししてからもう一度閉じてください。",
         "addingNotes": "メモをメッセージに追加しています…",

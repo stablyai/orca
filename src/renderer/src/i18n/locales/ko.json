@@ -22584,6 +22584,7 @@
         "videoNotLocal": "동영상 프레임 메모는 이 컴퓨터의 워크스페이스에 있는 동영상에서 사용할 수 있으며, SSH 호스트나 페어링된 서버에서는 사용할 수 없습니다.",
         "zoomWhileAnnotating": "메모는 프레임 전체에 남깁니다",
         "seekValue": "{{time}} / {{duration}}",
+        "movedToFrame": "{{time}}의 프레임을 표시하는 중입니다.",
         "captureUnreadable": "이 시점의 동영상을 읽을 수 없습니다.",
         "closeBusy": "다른 메모를 추가하는 중입니다. 잠시 후 다시 닫으세요.",
         "addingNotes": "메시지에 메모를 추가하는 중…",

@@ -4,6 +4,7 @@ import { NATIVE_CHAT_NOTES_ERROR_ID } from '../NativeChatMediaNotesPanel'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { nativeChatFitOnlyPanZoom } from '../native-chat-media-viewport-keys'
 import {
+  formatNativeChatNoteTime,
   groupNativeChatNotesByFrame,
   type NativeChatMediaNote,
   type NativeChatNoteMark
@@ -74,6 +75,9 @@ export function useNativeChatVideoNotes({
     () => groupNativeChatNotesByFrame(notes).flatMap((group) => group[0]?.time ?? []),
     [notes]
   )
+  // A capture moved the playhead well away from where it was, to the picture shown: said while the
+  // video stays on that frame.
+  const [movedTo, setMovedTo] = useState<number | null>(null)
   const latest = useRef({ editor, place, onCaptureFailed })
   useLayoutEffect(() => {
     latest.current = { editor, place, onCaptureFailed }
@@ -109,11 +113,15 @@ export function useNativeChatVideoNotes({
       latest.current.place(mark, at)
       return
     }
-    const result = await frames.ensure(at)
-    if (result === 'held') {
-      latest.current.place(mark, at)
+    const capture = await frames.ensure(at)
+    if (capture.result === 'held') {
+      // On the picture captured, at its own time: where the playhead now is.
+      setMovedTo(
+        Math.abs(capture.time - at) > NATIVE_CHAT_VIDEO_MOVE_NOTICE_S ? capture.time : null
+      )
+      latest.current.place(mark, capture.time)
     } else {
-      latest.current.onCaptureFailed(result)
+      latest.current.onCaptureFailed(capture.result)
     }
   }
 
@@ -133,6 +141,10 @@ export function useNativeChatVideoNotes({
     player.playing ? [] : list.filter((note) => nativeChatSameVideoFrame(note.time, player.time))
 
   const annotateReason = active ? nativeChatVideoAnnotateReason(t, player) : null
+  const moved =
+    movedTo !== null && !player.playing && nativeChatSameVideoFrame(player.time, movedTo)
+      ? formatNativeChatNoteTime(movedTo, 1)
+      : null
   return {
     player,
     annotateReason,
@@ -146,6 +158,7 @@ export function useNativeChatVideoNotes({
             capturing: capturingSlow,
             // Play and seek are refused meanwhile: this line says why, once it takes long enough.
             adding: addingSlow,
+            moved,
             size: player.size,
             shownScale,
             devicePixelRatio: window.devicePixelRatio
@@ -170,6 +183,9 @@ export function useNativeChatVideoNotes({
   }
 }
 
+/** How far, in seconds, a capture may move the playhead before the viewer says where it went. */
+const NATIVE_CHAT_VIDEO_MOVE_NOTICE_S = 1
+
 /** How long a capture runs before the viewer says it is capturing. */
 export const NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS = 300
 
@@ -190,8 +206,8 @@ export function useNativeChatDelayedFlag(on: boolean, delayMs: number): boolean 
 }
 
 /** Why a frame wasn't captured, and what helps: a failed read can be tried again; a full store
- *  can't take one more until the notes so far are added; a time the file has no picture for
- *  never will, so that one doesn't say to retry. */
+ *  can't take one more until the notes so far are added; a video that can't say which picture
+ *  it shows here won't on a retry either, so that one doesn't say to retry. */
 export function nativeChatVideoCaptureFailedText(
   t: Translate,
   result: Exclude<NativeChatVideoCaptureResult, 'held'>
@@ -233,8 +249,9 @@ export function nativeChatVideoFrameIsSmall(
 }
 
 /** What the viewer says, seen without hovering, under a video: why notes can't be made on it, that
- *  a frame is being captured (so a click or key that waits for it isn't silently lost), or, while
- *  annotating a small frame, that frames go at the shown size. */
+ *  a frame is being captured (so a click or key that waits for it isn't silently lost), that a
+ *  capture moved to the picture shown, or, while annotating a small frame, that frames go at the
+ *  shown size. */
 export function nativeChatVideoNotice(
   t: Translate,
   {
@@ -242,6 +259,7 @@ export function nativeChatVideoNotice(
     annotating,
     capturing = false,
     adding = false,
+    moved = null,
     size,
     shownScale,
     devicePixelRatio
@@ -252,6 +270,8 @@ export function nativeChatVideoNotice(
     capturing?: boolean
     /** The notes are being added to the message: the video holds still until they are. */
     adding?: boolean
+    /** The time of the picture a capture moved the playhead to, when far from where it was. */
+    moved?: string | null
     size: { width: number; height: number } | null
     shownScale: number
     devicePixelRatio: number
@@ -265,6 +285,11 @@ export function nativeChatVideoNotice(
   }
   if (adding) {
     return t('components.native-chat.notes.addingNotes', 'Adding notes to the message…')
+  }
+  if (moved) {
+    return t('components.native-chat.notes.movedToFrame', 'Showing the frame at {{time}}.', {
+      time: moved
+    })
   }
   return annotating && size && nativeChatVideoFrameIsSmall(size, shownScale, devicePixelRatio)
     ? t('components.native-chat.notes.smallFrame', 'Widen the window for a sharper frame.')

@@ -1,137 +1,158 @@
-// What a frame capture checks about the picture before it reads the screen: that the picture is
-// the one for its time, and that it has its place in the viewer.
+// Which picture a video shows, so a frame is labelled with that picture's own time. The element
+// is moved to a time, but shows the frame whose span covers it, the next frame across a gap, or
+// its last frame past the end of a file cut short; only the presented picture's media time says
+// which. A frame is therefore read only at its picture's own time, with the playhead moved there.
 import { nativeChatSameVideoFrame } from './native-chat-video-frames'
 
-/** A picture shown at a time later than its own by more than this is not that time's picture.
- *  Moved to a time between two frames, the element shows the frame whose span covers it, or the
- *  next frame across a gap; it shows an older one only past the last picture the file holds (a
- *  file cut short says it is longer than its pictures). A frame rate under four a second, between
- *  its frames, would read the same way, so this is a quarter second, not one frame. */
-const NATIVE_CHAT_VIDEO_STALE_PICTURE_SECONDS = 0.25
-
-/** How far past the file's last picture a time still shows it: that picture's own span. */
-const NATIVE_CHAT_VIDEO_LAST_PICTURE_SPAN_SECONDS = 0.05
-
-/** A picture the element put on screen: the file, the picture's own media time, and the time the
- *  element was at when it showed it. */
-type PresentedPicture = { src: string; time: number; at: number }
-const presentedPictures = new WeakMap<HTMLVideoElement, PresentedPicture>()
-/** Per element, the last picture of a file found to end before its stated length. */
-const picturesEnds = new WeakMap<HTMLVideoElement, { src: string; time: number }>()
-const followed = new WeakSet<HTMLVideoElement>()
-
-/** Records every picture `video` puts on screen, so a capture can tell the picture shown from the
- *  time shown. Once per element; it follows the element's later files too. */
-export function followNativeChatVideoPictures(video: HTMLVideoElement): void {
-  if (typeof video.requestVideoFrameCallback !== 'function' || followed.has(video)) {
-    return
-  }
-  followed.add(video)
-  const next: VideoFrameRequestCallback = (_now, metadata) => {
-    presentedPictures.set(video, {
-      src: video.currentSrc,
-      time: metadata.mediaTime,
-      at: video.currentTime
-    })
-    video.requestVideoFrameCallback(next)
-  }
-  video.requestVideoFrameCallback(next)
+/** A picture the element presented: its file, its own media time, and which seek it was for. */
+export type NativeChatVideoPicture = {
+  readonly src: string
+  readonly time: number
+  readonly seek: number
 }
 
-/** Whether the picture `video` shows can be labelled `time`. False past a known end of the
- *  file's pictures, or when the picture on screen is older than `time` by more than a frame
- *  span could explain; true when nothing is known yet. A stale picture the element showed for
- *  this very time marks where the file's pictures end. */
-export function nativeChatVideoShowsTime(video: HTMLVideoElement, time: number): boolean {
-  const src = video.currentSrc
-  const end = picturesEnds.get(video)
-  if (end?.src === src && time > end.time + NATIVE_CHAT_VIDEO_LAST_PICTURE_SPAN_SECONDS) {
-    return false
+/** Follows the pictures one video element presents. A seek or a new file starts over: a picture
+ *  presented before it says nothing about what is on screen after it. */
+export class NativeChatVideoPictures {
+  private picture: NativeChatVideoPicture | null = null
+  /** Counts seeks (and file loads): a picture belongs to the one it was presented after. */
+  private seek = 0
+  private handle: number | null = null
+  private readonly waiting = new Set<() => void>()
+
+  constructor(private readonly video: HTMLVideoElement) {
+    video.addEventListener('seeking', this.restart)
+    video.addEventListener('emptied', this.restart)
+    this.handle = video.requestVideoFrameCallback(this.presented)
   }
-  const shown = presentedPictures.get(video)
-  if (shown?.src !== src || shown.time >= time - NATIVE_CHAT_VIDEO_STALE_PICTURE_SECONDS) {
-    return true
+
+  /** The picture on screen for the current seek of the current file, if one was presented. */
+  current(): NativeChatVideoPicture | null {
+    const picture = this.picture
+    // Mid-seek, the picture is the one being left, whether or not `seeking` has fired yet.
+    return picture &&
+      !this.video.seeking &&
+      picture.seek === this.seek &&
+      picture.src === this.video.currentSrc
+      ? picture
+      : null
   }
-  if (nativeChatSameVideoFrame(shown.at, time)) {
-    // Shown for this time and still older: nothing later in the file.
-    picturesEnds.set(video, { src, time: shown.time })
-  }
-  return false
-}
 
-/** How long a capture waits for the picture of a time just moved to before judging it. */
-export const NATIVE_CHAT_VIDEO_PICTURE_WAIT_MS = 300
-
-/** Resolves once `video` presents its next picture, or after `timeoutMs`. A paused element that
- *  already shows the picture for its time presents none. */
-export function nextPresentedPicture(video: HTMLVideoElement, timeoutMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    if (typeof video.requestVideoFrameCallback !== 'function') {
-      resolve()
-      return
-    }
-    const timer = setTimeout(resolve, timeoutMs)
-    video.requestVideoFrameCallback(() => {
-      clearTimeout(timer)
-      resolve()
-    })
-  })
-}
-
-/** Marks the viewer's viewport: the box the picture is laid out in and clipped to. */
-const NATIVE_CHAT_MEDIA_VIEWPORT_ATTRIBUTE = 'data-native-chat-media-viewport'
-
-/** Whether the picture lies wholly inside the viewer's viewport. The picture is placed from the
- *  viewport's size as last measured, and a window resize or the notes panel opening reaches that
- *  size a frame or more after the viewport itself changed: until then the picture keeps its old
- *  place, which can run past the viewport's edge and under the notes panel. */
-export function nativeChatPictureInViewport(layer: HTMLElement): boolean {
-  const viewport = layer.closest(`[${NATIVE_CHAT_MEDIA_VIEWPORT_ATTRIBUTE}]`)
-  if (!viewport) {
-    return true
-  }
-  const box = layer.getBoundingClientRect()
-  const view = viewport.getBoundingClientRect()
-  // Half a pixel either way: a fitted picture's edges land on fractions.
-  return (
-    box.left >= view.left - 0.5 &&
-    box.top >= view.top - 0.5 &&
-    box.right <= view.right + 0.5 &&
-    box.bottom <= view.bottom + 0.5
-  )
-}
-
-/** How long a capture waits for the picture to take its place after the viewer changed size. */
-const NATIVE_CHAT_PICTURE_SETTLE_TIMEOUT_MS = 1000
-
-/** Resolves true once the picture is wholly inside the viewport, checked each frame; false if it
- *  isn't within `timeoutMs`. */
-export async function nativeChatPictureSettled(
-  layer: HTMLElement,
-  timeoutMs: number = NATIVE_CHAT_PICTURE_SETTLE_TIMEOUT_MS
-): Promise<boolean> {
-  let expired = false
-  let timer: ReturnType<typeof setTimeout> | undefined
-  // One deadline for the whole wait, kept by a timer: a window that draws no frames runs no
-  // animation callbacks.
-  const deadline = new Promise<void>((resolve) => {
-    timer = setTimeout(() => {
-      expired = true
-      resolve()
-    }, timeoutMs)
-  })
-  try {
-    while (!nativeChatPictureInViewport(layer)) {
-      if (expired) {
-        return false
+  /** The picture for the current seek, waiting up to `timeoutMs` for it to be presented; null if
+   *  none is. Never the element's time instead: that is where it was moved, not what it shows. */
+  async next(timeoutMs: number): Promise<NativeChatVideoPicture | null> {
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      const picture = this.current()
+      const left = deadline - Date.now()
+      if (picture || left <= 0) {
+        return picture
       }
-      await Promise.race([
-        deadline,
-        new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-      ])
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          clearTimeout(timer)
+          this.waiting.delete(done)
+          resolve()
+        }
+        const timer = setTimeout(done, left)
+        this.waiting.add(done)
+      })
     }
-  } finally {
-    clearTimeout(timer)
   }
-  return true
+
+  dispose(): void {
+    this.video.removeEventListener('seeking', this.restart)
+    this.video.removeEventListener('emptied', this.restart)
+    if (this.handle !== null) {
+      this.video.cancelVideoFrameCallback(this.handle)
+      this.handle = null
+    }
+    this.picture = null
+    for (const done of this.waiting) {
+      done()
+    }
+  }
+
+  private readonly restart = (): void => {
+    this.seek += 1
+    this.picture = null
+  }
+
+  private readonly presented: VideoFrameRequestCallback = (_now, metadata) => {
+    // Presented while a seek is still under way: the picture it ends on comes after.
+    this.picture = this.video.seeking
+      ? null
+      : { src: this.video.currentSrc, time: metadata.mediaTime, seek: this.seek }
+    this.handle = this.video.requestVideoFrameCallback(this.presented)
+    for (const done of this.waiting) {
+      done()
+    }
+  }
+}
+
+const followed = new WeakMap<HTMLVideoElement, NativeChatVideoPictures>()
+
+/** The pictures `video` presents, followed from the first call until `stopFollowing...`. Null when
+ *  the element can't say which picture it shows: then no frame of it can be labelled. */
+export function nativeChatVideoPictures(video: HTMLVideoElement): NativeChatVideoPictures | null {
+  if (typeof video.requestVideoFrameCallback !== 'function') {
+    return null
+  }
+  let pictures = followed.get(video)
+  if (!pictures) {
+    pictures = new NativeChatVideoPictures(video)
+    followed.set(video, pictures)
+  }
+  return pictures
+}
+
+export function stopFollowingNativeChatVideoPictures(video: HTMLVideoElement): void {
+  followed.get(video)?.dispose()
+  followed.delete(video)
+}
+
+/** A picture's label: its media time to the millisecond, rounded up, so moving the element to the
+ *  label shows that picture again rather than the one before it. */
+export function nativeChatVideoPictureLabel(mediaTime: number): number {
+  return Math.max(0, Math.ceil(mediaTime * 1000 - 1e-6) / 1000)
+}
+
+/** How long a capture waits for the picture of a seek to be presented. */
+const PICTURE_WAIT_MS = 500
+/** Moves to a picture's own time that may be tried before giving up: a move can land a frame
+ *  early, and a picture may not be presented at all. */
+const PICTURE_MOVES = 3
+
+function nudged(video: HTMLVideoElement): number {
+  const later = video.currentTime + 0.001
+  return later <= video.duration ? later : Math.max(0, video.currentTime - 0.001)
+}
+
+/** Moves `video` to the picture it shows and resolves that picture once the playhead, the label
+ *  and the picture on screen agree; null when they can't be made to (no picture is presented, or
+ *  moves keep landing elsewhere). `moved` waits for a move to settle. */
+export async function nativeChatVideoSettleOnPicture(
+  video: HTMLVideoElement,
+  pictures: NativeChatVideoPictures,
+  moved: () => Promise<boolean>
+): Promise<NativeChatVideoPicture | null> {
+  for (let move = 0; ; move += 1) {
+    const picture = await pictures.next(PICTURE_WAIT_MS)
+    if (
+      picture &&
+      nativeChatSameVideoFrame(video.currentTime, nativeChatVideoPictureLabel(picture.time))
+    ) {
+      return picture
+    }
+    if (move >= PICTURE_MOVES) {
+      return null
+    }
+    // To the picture's own time. With none presented (the element was followed only now, or the
+    // last move changed nothing on screen), a millisecond along: a move to the very same time
+    // presents nothing, a move elsewhere presents the picture there.
+    video.currentTime = picture ? nativeChatVideoPictureLabel(picture.time) : nudged(video)
+    if (!(await moved())) {
+      return null
+    }
+  }
 }

@@ -5,7 +5,10 @@ import {
   nativeChatVideoSeeksWhole,
   seekNativeChatVideo
 } from './native-chat-video-frames'
-import { followNativeChatVideoPictures } from './native-chat-video-picture'
+import {
+  nativeChatVideoPictures,
+  stopFollowingNativeChatVideoPictures
+} from './native-chat-video-picture'
 
 export const NATIVE_CHAT_VIDEO_SPEEDS: readonly number[] = [1, 1.5, 2, 0.5]
 
@@ -37,6 +40,17 @@ const INITIAL: PlayerState = {
  *  element's own events. `focusTime`, the time of a note being opened, moves the video there. */
 export function useNativeChatVideoPlayer(src: string | null, focusTime: number | undefined) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  // The element whose pictures are followed, which stops being followed with the viewer.
+  const followed = useRef<HTMLVideoElement | null>(null)
+  useEffect(
+    () => () => {
+      if (followed.current) {
+        stopFollowingNativeChatVideoPictures(followed.current)
+        followed.current = null
+      }
+    },
+    []
+  )
   const [state, setState] = useState<PlayerState & { src: string | null }>({ ...INITIAL, src })
   // A new source starts over: nothing of the last one's size or length applies.
   const current = state.src === src ? state : { ...INITIAL, src }
@@ -81,10 +95,12 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
           broken: video.videoWidth === 0
         })
       },
-      // From its first picture on, the pictures it shows are recorded, so a capture can tell a
-      // picture held past the end of a file cut short from the picture at its time.
-      onLoadedData: (event: React.SyntheticEvent<HTMLVideoElement>) =>
-        followNativeChatVideoPictures(event.currentTarget),
+      // From its first picture on, the pictures it shows are followed, so a capture can label a
+      // frame with the time of the picture on screen rather than the time it was moved to.
+      onLoadedData: (event: React.SyntheticEvent<HTMLVideoElement>) => {
+        followed.current = event.currentTarget
+        nativeChatVideoPictures(event.currentTarget)
+      },
       onDurationChange: (event: React.SyntheticEvent<HTMLVideoElement>) =>
         update(event.currentTarget),
       onTimeUpdate: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),
