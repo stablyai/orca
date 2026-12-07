@@ -1,4 +1,4 @@
-import { getDaemonRuntimeDir } from '../daemon/launch/daemon-launch-paths'
+import { getDaemonRuntimeDirPath } from '../daemon/launch/daemon-launch-paths'
 import { readWindowsProcessTableFresh } from '../windows/windows-process-table'
 import type { HostProcess } from '../../shared/perforce/workspace-copy/workspace-copy-host'
 import { readPosixProcessTable, type CopyHostProcessRow } from './perforce-copy-posix-processes'
@@ -47,7 +47,7 @@ export function orcaOwnedPids(rows: readonly CopyHostProcessRow[], daemonDir: st
 /** The process table for a Perforce copy's holder checks. */
 export async function listCopyHostProcesses(): Promise<HostProcess[]> {
   const rows = await readCopyHostProcessTable()
-  const owned = orcaOwnedPids(rows, getDaemonRuntimeDir())
+  const owned = orcaOwnedPids(rows, getDaemonRuntimeDirPath())
   return rows.map((row) => ({
     pid: row.pid,
     name: row.name,
