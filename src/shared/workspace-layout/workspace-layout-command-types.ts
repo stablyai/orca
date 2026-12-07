@@ -146,7 +146,7 @@ export type LayoutCommand =
       fileId?: string
       contentType: Exclude<
         TabContentType,
-        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room' | 'plugin-panel'
       >
       /** Present for edit-mode files, which are restored after restart. */
       file?: LayoutModel.LayoutEditorFile
@@ -235,6 +235,8 @@ export type LayoutCommand =
   | (On & { type: 'setDefaultTabsApplied' })
   /** A workspace's default terminal tabs, in order, and the mark: nothing once it is marked. */
   | (On & { type: 'applyDefaultTabs'; tabs: DefaultTerminalTab[] })
+  /** A plugin panel placed in a tab; `panelTabKey` is the tab's entity. */
+  | (On & DrawnTabPlacement & { type: 'openPluginPanelTab'; tabId?: string; panelTabKey: string })
 
 /** Restore/activation may request the first surface; both become no-ops once any tab exists. */
 export type InitialSurfaceReason = 'restore' | 'activation'

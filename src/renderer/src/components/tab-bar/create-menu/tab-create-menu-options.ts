@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { normalizeMatchQuery, scoreQueryTokens } from '../create-entry/query-token-match'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { TabCreateMenuPluginPanel } from './plugin-panel-menu-options'
 
 export type TabCreateMenuOptionKind =
   | 'go-to-simulator'
@@ -13,6 +14,7 @@ export type TabCreateMenuOptionKind =
   | 'new-terminal-shell'
   | 'open-markdown'
   | 'new-plugin-file'
+  | 'open-plugin-panel'
 
 /** A plugin's new-file type, as the + menu offers it. */
 export type TabCreateMenuPluginNewFile = {
@@ -32,6 +34,7 @@ export type TabCreateMenuOption = {
   label: string
   shell?: BuiltInWindowsTerminalShell
   pluginNewFile?: TabCreateMenuPluginNewFile
+  pluginPanel?: TabCreateMenuPluginPanel
 }
 
 export type TabCreateMenuOptionsContext = {

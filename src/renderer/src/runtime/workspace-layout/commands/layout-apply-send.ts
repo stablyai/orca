@@ -27,6 +27,7 @@ import type { SplitRatioIntent } from '../../../../../shared/workspace-layout/ta
 import type { PaneSide } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { LayoutEditorView } from '../../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
+import type { DrawnTabPlacement } from '../../../../../shared/workspace-layout/workspace-layout-tab-placement'
 import type { EditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type {
   CommandOf,
@@ -142,6 +143,12 @@ export type WindowLayoutCommand =
       createdAt?: number
       split?: NewGroupSplit
     }
+  | (DrawnTabPlacement & {
+      type: 'openPluginPanelTab'
+      tabId: string
+      panelTabKey: string
+      groupId: string
+    })
   | {
       type: 'openSimulatorTab'
       tabId: string

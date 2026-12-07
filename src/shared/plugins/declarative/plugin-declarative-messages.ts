@@ -187,7 +187,8 @@ export type PluginDeclarativeRetainPayload = z.infer<typeof pluginDeclarativeRet
 
 /** host → guest `ui.hydrate`; scopes are absent when the host has nothing new for them. */
 export type PluginDeclarativeHydratePayload = {
-  panel?: { id: string }
+  /** `workspaceId`: the workspace of the tab a workspace-scoped panel is drawn in. */
+  panel?: { id: string; workspaceId?: string }
   visible?: boolean
   plugin?: Record<string, PluginDeclarativeStoredValue>
   workspace?: Record<string, PluginDeclarativeStoredValue>

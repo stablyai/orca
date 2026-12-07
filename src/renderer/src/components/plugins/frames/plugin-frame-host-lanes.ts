@@ -64,7 +64,8 @@ export function pluginWebviewFrameWindow(webview: PluginFrameWebview): PluginFra
 
 export function pluginFrameHello(
   surface: 'panel' | 'editor',
-  transport: PluginFrameTransport = 'iframe'
+  transport: PluginFrameTransport = 'iframe',
+  workspaceId?: string | null
 ): PluginFrameHello {
   const methods = pluginFrameMethodsFor(surface, transport === 'guest')
   return {
@@ -74,6 +75,7 @@ export function pluginFrameHello(
     api: { major: PLUGIN_HOST_API_MAJOR, minor: pluginHostApiMinorFor(methods) },
     methods,
     theme: currentPluginFrameTheme(),
+    ...(workspaceId ? { workspaceId } : {}),
     locale: getIntlLocale()
   }
 }

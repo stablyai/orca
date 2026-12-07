@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "execution": "sandboxed-ui",
+  "id": "hello-tab-panel",
+  "name": "Hello Tab Panel",
+  "version": "1.0.0",
+  "description": "Sample plugin whose panel opens as a tab in the central area, with a status bar item that shows it.",
+  "engines": { "orca": ">=1.4.292" },
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [
+      {
+        "id": "board",
+        "title": "Hello Board",
+        "icon": "layers",
+        "entry": "panel.html",
+        "placement": "tab",
+        "scope": "workspace"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "open-board",
+        "text": "Board",
+        "icon": "layers",
+        "tooltip": "Open Hello Board in a tab",
+        "panel": "board"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "workspace:read" }]
+}

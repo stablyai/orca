@@ -26,6 +26,7 @@ import {
   withDrawablePluginPanelIcons
 } from './plugin-panel-icon-fallback'
 import { pluginPanelWhenHiddenWarnings } from './plugin-panel-when-hidden'
+import { pluginPanelPlacementWarnings } from './plugin-panel-placement-validation'
 import { formatPluginSchemaIssues } from './plugin-schema-issues'
 import { pluginApiMajorSchema } from '../workers/plugin-host-api-major'
 import {
@@ -273,7 +274,8 @@ function parseWith(schema: typeof pluginManifestSchema, raw: unknown): PluginMan
     const warnings = [
       ...new Set([
         ...drawable.warnings,
-        ...pluginPanelWhenHiddenWarnings(parsed.data.contributes.panels)
+        ...pluginPanelWhenHiddenWarnings(parsed.data.contributes.panels),
+        ...pluginPanelPlacementWarnings(parsed.data.contributes.panels)
       ])
     ]
     return { ok: true, manifest: parsed.data, ...(warnings.length > 0 ? { warnings } : {}) }

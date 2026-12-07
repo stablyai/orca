@@ -12,6 +12,7 @@ import { isMacOs } from '../model/use-tab-bar-runtime-model'
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarProps } from '../tab-bar-props'
 import { TabBarCreateRow } from './TabBarCreateRow'
+import { usePluginPanelCreateRowItems } from './use-plugin-panel-create-row-items'
 import { NEW_TAB_MENU_LAYOUT_SETTING } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
   CREATE_ROW_MOBILE_EMULATOR_ID,
@@ -68,6 +69,10 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
+  const pluginPanelItems = usePluginPanelCreateRowItems(
+    groupId,
+    newTabMenuSurface === 'tab-bar' && !terminalOnly && Boolean(onNewFileTab)
+  )
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
   const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
   const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
@@ -192,7 +197,8 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
-          ...simulatorItems
+          ...simulatorItems,
+          ...pluginPanelItems
         ]
 
   return (

@@ -69,7 +69,9 @@ declare module 'orca' {
     signal: AbortSignal
     /** True while the person can see the panel. */
     visible: ReadonlyAtom<boolean>
-    panel: { id: string }
+    /** `workspaceId`: for a panel in a tab whose manifest sets `scope: "workspace"`, the workspace
+     *  its tab was opened in. It never changes while the tab lives. Absent otherwise. */
+    panel: { id: string; workspaceId?: string }
   }
   /** Runs once, after persisted atoms load and before the first render. */
   export type PanelSetup = (ctx: PanelContext) => void | (() => void)

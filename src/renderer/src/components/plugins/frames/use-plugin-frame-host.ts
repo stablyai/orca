@@ -19,6 +19,7 @@ import {
 } from './plugin-frame-element'
 import { createPanelWatchdog } from '../../right-sidebar/plugin-panels/health/plugin-panel-watchdog'
 import { usePluginFrameThemeSync } from './use-plugin-panel-theme-revision'
+import { usePluginFrameWorkspaceId } from './plugin-frame-workspace-id'
 
 /** Wires one plugin frame (panel or editor, iframe or guest): message host, watchdog and live theme. */
 export function usePluginFrameHost(options: {
@@ -56,6 +57,11 @@ export function usePluginFrameHost(options: {
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
   const sessionTokenRef = useRef(sessionToken)
   const visibleRef = useRef(visible)
+  const workspaceId = usePluginFrameWorkspaceId()
+  const workspaceIdRef = useRef(workspaceId)
+  useLayoutEffect(() => {
+    workspaceIdRef.current = workspaceId
+  })
   useLayoutEffect(() => {
     onUnresponsiveRef.current = options.onUnresponsive
     onGuestGoneRef.current = options.onGuestGone
@@ -89,6 +95,7 @@ export function usePluginFrameHost(options: {
       isActive: () => active,
       onPong: (pingId: number) => watchdog.handlePong(pingId),
       allowsActivation: () => visibleRef.current,
+      getWorkspaceId: () => workspaceIdRef.current,
       editor,
       declarative,
       consumeHostActivation,
