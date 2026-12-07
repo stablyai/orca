@@ -127,8 +127,7 @@ export async function deferStartupRun(
   }
 }
 
-// User-asked runs read everything fresh; unattended runs (startup from the saved memo, settings/repo changes) reuse
-// unchanged kept rows within a budget. Reuse can only delay a removal: every removal re-reads the workspace's evidence first.
+// User-asked runs read everything fresh; unattended runs (including settings/repo changes) reuse unchanged kept rows within a budget.
 export function reusesEvidence(trigger: WorkspaceCleanupRunTrigger): boolean {
   return trigger === 'hourly' || trigger === 'startup' || trigger === 'settings'
 }

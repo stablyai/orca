@@ -54,7 +54,7 @@ const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: '
 export type WorkspaceCleanupRunnerDeps = {
   runtime: OrcaRuntimeService
   store: RuntimeStore
-  /** Profile storage directory: the run history, Git evidence and space-analysis sidecars live here. */
+  /** Profile storage directory: the run history and space-analysis sidecars live here. */
   historyDirectory: string
 }
 
@@ -72,13 +72,12 @@ export class WorkspaceCleanupRunner {
   private chatHistoryParts: ReadonlySet<string> = new Set()
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
-  private readonly evidence: WorkspaceCleanupGitEvidenceReuse
+  private readonly evidenceReuse = new WorkspaceCleanupGitEvidenceReuse()
   private readonly pacer = new ScheduledCleanupPacer()
 
   private readonly chatHistory: ChatHistorySweepSchedule
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
-    this.evidence = new WorkspaceCleanupGitEvidenceReuse(deps.historyDirectory, this.abort.signal)
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
   }
 
@@ -211,7 +210,7 @@ export class WorkspaceCleanupRunner {
     } finally {
       // A rule change during this run already queued its own run; don't push it out an hour.
       if (this.unsubscribe && !this.timer) {
-        this.schedule(this.pacer.nextDelayMs(ranMs, this.evidence.hasBacklog()), 'hourly')
+        this.schedule(this.pacer.nextDelayMs(ranMs, this.evidenceReuse.hasBacklog()), 'hourly')
       }
     }
   }
@@ -272,7 +271,7 @@ export class WorkspaceCleanupRunner {
     let error: string | undefined
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
-      const pass = await this.evidence.beginPass(this.pacer.passOptions(trigger, startedAt))
+      const pass = this.evidenceReuse.beginPass(this.pacer.passOptions(trigger, startedAt))
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
       const decided =
         this.enabledRules.size > 0

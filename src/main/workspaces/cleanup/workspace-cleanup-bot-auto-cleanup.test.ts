@@ -40,7 +40,6 @@ import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evide
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
-import { readWorkspaceCleanupGitEvidenceSnapshot } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-snapshot'
 
 const NOW = 1_800_000_000_000
 const OLD_ACTIVITY = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -681,7 +680,5 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     expect(backfillSpy).not.toHaveBeenCalled()
     expect(notifySpy).not.toHaveBeenCalled()
     expect(await readWorkspaceCleanupRunHistory(historyDir)).toEqual([])
-    // The pass saves its Git evidence in the background; reads of the file queue behind that save.
-    await readWorkspaceCleanupGitEvidenceSnapshot(historyDir)
   })
 })

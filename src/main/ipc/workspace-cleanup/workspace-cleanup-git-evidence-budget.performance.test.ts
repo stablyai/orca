@@ -131,7 +131,7 @@ it('reads at most one budget of a 750-worktree fleet per pass, resumes where it 
     const checkedAt = now
     const readsBefore = total(localReads) + total(refReads)
     const spawnsBefore = gitSpawns.count
-    const pass = await memo.beginPass({
+    const pass = memo.beginPass({
       reuse: true,
       now,
       readBudget: WORKSPACE_CLEANUP_PASS_READ_BUDGET
@@ -219,7 +219,7 @@ it('keeps a changed checkout ahead of the queue after one pass had no read left 
       dirtyFileCount: 0,
       atRiskLocalFiles: { count: 0, samplePaths: [], complete: true }
     }
-    const pass = await memo.beginPass({ reuse: true, now, readBudget: budget })
+    const pass = memo.beginPass({ reuse: true, now, readBudget: budget })
     const reuse = pass.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
     await mapWorkspaceCleanupWithConcurrency(worktrees, 3, (worktree) =>
       reuse.read(worktree, null, {
