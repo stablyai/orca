@@ -1,5 +1,9 @@
 import { useMemo } from 'react'
-import type { BridgeMediaItem } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
+import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
+import type {
+  BridgeMediaItem,
+  BridgeMediaSkipped
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import {
   readStagedMediaItem,
   releaseAllStagedMedia,
@@ -11,6 +15,7 @@ import {
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import {
+  ImageLibraryPermissionError,
   MobileFileTooLargeError,
   MobilePickedFileGoneError,
   MobilePickedFilesBusyError,
@@ -47,6 +52,28 @@ async function pickedFileName(
   )
 }
 
+function mapImageMediaVerbError(error: unknown): unknown {
+  if (error instanceof NativeVerbError && error.reason === 'native_media_too_large') {
+    return new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+  }
+  if (error instanceof NativeVerbError && error.reason === 'native_media_permission_denied') {
+    return new ImageLibraryPermissionError()
+  }
+  return error
+}
+
+async function pickImageItems(
+  verbs: NativeVerbs,
+  source: MobileImageSource,
+  multiple: boolean
+): Promise<readonly BridgeMediaItem[]> {
+  try {
+    return await verbs.pickMedia(source, multiple)
+  } catch (error) {
+    throw mapImageMediaVerbError(error)
+  }
+}
+
 async function* readPicked(
   verbs: NativeVerbs,
   items: readonly BridgeMediaItem[],
@@ -68,9 +95,40 @@ async function* readPicked(
       await releaseStagedMedia(verbs, item.handle)
       yield pickedImage(base64, fileName, item.mime, unread.length > 0)
     }
+  } catch (error) {
+    throw mapImageMediaVerbError(error)
   } finally {
     await releaseAllStagedMedia(verbs, unread)
   }
+}
+
+async function readLastPickSkipped(verbs: NativeVerbs): Promise<BridgeMediaSkipped | null> {
+  if (!verbs.canReadMediaSkipped) {
+    return null
+  }
+  try {
+    return await verbs.readMediaSkipped()
+  } catch {
+    return null
+  }
+}
+
+function throwSkippedImageError(skipped: BridgeMediaSkipped | null): void {
+  if (!skipped || skipped.count <= 0) {
+    return
+  }
+  throw skipped.reason === 'native_media_too_large'
+    ? new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
+    : new Error('Failed to read picked media')
+}
+
+function throwSkippedFileError(skipped: BridgeMediaSkipped | null): void {
+  if (!skipped || skipped.count <= 0) {
+    return
+  }
+  throw skipped.reason === 'native_media_too_large'
+    ? new MobileFileTooLargeError(null)
+    : new Error('Failed to read picked file')
 }
 
 async function pickFileItems(verbs: NativeVerbs): Promise<readonly BridgeMediaItem[]> {
@@ -118,6 +176,8 @@ async function stagedFiles(verbs: NativeVerbs): Promise<readonly StagedMobileFil
       : error
   })
   try {
+    // Explorer uploads take the full selection atomically; surface oversized/unreadable skips instead of dropping them silently.
+    throwSkippedFileError(await readLastPickSkipped(verbs))
     const files: StagedMobileFile[] = []
     for (const [index, item] of items.entries()) {
       files.push({
@@ -145,19 +205,29 @@ export function useMediaPicker(): MediaPicker {
   return useMemo<MediaPicker>(
     () => ({
       pickImage: async (source) => {
-        for await (const image of readPicked(verbs, await verbs.pickMedia(source, false), source)) {
+        for await (const image of readPicked(
+          verbs,
+          await pickImageItems(verbs, source, false),
+          source
+        )) {
           return image
         }
         return null
       },
       pickImages: (source) => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPicked(verbs, await verbs.pickMedia(source, true), source)
+          const items = await pickImageItems(verbs, source, true)
+          const skipped = await readLastPickSkipped(verbs)
+          yield* readPicked(verbs, items, source)
+          throwSkippedImageError(skipped)
         }
       }),
       pickFiles: () => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPickedFiles(verbs, await pickFileItems(verbs))
+          const items = await pickFileItems(verbs)
+          const skipped = await readLastPickSkipped(verbs)
+          yield* readPickedFiles(verbs, items)
+          throwSkippedFileError(skipped)
         }
       }),
       ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
