@@ -149,6 +149,7 @@ export function buildDefaultSettings(args: {
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
+    gpuPreference: 'auto',
     openLinksInApp: false,
     localhostWorktreeLabelsEnabled: false,
     openLinksInAppPreferencePrompted: false,

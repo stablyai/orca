@@ -31,6 +31,7 @@ export const appApi = {
   getIdentity: (): Promise<AppIdentity> => ipcRenderer.invoke('app:getIdentity'),
   getWindowsAdministratorStatus: (): Promise<boolean | null> =>
     ipcRenderer.invoke('app:getWindowsAdministratorStatus'),
+  getActiveGpuName: (): Promise<string | null> => ipcRenderer.invoke('app:getActiveGpuName'),
   getMacosUpgradeSupport: (minimumMacosVersion: string): Promise<MacosUpgradeSupport> =>
     ipcRenderer.invoke('app:getMacosUpgradeSupport', minimumMacosVersion),
   restartAsAdministrator: (): Promise<void> =>

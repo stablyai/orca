@@ -3,6 +3,13 @@ import { getAdvancedNetworkSearchEntries } from './network/advanced-network-sear
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+
+/** The choice is applied by the local desktop at startup, and only Windows/macOS honour it. */
+export function isGpuPreferenceSettingAvailable(): boolean {
+  return !isWebClientLocation() && (isWindowsUserAgent() || isMacUserAgent())
+}
 
 export const getAdvancedSearchEntry = createLocalizedCatalog(
   () =>
@@ -64,6 +71,24 @@ export const getAdvancedSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      gpuPreference: {
+        title: translate('settings.gpuPreference.title', 'Graphics processor (GPU)'),
+        description: translate(
+          'settings.gpuPreference.description',
+          'Choose which GPU Orca runs on when this computer has more than one.'
+        ),
+        keywords: [
+          ...translateSearchKeyword('settings.gpuPreference.keywords.gpu', 'gpu', {
+            aliases: ['nvidia', 'amd', 'intel', 'radeon', 'geforce']
+          }),
+          ...translateSearchKeyword('settings.gpuPreference.keywords.graphics', 'graphics'),
+          ...translateSearchKeyword('settings.gpuPreference.keywords.videoCard', 'video card'),
+          ...translateSearchKeyword('settings.gpuPreference.keywords.integrated', 'integrated'),
+          ...translateSearchKeyword('settings.gpuPreference.keywords.discrete', 'discrete'),
+          ...translateSearchKeyword('settings.gpuPreference.keywords.battery', 'battery'),
+          ...translateSearchKeyword('settings.gpuPreference.keywords.performance', 'performance')
+        ]
+      },
       uninstall: {
         title: translate('settings.uninstall.title', 'Uninstall Orca'),
         description: translate(
@@ -110,6 +135,7 @@ export function getAdvancedPaneSearchEntries(
   return [
     ...getAdvancedNetworkSearchEntries(),
     getAdvancedSearchEntry().http1Compatibility,
+    ...(isGpuPreferenceSettingAvailable() ? [getAdvancedSearchEntry().gpuPreference] : []),
     getAdvancedSearchEntry().uninstall,
     ...(options.includeDeleteAccount ? [getAdvancedSearchEntry().deleteAccount] : [])
   ]

@@ -26,6 +26,8 @@ export type AppApi = {
   getIdentity: () => Promise<AppIdentity>
   /** Local Windows desktop elevation; null when unavailable. Does not describe remote hosts. */
   getWindowsAdministratorStatus: () => Promise<boolean | null>
+  /** Name of the GPU this desktop renders on; null when unknown. Optional for older clients. */
+  getActiveGpuName?: () => Promise<string | null>
   /** Local Mac only; optional for older clients. */
   getMacosUpgradeSupport?: (minimumMacosVersion: string) => Promise<MacosUpgradeSupport>
   /** Restarts the installed Windows desktop with administrator approval and replaces its local terminal host. */

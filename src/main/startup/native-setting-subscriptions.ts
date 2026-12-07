@@ -2,8 +2,31 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
+import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
+import { normalizeGpuPreference } from '../../shared/settings/gpu-preference'
 
-/** Main's native effects of settings changes: the pre-ready HTTP/1 marker, extensions and menu-bar icon. */
+/** Startup GPU choice: the pre-ready marker for Chromium and, on Windows, the per-app graphics registry value. */
+function applyGpuPreferenceSetting(
+  value: unknown,
+  options: { canonicalUserDataPath: string; profileId: string }
+): void {
+  const preference = normalizeGpuPreference(value)
+  writeGpuPreferenceMarker(options.canonicalUserDataPath, preference, options.profileId)
+  if (process.platform === 'win32') {
+    void import('./gpu-preference/windows-gpu-preference-registry').then(
+      ({ syncWindowsGpuPreferenceRegistry }) =>
+        syncWindowsGpuPreferenceRegistry({
+          preference,
+          exePath: process.execPath,
+          userDataPath: options.canonicalUserDataPath
+        }),
+      (error: unknown) =>
+        console.warn('[gpu-preference] Could not load the Windows registry sync:', error)
+    )
+  }
+}
+
+/** Main's native effects of settings changes: the pre-ready HTTP/1 and GPU markers, extensions and menu-bar icon. */
 export function followNativeSettingChanges(
   nativeSettings: NativeSettingsProjection,
   options: {
@@ -12,6 +35,8 @@ export function followNativeSettingChanges(
     hangWatchdog: MainThreadHangWatchdogHandle | null
   }
 ): void {
+  // Refresh at startup too: the marker may be missing and an update can move the exe path.
+  applyGpuPreferenceSetting(nativeSettings.getSettings().gpuPreference, options)
   nativeSettings.onSettingsChanged((updates, settings) => {
     if ('electronHttp1CompatibilityMode' in updates) {
       writeHttp1CompatibilityMarker(
@@ -19,6 +44,9 @@ export function followNativeSettingChanges(
         settings.electronHttp1CompatibilityMode === true,
         options.profileId
       )
+    }
+    if ('gpuPreference' in updates) {
+      applyGpuPreferenceSetting(settings.gpuPreference, options)
     }
     if ('browserExtensionsEnabled' in updates) {
       const enabled = settings.browserExtensionsEnabled !== false

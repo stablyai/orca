@@ -174,6 +174,19 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
       await import('../windows/windows-administrator-status')
     return getWindowsAdministratorStatus()
   })
+  ipcMain.handle('app:getActiveGpuName', async (): Promise<string | null> => {
+    const { activeGpuDisplayName } =
+      await import('../crash-reporting/capture/gpu-crash-diagnostics')
+    try {
+      // Windows basic info often lacks the device name; complete info adds it.
+      return (
+        activeGpuDisplayName(await app.getGPUInfo('basic')) ??
+        activeGpuDisplayName(await app.getGPUInfo('complete'))
+      )
+    } catch {
+      return null
+    }
+  })
   ipcMain.handle('app:getMacosUpgradeSupport', async (_event, minimumMacosVersion: unknown) => {
     const { getMacosUpgradeSupport } =
       await import('../macos-update-requirement/macos-upgrade-support')
