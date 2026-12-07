@@ -32,6 +32,10 @@ import { NativeChatDock } from '@/components/native-chat/pane/dock/NativeChatDoc
 import { NativeChatUsageLimitDock } from './NativeChatUsageLimitDock'
 import { useStructuredUsageLimitDockBinding } from './native-chat-usage-limit-dock-focus'
 import {
+  isAutomaticAccountSwitchProvider,
+  useLocalSwitchableAccountEvidence
+} from './native-chat-usage-limit-auto-continue-setting'
+import {
   UsageLimitActionsContext,
   useNativeChatUsageLimitActions,
   type UsageLimitActions
@@ -81,6 +85,11 @@ export function NativeChatUsageLimitActionsProvider({
   const canSwitchAccount = recovery.canSwitchAccount
   const active = view.usageLimitTurnItemId !== null
   const hasUsageLimitStop = active || view.usageLimitCut != null
+  const switchProvider = isAutomaticAccountSwitchProvider(pane.agent) ? pane.agent : null
+  const canAutoSwitch = useLocalSwitchableAccountEvidence({
+    enabled: hasUsageLimitStop && pane.isVisible && pane.target.kind === 'local',
+    provider: switchProvider
+  })
   const hostId = executionHostIdForStructuredTarget(pane.target)
   const intentKey = JSON.stringify([
     hostId,
@@ -268,6 +277,7 @@ export function NativeChatUsageLimitActionsProvider({
   const actions = useMemo<UsageLimitActions>(
     () => ({
       account,
+      canAutoSwitch,
       disabled,
       preparing: handOffPreparing,
       ...(canHandOff || (loading && isTuiAgent(pane.agent))
@@ -278,7 +288,16 @@ export function NativeChatUsageLimitActionsProvider({
           }
         : {})
     }),
-    [account, canHandOff, disabled, handOffPreparing, loading, openHandOff, pane.agent]
+    [
+      account,
+      canAutoSwitch,
+      canHandOff,
+      disabled,
+      handOffPreparing,
+      loading,
+      openHandOff,
+      pane.agent
+    ]
   )
   const stopView = useMemo(
     () => ({

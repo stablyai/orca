@@ -13,5 +13,16 @@ export const STRUCTURED_AGENT_SESSION_USAGE_LIMIT_CONTINUE_METHODS = [
       await host.usageLimitContinue.cancel(params)
       return { ok: true as const }
     }
+  }),
+  defineMethod({
+    name: 'agentSession.resumeUsageLimitContinue',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: CancelUsageLimitContinueParams,
+    handler: async (params, ctx) => {
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      await host.usageLimitContinue.resume(params)
+      return { ok: true as const }
+    }
   })
 ]

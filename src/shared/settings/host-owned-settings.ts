@@ -201,7 +201,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
   nativeChatAutoName: true,
-  nativeChatAutoContinueAfterUsageLimit: false,
+  nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
   nativeChatInheritShellEnvironment: true,

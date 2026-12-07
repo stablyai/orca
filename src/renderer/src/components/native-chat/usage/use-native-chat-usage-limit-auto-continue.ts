@@ -100,6 +100,7 @@ export function useNativeChatUsageLimitAutoContinue(
   useNow(60_000, capability === 'supported' && cutState !== undefined && schedulable)
   // Kept with the chat tab: a view released mid-cancel returns still cancelling.
   const [cancelling, setCancelling] = useNativeChatViewGuard('usage-auto-continue-cancel', false)
+  const [resuming, setResuming] = useNativeChatViewGuard('usage-auto-continue-resume', false)
   const cancel = useCallback(() => {
     // Read the feed now: the schedule may have changed since this row last rendered.
     if (
@@ -126,6 +127,31 @@ export function useNativeChatUsageLimitAutoContinue(
       })
       .finally(() => setCancelling(false))
   }, [cancelling, setCancelling, readCutState, target, sessionId, turnItemId, resetsAt])
+  const resume = useCallback(() => {
+    if (
+      resuming ||
+      turnItemId === undefined ||
+      resetsAt === undefined ||
+      readCutState() !== 'cancelled'
+    ) {
+      return
+    }
+    setResuming(true)
+    void callStructuredAgentSession(target, 'agentSession.resumeUsageLimitContinue', {
+      sessionId,
+      turnItemId,
+      resetsAt
+    })
+      .catch(() => {
+        toast.error(
+          translate(
+            'components.native-chat.usageLimitAutoContinue.resumeFailed',
+            "Couldn't re-enable automatic continuation. Try again."
+          )
+        )
+      })
+      .finally(() => setResuming(false))
+  }, [resuming, setResuming, readCutState, target, sessionId, turnItemId, resetsAt])
   const auto = useMemo<NativeChatUsageLimitAutoContinueState | null>(() => {
     const kind =
       capability === 'supported'
@@ -139,8 +165,20 @@ export function useNativeChatUsageLimitAutoContinue(
     }
     return kind === 'scheduled'
       ? { kind, resetsAt: continueAt, cancelDisabled: cancelling, cancel }
-      : { kind }
-  }, [capability, continueAt, cutState, schedulable, target.kind, cancelling, cancel])
+      : kind === 'cancelled'
+        ? { kind, resumeDisabled: resuming, resume }
+        : { kind }
+  }, [
+    capability,
+    continueAt,
+    cutState,
+    schedulable,
+    target.kind,
+    cancelling,
+    cancel,
+    resuming,
+    resume
+  ])
   const unavailable = nativeChatUsageLimitAutoContinueUnavailable(capability, cutState, {
     localHost: target.kind === 'local'
   })

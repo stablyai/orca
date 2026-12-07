@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { useHostSetting } from '../host-scope/use-host-setting'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
@@ -53,6 +54,16 @@ export function ChatBehaviorSetting({
       hostScope.target,
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
+  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const { setting: automaticSwitchingSetting } = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'automaticAccountSwitching',
+    localSettings: settings,
+    updateLocalSettings: updateSettingsOrThrow,
+    updateFailedMessage: ''
+  })
+  const automaticSwitchingOn =
+    automaticSwitchingSetting.state === 'ready' && automaticSwitchingSetting.value === true
   const entries = getChatBehaviorEntriesByKey()
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
@@ -140,6 +151,11 @@ export function ChatBehaviorSetting({
             ariaLabel={t(
               'components.settings.nativeChat.usageLimitContinueToggleLabel',
               'Toggle continuing chats when a usage limit resets'
+            )}
+            forcedOn={automaticSwitchingOn}
+            forcedDescription={t(
+              'components.settings.nativeChat.usageLimitContinueForcedBySwitching',
+              'Always on while Switch accounts automatically is on.'
             )}
           />
         </SearchableSetting>

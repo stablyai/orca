@@ -23624,10 +23624,17 @@
         "statusHasUsageAutoScheduled": "{{agent}} has usage again. Automatic continuation is scheduled; open More actions to cancel it.",
         "statusCanContinueNowAutoScheduled": "{{agent}} can continue now. Automatic continuation is scheduled; open More actions to cancel it.",
         "statusAccountOutOfQuotaAuto": "{{account}} is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.",
-        "statusUnnamedAccountOutOfQuotaAuto": "That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}."
+        "statusUnnamedAccountOutOfQuotaAuto": "That account is out of quota until {{time}}. Orca will continue this chat at {{autoTime}}.",
+        "continueAutomatically": "Continue automatically",
+        "switchingAutomatically": "Switching accounts automatically",
+        "continuesAt": "Continues at {{time}}",
+        "switchAccountsAutomatically": "Switch accounts automatically",
+        "resumeOnReset": "Resume when usage resets",
+        "resumeOnResetAt": "Resume when usage resets ({{time}})"
       },
       "usageLimitAutoContinue": {
         "cancelFailed": "Couldn't cancel automatic continuation. Try again.",
+        "resumeFailed": "Couldn't re-enable automatic continuation. Try again.",
         "scheduled": "Orca will continue this chat at {{time}}."
       },
       "botRequest": {
@@ -24897,6 +24904,7 @@
         "usageLimitContinueToggleLabel": "Toggle continuing chats when a usage limit resets",
         "usageLimitContinueUnsupported": "Update Orca on {{host}} to change this setting there.",
         "usageLimitContinueUpdateFailed": "Couldn't update the setting on {{host}}.",
+        "usageLimitContinueForcedBySwitching": "Always on while Switch accounts automatically is on.",
         "idleStopTitle": "Stop idle agents after",
         "idleStopCopy": "Ends a chat's agent once the chat has been idle this long, to free memory. The chat stays, and your next message starts the agent again. Choose Never for agents that keep working in the background between turns.",
         "idleStopSearchIdle": "idle",

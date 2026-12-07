@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest'
+import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
+import {
+  cancelAgentSessionUsageLimitContinue,
+  clearAgentSessionUsageLimitContinue
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { earliestOtherCoolingDownAccountResetAt } from './usage-limit-account-usage'
+
+const NOW = 1_700_000_000_000
+
+describe('continuesAfterUsageLimit', () => {
+  it('continues when either auto-continue or automatic account switching is on', () => {
+    expect(continuesAfterUsageLimit(undefined)).toBe(false)
+    expect(continuesAfterUsageLimit(null)).toBe(false)
+    expect(
+      continuesAfterUsageLimit({
+        nativeChatAutoContinueAfterUsageLimit: false,
+        automaticAccountSwitching: false
+      })
+    ).toBe(false)
+    expect(
+      continuesAfterUsageLimit({
+        nativeChatAutoContinueAfterUsageLimit: true,
+        automaticAccountSwitching: false
+      })
+    ).toBe(true)
+    expect(
+      continuesAfterUsageLimit({
+        nativeChatAutoContinueAfterUsageLimit: false,
+        automaticAccountSwitching: true
+      })
+    ).toBe(true)
+    expect(
+      continuesAfterUsageLimit({
+        nativeChatAutoContinueAfterUsageLimit: true,
+        automaticAccountSwitching: true
+      })
+    ).toBe(true)
+  })
+})
+
+describe('earliestOtherCoolingDownAccountResetAt', () => {
+  const claudeAccounts = [
+    { id: 'acct-1', email: 'personal@example.test', managedAuthPath: '/tmp/a1' },
+    { id: 'acct-2', email: 'work@example.test', managedAuthPath: '/tmp/a2' },
+    { id: 'acct-3', email: 'team@example.test', managedAuthPath: '/tmp/a3' }
+  ] as never
+
+  it('returns the earliest other cooldown end only when switching is on and all other accounts are cooling down', () => {
+    expect(
+      earliestOtherCoolingDownAccountResetAt(
+        'claude',
+        {
+          automaticAccountSwitching: true,
+          activeClaudeManagedAccountId: 'acct-1',
+          claudeManagedAccounts: claudeAccounts,
+          accountCooldowns: {
+            claude: {
+              'acct-1': NOW + 3_600_000,
+              'acct-2': NOW + 1_200_000,
+              'acct-3': NOW + 2_400_000
+            }
+          }
+        },
+        NOW
+      )
+    ).toBe(NOW + 1_200_000)
+
+    // Another non-paused account is not cooling down -> undefined.
+    expect(
+      earliestOtherCoolingDownAccountResetAt(
+        'claude',
+        {
+          automaticAccountSwitching: true,
+          activeClaudeManagedAccountId: 'acct-1',
+          claudeManagedAccounts: claudeAccounts,
+          accountCooldowns: {
+            claude: {
+              'acct-2': NOW + 1_200_000
+            }
+          }
+        },
+        NOW
+      )
+    ).toBeUndefined()
+
+    // Switching off -> undefined.
+    expect(
+      earliestOtherCoolingDownAccountResetAt(
+        'claude',
+        {
+          automaticAccountSwitching: false,
+          activeClaudeManagedAccountId: 'acct-1',
+          claudeManagedAccounts: claudeAccounts,
+          accountCooldowns: {
+            claude: {
+              'acct-2': NOW + 1_200_000,
+              'acct-3': NOW + 2_400_000
+            }
+          }
+        },
+        NOW
+      )
+    ).toBeUndefined()
+
+    // Paused accounts are ignored when determining if all switchable accounts are out.
+    expect(
+      earliestOtherCoolingDownAccountResetAt(
+        'claude',
+        {
+          automaticAccountSwitching: true,
+          activeClaudeManagedAccountId: 'acct-1',
+          claudeManagedAccounts: claudeAccounts,
+          pausedAccounts: { claude: ['acct-3'] },
+          accountCooldowns: {
+            claude: {
+              'acct-2': NOW + 1_800_000
+            }
+          }
+        },
+        NOW
+      )
+    ).toBe(NOW + 1_800_000)
+  })
+})
+
+describe('clearAgentSessionUsageLimitContinue', () => {
+  it('clears a matching cancel and leaves a non-matching cancel untouched', () => {
+    const base = { sessionId: 's1', updatedAt: 1 } as AgentSessionRecord
+    const cut = { turnItemId: 'turn-1', resetsAt: NOW + 60_000 }
+    const cancelled = cancelAgentSessionUsageLimitContinue(base, cut)
+    expect(cancelled.usageLimitContinueCancel).toEqual(cut)
+
+    const unchanged = clearAgentSessionUsageLimitContinue(cancelled, {
+      turnItemId: 'turn-2',
+      resetsAt: cut.resetsAt
+    })
+    expect(unchanged).toBe(cancelled)
+
+    const rearmed = clearAgentSessionUsageLimitContinue(cancelled, cut)
+    expect(rearmed.usageLimitContinueCancel).toBeUndefined()
+  })
+})

@@ -3,11 +3,17 @@ import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
+import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
+import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -172,4 +178,109 @@ export function withSavedAccounts(
     ...accounts,
     accountWitness: (provider: string) => sources.accountWitness(provider) + witness(provider)
   }
+}
+
+/** When automatic switching is on and every other switchable account for `provider` is cooling down,
+ *  returns the earliest cooldown end (> now); otherwise undefined. */
+export function earliestOtherCoolingDownAccountResetAt(
+  provider: string,
+  settings: Partial<
+    Pick<
+      GlobalSettings,
+      | 'automaticAccountSwitching'
+      | 'accountCooldowns'
+      | 'pausedAccounts'
+      | 'claudeManagedAccounts'
+      | 'activeClaudeManagedAccountId'
+      | 'activeClaudeManagedAccountIdsByRuntime'
+      | 'codexManagedAccounts'
+      | 'activeCodexManagedAccountId'
+      | 'activeCodexManagedAccountIdsByRuntime'
+    >
+  >,
+  now: number,
+  rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null
+): number | undefined {
+  if (settings.automaticAccountSwitching !== true) {
+    return undefined
+  }
+  if (provider === 'claude' || provider === 'codex') {
+    const activeId = hostSelectionId(provider, settings)
+    const roster =
+      (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
+    const paused = readPausedAccountIds(settings, provider)
+    const others = roster.filter(
+      (account) =>
+        account.id !== activeId &&
+        !paused.has(account.id) &&
+        ('managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime) !==
+          'wsl' &&
+        !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
+    )
+    if (others.length === 0) {
+      return undefined
+    }
+    const cooldowns = settings.accountCooldowns?.[provider]
+    const observations = rateLimits?.cachedAccountUsage(provider)
+    let earliest = Number.POSITIVE_INFINITY
+    for (const account of others) {
+      const cd = cooldowns?.[account.id]
+      let until = cd !== undefined && Number.isFinite(cd) && cd > now ? cd : undefined
+      if (until === undefined && observations) {
+        const reading = getObservedAccountUsage(observations, {
+          accountId: account.id,
+          runtime: 'host',
+          wslDistro: null
+        })
+        if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
+          const spent = subscriptionSpentUntil(reading, undefined, now)
+          if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
+            until = spent
+          }
+        }
+      }
+      if (until === undefined) {
+        return undefined
+      }
+      if (until < earliest) {
+        earliest = until
+      }
+    }
+    return Number.isFinite(earliest) ? earliest : undefined
+  }
+  if (provider === 'antigravity') {
+    const accounts = rateLimits?.cachedAntigravityAccounts()
+    if (!accounts || accounts.length < 2) {
+      return undefined
+    }
+    const paused = readPausedAccountIds(settings, 'antigravity')
+    const others = accounts.filter(
+      (account) => !(account.selected ?? account.active) && !paused.has(account.accountId)
+    )
+    if (others.length === 0) {
+      return undefined
+    }
+    const cooldowns = settings.accountCooldowns?.antigravity
+    let earliest = Number.POSITIVE_INFINITY
+    for (const account of others) {
+      let until: number | undefined
+      for (const [key, value] of Object.entries(cooldowns ?? {})) {
+        if (
+          (key === account.accountId || key.startsWith(`${account.accountId}:`)) &&
+          Number.isFinite(value) &&
+          value > now
+        ) {
+          until = until === undefined ? value : Math.min(until, value)
+        }
+      }
+      if (until === undefined) {
+        return undefined
+      }
+      if (until < earliest) {
+        earliest = until
+      }
+    }
+    return Number.isFinite(earliest) ? earliest : undefined
+  }
+  return undefined
 }

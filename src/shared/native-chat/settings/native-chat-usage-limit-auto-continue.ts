@@ -7,6 +7,21 @@ export type NativeChatUsageLimitAutoContinueSettings = {
   nativeChatAutoContinueAfterUsageLimitDefaultedOn?: boolean
 }
 
+/** A chat continues by itself after a usage limit when either auto-continue or automatic switching is on. */
+export function continuesAfterUsageLimit(
+  settings:
+    | (Partial<NativeChatUsageLimitAutoContinueSettings> & {
+        automaticAccountSwitching?: boolean
+      })
+    | null
+    | undefined
+): boolean {
+  return (
+    settings?.nativeChatAutoContinueAfterUsageLimit === true ||
+    settings?.automaticAccountSwitching === true
+  )
+}
+
 /** Profiles saved before the default flipped hold the old default as false, which is not an
  *  opt-out; it turns on once, and the stamp keeps every later choice. */
 export function normalizeUsageLimitAutoContinueDefaultOn(

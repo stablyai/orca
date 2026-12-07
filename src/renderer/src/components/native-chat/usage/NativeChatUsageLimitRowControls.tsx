@@ -6,14 +6,20 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { useAppStore } from '@/store'
+import { continuesAfterUsageLimit } from '../../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import {
   openUsageLimitContinueSetting,
+  selectResumeOnUsageReset,
+  turnOnAutomaticAccountSwitching,
   turnOnUsageLimitAutoContinue,
   type NativeChatUsageLimitAutoContinueState
 } from './native-chat-usage-limit-auto-continue-setting'
@@ -189,19 +195,180 @@ export function UsageLimitMoreMenu({
   )
 }
 
-export function UsageLimitAutoContinueTool({
+function UsageLimitResumeMenuTool({
   auto,
   autoTime,
-  disabled = false
+  ownResetTime,
+  disabled = false,
+  closing = false,
+  portalOwnerId
 }: {
   auto: NativeChatUsageLimitAutoContinueState
   autoTime: string | null
+  ownResetTime: string | null
   disabled?: boolean
+  closing?: boolean
+  portalOwnerId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const settingOn = useAppStore(
-    (state) => state.settings?.nativeChatAutoContinueAfterUsageLimit === true
+  const switchingOn = useAppStore((s) => s.settings?.automaticAccountSwitching === true)
+  const autoContinueOn = useAppStore(
+    (s) => s.settings?.nativeChatAutoContinueAfterUsageLimit === true
   )
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
+  const open = closing ? false : menuOpen
+  const defaultLabel = t(
+    'components.native-chat.usageLimitActions.continueAutomatically',
+    'Continue automatically'
+  )
+  const label =
+    auto.kind === 'cancelled'
+      ? t('components.native-chat.usageLimitActions.wontContinue', "Won't continue automatically")
+      : !(switchingOn || autoContinueOn)
+        ? defaultLabel
+        : switchingOn
+          ? t(
+              'components.native-chat.usageLimitActions.switchingAutomatically',
+              'Switching accounts automatically'
+            )
+          : ownResetTime
+            ? t('components.native-chat.usageLimitActions.continuesAt', 'Continues at {{time}}', {
+                time: ownResetTime
+              })
+            : defaultLabel
+  const resumeLabel = ownResetTime
+    ? t(
+        'components.native-chat.usageLimitActions.resumeOnResetAt',
+        'Resume when usage resets ({{time}})',
+        { time: ownResetTime }
+      )
+    : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
+  const pickDisabled = disabled || (auto.kind === 'cancelled' && auto.resumeDisabled)
+  const pick = (apply: () => void): void => {
+    apply()
+    if (auto.kind === 'cancelled' && !auto.resumeDisabled) {
+      auto.resume?.()
+    }
+  }
+  return (
+    <DropdownMenu
+      modal={false}
+      open={open}
+      onOpenChange={(next) => setMenuOpen(!closing && !disabled && next)}
+    >
+      <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="chat-tool"
+              size="icon-xs"
+              aria-label={label}
+              aria-disabled={disabled || undefined}
+              aria-pressed={auto.kind === 'scheduled'}
+            >
+              <Clock className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        data-usage-limit-portal={portalOwnerId ?? ''}
+        onCloseAutoFocus={(e) => {
+          if (closing || !isKeyboardOrVirtualFocus()) {
+            e.preventDefault()
+          }
+        }}
+      >
+        <DropdownMenuRadioGroup value={switchingOn ? 'switch' : autoContinueOn ? 'reset' : ''}>
+          <DropdownMenuRadioItem
+            value="switch"
+            indicator="check"
+            disabled={pickDisabled}
+            onSelect={() => pick(turnOnAutomaticAccountSwitching)}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span>
+                {t(
+                  'components.native-chat.usageLimitActions.switchAccountsAutomatically',
+                  'Switch accounts automatically'
+                )}
+              </span>
+              {!switchingOn ? (
+                <span className="inline-block rounded-full bg-status-success/16 px-1.5 text-2xs leading-4 font-semibold whitespace-nowrap text-status-success">
+                  {t('components.native-chat.question.recommended', 'Recommended')}
+                </span>
+              ) : null}
+            </span>
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
+            value="reset"
+            indicator="check"
+            disabled={pickDisabled}
+            onSelect={() => pick(selectResumeOnUsageReset)}
+          >
+            {resumeLabel}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        {auto.kind === 'scheduled' ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              inset
+              disabled={disabled || auto.cancelDisabled}
+              onSelect={auto.cancel}
+            >
+              {t(
+                'components.native-chat.usageLimitActions.cancelAt',
+                "Don't continue at {{time}}",
+                {
+                  time: autoTime
+                }
+              )}
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function UsageLimitAutoContinueTool({
+  auto,
+  autoTime,
+  ownResetTime = null,
+  canAutoSwitch = false,
+  disabled = false,
+  closing = false,
+  portalOwnerId
+}: {
+  auto: NativeChatUsageLimitAutoContinueState
+  autoTime: string | null
+  ownResetTime?: string | null
+  canAutoSwitch?: boolean
+  disabled?: boolean
+  closing?: boolean
+  portalOwnerId?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const settingOn = useAppStore((state) => continuesAfterUsageLimit(state.settings))
+  if (canAutoSwitch) {
+    return (
+      <UsageLimitResumeMenuTool
+        auto={auto}
+        autoTime={autoTime}
+        ownResetTime={ownResetTime}
+        disabled={disabled}
+        closing={closing}
+        portalOwnerId={portalOwnerId}
+      />
+    )
+  }
   if (auto.kind === 'scheduled') {
     return (
       <UsageLimitToolButton
