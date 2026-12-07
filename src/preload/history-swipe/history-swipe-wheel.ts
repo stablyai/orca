@@ -48,6 +48,15 @@ function effectiveViewportOverflow(
   return value
 }
 
+function bodyPropagatesToViewport(): boolean {
+  const html = document.documentElement
+  if (!html || !document.body || document.scrollingElement !== html) {
+    return false
+  }
+  const style = getComputedStyle(html)
+  return style.overflowX === 'visible' && style.overflowY === 'visible'
+}
+
 function ownsHorizontalScroll(event: WheelEvent): boolean {
   for (const target of event.composedPath()) {
     if (!(target instanceof Element)) {
@@ -58,9 +67,9 @@ function ownsHorizontalScroll(event: WheelEvent): boolean {
     const overflowX = isViewport
       ? effectiveViewportOverflow(target, style, 'overflowX')
       : style.overflowX
-    const scroller = isViewport
-      ? !HIDDEN_OVERFLOW.test(overflowX)
-      : SCROLLABLE_OVERFLOW.test(overflowX)
+    const scroller =
+      target instanceof HTMLInputElement ||
+      (isViewport ? !HIDDEN_OVERFLOW.test(overflowX) : SCROLLABLE_OVERFLOW.test(overflowX))
     if (scroller && canScrollToward(target, event.deltaX, style)) {
       return true
     }
@@ -72,6 +81,9 @@ function isVerticalScroller(target: EventTarget): target is HTMLElement {
   if (!(target instanceof HTMLElement) || target.scrollHeight <= target.clientHeight) {
     return false
   }
+  if (target === document.body && bodyPropagatesToViewport()) {
+    return false
+  }
   const style = getComputedStyle(target)
   const isViewport = target === document.scrollingElement
   const overflowY = isViewport
@@ -81,6 +93,19 @@ function isVerticalScroller(target: EventTarget): target is HTMLElement {
 }
 
 function classicScrollbarWidth(element: HTMLElement, style: CSSStyleDeclaration): number {
+  if (style.scrollbarGutter && style.scrollbarGutter !== 'auto') {
+    return 0
+  }
+  if (style.boxSizing === 'content-box') {
+    const width = element.computedStyleMap?.().get('width')
+    if (
+      width
+        ? String(width) !== 'auto'
+        : element.style.width !== '' && element.style.width !== 'auto'
+    ) {
+      return 0
+    }
+  }
   const borderX =
     (Number.parseFloat(style.borderLeftWidth) || 0) +
     (Number.parseFloat(style.borderRightWidth) || 0)
@@ -103,6 +128,7 @@ function classicScrollbarWidth(element: HTMLElement, style: CSSStyleDeclaration)
 
 type Frozen = {
   element: HTMLElement
+  overflowElement: HTMLElement
   overflowY: string
   overflowYPriority: string
   paddingProp: 'padding-left' | 'padding-right'
@@ -125,8 +151,12 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
 
   const unfreeze = (): void => {
     for (const entry of frozen ?? []) {
-      if (stillOurs(entry.element.style, 'overflow-y', 'hidden')) {
-        entry.element.style.setProperty('overflow-y', entry.overflowY, entry.overflowYPriority)
+      if (stillOurs(entry.overflowElement.style, 'overflow-y', 'hidden')) {
+        entry.overflowElement.style.setProperty(
+          'overflow-y',
+          entry.overflowY,
+          entry.overflowYPriority
+        )
       }
       if (stillOurs(entry.element.style, entry.paddingProp, entry.nextPadding)) {
         entry.element.style.setProperty(entry.paddingProp, entry.padding, entry.paddingPriority)
@@ -145,17 +175,24 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
     if (gestureId !== activeId || frozen) {
       return
     }
+    const lockBodyForViewport = bodyPropagatesToViewport()
     // Why: Chromium makes only a gesture's first wheel event cancelable, so preventDefault cannot stop a latched scroll.
     frozen = lastPath.filter(isVerticalScroller).map((element) => {
       const style = getComputedStyle(element)
+      // Why: locking <html> breaks body-to-viewport overflow propagation and drops scrollY.
+      const overflowElement =
+        lockBodyForViewport && element === document.scrollingElement && document.body
+          ? document.body
+          : element
       const scrollbarWidth = classicScrollbarWidth(element, style)
       const rtl = style.direction === 'rtl'
       const paddingProp = rtl ? 'padding-left' : 'padding-right'
       const currentPadding = Number.parseFloat(rtl ? style.paddingLeft : style.paddingRight) || 0
       return {
         element,
-        overflowY: element.style.getPropertyValue('overflow-y'),
-        overflowYPriority: element.style.getPropertyPriority('overflow-y'),
+        overflowElement,
+        overflowY: overflowElement.style.getPropertyValue('overflow-y'),
+        overflowYPriority: overflowElement.style.getPropertyPriority('overflow-y'),
         paddingProp,
         padding: element.style.getPropertyValue(paddingProp),
         paddingPriority: element.style.getPropertyPriority(paddingProp),
@@ -164,7 +201,7 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
       }
     })
     for (const entry of frozen) {
-      entry.element.style.setProperty('overflow-y', 'hidden', 'important')
+      entry.overflowElement.style.setProperty('overflow-y', 'hidden', 'important')
       if (entry.nextPadding !== null) {
         entry.element.style.setProperty(entry.paddingProp, entry.nextPadding, 'important')
       }
