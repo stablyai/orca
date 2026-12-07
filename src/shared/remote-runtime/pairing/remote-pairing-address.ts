@@ -82,7 +82,8 @@ export function classifyRemotePairingHostname(hostname: string): RemotePairingEn
   ) {
     return 'loopback'
   }
-  if (isTailnetIPv4Address(normalized)) {
+  // Why: Tailscale's fd7a:115c:a1e0::/48 is inside fc00::/7, so it has to be matched before the private ranges.
+  if (isTailnetIPv4Address(normalized) || normalized.startsWith('fd7a:115c:a1e0:')) {
     return 'tailscale'
   }
   if (isPrivateIPv4Address(normalized) || isPrivateIPv6Address(normalized)) {
