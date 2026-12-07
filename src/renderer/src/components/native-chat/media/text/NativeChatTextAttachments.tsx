@@ -2,6 +2,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
 import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import {
+  uploadProgressPercent,
+  useNativeChatStagedUploadState
+} from '../../drafts/native-chat-staged-uploads'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatAttachmentDisplay,
@@ -111,6 +115,7 @@ function AttachmentButton({
   const fileOpen = useNativeChatFileOpen()
   const onLinkClick = useNativeChatLinkClick()
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
+  const uploadProgress = uploadProgressPercent(useNativeChatStagedUploadState(path))
   const name = chatTextAttachmentName(
     path,
     t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
@@ -146,7 +151,14 @@ function AttachmentButton({
         path={path}
         name={name}
         // Type only in v1: a size would need an owner-scoped read per attachment.
-        meta={nativeChatFileType(path)}
+        meta={
+          uploadProgress !== undefined
+            ? t('components.native-chat.composer.uploadingPercent', 'Uploading {{percent}}%', {
+                percent: uploadProgress
+              })
+            : nativeChatFileType(path)
+        }
+        progress={uploadProgress}
         action={
           canOpen
             ? {

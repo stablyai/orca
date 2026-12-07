@@ -156,6 +156,13 @@ export type AgentSessionAttachmentPathUploadResult = {
   failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
 }
 
+export type AgentSessionAttachmentUploadProgressEvent = {
+  requestId: string
+  sourcePath: string
+  sentBytes: number
+  totalBytes: number
+}
+
 /** Save clipboard images into the runtimeEnvironmentId server's chat store rather than its temp directory. */
 export type AgentSessionAttachmentClipboardTarget = Omit<
   AgentSessionAttachmentUploadTarget,

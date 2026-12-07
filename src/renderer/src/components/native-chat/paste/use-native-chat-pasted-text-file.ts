@@ -1,6 +1,10 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import { stageNativeChatDraftFile } from '../drafts/native-chat-draft-attachment-staging'
+import {
+  stageNativeChatDraftFile,
+  startNativeChatStagedUploads
+} from '../drafts/native-chat-draft-attachment-staging'
 import {
   nativeChatPastedTextLabel,
   nativeChatPastedTextOperations,
@@ -119,10 +123,12 @@ export function useNativeChatPastedTextFile(args: {
           setNotice(notice)
         }
       }
+      const remoteStaged =
+        owner.kind === 'runtime-session' && target !== null && !isWebClientLocation()
       void window.api.ui
         .savePastedTextAsFile({
           text,
-          ...(target
+          ...(target && !remoteStaged
             ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
             : {})
         })
@@ -131,9 +137,12 @@ export function useNativeChatPastedTextFile(args: {
             const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
             if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
               const retained = settleNativeChatPastedText(id, path)
-              if (owner.kind === 'local' && owner.stagingScope) {
+              if ((owner.kind === 'local' && owner.stagingScope) || remoteStaged) {
                 if (retained && destinationScope) {
                   stageNativeChatDraftFile(destinationScope, path)
+                  if (remoteStaged && owner.kind === 'runtime-session') {
+                    void startNativeChatStagedUploads(destinationScope, owner, [path])
+                  }
                 } else {
                   releaseBrowserAttachmentFiles([path])
                 }

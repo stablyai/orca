@@ -35,7 +35,8 @@ const FILESYSTEM_WRITE_CHANNELS = [
   'fs:stageExternalPathsForRuntimeUpload',
   'fs:uploadExternalFileToRuntime',
   'fs:resolveDroppedPathsForAgent',
-  'fs:uploadPathsToAgentSessionAttachments'
+  'fs:uploadPathsToAgentSessionAttachments',
+  'fs:abortAgentSessionAttachmentUpload'
 ] as const
 const FILESYSTEM_SEARCH_CHANNELS = ['fs:listFiles', 'fs:cancelListFiles'] as const
 const FILESYSTEM_CONTENT_SEARCH_CHANNELS = ['fs:search', 'fs:cancelSearch'] as const

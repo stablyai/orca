@@ -28,7 +28,6 @@ import type {
   NativeChatStructuredAttachmentSession
 } from '../uploads/native-chat-attachment-owner'
 import {
-  attachNativeChatSessionAttachmentPaths,
   attachNativeChatStagedAgentPaths,
   reserveNativeChatAttachmentChips
 } from './native-chat-session-attachment-drop'
@@ -175,9 +174,9 @@ export function useNativeChatExternalAttachments({
       const run = (picked: NativeChatReservedAttachment[]): Promise<void> =>
         attachConvertingImages(picked, {
           destination:
-            owner.kind !== 'local'
+            owner.kind === 'remote'
               ? 'temp'
-              : owner.structuredSessionId
+              : owner.kind === 'local' && owner.structuredSessionId
                 ? 'chat-store'
                 : 'paste-folder',
           isAbandoned: abandoned,
@@ -188,18 +187,6 @@ export function useNativeChatExternalAttachments({
         reserved: NativeChatReservedAttachment[],
         setNotice: (notice: string | null) => void
       ): Promise<void> => {
-        if (owner.kind === 'runtime-session') {
-          await attachNativeChatSessionAttachmentPaths({
-            pending: reserved,
-            owner,
-            chips,
-            options,
-            isAbandoned: abandoned,
-            ownerStillCurrent,
-            setNotice
-          })
-          return
-        }
         if (owner.kind === 'remote' && owner.staging) {
           await attachNativeChatStagedAgentPaths({
             pending: reserved,
@@ -215,6 +202,7 @@ export function useNativeChatExternalAttachments({
         await attachNativeChatLocalAttachmentPaths({
           reserved,
           owner,
+          draftScopeKey,
           chips,
           options,
           claimedPaths,

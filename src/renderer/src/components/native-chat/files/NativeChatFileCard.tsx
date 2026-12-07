@@ -19,6 +19,7 @@ export function NativeChatFileCard({
   name,
   detail,
   meta,
+  progress,
   action
 }: {
   variant: 'row' | 'card'
@@ -27,6 +28,7 @@ export function NativeChatFileCard({
   /** The directory shown after the name in a row. */
   detail?: string
   meta: ReactNode
+  progress?: number
   action: NativeChatFileCardAction | null
 }): React.JSX.Element {
   const row = variant === 'row'
@@ -51,6 +53,20 @@ export function NativeChatFileCard({
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>
           <span className="truncate text-xs">{meta}</span>
+          {progress !== undefined ? (
+            <span
+              role="progressbar"
+              aria-valuenow={progress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="mt-1 block h-1 w-full overflow-hidden rounded-full bg-muted"
+            >
+              <span
+                className="block h-full bg-primary transition-[width] duration-150"
+                style={{ width: `${Math.max(4, progress)}%` }}
+              />
+            </span>
+          ) : null}
         </span>
       )}
     </>

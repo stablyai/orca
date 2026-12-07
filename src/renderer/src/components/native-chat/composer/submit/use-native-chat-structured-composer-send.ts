@@ -11,6 +11,7 @@ import {
   hasNativeChatStagedFiles,
   captureNativeChatStagedInput
 } from '../../drafts/native-chat-draft-attachment-staging'
+import { unstagedRemoteClientPaths } from '../../drafts/native-chat-staged-uploads'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -173,7 +174,10 @@ export function useNativeChatStructuredComposerSend({
       const stagedInput =
         !hostCommand &&
         !structuredTransport.attachmentStagingScope &&
-        hasNativeChatStagedFiles(draftScopeKey)
+        (hasNativeChatStagedFiles(draftScopeKey) ||
+          (structuredTransport.runtimeEnvironmentId !== null &&
+            unstagedRemoteClientPaths({ text, attachments }, structuredTransport.worktreeId)
+              .length > 0))
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false

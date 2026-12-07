@@ -50,6 +50,10 @@ async function clipboardImageSaveArgs(
   if (!prepared.ok) {
     return { ...prepared, cause: 'serverTooOld' }
   }
+  if (!isWebClientLocation()) {
+    // Desktop saves locally first so the chip resolves at once and uploads in the background.
+    return { ok: true, args: { forNativeChatDraft: true } }
+  }
   const { environmentId, ...agentSessionAttachment } = prepared.target
   return { ok: true, args: { runtimeEnvironmentId: environmentId, agentSessionAttachment } }
 }

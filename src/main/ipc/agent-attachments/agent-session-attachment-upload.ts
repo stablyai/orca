@@ -8,6 +8,7 @@ import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
+  base64DecodedByteLength,
   type AgentSessionAttachmentClipboardTarget,
   type AgentSessionAttachmentPathUploadResult,
   type AgentSessionAttachmentUploadCommitResult,
@@ -44,9 +45,16 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
+export type AgentSessionAttachmentUploadProgressCallback = (progress: {
+  sourcePath: string
+  sentBytes: number
+  totalBytes: number
+}) => void
+
 type UploadContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
   signal?: AbortSignal
+  onProgress?: AgentSessionAttachmentUploadProgressCallback
 }
 
 export type AgentSessionAttachmentCallOptions = {
@@ -106,7 +114,12 @@ async function uploadAttachment(
   writeBody: (
     appendSlice: (contentBase64: string, offset: number) => Promise<void>
   ) => Promise<void>,
-  options?: { signal?: AbortSignal; pipelinedChunks?: boolean; slotGate?: AttachmentBatchSlotGate }
+  options?: {
+    signal?: AbortSignal
+    pipelinedChunks?: boolean
+    slotGate?: AttachmentBatchSlotGate
+    onProgress?: (sentBytes: number, totalBytes: number) => void
+  }
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   const concurrentBatch = Boolean(options?.slotGate)
   const windowSize = options?.pipelinedChunks ? AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW : 1
@@ -129,6 +142,8 @@ async function uploadAttachment(
   const { uploadId } = await (options?.slotGate
     ? options.slotGate.acquire(startUpload, options.signal)
     : startUpload())
+  let ackedBytes = 0
+  options?.onProgress?.(0, file.byteLength)
   const pipeline = createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, chunkSignal) => {
       await call(
@@ -136,6 +151,8 @@ async function uploadAttachment(
         { uploadId, offset, contentBase64 },
         { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
       )
+      ackedBytes = Math.min(file.byteLength, ackedBytes + base64DecodedByteLength(contentBase64))
+      options?.onProgress?.(ackedBytes, file.byteLength)
     },
     windowSize,
     options?.signal
@@ -287,7 +304,11 @@ export async function uploadExternalPathsToAgentSessionAttachments(
           {
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
-            slotGate
+            slotGate,
+            onProgress: context.onProgress
+              ? (sentBytes, totalBytes) =>
+                  context.onProgress?.({ sourcePath, sentBytes, totalBytes })
+              : undefined
           }
         )
         return () => result.uploaded.push({ sourcePath, path: stored.path, sourceIndex })

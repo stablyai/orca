@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import {
   chipScopes,
@@ -11,7 +12,10 @@ import {
   type NativeChatAttachmentOwner
 } from '../attachments/uploads/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
-import { stageNativeChatDraftFile } from '../drafts/native-chat-draft-attachment-staging'
+import {
+  stageNativeChatDraftFile,
+  startNativeChatStagedUploads
+} from '../drafts/native-chat-draft-attachment-staging'
 import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
 import { structuredAgentSessionIdOfDraftScope } from '../drafts/native-chat-draft-scope'
 import {
@@ -147,7 +151,8 @@ export function useNativeChatClipboardImagePaste({
           ? undefined
           : currentDraftScope(composer.attachmentScopeKey)
       const composerVisible = composer.mounted && !composer.disabled
-      const staged = owner.kind === 'local' && owner.stagingScope !== undefined
+      const remoteStaged = owner.kind === 'runtime-session' && !isWebClientLocation()
+      const staged = (owner.kind === 'local' && owner.stagingScope !== undefined) || remoteStaged
       let reason = 'destination-lost'
       if (pendingId && pendingClipboardImages.get(pendingId) === 'removed') {
         reason = 'removed'
@@ -177,6 +182,9 @@ export function useNativeChatClipboardImagePaste({
               pendingClipboardImages.delete(pendingId)
               if (staged) {
                 stageNativeChatDraftFile(scope, saved.tempPath)
+                if (remoteStaged && owner.kind === 'runtime-session') {
+                  void startNativeChatStagedUploads(scope, owner, [saved.tempPath])
+                }
               }
               return editInPlace
             }

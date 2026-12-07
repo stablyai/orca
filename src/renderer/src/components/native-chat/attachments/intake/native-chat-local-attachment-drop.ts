@@ -8,7 +8,11 @@ import {
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
 import type { NativeChatAttachmentOwner } from '../uploads/native-chat-attachment-owner'
-import { stageNativeChatDraftFile } from '../../drafts/native-chat-draft-attachment-staging'
+import {
+  stageNativeChatDraftFile,
+  startNativeChatStagedUploads
+} from '../../drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -23,6 +27,7 @@ import type {
 export async function attachNativeChatLocalAttachmentPaths(args: {
   reserved: NativeChatReservedAttachment[]
   owner: NativeChatAttachmentOwner
+  draftScopeKey?: string
   chips: NativeChatPendingAttachmentChips
   options?: NativeChatAttachmentFocusOptions
   claimedPaths: Set<string>
@@ -38,6 +43,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
   const {
     reserved,
     owner,
+    draftScopeKey,
     chips,
     options,
     claimedPaths,
@@ -94,19 +100,35 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           apply: (insertReferences) => {
             const completion = { focus: false, insertReferences }
             let attached = false
+            const stagingScope =
+              owner.kind === 'local'
+                ? owner.stagingScope
+                : owner.kind === 'runtime-session'
+                  ? (draftScopeKey ?? structuredAgentSessionDraftScopeKey(owner.sessionId))
+                  : undefined
+            const uploadsByScope = new Map<string, string[]>()
             for (const { path, chipId } of readable) {
-              const scope =
-                owner.kind === 'local' && owner.stagingScope
-                  ? nativeChatPendingAttachmentScope(owner.stagingScope, chipId)
-                  : null
+              const scope = stagingScope
+                ? nativeChatPendingAttachmentScope(stagingScope, chipId)
+                : null
               const retained = isAgentInlineImagePath(path)
                 ? chips.resolve(chipId, path, undefined, completion)
                 : chips.attachReferences([{ id: chipId, path }], completion)
               if (retained && scope) {
                 retainedPaths.add(path)
                 stageNativeChatDraftFile(scope, path)
+                if (owner.kind === 'runtime-session') {
+                  const list = uploadsByScope.get(scope) ?? []
+                  list.push(path)
+                  uploadsByScope.set(scope, list)
+                }
               }
               attached = retained || attached
+            }
+            if (owner.kind === 'runtime-session') {
+              for (const [scope, paths] of uploadsByScope) {
+                void startNativeChatStagedUploads(scope, owner, paths)
+              }
             }
             return attached
           },

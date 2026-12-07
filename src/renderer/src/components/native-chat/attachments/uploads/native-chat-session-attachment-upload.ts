@@ -80,9 +80,18 @@ export async function prepareNativeChatSessionAttachmentUpload(
 /** Upload to the paired chat store; chips own progress display and callers report failures. */
 export function uploadNativeChatSessionAttachmentPaths(
   paths: string[],
-  target: AgentSessionAttachmentUploadTarget
+  target: AgentSessionAttachmentUploadTarget,
+  requestId?: string
 ): Promise<AgentSessionAttachmentPathUploadResult> {
-  return window.api.fs.uploadPathsToAgentSessionAttachments({ ...target, paths })
+  return window.api.fs.uploadPathsToAgentSessionAttachments({
+    ...target,
+    paths,
+    ...(requestId ? { requestId } : {})
+  })
+}
+
+export function abortNativeChatSessionAttachmentUpload(requestId: string): void {
+  void window.api.fs.abortAgentSessionAttachmentUpload?.({ requestId }).catch(() => {})
 }
 
 /** The runtime status slice evicts replaced peers and accepts only current pairing snapshots. */
