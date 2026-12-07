@@ -6,6 +6,7 @@ import { chatPaneKey } from './external-conversation-chat'
 import { ChatDeliveries } from './external-conversation-chat-delivery'
 import { ChatTurns } from './external-conversation-chat-turns'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
+import type { ConversationEvent } from './external-conversation-events'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 
 vi.mock('../runtime/orchestration/turn-delivery/send-agent-turn', () => ({
@@ -46,9 +47,10 @@ async function pendingThreadSend() {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     journalReads: async () => ({ submission: async () => pending })
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads only the store and the send's journal row.
   const chats = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads only the store and the send's journal row.
     current: () => host as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
     ensure: async () => host as never,
     onChanged: () => () => {}
   }
@@ -69,13 +71,13 @@ async function pendingThreadSend() {
 }
 
 function chatOf(deliveries: ChatDeliveries, fill: ConversationReplyFill) {
-  const emitted: Record<string, unknown>[] = []
+  const emitted: ConversationEvent[] = []
   const chats = new ChatTurns({
     setTimer: () => ({ cancel: () => {} }),
     now: () => 50_000,
     workerActivities: async () => null,
     linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
-    emit: (event) => emitted.push(event as Record<string, unknown>),
+    emit: (event) => emitted.push(event),
     readHookRow: () => null,
     pendingPrompt: () => null,
     chatTurnOrigin: (id, at) => deliveries.origin(id, at),
