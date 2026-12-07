@@ -1,7 +1,7 @@
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { paneKeyPtyId } from './key-state'
@@ -23,6 +23,9 @@ export function bindTerminalPaneStatusLifecycle(
 ): void {
   agentHookServer.setTerminalPaneLifecycle({
     retireSavedRecord: (paneKey, exitedAt) => runtime?.retireExitedPaneResume(paneKey, exitedAt),
+    agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
+    modelWaitElapsed: async (paneKey, wait) =>
+      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false
@@ -35,9 +38,7 @@ export function bindTerminalPaneStatusLifecycle(
         // A typed agent holds no launch, and a shell without command marks (cmd.exe) says nothing
         // when it quits, so the proof stands on its own; a launch replaced meanwhile voids it.
         const launch = launchOf()
-        return (
-          (await paneShellAlone(runtime, paneKey, agent, () => launchOf() === launch)) !== false
-        )
+        return await paneShellAlone(runtime, paneKey, agent, () => launchOf() === launch)
       } catch {
         return false
       }
@@ -100,9 +101,10 @@ export function bindTerminalPaneStatusLifecycle(
         return false
       }
       const session = store.getWorkspaceSession(
-        !isLocalHookConnectionId(row.connectionId ?? null) && row.connectionId
-          ? toSshExecutionHostId(row.connectionId)
-          : undefined
+        paneSessionPartition(
+          row.worktreeId,
+          isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
+        )
       )
       const tab = session.tabsByWorktree?.[row.worktreeId]?.find((tab) => tab.id === parsed.tabId)
       return Boolean(

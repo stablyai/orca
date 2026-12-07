@@ -79,6 +79,7 @@ export type Env = {
   DIRECTOR_EDGE_URL?: string
   DIRECTOR_FRONT_DOOR_URL?: string
   DIRECTOR_FRONT_DOOR_COUNTRIES?: string
+  DIRECTOR_TAKE_BACK?: string
 }
 
 export type EdgeClaims = {

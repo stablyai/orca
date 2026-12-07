@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { access, readFile, realpath, stat } from 'node:fs/promises'
-import { constants } from 'node:fs'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { basename, delimiter, isAbsolute, resolve } from 'node:path'
+import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
 import {
   getExecutableNames,
   normalizePathEntry
@@ -9,7 +9,9 @@ import {
 import { agentModelCatalogScriptEntry } from './agent-model-catalog-script-entry'
 
 // Config files are small; anything larger keeps the cheaper file-identity stamp.
-const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
+export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
+const CATALOG_ENV =
+  /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
 
 async function fileStamp(path: string, byContent = false): Promise<unknown> {
   try {
@@ -42,6 +44,7 @@ export async function agentModelCatalogInputStamp(input: {
   cwd: string
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
+  credentialFiles?: readonly string[]
 }): Promise<string> {
   const pathEnv = input.env.PATH ?? input.env.Path ?? ''
   let executable = resolve(input.cwd, input.command)
@@ -50,11 +53,10 @@ export async function agentModelCatalogInputStamp(input: {
       const directory = normalizePathEntry(process.platform, entry)
       for (const name of getExecutableNames(process.platform, input.command)) {
         const candidate = resolve(input.cwd, directory, name)
-        try {
-          await access(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
+        if (await isRunnableCommandAsync(process.platform, candidate)) {
           executable = candidate
           break search
-        } catch {}
+        }
       }
     }
   }
@@ -63,9 +65,19 @@ export async function agentModelCatalogInputStamp(input: {
     .toLowerCase()
   const operand = agentModelCatalogScriptEntry(interpreter, input.prefixArgs ?? [])
   const script = operand ? resolve(input.cwd, operand) : undefined
-  return JSON.stringify([
-    await fileStamp(executable),
-    script ? await fileStamp(script) : null,
-    await Promise.all((input.configFiles ?? []).map((file) => fileStamp(file, true)))
-  ])
+  const env = Object.entries(input.env)
+    .filter(([key]) => CATALOG_ENV.test(key))
+    .sort(([left], [right]) => left.localeCompare(right))
+  return createHash('sha256')
+    .update(
+      JSON.stringify([
+        await fileStamp(executable),
+        script ? await fileStamp(script) : null,
+        input.prefixArgs ?? [],
+        env,
+        await Promise.all((input.configFiles ?? []).map((file) => fileStamp(file, true))),
+        await Promise.all((input.credentialFiles ?? []).map((file) => fileStamp(file)))
+      ])
+    )
+    .digest('hex')
 }

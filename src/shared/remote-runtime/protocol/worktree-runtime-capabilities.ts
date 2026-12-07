@@ -4,6 +4,10 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../sidebar-list/feed/sidebar-inp
 export const WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY =
   'worktree.rename-error-dismiss.v1' as const
 
+// Hosts serving worktree.autoName.{availability,retry,dismiss}; older hosts show the failure without actions.
+export const WORKTREE_AUTO_NAME_ACTIONS_RUNTIME_CAPABILITY =
+  'worktree.auto-name-actions.v1' as const
+
 export const WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY =
   'worktree.open-existing-branch.v1' as const
 // Older hosts advertised V2 while still accepting the V1 wire value.
@@ -36,6 +40,9 @@ export const FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY =
 // Replay ambiguous creates only with advertised idempotency support; older hosts strip clientMutationId. status.worktreeCreateIdempotency supplies optional retention policy.
 export const WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
   'worktree.create-idempotency.v1' as const
+// Hosts that honor clientMutationReplayOnly on worktree.create, refusing unknown/expired keys instead of creating a duplicate.
+export const WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY =
+  'worktree.create-replay-only.v1' as const
 // Hosts whose create settings (nest, keep local main) are edited in place from Settings; clients stop sending theirs.
 export const WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY =
   'worktree.create.host-owned-settings.v1' as const
@@ -128,6 +135,7 @@ export const WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
 export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
   WORKTREE_RENAME_ERROR_DISMISS_RUNTIME_CAPABILITY,
+  WORKTREE_AUTO_NAME_ACTIONS_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY,
@@ -142,6 +150,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY,
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,

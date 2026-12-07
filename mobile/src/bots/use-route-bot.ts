@@ -1,3 +1,4 @@
+import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
@@ -8,7 +9,6 @@ import {
 } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { readBotAvatarUploads } from './bot-avatar-uploads'
 import { botActivityRead, type SheetActivity, type SheetBot } from './bot-sheet-operations'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from './host-bot-row-facts'
 import { startHostBotRefresh } from './host-bot-refresh'
@@ -32,6 +32,8 @@ export type RouteBot = {
   listStatus: BotRowStatus | null
   /** Its Needs you items that aren't stale, as the host's bot list counts them. */
   needsYou: number
+  /** Its work that is someone else's, as the host's bot list read it; its counts leave it out. */
+  othersWork?: BotOthersWork
   /** Takes the host's reply to an edit, so every screen shows it at once. */
   applyBot: (bot: SheetBot) => void
   /** Re-reads the bot and its Activity, e.g. as the sheet opens over a newer desktop edit. */
@@ -68,7 +70,6 @@ export function useRouteBot({
     entry?.bots.find(
       (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === worktreeId
     ) ?? null
-  const [uploadUri, setUploadUri] = useState<string | undefined>(undefined)
   const scope = `${hostKey}\n${worktreeId}`
   const [activityScope, setActivityScope] = useState(scope)
   const [activity, setActivity] = useState<SheetActivity | null>(null)
@@ -77,7 +78,6 @@ export function useRouteBot({
   const [reads, setReads] = useState(0)
   const [itemReads, setItemReads] = useState(0)
   const previousScope = useRef(scope)
-  const avatarCache = useRef(new Map<string, string>())
   const readRef = useRef<() => void>(() => {})
   const ready = enabled && client !== null && connState === 'connected'
 
@@ -142,16 +142,13 @@ export function useRouteBot({
           return
         }
         routeBotId = found.id
-        const [uploads, answer] = await Promise.all([
-          readBotAvatarUploads(client, [found], avatarCache.current),
-          botActivityRead.request(client, { botId: found.id }).then(
-            (reply) => readHostMethodReply(reply, botActivityRead.interpret),
-            (error: unknown): HostMethodReply<never> => ({
-              kind: 'failed',
-              message: errorText(error)
-            })
-          )
-        ])
+        const answer = await botActivityRead.request(client, { botId: found.id }).then(
+          (reply) => readHostMethodReply(reply, botActivityRead.interpret),
+          (error: unknown): HostMethodReply<never> => ({
+            kind: 'failed',
+            message: errorText(error)
+          })
+        )
         // A failed read keeps what the sheet shows rather than blanking it.
         if (current) {
           setReads((count) => count + 1)
@@ -159,7 +156,6 @@ export function useRouteBot({
             itemsDue = false
             setItemReads((count) => count + 1)
           }
-          setUploadUri(uploads.get(found.id))
           if (answer.kind === 'answered') {
             setActivity(answer.value.activity)
           } else {
@@ -209,12 +205,13 @@ export function useRouteBot({
   }
   return {
     bot,
-    avatar: mobileBotAvatarSource(bot, uploadUri),
+    avatar: mobileBotAvatarSource(bot),
     activity: activityScope === scope ? activity : null,
     activityLoading: activityScope === scope ? activityLoading : ready,
     activityError: activityScope === scope ? activityError : null,
     listStatus: entry?.statusByBotId.get(bot.id) ?? null,
     needsYou: entry?.needsYou[bot.id] ?? 0,
+    ...(entry?.othersWork?.[bot.id] ? { othersWork: entry.othersWork[bot.id] } : {}),
     applyBot,
     refresh,
     reads,

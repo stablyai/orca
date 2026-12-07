@@ -192,6 +192,8 @@ function mobileSessionTabEqual(
         a.canGoForward === b.canGoForward &&
         a.faviconUrl === b.faviconUrl &&
         a.browserProfileId === b.browserProfileId &&
+        a.clientHost?.deviceName === b.clientHost?.deviceName &&
+        a.clientHost?.offline === b.clientHost?.offline &&
         a.certificateFailure?.challengeId === b.certificateFailure?.challengeId &&
         a.certificateFailure?.canProceed === b.certificateFailure?.canProceed
       )
@@ -292,6 +294,8 @@ export function mergeTerminalListWithKnownRecords(
     // Keep richer themes absent from terminal.list so polling cannot reset the WebView.
     return {
       ...terminal,
+      // The session tab names this pane itself; terminal.list may carry the tab's name for every pane.
+      title: sessionTerminal?.title ?? terminal.title,
       terminalTheme:
         sessionTerminal?.terminalTheme ?? currentTerminal?.terminalTheme ?? terminal.terminalTheme
     }

@@ -39,6 +39,8 @@ export type NativeChatSubscriptionFrame =
       messages: NativeChatMessage[]
       lifecycle?: NativeChatTurnLifecycle
     }
+  /** Desktop-only: rows already shown, rewritten in place under the same ids. */
+  | { type: 'updated'; messages: NativeChatMessage[] }
 
 export type NativeChatAppendedPayload = {
   subscriptionId: string
@@ -84,7 +86,7 @@ export type NativeChatApi = {
     /** The user opened or paged this chat: may start its stopped local WSL distro (E9). */
     options?: NativeChatReadSessionOptions
   ) => Promise<NativeChatReadSessionResult>
-  /** First frame is a bounded snapshot; later frames contain only appended messages. */
+  /** First frame is a bounded snapshot; later frames carry only appended or rewritten messages. */
   subscribe: (
     args: NativeChatSubscribeArgs,
     onFrame: (frame: NativeChatSubscriptionFrame) => void

@@ -1,5 +1,5 @@
 import nacl from 'tweetnacl'
-import type { MobileE2EEPayloadKind } from './mobile-e2ee-v2-contract'
+import type { MobileE2EEPayloadKind, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 
 export type MobileE2EEDirection = 'mobile-to-desktop' | 'desktop-to-mobile'
 
@@ -13,7 +13,25 @@ export type SecretboxOpen = (
 /** NaCl secretbox seal: the MAC followed by the ciphertext, as tweetnacl returns it. */
 export type SecretboxSeal = (message: Uint8Array, nonce: Uint8Array, key: Uint8Array) => Uint8Array
 
+/** AES-256-GCM AEAD seal returning `[12-byte iv][16-byte tag][ciphertext]`. */
+export type AeadSeal = (
+  plaintext: Uint8Array,
+  iv: Uint8Array,
+  key: Uint8Array,
+  aad: Uint8Array
+) => Uint8Array<ArrayBuffer>
+
+/** AES-256-GCM AEAD open taking `[12-byte iv][16-byte tag][ciphertext]`; null on auth failure. */
+export type AeadOpen = (
+  frame: Uint8Array,
+  iv: Uint8Array,
+  key: Uint8Array,
+  aad: Uint8Array
+) => Uint8Array | null
+
 const NONCE_LENGTH = 24
+const AES_GCM_IV_LENGTH = 12
+const AES_GCM_TAG_LENGTH = 16
 const SESSION_ID_LENGTH = 32
 const HEADER_LENGTH = SESSION_ID_LENGTH + 1 + 1 + 8
 const FRAME_VERSION = 2
@@ -26,14 +44,30 @@ export function sealMobileE2EEV2Frame(args: {
   direction: MobileE2EEDirection
   payloadKind: MobileE2EEPayloadKind
   counter: bigint
+  cipher?: MobileE2EEV2Cipher
   sealSecretbox?: SecretboxSeal
+  sealAes256Gcm?: AeadSeal
 }): Uint8Array<ArrayBuffer> {
   validateFrameInputs(args.key, args.sessionId, args.counter)
-  const header = encodeHeader(args)
+  if (args.cipher === 'aes-256-gcm') {
+    if (!args.sealAes256Gcm) {
+      throw new Error('AES-256-GCM seal primitive is unavailable')
+    }
+    // Pass the 42-byte header as AEAD AAD to avoid copying the payload into a combined plaintext buffer.
+    const iv = encodeAesGcmIv(args)
+    const aad = encodeHeader(args)
+    return args.sealAes256Gcm(args.payload, iv, args.key, aad)
+  }
   const nonce = encodeNonce(args)
-  const plaintext = concatBytes([header, args.payload])
+  // Write header and payload directly into one plaintext buffer to avoid an extra allocation and copy.
+  const plaintext = new Uint8Array(HEADER_LENGTH + args.payload.length)
+  writeHeader(plaintext, args)
+  plaintext.set(args.payload, HEADER_LENGTH)
   const ciphertext = (args.sealSecretbox ?? nacl.secretbox)(plaintext, nonce, args.key)
-  return concatBytes([nonce, ciphertext])
+  const out = new Uint8Array(NONCE_LENGTH + ciphertext.length)
+  out.set(nonce, 0)
+  out.set(ciphertext, NONCE_LENGTH)
+  return out
 }
 
 export function openMobileE2EEV2Frame(args: {
@@ -43,17 +77,29 @@ export function openMobileE2EEV2Frame(args: {
   direction: MobileE2EEDirection
   payloadKind: MobileE2EEPayloadKind
   expectedCounter: bigint
+  cipher?: MobileE2EEV2Cipher
   openSecretbox?: SecretboxOpen
+  openAes256Gcm?: AeadOpen
 }): Uint8Array | null {
   validateFrameInputs(args.key, args.sessionId, args.expectedCounter)
-  if (args.frame.length < NONCE_LENGTH + nacl.secretbox.overheadLength + HEADER_LENGTH) {
-    return null
-  }
   const expected = {
     sessionId: args.sessionId,
     direction: args.direction,
     payloadKind: args.payloadKind,
     counter: args.expectedCounter
+  }
+  if (args.cipher === 'aes-256-gcm') {
+    if (!args.openAes256Gcm || args.frame.length < AES_GCM_IV_LENGTH + AES_GCM_TAG_LENGTH) {
+      return null
+    }
+    const iv = encodeAesGcmIv(expected)
+    if (!equalBytes(args.frame.subarray(0, AES_GCM_IV_LENGTH), iv)) {
+      return null
+    }
+    return args.openAes256Gcm(args.frame, iv, args.key, encodeHeader(expected))
+  }
+  if (args.frame.length < NONCE_LENGTH + nacl.secretbox.overheadLength + HEADER_LENGTH) {
+    return null
   }
   const nonce = encodeNonce(expected)
   if (!equalBytes(args.frame.subarray(0, NONCE_LENGTH), nonce)) {
@@ -70,7 +116,22 @@ export function openMobileE2EEV2Frame(args: {
   if (!equalBytes(plaintext.subarray(0, HEADER_LENGTH), header)) {
     return null
   }
-  return plaintext.slice(HEADER_LENGTH)
+  return plaintext.subarray(HEADER_LENGTH)
+}
+
+function writeHeader(
+  target: Uint8Array,
+  args: {
+    sessionId: Uint8Array
+    direction: MobileE2EEDirection
+    payloadKind: MobileE2EEPayloadKind
+    counter: bigint
+  }
+): void {
+  target.set(args.sessionId, 0)
+  target[SESSION_ID_LENGTH] = directionByte(args.direction)
+  target[SESSION_ID_LENGTH + 1] = payloadKindByte(args.payloadKind)
+  writeUint64(target, SESSION_ID_LENGTH + 2, args.counter)
 }
 
 function encodeHeader(args: {
@@ -80,10 +141,7 @@ function encodeHeader(args: {
   counter: bigint
 }): Uint8Array {
   const header = new Uint8Array(HEADER_LENGTH)
-  header.set(args.sessionId, 0)
-  header[SESSION_ID_LENGTH] = directionByte(args.direction)
-  header[SESSION_ID_LENGTH + 1] = payloadKindByte(args.payloadKind)
-  writeUint64(header, SESSION_ID_LENGTH + 2, args.counter)
+  writeHeader(header, args)
   return header
 }
 
@@ -102,6 +160,22 @@ function encodeNonce(args: {
   nonce[15] = 0
   writeUint64(nonce, 16, args.counter)
   return nonce
+}
+
+function encodeAesGcmIv(args: {
+  sessionId: Uint8Array
+  direction: MobileE2EEDirection
+  payloadKind: MobileE2EEPayloadKind
+  counter: bigint
+}): Uint8Array {
+  const iv = new Uint8Array(AES_GCM_IV_LENGTH)
+  // Per-direction 256-bit key + monotonic 64-bit counter + payloadKind make every 96-bit IV strictly unique.
+  iv[0] = args.sessionId[0]!
+  iv[1] = args.sessionId[1]!
+  iv[2] = FRAME_VERSION
+  iv[3] = (directionByte(args.direction) << 1) | payloadKindByte(args.payloadKind)
+  writeUint64(iv, 4, args.counter)
+  return iv
 }
 
 function directionByte(direction: MobileE2EEDirection): number {
@@ -130,16 +204,6 @@ function writeUint64(target: Uint8Array, offset: number, value: bigint): void {
     target[offset + index] = Number(remaining & 0xffn)
     remaining >>= 8n
   }
-}
-
-function concatBytes(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
-  let offset = 0
-  for (const part of parts) {
-    result.set(part, offset)
-    offset += part.length
-  }
-  return result
 }
 
 function equalBytes(left: Uint8Array, right: Uint8Array): boolean {

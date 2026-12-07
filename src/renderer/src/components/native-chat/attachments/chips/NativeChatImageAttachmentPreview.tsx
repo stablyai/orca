@@ -4,22 +4,19 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { useLocalImageSrc } from '@/components/editor/document-images/useLocalImageSrc'
-import { useNativeChatVideoSrc } from '../../media/notes/video/use-native-chat-video-src'
+import { localImagePathToSrc } from '@/components/editor/document-images/local-image-src-path'
+import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
-import { useNativeChatAttachmentNotes } from '../../media/notes/native-chat-attachment-notes'
-import {
-  restoreNativeChatCleanImage,
-  takeNativeChatNotedImage,
-  useNativeChatNotesOriginal
-} from '../../media/notes/native-chat-chip-notes'
-import { showNativeChatNotesNotice } from '../../media/notes/native-chat-notes-notice'
-import { nativeChatNotesImageName } from '../../media/notes/native-chat-media-notes'
-import { useNativeChatHeldNotesCount } from '../../media/notes/native-chat-held-notes'
+import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
   copyableNativeChatImageSrc,
   keepPreviewOpenForChatMenu
 } from '../../media/images/native-chat-image-copy'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
 import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
@@ -34,9 +31,11 @@ type Props = {
   number?: number
   /** The paired server the chat runs on; a file stored there is read back through it. */
   hostEnvironmentId?: string
-  /** The draft holding this chip, whose marked images keep their notes. */
+  /** The message box draft holding this chip. Set, Annotate puts a marked copy and its notes there;
+   *  outside a chat's message box (an item comment, the browser's annotation strip) it only views. */
   notesScopeKey?: string
-  onRemove: (id: string) => void
+  /** Absent where the image only shows, as an answer held to send later does. */
+  onRemove?: (id: string) => void
 }
 
 export function NativeChatImageAttachmentPreview({
@@ -115,7 +114,7 @@ function NativeChatUnavailableImageChip({
   id: string
   name: string
   number?: number
-  onRemove: (id: string) => void
+  onRemove?: (id: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const pasted = isNativeChatPastedImagePath(name)
@@ -148,7 +147,7 @@ function NativeChatUnavailableImageChip({
         </div>
         <ImageNumberBadge number={number} />
       </div>
-      <RemoveAttachmentButton onRemove={() => onRemove(id)} />
+      {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(id)} /> : null}
     </div>
   )
 }
@@ -162,31 +161,19 @@ function NativeChatImageThumbnail({
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const [isOpen, setIsOpen] = useState(false)
-  // A marked image's notes reopen editable on the media they were made on.
-  const notes = useNativeChatAttachmentNotes(notesScopeKey ?? '', attachment.id)
   const [isNearViewport, setIsNearViewport] = useState(false)
   const thumbnailRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = thumbnailRef.current
-    if (!element) {
+    if (!element || isNearViewport) {
       return
     }
-    if (typeof IntersectionObserver === 'undefined') {
-      setIsNearViewport(true)
-      return
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting) {
-          setIsNearViewport(true)
-          observer.disconnect()
-        }
-      },
-      { rootMargin: '128px' }
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+    return observeTranscriptVisibility(element, (visible) => {
+      if (visible) {
+        setIsNearViewport(true)
+      }
+    })
+  }, [isNearViewport])
   const isPending = attachment.pending === true
   // A stored attachment is a path on the paired server, read back through that server.
   const readEnvironmentId =
@@ -205,7 +192,7 @@ function NativeChatImageThumbnail({
     [readEnvironmentId]
   )
   const localSrc = useLocalImageSrc(
-    !isPending && (isNearViewport || isOpen) ? attachment.path : undefined,
+    !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
     attachment.path,
     attachment.connectionId,
     hostReadContext,
@@ -215,54 +202,31 @@ function NativeChatImageThumbnail({
   // Use the immediate clipboard preview for thumbnails and prefer the stored file for full-size viewing.
   const thumbnailSrc = attachment.previewUrl ?? localSrc
   const fullSizeSrc = localSrc ?? attachment.previewUrl
-  // Reopened, a marked image is edited on its clean original; the viewer waits until that is read.
-  // A video frame's notes reopen on the video itself, where each note can move to its frame.
-  const videoNotes = notes?.kind === 'video' ? notes : null
-  const image = useNativeChatNotesOriginal(videoNotes ? null : notes, isOpen, hostReadContext)
-  const video = useNativeChatVideoSrc(isOpen ? (videoNotes?.source.path ?? null) : null)
-  const original = videoNotes ? { src: video.src ?? undefined, failed: video.failed } : image
-  // A marked image is named for the media its notes are on, not as a generic pasted image.
-  const filename = notes
-    ? nativeChatNotesImageName(notes.mediaName, undefined)
-    : attachmentLabel(attachment.path, t)
-  const pendingLabel = attachment.pendingName
-    ? t('components.native-chat.composer.uploadingFile', 'Uploading {{name}}…', {
-        name: attachment.pendingName
-      })
-    : t('components.native-chat.composer.imageSaving', 'Saving pasted image…')
-  const label = isPending ? (attachment.pendingName ?? pendingLabel) : filename
+  const filename = attachmentLabel(attachment.path, t)
+  const converting =
+    attachment.pendingName !== undefined && isAgentConvertibleImagePath(attachment.pendingName)
+  const pendingLabel = !attachment.pendingName
+    ? t('components.native-chat.composer.imageSaving', 'Saving pasted image…')
+    : converting
+      ? t('components.native-chat.composer.convertingImage', 'Converting {{name}} to JPEG…', {
+          name: attachment.pendingName
+        })
+      : t('components.native-chat.composer.uploadingFile', 'Uploading {{name}}…', {
+          name: attachment.pendingName
+        })
+  const label = !isPending
+    ? filename
+    : converting
+      ? pendingLabel
+      : (attachment.pendingName ?? pendingLabel)
   // A dropped document uploads as a chip too, and becomes an `@` reference once stored.
   const isFile =
-    attachment.pendingName !== undefined && !isAgentInlineImagePath(attachment.pendingName)
+    attachment.pendingName !== undefined &&
+    !converting &&
+    !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
   // The thumbnail may be the downscaled clipboard preview; copy only the file.
   const copySrc = copyableNativeChatImageSrc(localSrc)
-  // Notes kept for this image while the message box held a command mark it too.
-  const keptCount = useNativeChatHeldNotesCount(notesScopeKey, attachment.path || undefined)
-  const notesLabel = notes
-    ? t('components.native-chat.notes.chipCount', '{{count}} notes', {
-        defaultValue_one: '{{count}} note',
-        count: notes.notes.length
-      })
-    : keptCount > 0
-      ? t('components.native-chat.notes.kept', 'Notes kept')
-      : null
-  // Reopened in the viewer: these notes are being edited and are replaced when it closes.
-  const editing = isOpen && notes !== null
-  const remove = (): void => {
-    if (!notes || !notesScopeKey) {
-      onRemove(attachment.id)
-      return
-    }
-    const putBack = takeNativeChatNotedImage(notesScopeKey, attachment.id)
-    showNativeChatNotesNotice(notesScopeKey, {
-      text: t('components.native-chat.notes.notesRemoved', '{{count}} notes removed', {
-        defaultValue_one: '{{count}} note removed',
-        count: notes.notes.length
-      }),
-      undo: putBack
-    })
-  }
 
   return (
     <>
@@ -273,7 +237,7 @@ function NativeChatImageThumbnail({
             number,
             isPending
               ? pendingLabel
-              : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}${notesLabel ? `, ${notesLabel}` : ''}`,
+              : `${t('components.native-chat.composer.viewAttachment', 'View image')}: ${label}`,
             t
           )}
           aria-busy={isPending}
@@ -286,12 +250,12 @@ function NativeChatImageThumbnail({
             <img
               src={thumbnailSrc}
               alt={label}
-              className={`size-full object-cover${isPending || editing ? ' opacity-50' : ''}`}
+              className={`size-full object-cover${isPending ? ' opacity-50' : ''}`}
             />
           ) : isPending ? (
             <span className="flex max-w-full flex-col items-center gap-1 px-1">
               <LoadingSpinner className="size-4 shrink-0 text-muted-foreground" />
-              {attachment.pendingName ? (
+              {attachment.pendingName && (!converting || number === undefined) ? (
                 <span className="max-w-full truncate text-xs text-muted-foreground">
                   {attachment.pendingName}
                 </span>
@@ -307,41 +271,25 @@ function NativeChatImageThumbnail({
           </span>
         ) : null}
         <ImageNumberBadge number={number} />
-        {notesLabel ? (
-          <span
-            title={notesLabel}
-            className="pointer-events-none absolute inset-x-0.5 bottom-0.5 truncate rounded bg-background/90 px-1 text-center text-2xs font-medium text-foreground tabular-nums"
-          >
-            {editing ? t('components.native-chat.notes.editing', 'Editing…') : notesLabel}
-          </span>
-        ) : null}
-        <RemoveAttachmentButton onRemove={remove} />
+        {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <NativeChatMediaViewer
-        open={isOpen && (!notes || Boolean(original.src) || original.failed)}
+        open={isOpen}
         onOpenChange={setIsOpen}
-        key={notes ? (original.src ? 'original' : 'marked') : 'plain'}
-        src={(notes ? original.src : null) ?? fullSizeSrc ?? null}
-        title={notes?.mediaName ?? label}
-        source={notes?.source ?? { path: attachment.path }}
+        src={fullSizeSrc ?? null}
+        title={label}
+        source={{
+          path: attachment.path,
+          ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
+        }}
         opener={thumbnailRef}
-        initialNotes={notes && original.src ? notes.notes : undefined}
-        kind={videoNotes && original.src ? 'video' : 'image'}
-        // Without its clean original a marked image can only be viewed: new marks would land on old ones.
-        annotatable={!notes || Boolean(original.src)}
-        replacesAttachmentId={attachment.id}
-        // The marked image takes this chip's place; Undo puts this chip and its notes back.
-        onAttached={
-          notesScopeKey ? () => takeNativeChatNotedImage(notesScopeKey, attachment.id) : undefined
-        }
-        onCleared={
-          notes && notesScopeKey
-            ? () =>
-                // A frame has no clean image to go back to: it just leaves the message.
-                videoNotes
-                  ? takeNativeChatNotedImage(notesScopeKey, attachment.id)
-                  : restoreNativeChatCleanImage(notesScopeKey, attachment.id, notes)
-            : undefined
+        // Notes go into this chat's message box as a marked copy and text; elsewhere it only views.
+        annotatable={Boolean(onRemove && notesScopeKey)}
+        // Numbering goes on after the notes already in the message, as it does for a sent message.
+        offset={
+          isOpen && notesScopeKey
+            ? nativeChatSentNotesNumberMax(readNativeChatComposerDraft(notesScopeKey).text)
+            : 0
         }
         onInteractOutside={keepPreviewOpenForChatMenu}
         copySrc={copySrc}

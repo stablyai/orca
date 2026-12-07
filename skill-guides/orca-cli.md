@@ -23,7 +23,7 @@ Use `orca` when Orca's running editor/runtime is the source of truth. Use plain 
 
 **Dev builds (`pnpm dev`):** after `pnpm build:cli` the dev CLI is `orca-dev`, and `./config/scripts/orca-dev.mjs` invokes it worktree-locally without depending on the /usr/local/bin symlink. Plain `orca` targets any installed production Orca.
 
-Prefer `--json` for agent-driven calls. If the CLI is missing, say so explicitly instead of inspecting source files first.
+Prefer `--json` for agent-driven calls, but run `skills get` without it so the guide stays Markdown. If the CLI is missing, say so explicitly instead of inspecting source files first.
 
 ## Full Handoffs
 
@@ -73,13 +73,15 @@ If a launch reply is lost, use the returned `operationId` to re-issue the exact 
 
 ## Agents by ID
 
-Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`; what Copy Orca Session ID copies). Use it to find and read agents:
+Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`; what Copy Orca Session ID copies). Use it to find, read and message agents:
 
 - `ORCA agent list --json` lists agents in this host's workspaces, with `orcaSessionId`, `kind` (chat or terminal), state, workspace and last reply. A terminal agent has no ID until it first reports to Orca. Agents on other hosts are not listed; the output names those hosts and the `--environment` to use. A finished terminal agent stays listed as done while asleep, even after Orca restarts, unless it was reopened and slept again before doing anything new. An agent put to sleep mid-turn is not listed. After reopening, a terminal agent reappears only once it reports to Orca (for Codex, on its next turn). `agent read <id>` still reads it in all these cases.
 - `ORCA agent show <id> --json` shows where one agent is (none if closed, two if resumed in two panes). A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.
 - `ORCA agent read <id> --json` reads what the agent said: a chat's history or a terminal agent's transcript, never its screen. It needs no running agent and never starts one. `state` describes the latest turn in this read's own history: `working` means that history shows an unfinished turn and the reply may not be there yet; a missing `state` means unknown, never done. A terminal agent that exited mid-turn may keep reading `working`; check `ORCA agent show`. `agent list`/`show` report the last state known to Orca, which may differ. A terminal agent is readable while Orca knows its transcript (open, or asleep in a workspace; on Windows, a sleeping WSL agent only once its tab is reopened).
+- `ORCA agent send <id> "<text>" --json` sends a message to a chat agent on the host it runs on (add `--environment <host>` for one on a paired host). A busy chat queues it behind its current turn; `--now` steers the running turn instead. "Accepted" means the chat took the message, not that the agent read or answered it. Terminal agents are refused; message them with `orchestration send` to their terminal handle. If the reply is lost, rerun the exact command with `--retry-request <requestId>`: it only replays that send and never sends twice, and refuses once the host no longer keeps its receipt (normally up to about 30 days, same host and caller only).
+- `ORCA agent wait <requestId> [--timeout <seconds>] --json` waits for the turn that took that message, on the same host as the send. `done` means that turn ended, with its `outcome`; only `success` means it answered, and `turn: shared` means the message joined a turn another message opened. `timed_out` means still queued or running (run the wait again); `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. Read the reply with `agent read`.
 
-A chat keeps its ID across `/clear`; a terminal agent gets a new one, and its old ID stops finding it. Find the current ID with `ORCA agent list --json`; the agent's terminal handle doesn't change with `/clear`. A provider's own conversation id or a `term_…` handle is refused with the ID to use. To message an agent, use `orchestration send` (see Messaging agents); a sleeping terminal agent can't be messaged, so reopen its workspace first.
+A chat keeps its ID across `/clear`; a terminal agent gets a new one, and its old ID stops finding it. Find the current ID with `ORCA agent list --json`; the agent's terminal handle doesn't change with `/clear`. A provider's own conversation id or a `term_…` handle is refused with the ID to use. To message a chat and follow its turn, use `agent send` and `agent wait`; for mail, use `orchestration send` (see Messaging agents). A sleeping terminal agent can't be messaged, so reopen its workspace first.
 
 ## Messaging agents
 
@@ -297,8 +299,8 @@ Terminal rules:
 - A chat tab has no terminal handle, so `terminal rename` cannot rename it. Use `ORCA chat rename --session <sessionId> --name "New Name" --json` with the `sessionId` `agent launch` printed; inside a chat, omit `--session` to rename that chat.
 - `terminal create --title` and `terminal rename` set the tab title, which `terminal list` reports under `visualLayouts`. `terminal set-pane-title` sets one pane's title, reported as `terminals[].paneTitle`. `terminals[].title` may be the tab title or the running program's own title, which agents repaint constantly, so never match on it to re-find a terminal.
 - `terminals[].agentIdentity`, when present, is only the agent type (e.g. `codex`), not a session identity, so two Codex panes share it. To find a specific agent's terminal, join `worktree ps --json` `agents[].paneKey` (`<tabId>:<leafId>`) to the `tabId` and `leafId` of a `terminal list` row to get its handle.
-- `terminal switch` changes the terminal the user is looking at, so run it only when the user asked to switch. Commands that act on one terminal take `--terminal <handle>`, so they never need a switch.
-- A paired server has no window. `terminal switch --environment <name>` moves the desktop app on this machine to that server's terminal, and reports `navigated: false` when no desktop here shows that server.
+- `terminal switch` asks an Orca window to show a terminal, so run it only when the user asked to switch. Commands that act on one terminal take `--terminal <handle>`, so they never need a switch.
+- `terminal switch --environment <name>` asks that server's window first, then this machine's desktop app if the server succeeds without confirming; `navigated: false` means neither confirmed it.
 - Use `terminal read` before `terminal send` unless the next input is obvious.
 - `terminal read` returns accumulated output with escape sequences stripped, not the rendered screen, so anything that repaints (shells, progress bars, TUIs) reads as stacked fragments. Use `--screen` whenever the answer depends on what the terminal actually shows.
 - `--screen` and `--cursor` are mutually exclusive: a screen read is the current frame and has no history to page.
@@ -311,7 +313,7 @@ Terminal rules:
 - An older host reports a legacy `old-host` fallback for an ordinary send and refuses `--wait-submit` or `--retry-request` before input, because it cannot provide durable replay.
 - For structured coordination, invoke the `orchestration` skill; it uses `orca orchestration ...` commands for messages, task DAGs, dispatches, inbox/reply flows, and coordinator loops. A receiving agent can run `orca orchestration check --peek --format --json` to render its unread mail in agent-readable form; this checks the caller's inbox and does not remotely deliver input to another terminal.
 - Start a fresh agent with `agent launch` in the current worktree, or `worktree create --agent` for a separate checkout (see Starting agents).
-- Use `terminal wait --for tui-idle` for agent CLIs such as Claude Code, Gemini, Codex, OMP, Pi, and Grok; always pass `--timeout-ms`.
+- Use `terminal wait --for tui-idle` for agent CLIs such as Claude Code, Codex, Gemini, Antigravity, OMP, Pi, and Grok; always pass `--timeout-ms`.
 - For long output, use cursor reads. After a limited tail preview, page from `oldestCursor`; after a cursor read, continue with `nextCursor` while `limited` is true and `nextCursor !== latestCursor`.
 - `--direction vertical` splits left/right. `--direction horizontal` splits top/bottom.
 
@@ -405,6 +407,7 @@ This guide covers worktrees, terminals, and handoffs on its own. At a gate below
 | Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries              | `references/browser.md`          |
 | Creating, editing, running, or inspecting scheduled automations                                                              | `references/automations.md`      |
 | Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook | `references/bots.md`             |
+| Using a card when a chart, structured table or visual comparison clarifies a Slack reply                                     | `references/slack-cards.md`      |
 | Running as a bot that uses or sets up an app through Composio, or starts on its events                                       | `references/composio.md`         |
 | Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery                               | `references/google-setup.md`     |
 | Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan     | `references/bot-import.md`       |

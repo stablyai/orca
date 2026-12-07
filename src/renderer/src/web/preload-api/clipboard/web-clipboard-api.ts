@@ -1,4 +1,5 @@
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
+import { generatedNoteImageRowsDecode } from '../../../../../shared/native-chat/media-notes/generated-note-image-rows'
 import { decodeBase64Bytes, encodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   agentSessionPastedImageName,
@@ -62,12 +63,17 @@ export async function readClipboardImageThumbnail(): Promise<ClipboardImageThumb
     const canvas = document.createElement('canvas')
     canvas.width = thumbnailSize.width
     canvas.height = thumbnailSize.height
-    const context = canvas.getContext('2d')
-    if (!context) {
-      return null
+    try {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return null
+      }
+      context.drawImage(bitmap, 0, 0, thumbnailSize.width, thumbnailSize.height)
+      return { dataUrl: canvas.toDataURL('image/png'), height: bitmap.height, width: bitmap.width }
+    } finally {
+      canvas.width = 0
+      canvas.height = 0
     }
-    context.drawImage(bitmap, 0, 0, thumbnailSize.width, thumbnailSize.height)
-    return { dataUrl: canvas.toDataURL('image/png'), height: bitmap.height, width: bitmap.width }
   } finally {
     bitmap.close()
   }
@@ -221,6 +227,11 @@ export async function saveWebClipboardImageAsTempFile(args?: {
 }) {
   if (!requireActiveEnvironmentOrNull()) {
     return null
+  }
+  // A drawn notes image passes the same whole-PNG, size and decoded-rows check as on desktop before
+  // it is sent.
+  if (args?.png && !(await generatedNoteImageRowsDecode(args.png))) {
+    throw new Error('Notes image is not a PNG Orca can save.')
   }
   const contentBase64 = args?.png
     ? encodeBase64Bytes(args.png)

@@ -11,7 +11,6 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   clipboardImageCopyErrorDescription,
@@ -63,6 +62,11 @@ export function NativeChatMediaViewerChrome({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // With notes, Close is what puts them in the message: its name says so.
+  const closeLabel =
+    noteCount > 0
+      ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
+      : t('components.native-chat.notes.close', 'Close')
   const copy = async (): Promise<void> => {
     if (!src) {
       return
@@ -209,8 +213,8 @@ export function NativeChatMediaViewerChrome({
         <Button
           type="button"
           onClick={onClose}
-          aria-label={t('components.native-chat.notes.close', 'Close')}
-          title={t('components.native-chat.notes.close', 'Close')}
+          aria-label={closeLabel}
+          title={closeLabel}
           variant="media-tool"
           size="icon-sm"
         >
@@ -276,64 +280,6 @@ export function NativeChatMediaViewerZoom({
         {t('components.native-chat.notes.fit', 'Fit')}
       </Button>
     </div>
-  )
-}
-
-/** Send at the bottom right (in the sheet when narrow), with why it is unavailable beside it. */
-export function NativeChatNotesSendButton({
-  canSend,
-  busy,
-  reason,
-  count,
-  onSend,
-  inSheet = false
-}: {
-  canSend: boolean
-  busy: boolean
-  reason: string | null
-  count: number
-  onSend: () => Promise<void>
-  inSheet?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <>
-      {reason ? (
-        <span
-          id="native-chat-notes-send-reason"
-          className={cn(
-            'text-xs',
-            inSheet
-              ? 'flex-1 text-media-paper-muted'
-              : 'rounded-md bg-media-canvas/80 px-2 py-1 text-media-canvas-foreground'
-          )}
-        >
-          {reason}
-        </span>
-      ) : null}
-      <Button
-        type="button"
-        variant="media-note"
-        size="sm"
-        disabled={!canSend}
-        onClick={() => void onSend()}
-        aria-describedby={reason ? 'native-chat-notes-send-reason' : undefined}
-        aria-label={t(
-          'components.native-chat.notes.sendLabel',
-          'Send {{count}} notes to this chat',
-          { defaultValue_one: 'Send {{count}} note to this chat', count }
-        )}
-      >
-        {busy
-          ? t('components.native-chat.notes.preparing', 'Preparing…')
-          : t('components.native-chat.notes.send', 'Send')}
-        <ShortcutKeyCombo
-          size="compact"
-          keys={isMacPlatform() ? ['⌘', '↵'] : ['Ctrl', '↵']}
-          onFill
-        />
-      </Button>
-    </>
   )
 }
 

@@ -51,7 +51,11 @@ const noPicture: Parameters<typeof BotPanelHeader>[0]['picture'] = {
   upload: () => {},
   undo: () => {},
   color: null,
-  pickColor: () => {}
+  pickColor: () => {},
+  outfit: null,
+  pickOutfit: () => {},
+  beginIntake: () => () => {},
+  uploads: () => 0
 }
 
 type Row = {
@@ -85,8 +89,8 @@ function scene(width: number, rows: Row[], groups = false) {
     width: width + 24,
     store: {
       runtimeEnvironments: [
-        environment('m4', 'm4 air'),
-        environment('m4down', 'm4 air'),
+        environment('m4', 'Work Mac'),
+        environment('m4down', 'Work Mac'),
         environment('long', 'build-server-linux-eu-west-2'),
         environment('long2', 'build-server-linux-eu-west-1')
       ],
@@ -134,17 +138,17 @@ function scene(width: number, rows: Row[], groups = false) {
 
 const STATES = (width: number): Row[] => [
   { label: `${width} px · this computer (unchanged)`, bot: on('local') },
-  { label: `${width} px · m4 air, idle`, bot: on(M4) },
+  { label: `${width} px · Work Mac, idle`, bot: on(M4) },
   {
-    label: `${width} px · m4 air, running`,
+    label: `${width} px · Work Mac, running`,
     bot: on(M4),
     quiet: RUNNING,
     counts: { needsYou: 0, working: 1 }
   },
-  { label: `${width} px · m4 air, needs you`, bot: on(M4), counts: { needsYou: 2, working: 0 } },
-  { label: `${width} px · m4 air, no schedule`, bot: on(M4), quiet: NOTHING },
-  { label: `${width} px · m4 air, paused`, bot: on(M4, { paused: true }) },
-  { label: `${width} px · m4 air, disconnected`, bot: on(M4), offline: true },
+  { label: `${width} px · Work Mac, needs you`, bot: on(M4), counts: { needsYou: 2, working: 0 } },
+  { label: `${width} px · Work Mac, no schedule`, bot: on(M4), quiet: NOTHING },
+  { label: `${width} px · Work Mac, paused`, bot: on(M4, { paused: true }) },
+  { label: `${width} px · Work Mac, disconnected`, bot: on(M4), offline: true },
   { label: `${width} px · long host`, bot: on(LONG) },
   { label: `${width} px · long host, shared prefix`, bot: on(LONG_2) }
 ]
@@ -154,11 +158,11 @@ export const normal = scene(340, STATES(340))
 export const narrow = scene(260, STATES(260))
 const PANEL = (width: number): Row[] => [
   { label: `${width} px · this computer, items filter`, bot: on('local'), filter: true },
-  { label: `${width} px · m4 air, idle`, bot: on(M4) },
-  { label: `${width} px · m4 air, idle, items filter`, bot: on(M4), filter: true },
+  { label: `${width} px · Work Mac, idle`, bot: on(M4) },
+  { label: `${width} px · Work Mac, idle, items filter`, bot: on(M4), filter: true },
   { label: `${width} px · long host, items filter`, bot: on(LONG), filter: true },
   {
-    label: `${width} px · m4 air, home not read yet`,
+    label: `${width} px · Work Mac, home not read yet`,
     bot: on(M4, { folderWorkspaceId: 'fw-none' })
   }
 ]
@@ -221,16 +225,16 @@ function groupRows(width: number): React.JSX.Element {
       members: [on('local')],
       working: 0
     },
-    { label: 'group · m4 air, idle', group: crew(M4), members: [on(M4)], working: 0 },
-    { label: 'group · m4 air, working', group: crew(M4), members: [on(M4)], working: 2 },
+    { label: 'group · Work Mac, idle', group: crew(M4), members: [on(M4)], working: 0 },
+    { label: 'group · Work Mac, working', group: crew(M4), members: [on(M4)], working: 2 },
     {
-      label: 'group · m4 air, disconnected',
+      label: 'group · Work Mac, disconnected',
       group: crew(M4_DOWN),
       members: [on(M4_DOWN)],
       working: 0
     },
     {
-      label: 'group · m4 air, disconnected, no members',
+      label: 'group · Work Mac, disconnected, no members',
       group: crew(M4_DOWN),
       members: [],
       working: 0

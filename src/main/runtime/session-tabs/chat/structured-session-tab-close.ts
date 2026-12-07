@@ -1,4 +1,5 @@
 import { retireMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
+import { closeCapturedStructuredSession } from '../../agent-session/lifecycle/structured-session-captured-close'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../restoration/mobile-session-publication-preservation'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
@@ -31,10 +32,9 @@ import {
   windowlessStructuredSessionTabSaveEligible
 } from './structured-session-tab-presentation'
 import type { StructuredSessionTabPublicationInput as ChatPublication } from './structured-session-tab-publication'
-import {
-  closeCapturedStructuredSession,
-  type StructuredSessionSurface
-} from '../../agent-session/lifecycle/structured-agent-session-close'
+import type { StructuredSessionSurface } from '../../agent-session/lifecycle/structured-agent-session-close'
+import { windowOwns } from '../person/person-workspace-target'
+import type { WindowTarget } from '../../client/events/runtime-notifier-binding'
 
 export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends OrcaRuntimeWithStructuredSessionTabProjection {
   protected abstract isHeadlessOwnedMobileBrowserTab(
@@ -125,10 +125,11 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     }
   }
 
-  protected notifyRendererOfHeadlessTerminalClose(parentTabId: string): void {
+  /** `of`: the workspace (or terminal) whose tabs held it, named before its close removed the tab. */
+  protected notifyRendererOfHeadlessTerminalClose(of: WindowTarget, parentTabId: string): void {
     // After main teardown, renderer relay is advisory and cannot block flush or fail the close.
     try {
-      this.notifier?.closeTerminal(parentTabId)
+      this.windowNotifierFor(of)?.closeTerminal(parentTabId, this.tabWorkspaceOf(of))
     } catch (error) {
       console.warn('[runtime] failed to notify renderer after headless terminal close', {
         parentTabId,
@@ -188,10 +189,12 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       return
     }
     const { targetGroupId, focusesHost } = options
-    // Client-placed pages use the registry, not offscreen backing.
+    // Client-placed pages use the registry, not offscreen backing. A teammate's page is picked in
+    // their own workspace, never the host's.
+    const clientPage = getRuntimeBrowserPageRegistry(this).getPage(browserPageId)
     if (
-      !this.offscreenBrowserBackend &&
-      !getRuntimeBrowserPageRegistry(this).getPage(browserPageId)
+      (clientPage && !windowOwns(clientPage.workspaceId)) ||
+      (!this.offscreenBrowserBackend && !clientPage)
     ) {
       return
     }
@@ -222,7 +225,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     }
     this.emitMobileSessionTabsSnapshot(nextSnapshot)
     if (options.caller) {
-      // Keep shared selection; only the originating client selects its newly created tab. Local creates lack a caller.
+      // Keep shared selection; only the asked-for audience selects the new tab. Unfocused creates lack a caller.
       this.applyMobileSessionTabNavigation(
         await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
           includeAgentSenders: false
@@ -230,7 +233,8 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
         tab.id,
         options.caller.navigation,
         options.caller.clientNavigationId,
-        options.caller.follows
+        options.caller.follows,
+        options.caller.showingTabId
       )
     }
   }
@@ -298,9 +302,10 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
         }))
       )
     }
-    const session = this.hasAuthoritativeWindow()
-      ? null
-      : this.getWorkspaceSessionForWorktree(worktreeId)
+    const session =
+      windowOwns(worktreeId) && this.hasAuthoritativeWindow()
+        ? null
+        : this.getWorkspaceSessionForWorktree(worktreeId)
     const next =
       session &&
       withChatTabChanges(
@@ -318,6 +323,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
   private readonly queueChatTabChanges = createChatTabLayoutQueue({
     sessionOf: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
     hostIdOf: (worktreeId) => this.getWorkspaceSessionHostIdForWorktree(worktreeId),
+    cacheOwner: () => this.store,
     apply: (command, run) => this.applyLayoutCommand(command, run)
   })
 }

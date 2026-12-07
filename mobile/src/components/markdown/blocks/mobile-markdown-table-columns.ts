@@ -1,6 +1,7 @@
 import { spacing } from '../../../theme/mobile-theme'
 
 // Measured 12px advances: 6.4 regular, 6.9 bold, up to 8.7 per bold glyph. Estimation affects wrapping, never column alignment.
+export const TABLE_MEASURED_TEXT_SIZE = 12
 const AVERAGE_GLYPH_WIDTH = 7
 const WIDEST_GLYPH_WIDTH = 9
 // Horizontal padding plus the right border of `styles.tableCell`.

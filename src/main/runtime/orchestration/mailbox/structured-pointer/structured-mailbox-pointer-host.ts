@@ -1,4 +1,5 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
+import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -15,6 +16,7 @@ import type {
 import type { StructuredSendAnswer as StructuredMailSendState } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from './structured-pointer-operation-id'
+import { failureHoldsMail } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-pause'
 import type { StructuredSessionGateFacts } from './structured-session-pointer-delivery'
 import {
   sendAgentTurn,
@@ -80,18 +82,19 @@ export async function readStructuredMailAdmitFacts(
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work?.hasActionablePrompt() === true,
+    ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
     ...(failedTurn ? { failedTurn } : {})
   }
 }
 
-/** Send admission queues agent mail behind a failed last turn; say whether Orca will lift it. */
+/** Send admission queues agent mail behind a usage-limited last turn; say whether Orca will lift it. */
 async function readFailedTurnHold(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<NonNullable<Extract<ChatMailAdmitFacts, { attached: true }>['failedTurn']> | null> {
   try {
     const { journal } = await host.conversation(sessionId)
-    if (!(await journal.queuedMessages.pauses()).some((pause) => pause.reason === 'failed')) {
+    if (!(await journal.queuedMessages.pauses()).some(failureHoldsMail)) {
       return null
     }
     const cut = await journal.reads.usageLimitCut()
@@ -232,6 +235,19 @@ export function createStructuredMailboxPointerHost(
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
     },
 
+    async idle(sessionId) {
+      // A send would start a turn now: nothing running, and nothing that would hold the card queued.
+      const admit = await readStructuredMailAdmitFacts(sessionId)
+      return (
+        admit?.attached === true &&
+        admit.turnRunning === false &&
+        admit.fenced &&
+        admit.refusal === null &&
+        !admit.behindPrompt &&
+        admit.failedTurn === undefined
+      )
+    },
+
     currentFence(sessionId) {
       return (
         getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null
@@ -259,16 +275,29 @@ export function createStructuredMailboxPointerHost(
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {
+              const running =
+                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
+              if (
+                input.mailboxHandle &&
+                restoredMailNeedsRunningAgent(input.mailboxHandle) &&
+                !running
+              ) {
+                throw new StructuredMailNoRunningAgentError()
+              }
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
               }
               owner?.beforeSend(input)
-            }
+            },
+            ...(input.admitted ? { admitted: input.admitted } : {})
           }
         })
       } catch (error) {
         if (error instanceof StructuredMailObsoleteError) {
           return { kind: 'obsolete' }
+        }
+        if (error instanceof StructuredMailNoRunningAgentError) {
+          return { kind: 'refused' }
         }
         throw error
       }
@@ -287,3 +316,4 @@ export function createStructuredMailboxPointerHost(
 }
 
 class StructuredMailObsoleteError extends Error {}
+class StructuredMailNoRunningAgentError extends Error {}

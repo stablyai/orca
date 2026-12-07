@@ -20,10 +20,8 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from './use-agent-launch-picker-inventory'
-import {
-  filterAgentPickerEntries,
-  searchAgentPickerSetups
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { searchAgentPickerSetups } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
+import { listAgentPickerEntries } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import type {
   AgentPickerDraft,
   AgentPickerDraftOwner,
@@ -45,15 +43,23 @@ export function useRetiredAgentPickerDrafts(
     // Built only for drafts that name a workspace or repo; a new bot's picker names neither.
     let workspaces: Set<string> | undefined
     let repos: Set<string> | undefined
-    const hasWorkspace = (id: string) =>
-      (workspaces ??= new Set([
-        ...Object.values(selectWorktreesByRepo(state) ?? {})
-          .flat()
-          .map((row) => row.id),
-        ...(selectFolderWorkspaces(state) ?? []).map((row) => `folder:${row.id}`)
-      ])).has(id)
-    const hasRepo = (id: string) =>
-      (repos ??= new Set((state.repos ?? []).map((repo) => repo.id))).has(id)
+    const hasWorkspace = (id: string) => {
+      if (workspaces == null) {
+        workspaces = new Set([
+          ...Object.values(selectWorktreesByRepo(state) ?? {})
+            .flat()
+            .map((row) => row.id),
+          ...(selectFolderWorkspaces(state) ?? []).map((row) => `folder:${row.id}`)
+        ])
+      }
+      return workspaces.has(id)
+    }
+    const hasRepo = (id: string) => {
+      if (repos == null) {
+        repos = new Set((state.repos ?? []).map((repo) => repo.id))
+      }
+      return repos.has(id)
+    }
     retireAgentPickerDrafts(
       entries,
       draftScope,
@@ -128,7 +134,7 @@ export function AgentLaunchPickerMenu({
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
-  const visible = filterAgentPickerEntries(entries, query)
+  const visible = listAgentPickerEntries(entries, query, value?.agent)
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)

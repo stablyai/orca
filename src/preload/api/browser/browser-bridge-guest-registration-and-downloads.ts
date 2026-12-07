@@ -1,3 +1,4 @@
+import type { BrowserPageAudioMuteArgs } from './browser-tab-audio-api'
 import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
 import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
@@ -13,7 +14,7 @@ import type {
   BrowserWebAuthnAccountResponse
 } from '../../../shared/browser/prompts/browser-webauthn-account'
 import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../../shared/browser/prompts/browser-page-prompt'
@@ -77,8 +78,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse): Promise<boolean> =>
     ipcRenderer.invoke('browser:respondWebAuthnAccount', response),
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, request: BrowserPagePromptRequest): void =>
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: BrowserLocalPagePrompt): void =>
       callback(request)
     ipcRenderer.on('browser:page-prompt-requested', listener)
     return () => ipcRenderer.removeListener('browser:page-prompt-requested', listener)
@@ -91,6 +92,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   respondPagePrompt: (response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> =>
     ipcRenderer.invoke('browser:respondPagePrompt', response),
+  openStreamedExternalAppLink: (url: string): Promise<boolean> =>
+    ipcRenderer.invoke('browser:openStreamedExternalAppLink', url),
   openDevTools: (args: {
     browserPageId: string
     inspectAt?: { x: number; y: number }
@@ -136,7 +139,7 @@ export const browserGuestRegistrationAndDownloadsApi = {
     colorScheme: BrowserSiteColorScheme | null
   }): Promise<BrowserPageSiteDisplay | null> =>
     ipcRenderer.invoke('browser:setPageSiteColorScheme', args),
-  setPageAudioMuted: (args: { browserPageId: string; muted: boolean }): Promise<boolean> =>
+  setPageAudioMuted: (args: BrowserPageAudioMuteArgs): Promise<boolean> =>
     ipcRenderer.invoke('browser:setPageAudioMuted', args),
   reportViewportScrollState: (args: {
     browserPageId: string
@@ -182,6 +185,14 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ): void => callback(data)
     ipcRenderer.on('browser:audio-state-changed', listener)
     return () => ipcRenderer.removeListener('browser:audio-state-changed', listener)
+  },
+  onAudioMutedChanged: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    ipcRenderer.on('browser:audio-muted-changed', listener)
+    return () => ipcRenderer.removeListener('browser:audio-muted-changed', listener)
   },
   proceedCertificate: (args) => ipcRenderer.invoke('browser:proceedCertificate', args),
   onPermissionDenied: (

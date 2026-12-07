@@ -1,9 +1,52 @@
+import { app } from 'electron'
 import { loadElectronAutoUpdater, type ElectronAutoUpdater } from '../electron-updater-loader'
 import { statusesEqual } from '../releases/updater-fallback'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
+import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
+  protected isTeamUpdatesDisabled(): boolean {
+    return isTeamUpdatesDisabled(this.getTeamUpdatePolicy?.(), app.getVersion())
+  }
+
+  protected getEffectiveAutomaticUpdateMode(): AutomaticUpdateMode {
+    const team = this.getTeamUpdatePolicy?.()
+    const currentVersion = app.getVersion()
+    if (isTeamUpdatesDisabled(team, currentVersion)) {
+      return 'off'
+    }
+    const localMode =
+      this.getAutomaticUpdateMode?.() ?? (this.getAutomaticUpdates?.() ? 'auto' : 'notify')
+    if (
+      localMode === 'off' &&
+      (team?.forceUpdates === true || requiredMinimumVersion(team, currentVersion) !== undefined)
+    ) {
+      return 'notify'
+    }
+    return localMode
+  }
+
+  protected areBackgroundUpdateChecksEnabled(): boolean {
+    return this.getEffectiveAutomaticUpdateMode() !== 'off'
+  }
+
+  protected isAutomaticDownloadAndInstallEnabled(): boolean {
+    return this.getEffectiveAutomaticUpdateMode() === 'auto'
+  }
+
+  protected clearAutomaticUpdateTimers(): void {
+    if (this.autoUpdateCheckTimer) {
+      clearTimeout(this.autoUpdateCheckTimer)
+      this.autoUpdateCheckTimer = null
+    }
+    if (this.nudgeCheckTimer) {
+      clearTimeout(this.nudgeCheckTimer)
+      this.nudgeCheckTimer = null
+    }
+  }
   protected getAutoUpdater(): ElectronAutoUpdater {
     if (!this.autoUpdater) {
       this.autoUpdater = loadElectronAutoUpdater()
@@ -100,6 +143,16 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
     return { ...status, delayedUpdate: this.delayedUpdate }
   }
 
+  protected canInstallOnNormalQuit(version: string): boolean {
+    return (
+      process.platform === 'darwin' &&
+      this.updateInstallMode === 'interactive' &&
+      this.autoUpdater?.autoInstallOnAppQuit === true &&
+      this.availableVersion === version &&
+      isMacInstallerReady(version)
+    )
+  }
+
   /** `force` re-delivers a status the renderer must not miss even when it repeats the current one. */
   protected sendStatus(status: UpdateStatus, options?: { force?: boolean }): void {
     const pendingUserInitiatedCheckOptions = this.pendingUserInitiatedCheckAfterInFlight
@@ -141,10 +194,14 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       }
     }
 
+    const preparedStatus: UpdateStatus =
+      status.state === 'downloaded' && this.canInstallOnNormalQuit(status.version)
+        ? { ...status, installOnQuit: true }
+        : status
     const sourcedStatus: UpdateStatus =
       this.activeUpdateSource === 'release'
-        ? this.decorateStatusWithDelayedUpdate(status)
-        : { ...status, source: this.activeUpdateSource }
+        ? this.decorateStatusWithDelayedUpdate(preparedStatus)
+        : { ...preparedStatus, source: this.activeUpdateSource }
     const decoratedStatus = this.decorateStatusWithActiveNudge(
       this.automaticDownloadVersion !== null &&
         'version' in sourcedStatus &&

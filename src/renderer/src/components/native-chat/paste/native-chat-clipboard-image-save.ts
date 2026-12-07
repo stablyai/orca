@@ -1,14 +1,18 @@
-import { stageNativeChatPendingImage } from '../drafts/native-chat-draft-attachment-staging'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
+import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
 type ClipboardImageOwner =
   | Extract<NativeChatAttachmentOwner, { kind: 'local' | 'runtime-session' }>
   | { kind: 'remote'; clipboardImageEnvironmentId: string }
+
+export function nativeChatImagePasteFailedNotice(): string {
+  return translate('components.native-chat.composer.imagePasteFailed', 'Image paste failed.')
+}
 
 /** Owners whose attachment path is a file this client can write right now. */
 export function ownerAcceptsClipboardImage(
@@ -69,7 +73,7 @@ export async function saveNativeChatClipboardImage(
     /** Bytes Orca drew (a notes image), saved in place of any clipboard picture. */
     png?: Uint8Array
   }
-): Promise<{ status: 'saved'; tempPath: string } | { status: 'empty' | 'failed' }> {
+): Promise<{ status: 'saved'; tempPath: string } | { status: 'failed' }> {
   if (!ownerAcceptsClipboardImage(owner)) {
     report.setNotice(nativeChatLocalAttachmentUnsupportedNotice(), 'failed')
     return { status: 'failed' }
@@ -81,16 +85,30 @@ export async function saveNativeChatClipboardImage(
       return { status: 'failed' }
     }
     report.ready?.()
-    // Electron IPC cannot clone a Blob; desktop reads the native clipboard instead.
-    const eventImage = isWebClientLocation() ? report.eventImage : undefined
-    const tempPath = await window.api.ui.saveClipboardImageAsTempFile(
+    const web = isWebClientLocation()
+    const eventImage = report.eventImage
+    // Electron IPC cannot clone a Blob; desktop reads the native clipboard first (notes images send their own PNG bytes).
+    let tempPath = await window.api.ui.saveClipboardImageAsTempFile(
       report.png
         ? { ...target.args, png: report.png }
-        : eventImage
+        : web && eventImage
           ? { ...target.args, eventImage }
           : target.args
     )
-    return tempPath ? { status: 'saved', tempPath } : { status: 'empty' }
+    if (!tempPath && !report.png && !web && eventImage) {
+      // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
+      assertClipboardImageByteLengthWithinLimit(eventImage.size)
+      tempPath = await window.api.ui.saveClipboardImageAsTempFile({
+        ...target.args,
+        eventImageBytes: new Uint8Array(await eventImage.arrayBuffer())
+      })
+    }
+    if (tempPath) {
+      return { status: 'saved', tempPath }
+    }
+    // Its chip is dropped, so say why instead of losing the picture silently.
+    report.setNotice(nativeChatImagePasteFailedNotice(), 'failed')
+    return { status: 'failed' }
   } catch (error) {
     // Report failed saves; silent SSH disconnects would look like a broken paste.
     setNativeChatPasteFailure(
@@ -100,17 +118,16 @@ export async function saveNativeChatClipboardImage(
         }
       },
       error,
-      translate('components.native-chat.composer.imagePasteFailed', 'Image paste failed.')
+      nativeChatImagePasteFailedNotice()
     )
     return { status: 'failed' }
   }
 }
 
 /** With accompanying text, quietly omit image upload on unsupported servers while preserving the text paste. */
-export async function saveNativeChatPastedClipboardImage(
+export function saveNativeChatPastedClipboardImage(
   owner: NativeChatAttachmentOwner,
   paste: {
-    pendingId: string | null
     besideText: boolean
     canNotify: () => boolean
     setNotice: (notice: string, errorText?: string) => void
@@ -119,7 +136,7 @@ export async function saveNativeChatPastedClipboardImage(
     png?: Uint8Array
   }
 ): ReturnType<typeof saveNativeChatClipboardImage> {
-  const saved = await saveNativeChatClipboardImage(owner, {
+  return saveNativeChatClipboardImage(owner, {
     ready: paste.ready,
     eventImage: paste.eventImage,
     ...(paste.png ? { png: paste.png } : {}),
@@ -134,10 +151,4 @@ export async function saveNativeChatPastedClipboardImage(
       }
     }
   })
-  return saved.status === 'saved' &&
-    owner.kind === 'local' &&
-    owner.stagingScope &&
-    !stageNativeChatPendingImage(owner.stagingScope, paste.pendingId, saved.tempPath)
-    ? { status: 'empty' }
-    : saved
 }

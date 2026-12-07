@@ -9,8 +9,15 @@ export const NATIVE_CHAT_NOTES_ERROR_ID = 'native-chat-notes-error'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatNativeChatNoteTime, type NativeChatMediaNote } from './native-chat-media-notes'
-import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+import {
+  formatNativeChatNoteTime,
+  NATIVE_CHAT_NOTE_TEXT_MAX,
+  type NativeChatMediaNote
+} from './native-chat-media-notes'
+import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
+
+/** The note editor shows its length from here on. */
+const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
 
 /** The notes list and its editor, in the white card the viewer floats at the right (a bottom sheet when narrow). */
 export function NativeChatMediaNotesPanel({
@@ -19,8 +26,7 @@ export function NativeChatMediaNotesPanel({
   narrow,
   onHide,
   onConfirmed,
-  onEditorClosed,
-  sendSlot
+  onEditorClosed
 }: {
   editor: NativeChatNotesEditor
   /** Notes on two frames in the same second show tenths. */
@@ -28,11 +34,9 @@ export function NativeChatMediaNotesPanel({
   narrow: boolean
   onHide: () => void
   /** The prompt was answered with Add/Save or Discard; the viewer finishes what asked for it. */
-  onConfirmed: (reason: 'close' | 'done' | 'replace' | 'cancel') => void
+  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
   /** Focus goes back to the media once the editor closes. */
   onEditorClosed: () => void
-  /** The Send button, shown at the bottom of the sheet when narrow. */
-  sendSlot?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const { notes, pending, editing, confirm, status } = editor
@@ -48,7 +52,7 @@ export function NativeChatMediaNotesPanel({
       className={cn(
         // A white card on dark media in both themes, as the media viewer always is.
         'flex flex-col bg-media-paper text-media-paper-foreground shadow-xl',
-        // The sheet shrinks within its capped holder, so a long list scrolls above Send.
+        // The sheet shrinks within its capped holder, so a long list scrolls within it.
         narrow ? 'min-h-0 rounded-t-xl' : 'max-h-[calc(100%-7rem)] w-80 rounded-xl'
       )}
     >
@@ -114,7 +118,9 @@ export function NativeChatMediaNotesPanel({
           id={status.kind === 'error' ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
           tabIndex={status.kind === 'error' ? -1 : undefined}
           className={cn(
-            'flex shrink-0 items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs focus-visible:outline-2 focus-visible:outline-media-note',
+            // Focused by code so it is heard (role alert), and seen: the outline is drawn inside the
+            // line, rounded, so it stays within the card's rounded corners.
+            'flex shrink-0 items-center gap-2 border-t border-media-paper-border px-3.5 py-1.5 text-xs outline-none focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-media-note',
             status.kind === 'error' || status.kind === 'frame-limit' ? 'text-destructive' : ''
           )}
         >
@@ -126,13 +132,25 @@ export function NativeChatMediaNotesPanel({
               : status.kind === 'frame-limit'
                 ? t(
                     'components.native-chat.notes.frameLimit',
-                    'Up to 8 video frames per message. Send these notes first, or add this note at a time that already has notes.'
+                    'Up to 8 video frames per message. Close to add these notes first, or add this note at a time that already has notes.'
                   )
                 : status.message}
           </span>
           {status.kind === 'removed' ? (
             <Button type="button" variant="media-paper-ghost" size="xs" onClick={editor.undo}>
               {t('components.native-chat.notes.undo', 'Undo')}
+            </Button>
+          ) : status.kind === 'error' && status.discard ? (
+            // Closes without these notes: the only way they are dropped. Waits while Close is
+            // adding them again (still focusable, so focus isn't dropped).
+            <Button
+              type="button"
+              variant="media-paper-ghost"
+              size="xs"
+              aria-disabled={editor.locked || undefined}
+              onClick={status.discard}
+            >
+              {t('components.native-chat.notes.discard', 'Discard')}
             </Button>
           ) : null}
         </div>
@@ -141,16 +159,17 @@ export function NativeChatMediaNotesPanel({
         <p
           className={cn(
             'shrink-0 border-t border-media-paper-border px-3.5 py-2 text-xs text-media-paper-muted',
-            narrow && 'hidden'
+            narrow && notes.length === 0 && 'hidden'
           )}
         >
-          {t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+          {narrow ? null : t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+          {/* Close is where the notes go to the message: said here, where they are. */}
+          {notes.length > 0 ? (
+            <span className="block">
+              {t('components.native-chat.notes.closeAdds', 'Added to your message when you close')}
+            </span>
+          ) : null}
         </p>
-      ) : null}
-      {narrow && sendSlot ? (
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-media-paper-border px-2.5 py-2">
-          {sendSlot}
-        </div>
       ) : null}
     </section>
   )
@@ -272,8 +291,11 @@ function NoteEditor({
         ref={ref}
         rows={2}
         value={editor.draftText}
+        // While Close makes the marked image from the notes, they can't change; the note says so.
+        readOnly={editor.locked}
         aria-label={heading}
         placeholder={t('components.native-chat.notes.placeholder', 'Add a note')}
+        maxLength={NATIVE_CHAT_NOTE_TEXT_MAX}
         onChange={(event) => editor.setDraftText(event.target.value)}
         onKeyDown={(event) => {
           if (isImeCompositionKeyDown(event)) {
@@ -292,12 +314,20 @@ function NoteEditor({
         }}
         className="w-full resize-none bg-transparent text-sm text-media-paper-foreground outline-none placeholder:text-media-paper-muted"
       />
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        {/* Near the limit, how much room is left, so text that stops going in isn't a surprise. */}
+        {editor.draftText.length >= NOTE_TEXT_WARN ? (
+          <span className="text-xs text-media-paper-muted tabular-nums">
+            {editor.draftText.length} / {NATIVE_CHAT_NOTE_TEXT_MAX}
+          </span>
+        ) : null}
         <Button
           type="button"
           variant="media-note"
           size="xs"
           disabled={!canCommit}
+          // Locked while Close makes the marked image: still focusable, so focus isn't dropped.
+          aria-disabled={editor.locked || undefined}
           onClick={() => editor.commit() && onClosed()}
         >
           {adding
@@ -315,7 +345,7 @@ function ConfirmPrompt({
   onConfirmed
 }: {
   editor: NativeChatNotesEditor
-  onConfirmed: (reason: 'close' | 'done' | 'replace' | 'cancel') => void
+  onConfirmed: (reason: NativeChatNotesConfirm['reason']) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const keep = useRef<HTMLButtonElement>(null)

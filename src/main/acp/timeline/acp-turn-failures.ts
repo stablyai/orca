@@ -1,4 +1,8 @@
 import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
@@ -51,7 +55,10 @@ export class AcpTurnFailures {
     turn: string | undefined,
     extension: AcpDialectNotification | undefined
   ): ProviderTimelineEvent[] {
-    const notice = extension?.disposition === 'map' ? extension.failure?.failureDetail : undefined
+    const notice =
+      extension?.disposition === 'map'
+        ? (extension.failure?.failureFrame ?? extension.failure?.failureDetail)
+        : undefined
     if (notice && this.dialect.sessionLostNotice?.(notice)) {
       this.lost = new Error(notice)
     }
@@ -73,12 +80,9 @@ export class AcpTurnFailures {
     at: number,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] | undefined {
-    const cause =
-      update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'
-        ? this.dialect.providerRetry?.(update.content.text)
-        : undefined
-    if (cause === undefined) {
-      if (this.retryRun && ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)) {
+    const retry = this.dialect.providerRetry?.(update)
+    if (!retry) {
+      if (retry === null || ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)) {
         this.retryRun = undefined
       }
       return undefined
@@ -92,9 +96,9 @@ export class AcpTurnFailures {
         attempt: 0
       }
     }
-    this.retryRun.attempt += 1
+    this.retryRun.attempt = retry.attempt ?? this.retryRun.attempt + 1
     const failure = agentSessionFailureFact('providerRetrying', {
-      retry: { cause, attempt: this.retryRun.attempt }
+      retry: { ...retry, attempt: this.retryRun.attempt }
     })
     return [
       {
@@ -139,6 +143,7 @@ export class AcpTurnFailures {
     if (
       written &&
       written.text === (diagnostic?.text ?? '') &&
+      written.frame === evidence.frame &&
       written.notSignedIn === authenticationRequired &&
       written.modelNotSelected === evidence.modelNotSelected &&
       written.usageLimited === usageLimited &&
@@ -174,7 +179,15 @@ export class AcpTurnFailures {
                 text:
                   diagnostic?.text ??
                   this.dialect.failedTurnText?.(stopReason) ??
-                  `${this.agentName ?? 'The agent'} ended this turn with an error.`
+                  `${this.agentName ?? 'The agent'} ended this turn with an error.`,
+                // The agent's own line, under Details, behind the sentence drawn from it.
+                ...(evidence.frame && {
+                  providerFrame: {
+                    provider: this.agentName ?? 'agent',
+                    kind: 'failure-notice',
+                    payload: boundPayload(evidence.frame, PROVIDER_FRAME_PAYLOAD_LIMITS)
+                  }
+                })
               })
         },
         join

@@ -34,10 +34,7 @@ import {
   recordWorktreeRemoval,
   setWorktreeRemovalRecordsDirectory
 } from './worktree-removal-table'
-import {
-  worktreeRemovalLifetime,
-  _resetWorktreeRemovalLifetimeForTests
-} from './worktree-removal-lifetime'
+import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
 
 export type BackgroundWorktreeRemovalJob = {
   /** Abort only the checkout delete on orderly quit. */
@@ -75,7 +72,7 @@ export async function loadWorktreeRemovalRecords(
       try {
         startupFencesByWorktreeId.set(
           record.worktreeId,
-          acquireWatcherRemovalGate(record.worktreePath)
+          acquireWatcherRemovalGate(record.trashPath ?? record.worktreePath)
         )
       } catch {
         // An overlapping loaded removal already fences this path.
@@ -130,7 +127,7 @@ export function startBackgroundWorktreeRemoval(
   return settlement.result
 }
 
-/** Retry only after the folder and Git registration are gone; preserve the originally accepted choices. */
+/** Retry only after the folder is moved to trash or gone; preserve the originally accepted choices. */
 export function retryFailedWorktreeRemoval(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
@@ -153,14 +150,17 @@ export function retryFailedWorktreeRemoval(
   const release = worktreeRemovalLifetime.acquirePreparation()
   try {
     const { failure: _failure, ...original } = failed
-    const record = { ...original, force: force ?? original.force }
+    const record: WorktreeRemovalRecord = {
+      ...original,
+      force: force ?? original.force
+    }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)
     const leftoverOnly: BackgroundWorktreeRemovalJob = {
       ...job,
       run: async (stopSignal) => {
-        // A newly registered checkout at this path needs a fresh delete, not the leftover's recorded choices.
-        if (await isCheckoutRegistered(record, { signal: stopSignal })) {
+        // A newly registered checkout at the original path survives when only trashPath is being deleted.
+        if (!record.trashPath && (await isCheckoutRegistered(record, { signal: stopSignal }))) {
           throw differentCheckoutAtPathError(record.worktreePath)
         }
         return job.run(stopSignal)
@@ -250,7 +250,9 @@ async function settleBackgroundWorktreeRemoval(
       return
     }
     const result = await job.run(stopSignal)
-    finishedWorktreeRemovals.add(record)
+    if (!result.replacementCheckoutAtPath) {
+      finishedWorktreeRemovals.add(record)
+    }
     settle = (settlement) => settlement.resolve(result)
   } catch (error) {
     if (stopSignal.aborted) {
@@ -295,12 +297,6 @@ function publishSafely(publish: () => void): void {
   }
 }
 
-export async function _settlePendingWorktreeRemovalsForTests(): Promise<void> {
-  while (jobsByWorktreeId.size > 0) {
-    await Promise.all(jobsByWorktreeId.values())
-  }
-}
-
 export async function drainBackgroundWorktreeRemovals(): Promise<void> {
   const results = await Promise.allSettled(jobsByWorktreeId.values())
   await closeWorktreeRemovalRecords()
@@ -308,17 +304,4 @@ export async function drainBackgroundWorktreeRemovals(): Promise<void> {
   if (errors.length > 0) {
     throw new AggregateError(errors, 'Could not finish stopping workspace deletion.')
   }
-}
-
-export function _resetPendingWorktreeRemovalsForTests(): void {
-  _resetWorktreeRemovalLifetimeForTests()
-  pendingWorktreeRemovals.clear()
-  failedWorktreeRemovals.clear()
-  jobsByWorktreeId.clear()
-  settlementsByWorktreeId.clear()
-  for (const fence of startupFencesByWorktreeId.values()) {
-    fence.release()
-  }
-  startupFencesByWorktreeId.clear()
-  setWorktreeRemovalRecordsDirectory(null)
 }

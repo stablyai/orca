@@ -4,6 +4,7 @@ import type { TerminalSnapshot } from './terminal-snapshot'
 import type { DaemonLaunchNote } from './daemon-launch-note-protocol'
 import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 
 export type DaemonCreateOrAttachResult = {
   isNew: boolean
@@ -11,6 +12,7 @@ export type DaemonCreateOrAttachResult = {
   pid: number | null
   shellState: ShellReadyState
   historySeeded?: boolean
+  historySeedShellPosition?: string
   launchAgent?: TuiAgent
   /** The launch main armed and has not retired, null for none; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
@@ -22,23 +24,32 @@ export type DaemonCreateOrAttachResult = {
   cwdReadableByDaemon?: boolean
   /** The live child can no longer take input through its PTY; older daemons omit this field. */
   inputClosed?: true
+  /** A new shell recorded itself as a user of the runtime releases it names; older daemons omit this field. */
+  releaseUsersRecorded?: true
+  /** Terminals on this machine after a new spawn; older daemons omit this field. */
+  hostTerminalUsage?: HostTerminalUsage
 }
 
 export function getDaemonSessionResultMetadata(session: {
   launchAgent: TuiAgent | null
   launchNote: { current: DaemonLaunchNote | null }
   historySeeded: boolean | undefined
+  historySeedShellPosition?: string | undefined
   wslDistro: string | null
 }): {
   launchAgent?: TuiAgent
   launchNote: DaemonLaunchNote | null
   historySeeded?: boolean
+  historySeedShellPosition?: string
   wslDistro: string | null
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
     launchNote: session.launchNote.current,
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
+    ...(session.historySeedShellPosition
+      ? { historySeedShellPosition: session.historySeedShellPosition }
+      : {}),
     // Null identifies native sessions; only older daemons omit the field.
     wslDistro: session.wslDistro
   }

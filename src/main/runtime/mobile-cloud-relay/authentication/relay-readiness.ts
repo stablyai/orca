@@ -79,6 +79,21 @@ export function relayUnavailableReasonFor(error: unknown): RelayUnavailableReaso
   return message ? `control_${message[1].slice('control_'.length)}` : 'network'
 }
 
+// An entitled account read disproves these; connection failures stand until their retry settles.
+const ACCOUNT_UNAVAILABLE_REASONS: readonly RelayUnavailableReason[] = [
+  'signed_out',
+  'not_entitled',
+  'identity_changed'
+]
+
+export function relayUnavailableAfterEntitledRead(
+  unavailable: Omit<RelayUnavailable, 'retryAt'>
+): Omit<RelayUnavailable, 'retryAt'> {
+  return ACCOUNT_UNAVAILABLE_REASONS.includes(unavailable.reason)
+    ? { reason: 'control_not_active' }
+    : unavailable
+}
+
 export function relayUnavailableFor(error: unknown): Omit<RelayUnavailable, 'retryAt'> {
   return {
     reason: relayUnavailableReasonFor(error),

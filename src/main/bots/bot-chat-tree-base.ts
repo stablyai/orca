@@ -1,15 +1,17 @@
 // What a bot's chats tree is built from on its host, apart from live status, tabs and read state: the
 // chats its records name and the Dispatches they started. The index keeps one per bot between reads;
 // a full build from every record is the same function, and the index's oracle.
+import { teammateHomeTitlesBySession } from '../runtime/agent-session/records/agent-session-record-home-names'
+import { botChatPreviewText } from '../../shared/bots/bot-chat-preview-text'
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { defaultAgentChatLabel } from '../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { structuredAgentSessionStatusPaneKey } from '../../shared/agent-session/view/structured-agent-session-tab'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
+import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
   isOrcaSessionId,
@@ -35,6 +37,7 @@ import { botChatRecordEmpty, botChatRecordRow } from '../runtime/rpc/methods/bot
 import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
+import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 
 // As the chat tabs name an unnamed chat; a host string, like the tab titles it stands beside.
@@ -70,10 +73,14 @@ export function readBotChatInputs(
  *  chat's origin names it. Live run state and seen marks are read fresh on every read. */
 export function botChatInputsKey(inputs: BotChatInputs): string {
   const { bot } = inputs
+  // Runs without a chat session or terminal pane never enter chats, originBySessionId, or placement.
+  const activeRuns = inputs.runs.filter((run) => Boolean(run.chatSessionId || run.terminalPaneKey))
   return JSON.stringify([
     bot.folderWorkspaceId,
-    bot.chatSessionId,
-    inputs.runs.map((run) => [
+    botHomes(bot).map((home) => home.sessionId),
+    // Teammate Homes are titled at read time; a title change must rebuild what was built from it.
+    [...teammateHomeTitlesBySession(bot)],
+    activeRuns.map((run) => [
       run.id,
       run.automationId,
       run.chatSessionId ?? null,
@@ -95,7 +102,11 @@ export type BotChatBaseChat = Pick<
   BotChatTreeChat,
   'chatId' | 'origin' | 'originLabel' | 'lastActiveAt' | 'preview' | 'liveSessionId' | 'closed'
 > & {
+  /** The owner's Home Chat: owner-only work (extras, handed workspaces) binds to it alone. */
   home: boolean
+  /** Whose Home Chat it is, the owner's or a teammate's; absent for any other chat. Host-internal:
+   *  each viewer's projection decides how it shows. */
+  whoseHome?: BotHomeOf
   /** Its own name, else its origin's, else the provider's default; a tab's title wins over it. */
   title: string
   /** The pane whose status is this chat's: its lineage's live session. */
@@ -112,14 +123,16 @@ export type BotChatBaseBuild = {
   chats: Map<string, BotChatBaseChat>
   /** The session ids the chats were read from, each the latest of its lineage. */
   sessionOfChat: Map<string, string>
+  /** Chat pane key to session id, shared with placement's `chatOfPaneKey` lookup. */
+  sessionByPaneKey: Map<string, string>
   placement: BotDispatchPlacement
   rootOf: (sessionId: string) => string
-  homeRoot: string | null
+  homeRoots: ReadonlyMap<string, BotHomeOf>
   originBySessionId: ReadonlyMap<string, { origin: BotChatOrigin; label?: string; title?: string }>
 }
 
 type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
-type BotChatBasePartial = Pick<BotChatBaseBuild, 'rootOf' | 'homeRoot' | 'originBySessionId'>
+type BotChatBasePartial = Pick<BotChatBaseBuild, 'rootOf' | 'homeRoots' | 'originBySessionId'>
 
 /** The row a record lists as, or null for none of the bot's (another home, cleared into a successor, a
  *  background run). */
@@ -131,7 +144,7 @@ function botChatBaseRow(
 ): BotChatRecordRow | null {
   return botOfHomeWorkspace([bot], record.location.workspaceId) &&
     !isBotBackgroundRun(ctx.backgroundRuns, record)
-    ? botChatRecordRow(record, build.rootOf, build.homeRoot)
+    ? botChatRecordRow(record, build.rootOf, build.homeRoots)
     : null
 }
 
@@ -173,12 +186,16 @@ function botChatBaseChatOfRow(
     addressable: (id: OrcaSessionId) => Boolean(addressableSessionParty(id, parties))
   }
   const closed = root ? structuredSessionMailReachWith(reach, store, root).kind === 'ended' : false
-  const origin = row.home ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
-  const preview = row.lastSaid ?? row.lastAsked
+  // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
+  // projection makes it theirs.
+  const ownerHome = row.homeOf === 'owner'
+  const origin = ownerHome ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
+  const preview = botChatPreviewText(row.lastSaid ?? row.lastAsked ?? '')
   return {
     chatId: row.id,
-    home: row.home,
-    title: row.home
+    home: ownerHome,
+    ...(row.homeOf ? { whoseHome: row.homeOf } : {}),
+    title: ownerHome
       ? HOME_CHAT_TITLE
       : row.title ||
         origin?.title ||
@@ -188,10 +205,10 @@ function botChatBaseChatOfRow(
     ...(origin && 'label' in origin && origin.label ? { originLabel: origin.label } : {}),
     lastActiveAt: row.lastActivityAt,
     ...(preview ? { preview } : {}),
-    paneKey: structuredAgentSessionStatusPaneKey(live?.sessionId ?? row.id),
+    paneKey: chatPaneKey(live?.sessionId ?? row.id),
     ...(live && live.sessionId !== row.id ? { liveSessionId: live.sessionId } : {}),
     closed,
-    empty: !origin && record.sessionId === row.id && botChatRecordEmpty(record)
+    empty: !origin && !row.homeOf && record.sessionId === row.id && botChatRecordEmpty(record)
   }
 }
 
@@ -204,10 +221,7 @@ export function buildBotChatBase(
 ): BotChatBaseBuild {
   const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
   const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
-  const homeRoot =
-    inputs.bot.chatSessionId && isOrcaSessionId(inputs.bot.chatSessionId)
-      ? root(inputs.bot.chatSessionId)
-      : null
+  const homeRoots = botHomeRoots(inputs.bot, rootOf)
   const originBySessionId = new Map<
     string,
     { origin: BotChatOrigin; label?: string; title?: string }
@@ -236,7 +250,7 @@ export function buildBotChatBase(
   )
   const chats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
-  const partial = { rootOf, homeRoot, originBySessionId }
+  const partial = { rootOf, homeRoots, originBySessionId }
   if (store) {
     const rows = homeRecords.flatMap((record) => {
       const row = botChatBaseRow(ctx, inputs.bot, record, partial)
@@ -275,7 +289,7 @@ export function buildBotChatBase(
     ])
   ]
   const sessionByPaneKey = new Map(
-    sessionIds.map((sessionId) => [structuredAgentSessionStatusPaneKey(sessionId), sessionId])
+    sessionIds.map((sessionId) => [chatPaneKey(sessionId), sessionId])
   )
   // A terminal run's workers go under its own row.
   const runByPaneKey = new Map(
@@ -305,9 +319,10 @@ export function buildBotChatBase(
     inputsKey: botChatInputsKey(inputs),
     chats,
     sessionOfChat,
+    sessionByPaneKey,
     placement,
     rootOf,
-    homeRoot,
+    homeRoots,
     originBySessionId
   }
 }

@@ -1,9 +1,14 @@
 // Notes on an image or a video frame: a numbered pin or box in coordinates relative to the media,
 // so zoom, pan and window size never move a mark.
 
+import { GENERATED_NOTE_IMAGE_MAX_EDGE } from '../../../../../../shared/native-chat/media-notes/generated-note-image'
+
 export type NativeChatNoteMark =
   | { kind: 'pin'; x: number; y: number }
   | { kind: 'box'; x: number; y: number; width: number; height: number }
+
+/** Where the media being annotated comes from: a file (on this computer or a paired one), or a URL. */
+export type NativeChatNotesSource = { path?: string; url?: string; connectionId?: string }
 
 export type NativeChatMediaNote = {
   id: string
@@ -15,8 +20,10 @@ export type NativeChatMediaNote = {
   time?: number
 }
 
-/** Outputs are drawn at most this long on their long edge. */
-export const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = 2048
+/** Outputs are drawn at most this long on their long edge, the size agents read images at. */
+export const NATIVE_CHAT_NOTE_IMAGE_MAX_EDGE = GENERATED_NOTE_IMAGE_MAX_EDGE
+/** Characters one note may hold; the note editor stops taking text here. */
+export const NATIVE_CHAT_NOTE_TEXT_MAX = 2000
 /** Distinct video frames one message may carry. */
 export const NATIVE_CHAT_NOTE_MAX_FRAMES = 8
 
@@ -133,10 +140,15 @@ export function nativeChatSentNotesNumberMax(text: string): number {
   return max
 }
 
+/** `dashboard.png` gives `dashboard-notes.png`; notes on that copy give `dashboard-notes-2.png`, then
+ *  `-3`, so a copy of a copy never reads `-notes-notes`. */
 export function nativeChatNotesImageName(mediaName: string, time: number | undefined): string {
-  const base = mediaName.replace(/\.[^.]+$/, '').replace(/-notes(-\d+)?$/, '')
+  const stem = mediaName.replace(/\.[^.]+$/, '')
+  const marked = /^(.+)-notes(?:-(\d+))?$/.exec(stem)
+  const base = marked ? marked[1] : stem
+  const generation = marked ? Number(marked[2] ?? 1) + 1 : 1
   const frame = time === undefined ? '' : `-${time.toFixed(2).replace('.', '_')}s`
-  return `${base}${frame}-notes.png`
+  return `${base}${frame}-notes${generation > 1 ? `-${generation}` : ''}.png`
 }
 
 /** Output size within the edge limit, keeping the aspect ratio. */
