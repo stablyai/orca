@@ -304,4 +304,169 @@ describe('DSH session scanner and journal import', () => {
     expect(stats.incremental).toBe(1)
     expect(stats.fullParses).toBe(1)
   })
+
+  it('salvages complete lines before a truncated trailing zstd frame during chat adoption while rejecting mid-stream checksum corruption and prefixless truncation', async () => {
+    const root = await makeTempDir()
+    const cwd = join(root, 'repo')
+    const tornFile = join(root, 'sessions', '--repo--', 'sess-torn', 'session.v4.jsonl.zstd')
+    const corruptFile = join(root, 'sessions', '--repo--', 'sess-corrupt', 'session.v4.jsonl.zstd')
+    const midCorruptFile = join(
+      root,
+      'sessions',
+      '--repo--',
+      'sess-mid-corrupt',
+      'session.v4.jsonl.zstd'
+    )
+    await Promise.all([
+      mkdir(dirname(tornFile), { recursive: true }),
+      mkdir(dirname(corruptFile), { recursive: true }),
+      mkdir(dirname(midCorruptFile), { recursive: true })
+    ])
+
+    const frame1 = dshFrame([
+      {
+        type: 'session',
+        version: 4,
+        id: 'sess-torn',
+        createdAt: 1780000200000,
+        cwd,
+        delegationDepth: 0
+      },
+      {
+        type: 'user/message',
+        seq: 1,
+        time: 1780000201000,
+        data: {
+          id: 'u1',
+          role: 'user',
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: 'Committed before crash' }]
+        }
+      }
+    ])
+    const frame2 = dshFrame([
+      {
+        type: 'assistant/message',
+        seq: 2,
+        time: 1780000202000,
+        data: {
+          id: 'a1',
+          message: { role: 'assistant', content: [{ type: 'text', text: 'Unfinished reply' }] }
+        }
+      }
+    ])
+    await writeFile(
+      tornFile,
+      Buffer.concat([frame1, frame2.subarray(0, Math.floor(frame2.length / 2))])
+    )
+    await writeFile(corruptFile, frame1.subarray(0, 10))
+
+    // Large multi-chunk frames so Node emits frame 1 records before hitting frame 2's bad checksum.
+    const filler = (seed: number) =>
+      Array.from(
+        { length: 40 },
+        (_, i) => `msg-${seed}-${i}-${((i * 7919 + seed) % 9973).toString(36)}`
+      ).join(' ')
+    const bigFrame1 = dshFrame([
+      {
+        type: 'session',
+        version: 4,
+        id: 'sess-mid-corrupt',
+        createdAt: 1780000200000,
+        cwd,
+        delegationDepth: 0
+      },
+      ...Array.from({ length: 120 }, (_, i) => ({
+        type: 'user/message',
+        seq: i + 1,
+        time: 1780000201000 + i,
+        data: {
+          id: `u-${i}`,
+          role: 'user',
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: filler(i) }]
+        }
+      }))
+    ])
+    const bigFrame2 = Buffer.from(
+      dshFrame(
+        Array.from({ length: 120 }, (_, i) => ({
+          type: 'assistant/message',
+          seq: 200 + i,
+          time: 1780000301000 + i,
+          data: {
+            id: `a-${i}`,
+            message: { role: 'assistant', content: [{ type: 'text', text: filler(200 + i) }] }
+          }
+        }))
+      )
+    )
+    bigFrame2[bigFrame2.length - 1] ^= 0xff
+    const bigFrame3 = dshFrame([
+      {
+        type: 'user/message',
+        seq: 400,
+        time: 1780000401000,
+        data: {
+          id: 'u-final',
+          role: 'user',
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: 'After corrupt middle frame' }]
+        }
+      }
+    ])
+    await writeFile(midCorruptFile, Buffer.concat([bigFrame1, bigFrame2, bigFrame3]))
+
+    const vaultSession = await parseDshSessionFile({
+      path: tornFile,
+      mtimeMs: 1780000202000,
+      modifiedAt: new Date(1780000202000).toISOString()
+    })
+    expect(vaultSession?.messageCount).toBe(1)
+
+    const adopted = await prepareDshImport(
+      'sess-torn',
+      { filePath: tornFile, source: { providerSessionId: 'sess-torn', workspaceCwd: cwd } },
+      LEGACY_IMPORT_BLOCK_LIMITS,
+      MAX_LEGACY_IMPORT_RETAINED_BYTES
+    )
+    expect(adopted.ok).toBe(true)
+    if (adopted.ok) {
+      expect(adopted.items).toHaveLength(1)
+      expect(adopted.sourceEmpty).toBe(false)
+    }
+
+    // Ownership validation still applies to salvaged prefixes.
+    const wrongCwd = await prepareDshImport(
+      'sess-torn',
+      {
+        filePath: tornFile,
+        source: { providerSessionId: 'sess-torn', workspaceCwd: join(root, 'other') }
+      },
+      LEGACY_IMPORT_BLOCK_LIMITS,
+      MAX_LEGACY_IMPORT_RETAINED_BYTES
+    )
+    expect(wrongCwd.ok).toBe(false)
+
+    // Mid-file checksum corruption (ZSTD_error_checksum_wrong) must not silently drop later frames.
+    const midCorrupt = await prepareDshImport(
+      'sess-mid-corrupt',
+      {
+        filePath: midCorruptFile,
+        source: { providerSessionId: 'sess-mid-corrupt', workspaceCwd: cwd }
+      },
+      LEGACY_IMPORT_BLOCK_LIMITS,
+      MAX_LEGACY_IMPORT_RETAINED_BYTES
+    )
+    expect(midCorrupt.ok).toBe(false)
+
+    // Truncated before any committed header/record must still fail adoption.
+    const corrupt = await prepareDshImport(
+      'sess-corrupt',
+      { filePath: corruptFile, source: { providerSessionId: 'sess-corrupt', workspaceCwd: cwd } },
+      LEGACY_IMPORT_BLOCK_LIMITS,
+      MAX_LEGACY_IMPORT_RETAINED_BYTES
+    )
+    expect(corrupt.ok).toBe(false)
+  })
 })

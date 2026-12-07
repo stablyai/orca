@@ -1,14 +1,17 @@
 import { useCallback, useMemo, useState, type RefObject } from 'react'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/project-admission/host-selection/use-add-repo-hosted-controller'
 
 /** Layer Add Project over the composer without unmounting its typed draft or clone/scan work. */
 export function useComposerHostedAddProject({
   nameInputRef,
+  defaultHostId,
   selectAddedProjectRepo,
   selectAddedProjectGroup
 }: {
   nameInputRef?: RefObject<HTMLInputElement | null>
+  defaultHostId?: ExecutionHostId | null
   selectAddedProjectRepo: (repoId: string) => void
   selectAddedProjectGroup: (projectGroupId: string) => boolean | Promise<boolean>
 }): {
@@ -68,6 +71,7 @@ export function useComposerHostedAddProject({
       open: addProjectOpen,
       onOpenChange: setAddProjectOpen,
       entryRequest: addProjectEntryRequest,
+      defaultHostId,
       onProjectAdded: handleProjectAdded,
       onProjectGroupImported: selectAddedProjectGroup,
       onCloseAutoFocus: handleAddProjectCloseAutoFocus
@@ -75,6 +79,7 @@ export function useComposerHostedAddProject({
     [
       addProjectEntryRequest,
       addProjectOpen,
+      defaultHostId,
       handleAddProjectCloseAutoFocus,
       handleProjectAdded,
       selectAddedProjectGroup

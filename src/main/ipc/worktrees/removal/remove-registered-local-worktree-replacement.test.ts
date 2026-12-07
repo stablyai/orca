@@ -216,6 +216,11 @@ it.skipIf(process.platform === 'win32')(
         runtime: {
           listRepos: () => [removal.repo],
           workspaceLifecycle: undefined,
+          resolveWorktreeRemovalTarget: async () => ({
+            id: removal.worktreeId,
+            repoId: removal.repo.id,
+            path: removal.worktreePath
+          }),
           removeManagedWorktree: async () => ({ replacementCheckoutAtPath: true })
         }
       } as unknown as Parameters<typeof rmMethod.handler>[1]

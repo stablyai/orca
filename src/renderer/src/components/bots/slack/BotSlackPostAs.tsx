@@ -12,7 +12,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -22,6 +22,7 @@ import type {
   SlackPostAs
 } from '../../../../../shared/connector-bot-slack-contract'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackPersonPlaceholder } from './SlackPersonPlaceholder'
@@ -98,18 +99,13 @@ export function BotSlackPostAs({
     toast.error(botSlackErrorMessage(result, hostLabel))
   }
 
-  const requestApproval = async (choice: SlackPostAs): Promise<void> => {
-    setBusy(true)
+  const requestApproval = async (choice: SlackPostAs): Promise<string | null> => {
     const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice })
-    setBusy(false)
     if (!result.ok) {
       failed(result)
-      return
+      return null
     }
-    if (result.value && 'authorizeUrl' in result.value) {
-      openBotHostPageOrSay(bot.hostId, result.value.authorizeUrl, { bot, local: 'system' })
-    }
-    await refreshBotSlack(bot)
+    return result.value && 'authorizeUrl' in result.value ? result.value.authorizeUrl : null
   }
 
   const pick = async (choice: SlackPostAs): Promise<void> => {
@@ -194,14 +190,21 @@ export function BotSlackPostAs({
                   name: posters[waiting].name
                 })}
           </p>
-          <Button
+          <ConnectorPageBrowserPicker
+            key={`${teamId}:${waiting}`}
+            bot={bot}
+            getUrl={() => requestApproval(waiting)}
+            service="Slack"
+            label={t('bots.slack.postAs.approve', 'Approve in Slack')}
+            choices={connectorBrowserChoices('cloud', { hostId: bot.hostId })}
             size="xs"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void requestApproval(waiting)}
-          >
-            {t('bots.slack.postAs.approve', 'Approve in Slack')}
-          </Button>
+            className="w-auto"
+            onBeforeOpen={(_destination, opening) => {
+              setBusy(true)
+              const finish = () => refreshBotSlack(bot).finally(() => setBusy(false))
+              void opening.then(finish, finish)
+            }}
+          />
           <Button size="xs" variant="ghost" disabled={busy} onClick={() => void cancel()}>
             {t('bots.slack.postAs.cancel', 'Cancel')}
           </Button>

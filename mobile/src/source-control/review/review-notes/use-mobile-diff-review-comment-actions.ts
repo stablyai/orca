@@ -235,7 +235,6 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<boolean> => {
       const remote = remoteViewed(item, viewed)
       if (remote) {
-        triggerSelection()
         return remote
       }
       const descriptor = reviewDescriptorFromItem(item)

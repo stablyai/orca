@@ -9,9 +9,9 @@ import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-
 import { readWorkers } from './bot-work-workers-read'
 import {
   batchTaskReports,
-  dataVersion,
   DispatchWriteSequenceTracker,
   dockRevision,
+  linkedWorkerRevision,
   printKey,
   readPrints
 } from './bot-items-linked-worker-prints'
@@ -46,8 +46,8 @@ export class LinkedWorkerStates {
   private readonly refsOf = new Map<string, Set<string>>()
   private keptChars = 0
   private source: unknown = null
-  /** The last `PRAGMA data_version` a read saw. */
-  private version: number | null = null
+  /** The last logical external revision a read saw. */
+  private version: string | null = null
   /** Counts every row notice: kept reads re-check fingerprints whenever this moves. */
   private writes = 0
   /** Counts deletions or unscoped notices; attributed writes to unrelated dispatches never abort caching. */
@@ -277,7 +277,7 @@ export class LinkedWorkerStates {
   }
 
   private syncStamp(db: OrchestrationDb): string | null {
-    const version = dataVersion(db)
+    const version = linkedWorkerRevision(db)
     if (version !== this.version) {
       this.forgetAll()
       this.version = version
@@ -285,11 +285,11 @@ export class LinkedWorkerStates {
     return this.stampOf(db, version)
   }
 
-  private stampOf(db: OrchestrationDb, version = dataVersion(db)): string | null {
+  private stampOf(db: OrchestrationDb, version = linkedWorkerRevision(db)): string | null {
     return version === null ? null : `${this.writes}:${version}:${dockRevision(db)}`
   }
 
-  private barrierOf(db: OrchestrationDb, version = dataVersion(db)): string | null {
+  private barrierOf(db: OrchestrationDb, version = linkedWorkerRevision(db)): string | null {
     return version === null ? null : `${this.unscopedWrites}:${version}:${dockRevision(db)}`
   }
 

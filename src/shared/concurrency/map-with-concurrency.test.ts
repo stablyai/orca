@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import {
   forEachWithConcurrency,
   mapWithConcurrency,
-  mapWithConcurrencyUntilFailure
+  mapWithConcurrencyUntilFailure,
+  settleAllOrThrowFirst
 } from './map-with-concurrency'
 
 it('returns rejected promises for synchronous worker failures in small batches', async () => {
@@ -42,4 +43,27 @@ it('stops admitting items after a failure and settles in-flight ones before reje
   await expect(rejection).rejects.toThrow('first item failed')
   expect(secondSettled).toBe(true)
   expect(started).toEqual([0, 1])
+})
+
+it('waits for every started promise and rejects with the earliest failure', async () => {
+  const late = Promise.withResolvers<string>()
+  let lateSettled = false
+  const settled = settleAllOrThrowFirst([
+    late.promise.finally(() => {
+      lateSettled = true
+    }),
+    Promise.reject(new Error('earliest failure'))
+  ])
+  let rejected = false
+  settled.catch(() => {
+    rejected = true
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(rejected).toBe(false)
+  late.reject(new Error('later failure'))
+  await expect(settled).rejects.toThrow('earliest failure')
+  expect(lateSettled).toBe(true)
+  await expect(settleAllOrThrowFirst([Promise.resolve(1), Promise.resolve(2)])).resolves.toEqual([
+    1, 2
+  ])
 })
