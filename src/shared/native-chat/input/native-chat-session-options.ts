@@ -104,7 +104,8 @@ export type SessionOptionSetResult = {
 }
 
 export type SessionOptionSetScope = {
-  /** Changes this chat only: new chats keep the model they would have started with. */
+  /** True changes this chat only: new chats keep the model they would have started with.
+   * False on this chat's this-chat-only model makes that model the new-chat model too. */
   thisChatOnly?: boolean
 }
 
@@ -155,6 +156,8 @@ export type SessionOptionsSurface = {
   getSnapshot(): SessionOptionDescriptor[]
   /** True when a model pick can apply to this chat only; see `SessionOptionSetScope`. */
   setsThisChatOnly?: boolean
+  /** True while this chat runs a model picked for this chat only. */
+  modelIsThisChatOnly?: boolean
   /** Apply an absolute target; known flip-only options use their tracked baseline. */
   setOption(
     id: string,

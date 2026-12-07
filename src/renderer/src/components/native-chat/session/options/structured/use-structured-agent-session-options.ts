@@ -185,6 +185,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const cliUpdatePhase = cliUpdateRunPhase === 'queued' ? 'running' : cliUpdateRunPhase
   const startCliUpdate = cliUpdate?.start
   const openCliUpdateFailure = cliUpdate?.openFailure
+  const modelIsThisChatOnly = controller.thisChatOnlyModel()
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => optionSnapshot,
@@ -203,12 +204,14 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
         : {}),
       admits: writer.admits,
       setsThisChatOnly: true,
+      modelIsThisChatOnly,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
     [
       setOption,
+      modelIsThisChatOnly,
       optionSnapshot,
       demandModelCatalog,
       writer,

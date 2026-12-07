@@ -25,3 +25,35 @@ it('keeps a later effort pick from adopting a this-chat-only model', () => {
     { modelId: 'sonnet', optionId: 'effort', value: 'high', adoptModelAsLaunchDefault: false }
   ])
 })
+
+it('keeps a refused model switch from making the this-chat-only model the default', () => {
+  const remember = vi.fn()
+  const controller = createStructuredSessionSelectionController(remember)
+  controller.settle(
+    controller.issue('model', 'sonnet', null, undefined, undefined, false),
+    accept({ model: 'sonnet' })
+  )
+  controller.settle(controller.issue('model', 'opus', null), { kind: 'refused' })
+  controller.settle(controller.issue('effort', 'high', 'sonnet'), accept({ effort: 'high' }))
+  expect(remember).toHaveBeenLastCalledWith([
+    { modelId: 'sonnet', optionId: 'effort', value: 'high', adoptModelAsLaunchDefault: false }
+  ])
+})
+
+it('makes the this-chat-only model the new-chat model when asked', () => {
+  const remember = vi.fn()
+  const controller = createStructuredSessionSelectionController(remember)
+  controller.settle(
+    controller.issue('model', 'sonnet', null, undefined, undefined, false),
+    accept({ model: 'sonnet' })
+  )
+  controller.adoptThisChatOnlyModel('sonnet')
+  expect(remember).toHaveBeenLastCalledWith([
+    { modelId: 'sonnet', optionId: 'model', value: 'sonnet' }
+  ])
+  expect(controller.thisChatOnlyModel()).toBe(false)
+  controller.settle(controller.issue('effort', 'high', 'sonnet'), accept({ effort: 'high' }))
+  expect(remember).toHaveBeenLastCalledWith([
+    { modelId: 'sonnet', optionId: 'effort', value: 'high' }
+  ])
+})

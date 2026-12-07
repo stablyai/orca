@@ -98,7 +98,7 @@ function SessionOptionPopover(props: {
   /** Only the descriptor being saved holds its write controls. */
   pendingIds: ReadonlySet<string>
   request: NativeChatOptionPickerRequest | null
-  setsThisChatOnly: boolean
+  thisChatOnly: Pick<SessionOptionsSurface, 'setsThisChatOnly' | 'modelIsThisChatOnly'>
   onSet: SetSessionOption
   onAction: (descriptor: SessionOptionDescriptor) => void
   focusComposer?: () => void
@@ -197,6 +197,7 @@ function SessionOptionPopover(props: {
     }
     focusReturn.notePick()
     if (
+      scope?.thisChatOnly === false ||
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
@@ -320,7 +321,8 @@ function SessionOptionPopover(props: {
                 readOnlyReason={modelReason}
                 busy={pendingIds.has(model.id)}
                 onSelect={(value, scope) => set(model, value, scope)}
-                setsThisChatOnly={props.setsThisChatOnly}
+                setsThisChatOnly={props.thisChatOnly.setsThisChatOnly === true}
+                modelIsThisChatOnly={props.thisChatOnly.modelIsThisChatOnly === true}
                 cliUpdate={props.cliUpdate}
               />
             ) : (
@@ -403,7 +405,7 @@ function NativeChatSessionOptionPickersInner({
         request={pickerRequest ?? null}
         harnessSwitch={harnessSwitch}
         defaultOpen={defaultOpen}
-        setsThisChatOnly={surface.setsThisChatOnly === true}
+        thisChatOnly={surface}
         onSet={(descriptor, value, scope) =>
           runSessionOptionSurfaceCall(
             { id: descriptor.id, value },

@@ -35,10 +35,12 @@ type NativeChatModelComboboxProps = {
   readOnlyReason: string | null
   /** A write is in flight; the rows take no pick until it settles, and the search stays usable. */
   busy: boolean
-  /** Called for a model other than the current one; the list stays as it is. */
+  /** Called for a model other than the current one, or to keep a this-chat-only model for new chats. */
   onSelect: (value: string, scope?: SessionOptionSetScope) => void
   /** Alt+Enter and Alt+click pick for this chat only, as `s` does in Claude Code's `/model`. */
   setsThisChatOnly?: boolean
+  /** The current model was picked for this chat only; a plain pick of it makes it the new-chat model. */
+  modelIsThisChatOnly?: boolean
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
@@ -53,6 +55,7 @@ export function NativeChatModelCombobox({
   busy,
   onSelect,
   setsThisChatOnly = false,
+  modelIsThisChatOnly = false,
   cliUpdate,
   placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
@@ -129,6 +132,8 @@ export function NativeChatModelCombobox({
           const thisChatOnly = takeAltHeld()
           if (!current) {
             onSelect(choice.value, setsThisChatOnly && thisChatOnly ? { thisChatOnly } : undefined)
+          } else if (modelIsThisChatOnly && !thisChatOnly) {
+            onSelect(choice.value, { thisChatOnly: false })
           }
         }}
       />
