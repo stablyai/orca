@@ -15,6 +15,7 @@ import {
 } from './local-image-src-cache'
 import { pinLocalImageCacheKey as pinLocalImageCache } from './local-image-cache-pinning'
 import { decodeLocalImageForCache } from './local-image-blob-decode'
+import { enqueueLocalImageLoad } from './local-image-load-queue'
 import {
   localImageSrcStatus,
   type LocalImageSrcOutcome,
@@ -259,27 +260,32 @@ export function loadLocalImageAbsolutePath(
   const readGeneration = getLocalImageCacheGeneration()
   const superseded = () =>
     getLocalImageCacheGeneration() !== readGeneration && !isImmutableLocalImageCacheKey(cacheKey)
-  const loadPromise = readLocalImagePreview(absolutePath, connectionId, runtimeContext, access)
-    .then(async (result) => {
-      if (superseded()) {
-        return null
-      }
-      if (!result.isBinary || !result.content) {
-        logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
-        return null
-      }
-      const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
-      if (!blob) {
-        return null
-      }
-      const url = URL.createObjectURL(blob)
-      const byteLength = blob.size
-      if (superseded()) {
-        URL.revokeObjectURL(url)
-        return null
-      }
-      return cacheLocalImageBlob(cacheKey, url, byteLength) ? url : null
-    })
+  const loadPromise = enqueueLocalImageLoad(
+    () =>
+      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then(
+        async (result) => {
+          if (superseded()) {
+            return null
+          }
+          if (!result.isBinary || !result.content) {
+            logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
+            return null
+          }
+          const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
+          if (!blob) {
+            return null
+          }
+          const url = URL.createObjectURL(blob)
+          const byteLength = blob.size
+          if (superseded()) {
+            URL.revokeObjectURL(url)
+            return null
+          }
+          return cacheLocalImageBlob(cacheKey, url, byteLength) ? url : null
+        }
+      ),
+    superseded
+  )
     .catch((error: unknown) => {
       logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)
       return null

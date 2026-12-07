@@ -1,6 +1,7 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithRestoredAgentDialogScreen } from './restored-agent-dialog-screen'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalColorState } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import type {
   OrchestrationCompatibilitySshAttachmentAuthority,
@@ -39,12 +40,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
     pendingEscapeTailAnsi?: string
   } | null> {
-    // An exited PTY's held model answers only while no live PTY has taken its id.
-    const state =
-      this.headlessTerminals.get(ptyId) ??
-      (this.ptysById.get(ptyId)?.connected === true
-        ? undefined
-        : this.headlessExitHolds.get(ptyId)?.exited)
+    const state = this.readableHeadlessTerminal(ptyId)
     if (!state) {
       return null
     }
@@ -52,12 +48,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     await state.ownership.settle()
     // Capture image and applied progress in the same ordered operation as parsing.
     const completion = state.writeChain.then(() => {
-      const current =
-        this.headlessTerminals.get(ptyId) ??
-        (this.ptysById.get(ptyId)?.connected === true
-          ? undefined
-          : this.headlessExitHolds.get(ptyId)?.exited)
-      if (current !== state) {
+      if (this.readableHeadlessTerminal(ptyId) !== state) {
         return null
       }
       // Why: normal history is separated from an active alternate frame, so the
@@ -99,6 +90,27 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
       () => {}
     )
     return completion
+  }
+
+  /** OSC color state of this PTY's model, which alone sees this host's theme pushes; undefined when unknown. */
+  readHeadlessTerminalColorState(
+    ptyId: string,
+    parsedThroughSeq: number
+  ): TerminalColorState | undefined {
+    const state = this.readableHeadlessTerminal(ptyId)
+    // Why not await writeChain: a reveal must not wait for main to parse a flood backlog.
+    // A lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's.
+    return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
+  }
+
+  // An exited PTY's held model answers only while no live PTY has taken its id.
+  private readableHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal | undefined {
+    return (
+      this.headlessTerminals.get(ptyId) ??
+      (this.ptysById.get(ptyId)?.connected === true
+        ? undefined
+        : (this.headlessExitHolds.get(ptyId)?.exited ?? undefined))
+    )
   }
 
   /** Keeps the PTY's model readable through its exit until released, so a stream mid-publication can still serialize it. */

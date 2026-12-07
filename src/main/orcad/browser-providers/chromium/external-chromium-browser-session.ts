@@ -259,12 +259,12 @@ export class ExternalChromiumBrowserSession {
   /** Runs commands in one helper process; `bail` stops at the first failed step. */
   async runSteps(
     commands: readonly (readonly string[])[],
-    { bail = false }: { bail?: boolean } = {}
+    options: { bail?: boolean; timeoutMs?: number; signal?: AbortSignal } = {}
   ): Promise<AgentBrowserStep[]> {
     const { envelope, stderr } = await this.execute(
-      [...AGENT_BROWSER_BATCH_ARGS, ...(bail ? ['--bail'] : [])],
+      [...AGENT_BROWSER_BATCH_ARGS, ...(options.bail ? ['--bail'] : [])],
       agentBrowserBatchInput(...commands),
-      {},
+      options,
       (stdout) => AgentBrowserBatch.parse(parseAgentBrowserJsonOutput(stdout, { cliArgv: true }))
     )
     // A launch or daemon failure answers the whole batch with one envelope.

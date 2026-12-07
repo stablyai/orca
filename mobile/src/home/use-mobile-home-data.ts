@@ -251,7 +251,7 @@ export function useMobileHomeData() {
     hostAttempts,
     unreachableHosts
   )
-  const { bots, botsByHost } = useHomeBots({
+  const bots = useHomeBots({
     homeHosts,
     hosts: sortedHosts,
     hostStates,
@@ -268,7 +268,6 @@ export function useMobileHomeData() {
     activeAgents,
     activeRowsExpected,
     bots,
-    botsByHost,
     agentList,
     agentsNeedingYou,
     connectedHosts,
