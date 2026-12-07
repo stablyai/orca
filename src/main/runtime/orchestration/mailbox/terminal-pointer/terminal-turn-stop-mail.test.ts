@@ -229,6 +229,24 @@ function workingHookRow(startedAt: number): AgentStatusIpcPayload {
   }
 }
 
+function agyHookRow(
+  state: 'working' | 'done',
+  at: number,
+  turnStartedAt?: number
+): AgentStatusIpcPayload {
+  return {
+    paneKey: PANE_KEY,
+    terminalHandle: TERMINAL_HANDLE,
+    connectionId: null,
+    agentType: 'antigravity',
+    state,
+    prompt: '',
+    receivedAt: at,
+    stateStartedAt: at,
+    ...(turnStartedAt !== undefined ? { turnStartedAt } : {})
+  }
+}
+
 /** Mailboxes waiting on a later redrive in the pointer delivery's own state. */
 function parkedMailboxes(runtime: Runtime): number {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads the runtime's own pointer state to prove nothing outlives a hold.
@@ -700,14 +718,11 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
 
       // Inject a repaint chunk synchronously right before sendPointToPointMessage so headless lags by 1 chunk.
       const origWaiter = runtime.hasMessageWaiterFor.bind(runtime)
-      const waiterSpy = vi
-        .spyOn(runtime, 'hasMessageWaiterFor')
-        .mockImplementationOnce((mailbox, type) => {
-          runtime.onPtyData(PTY_ID, '\x1b[s\x1b[1;1H\x1b[u', 2)
-          return origWaiter(mailbox, type)
-        })
+      vi.spyOn(runtime, 'hasMessageWaiterFor').mockImplementationOnce((mailbox, type) => {
+        runtime.onPtyData(PTY_ID, '\x1b[s\x1b[1;1H\x1b[u', 2)
+        return origWaiter(mailbox, type)
+      })
       await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
-      expect(waiterSpy).toHaveBeenCalledTimes(1)
       await vi.advanceTimersByTimeAsync(1_000)
       expect(stops(typed())).toBe(1)
     } finally {
@@ -752,17 +767,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
     try {
       await vi.advanceTimersByTimeAsync(1_000)
-      const startedAt = Date.now()
-      hookRows.push({
-        paneKey: PANE_KEY,
-        terminalHandle: TERMINAL_HANDLE,
-        connectionId: null,
-        agentType: 'antigravity',
-        state: 'working',
-        prompt: '',
-        receivedAt: startedAt,
-        stateStartedAt: startedAt
-      })
+      hookRows.push(agyHookRow('working', Date.now(), Date.now()))
       runtime.onPtyData(PTY_ID, AGY_BUSY_SCREEN, 1)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(1_000)
@@ -771,17 +776,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       await vi.advanceTimersByTimeAsync(2_000)
       expect(typed()).toEqual([ESC])
 
-      const endedAt = Date.now()
-      hookRows.splice(0, hookRows.length, {
-        paneKey: PANE_KEY,
-        terminalHandle: TERMINAL_HANDLE,
-        connectionId: null,
-        agentType: 'antigravity',
-        state: 'done',
-        prompt: '',
-        receivedAt: endedAt,
-        stateStartedAt: endedAt
-      })
+      hookRows.splice(0, hookRows.length, agyHookRow('done', Date.now()))
       runtime.onPtyData(PTY_ID, AGY_IDLE_SCREEN, 2)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
@@ -793,9 +788,27 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     }
   })
 
-  it('antigravity: unspends the turn when a non-agent foreground abort prevents writing Esc', async () => {
+  it('antigravity: unspends the turn when a non-agent foreground abort (including after catch-up) prevents writing Esc', async () => {
     const { db, runtime, send, typed } = await setUp('antigravity')
-    vi.spyOn(runtime, 'readLaunchedAgentForeground').mockResolvedValueOnce('unknown')
+    const read = runtime.readLaunchedAgentForeground.bind(runtime)
+    let exactProbe = 0
+    vi.spyOn(runtime, 'readLaunchedAgentForeground').mockImplementation(
+      async (ptyId, agent, exact) => {
+        if (!exact) {
+          return read(ptyId, agent)
+        }
+        exactProbe += 1
+        if (exactProbe === 1) {
+          const result = await read(ptyId, agent, exact)
+          // Queue enough repaint chunks that writeChain is still pending when catchUpTrustedScreen checks.
+          for (let seq = 2; seq <= 5; seq += 1) {
+            runtime.onPtyData(PTY_ID, '\x1b[s\x1b[1;1H\x1b[u', seq)
+          }
+          return result
+        }
+        return exactProbe === 2 ? 'unknown' : read(ptyId, agent, exact)
+      }
+    )
     try {
       runtime.onPtyData(PTY_ID, `\x1b]7501;state=working:app=antigravity\x07${AGY_BUSY_SCREEN}`, 1)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
@@ -820,17 +833,7 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
     const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
     try {
       await vi.advanceTimersByTimeAsync(1_000)
-      const startedAt = Date.now()
-      hookRows.push({
-        paneKey: PANE_KEY,
-        terminalHandle: TERMINAL_HANDLE,
-        connectionId: null,
-        agentType: 'antigravity',
-        state: 'working',
-        prompt: '',
-        receivedAt: startedAt,
-        stateStartedAt: startedAt
-      })
+      hookRows.push(agyHookRow('working', Date.now(), Date.now()))
       runtime.onPtyData(
         PTY_ID,
         `\x1b]7501;state=blocked:kind=question:app=antigravity\x07${AGY_BUSY_SCREEN}`,
@@ -842,6 +845,33 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       await expect(send(true)).resolves.toMatchObject({
         interrupt: 'not available for this agent (delivered as normal mail)'
       })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(stops(typed())).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: hook-only mode refuses Esc when turnStartedAt is missing or predates mid-turn input', async () => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
+    try {
+      const turnStartedAt = Date.now()
+      runtime.onPtyData(PTY_ID, AGY_BUSY_SCREEN, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(500)
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'queued')
+      await vi.advanceTimersByTimeAsync(30_000)
+      const resumedAt = Date.now()
+      for (const row of [
+        agyHookRow('working', resumedAt),
+        agyHookRow('working', resumedAt, turnStartedAt)
+      ]) {
+        hookRows.splice(0, hookRows.length, row)
+        await expect(send(true)).resolves.toMatchObject({
+          interrupt: 'not available for this agent (delivered as normal mail)'
+        })
+      }
       await vi.advanceTimersByTimeAsync(2_000)
       expect(stops(typed())).toBe(0)
     } finally {

@@ -118,7 +118,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     if (!stop) {
       return INTERRUPT_UNAVAILABLE
     }
-    void this.pressTerminalTurnStop(stop).catch(() => stop.lease.release())
+    void this.pressTerminalTurnStop(stop).catch(() =>
+      stop.lease.release(this.getPaneTerminalAgent(stop.target.ptyId) === 'antigravity')
+    )
     return 'stop requested'
   }
 
@@ -221,8 +223,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     )
   }
 
-  /** The main agent's turn start from its fresh hook row: null with no row about this turn, false when
-   *  a row since the turn began says it is not working (a prompt, or an end the title hasn't shown). */
+  /** Main agent's turn start from its fresh hook row: null if none for this turn, false if not working or missing in hook-only mode. */
   private hookTurnStart(
     t: Pick<TerminalTurnStopTarget, 'ptyId' | 'handle' | 'paneKey'>,
     turnStartedAt: number | null
@@ -298,12 +299,17 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     const agent = this.getPaneTerminalAgent(target.ptyId)
     const key = agentTurnStopWrite(agent)
     // The agent itself must be in front: a shell, or a program the agent started, gets no Esc.
-    const foreground =
+    let foreground =
       key && isTuiAgent(agent)
         ? await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
         : 'unknown'
-    if (foreground === 'agent' && agent === 'antigravity') {
+    if (
+      foreground === 'agent' &&
+      agent === 'antigravity' &&
+      !this.readCurrentTrustedScreen(target.ptyId)
+    ) {
       await this.catchUpTrustedScreen(target.ptyId)
+      foreground = await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
     }
     // Every binding is read again: the Dispatch, its mailbox or the turn may have moved meanwhile.
     const current = foreground === 'agent' ? this.resolveTurnStopTarget(route) : null
