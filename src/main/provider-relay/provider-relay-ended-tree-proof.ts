@@ -23,7 +23,8 @@ export async function settleEndedProviderRelayTree(
     info.treeCloseUnproven !== true ||
     info.treeCloseRetryable === true ||
     info.pid !== agent.pid ||
-    agent.processStartTimeMs === null
+    agent.processStartTimeMs === null ||
+    agent.processStartTimeMs <= 0
   ) {
     return info
   }

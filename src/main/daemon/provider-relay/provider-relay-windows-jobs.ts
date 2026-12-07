@@ -11,8 +11,8 @@ import { windowsProcessDescendants } from '../../windows/windows-process-tree-id
 type HeldJob = {
   job: WindowsKillOnCloseJob
   exited: Promise<void>
-  /** Catch-up found part of the tree outside the job, so its end vouches for nothing. */
-  partial?: true
+  /** Positive pre-assignment ownership: root joined suspended, or catch-up verified every child. */
+  owned: boolean
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
 }
@@ -93,7 +93,12 @@ export class ProviderRelayWindowsJobs {
       log('relay-unowned', { relayId, pid: managed.child.pid })
       return
     }
-    const held: HeldJob = { job, exited: managed.exitPromise, relay: this.relays.get(relayId) }
+    const held: HeldJob = {
+      job,
+      exited: managed.exitPromise,
+      owned: job.assignedBeforeRun,
+      relay: this.relays.get(relayId)
+    }
     this.held.set(relayId, held)
     if (!held.relay) {
       queueMicrotask(() => {
@@ -102,7 +107,8 @@ export class ProviderRelayWindowsJobs {
     }
     // Read while libuv still holds the root's handle, so this is its own creation time.
     const rootPid = managed.child.pid
-    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    const rootBorn =
+      held.owned || rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
     if (rootPid !== undefined && rootBorn !== null) {
       void this.catchUp(relayId, job, rootPid, rootBorn, log)
     }
@@ -141,8 +147,7 @@ export class ProviderRelayWindowsJobs {
   }
 
   private end(relayId: string, held: HeldJob): void {
-    held.job.terminate()
-    if (!held.partial) {
+    if (held.job.terminate() && held.owned) {
       this.ended.add(relayId)
     }
   }
@@ -179,21 +184,36 @@ export class ProviderRelayWindowsJobs {
     if (!rows || held?.job !== job) {
       return
     }
+    const strictTree = windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, true)
     // A child of unknown age is never taken: it may be a stranger's.
-    const tree = windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, false)
-    const outside = (tree ?? [])
-      .filter(
-        ({ pid, born }) =>
-          job.holds(pid) === false &&
-          readWindowsProcessCreationTime(pid) === born &&
-          !job.assign(pid) &&
-          job.holds(pid) === false
-      )
-      .map(({ pid }) => pid)
+    const tree =
+      strictTree ?? windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, false)
+    if (!tree) {
+      return
+    }
+    const rootPresent = rows.some((row) => row.pid === rootPid && row.creationTimeMs === rootBorn)
+    const outside: number[] = []
+    let allInJob = strictTree !== null && rootPresent && job.holds(rootPid) === true
+    for (const { pid, born } of tree) {
+      const heldNow = job.holds(pid)
+      if (heldNow === true) {
+        continue
+      }
+      allInJob = false
+      if (
+        heldNow === false &&
+        readWindowsProcessCreationTime(pid) === born &&
+        !job.assign(pid) &&
+        job.holds(pid) === false
+      ) {
+        outside.push(pid)
+      }
+    }
     if (outside.length > 0) {
-      held.partial = true
       this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })
+    } else if (allInJob) {
+      held.owned = true
     }
   }
 
