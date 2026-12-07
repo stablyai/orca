@@ -40,6 +40,7 @@ import {
   PDF_MIME_TYPE
 } from '../../../files/media/mobile-file-media'
 import { BRIDGE_MAX_EXTERNAL_LINK_CHARS } from '../protocol/bridge-caps'
+import { BRIDGE_BROWSER_VERB_NAMES, BRIDGE_BROWSER_VERB_SCHEMAS } from './bridge-browser-verbs'
 
 // Fence native-prefixed requests on-device; desktop allowlist refusal alone would hide leaked forwarding and depend on desktop version.
 // Native replies use existing frames/in-flight caps without runtime _meta; adding a verb needs a table row and handler, never a new frame kind.
@@ -61,6 +62,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.document.view',
   'native.file.share',
   'native.image.act',
+  ...BRIDGE_BROWSER_VERB_NAMES,
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
@@ -70,7 +72,6 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
-
 // Served by downloading a workspace file for a system viewer or sheet.
 export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
@@ -275,6 +276,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: storeParamsSchema,
     result: storeResultSchema
   },
+  ...BRIDGE_BROWSER_VERB_SCHEMAS,
   'native.a11y.announce': {
     params: a11yAnnounceParamsSchema,
     result: a11yAnnounceResultSchema

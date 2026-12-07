@@ -40,6 +40,7 @@ export class DirectRpcClient implements RpcClient {
   private readonly streams: RpcClientStreamRegistry
   private readonly liveness: RpcSessionLivenessWatchdog
   private readonly socketFactory: RpcClientSocketFactory
+  readonly browserTunnel: RpcClient['browserTunnel']
   private readonly authenticationRetry: RpcClientAuthenticationRetry
   private readonly socketClose: RpcClientSocketCloseController
   private requestCounter = 0
@@ -113,6 +114,7 @@ export class DirectRpcClient implements RpcClient {
       onClosed: (session, closeCode) => this.socketClose.handle(session, closeCode),
       onForcedClose: (session) => this.socketClose.forceClose(session)
     })
+    this.browserTunnel = this.socketFactory.browserTunnel
     this.authenticationRetry = new RpcClientAuthenticationRetry({
       endpoint,
       stopLiveness: () => this.stopLiveness(),

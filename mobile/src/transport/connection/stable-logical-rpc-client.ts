@@ -1,6 +1,7 @@
 import type { ConnectionState } from './connection-state'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
 import type { RpcClient } from '../rpc/rpc-client-contract'
+import type { SubscriptionRecord } from './logical-subscription-record'
 import {
   bindLogicalSessionListeners,
   createMigrationAbortSubscription,
@@ -15,17 +16,9 @@ import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
+import { ActiveSessionBrowserTunnel } from '../rpc/browser-tunnel-frame-channel'
 
 export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
-
-type SubscriptionRecord = {
-  method: string
-  params: unknown
-  listener: (result: unknown) => void
-  options?: Parameters<RpcClient['subscribe']>[3]
-  disposePhysical: (() => void) | null
-  cancelled: boolean
-}
 
 export type StableLogicalRpcClient = RpcClient & {
   migrateTo(
@@ -169,6 +162,7 @@ export function createStableLogicalRpcClient(
     ),
     notifyForeground: (reason) => !suspended && activeSession.notifyForeground(reason),
     probeLivenessNow: () => !suspended && activeSession.probeLivenessNow?.(),
+    browserTunnel: new ActiveSessionBrowserTunnel(() => activeSession),
     close() {
       if (closed) {
         return
