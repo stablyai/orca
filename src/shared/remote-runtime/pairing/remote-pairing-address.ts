@@ -32,8 +32,8 @@ const LOOPBACK_HOSTS = new Set([
   '::1'
 ])
 
-// Why: a text prefix also matched DNS names such as 127.example.com.
-const IPV4_LOOPBACK_RE = /^127(?:\.\d+){1,3}$/
+// Why: 127.example.com also starts with "127."; a numeric last label is what makes a host an IPv4 address.
+const NUMERIC_LAST_LABEL_RE = /(?:^|\.)(?:\d+|0x[\da-f]*)$/
 
 function isPrivateIPv4Address(hostname: string): boolean {
   const octets = hostname.split('.').map(Number)
@@ -81,7 +81,7 @@ export function classifyRemotePairingHostname(hostname: string): RemotePairingEn
   if (
     LOOPBACK_HOSTS.has(normalized) ||
     normalized.endsWith('.localhost') ||
-    IPV4_LOOPBACK_RE.test(normalized)
+    (normalized.startsWith('127.') && NUMERIC_LAST_LABEL_RE.test(normalized))
   ) {
     return 'loopback'
   }
