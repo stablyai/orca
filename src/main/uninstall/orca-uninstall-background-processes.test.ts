@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type * as MainI18n from '../i18n/main-i18n'
+import { translateMain } from '../i18n/main-i18n'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type {
   OrcaUninstallPlan,
@@ -8,6 +10,11 @@ import type {
 } from '../../shared/uninstall/orca-uninstall-types'
 import { runBackgroundService, serviceEntry } from './orca-uninstall-background-processes'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
+
+vi.mock('../i18n/main-i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof MainI18n>()
+  return { ...actual, translateMain: vi.fn(actual.translateMain) }
+})
 
 describe.skipIf(process.platform !== 'linux')('app uninstall background service', () => {
   const backgroundService = {
@@ -56,6 +63,13 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
       const run: ServeServiceRun = async () => ({ code: 1, out: 'No session bus' })
       const result = await runBackgroundService(plan, host(run))
       expect(result?.state).toBe('error')
+      expect(vi.mocked(translateMain)).toHaveBeenCalledWith(
+        'settings.uninstall.backgroundService.unitsNotFound',
+        expect.any(String)
+      )
+      expect(result?.detail).toBe(
+        'Planned service units could not be found again; not reporting them removed'
+      )
       expect(existsSync(unit)).toBe(true)
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -103,6 +117,14 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
 
       const result = await runBackgroundService(planFor(planned), host(run))
       expect(result?.state).toBe('error')
+      expect(vi.mocked(translateMain)).toHaveBeenCalledWith(
+        'settings.uninstall.backgroundService.directoryChanged',
+        expect.stringContaining('{{expectedDirectory}} -> {{actualDirectory}}'),
+        { expectedDirectory: dirname(unit), actualDirectory: dirname(stale) }
+      )
+      expect(result?.detail).toBe(
+        `Service unit directory changed since planning (${dirname(unit)} -> ${dirname(stale)}); nothing was removed`
+      )
       expect(existsSync(unit)).toBe(true)
       expect(existsSync(stale)).toBe(true)
     } finally {

@@ -13,6 +13,7 @@ import type {
 } from '../../shared/uninstall/orca-uninstall-types'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import type { OrcaUninstallHost } from './orca-uninstall-cleanup'
+import { translateMain } from '../i18n/main-i18n'
 import { orcaUninstallErrorText as errorText } from './orca-uninstall-error-text'
 
 export async function serviceEntry(
@@ -59,7 +60,10 @@ export async function runBackgroundService(
       return {
         ...entry,
         state: 'error',
-        detail: 'Planned service units could not be found again; not reporting them removed'
+        detail: translateMain(
+          'settings.uninstall.backgroundService.unitsNotFound',
+          'Planned service units could not be found again; not reporting them removed'
+        )
       }
     }
     // A planned directory that no longer matches means the manager answer changed; do not touch
@@ -71,7 +75,11 @@ export async function runBackgroundService(
       return {
         ...entry,
         state: 'error',
-        detail: `Service unit directory changed since planning (${entry.unitDirectory} -> ${dirname(moved.unitPath)}); nothing was removed`
+        detail: translateMain(
+          'settings.uninstall.backgroundService.directoryChanged',
+          'Service unit directory changed since planning ({{expectedDirectory}} -> {{actualDirectory}}); nothing was removed',
+          { expectedDirectory: entry.unitDirectory, actualDirectory: dirname(moved.unitPath) }
+        )
       }
     }
     for (const unit of units) {
