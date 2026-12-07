@@ -14,6 +14,7 @@ import {
   type AgentCliUpdateHost,
   type AgentCliUpdateHostRow
 } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type AgentCliUpdateRow = AgentCliUpdateHostRow & { hostKey: string }
 
@@ -148,7 +149,7 @@ function AgentCliUpdateListRow({
                   size="xs"
                   aria-label={named(openInstructions)}
                   data-attention-row-action=""
-                  onClick={() => void window.api.shell.openUrl(manual.url)}
+                  onClick={(event) => openAppHttpLink(manual.url, { event })}
                 >
                   <ExternalLink />
                   {openLabel}

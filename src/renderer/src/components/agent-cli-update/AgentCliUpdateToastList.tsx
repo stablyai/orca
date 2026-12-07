@@ -11,6 +11,7 @@ import type {
   AgentCliManualUpdate,
   AgentCliUpdateAgent
 } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 const COPIED_MS = 1200
 
@@ -80,7 +81,7 @@ function OpenButton({ url }: { url: string }): React.JSX.Element {
       size="xs"
       className="-my-1"
       aria-label={t('agentCliUpdate.openInstructions', 'Open update instructions')}
-      onClick={() => void window.api.shell.openUrl(url)}
+      onClick={(event) => openAppHttpLink(url, { event })}
     >
       {t('agentCliUpdate.open', 'Open')}
     </Button>
