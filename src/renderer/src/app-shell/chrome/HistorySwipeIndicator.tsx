@@ -12,6 +12,7 @@ import {
 import { canNavigateWorktreeHistory } from './titlebar-worktree-history-controls'
 import type {
   HistorySwipeAvailability,
+  HistorySwipeDirection,
   HistorySwipeIndicatorState
 } from '../../../../shared/history-swipe/history-swipe-gesture'
 
@@ -48,9 +49,36 @@ export function HistorySwipeIndicator(): React.JSX.Element | null {
   const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
+    let hideTimer: number | null = null
+    let isTracking = false
+    // Direction of the shown arrow while it promises Orca's own history, else null.
+    let appDirection: HistorySwipeDirection | null = null
     let last: HistorySwipeAvailability | null = null
+    const clearHideTimer = (): void => {
+      if (hideTimer !== null) {
+        window.clearTimeout(hideTimer)
+        hideTimer = null
+      }
+    }
+    const hide = (): void => {
+      if (!isTracking) {
+        return
+      }
+      isTracking = false
+      appDirection = null
+      clearHideTimer()
+      setShown((current) => (current ? { ...current, tracking: false } : null))
+      hideTimer = window.setTimeout(() => {
+        hideTimer = null
+        setShown((current) => (current && !current.tracking ? null : current))
+      }, HIDE_MS)
+    }
     const sync = (): void => {
       const next = getAppHistoryAvailability()
+      // Why: history can become unavailable mid-swipe with no further samples to hide the arrow.
+      if (appDirection && !next[appDirection]) {
+        hide()
+      }
       if (last && last.back === next.back && last.forward === next.forward) {
         return
       }
@@ -58,38 +86,19 @@ export function HistorySwipeIndicator(): React.JSX.Element | null {
       window.api.ui.setHistorySwipeAvailability?.(next)
     }
     sync()
-    return useAppStore.subscribe(sync)
-  }, [])
-
-  useEffect(() => {
-    let hideTimer: number | null = null
-    let isTracking = false
-    const clearHideTimer = (): void => {
-      if (hideTimer !== null) {
-        window.clearTimeout(hideTimer)
-        hideTimer = null
-      }
-    }
+    const unsubscribeStore = useAppStore.subscribe(sync)
     const unsubscribe = window.api.ui.onHistorySwipe((indicator) => {
       // Why: main checks page history; Orca's own history lives here, so an arrow never promises a no-op.
       if (
         !indicator ||
         (indicator.browserPageId === null && !getAppHistoryAvailability()[indicator.direction])
       ) {
-        if (!isTracking) {
-          return
-        }
-        isTracking = false
-        clearHideTimer()
-        setShown((current) => (current ? { ...current, tracking: false } : null))
-        hideTimer = window.setTimeout(() => {
-          hideTimer = null
-          setShown((current) => (current && !current.tracking ? null : current))
-        }, HIDE_MS)
+        hide()
         return
       }
       clearHideTimer()
       isTracking = true
+      appDirection = indicator.browserPageId === null ? indicator.direction : null
       setShown((current) => ({
         ...indicator,
         bounds:
@@ -101,6 +110,7 @@ export function HistorySwipeIndicator(): React.JSX.Element | null {
     })
     return () => {
       clearHideTimer()
+      unsubscribeStore()
       unsubscribe()
     }
   }, [])
