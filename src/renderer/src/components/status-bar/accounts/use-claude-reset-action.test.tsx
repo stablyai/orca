@@ -178,4 +178,88 @@ describe('useClaudeResetAction', () => {
     await act(() => result.current.handleConfirmReset())
     expect(mocks.useGrant).not.toHaveBeenCalled()
   })
+
+  it('aborts spend on cancel or eligibility loss during settings save, preserves retry across unrelated offer updates, and rejects expired offers at confirm', async () => {
+    const save1 = Promise.withResolvers<void>()
+    mocks.updateSettings.mockImplementationOnce(() => save1.promise)
+    const { result, rerender } = renderHook(
+      ({ limits, enabled }) => useClaudeResetAction(limits, null, null, true, enabled),
+      { initialProps: { limits: claudeWithGrants(false), enabled: true } }
+    )
+    act(() => result.current.handleResetMenuSelect())
+    act(() => result.current.setSkipFutureResetConfirm(true))
+    let pendingConfirm: Promise<void>
+    act(() => {
+      pendingConfirm = result.current.handleConfirmReset()
+    })
+    act(() => result.current.setResetConfirmOpen(false))
+    save1.resolve()
+    await act(() => pendingConfirm!)
+    expect(mocks.useGrant).not.toHaveBeenCalled()
+
+    // Losing enabled during pending settings save also aborts spend.
+    const save2 = Promise.withResolvers<void>()
+    mocks.updateSettings.mockImplementationOnce(() => save2.promise)
+    act(() => result.current.handleResetMenuSelect())
+    act(() => result.current.setSkipFutureResetConfirm(true))
+    act(() => {
+      pendingConfirm = result.current.handleConfirmReset()
+    })
+    rerender({ limits: claudeWithGrants(false), enabled: false })
+    save2.resolve()
+    await act(() => pendingConfirm!)
+    expect(mocks.useGrant).not.toHaveBeenCalled()
+
+    // Sibling grant of the same kind changing resetsLeft preserves A's retry requestId, while A changing invalidates it.
+    const sameKind1: ProviderRateLimits = {
+      ...claudeWithGrants(false),
+      claudeResetGrants: {
+        exhausted: ['five_hour'],
+        grants: [
+          { id: 'g_a', kind: 'session', resetsLeft: 2, endsAt: FUTURE, clears: ['five_hour'] },
+          { id: 'g_b', kind: 'session', resetsLeft: 1, endsAt: FUTURE, clears: ['five_hour'] }
+        ]
+      }
+    }
+    const sameKindBChanged: ProviderRateLimits = {
+      ...sameKind1,
+      claudeResetGrants: {
+        exhausted: ['five_hour'],
+        grants: [
+          sameKind1.claudeResetGrants!.grants[0],
+          { ...sameKind1.claudeResetGrants!.grants[1], resetsLeft: 2 }
+        ]
+      }
+    }
+    const sameKindAChanged: ProviderRateLimits = {
+      ...sameKind1,
+      claudeResetGrants: {
+        exhausted: ['five_hour'],
+        grants: [
+          { ...sameKind1.claudeResetGrants!.grants[0], resetsLeft: 1 },
+          { ...sameKind1.claudeResetGrants!.grants[1], resetsLeft: 2 }
+        ]
+      }
+    }
+    mocks.useGrant.mockResolvedValueOnce('unconfirmed').mockResolvedValueOnce('unconfirmed')
+    rerender({ limits: sameKind1, enabled: true })
+    act(() => result.current.handleResetMenuSelect())
+    await act(() => result.current.handleConfirmReset())
+    const req1 = mocks.useGrant.mock.calls[0]?.[0]?.requestId
+    rerender({ limits: sameKindBChanged, enabled: true })
+    expect(result.current.resetFailed).toBe(true)
+    await act(async () => result.current.handleResetMenuSelect())
+    expect(mocks.useGrant.mock.calls[1]?.[0]?.requestId).toBe(req1)
+    rerender({ limits: sameKindAChanged, enabled: true })
+    expect(result.current.resetFailed).toBe(false)
+
+    // Expired grant at confirm time closes dialog without spending.
+    mocks.useGrant.mockClear()
+    rerender({ limits: claudeWithGrants(false), enabled: true })
+    act(() => result.current.handleResetMenuSelect())
+    vi.setSystemTime(FUTURE + 1000)
+    await act(() => result.current.handleConfirmReset())
+    expect(result.current.resetConfirmOpen).toBe(false)
+    expect(mocks.useGrant).not.toHaveBeenCalled()
+  })
 })

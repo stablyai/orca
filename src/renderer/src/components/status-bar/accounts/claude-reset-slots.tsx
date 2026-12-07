@@ -1,6 +1,5 @@
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { ClaudeResetGrantKind } from '../../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import {
@@ -8,16 +7,9 @@ import {
   CodexResetConfirmation,
   CodexResetCredits
 } from './CodexResetCredits'
-import {
-  claudeResetKindTitle,
-  formatClaudeResetAvailableLabel,
-  formatClaudeResetConfirmDescription,
-  formatClaudeResetOptionDetail,
-  formatClaudeResetTooltip
-} from './claude-reset-copy'
+import * as copy from './claude-reset-copy'
 import { useClaudeResetAction } from './use-claude-reset-action'
 import { canOfferReset } from '../usage/usage-row-actions'
-
 export type ClaudeResetSlotsArgs = {
   claude: ProviderRateLimits | null
   hostEnvironmentId: string | null
@@ -31,38 +23,36 @@ export type ClaudeResetSlotsArgs = {
   activeAccountLabel?: string
   resolveHostAccountLabel: (accountId: string | null) => string | undefined
 }
-
 export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const isHostResetEligible = !a.disabled && !a.isWsl && !a.needsSignIn
-  const mayOfferRowReset =
-    a.asSubmenu &&
-    a.claude !== null &&
-    canOfferReset(a.claude, {
-      canRedeemReset:
-        isHostResetEligible && (a.claude.rateLimitResetCredits?.availableCount ?? 0) > 0
-    })
+  const eligible = !a.disabled && !a.isWsl && !a.needsSignIn
   const reset = useClaudeResetAction(
     a.claude,
     a.hostEnvironmentId,
     a.hostSnapshot,
-    a.menuOpen || mayOfferRowReset,
-    isHostResetEligible
+    a.menuOpen ||
+      (a.asSubmenu &&
+        a.claude !== null &&
+        canOfferReset(a.claude, {
+          canRedeemReset: eligible && (a.claude.rateLimitResetCredits?.availableCount ?? 0) > 0
+        })),
+    eligible
   )
   if (a.disabled || !a.claude) {
     return { rowAction: null, dialog: undefined, panelFooter: undefined }
   }
+  const count = reset.resetCreditCount
   const tooltip =
-    reset.resetCreditCount !== null
-      ? formatClaudeResetTooltip(reset.offers, reset.resetCreditCount, reset.resetFailed, t)
+    count !== null
+      ? copy.formatClaudeResetTooltip(reset.offers, count, reset.resetFailed, t)
       : undefined
   const rowAction =
-    reset.resetCreditCount !== null &&
+    count !== null &&
     (reset.isRedeemingReset ||
       canOfferReset(a.claude, { canRedeemReset: reset.canRedeemReset })) ? (
       <CodexResetActionButton
-        resetCreditCount={reset.resetCreditCount}
+        resetCreditCount={count}
         isRedeemingReset={reset.isRedeemingReset}
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
@@ -71,17 +61,6 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         stopRowEvents
       />
     ) : null
-  const confirmAccountLabel = a.hostLabel
-    ? a.resolveHostAccountLabel(reset.confirmedAccountId)
-    : a.activeAccountLabel
-  const confirmOptions =
-    reset.offers.length > 1
-      ? reset.offers.map((offer) => ({
-          value: offer.kind,
-          label: claudeResetKindTitle(offer.kind, t),
-          detail: formatClaudeResetOptionDetail(offer, intlLocale, t)
-        }))
-      : undefined
   const dialog = reset.selectedOffer ? (
     <CodexResetConfirmation
       open={reset.resetConfirmOpen}
@@ -91,31 +70,39 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
       isRedeemingReset={reset.isRedeemingReset}
       onConfirm={reset.handleConfirmReset}
       title={t('auto.components.status.bar.StatusBar.resetClaudeLimitTitle', 'Reset Claude limit?')}
-      description={formatClaudeResetConfirmDescription(
+      description={copy.formatClaudeResetConfirmDescription(
         reset.selectedOffer,
         reset.offers.length === 1,
         t,
-        confirmAccountLabel,
+        a.hostLabel ? a.resolveHostAccountLabel(reset.confirmedAccountId) : a.activeAccountLabel,
         a.hostLabel
       )}
-      options={confirmOptions}
+      options={
+        reset.offers.length > 1
+          ? reset.offers.map((o) => ({
+              value: o.kind,
+              label: copy.claudeResetKindTitle(o.kind, t),
+              detail: copy.formatClaudeResetOptionDetail(o, intlLocale, t)
+            }))
+          : undefined
+      }
       selectedOption={reset.selectedOffer.kind}
-      onOptionChange={(value) => {
-        const picked = reset.offers.find((o) => o.kind === value)
+      onOptionChange={(v) => {
+        const picked = reset.offers.find((o) => o.kind === v)
         if (picked) {
-          reset.setSelectedKind(picked.kind satisfies ClaudeResetGrantKind)
+          reset.setSelectedKind(picked.kind)
         }
       }}
       showSkipConfirm={reset.offers.length === 1}
     />
   ) : undefined
   const panelFooter =
-    !a.needsSignIn && reset.resetCreditCount !== null && reset.resetCreditCount > 0 ? (
+    !a.needsSignIn && count !== null && count > 0 ? (
       <CodexResetCredits
         unsupportedRuntime={a.isWsl ? 'wsl' : undefined}
-        resetCreditCount={reset.resetCreditCount}
+        resetCreditCount={count}
         resetCreditExpiry={reset.resetCreditExpiry}
-        availableLabel={formatClaudeResetAvailableLabel(reset.resetCreditCount, t)}
+        availableLabel={copy.formatClaudeResetAvailableLabel(count, t)}
         actionTooltip={tooltip}
         canRedeemReset={reset.canRedeemReset || reset.isRedeemingReset}
         isRedeemingReset={reset.isRedeemingReset}

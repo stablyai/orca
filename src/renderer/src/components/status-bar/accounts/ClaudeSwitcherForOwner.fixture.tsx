@@ -157,34 +157,34 @@ export const signedOutRowHover = fixture(520, false, { signInAgain: true, highli
 export const signedOutSignInHover = fixture(520, false, { signInAgain: true, highlight: 'signIn' })
 export const narrowSignedOutRowHover = fixture(300, false, { signInAgain: true, highlight: 'row' })
 
-const RESET_FUTURE_EARLY = Date.parse('2026-12-20T00:00:00Z')
-const RESET_FUTURE_LATE = Date.parse('2027-01-04T00:00:00Z')
-
 function resetFixture(
   options: { multi?: boolean; openConfirm?: boolean; failOnce?: boolean } = {}
 ) {
   const { multi = false, openConfirm = false, failOnce = false } = options
+  const now = Date.now()
+  const earlyEndsAt = now + 13 * 86400_000
+  const lateEndsAt = now + 28 * 86400_000
   const grants = multi
     ? [
         {
           id: 'g_sess',
           kind: 'session' as const,
           resetsLeft: 2,
-          endsAt: RESET_FUTURE_EARLY,
+          endsAt: earlyEndsAt,
           clears: ['five_hour' as const]
         },
         {
           id: 'g_full',
           kind: 'full' as const,
           resetsLeft: 1,
-          endsAt: RESET_FUTURE_LATE,
+          endsAt: lateEndsAt,
           clears: ['five_hour' as const, 'seven_day' as const]
         },
         {
           id: 'g_fable',
           kind: 'fable' as const,
           resetsLeft: 1,
-          endsAt: RESET_FUTURE_LATE,
+          endsAt: lateEndsAt,
           clears: ['seven_day_overage_included' as const]
         }
       ]
@@ -193,7 +193,7 @@ function resetFixture(
           id: 'g_sess',
           kind: 'session' as const,
           resetsLeft: 2,
-          endsAt: RESET_FUTURE_EARLY,
+          endsAt: earlyEndsAt,
           clears: ['five_hour' as const]
         }
       ]
@@ -204,25 +204,25 @@ function resetFixture(
     session: {
       usedPercent: 100,
       windowMinutes: 300,
-      resetsAt: Date.now() + 100 * 60_000,
+      resetsAt: now + 100 * 60_000,
       resetDescription: null
     },
     weekly: {
       usedPercent: 62,
       windowMinutes: 10080,
-      resetsAt: Date.now() + 4 * 86400_000,
+      resetsAt: now + 4 * 86400_000,
       resetDescription: null
     },
     fableWeekly: {
       usedPercent: 30,
       windowMinutes: 10080,
-      resetsAt: Date.now() + 4 * 86400_000,
+      resetsAt: now + 4 * 86400_000,
       resetDescription: null
     },
     planType: 'Max',
-    rateLimitResetCredits: { availableCount: multi ? 4 : 2, nextExpiresAt: RESET_FUTURE_EARLY },
+    rateLimitResetCredits: { availableCount: multi ? 4 : 2, nextExpiresAt: earlyEndsAt },
     claudeResetGrants: { grants, exhausted: ['five_hour'] },
-    updatedAt: Date.now()
+    updatedAt: now
   }
   const accounts: ClaudeManagedAccountSummary[] = [
     {
