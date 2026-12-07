@@ -89,8 +89,12 @@ export async function agentModelCatalogInputStamp(input: {
         script ? await fileStamp(script) : null,
         input.prefixArgs ?? [],
         env,
-        await Promise.all((input.configFiles ?? []).map((file) => fileStamp(file, true))),
-        await Promise.all((input.credentialFiles ?? []).map((file) => fileStamp(file)))
+        await Promise.all(
+          (input.configFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file), true))
+        ),
+        await Promise.all(
+          (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))
+        )
       ])
     )
     .digest('hex')
