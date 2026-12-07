@@ -320,6 +320,13 @@ export function BotItemQuickReplyRows({
                   input.setSelectionRange(caret, caret)
                 }
                 setOther(next)
+                if (
+                  event.nativeEvent instanceof InputEvent &&
+                  event.nativeEvent.inputType === 'insertFromPaste' &&
+                  input.selectionEnd === next.length
+                ) {
+                  input.scrollTop = input.scrollHeight
+                }
               }}
               onKeyDown={(event) => {
                 if (event.key !== 'Enter' || isImeOwnedKeyboardEvent(event)) {

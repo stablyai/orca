@@ -73,7 +73,13 @@ export const otherPasted = defineFixture({
         new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData })
       )
     ) {
-      document.execCommand('insertText', false, clipboardData.getData('text/plain'))
+      field.setRangeText(
+        clipboardData.getData('text/plain'),
+        field.selectionStart,
+        field.selectionEnd,
+        'end'
+      )
+      field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }))
     }
   },
   render: () => <PendingQuestion />
