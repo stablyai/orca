@@ -26,6 +26,8 @@ import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 
 // The real journal writer: a Slack-delivered send, then how its rejection settles.
 const NOW = 1_800_000_000_000
@@ -501,5 +503,106 @@ describe('a kept card’s pick (targetSelection)', () => {
     })
     expect(card('d1')?.targetSelection).toEqual(PICK)
     expect(card('d1')?.options).toBeUndefined()
+  })
+})
+
+// A card keeping its send's own options records the agent they were for (optionsAgent), so a chat
+// that has since moved to another agent drops them. A paused card records it only with the options
+// it still keeps once model and effort are stripped.
+describe('a kept card’s optionsAgent', () => {
+  function sendAs(
+    messageId: string,
+    who: Pick<AgentSessionJournalIdentity, 'agent' | 'providerHandle'>,
+    options: Record<string, string>,
+    pick?: StructuredAgentSessionTargetSelection
+  ) {
+    const body = fromSlack(messageId)
+    inWriter(() =>
+      applyJournalDomainSubmission(
+        db,
+        dir,
+        target,
+        {
+          kind: 'submission',
+          input: {
+            clientMessageId: messageId,
+            body,
+            payloadFingerprint: agentSessionSendBodyFingerprint('chat-1', body),
+            fence: 1,
+            handoverRecorded: true,
+            origin: 'client',
+            source: { kind: 'user' },
+            options,
+            ...(pick ? { targetSelection: pick } : {})
+          }
+        },
+        { identity: { ...target, workspaceId: 'workspace', hostId: 'host', ...who } },
+        NOW
+      )
+    )
+  }
+
+  function failStart(messageId: string) {
+    inWriter(() => {
+      const commit = journalDomainLifecycleCommit(db, target)
+      applyJournalDomainLifecycleDispatches(
+        db,
+        target,
+        {
+          settlementId: `s-${messageId}`,
+          mutations: [],
+          fence: 1,
+          keepFailedStart: true,
+          dispatches: [
+            {
+              clientMessageId: messageId,
+              fence: 1,
+              state: 'rejected',
+              ...rejection(agentSessionFailureFact('providerStartFailed'))
+            }
+          ]
+        },
+        NOW + 1,
+        commit
+      )
+    })
+  }
+
+  const OPTIONS = { model: 'gpt-6', effort: 'high', interactionMode: 'plan' }
+
+  it.each([
+    ['an opaque handle', { agent: 'claude' as const, providerHandle: null }, 'claude'],
+    [
+      'a typed handle',
+      { agent: 'codex' as const, providerHandle: codexProviderHandle('t-1') },
+      'codex'
+    ]
+  ])('keeps a failed start’s options with the agent of %s', (_case, who, agent) => {
+    sendAs('d1', who, OPTIONS)
+    failStart('d1')
+    const kept = card('d1')!
+    expect(kept.options).toEqual(OPTIONS)
+    expect(kept.optionsAgent).toBe(agent)
+    expect(queuedCardTurnOptions(kept, true, { provider: agent })).toEqual(OPTIONS)
+    expect(queuedCardTurnOptions(kept, true, { provider: 'antigravity' })).toBeUndefined()
+  })
+
+  const PICK = { agent: 'antigravity' as const, permissionMode: 'plan' }
+  const AGY = { agent: 'antigravity' as const, providerHandle: null }
+
+  it('keeps a paused card’s optionsAgent only with the options left after model and effort', () => {
+    sendAs('d1', AGY, { model: 'gemini-4-neon', effort: 'high', interactionMode: 'plan' }, PICK)
+    rejectLive('d1', paused)
+    const kept = card('d1')!
+    expect(kept.options).toEqual({ interactionMode: 'plan' })
+    expect(kept.optionsAgent).toBe('antigravity')
+    expect(kept.targetSelection).toEqual(PICK)
+
+    sendAs('d2', AGY, { model: 'gemini-4-neon', effort: 'high' }, PICK)
+    rejectLive('d2', paused)
+    const bare = card('d2')!
+    expect(bare.options).toBeUndefined()
+    expect(bare.optionsAgent).toBeUndefined()
+    expect(bare.targetSelection).toEqual(PICK)
   })
 })
