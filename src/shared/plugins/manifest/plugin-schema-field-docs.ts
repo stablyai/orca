@@ -27,6 +27,8 @@ export const PLUGIN_THEME_VIDEO_BACKGROUND_SINCE = '1.4.254'
 export const PLUGIN_PANEL_PATH_ICON_SINCE = '1.4.274'
 /** First release that reads panel `whenHidden`, so an html panel can keep its page while hidden. */
 export const PLUGIN_PANEL_WHEN_HIDDEN_SINCE = '1.4.291'
+/** First release that reads `cli:request` grants and answers `orca plugin request`. */
+export const PLUGIN_CLI_REQUEST_SINCE = '1.4.296'
 
 type PluginFieldDoc = {
   description: string

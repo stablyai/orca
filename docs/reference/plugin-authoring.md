@@ -209,6 +209,12 @@ To call a worker's `orca.panels.handle(name, …)` handler without opening its p
 prints `{ pluginKey, name, result }`. A handler failure exits `1` with `plugin_request_failed` and
 the worker's code (`unknown_method`, `timeout`, ...) in `error.data.requestCode`.
 
+Once installed, the same call needs `orca plugin request <plugin-key> <name>`, and works only for
+handlers you grant one at a time with `{"kind":"cli:request","handler":"<name>"}` in
+`capabilities`. The user sees each handler name before approving, and adding one asks again.
+Scripts, agents and paired servers (`--environment <id>`) can then call it; every other handler
+stays reachable only from your panels.
+
 A worker's `main` is an ES module: `.js`/`.mjs`, or `.ts`/`.mts` with no build step (needs
 `engines.orca` `>=1.4.246`). Orca transpiles TypeScript files in your plugin folder as Node loads
 them, keeping line numbers, so stack traces point at your `.ts` lines; enums and parameter

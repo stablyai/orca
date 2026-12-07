@@ -112,6 +112,16 @@ export const PluginDevRequestParams = lazyZodSchema(() =>
     })
 )
 
+/** `orca plugin request`: one `plugin.request` to a handler an installed plugin grants the CLI. */
+export const PluginRequestParams = lazyZodSchema(() =>
+  z.object({
+    pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
+    name: pluginBridgeNameSchema,
+    input: z.json().optional(),
+    timeoutMs: z.number().int().min(1).max(PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS).optional()
+  })
+)
+
 export const PluginGetLogsParams = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),

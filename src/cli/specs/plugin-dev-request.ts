@@ -1,8 +1,8 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
-/** `orca plugin dev hook`; listed in PLUGIN_RUNTIME_COMMAND_SPECS. */
-export const PLUGIN_DEV_HOOK_COMMAND_SPEC: CommandSpec = {
+/** `orca plugin dev hook`. */
+const PLUGIN_DEV_HOOK_COMMAND_SPEC: CommandSpec = {
   path: ['plugin', 'dev', 'hook'],
   summary: "Run a hook through a development plugin's worker and print what the chain decided",
   usage: 'orca plugin dev hook <dir|plugin-key> <hook> --data <json> [--json]',
@@ -17,8 +17,8 @@ export const PLUGIN_DEV_HOOK_COMMAND_SPEC: CommandSpec = {
   ]
 }
 
-/** `orca plugin dev request`; listed in PLUGIN_RUNTIME_COMMAND_SPECS. */
-export const PLUGIN_DEV_REQUEST_COMMAND_SPEC: CommandSpec = {
+/** `orca plugin dev request`. */
+const PLUGIN_DEV_REQUEST_COMMAND_SPEC: CommandSpec = {
   path: ['plugin', 'dev', 'request'],
   summary: "Call a development plugin's worker handler the way a panel's plugin.request does",
   usage:
@@ -29,10 +29,37 @@ export const PLUGIN_DEV_REQUEST_COMMAND_SPEC: CommandSpec = {
     "Runs the handler the worker registered with `orca.panels.handle(name, …)` through the same bridge an open panel's `plugin.request` uses: the plugin must be an approved development plugin with `main`, and its worker starts if it is not running.",
     '--data is the input as JSON; without it the handler gets null, as `plugin.request(name)` sends. --panel sets the caller panel id the handler sees (default `orca-cli`); --timeout-ms is how long the handler may take (default 30000, at most 120000).',
     "Prints `{ pluginKey, name, result }`. A handler error fails with `plugin_request_failed` and the worker's code in `requestCode` (`unknown_method` when nothing handles the name, `timeout`, `unavailable`, or the code the handler threw).",
-    'Installed plugins are refused; load the folder with `orca plugin dev load` first.'
+    'Installed plugins are refused; load the folder with `orca plugin dev load` first, or use `orca plugin request` for a handler an installed plugin grants the CLI.'
   ],
   examples: [
     'orca plugin dev request . count --data \'{"by":1}\'',
     'orca plugin dev request acme.notes notes.list --json'
   ]
 }
+
+/** `orca plugin request`. */
+const PLUGIN_REQUEST_COMMAND_SPEC: CommandSpec = {
+  path: ['plugin', 'request'],
+  summary: 'Call a handler an installed plugin exposes to the CLI',
+  usage:
+    'orca plugin request <plugin-key> <name> [--data <json>] [--timeout-ms <ms>] [--environment <id>] [--json]',
+  allowedFlags: [...GLOBAL_FLAGS, 'plugin', 'name', 'data', 'timeout-ms'],
+  positionalArgs: ['plugin', 'name'],
+  notes: [
+    'Runs the handler the worker registered with `orca.panels.handle(name, …)`, on the host --environment selects. The plugin must be installed, enabled and approved there, and its manifest must grant this exact handler with `{"kind":"cli:request","handler":"<name>"}`.',
+    '--data is the input as JSON (at most 64 KiB); without it the handler gets null. The handler sees the caller panel id `orca-cli`. --timeout-ms is how long it may take (default 30000, at most 120000).',
+    "Prints `{ pluginKey, name, result }`. A handler error fails with `plugin_request_failed` and the worker's code in `requestCode`.",
+    'For a development folder, use `orca plugin dev request`.'
+  ],
+  examples: [
+    'orca plugin request acme.player player.pause --json',
+    'orca plugin request acme.notes notes.list --data \'{"limit":5}\' --environment studio-mac --json'
+  ]
+}
+
+/** Commands that call a plugin's worker directly; listed in PLUGIN_RUNTIME_COMMAND_SPECS. */
+export const PLUGIN_WORKER_CALL_SPECS: CommandSpec[] = [
+  PLUGIN_DEV_HOOK_COMMAND_SPEC,
+  PLUGIN_DEV_REQUEST_COMMAND_SPEC,
+  PLUGIN_REQUEST_COMMAND_SPEC
+]
