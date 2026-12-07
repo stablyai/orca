@@ -33,9 +33,15 @@ import {
 import { ownWorkspaceKeys } from '../ownership/own-workspace-entries'
 import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
+import {
+  buildKeyedLayoutSlice,
+  hasWindowViewRecordMaps,
+  isUnchangedWindowView,
+  withSortedViewWorkspaces
+} from './main-owned-session-view-dedup'
 
 /** Whether this partition's saves go without layout fields: main-owned layouts, except a paired server's partition. */
-function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
+export function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
   return ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(hostId ?? null)?.kind !== 'runtime'
 }
 
@@ -45,6 +51,22 @@ function mainOwnsLayoutOf(hostId: ExecutionHostId | undefined): boolean {
  */
 const windowLayoutCopies = new Map<ExecutionHostId, WorkspaceSessionPatch>()
 const partitionSaveIndices = new Map<ExecutionHostId, PartitionSaveIndex>()
+// Hosts whose copy changed without a sent view (emptied layout field, skipped/failed save) cannot skip identical views.
+const unsettledViewHosts = new Set<ExecutionHostId>()
+
+export function hasWindowLayoutCopy(hostId: ExecutionHostId): boolean {
+  return windowLayoutCopies.has(hostId)
+}
+
+export function markWindowLayoutCopyUnsettled(hostId: ExecutionHostId): void {
+  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    unsettledViewHosts.add(hostId)
+  }
+}
+
+export function clearWindowLayoutCopyUnsettled(hostId: ExecutionHostId): void {
+  unsettledViewHosts.delete(hostId)
+}
 
 function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
   let index = partitionSaveIndices.get(hostId)
@@ -55,11 +77,6 @@ function partitionIndexFor(hostId: ExecutionHostId): PartitionSaveIndex {
   return index
 }
 
-/** Main treats `workspaces` as a key set, so the oracle compares it order-insensitively. */
-function withSortedWorkspaces(record: WindowViewRecord | undefined): WindowViewRecord | undefined {
-  return record ? { ...record, workspaces: [...record.workspaces].sort() } : undefined
-}
-
 /** A remount starts from whole fields again. */
 export function forgetWindowLayoutCopies(): void {
   if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -67,6 +84,7 @@ export function forgetWindowLayoutCopies(): void {
   }
   windowLayoutCopies.clear()
   partitionSaveIndices.clear()
+  unsettledViewHosts.clear()
 }
 
 /**
@@ -87,6 +105,7 @@ export function settleWindowLayoutCopies(
     if (!hostIds.has(hostId)) {
       windowLayoutCopies.delete(hostId)
       partitionSaveIndices.delete(hostId)
+      unsettledViewHosts.delete(hostId)
       continue
     }
     const slice = slices[hostId]
@@ -99,6 +118,7 @@ export function settleWindowLayoutCopies(
         Object.fromEntries(Object.entries(copy).filter(([field]) => !emptied.includes(field)))
       )
       partitionSaveIndices.get(hostId)?.markDirty()
+      unsettledViewHosts.add(hostId)
     }
   }
 }
@@ -137,6 +157,7 @@ export function withMainOwnedView<
   }
   const hostId = snapshot.hostId ?? LOCAL_EXECUTION_HOST_ID
   partitionSaveIndices.get(hostId)?.markDirty()
+  unsettledViewHosts.delete(hostId)
   return {
     ...snapshot,
     state: withoutLayoutSessionFields(snapshot.state),
@@ -159,6 +180,7 @@ export function patchWithMainOwnedView(
   const changed = new Set(Object.keys(slice))
   if (Object.keys(slice).some((field) => isLayoutSessionField(field))) {
     partitionSaveIndices.get(hostId)?.markDirty()
+    unsettledViewHosts.delete(hostId)
     const { window } = windowCopyWith(hostId, slice)
     return { patch, view: windowViewRecordOf(hostId, window, null, changed) }
   }
@@ -174,25 +196,43 @@ function withoutLayoutEntries(patch: WorkspaceSessionEntriesPatch): WorkspaceSes
   return { fields: withoutLayoutSessionFields(patch.fields), entries }
 }
 
-/** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */
-export function entriesWithMainOwnedView(
+function buildMainOwnedEntriesResult(
   hostId: ExecutionHostId,
+  previous: WorkspaceSessionPatch | undefined,
   slice: WorkspaceSessionPatch,
-  patch: WorkspaceSessionEntriesPatch
-): { patch: WorkspaceSessionEntriesPatch; view?: WindowViewRecord } {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { patch }
-  }
-  if (!mainOwnsLayoutOf(hostId)) {
-    return { patch }
-  }
-  const { previous, copy, window: windowState } = windowCopyWith(hostId, slice)
+  copy: WorkspaceSessionPatch,
+  windowState: WorkspaceSessionState,
+  patch: WorkspaceSessionEntriesPatch,
+  hasResentKeys: boolean
+): { patch: WorkspaceSessionEntriesPatch; view?: WindowViewRecord; isWholeView?: boolean } {
   const index = partitionIndexFor(hostId)
-  // A removed row is listed only in the copy before this save.
-  const workspaces = index.applyEntriesAndResolveWorkspaces(previous, slice, copy, patch)
   const stripped = withoutLayoutEntries(patch)
   const changed = new Set([...Object.keys(patch.fields), ...Object.keys(patch.entries)])
-  const view =
+  const hasVisitChange = changed.has('lastVisitedAtByWorktreeId')
+  const canComparePreviousView =
+    previous !== undefined && !hasResentKeys && !unsettledViewHosts.has(hostId) && !hasVisitChange
+  let previousView: WindowViewRecord | null = null
+  const prevWindowState: WorkspaceSessionState | null = canComparePreviousView
+    ? { ...getDefaultWorkspaceSession(), ...previous }
+    : null
+  // A removed row is listed only in the copy before this save.
+  const workspaces = index.applyEntriesAndResolveWorkspaces(
+    previous,
+    slice,
+    copy,
+    patch,
+    prevWindowState
+      ? (prevWorkspaces, prevIndex) => {
+          previousView = buildWindowViewRecordFromCopy(
+            prevWindowState,
+            prevWorkspaces,
+            changed,
+            prevIndex
+          )
+        }
+      : undefined
+  )
+  const rawView =
     workspaces?.size === 0
       ? undefined
       : (buildWindowViewRecordFromCopy(windowState, workspaces, changed, index) ??
@@ -214,12 +254,80 @@ export function entriesWithMainOwnedView(
           )
     const diffs = diffJsonValues(
       'windowViewRecord',
-      withSortedWorkspaces(view),
-      withSortedWorkspaces(expectedView)
+      withSortedViewWorkspaces(rawView),
+      withSortedViewWorkspaces(expectedView)
     )
     if (diffs.length > 0) {
       failRendererLayoutCacheOracle('renderer-window-view-record-parity', `host=${hostId}`, diffs)
     }
   }
-  return view ? { patch: stripped, view } : { patch: stripped }
+  if (!rawView || (!hasVisitChange && !hasWindowViewRecordMaps(rawView))) {
+    return { patch: stripped }
+  }
+  if (isUnchangedWindowView(previousView, rawView, workspaces)) {
+    return { patch: stripped }
+  }
+  return workspaces === null
+    ? { patch: stripped, view: rawView, isWholeView: true }
+    : { patch: stripped, view: rawView }
+}
+
+/** An entries patch without layout fields, with the view of the workspaces whose layout records changed. */
+export function entriesWithMainOwnedView(
+  hostId: ExecutionHostId,
+  slice: WorkspaceSessionPatch,
+  patch: WorkspaceSessionEntriesPatch,
+  options?: { hasResentKeys?: boolean }
+): { patch: WorkspaceSessionEntriesPatch; view?: WindowViewRecord; isWholeView?: boolean } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { patch }
+  }
+  if (!mainOwnsLayoutOf(hostId)) {
+    return { patch }
+  }
+  const { previous, copy, window: windowState } = windowCopyWith(hostId, slice)
+  return buildMainOwnedEntriesResult(
+    hostId,
+    previous,
+    slice,
+    copy,
+    windowState,
+    patch,
+    options?.hasResentKeys === true
+  )
+}
+
+/**
+ * Keyed entries fast path for main-owned partitions: merges only the changed layout keys into the
+ * window copy and builds the narrow WindowViewRecord without full-fleet slicing. Returns `null`
+ * if this partition has no baseline copy yet (caller falls back to the whole path).
+ */
+export function keyedEntriesWithMainOwnedView(
+  hostId: ExecutionHostId,
+  patch: WorkspaceSessionEntriesPatch,
+  options?: { hasResentKeys?: boolean }
+): { patch: WorkspaceSessionEntriesPatch; view?: WindowViewRecord } | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN || !mainOwnsLayoutOf(hostId)) {
+    return { patch }
+  }
+  const previous = windowLayoutCopies.get(hostId)
+  if (!previous) {
+    return null
+  }
+  const layoutSlice = buildKeyedLayoutSlice(previous, patch)
+  if (!layoutSlice) {
+    return { patch: withoutLayoutEntries(patch) }
+  }
+  const copy: WorkspaceSessionPatch = { ...previous, ...layoutSlice }
+  windowLayoutCopies.set(hostId, copy)
+  const windowState: WorkspaceSessionState = { ...getDefaultWorkspaceSession(), ...copy }
+  return buildMainOwnedEntriesResult(
+    hostId,
+    previous,
+    layoutSlice,
+    copy,
+    windowState,
+    patch,
+    options?.hasResentKeys === true
+  )
 }

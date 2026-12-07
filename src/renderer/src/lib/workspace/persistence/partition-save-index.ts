@@ -220,7 +220,8 @@ export class PartitionSaveIndex {
     previous: WorkspaceSessionPatch | undefined,
     slice: WorkspaceSessionPatch,
     copy: WorkspaceSessionPatch,
-    patch: WorkspaceSessionEntriesPatch
+    patch: WorkspaceSessionEntriesPatch,
+    beforeMutate?: (workspaces: ReadonlySet<string>, index: PartitionSaveIndex) => void
   ): Set<string> | null {
     const wholeLayoutField = Object.keys(patch.fields).some(
       (field) => WORKSPACE_KEYED_FIELDS.has(field) || ROW_KEYED_FIELDS.has(field)
@@ -264,6 +265,19 @@ export class PartitionSaveIndex {
         this.ensureBuilt(previous ?? {})
         prevHomes = this.collectRowHomes(changedRowIds)
       }
+      if (beforeMutate) {
+        const prevWorkspaces = new Set(changed)
+        if (prevHomes) {
+          for (const homes of prevHomes.values()) {
+            for (const home of homes) {
+              prevWorkspaces.add(home)
+            }
+          }
+        }
+        if (prevWorkspaces.size > 0) {
+          beforeMutate(prevWorkspaces, this)
+        }
+      }
       this.markDirty()
       if (changedRowIds.length > 0) {
         this.ensureBuilt(copy)
@@ -278,6 +292,19 @@ export class PartitionSaveIndex {
       this.ensureBuilt(previous ?? {})
     }
     const prevHomes = changedRowIds.length > 0 ? this.collectRowHomes(changedRowIds) : null
+    if (beforeMutate) {
+      const prevWorkspaces = new Set(changed)
+      if (prevHomes) {
+        for (const homes of prevHomes.values()) {
+          for (const home of homes) {
+            prevWorkspaces.add(home)
+          }
+        }
+      }
+      if (prevWorkspaces.size > 0) {
+        beforeMutate(prevWorkspaces, this)
+      }
+    }
 
     if (tabsEntries) {
       for (const key of new Set([...Object.keys(tabsEntries.set), ...tabsEntries.remove])) {
