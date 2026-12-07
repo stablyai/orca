@@ -51,8 +51,8 @@ export function loadApnsKey() {
 
 let apnsJwt = null
 function apnsAuthorization(apnsKey) {
-  // Apple accepts a provider token for up to an hour; refresh well before that.
-  if (apnsJwt && Date.now() - apnsJwt.issuedAt < 40 * 60 * 1000) {
+  // Apple accepts a provider token for up to an hour; refresh well before that, or when the key changes.
+  if (apnsJwt?.keyId === apnsKey.keyId && Date.now() - apnsJwt.issuedAt < 40 * 60 * 1000) {
     return apnsJwt.value
   }
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -62,7 +62,11 @@ function apnsAuthorization(apnsKey) {
     key: apnsKey.key,
     dsaEncoding: 'ieee-p1363'
   })
-  apnsJwt = { issuedAt, value: `bearer ${unsigned}.${signature.toString('base64url')}` }
+  apnsJwt = {
+    keyId: apnsKey.keyId,
+    issuedAt,
+    value: `bearer ${unsigned}.${signature.toString('base64url')}`
+  }
   return apnsJwt.value
 }
 
@@ -125,6 +129,8 @@ export async function notifyWatch(prompt, delivered) {
     return false
   }
   let retry = false
+  // Exact labels: "Yes, and …" changes Claude's mode, and the options aren't guaranteed to start with Yes.
+  const yes = prompt.options.find((option) => /^yes$/i.test(option.label.trim()))
   const no = prompt.options.find((option) => /^No\b/.test(option.label))
   const payload = {
     aps: {
@@ -133,7 +139,7 @@ export async function notifyWatch(prompt, delivered) {
       category: 'orca.prompt'
     },
     promptId: prompt.id,
-    yesOptionId: prompt.options[0]?.id,
+    ...(yes ? { yesOptionId: yes.id } : {}),
     ...(no ? { noOptionId: no.id } : {})
   }
   for (const device of devices) {
@@ -147,15 +153,20 @@ export async function notifyWatch(prompt, delivered) {
       result.reason === 'BadDeviceToken' ||
       result.reason === 'Unregistered'
     ) {
-      // Keep a registration the Watch made after APNs invalidated the token.
-      const invalidatedAt = Number(result.timestamp) || started
-      saveDevices(
-        loadDevices().filter(
-          (entry) =>
-            entry.deviceToken !== device.deviceToken || (entry.registeredAt ?? 0) > invalidatedAt
-        )
-      )
-      delivered.add(device.deviceToken)
+      // Drop only the registration this send used. A re-registration since the snapshot, or one APNs
+      // dates after it invalidated the token, stays and gets this prompt on the next retry.
+      const invalidatedAt = Number(result.timestamp) || Infinity
+      const rejected = (entry) =>
+        entry.deviceToken === device.deviceToken &&
+        entry.registeredAt === device.registeredAt &&
+        (entry.registeredAt ?? 0) <= invalidatedAt
+      const remaining = loadDevices().filter((entry) => !rejected(entry))
+      saveDevices(remaining)
+      if (remaining.some((entry) => entry.deviceToken === device.deviceToken)) {
+        retry = true
+      } else {
+        delivered.add(device.deviceToken)
+      }
     } else if (isTransientPushFailure(result.status)) {
       retry = true
     } else {
