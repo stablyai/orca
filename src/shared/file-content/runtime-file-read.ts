@@ -10,8 +10,6 @@ export type RuntimeFileReadResult = {
 
 export type RuntimeFilePreviewResult = {
   content: string
-  /** Raw decoded bytes when a paged remote binary read skips re-encoding to base64. */
-  binaryBytes?: Uint8Array<ArrayBuffer>
   isBinary: boolean
   isImage?: boolean
   mimeType?: string

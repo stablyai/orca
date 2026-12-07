@@ -106,7 +106,7 @@ export async function saveNativeChatClipboardImage(
     }
     if (tempPath) {
       // Seed exact drawn-notes PNG bytes uploaded from desktop (web pastes seed normalized PNG bytes directly).
-      if (owner.kind === 'runtime-session' && report.png) {
+      if (!web && owner.kind === 'runtime-session' && report.png) {
         seedCommittedAttachmentImageBlob({
           storedPath: tempPath,
           blob: new Blob([new Uint8Array(report.png)], { type: 'image/png' }),

@@ -40,6 +40,11 @@ export const REMOTE_PATH_IS_DIRECTORY_MESSAGE = 'Remote path is a directory'
 export const REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE =
   'Remote file is larger than the 512 KB this Orca server can send. Update the server to open it.'
 
+export type RendererRuntimeFilePreviewResult = RuntimeFilePreviewResult & {
+  /** Raw decoded bytes when a paged remote binary read skips re-encoding to base64. */
+  binaryBytes?: Uint8Array<ArrayBuffer>
+}
+
 export type PagedRemoteFileRead =
   | { kind: 'ok'; bytes: Uint8Array<ArrayBuffer> }
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
@@ -208,7 +213,7 @@ function readFileBytesOnce(
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
   options: { pageOversized: boolean; preferBinaryBytes?: boolean }
-): Promise<RuntimeFilePreviewResult> {
+): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
@@ -239,7 +244,7 @@ export function pagedFilePreviewResult(
   relativePath: string,
   bytes: Uint8Array<ArrayBuffer>,
   options?: { preferBinaryBytes?: boolean }
-): RuntimeFilePreviewResult {
+): RendererRuntimeFilePreviewResult {
   const mimeType = previewableBinaryMimeType(relativePath)
   if (mimeType) {
     if (options?.preferBinaryBytes) {

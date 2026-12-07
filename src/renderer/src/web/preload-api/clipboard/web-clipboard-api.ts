@@ -90,11 +90,6 @@ async function readClipboardImagePngBlob(eventImage?: Blob): Promise<Blob | null
   return convertImageBlobToPng(blob, { downscaleToFit: true })
 }
 
-export async function readClipboardImagePngBase64(eventImage?: Blob): Promise<string | null> {
-  const png = await readClipboardImagePngBlob(eventImage)
-  return png ? blobToBase64(png) : null
-}
-
 export async function writeWebClipboardText(text: string): Promise<void> {
   await assertClipboardTextWriteWithinLimitWithYield(text)
   const clipboard = navigator.clipboard
@@ -240,12 +235,16 @@ export async function saveWebClipboardImageAsTempFile(args?: {
   if (args?.png && !(await generatedNoteImageRowsDecode(args.png))) {
     throw new Error('Notes image is not a PNG Orca can save.')
   }
-  const pngBlob = args?.png
+  const rawPngBlob = args?.png
     ? new Blob([new Uint8Array(args.png)], { type: 'image/png' })
     : await readClipboardImagePngBlob(args?.eventImage)
-  if (!pngBlob) {
+  if (!rawPngBlob) {
     return null
   }
+  const pngBlob =
+    rawPngBlob instanceof File
+      ? new Blob([await rawPngBlob.arrayBuffer()], { type: 'image/png' })
+      : rawPngBlob
   if (args?.forNativeChatDraft && args.forStructuredChat && !args.agentSessionAttachment) {
     return holdBrowserAttachmentFiles([
       new File([pngBlob], agentSessionPastedImageName(Date.now(), createBrowserUuid()), {

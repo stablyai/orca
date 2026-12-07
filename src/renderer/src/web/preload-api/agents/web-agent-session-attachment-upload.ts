@@ -10,6 +10,8 @@ import {
   type AgentSessionAttachmentUploadTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
+import { agentInlineImageMimeType } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { localImageBlobFits } from '@/components/editor/document-images/local-image-src-cache'
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
@@ -133,17 +135,33 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
         target.expectedEnvironmentPairingRevision ??
         environment.pairingRevision ??
         environment.createdAt
+      const imageMimeType = file.size > 0 ? agentInlineImageMimeType(file.name) : null
+      // Snapshot seedable images into memory so later disk edits or deletions cannot break the cached blob URL.
+      const imageSnapshot =
+        imageMimeType && localImageBlobFits('', file.size)
+          ? new Blob([await file.arrayBuffer()], { type: imageMimeType })
+          : null
+      if (imageSnapshot && imageSnapshot.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        result.failed.push({
+          sourcePath,
+          reason: `'${file.name}' is over the ${MAX_MEGABYTES} MB chat attachment limit`
+        })
+        continue
+      }
+      const uploadBlob = imageSnapshot ?? file
       const stored = await uploadWebAgentSessionAttachment(
         { ...target, expectedEnvironmentPairingRevision: pairingRevision },
-        { name: file.name, byteLength: file.size },
-        browserFileAppends(file)
+        { name: file.name, byteLength: uploadBlob.size },
+        browserFileAppends(uploadBlob)
       )
-      seedCommittedAttachmentImageBlob({
-        storedPath: stored.path,
-        blob: file,
-        environmentId: target.environmentId,
-        pairingRevision
-      })
+      if (imageSnapshot) {
+        seedCommittedAttachmentImageBlob({
+          storedPath: stored.path,
+          blob: imageSnapshot,
+          environmentId: target.environmentId,
+          pairingRevision
+        })
+      }
       result.uploaded.push({ sourcePath, path: stored.path })
     } catch (error) {
       result.failed.push({

@@ -26,15 +26,9 @@ import {
   getLocalImageCacheKey,
   getLocalImageSrcCacheKey,
   isExternalUrl,
-  pinLocalImageRuntimeContext,
-  unpinnedLocalImageEnvironmentId,
   type LocalImageRuntimeContext
 } from './local-image-src-path'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
-import {
-  getRuntimeEnvironmentRevision,
-  onRuntimeEnvironmentRevisionsPublished
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 export {
   getLocalImageCacheKey,
@@ -70,32 +64,17 @@ export function useLocalImageSrcResult(
 ): { src: string | undefined; status: LocalImageSrcStatus } {
   // Read live: a pane hidden by <Activity> drops its listener and would come back on a stale generation.
   const generation = useSyncExternalStore(onImageCacheInvalidated, getLocalImageCacheGeneration)
-  const unpinnedEnvId = unpinnedLocalImageEnvironmentId(runtimeContext)
-  const implicitRevision = useSyncExternalStore(
-    unpinnedEnvId ? onRuntimeEnvironmentRevisionsPublished : noopSubscribe,
-    () => (unpinnedEnvId ? getRuntimeEnvironmentRevision(unpinnedEnvId) : undefined)
-  )
-  const effectiveRuntimeContext =
-    unpinnedEnvId && runtimeContext && implicitRevision !== undefined
-      ? { ...runtimeContext, expectedEnvironmentPairingRevision: implicitRevision }
-      : runtimeContext
   const externalSrc =
-    rawSrc && effectiveRuntimeContext !== null && isExternalUrl(rawSrc) ? rawSrc : undefined
+    rawSrc && runtimeContext !== null && isExternalUrl(rawSrc) ? rawSrc : undefined
   // Key leases by semantic identity; equal rebuilt context objects must not revoke a still-displayed image URL.
-  const cacheKey = getLocalImageSrcCacheKey(
-    rawSrc,
-    filePath,
-    connectionId,
-    effectiveRuntimeContext,
-    access
-  )
+  const cacheKey = getLocalImageSrcCacheKey(rawSrc, filePath, connectionId, runtimeContext, access)
   const readImage = useEffectEvent((): Promise<string | null> => {
     if (rawSrc && readBrowserAttachmentFile(rawSrc)) {
       return loadLocalImageAbsolutePath(rawSrc)
     }
     const absolutePath = rawSrc ? resolveImageAbsolutePath(rawSrc, filePath) : null
     return absolutePath
-      ? loadLocalImageAbsolutePath(absolutePath, connectionId, effectiveRuntimeContext, access)
+      ? loadLocalImageAbsolutePath(absolutePath, connectionId, runtimeContext, access)
       : Promise.resolve(null)
   })
 
@@ -235,13 +214,7 @@ export function loadLocalImageAbsolutePath(
   if (runtimeContext === null) {
     return Promise.resolve(null)
   }
-  const effectiveRuntimeContext = pinLocalImageRuntimeContext(runtimeContext)
-  const cacheKey = getLocalImageCacheKey(
-    absolutePath,
-    connectionId,
-    effectiveRuntimeContext,
-    access
-  )
+  const cacheKey = getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
   const cached = blobUrlCache.get(cacheKey)
   if (cached) {
     return Promise.resolve(cached)
@@ -259,14 +232,11 @@ export function loadLocalImageAbsolutePath(
   }
 
   const readGeneration = getLocalImageCacheGeneration()
-  const unpinnedEnvId = unpinnedLocalImageEnvironmentId(effectiveRuntimeContext)
   const superseded = () =>
-    (getLocalImageCacheGeneration() !== readGeneration &&
-      !isImmutableLocalImageCacheKey(cacheKey)) ||
-    (unpinnedEnvId !== undefined && getRuntimeEnvironmentRevision(unpinnedEnvId) !== undefined)
+    getLocalImageCacheGeneration() !== readGeneration && !isImmutableLocalImageCacheKey(cacheKey)
   const loadPromise = enqueueLocalImageLoad(
     () =>
-      readLocalImagePreview(absolutePath, connectionId, effectiveRuntimeContext, access).then(
+      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then(
         async (result) => {
           if (superseded()) {
             return null

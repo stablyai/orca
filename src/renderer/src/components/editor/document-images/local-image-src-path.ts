@@ -1,6 +1,5 @@
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getRemoteFileArgs } from '@/runtime/files/runtime-file-routing'
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
@@ -80,21 +79,15 @@ export function getLocalImageCacheKey(
   const runtimeEnvironmentId = runtimeContext
     ? (runtimeTargetEnvironmentId(runtimeContext.target) ?? 'client')
     : 'client'
+  // Why: an image read under one access kind must never answer a request made under another.
   const accessKind = access?.kind ?? 'roots'
   const documentPath = access?.kind === 'document-resource' ? access.documentPath : ''
+  const pairingRevision = runtimeContext?.expectedEnvironmentPairingRevision?.toString() ?? ''
   if (canUseCanonicalCommittedAttachmentKey(absolutePath, connectionId, runtimeContext)) {
-    const pairingRevision =
-      runtimeContext?.target.kind === 'environment'
-        ? captureRuntimeEnvironmentRequestRevision(
-            runtimeContext.target.environmentId,
-            runtimeContext.expectedEnvironmentPairingRevision
-          )
-        : undefined
     return [
       runtimeEnvironmentId,
-      pairingRevision?.toString() ?? '',
+      pairingRevision,
       'committed-attachment',
-      // Why: an image read under one access kind must never answer a request made under another.
       accessKind,
       documentPath,
       absolutePath
@@ -102,7 +95,7 @@ export function getLocalImageCacheKey(
   }
   return [
     runtimeEnvironmentId,
-    runtimeContext?.expectedEnvironmentPairingRevision?.toString() ?? '',
+    pairingRevision,
     runtimeContext?.connectionId ?? connectionId ?? 'local',
     runtimeContext?.expectedExecutionHostId ?? 'unknown-host',
     runtimeContext?.expectedSshTargetId ?? '',
@@ -110,36 +103,10 @@ export function getLocalImageCacheKey(
     runtimeContext?.expectedExternalSshTargetId ?? '',
     runtimeContext?.worktreeId ?? 'unknown-worktree',
     runtimeContext?.worktreePath ?? '',
-    // Why: an image read under one access kind must never answer a request made under another.
     accessKind,
     documentPath,
     absolutePath
   ].join('\0')
-}
-
-/** Pin an omitted environment pairing revision before keying or queueing a read. */
-export function pinLocalImageRuntimeContext(
-  runtimeContext: LocalImageRuntimeContext | undefined
-): LocalImageRuntimeContext | undefined {
-  if (
-    runtimeContext?.target.kind !== 'environment' ||
-    runtimeContext.expectedEnvironmentPairingRevision !== undefined
-  ) {
-    return runtimeContext
-  }
-  const revision = captureRuntimeEnvironmentRequestRevision(runtimeContext.target.environmentId)
-  return revision === undefined
-    ? runtimeContext
-    : { ...runtimeContext, expectedEnvironmentPairingRevision: revision }
-}
-
-export function unpinnedLocalImageEnvironmentId(
-  runtimeContext: LocalImageRuntimeContext | null | undefined
-): string | undefined {
-  return runtimeContext?.target.kind === 'environment' &&
-    runtimeContext.expectedEnvironmentPairingRevision === undefined
-    ? runtimeContext.target.environmentId
-    : undefined
 }
 
 /** The cache identity of a local image, or null when it is external or has no owner yet. */

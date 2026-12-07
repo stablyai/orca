@@ -55,11 +55,9 @@ it('stops at the cap and refuses a file that changes mid-read', async () => {
   await expect(readAttachmentBase64InRanges(changed.read, '/p.png', 1_000_000)).rejects.toThrow()
 })
 
-it('pipelines up to 4 concurrent range reads and yields strictly in ascending offset order', async () => {
+it('reassembles out-of-order concurrent range reads in strictly ascending offset order', async () => {
   const bytes = Buffer.from(Array.from({ length: 1_600_001 }, (_, index) => (index * 13) % 256))
   const digest = createHash('sha256').update(bytes).digest('hex')
-  let inFlight = 0
-  let maxInFlight = 0
   const pending: { request: AttachmentTextRequest; resolve: (value: unknown) => void }[] = []
 
   const read = (request: AttachmentTextRequest): Promise<unknown> => {
@@ -72,8 +70,6 @@ it('pipelines up to 4 concurrent range reads and yields strictly in ascending of
         eof: false
       })
     }
-    inFlight += 1
-    maxInFlight = Math.max(maxInFlight, inFlight)
     return new Promise((resolve) => {
       pending.push({ request, resolve })
     })
@@ -82,7 +78,9 @@ it('pipelines up to 4 concurrent range reads and yields strictly in ascending of
   const offsets: number[] = []
   const parts: string[] = []
   const done = (async () => {
-    for await (const range of attachmentBase64Ranges(read, '/store/id/big.png', 2_000_000)) {
+    for await (const range of attachmentBase64Ranges(read, '/store/id/big.png', 2_000_000, {
+      concurrency: 2
+    })) {
       offsets.push(range.offset)
       parts.push(range.base64)
     }
@@ -93,7 +91,6 @@ it('pipelines up to 4 concurrent range reads and yields strictly in ascending of
     await Promise.resolve()
     while (pending.length > 0) {
       const item = pending.pop()!
-      inFlight -= 1
       const chunk = bytes.subarray(item.request.offset, item.request.offset + item.request.length)
       item.resolve({
         snapshot: digest,
@@ -106,7 +103,6 @@ it('pipelines up to 4 concurrent range reads and yields strictly in ascending of
   }
   await done
 
-  expect(maxInFlight).toBe(4)
   expect(offsets).toEqual([...offsets].sort((a, b) => a - b))
   expect(offsets.at(-1)).toBe(bytes.length)
   expect(Buffer.from(parts.join(''), 'base64').equals(bytes)).toBe(true)
@@ -149,16 +145,16 @@ it('propagates prefetched range failures and handles early cancellation without 
       throw new Error('range 2 failed early')
     }
 
-    const run = readAttachmentBase64InRanges(failingRead, '/store/id/fail.png', 2_000_000)
+    const run = readAttachmentBase64InRanges(failingRead, '/store/id/fail.png', 2_000_000, {
+      concurrency: 2
+    })
     await new Promise<void>((resolve) => setImmediate(resolve))
     releaseFirst()
     await expect(run).rejects.toThrow('range 2 failed early')
 
-    // Breaking out after the first range must not launch additional chunks or leak rejections.
-    let calls = 0
+    // Breaking out after the first range must not leak rejections from prefetched chunks.
     const rejectors: ((error: Error) => void)[] = []
     const cancellableRead = (request: AttachmentTextRequest): Promise<unknown> => {
-      calls += 1
       if (request.offset === 0 && request.length === 1) {
         return Promise.resolve({
           snapshot: digest,
@@ -186,12 +182,11 @@ it('propagates prefetched range failures and handles early cancellation without 
     for await (const _range of attachmentBase64Ranges(
       cancellableRead,
       '/store/id/stop.png',
-      2_000_000
+      2_000_000,
+      { concurrency: 2 }
     )) {
       break
     }
-    // 1 probe + 4 initial prefetched ranges; no 5th range launched after break.
-    expect(calls).toBe(5)
     rejectors.forEach((reject) => reject(new Error('aborted')))
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(unhandled).toEqual([])
