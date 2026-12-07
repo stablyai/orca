@@ -1,6 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
-import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -9,11 +8,11 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
+  createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools,
-  type SessionLaunchedTools
+  sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from './bot-turn-context'
@@ -109,8 +108,8 @@ export function botStructuredSessionWiring(deps: {
   /** The projects each session's launch scanned, so a later link is told apart from them. */
   const launchScans = new Map<string, readonly string[] | null>()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
-   *  Every chat that got host servers is here, so the oldest fall out past a bound. */
-  const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
+   *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
+  const launchedTools = createSessionLaunchedToolsStore()
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -236,11 +235,7 @@ export function botStructuredSessionWiring(deps: {
           isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
         }
       )
-      if (launched) {
-        launchedTools.set(record.sessionId, launched)
-      } else {
-        launchedTools.delete(record.sessionId)
-      }
+      launchedTools.set(record.sessionId, launched)
       return tools
     },
     launchTools: {
@@ -256,7 +251,7 @@ export function botStructuredSessionWiring(deps: {
         return launched !== undefined && sessionLaunchToolsOutdated(launched)
       },
       hostChanges: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
+        const launched = launchedTools.getWithServers(sessionId)
         return launched
           ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
           : new Map()

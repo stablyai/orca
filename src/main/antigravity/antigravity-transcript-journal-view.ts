@@ -12,7 +12,7 @@ import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/recor
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { isStructuredAgentSessionCommandTurnId } from '../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import {
   buildAntigravityJournalTurns,
   type CompactRootJournalItem
