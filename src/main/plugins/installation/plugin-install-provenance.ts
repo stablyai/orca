@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import {
   PLUGIN_CONTENT_HASH_PATTERN,
   pluginLockEntrySchema,
+  type PluginInstallSource,
   type PluginLockEntry,
   type PluginLockfile
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { isQualifiedPluginKey } from '../../../shared/plugins/manifest/plugin-manifest'
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
@@ -20,6 +22,24 @@ function provenancePath(pluginDir: string, contentHash: string): string {
     throw new Error('invalid plugin content hash')
   }
   return join(pluginDir, PROVENANCE_DIRECTORY, `${contentHash}.json`)
+}
+
+/** What a catalog said about these bytes when they were first published, kept with their record. */
+export function recordedCatalogClaims(
+  source: PluginInstallSource,
+  release: PluginCatalogRelease | undefined,
+  officialListing: boolean | undefined
+): Pick<PluginLockEntry, 'authorRepository' | 'officialListing'> {
+  if (source.kind !== 'marketplace') {
+    return {}
+  }
+  return {
+    ...(!release?.sourceUnavailable && release?.repository
+      ? { authorRepository: release.repository }
+      : {}),
+    // Why stored: a later reinstall of these bytes keeps this record and reports it, not its own request.
+    ...(officialListing !== undefined ? { officialListing } : {})
+  }
 }
 
 /** Prewrites immutable provenance before the executable current pointer moves. */

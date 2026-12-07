@@ -91,7 +91,8 @@ it.each([
       registeredCatalogs: [source],
       expectedResolvedCommit: commit,
       marketplace: { url: SOURCE.url, ref: SOURCE.ref, resolvedCommit: cached.marketplaceCommit },
-      plugin: ENTRY.source
+      plugin: ENTRY.source,
+      officialListing: false
     })
     if (!baseline.ok) {
       throw new Error(baseline.error)

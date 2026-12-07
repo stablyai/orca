@@ -213,6 +213,34 @@ describe('installPluginFromLocalPath', () => {
     })
   })
 
+  it('returns the earlier record a same-content reinstall from another folder keeps', async () => {
+    const firstSource = await tempRoot('orca-plugin-source-')
+    const secondSource = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await writePluginSource(firstSource)
+    await writePluginSource(secondSource)
+    const install = (sourcePath: string) =>
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+
+    const first = await install(firstSource)
+    expect(first).toMatchObject({ ok: true })
+    expect(first.ok && first.kept).toBeFalsy()
+    // Why: reinstalling from the recorded folder keeps nothing other than what was asked for.
+    const same = await install(firstSource)
+    expect(same).toMatchObject({ ok: true })
+    expect(same.ok && same.kept).toBeFalsy()
+
+    const other = await install(secondSource)
+    expect(other).toMatchObject({
+      ok: true,
+      kept: { pluginKey: 'samples.demo', source: { kind: 'local-path', path: firstSource } }
+    })
+    expect((await readPluginLockfile(pluginsDir)).plugins['samples.demo']?.source).toEqual({
+      kind: 'local-path',
+      path: firstSource
+    })
+  })
+
   it('serializes concurrent installs so lockfile entries are not lost', async () => {
     const firstSource = await tempRoot('orca-plugin-source-')
     const secondSource = await tempRoot('orca-plugin-source-')

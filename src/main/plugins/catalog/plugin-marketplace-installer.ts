@@ -200,6 +200,7 @@ export class PluginMarketplaceInstaller {
         ...(listing.source.path ? { path: listing.source.path } : {})
       },
       ...(listing.release ? { release: listing.release } : {}),
+      officialListing: listing.official && sourceState.official,
       withPublication: (publish, previous, staged) => {
         previousVersion = previous?.version ?? null
         repositoryMoved = marketplaceInstallMoved(previous ?? null, listing.source)

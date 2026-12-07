@@ -1,5 +1,6 @@
 import { readdir, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { findTeamPluginBlock, teamAllowsPluginInstallSource } from './plugin-team-install-policy'
 import { requiredPluginInstallError } from './required-plugin-release-policy'
 import {
@@ -28,13 +29,14 @@ export type PluginPublicationGuard = (
   staged: PluginManifest
 ) => Promise<void>
 
-/** Publish recoverable executable/provenance identity; retain one predecessor for rollback. */
+/** Publish recoverable executable/provenance identity; retain one predecessor for rollback.
+ *  Returns the earlier record kept for identical bytes when it names another source or commit. */
 export async function publishPluginInstall(input: {
   pluginsDir: string
   pluginDir: string
   entry: PluginLockEntry
   withPublication?: (publish: () => Promise<void>) => Promise<void>
-}): Promise<void> {
+}): Promise<PluginLockEntry | null> {
   const previousContentHash = await readPluginCurrentPointer(input.pluginDir)
   const currentLock = await readPluginLockfile(input.pluginsDir)
   const provenanceCandidate =
@@ -101,6 +103,10 @@ export async function publishPluginInstall(input: {
       )
     ).catch(() => undefined)
   }
+  return isDeepStrictEqual(publishedEntry.source, input.entry.source) &&
+    publishedEntry.resolvedCommit === input.entry.resolvedCommit
+    ? null
+    : publishedEntry
 }
 
 function pluginInstallPolicyError(entry: PluginLockEntry): string | null {

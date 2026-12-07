@@ -7,6 +7,7 @@ import {
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import { applyPluginConsent, revokePluginConsent } from '../activation/plugin-enablement'
 import * as pluginGit from '../installation/plugin-git-repository'
+import * as pluginGitRefs from '../installation/plugin-git-ref-resolution'
 import { readPluginLockfile } from '../installation/plugin-install'
 import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
 import {
@@ -15,7 +16,8 @@ import {
   REVIEW_KEY
 } from '../catalog/plugin-marketplace-review.test-fixture'
 import { catalogInstallCandidate } from './plugin-cli-catalog-candidates'
-import { settlePluginCliCandidate } from './plugin-cli-install'
+import { gitInstallCandidate } from './plugin-cli-install-candidates'
+import { settlePluginCliCandidate, type PluginCliInstallDeps } from './plugin-cli-install'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -87,4 +89,86 @@ it('keeps a shadowing development folder as the approval subject after a catalog
   } finally {
     await candidate.dispose()
   }
+})
+
+it('reports the ref and commit a same-file reinstall kept, and names the one it asked for', async () => {
+  const f = await createMarketplaceReviewFixture()
+  const tree = await f.tree('1.0.0')
+  const url = 'https://github.com/samples/demo.git'
+  const tagCommit = 'a'.repeat(40)
+  const branchCommit = 'b'.repeat(40)
+  vi.spyOn(pluginGitRefs, 'resolvePluginGitSource').mockImplementation(async (input) => ({
+    ok: true,
+    url: input.url,
+    kind: input.ref === 'main' ? 'branch' : 'tag',
+    ref: input.ref,
+    commit: input.ref === 'main' ? branchCommit : tagCommit
+  }))
+  // Why the same tree for both refs: the branch has moved on to a commit with identical files.
+  vi.spyOn(pluginGit, 'checkoutPluginGitSource').mockImplementation(async ({ destination, ref }) => {
+    await cp(tree, destination, { recursive: true })
+    return ref
+  })
+  const host = {
+    userDataPath: f.root,
+    hostVersion: '1.4.0',
+    executionHost: 'the Orca host',
+    blockedPluginReason: () => null
+  }
+  const installer = new PluginMarketplaceInstaller({
+    marketplace: f.marketplace,
+    userDataPath: f.root,
+    hostVersion: '1.4.0',
+    revokeConsent: (pluginKey) =>
+      revokePluginConsent({ store: f.store, pluginService: f.service, pluginKey })
+  })
+  const deps: PluginCliInstallDeps = {
+    service: f.service,
+    catalogs: { marketplace: f.marketplace, installer },
+    applyConsent: (request) =>
+      applyPluginConsent({ store: f.store, pluginService: f.service, ...request }),
+    executionHost: 'the Orca host',
+    caller: undefined
+  }
+  const install = async (ref: string) => {
+    const candidate = await gitInstallCandidate(host, { url, ref })
+    if (!candidate) {
+      throw new Error('expected a candidate')
+    }
+    try {
+      return await settlePluginCliCandidate(
+        deps,
+        candidate,
+        'install',
+        pluginApprovalFingerprint({
+          pluginKey: candidate.pluginKey,
+          manifest: candidate.manifest,
+          consentFingerprint: candidate.consentFingerprint,
+          contentIdentity: candidate.contentHash,
+          isDev: false
+        })
+      )
+    } finally {
+      await candidate.dispose()
+    }
+  }
+
+  const first = await install('v1.0.0')
+  expect(first).toMatchObject({
+    resolvedCommit: tagCommit,
+    source: { kind: 'git', official: false, ref: 'v1.0.0', commit: tagCommit }
+  })
+  expect(first.requestedSource).toBeUndefined()
+
+  const again = await install('main')
+  expect(again.contentHash).toBe(first.contentHash)
+  expect(again).toMatchObject({
+    resolvedCommit: tagCommit,
+    source: { kind: 'git', official: false, url, ref: 'v1.0.0', commit: tagCommit },
+    requestedSource: { kind: 'git', ref: 'main', commit: branchCommit }
+  })
+  expect((await readPluginLockfile(f.pluginsDir)).plugins[REVIEW_KEY]).toMatchObject({
+    source: { kind: 'git', url, ref: 'v1.0.0' },
+    resolvedCommit: tagCommit
+  })
 })

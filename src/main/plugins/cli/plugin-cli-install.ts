@@ -21,7 +21,7 @@ import {
   readPreviewAccessGrowth
 } from '../catalog/plugin-update-approval'
 import { catalogInstallCandidate, type PluginCliCatalogs } from './plugin-cli-catalog-candidates'
-import { installedRecordOf, pluginInstallMove } from './plugin-cli-install-identity'
+import { installedRecordOf, keptSourceInfo, pluginInstallMove } from './plugin-cli-install-identity'
 import {
   gitInstallCandidate,
   installFailed,
@@ -66,7 +66,10 @@ export type PluginCliInstallOutcome = {
   contentHash: string
   resolvedCommit: string | null
   approval: PluginCliInstallApproval
+  /** The source the install kept: an earlier record's when its identical bytes were already installed. */
   source: PluginInstallSourceInfo
+  /** Set only when identical bytes kept an earlier record from another source or commit than requested. */
+  requestedSource?: PluginInstallSourceInfo
 }
 
 export function candidateHost(deps: PluginCliInstallDeps): PluginCliCandidateHost {
@@ -269,14 +272,17 @@ export async function settlePluginCliCandidate(
               error
             )
           })
+  // Why the publication's own record: same bytes keep the earlier install's provenance, so report that.
+  const { kept } = outcome
   return {
     pluginKey,
     version: outcome.version,
     previousVersion: previous?.version ?? null,
     contentHash: outcome.contentHash,
-    resolvedCommit: outcome.resolvedCommit,
+    resolvedCommit: kept ? kept.resolvedCommit : outcome.resolvedCommit,
     approval,
-    source: candidate.source
+    source: kept ? keptSourceInfo(kept, candidate.source) : candidate.source,
+    ...(kept ? { requestedSource: candidate.source } : {})
   }
 }
 

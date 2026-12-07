@@ -27,6 +27,8 @@ export async function installPluginFromMarketplace(input: {
   registeredCatalogs: RegisteredCatalogs
   plugin: { url: string; ref: string; path?: string }
   release?: PluginCatalogRelease
+  /** Whether Orca's official catalog lists this release as an official plugin; stored with the record. */
+  officialListing: boolean
   blockedPluginReason?: (pluginKey: string) => string | null
   manifestError?: (manifest: PluginManifest) => string | null
   withPublication?: PluginPublicationGuard
@@ -91,6 +93,7 @@ export async function installPluginFromMarketplace(input: {
         resolvedCommit,
         identity: { pluginKey: input.expectedPluginKey },
         ...(input.release ? { release: input.release } : {}),
+        officialListing: input.officialListing,
         blockedPluginReason: input.blockedPluginReason,
         manifestError: input.manifestError,
         withPublication: (publish, staged) =>
