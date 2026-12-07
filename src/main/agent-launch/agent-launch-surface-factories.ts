@@ -161,8 +161,12 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  // Not a surface refusal: this can run after a new workspace exists, which keeps that effect.
   if (mode === 'terminal' && isChatOnlyTuiAgent(intent.agent)) {
-    throw chatOnlyLaunchRefusal(intent.agent)
+    throw new OrchestrationError(
+      'capability_unsupported',
+      chatOnlyLaunchRefusal(intent.agent).message
+    )
   }
   if (
     mode === 'terminal' &&

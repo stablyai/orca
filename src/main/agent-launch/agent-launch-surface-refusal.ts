@@ -45,3 +45,22 @@ export function refuseChatOnlyTerminal<R extends { mode: string }>(
   }
   throw chatOnlyLaunchRefusal(agent)
 }
+
+/** Why a requested chat can't open; only an agent that also runs in a terminal is told to use one. */
+export function chatSurfaceRefusal(
+  agent: string | undefined,
+  detail: string,
+  reason: string
+): AgentLaunchSurfaceUnavailableError {
+  const label = formatAgentTypeLabel(agent)
+  return isChatOnlyTuiAgent(agent)
+    ? new AgentLaunchSurfaceUnavailableError(
+        `${label} only opens as a chat, and can't open as one here because ${detail}.`,
+        reason,
+        { chatOnly: true }
+      )
+    : new AgentLaunchSurfaceUnavailableError(
+        `${label} can't open as a chat here because ${detail}. Start it in a terminal instead.`,
+        reason
+      )
+}

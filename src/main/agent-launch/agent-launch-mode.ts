@@ -21,10 +21,7 @@ import type { StructuredAgentCreateSupportReason } from '../../shared/agent-sess
 import type { WorkspaceLaunchKind } from '../../shared/agent-launch/contracts/workspace-launch-kind'
 import type { AgentLaunchSurface } from '../../shared/agent-launch/contracts/agent-launch-surface'
 import { formatAgentTypeLabel } from '../../shared/agent-status/presentation/agent-type-label'
-import {
-  AgentLaunchSurfaceUnavailableError,
-  refuseChatOnlyTerminal
-} from './agent-launch-surface-refusal'
+import { chatSurfaceRefusal, refuseChatOnlyTerminal } from './agent-launch-surface-refusal'
 import {
   DOWNGRADE_DETAIL,
   LINEAGE_CHATS,
@@ -294,10 +291,7 @@ function unavailableLaunchMode(
   detailOverride?: string
 ): AgentLaunchModeReceipt {
   if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
-    throw new AgentLaunchSurfaceUnavailableError(
-      `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,
-      reason
-    )
+    throw chatSurfaceRefusal(context.agent, detailOverride ?? DOWNGRADE_DETAIL[reason], reason)
   }
   return downgraded(reason, vocabulary, preference, detailOverride)
 }
