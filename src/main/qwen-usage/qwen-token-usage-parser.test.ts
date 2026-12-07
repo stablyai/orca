@@ -109,6 +109,34 @@ describe('parseQwenTokenUsageLine', () => {
     expect(event?.totalTokens).toBe(15)
   })
 
+  it('keeps distinct idless totalTokens-only rows from colliding on the fallback key', () => {
+    const shared = {
+      schemaVersion: 1,
+      sessionId: 'sess-total-only',
+      timestamp: '2025-06-02T00:00:00.000Z'
+    }
+    const first = parseQwenTokenUsageLine(JSON.stringify({ ...shared, totalTokens: 512 }), emptyCwd)
+    const second = parseQwenTokenUsageLine(
+      JSON.stringify({ ...shared, totalTokens: 1024 }),
+      emptyCwd
+    )
+    expect(first?.hasStableEventId).toBe(false)
+    expect(second?.hasStableEventId).toBe(false)
+    expect(first?.eventKey).not.toBe(second?.eventKey)
+  })
+
+  it('reuses the same fallback key when totalTokens-only rows match', () => {
+    const line = JSON.stringify({
+      schemaVersion: 1,
+      sessionId: 'sess-copy',
+      timestamp: '2025-06-02T00:00:00.000Z',
+      totalTokens: 256
+    })
+    const left = parseQwenTokenUsageLine(line, emptyCwd)
+    const right = parseQwenTokenUsageLine(line, emptyCwd)
+    expect(left?.eventKey).toBe(right?.eventKey)
+  })
+
   it('skips rows with zero tokens', () => {
     const line = JSON.stringify({
       id: 'empty',

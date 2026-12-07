@@ -2,6 +2,7 @@
 
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { peekOpenedAgentSessionRecordStore } from '../../../agent-session/records/agent-session-record-store-slot'
 import { structuredWorkerHostScope } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -43,6 +44,12 @@ export type AgentSessionRecordReader = {
 /** Null until the agent-session host is installed; callers that must see records ensure it first. */
 export function readAgentSessionRecordStore(): AgentSessionRecordReader | null {
   const store = getStructuredAgentSessionHost()?.deps.store
+  return store ? conversationRecordReader(store) : null
+}
+
+/** Installed host or startup-opened record store; usage and projection reads use this before chat IPC. */
+export function readProjectedAgentSessionRecordStore(): AgentSessionRecordReader | null {
+  const store = getStructuredAgentSessionHost()?.deps.store ?? peekOpenedAgentSessionRecordStore()
   return store ? conversationRecordReader(store) : null
 }
 

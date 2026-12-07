@@ -59,6 +59,7 @@ function eventKeyFor(
       tokens.cachedInputTokens,
       tokens.outputTokens,
       tokens.reasoningOutputTokens,
+      tokens.totalTokens,
       tokens.model ?? ''
     ].join(':'),
     hasStableEventId: false
