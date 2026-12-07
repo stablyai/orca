@@ -19,6 +19,8 @@ import type { BotPrWatchSettings } from './bot-pr-watch-policy'
 import { BotPrWatchRuntime } from './bot-pr-watch-runtime'
 import { botPrWatchAutomationId } from './bot-pr-watch-triggers'
 import type { BotRunFields } from './bot-run-message-body'
+import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
+import { fakeMachine, fakeSeam } from '../connector-cloud/fake-connector-seam.test-fixture'
 
 const NOW = 1_700_000_000_000
 
@@ -93,7 +95,9 @@ describe('BotPrWatchRuntime', () => {
       headSha: 'aaa111',
       state: 'open'
     })
+    let wakeImpl: ((run: BotRunFields) => Promise<void>) | null = null
     let wakeError: Error | null = null
+    let updateHook: (() => Promise<void>) | null = null
     let metaCalls = 0
     let syncCalls: unknown[] = []
     let triggerChanges = 0
@@ -110,7 +114,12 @@ describe('BotPrWatchRuntime', () => {
     const handle = (): BotPrWatchStoreHandle => ({
       prWatchByPr: async (pr) => activeStore().prWatchByPr(pr),
       prWatchArm: async (i) => activeStore().prWatchArm(i),
-      prWatchUpdate: async (b, pr, p) => activeStore().prWatchUpdate(b, pr, p),
+      prWatchUpdate: async (b, pr, p) => {
+        if (updateHook) {
+          await updateHook()
+        }
+        return activeStore().prWatchUpdate(b, pr, p)
+      },
       prWatchMarkTerminal: async (pr, r, k, now) =>
         activeStore().prWatchMarkTerminal(pr, r, k, now),
       prWatchSync: async (s, now) => {
@@ -132,8 +141,11 @@ describe('BotPrWatchRuntime', () => {
         return fetchImpl(pr, signal)
       },
       wakeBot: async (bot, chatId, text, run) => {
+        if (wakeImpl) {
+          await wakeImpl(run)
+        }
         if (run.beforeDelivery?.() === false) {
-          throw new Error('withdrawn')
+          throw Object.assign(new Error('withdrawn'), { name: 'AbortError' })
         }
         if (wakeError) {
           throw wakeError
@@ -141,6 +153,7 @@ describe('BotPrWatchRuntime', () => {
         const cur = store.prWatchByPr('acme/app#42').find((w) => w.botId === bot.id)
         wakes.push({ botId: bot.id, chatId, text, run, dbPausedBefore: cur?.pausedReason ?? null })
       },
+      wakeRetryDelaysMs: [1],
       handOffItem: async (itemUid, message) => {
         const cur = store.prWatchByPr('acme/app#42').find((w) => w.itemUid === itemUid)
         handoffs.push({ itemUid, message, dbPausedBefore: cur?.pausedReason ?? null })
@@ -188,6 +201,8 @@ describe('BotPrWatchRuntime', () => {
       setAutomations: (a: typeof automations) => (automations = a),
       setSettings: (s: typeof settings) => (settings = s),
       setWakeError: (e: Error | null) => (wakeError = e),
+      setWakeImpl: (fn: typeof wakeImpl) => (wakeImpl = fn),
+      setUpdateHook: (fn: typeof updateHook) => (updateHook = fn),
       reopenReadOnly: () => {
         store.dispose()
         const raw = new SyncDatabase(dbPath)
@@ -345,7 +360,8 @@ describe('BotPrWatchRuntime', () => {
       expect(h.metaCalls).toBe(2)
       expect(h.wakes).toHaveLength(5)
 
-      // Duplicate SHA-less bot pr_pushed must NOT false-pause as human_takeover.
+      // Duplicate SHA-less bot pr_pushed must NOT false-pause; human SHA-less push after ci_passed MUST bypass burst cache.
+      h.setMeta({ draft: false, headSha: null, state: 'open' })
       await h.runtime.handleTriggerDelivery(
         delivery('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
       )
@@ -353,6 +369,16 @@ describe('BotPrWatchRuntime', () => {
         delivery('bot-a', 'bpw:pr_pushed', { key: 'k-push-1', occurredAt: NOW + 402_000 })
       )
       expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBeNull()
+      h.setMeta({ draft: false, headSha: 'aaa111', state: 'open' })
+      await h.runtime.handleTriggerDelivery(
+        delivery('bot-a', 'bpw:ci_passed', { key: 'k-pass-1', occurredAt: NOW + 402_500 })
+      )
+      h.setMeta({ draft: false, headSha: 'bbb222', state: 'open' })
+      await h.runtime.handleTriggerDelivery(
+        delivery('bot-a', 'bpw:pr_pushed', { key: 'k-human-push', occurredAt: NOW + 403_000 })
+      )
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('human_takeover')
+      expect(h.handoffs).toHaveLength(1)
     } finally {
       h.dispose()
     }
@@ -365,22 +391,34 @@ describe('BotPrWatchRuntime', () => {
       h.runtime.start()
       await h.runtime.flush()
 
-      // Failed wakeBot rolls back persisted state & returns false so retry succeeds.
+      // Transient wakeBot refusal retries inside production dispatchDelivery; permanent refusal rolls back.
+      let failOnce = true
+      h.setWakeImpl(async () => {
+        if (failOnce) {
+          failOnce = false
+          throw new Error('chat busy')
+        }
+      })
+      const dispatched = dispatchDelivery(
+        fakeSeam().seam,
+        fakeMachine(() => null).conversationHost(),
+        { runTrigger: (d) => h.runtime.handleTriggerDelivery(d) },
+        delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry-ok', occurredAt: NOW + 1_000 }),
+        () => 60_000
+      )
+      expect(await dispatched?.done).toEqual({ outcome: 'accepted' })
+      expect(h.wakes).toHaveLength(1)
+      h.setWakeImpl(null)
+
       h.setWakeError(new Error('chat busy'))
       expect(
         await h.runtime.handleTriggerDelivery(
-          delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_000 })
+          delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_500 })
         )
       ).toBe(false)
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.lastKey).toBeNull()
-      expect(h.store.prWatchByPr('acme/app#42')[0]?.ciCycles).toBe(0)
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.lastKey).toBe('k-retry-ok')
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.ciCycles).toBe(1)
       h.setWakeError(null)
-      expect(
-        await h.runtime.handleTriggerDelivery(
-          delivery('bot-a', 'bpw:ci_failed', { key: 'k-retry', occurredAt: NOW + 1_000 })
-        )
-      ).toBe(true)
-      expect(h.wakes).toHaveLength(1)
 
       // Global botsEnabled=false blocks non-terminal delivery before fetchPrMeta.
       h.setBotsEnabled(false)
@@ -394,6 +432,33 @@ describe('BotPrWatchRuntime', () => {
       expect(h.wakes).toHaveLength(1)
       h.setBotsEnabled(true)
       h.runtime.onBotsOrSettingsChanged()
+      await h.runtime.flush()
+
+      // Closing item while wakeBot waits in chat lookup withdraws turn via beforeDelivery without clobbering item_closed.
+      h.setClock(NOW + 10_000)
+      h.setWakeImpl(async () => {
+        h.store.set(
+          item.uid,
+          { status: 'done' },
+          { kind: 'bot', botId: 'bot-a', chatId: 'chat-bot-a' }
+        )
+        h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
+        await h.runtime.flush()
+      })
+      expect(
+        await h.runtime.handleTriggerDelivery(
+          delivery('bot-a', 'bpw:comment', { key: 'k-close-in-lock', occurredAt: NOW + 10_000 })
+        )
+      ).toBe(false)
+      expect(h.wakes).toHaveLength(1)
+      expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
+      h.setWakeImpl(null)
+      h.store.set(
+        item.uid,
+        { status: 'working' },
+        { kind: 'bot', botId: 'bot-a', chatId: 'chat-bot-a' }
+      )
+      h.runtime.onItemsChanged({ itemUids: { 'bot-a': [item.uid] } })
       await h.runtime.flush()
 
       // Closing item mid-fetch cancels the wake before persistence.
@@ -422,6 +487,50 @@ describe('BotPrWatchRuntime', () => {
       await pending
       expect(h.wakes).toHaveLength(1)
       expect(h.store.prWatchByPr('acme/app#42')[0]?.pausedReason).toBe('item_closed')
+
+      // dispose() mid-pause-write blocks handOffItem; stale-owner close on multi-bot merge wakes remaining owner.
+      const h2 = harness({ bots: [makeBot('bot-a')] })
+      try {
+        h2.addPrItem('bot-a')
+        h2.runtime.start()
+        await h2.runtime.flush()
+        h2.store.prWatchUpdate('bot-a', 'acme/app#42', { ciCycles: 3, updatedAt: NOW + 10 })
+        h2.setUpdateHook(async () => h2.runtime.dispose())
+        expect(
+          await h2.runtime.handleTriggerDelivery(
+            delivery('bot-a', 'bpw:ci_failed', { key: 'k-disp-pause', occurredAt: NOW + 20 })
+          )
+        ).toBe(false)
+        expect(h2.handoffs).toHaveLength(0)
+      } finally {
+        h2.dispose()
+      }
+
+      const h3 = harness()
+      try {
+        h3.addPrItem('bot-a')
+        h3.runtime.start()
+        await h3.runtime.flush()
+        h3.setClock(NOW + 5_000)
+        const itemB = h3.addPrItem('bot-b')
+        h3.runtime.onItemsChanged({ itemUids: { 'bot-b': [itemB.uid] } })
+        await h3.runtime.flush()
+        h3.store.set(
+          itemB.uid,
+          { status: 'done' },
+          { kind: 'bot', botId: 'bot-b', chatId: 'chat-bot-b' }
+        )
+        await h3.runtime.handleTriggerDelivery(
+          delivery('bot-a', 'bpw:pr_merged', { key: 'k-stale-merge', occurredAt: NOW + 6_000 })
+        )
+        expect(h3.wakes).toHaveLength(1)
+        expect(h3.wakes[0]?.botId).toBe('bot-a')
+        expect(h3.store.prWatchByPr('acme/app#42').every((w) => w.pausedReason === 'merged')).toBe(
+          true
+        )
+      } finally {
+        h3.dispose()
+      }
 
       // dispose() aborts signal cleanly.
       h.runtime.dispose()

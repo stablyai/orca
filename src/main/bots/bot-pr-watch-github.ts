@@ -27,6 +27,16 @@ const LABELS: Record<BotPrWatchEventKind, string> = {
   pr_pushed: 'Commits pushed',
   pr_ready: 'PR ready for review'
 }
+export function waitAbortable(ms: number, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted) {
+    return Promise.resolve(false)
+  }
+  return new Promise((resolve) => {
+    const onAbort = () => (clearTimeout(t), resolve(false))
+    const t = setTimeout(() => (signal.removeEventListener('abort', onAbort), resolve(true)), ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
 export function lookupCachedPr(cache: PrCacheRecord, pr: string) {
   const url = botItemPrUrl(pr)?.toLowerCase()
   if (!url) {
@@ -117,6 +127,9 @@ export function createBotPrWatchMetaCache(
     delete: (pr: string) => void fresh.delete(pr),
     clear: () => (fresh.clear(), inflight.clear()),
     fetch(pr: string, sha: string | null, bypass = false): Promise<BotPrWatchLiveMeta | null> {
+      if (bypass) {
+        fresh.delete(pr)
+      }
       const hit = !bypass ? fresh.get(pr) : undefined
       const ok =
         hit && now() - hit.fetchedAt <= PR_WATCH_FRESH_CACHE_MS && hit.meta.state === 'open'

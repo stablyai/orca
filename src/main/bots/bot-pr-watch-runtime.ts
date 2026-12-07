@@ -162,7 +162,9 @@ export class BotPrWatchRuntime {
             eventKind: parsed.event,
             event: ev,
             now: this.now(),
+            signal: this.ac.signal,
             isStopped: () => this.stopped,
+            isWatchActive: (uid) => this.active.get(keyOf(d.botId, pr))?.itemUid === uid,
             flushIfPending: () => (this.hasPending() ? this.flush() : null),
             hasPendingItem: (uid) => this.pending.uids.has(uid),
             snapshot: () => ({

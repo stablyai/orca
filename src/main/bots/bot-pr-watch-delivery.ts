@@ -7,6 +7,7 @@ import {
   formatBotPrWatchWakeMessage,
   lookupCachedPr,
   PR_WATCH_FRESH_CACHE_MS,
+  waitAbortable,
   type BotPrWatchEventPayload,
   type BotPrWatchLiveMeta,
   type PrCacheRecord
@@ -33,6 +34,7 @@ export type BotPrWatchDeliveryDeps = {
   githubCache: () => { pr: PrCacheRecord }
   wakeBot: (bot: Bot, chatId: string, text: string, run: BotRunFields) => Promise<void>
   handOffItem: (itemUid: string, message: string) => Promise<void>
+  wakeRetryDelaysMs?: readonly number[]
 }
 export type BotPrWatchDeliveryChange = {
   updated?: BotPrWatchRecord
@@ -51,7 +53,9 @@ export type BotPrWatchDeliveryCtx = {
   eventKind: BotPrWatchEventKind
   event: BotPrWatchEventPayload
   now: number
+  signal: AbortSignal
   isStopped: () => boolean
+  isWatchActive: (itemUid: string) => boolean
   flushIfPending: () => Promise<void> | null
   hasPendingItem: (uid: string) => boolean
   snapshot: () => Snap
@@ -62,7 +66,9 @@ export type BotPrWatchDeliveryCtx = {
   ) => Promise<BotPrWatchLiveMeta | null>
   onChanged: (out: BotPrWatchDeliveryChange) => void
 }
-const warn = (err: unknown) => console.warn('[bots] pr-watch delivery error', err),
+const DEFAULT_RETRY_MS = [250, 1_000] as const,
+  warn = (err: unknown) => console.warn('[bots] pr-watch delivery error', err),
+  isAbort = (e: unknown) => e instanceof Error && e.name === 'AbortError',
   rollback = ({ botId: _b, prSubject: _p, createdAt: _c, ...rest }: BotPrWatchRecord) => rest,
   patchApplied = (u: BotPrWatchRecord | null, p: BotPrWatchPatch) => {
     const vals = u ? new Map(Object.entries(u)) : null
@@ -70,7 +76,7 @@ const warn = (err: unknown) => console.warn('[bots] pr-watch delivery error', er
       vals && Object.entries(p).every(([k, v]) => v === undefined || vals.get(k) === v)
     )
   }
-function wakeRun(ctx: BotPrWatchDeliveryCtx): BotRunFields {
+function wakeRun(ctx: BotPrWatchDeliveryCtx, beforeDelivery: () => boolean): BotRunFields {
   const { botId, pr, eventKind, event, now } = ctx,
     actor = event.actor?.trim() || undefined
   const triggeredBy = {
@@ -100,7 +106,7 @@ function wakeRun(ctx: BotPrWatchDeliveryCtx): BotRunFields {
       event: { ...ev, occurredAt: event.occurredAt },
       instructionsLength: 0
     },
-    beforeDelivery: () => !ctx.isStopped() && ctx.snapshot().eligible.has(botId)
+    beforeDelivery
   }
 }
 export async function admitBotPrWatchDelivery(
@@ -130,13 +136,15 @@ export async function admitBotPrWatchDelivery(
       settings: snap.settings,
       isSingleOwner: Boolean(bot && owner?.botId === botId),
       hasOtherOwner: Boolean(owner && owner.botId !== botId),
+      owner,
       now
     }
   }
   const reload = async (syncUid?: string): Promise<'ok' | 'ack' | 'reject'> => {
     if (syncUid && !ctx.isStopped()) {
-      const res = await store.prWatchSync({ itemUid: syncUid }, now)
-      res.updatedWatches?.forEach((updated) => !ctx.isStopped() && ctx.onChanged({ updated }))
+      ;(await store.prWatchSync({ itemUid: syncUid }, now)).updatedWatches?.forEach(
+        (updated) => !ctx.isStopped() && ctx.onChanged({ updated })
+      )
     }
     watches = !ctx.isStopped() ? await store.prWatchByPr(pr) : []
     watch = watches.find((w) => w.botId === botId)
@@ -155,9 +163,22 @@ export async function admitBotPrWatchDelivery(
   }
   let synced = false,
     prIsDraft: boolean | null = null,
-    decision = preDraftRejection(input())
+    cur = input()
+  if (eventKind === 'pr_merged' || eventKind === 'pr_closed') {
+    const seen = new Set<string>()
+    while (cur.hasOtherOwner && cur.owner && !seen.has(cur.owner.itemUid)) {
+      seen.add(cur.owner.itemUid)
+      const r = await reload(cur.owner.itemUid)
+      if (r !== 'ok') {
+        return r === 'ack'
+      }
+      cur = input()
+    }
+  }
+  let decision = preDraftRejection(cur)
   if (!decision) {
-    const c = eventKind !== 'pr_closed' ? lookupCachedPr(deps.githubCache().pr, pr) : null
+    const bypass = eventKind === 'pr_closed' || eventKind === 'pr_pushed'
+    const c = !bypass ? lookupCachedPr(deps.githubCache().pr, pr) : null
     const fresh =
       c &&
       now - c.fetchedAt <= PR_WATCH_FRESH_CACHE_MS &&
@@ -170,7 +191,7 @@ export async function admitBotPrWatchDelivery(
       watch.draftCheckedAt === null ||
       now - watch.draftCheckedAt >= PR_WATCH_DRAFT_RETRY_COOLDOWN_MS
     ) {
-      const live = await ctx.fetchMeta(pr, headSha, eventKind === 'pr_closed')
+      const live = await ctx.fetchMeta(pr, headSha, bypass)
       const r = await reload(watch.itemUid)
       if (r !== 'ok') {
         return r === 'ack'
@@ -224,27 +245,57 @@ export async function admitBotPrWatchDelivery(
     return false
   }
   if (decision.kind === 'pause') {
+    if (ctx.isStopped() || !ctx.snapshot().eligible.has(botId)) {
+      return false
+    }
     await deps.handOffItem(watch.itemUid, decision.handOffMessage).catch(warn)
     return true
   }
-  try {
-    await deps.wakeBot(
-      bot!,
-      watch.chatId,
-      formatBotPrWatchWakeMessage(pr, eventKind, event, headSha),
-      wakeRun(ctx)
-    )
-    return true
-  } catch (err) {
-    warn(err)
-    await Promise.all(
-      (term ? watches : [watch]).map((w) =>
-        store.prWatchUpdate(w.botId, pr, rollback(w)).then(
-          (r) => r && ctx.onChanged({ updated: r }),
-          () => undefined
-        )
-      )
-    )
-    return false
+  const stillWanted = () =>
+    !ctx.isStopped() &&
+    ctx.snapshot().eligible.has(botId) &&
+    (Boolean(term) || ctx.isWatchActive(watch!.itemUid))
+  const msg = formatBotPrWatchWakeMessage(pr, eventKind, event, headSha)
+  const run = wakeRun(ctx, stillWanted)
+  const delays = deps.wakeRetryDelaysMs ?? DEFAULT_RETRY_MS
+  for (let i = 0; ; i++) {
+    if (!stillWanted()) {
+      break
+    }
+    try {
+      await deps.wakeBot(bot!, watch.chatId, msg, run)
+      return true
+    } catch (err) {
+      warn(err)
+      if (
+        isAbort(err) ||
+        i >= delays.length ||
+        !stillWanted() ||
+        !(await waitAbortable(delays[i]!, ctx.signal))
+      ) {
+        break
+      }
+      const sync = await store.prWatchSync({ itemUid: watch.itemUid }, now).catch(() => null)
+      sync?.updatedWatches?.forEach((updated) => !ctx.isStopped() && ctx.onChanged({ updated }))
+    }
   }
+  const liveRows: BotPrWatchRecord[] = await store.prWatchByPr(pr).catch(() => [])
+  const liveByBot = new Map(liveRows.map((w) => [w.botId, w] as const))
+  await Promise.all(
+    (term ? watches : [watch]).map((w) => {
+      const live = liveByBot.get(w.botId)
+      const same =
+        live &&
+        live.lastKey === event.key &&
+        live.itemUid === w.itemUid &&
+        (term ? live.pausedReason === term : live.pausedReason === null)
+      return same
+        ? store.prWatchUpdate(w.botId, pr, rollback(w)).then(
+            (r) => r && ctx.onChanged({ updated: r }),
+            () => undefined
+          )
+        : undefined
+    })
+  )
+  return false
 }
