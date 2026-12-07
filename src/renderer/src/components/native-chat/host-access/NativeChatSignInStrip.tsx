@@ -84,7 +84,7 @@ export function NativeChatSignInStrip(props: {
     <p className="font-semibold text-foreground">{nativeChatSignInTitle(props.agentLabel, t)}</p>
   )
   const subLine = failed ? (
-    <p role="alert" className="mt-0.5 text-xs text-destructive">
+    <p role="alert" className="mt-0.5 break-words text-xs text-destructive">
       {failedLine(view, t)}
     </p>
   ) : prompt === 'signingIn' ? (
