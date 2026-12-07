@@ -105,6 +105,9 @@ export function keepRejectedSendAsReturnedCard(
   const kept = shape === 'paused' ? pausedCardBody(body) : body
   const pick = attempt.submission.targetSelection
   const selection = shape === 'paused' ? pausedSelection(pick) : pick
+  const own = cardOptions(attempt.admission.options ?? undefined, shape)
+  const handle = attempt.admission.providerHandle
+  const handleAgent = handle ? (handle.kind === 'opaque' ? handle.agent : handle.kind) : undefined
   const card = {
     messageId: dispatch.clientMessageId,
     body: kept,
@@ -119,8 +122,8 @@ export function keepRejectedSendAsReturnedCard(
     deliveryMode: 'queue' as const,
     unattended: !attempt.admittedPersonal,
     // A pick with options of its own carries the turn's options; the send's own are then not kept.
-    ...(!(pick?.options && Object.keys(pick.options).length > 0)
-      ? cardOptions(attempt.admission.options ?? undefined, shape)
+    ...(!(pick?.options && Object.keys(pick.options).length > 0) && own.options
+      ? { ...own, ...(handleAgent ? { optionsAgent: handleAgent } : {}) }
       : {}),
     ...(selection ? { targetSelection: selection } : {})
   }

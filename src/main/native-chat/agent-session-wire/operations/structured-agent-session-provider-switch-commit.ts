@@ -17,14 +17,10 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agent-session-outgrown-child'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
-import {
-  holdProviderSwitchQueuedTurns,
-  pickedSendTakenBack
-} from '../delivery/structured-agent-session-queued-pause'
+import { pickedSendTakenBack } from '../delivery/structured-agent-session-queued-pause'
 import {
   appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
-  ensureCommittedProviderSwitchDivider,
   hasConversationHistorySinceClear,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
@@ -123,7 +119,7 @@ export async function commitProviderSwitchOnRecord(
   )
   const hadDividerId = previousHandoff?.dividerItemId
   const dividerItemId =
-    hasHistory && fromProvider !== target.provider
+    hasHistory && !restorePrevious && fromProvider !== target.provider
       ? (hadDividerId ?? `harness-switch:${session.journal.cursor().sequence}`)
       : undefined
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
@@ -139,10 +135,15 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
-  // Hold pre-switch queued submissions/cards before committing the switch so a failed hold never leaves them runnable on the new provider.
-  const heldQueuedTurns = await holdProviderSwitchQueuedTurns(session.journal, record)
-  // Use physicalCursor so imported transcripts match the physical epoch stored on queued cards.
-  const switchedAtPosition = session.journal.physicalCursor()
+  let publishedJournal = false
+  // Tombstone before restoring or switching back so a crash never leaves a stale divider.
+  if ((restorePrevious || fromProvider === target.provider) && hadDividerId) {
+    await session.journal.appendTombstone(
+      { provider: 'orca', clientMessageId: hadDividerId },
+      { fence: record.lease.runtimeFence }
+    )
+    publishedJournal = true
+  }
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -152,7 +153,6 @@ export async function commitProviderSwitchOnRecord(
       permissionMode: target.permissionMode,
       handoff,
       ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
-      switchedAtPosition,
       now
     }
   })
@@ -163,8 +163,7 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  let publishedJournal = heldQueuedTurns
-  if (hasHistory && dividerItemId) {
+  if (hasHistory && !restorePrevious && dividerItemId) {
     await appendHarnessSwitchDivider(session.journal, {
       dividerItemId,
       fromProvider,
@@ -172,12 +171,6 @@ export async function commitProviderSwitchOnRecord(
       toModel: target.options?.model,
       fence: updated.lease.runtimeFence
     })
-    publishedJournal = true
-  } else if (hadDividerId && fromProvider === target.provider) {
-    await session.journal.appendTombstone(
-      { provider: 'orca', clientMessageId: hadDividerId },
-      { fence: updated.lease.runtimeFence }
-    )
     publishedJournal = true
   }
   if (publishedJournal) {
@@ -195,9 +188,6 @@ export async function commitPendingStructuredAgentSessionProviderSwitch(
 ): Promise<boolean> {
   let record = context.deps.store.getRecord(sessionId)
   const session = context.sessions.get(sessionId)
-  if (record && session && (await ensureCommittedProviderSwitchDivider(session.journal, record))) {
-    context.publish(sessionId, session.journal)
-  }
   if (!record?.pendingProviderSwitch || !session) {
     return false
   }
