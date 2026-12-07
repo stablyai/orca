@@ -44,6 +44,7 @@ type AgentPromptVerificationOptions = {
   allowOutputEvidence?: boolean
   signal?: AbortSignal
   timeoutMs?: number
+  pollMs?: number
 }
 
 export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | undefined): number {
@@ -140,7 +141,7 @@ export async function verifyAgentPromptSubmission(
     ) {
       return
     }
-    await waitForAgentPromptPoll(options.signal)
+    await waitForAgentPromptPoll(options.signal, options.pollMs)
   }
 
   const current = options.readActivity()
@@ -226,9 +227,12 @@ function throwIfAgentPromptAborted(signal?: AbortSignal): void {
   }
 }
 
-async function waitForAgentPromptPoll(signal?: AbortSignal): Promise<void> {
+async function waitForAgentPromptPoll(
+  signal?: AbortSignal,
+  pollMs = AGENT_PROMPT_EFFECT_POLL_MS
+): Promise<void> {
   if (!signal) {
-    await new Promise((resolve) => setTimeout(resolve, AGENT_PROMPT_EFFECT_POLL_MS))
+    await new Promise((resolve) => setTimeout(resolve, pollMs))
     return
   }
   await new Promise<void>((resolve, reject) => {
@@ -239,7 +243,7 @@ async function waitForAgentPromptPoll(signal?: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', onAbort)
       resolve()
-    }, AGENT_PROMPT_EFFECT_POLL_MS)
+    }, pollMs)
     signal.addEventListener('abort', onAbort, { once: true })
     if (signal.aborted) {
       onAbort()

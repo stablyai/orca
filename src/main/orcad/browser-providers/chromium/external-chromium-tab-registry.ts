@@ -4,7 +4,10 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
-import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
+import type {
+  AgentBrowserTab,
+  ExternalChromiumBrowserSession
+} from './external-chromium-browser-session'
 import {
   externalChromiumTabInfo,
   type ExternalChromiumPageRecord
@@ -17,7 +20,11 @@ export class ExternalChromiumTabRegistry {
   private readonly activePageIdByWorktree = new Map<string, string>()
   private initialAgentPageId: string | null = null
 
-  constructor(private readonly session: ExternalChromiumBrowserSession) {}
+  constructor(
+    private readonly session: ExternalChromiumBrowserSession,
+    private readonly onPageDeleted?: (agentPageId: string) => void,
+    private readonly onTabSwitched?: () => void
+  ) {}
 
   initialize(agentPageId: string): void {
     this.initialAgentPageId = agentPageId
@@ -69,6 +76,8 @@ export class ExternalChromiumTabRegistry {
       await this.session.run(['open', url])
     } else {
       agentPageId = AgentBrowserCreatedTab.parse(await this.session.run(['tab', 'new', url])).tabId
+      // Creating a tab switches agent-browser's active tab, resetting child-frame scope.
+      this.onTabSwitched?.()
     }
     const publicPageId = requestedPageId ?? randomUUID()
     const page = { agentPageId, publicPageId, worktreeId }
@@ -149,7 +158,9 @@ export class ExternalChromiumTabRegistry {
     if (!page || (worktreeId && page.worktreeId !== worktreeId)) {
       throw new BrowserError('browser_tab_not_found', 'Browser tab was not found in this worktree.')
     }
-    await this.session.selectPage(page.agentPageId)
+    if ((await this.session.selectPage(page.agentPageId)).switched) {
+      this.onTabSwitched?.()
+    }
     this.setActivePage(page)
     return { switched: pages.indexOf(page), browserPageId: page.publicPageId }
   }
@@ -179,6 +190,8 @@ export class ExternalChromiumTabRegistry {
     }
     await this.session.run(['tab', 'close', page.agentPageId])
     this.deletePage(page)
+    // Closing a tab can change agent-browser's active tab and reset its child-frame scope.
+    this.onTabSwitched?.()
     if (page.worktreeId) {
       host.notifyHeadlessBrowserSessionTabsChanged?.(page.worktreeId)
     }
@@ -201,7 +214,13 @@ export class ExternalChromiumTabRegistry {
   }
 
   async describePage(page: ExternalChromiumPageRecord): Promise<Record<string, unknown>> {
-    const tabs = await this.session.readTabs()
+    return this.describePageFromTabs(page, await this.session.readTabs())
+  }
+
+  describePageFromTabs(
+    page: ExternalChromiumPageRecord,
+    tabs: readonly AgentBrowserTab[]
+  ): Record<string, unknown> {
     const scopedTabs = tabs.filter(
       (tab) => this.pagesByAgentId.get(tab.tabId)?.worktreeId === page.worktreeId
     )
@@ -232,6 +251,7 @@ export class ExternalChromiumTabRegistry {
   private deletePage(page: ExternalChromiumPageRecord): void {
     this.pagesByPublicId.delete(page.publicPageId)
     this.pagesByAgentId.delete(page.agentPageId)
+    this.onPageDeleted?.(page.agentPageId)
     const key = page.worktreeId ?? ''
     if (this.activePageIdByWorktree.get(key) === page.publicPageId) {
       this.activePageIdByWorktree.delete(key)

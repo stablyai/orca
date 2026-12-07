@@ -181,31 +181,50 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
     null
   )
   const [failedIn, setFailedIn] = useState<number | null>(null)
+  // The store clears `checking` before this dialog receives the check its refresh returned, so the
+  // dialog tracks its own refresh until it settles; otherwise that gap starts another check.
+  const [refreshingIn, setRefreshingIn] = useState<number | null>(null)
   const refreshFailed = failedIn === openingId
   const currentCheck =
     owned?.openingId === openingId && owned.check.revision === revision ? owned.check : null
   const runRefresh = useCallback((): void => {
-    const startedIn = useAppStore.getState().remoteServerUpdateDialogOpeningId
+    const store = useAppStore.getState()
+    // Skip when the store would skip: a refresh that returns no check keeps the marker set, so
+    // this opening would not re-check once the running check or update ends.
+    if (store.remoteServerUpdatesChecking || store.remoteServerUpdatesRunning) {
+      return
+    }
+    const startedIn = store.remoteServerUpdateDialogOpeningId
     setFailedIn(null)
+    setRefreshingIn(startedIn)
     // A check that settles after a close or reopen belongs to an earlier opening and must not
     // replace or fail the current one's.
     const stillCurrent = (): boolean =>
       useAppStore.getState().remoteServerUpdateDialogOpeningId === startedIn
     void refresh().then(
       (check) => {
+        // Clearing the marker without a check would re-arm the effect and refresh in a loop.
         if (check && stillCurrent()) {
+          setRefreshingIn(null)
           setOwned({ check, openingId: startedIn })
         }
       },
       () => {
         if (stillCurrent()) {
+          setRefreshingIn(null)
           setFailedIn(startedIn)
         }
       }
     )
   }, [refresh])
   // Each opening gets its own check, so the opening id is a dependency too.
-  const needsCheck = open && currentCheck === null && !refreshFailed && !checking && !running
+  const needsCheck =
+    open &&
+    currentCheck === null &&
+    !refreshFailed &&
+    refreshingIn !== openingId &&
+    !checking &&
+    !running
   useEffect(() => {
     if (needsCheck) {
       runRefresh()

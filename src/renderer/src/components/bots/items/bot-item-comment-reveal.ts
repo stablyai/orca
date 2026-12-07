@@ -2,6 +2,10 @@
 // jump focuses the card; the comment box's "Replying to" only lights it, so typing stays in the box.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { BotItemViewRead } from './use-bot-item-view'
+import {
+  BOT_ITEM_ACTIVITY_DRAW_EVENT,
+  BOT_ITEM_COMMENT_SLOT_ATTRIBUTE
+} from './use-bot-item-activity-window'
 
 /** Marks a card so a jump can find it. */
 export const BOT_ITEM_COMMENT_ATTRIBUTE = 'data-bot-item-comment-id'
@@ -39,14 +43,36 @@ export function revealBotItemComment(
   eventId: string,
   mark: 'focus' | 'flash'
 ): void {
-  const target = root?.querySelector<HTMLElement>(
-    `[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(eventId)}"]`
-  )
+  const card = (): HTMLElement | null =>
+    root?.querySelector<HTMLElement>(`[${BOT_ITEM_COMMENT_ATTRIBUTE}="${CSS.escape(eventId)}"]`) ??
+    null
+  const drawn = card()
+  // Scrolled out of the Activity's drawn rows: its slot draws it first.
+  const target =
+    drawn ??
+    (root
+      ?.querySelector(`[${BOT_ITEM_COMMENT_SLOT_ATTRIBUTE}="${CSS.escape(eventId)}"]`)
+      ?.dispatchEvent(new CustomEvent(BOT_ITEM_ACTIVITY_DRAW_EVENT, { bubbles: true }))
+      ? card()
+      : null)
   if (!target) {
     return
   }
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  target.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+  if (drawn) {
+    target.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
+  } else {
+    // Rows drawn around it take their real heights over the next frames: centred again after each.
+    const centre = (frames: number): void => {
+      if (target.isConnected) {
+        target.scrollIntoView({ block: 'center' })
+      }
+      if (frames > 0) {
+        requestAnimationFrame(() => centre(frames - 1))
+      }
+    }
+    centre(3)
+  }
   if (mark === 'focus') {
     target.focus({ preventScroll: true })
     return

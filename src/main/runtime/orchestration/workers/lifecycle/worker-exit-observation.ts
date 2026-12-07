@@ -1,8 +1,13 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
-import { observeWorker, type WorkerGone } from '../turn-stops/worker-presence-report'
+import { isPotentiallyLiveRemoteAttachment } from '../../db/federation/remote-attachment-liveness'
+import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  observeWorker,
+  reconsiderWorkerRest,
+  type WorkerGone
+} from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
-import { readUsageLimitStall } from '../turn-stops/chat-worker-usage-limit-stall-read'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
@@ -27,8 +32,8 @@ export type TerminalWorkerExit = {
   gone: Omit<WorkerGone, 'from'>
 }
 
-/** A terminal worker ended or was lost: its Dispatch fails, and the coordinator hears so in the same
- *  transaction. Returns whether the surface had an active Dispatch. */
+/** A terminal worker ended or was lost: its Dispatch fails and it owes the coordinator a report.
+ *  Returns whether the surface had an active Dispatch. */
 export function observeTerminalWorkerExit(
   db: OrchestrationDb,
   runtimeId: string,
@@ -56,8 +61,8 @@ export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processE
   from: string
 }
 
-/** A worker that ended without its coordinator asking: its Dispatch fails, and the coordinator
- *  hears so in the same transaction. A stop the coordinator asked for settles quietly. */
+/** A worker that ended without its coordinator asking: its Dispatch fails and it owes the coordinator
+ *  a report. A stop the coordinator asked for settles quietly. */
 export function observeWorkerEnd(
   db: OrchestrationDb,
   runtimeId: string,
@@ -80,25 +85,55 @@ export function observeWorkerEnd(
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
-  const stored = observeWorker(
-    db,
-    { kind: 'local', dispatch },
-    {
-      presence: 'gone',
-      fence: end.fence,
-      legacyStopKey: 'gone',
-      keepUsageLimitDeadline:
-        !!deps.usageLimitStall && readUsageLimitStall(db, dispatch.id) !== null,
-      gone: { from: end.from, ...end.gone },
-      settle: () => {
-        const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
-        return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
-      }
-    },
-    deps
-  )
-  if (stored) {
+  let sent = false
+  try {
+    sent = observeWorker(
+      db,
+      { kind: 'local', dispatch },
+      {
+        presence: 'gone',
+        fence: end.fence,
+        legacyStopKey: 'gone',
+        gone: { from: end.from, ...end.gone },
+        settle: () => {
+          const settled = db.failDispatch(dispatch.id, end.error, end.options)?.status
+          return settled === 'failed' || settled === 'circuit_broken' ? settled : undefined
+        }
+      },
+      deps
+    )
     deps.usageLimitStall?.release(dispatch.id)
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(db, dispatch.id, deps)
+    }
+  }
+}
+
+export function armPendingGoneReportRetry(
+  db: OrchestrationDb,
+  dispatchId: string,
+  deps: WorkerTurnStopReportDeps
+): void {
+  const hasPendingReport = () => {
+    if (deps.getDb() !== db) {
+      return false
+    }
+    const presence = readWorkerPresence(db, dispatchId)
+    if (presence?.presence !== 'gone' || presence.report === null) {
+      return false
+    }
+    return (
+      db.getDispatchContextById(dispatchId) !== undefined ||
+      isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(dispatchId))
+    )
+  }
+  if (deps.retryGoneReport && hasPendingReport()) {
+    deps.retryGoneReport(
+      dispatchId,
+      async () =>
+        hasPendingReport() && !reconsiderWorkerRest(db, dispatchId, deps) && hasPendingReport()
+    )
   }
 }
 
@@ -121,15 +156,22 @@ export function observeRemoteWorkerExit(
   ) {
     return
   }
-  observeWorker(
-    db,
-    { kind: 'remote', attachment },
-    {
-      presence: 'gone',
-      fence: exit.processIncarnation ?? exit.handle,
-      legacyStopKey: 'gone',
-      gone: { from: exit.handle, ...exit.gone }
-    },
-    deps
-  )
+  let sent = false
+  try {
+    sent = observeWorker(
+      db,
+      { kind: 'remote', attachment },
+      {
+        presence: 'gone',
+        fence: exit.processIncarnation ?? exit.handle,
+        legacyStopKey: 'gone',
+        gone: { from: exit.handle, ...exit.gone }
+      },
+      deps
+    )
+  } finally {
+    if (!sent) {
+      armPendingGoneReportRetry(db, attachment.dispatch_id, deps)
+    }
+  }
 }

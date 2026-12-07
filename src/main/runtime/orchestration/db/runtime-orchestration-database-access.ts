@@ -1,7 +1,15 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
-import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
+import { hasOrchestrationState } from './orchestration-state-probe'
+import {
+  OrchestrationDbMaintenance,
+  reclaimOrchestrationFreePagesAtQuit
+} from './maintenance/orchestration-db-maintenance'
+import {
+  checkpointOffMainThread,
+  type OrchestrationCheckpointThread
+} from './maintenance/orchestration-checkpoint-thread'
 import { closeOrchestrationReader } from './reader-worker/orchestration-reader-client'
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import { structuredWorkerSession } from '../terminal-authority/structured-sessions/structured-worker-authority'
@@ -15,10 +23,18 @@ import { structuredMailboxCustody } from '../mailbox/routing/structured-session-
 import { closeOrphanedTerminalApprovals } from '../workers/approvals/terminal-approval-orphans'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
+import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
+  protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
+    ...this.workerTurnStopReportDeps,
+    getDb: () => this.getExistingOrchestrationDb(),
+    isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
+  })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
+  private orchestrationCheckpoints: OrchestrationCheckpointThread | undefined
+  private orchestrationDbServicesStarted = false
   private orchestrationDbConversionAllowed = false
   private orchestrationDbClosedForQuit = false
   private readonly coordinatorBindRedrive = new RunCoordinatorBindRedrive({
@@ -47,15 +63,44 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   protected abstract continueRestoredWorkerMail(db: OrchestrationDb): void
 
   // Defer until userData is final; tests can inject an in-memory DB.
-  getOrchestrationDb(): OrchestrationDb {
+  private openOrchestrationDbHandle(): OrchestrationDb {
     if (this.orchestrationDbClosedForQuit) {
       throw new Error('The orchestration database is closed for quit.')
     }
     if (!this._orchestrationDb) {
-      const filename = this.orchestrationDbPath()
-      const db = new OrchestrationDb(filename)
+      const db = new OrchestrationDb(this.orchestrationDbPath())
       this._orchestrationDb = db
-      this.orchestrationDbMaintenance = new OrchestrationDbMaintenance(
+      // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
+      const checkpoints = checkpointOffMainThread(db, { pollWhenIdle: false })
+      this.orchestrationCheckpoints = checkpoints
+      let receiptWrites = 0
+      db.receiptWriteListener = () => {
+        if (this._orchestrationDb === db && ++receiptWrites % 64 === 0) {
+          checkpoints.nudge()
+        }
+      }
+    }
+    return this._orchestrationDb
+  }
+
+  /** Receipt-only access: opens the handle without starting maintenance timers or orchestration recovery. */
+  getOrchestrationDbForReceipts(): OrchestrationDb {
+    return this.openOrchestrationDbHandle()
+  }
+
+  /** Receipt-only access when the database already exists; starts no maintenance timers. */
+  getExistingOrchestrationDbForReceipts(): OrchestrationDb | null {
+    if (this.orchestrationDbClosedForQuit) {
+      return null
+    }
+    return this.hasExistingOrchestrationDb() ? this.getOrchestrationDbForReceipts() : null
+  }
+
+  getOrchestrationDb(): OrchestrationDb {
+    const db = this.openOrchestrationDbHandle()
+    if (!this.orchestrationDbServicesStarted) {
+      const filename = this.orchestrationDbPath()
+      const maintenance = new OrchestrationDbMaintenance(
         db,
         (dispatchId) => isReleasedChatReadable(db, dispatchId),
         {
@@ -63,31 +108,49 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
           isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
           waitedMailboxes: () => this.messageWaiters.map.keys()
         },
-        filename
+        filename,
+        this.orchestrationCheckpoints
       )
-      this.orchestrationDbMaintenance.start()
-      this.bindMailHandBack(this._orchestrationDb)
-      this.bindCrewChanges(this._orchestrationDb)
+      this.orchestrationDbMaintenance = maintenance
+      try {
+        maintenance.start()
+      } catch (error) {
+        this.orchestrationDbMaintenance = undefined
+        void maintenance.stop()
+        throw error
+      }
+      this.orchestrationDbServicesStarted = true
+      this.bindMailHandBack(db)
+      this.bindCrewChanges(db)
       this.ensureOrchestrationFederationRelay()
       this.scheduleRestoredMessageRepoints()
-      this.bindWorkerTerminalAutoRelease(this._orchestrationDb)
+      this.bindWorkerTerminalAutoRelease(db)
       // Recover deadlines armed before a restart.
       getWorkerTerminalAutoReleaseScheduler(this).rearm()
-      this.continueRestoredWorkerMail(this._orchestrationDb)
+      this.continueRestoredWorkerMail(db)
       // No terminal prompt's hold survives a restart; its card must not stay answerable.
-      closeOrphanedTerminalApprovals(this._orchestrationDb)
+      closeOrphanedTerminalApprovals(db)
     }
-    return this._orchestrationDb
+    return db
   }
 
-  /** The database, opened only if it already exists: a profile without one has no mail to redrive. */
+  /** The database, opened only if it already exists; a receipt-only DB stays unpromoted until orchestration data exists. */
   getExistingOrchestrationDb(): OrchestrationDb | null {
     if (this.orchestrationDbClosedForQuit) {
       return null
     }
-    return this._orchestrationDb || existsSync(this.orchestrationDbPath())
-      ? this.getOrchestrationDb()
-      : null
+    if (!this.hasExistingOrchestrationDb()) {
+      return null
+    }
+    const db = this.openOrchestrationDbHandle()
+    if (!this.orchestrationDbServicesStarted && hasOrchestrationState(db)) {
+      return this.getOrchestrationDb()
+    }
+    return db
+  }
+
+  private hasExistingOrchestrationDb(): boolean {
+    return Boolean(this._orchestrationDb || existsSync(this.orchestrationDbPath()))
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */
@@ -102,15 +165,16 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.restoredMailRedrive.stop()
   }
 
-  protected cancelRestoredMailRedrive(handle: string): void {
-    this.restoredMailRedrive.cancel(handle)
-  }
-
   /** A database opened before chats could be resolved repointed no chat's mail: redo that once. One not
    *  open yet repoints when it opens, with chats resolvable, so it is neither opened nor repointed here. */
   redriveRestoredStructuredMail(): void {
     const db = this._orchestrationDb
-    if (!db || this.orchestrationDbClosedForQuit || isHostShuttingDown()) {
+    if (
+      !db ||
+      !this.orchestrationDbServicesStarted ||
+      this.orchestrationDbClosedForQuit ||
+      isHostShuttingDown()
+    ) {
       return
     }
     try {
@@ -144,6 +208,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
    */
   async maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
     this.restoredMailRedrive.stop()
+    this.mailPointerRepointScheduler.clear()
     const db = this._orchestrationDb
     if (!db || db.db.isTransaction) {
       return { kind: 'none' }
@@ -153,7 +218,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
       await import('./maintenance/orchestration-db-incremental-conversion')
     const liveBytes = legacyLiveBytes(db.db)
     if (liveBytes === null) {
-      const reclaimed = await this.orchestrationDbMaintenance?.reclaimFreePagesAtQuit()
+      const reclaimed = this.orchestrationDbMaintenance
+        ? await this.orchestrationDbMaintenance.reclaimFreePagesAtQuit()
+        : await reclaimOrchestrationFreePagesAtQuit(db, this.orchestrationCheckpoints)
       return reclaimed ? { kind: 'reclaimed', ...reclaimed } : { kind: 'none' }
     }
     if (
@@ -166,12 +233,16 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     return convertToIncrementalAtQuit(filename, async (childHoldsFile) => {
       // Never reopened: a write through a kept reference now fails instead of waiting on the VACUUM.
       this.orchestrationDbClosedForQuit = true
+      this.orchestrationDbServicesStarted = false
       this.restoredMailRedrive.stop()
+      this.disposeChatWorkerModelWaits()
       this.workerTurnStopReportDeps.usageLimitStall?.dispose()
       this._orchestrationDb = null
       const stopped = this.orchestrationDbMaintenance?.stop() ?? Promise.resolve()
+      const checkpointsStopped = this.orchestrationCheckpoints?.stop() ?? Promise.resolve()
       this.orchestrationDbMaintenance = undefined
-      await Promise.all([stopped, closeOrchestrationReader()])
+      this.orchestrationCheckpoints = undefined
+      await Promise.all([stopped, checkpointsStopped, closeOrchestrationReader()])
       // As the last connection its close would checkpoint on main; the process exits with it open instead.
       if (childHoldsFile()) {
         db.close()
@@ -184,10 +255,18 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
   }
 
+  disposeChatWorkerModelWaits(): void {
+    this.chatWorkerModelWait.dispose()
+  }
+
   setOrchestrationDb(db: OrchestrationDb): void {
+    this.disposeChatWorkerModelWaits()
     this.releaseUsageLimitStalls()
     void this.orchestrationDbMaintenance?.stop()
+    void this.orchestrationCheckpoints?.stop()
     this.orchestrationDbMaintenance = undefined
+    this.orchestrationCheckpoints = undefined
+    this.orchestrationDbServicesStarted = true
     this.orchestrationFederation.resetForDatabaseChange()
     this.mailPointerRepointScheduler.clear()
     this.restoredMailRedrive.stop()

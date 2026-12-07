@@ -16,8 +16,10 @@ import {
   toWindowsWslDrivePath
 } from '../../file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../worktree/types'
+import { isBranchReservedInGitDirEntries } from './git-worktree-ref-reader'
 
 const ADMIN_READ_CONCURRENCY = 8
+
 type WorktreeAdminDirectory = {
   gitDir: string
   gitFilePath?: string
@@ -97,14 +99,15 @@ async function readWorktreeAdminDirectories(
 export async function doesLinkedWorktreeAdminMatchPath(
   adminDir: string,
   worktreePath: string,
-  options: GitAdminReadOptions = {}
+  options: GitAdminReadOptions = {},
+  relativeBaseDir: string = adminDir
 ): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
     return false
   }
   const gitdir = await readGitAdminFile(path.join(adminDir, 'gitdir'), options.signal)
-  const target = gitdir && resolveGitMetadataPath(adminDir, gitdir, options)
+  const target = gitdir && resolveGitMetadataPath(relativeBaseDir, gitdir, options)
   const pathLib = hostPathLib(options.platform)
   return (
     !!target &&
@@ -184,44 +187,16 @@ export async function annotateWorktreeLocksFromAdmin(
   })
 }
 
-function updateRefsReserveBranch(contents: string | null, branchName: string): boolean {
-  if (!contents) {
-    return false
-  }
-  const lines = contents.split(/\r?\n/)
-  if (lines.at(-1) === '') {
-    lines.pop()
-  }
-  if (lines.length % 3 !== 0) {
-    throw new Error('Cannot verify rebase update-refs branch usage.')
-  }
-  let reserved = false
-  for (let i = 0; i < lines.length; i += 3) {
-    const ref = lines[i]
-    const before = lines[i + 1] ?? ''
-    const after = lines[i + 2] ?? ''
-    if (
-      !ref ||
-      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(before) ||
-      !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(after) ||
-      before.length !== after.length
-    ) {
-      throw new Error('Cannot verify rebase update-refs branch usage.')
-    }
-    reserved ||= ref === `refs/heads/${branchName}`
-  }
-  return reserved
-}
-
 /** Rebase and bisect reserve branches even when HEAD no longer points to them. */
-export async function isBranchReservedByWorktreeOperation(
+export async function isAnyBranchReservedByWorktreeOperation(
   repoPath: string,
-  branchName: string,
+  branchNames: readonly string[],
   worktrees: GitWorktreeInfo[],
-  options: GitAdminReadOptions = {}
+  options: GitAdminReadOptions = {},
+  caseInsensitive = false
 ): Promise<boolean> {
   const nonBare = worktrees.filter((worktree) => !worktree.isBare)
-  if (nonBare.length === 0) {
+  if (nonBare.length === 0 || branchNames.length === 0) {
     return false
   }
   const targets = new Set(
@@ -239,21 +214,24 @@ export async function isBranchReservedByWorktreeOperation(
   if (relevant.length < nonBare.length) {
     throw new Error('Cannot verify worktree branch usage.')
   }
+  const foldBranch = caseInsensitive ? (name: string) => name.toLowerCase() : (name: string) => name
+  const watchedBranchNames = new Set(branchNames.map(foldBranch))
   const matches = await mapWithConcurrency(relevant, ADMIN_READ_CONCURRENCY, async (entry) => {
-    const [rebaseMerge, rebaseApply, bisect, updateRefs] = await Promise.all(
-      [
-        'rebase-merge/head-name',
-        'rebase-apply/head-name',
-        'BISECT_START',
-        'rebase-merge/update-refs'
-      ].map((name) => readGitAdminFile(path.join(entry.gitDir, ...name.split('/')), options.signal))
-    )
-    const reserved = updateRefsReserveBranch(updateRefs, branchName)
-    return (
-      reserved ||
-      [rebaseMerge, rebaseApply, bisect].some(
-        (marker) => marker?.trim().replace(/^refs\/heads\//, '') === branchName
-      )
+    let entries: string[]
+    try {
+      entries = await waitForPromiseWithSignal(readdir(entry.gitDir), options.signal)
+    } catch (error) {
+      if (isMissingGitAdminEntry(error)) {
+        return false
+      }
+      throw error
+    }
+    return isBranchReservedInGitDirEntries(
+      entry.gitDir,
+      entries,
+      watchedBranchNames,
+      foldBranch,
+      options.signal
     )
   })
   options.signal?.throwIfAborted()

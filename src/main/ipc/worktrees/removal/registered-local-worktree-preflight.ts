@@ -1,11 +1,13 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   assertWorktreeUnlockedForRemoval,
-  CheckoutIdentityRefusal
+  CheckoutIdentityRefusal,
+  SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
   authorizeWindowsCheckout,
   nativeWindowsMarkerMissing,
@@ -15,8 +17,10 @@ import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/wo
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
+  isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
 import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import {
@@ -32,18 +36,27 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   force: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
+  checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
+  /**
+   * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
+   * since listing; omit whenever any hook, unlock, stat, companion check, or wait ran in between.
+   */
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
   markerMissing: boolean
+  removeLinkedPaths: () => Promise<void>
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees = hasLocalOptions
-    ? await listWorktreesStrict(repo.path, localOptions)
-    : await listWorktreesStrict(repo.path)
+  const refreshedWorktrees =
+    args.prelistedWorktrees ??
+    (hasLocalOptions
+      ? await listWorktreesStrict(repo.path, localOptions)
+      : await listWorktreesStrict(repo.path))
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -72,7 +85,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard = await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions)
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    args.checkoutGuard
+  )
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
@@ -88,7 +105,19 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     markerMissing,
     guard.markerOptions
   )
-  return { refreshed, guard, markerMissing }
+  return {
+    refreshed,
+    guard,
+    markerMissing,
+    removeLinkedPaths: () =>
+      removeVerifiedWorktreeLinkedPaths(
+        canonicalWorktreePath,
+        linkedPaths,
+        guard,
+        markerMissing,
+        localOptions
+      )
+  }
 }
 
 export async function assertRegisteredLocalWorktreePreflight(
@@ -103,6 +132,16 @@ export async function assertRegisteredLocalWorktreePreflight(
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
 ): Promise<void> {
   try {
+    if (markerOptions.forbidAnyMarker) {
+      // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
+      if (
+        !force &&
+        (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
+      ) {
+        throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+      }
+      return
+    }
     if (usesNativeWindowsRemoval(canonicalWorktreePath, localOptions)) {
       await authorizeWindowsCheckout(
         repoPath,
@@ -137,5 +176,23 @@ export async function assertRegisteredLocalWorktreePreflight(
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
+  }
+}
+
+/** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
+export async function removeVerifiedWorktreeLinkedPaths(
+  canonicalWorktreePath: string,
+  linkedPaths: readonly string[],
+  guard: AcceptedCheckoutGuard,
+  markerMissing: boolean,
+  localOptions: LocalProjectWorktreeGitOptions
+): Promise<void> {
+  if (
+    !markerMissing &&
+    !guard.markerOptions.forbidAnyMarker &&
+    linkedPaths.length > 0 &&
+    (await isAcceptedMarkerStillPresent(canonicalWorktreePath, guard.gitdir, localOptions))
+  ) {
+    await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths)
   }
 }

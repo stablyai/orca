@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { BotGroupRead } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
   BotGroupCreate,
@@ -31,6 +32,8 @@ import {
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
 import { stopBotGroup } from './bot-group-stop'
+import type { BotGroupTranscript } from '../../shared/bots/bot-group-transcript'
+import { readBotGroupReplies } from './bot-group-transcript-read'
 import { renameBotGroupThread } from './bot-group-thread-rename'
 import { pausedBotChatHoldsMail } from './bot-paused-mail'
 import {
@@ -131,7 +134,7 @@ export function isBotGroupHomeFolderWorkspace(
   if (!orchestration) {
     return false
   }
-  return new BotGroupStore(orchestration.db)
+  return new BotGroupStore(orchestration)
     .list()
     .some((group) => group.folderWorkspaceId === folderWorkspaceId)
 }
@@ -155,6 +158,9 @@ export function startBotGroupsSoon(runtime: OrcaRuntimeService, isCurrent: () =>
       if (isCurrent()) {
         const groups = runtimeBotGroups(runtime)
         settleStoredRoomMail(groups)
+        void import('./bot-group-latest')
+          .then(({ resumeBotGroupReplies }) => resumeBotGroupReplies(groups, isCurrent))
+          .catch(warn)
         void migrateBotGroupHomes(groups)
           .catch(warn)
           .then(() => groups.resumePending())
@@ -185,7 +191,7 @@ export class BotGroupRuntime {
   >()
 
   constructor(readonly runtime: OrcaRuntimeService) {
-    this.store = new BotGroupStore(runtime.getOrchestrationDb().db)
+    this.store = new BotGroupStore(runtime.getOrchestrationDb())
   }
 
   /** Readers re-read; open rooms of `groupId` only, when it is given (a change inside one room). */
@@ -228,15 +234,26 @@ export class BotGroupRuntime {
     createBotGroupThread(this, groupId).then((made) => ({ ...made, group: this.named(made.group) }))
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
-  read = (groupId: string, beforeSequence?: number, threadId?: string) =>
-    readBotGroup(this, groupId, beforeSequence, threadId)
+  read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
+    const { groupId, threadId, includeReplies, replyRange } = params
+    if (includeReplies && replyRange) {
+      return readBotGroupReplies(this, groupId, threadId, replyRange)
+    }
+    const page = readBotGroup(this, groupId, params.beforeSequence, threadId)
+    return includeReplies
+      ? { ...page, replyCursor: this.store.roomReplies.latestBotGroupReplyId(groupId, threadId) }
+      : page
+  }
   stop = (groupId: string, botId?: string, threadId?: string) =>
     stopBotGroup(this, groupId, botId, threadId)
   resumePending = () => resumePendingGroupDeliveries(this)
   assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
-  peerScope = (sessionId: string, targetBotId: string, rootItemId: string | null) =>
-    groupPeerScope(this, sessionId, targetBotId, rootItemId)
+  peerScope = (
+    sessionId: string,
+    targetBotId: string,
+    sending: Parameters<typeof groupPeerScope>[3]
+  ) => groupPeerScope(this, sessionId, targetBotId, sending)
   assertPeerScope = (scope: GroupPeerScope | null | undefined) => {
     if (scope) {
       assertGroupPeerScope(this, scope)
@@ -244,11 +261,11 @@ export class BotGroupRuntime {
   }
   reserveMailTurn = (input: Parameters<StructuredMailboxPointerHost['send']>[0]) =>
     reserveGroupMailTurn(this, input)
-  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle'>>(
+  narrowMailBatch = <T extends Pick<MessageRow, 'id' | 'thread_id' | 'from_handle' | 'reply_to'>>(
     sessionId: string,
     messages: T[]
   ) => narrowGroupMailBatch(this, sessionId, messages)
-  captureWorkerOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
+  captureLiveOperation = (sessionId: string) => liveGroupOperation(this, sessionId)
   answerTurn = (sessionId: string, text: string) => groupAnswerTurn(this, sessionId, text)
   noteMailed = (operationId: string | undefined, botId: string) =>
     noteGroupTurnMailed(this, operationId, botId)

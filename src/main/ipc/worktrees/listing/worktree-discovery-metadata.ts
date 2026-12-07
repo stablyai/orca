@@ -1,5 +1,9 @@
 import type { Store } from '../../../persistence/loading-store/store'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -53,6 +57,35 @@ export function singleReadyProjectHostSetup(
     matched = setup
   }
   return matched
+}
+
+export function createProjectHostSetupStamp(
+  store: {
+    getProjectHostSetups?: () => readonly ProjectHostSetup[]
+    setWorktreeMeta: Store['setWorktreeMeta']
+  },
+  repo: Repo,
+  hostId: ExecutionHostId,
+  repoOwnerCount: number
+) {
+  const readySetup = singleReadyProjectHostSetup(store.getProjectHostSetups?.(), repo)
+  return (
+    id: string,
+    existing: WorktreeMeta | undefined,
+    listed: WorktreeMeta | undefined
+  ): WorktreeMeta | undefined => {
+    // Single-owner lookup can return another host's row; writing here would mint a new identity.
+    if (existing?.hostId && existing.hostId !== hostId) {
+      return undefined
+    }
+    const ownershipUpdates = projectHostSetupOwnershipUpdates(readySetup, repo, existing)
+    const stampIdentity =
+      !existing?.instanceId && (Boolean(existing) || (!listed && repoOwnerCount === 1))
+    if (!stampIdentity && !(existing && Object.keys(ownershipUpdates).length > 0)) {
+      return undefined
+    }
+    return store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), ownershipUpdates)
+  }
 }
 
 export function projectHostSetupOwnershipUpdates(

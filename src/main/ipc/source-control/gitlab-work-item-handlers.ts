@@ -62,6 +62,7 @@ export function registerGitLabWorkItemHandlers(
         includeReviewDetails?: boolean
         /** A checks-panel poll: refused rather than booting a stopped WSL distro (E9). */
         background?: boolean
+        projectRef?: ProjectRef | null
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -73,7 +74,7 @@ export function registerGitLabWorkItemHandlers(
           args.type,
           repo.issueSourcePreference,
           repoConnectionId(repo),
-          undefined,
+          args.projectRef,
           localGitOptions,
           // Only the phone reads viewerDidAuthor, so desktop skips the `glab api user` lookup.
           { includeReviewDetails: args.includeReviewDetails, markViewerComments: false }

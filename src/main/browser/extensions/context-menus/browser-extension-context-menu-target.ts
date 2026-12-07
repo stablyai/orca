@@ -164,7 +164,7 @@ export function visibleContextMenuTree(
     })
 }
 
-/** Chrome: one top-level item shows inline; several go under a submenu named after the extension. */
+/** Chrome: one normal top-level item shows inline; others go under a submenu named after the extension. */
 export function arrangeExtensionContextMenuGroup(
   extensionId: string,
   extensionName: string,
@@ -174,7 +174,7 @@ export function arrangeExtensionContextMenuGroup(
   if (items.length === 0) {
     return null
   }
-  if (items.length === 1) {
+  if (items.length === 1 && items[0].type === 'normal') {
     return { extensionId, items }
   }
   return {

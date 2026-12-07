@@ -1,4 +1,5 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
+import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -16,7 +17,11 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  agentChatPermissionModes,
+  savedChatPermissionMode
+} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
 import {
@@ -106,6 +111,10 @@ export function filterSupportedSwitchOptions(
     if (key === 'interactionMode' && !isAgentSessionInteractionMode(value)) {
       continue
     }
+    // One bad value drops only itself, never the valid choices the queue would reject with it.
+    if (readAgentSessionExecutionOptions({ [key]: value }) === null) {
+      continue
+    }
     clean[key] = value
   }
   return Object.keys(clean).length > 0 ? clean : undefined
@@ -132,6 +141,40 @@ export function resolveCompatiblePermissionMode(
     return accepts('ask') ? 'ask' : undefined
   }
   return accepts(currentMode) ? currentMode : undefined
+}
+
+// 'own' defers to the agent's own configuration, which can be unrestricted.
+const PERMISSION_BREADTH = ['ask', 'accept-edits', 'auto', 'full-access', 'own']
+
+/** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
+ *  chat asks for. Undefined when it can. */
+export function queuedPickApprovalRefusal(
+  agent: StructuredAgentId,
+  current: { provider: StructuredAgentId; permissionMode?: string }
+): string | undefined {
+  // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
+  const support = agentChatPermissionModes(current.provider)
+  const mode = support
+    ? savedChatPermissionMode(support, current.permissionMode)
+    : current.permissionMode
+  if (agentChatPermissionModes(agent) || !mode || mode === 'own' || mode === 'full-access') {
+    return undefined
+  }
+  const name = (id: StructuredAgentId) => tuiAgentDisplayName(id) ?? providerDisplayName(id)
+  return `${name(agent)} can't ask before it acts, so this chat stays on ${name(current.provider)} while it asks for approval.`
+}
+
+/** A queued pick never widens what the chat may do: the cards behind it run under the same mode. */
+export function queuedPickPermissionMode(
+  agent: StructuredAgentId,
+  pickedMode: string | undefined,
+  currentMode: string | undefined
+): string | undefined {
+  const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
+  const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
+  return breadth(picked) > Math.max(breadth(currentMode), 0)
+    ? resolveCompatiblePermissionMode(agent, undefined, currentMode)
+    : picked
 }
 
 export async function appendHarnessSwitchDivider(

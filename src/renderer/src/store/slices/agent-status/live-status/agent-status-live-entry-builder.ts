@@ -267,6 +267,7 @@ export function buildAgentStatusLiveEntry(
   return {
     entry,
     conversationSource: conversation.source,
+    conversationReset: conversation.reset,
     existing,
     ...facts,
     launchConfigSource,

@@ -105,20 +105,10 @@ export class HostAccountLaunchEnvState {
 
   /** Before a launch for `agent` this host starts: a fresh WSL host's first account push (once,
    *  briefly), then a refresh of the selected Claude folder, as the desktop's launches do. */
-  async prepareHostAgentLaunch(
-    agent: string | null | undefined,
-    assertActive?: () => void
-  ): Promise<void> {
+  async prepareHostAgentLaunch(agent: string | null | undefined): Promise<void> {
     await this.firstHostLaunchEnv.wait()
-    const refresh = this.refreshClaudeProfile
-    if (agent === 'claude' && refresh) {
-      await refreshSelectedClaudeProfile(
-        (env) => {
-          assertActive?.()
-          return refresh(env)
-        },
-        () => this.hostLaunchEnv
-      )
+    if (agent === 'claude' && this.refreshClaudeProfile) {
+      await refreshSelectedClaudeProfile(this.refreshClaudeProfile, () => this.hostLaunchEnv)
     }
   }
 

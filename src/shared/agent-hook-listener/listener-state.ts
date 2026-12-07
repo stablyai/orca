@@ -36,6 +36,7 @@ import {
 } from './opencode-session-registry'
 import type { HermesPaneTurn } from './providers/hermes/hermes-pane-turn'
 import type { ClaudePromptTurns } from './providers/claude/lifecycle/claude-prompt-turn-order'
+import type { DshPaneState } from './providers/dsh/dsh-events'
 
 /** Per-listener-instance caches needing per-PTY teardown; Orca's main process and the relay each get their own, never shared. */
 export type HookListenerState = {
@@ -113,12 +114,11 @@ export type HookListenerState = {
    * one and its done deletes it.
    */
   childSessionIdsByPaneKey: Map<string, Set<string>>
+  /** Active DSH background children and lead status fold continuity per pane. */
+  dshPaneStateByPaneKey: Map<string, DshPaneState>
 }
 
-export type GrokActiveTurn = {
-  promptId?: string
-  sessionId?: string
-}
+export type GrokActiveTurn = { promptId?: string; sessionId?: string }
 
 const legacyStatusAdapterByState = new WeakMap<HookListenerState, AgentStatusLegacyAdapter>()
 
@@ -171,7 +171,8 @@ export function createHookListenerState(
     opencodeSessionPaneBySessionId: new Map(),
     lastLaunchTokenByPaneKey: new Map(),
     hermesTurnByPaneKey: new Map(),
-    childSessionIdsByPaneKey: new Map()
+    childSessionIdsByPaneKey: new Map(),
+    dshPaneStateByPaneKey: new Map()
   }
   legacyStatusAdapterByState.set(state, adapter)
   return state
@@ -204,12 +205,8 @@ export function clearLegacyAgentStatuses(state: HookListenerState): void {
   legacyStatusAdapter(state).clear()
 }
 
-export function moveLegacyAgentStatuses(
-  state: HookListenerState,
-  fromPaneKey: string,
-  toPaneKey: string
-): void {
-  legacyStatusAdapter(state).move(fromPaneKey, toPaneKey)
+export function moveLegacyAgentStatuses(state: HookListenerState, from: string, to: string): void {
+  legacyStatusAdapter(state).move(from, to)
 }
 
 export function getLegacyStatusListingOrder(
@@ -249,6 +246,7 @@ export function clearPaneProcessCacheState(state: HookListenerState, paneKey: st
   deletePaneScopedCacheEntry(state.lastLaunchTokenByPaneKey, paneKey)
   state.hermesTurnByPaneKey.delete(paneKey)
   state.childSessionIdsByPaneKey.delete(paneKey)
+  state.dshPaneStateByPaneKey.delete(paneKey)
   // Unfinished evidence and exit intent belong to the ended process.
   deletePaneScopedCacheEntry(state.hookRootAttempts, paneKey)
 }
@@ -305,6 +303,7 @@ export function movePaneCacheState(
   movePaneScopedMapEntries(state.lastLaunchTokenByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.hermesTurnByPaneKey, fromPaneKey, toPaneKey)
   movePaneScopedMapEntries(state.childSessionIdsByPaneKey, fromPaneKey, toPaneKey)
+  movePaneScopedMapEntries(state.dshPaneStateByPaneKey, fromPaneKey, toPaneKey)
 }
 
 export function clearPaneTurnCacheState(state: HookListenerState, paneKey: string): void {
@@ -352,5 +351,6 @@ export function clearAllListenerCaches(state: HookListenerState): void {
   state.lastLaunchTokenByPaneKey.clear()
   state.hermesTurnByPaneKey.clear()
   state.childSessionIdsByPaneKey.clear()
+  state.dshPaneStateByPaneKey.clear()
   state.hookRootAttempts.clear()
 }

@@ -56,7 +56,8 @@ import {
   advanceAutomationNextRun as advanceAutomationNextRunOperation,
   advanceAutomationNextRuns as advanceAutomationNextRunsOperation,
   disableAutomations as disableAutomationsOperation,
-  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation
+  getLatestAutomationOccurrence as getLatestAutomationOccurrenceOperation,
+  getAutomationScheduleSpreadMs as getAutomationScheduleSpreadMsOperation
 } from '../../scheduling-automations/automation-schedule-operations'
 import {
   assertAutomationOwnerFence as assertAutomationOwnerFenceOperation,
@@ -262,11 +263,13 @@ export class AutomationPersistence {
   }
 
   getLatestAutomationOccurrence(automation: Automation, now = Date.now()): number | null {
-    return getLatestAutomationOccurrenceOperation(
-      automation,
-      this[automationPersistenceContext].runtime.storageAuthority,
-      now
-    )
+    const { storageAuthority } = this[automationPersistenceContext].runtime
+    return getLatestAutomationOccurrenceOperation(automation, storageAuthority, now)
+  }
+
+  getAutomationScheduleSpreadMs(automation: Automation, occurrence: number): number {
+    const { storageAuthority } = this[automationPersistenceContext].runtime
+    return getAutomationScheduleSpreadMsOperation(automation, storageAuthority, occurrence)
   }
 }
 

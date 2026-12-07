@@ -7,6 +7,7 @@ import {
   headlessMobileSnapshotContentUnchanged,
   mobileSnapshotInventoryOnlyChanged
 } from '../publication/mobile-session-snapshot-equality'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 
 export function filterAcceptedMobileSessionSnapshots(args: {
   snapshots: readonly RuntimeMobileSessionTabsPublication[]
@@ -87,6 +88,25 @@ export function isPreservedMobileSnapshotNoOp(
   )
 }
 
+type AcceptedRendererRevision = { publicationEpoch: string; rendererTabCount: number }
+
+/** A stored snapshot still holds the renderer revision main accepted (or main's headless merge of it). */
+export function acceptedSnapshotStillCurrent<Accepted extends AcceptedRendererRevision>(
+  existing: RuntimeMobileSessionTabsSnapshot | undefined,
+  accepted: Accepted | undefined,
+  hasStalePreservedTab: (existing: RuntimeMobileSessionTabsSnapshot, accepted: Accepted) => boolean
+): boolean {
+  return (
+    !!existing &&
+    !!accepted &&
+    (existing.publicationEpoch === accepted.publicationEpoch ||
+      existing.publicationEpoch.startsWith(`${accepted.publicationEpoch}:headless-merge:`)) &&
+    existing.tabs.length >= accepted.rendererTabCount &&
+    (existing.tabs.length === accepted.rendererTabCount ||
+      !hasStalePreservedTab(existing, accepted))
+  )
+}
+
 /** Lazily index published snapshots by worktree (first-wins) to avoid O(N^2) linear scans during sync. */
 export function createPublishedSnapshotLookup(
   publishedSnapshots: readonly RuntimeMobileSessionTabsPublication[] | undefined
@@ -127,6 +147,18 @@ export class MobileSessionSyncTracker {
       this.nextWorktrees.add(worktreeId)
       if (existsInStore) {
         this.retainedExistingCount++
+      }
+    }
+  }
+
+  /** Main writes the rows of the workspaces it owns; no window frame lists or drops them. */
+  markMainWritten(mainWrites: (worktreeId: string) => boolean): void {
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      return
+    }
+    for (const worktreeId of this.snapshots.keys()) {
+      if (mainWrites(worktreeId)) {
+        this.markNext(worktreeId, true)
       }
     }
   }

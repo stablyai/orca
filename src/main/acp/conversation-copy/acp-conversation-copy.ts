@@ -14,6 +14,7 @@ import type { AiVaultConversationCopy } from '../../../shared/ai-vault/resume/ai
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { resolveOmpSessionsDir } from '../../ai-vault/scanners/omp/omp-session-root'
 import { AcpRpcError } from '../transport/acp-errors'
+import { acpSpawnWindowKey } from '../launch/acp-launch-gate'
 import { acpReleaseWithChild } from '../launch/acp-structured-launch-preparation'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { acpClientInfo } from '../launch/acp-client-info'
@@ -21,6 +22,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
+import { acpProcessCwd } from '../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 
 class AcpCopyAccountMismatchError extends Error {
@@ -53,8 +55,19 @@ export async function copyAcpConversation(
   let result: AiVaultConversationCopy
   let launchEnv: Record<string, string>
   let release: (() => Promise<void>) | undefined
+  let releaseSpawnWindow: (() => void) | undefined
+  const releaseWindow = (): void => {
+    const fn = releaseSpawnWindow
+    releaseSpawnWindow = undefined
+    fn?.()
+  }
+  let completed = false
   try {
     try {
+      releaseSpawnWindow = await deps.spec.launchGate?.enterSpawnWindow(
+        acpSpawnWindowKey(input.accountHome),
+        signal
+      )
       signal.throwIfAborted()
       deps.spec.assertCopyLaunchArgs?.(
         await waitForPromiseWithSignal(Promise.resolve(deps.resolveLaunchArgs?.() ?? []), signal)
@@ -81,16 +94,19 @@ export async function copyAcpConversation(
       signal.throwIfAborted()
       await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
       signal.throwIfAborted()
+      const processCwd = await waitForPromiseWithSignal(acpProcessCwd(launch), signal)
+      signal.throwIfAborted()
       connection = acpReleaseWithChild(deps.connect, launch.release)(
         {
           command: launch.command,
           args: launch.args,
-          cwd: launch.cwd,
+          cwd: processCwd,
           env: launch.env,
           envToDelete: launch.envToDelete
         },
         { clientInfo: acpClientInfo(launch.spec) }
       )
+      connection.onExit(releaseWindow)
       options.track(connection)
       const sessionId = await waitForPromiseWithSignal(
         forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
@@ -154,6 +170,7 @@ export async function copyAcpConversation(
           },
           signal
         )
+        completed = true
         return { ...result, coverage: { unit: 'acp-user-message', ids } }
       } catch (error) {
         options.signal?.throwIfAborted()
@@ -169,15 +186,23 @@ export async function copyAcpConversation(
         )
       }
     }
+    completed = true
     return result
   } finally {
     if (!connection) {
       await release?.().catch(() => undefined)
-    } else if (!(await connection.close().catch(() => false))) {
-      deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
-        scope: 'acp-conversation-copy',
-        sessionId: input.identity.sessionId
-      })
+      releaseWindow()
+    } else {
+      const closed = await connection.close().catch(() => false)
+      if (completed || closed || connection.exited) {
+        releaseWindow()
+      }
+      if (!closed) {
+        deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+          scope: 'acp-conversation-copy',
+          sessionId: input.identity.sessionId
+        })
+      }
     }
   }
 }

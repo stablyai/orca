@@ -160,7 +160,10 @@ export function migrateWorkspaceSessionWorktreeIdentity(
   if (session.activeWorktreeId === oldWorktreeId) {
     setField('activeWorktreeId', newWorktreeId)
   }
-  if (session.activeWorkspaceKey === oldWorkspaceKey) {
+  if (
+    session.activeWorkspaceKey === oldWorkspaceKey ||
+    session.activeWorkspaceKey === oldWorktreeId
+  ) {
     setField('activeWorkspaceKey', newWorkspaceKey)
   }
   // Pane/tab/environment-keyed rows still carry worktree IDs in values; explicit typed fields retain census coverage.

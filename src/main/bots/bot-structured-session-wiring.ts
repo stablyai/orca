@@ -20,8 +20,8 @@ import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { BOT_FIRST_RUN_RULES } from './bot-preamble'
-import { linkBotOwnSkills } from './bot-own-skills'
+import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
+import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
@@ -38,6 +38,11 @@ import {
 } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  mergeBotEffectiveSkillRepoIds,
+  resolveBotProjectRuntimeEnv,
+  type BotProjectRuntimeEnvStore
+} from './bot-project-runtime-env'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -47,7 +52,10 @@ export type WiredBot = Bot
 
 export function botStructuredSessionWiring(deps: {
   /** The host's bots, and its projects, which bots link for skills. */
-  store: () => { getBots?: () => readonly Bot[]; getRepos: () => readonly Repo[] }
+  store: () => {
+    getBots?: () => readonly Bot[]
+    getRepos: () => readonly Repo[]
+  } & BotProjectRuntimeEnvStore
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
   /** The bot's chats as a turn end reads them. */
@@ -77,9 +85,11 @@ export function botStructuredSessionWiring(deps: {
   Pick<
     StructuredAgentSessionRuntimeDeps,
     | 'resolveSessionInstructions'
+    | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
+    | 'resolveSessionOwnSkills'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -155,8 +165,15 @@ export function botStructuredSessionWiring(deps: {
   const botOfRecord = (record: AgentSessionRecord): Bot | null =>
     lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
-  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> =>
-    linkedSkillProjects(bot, deps.store().getRepos(), botLinkedSkillsFolder(bot.id))
+  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> => {
+    const store = deps.store()
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, store)
+    return linkedSkillProjects(
+      { ...bot, skillProjects: effectiveSkillProjects },
+      store.getRepos(),
+      botLinkedSkillsFolder(bot.id)
+    )
+  }
   const mentions = createBotSessionMentions({
     botById,
     botChats: deps.botChats,
@@ -174,6 +191,19 @@ export function botStructuredSessionWiring(deps: {
         linkedSkills
       )
     },
+    resolveSessionEnv: async (record) => {
+      const bot = botOfRecord(record)
+      if (!bot?.projectId) {
+        return {}
+      }
+      // Never seal owner project secrets into a long-lived bot child process that can serve mixed principals.
+      const resolved = await resolveBotProjectRuntimeEnv({
+        bot,
+        store: deps.store(),
+        isOwnerTurn: false
+      })
+      return resolved.env
+    },
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -187,19 +217,22 @@ export function botStructuredSessionWiring(deps: {
       const bot = botOfRecord(record)
       if (bot) {
         await deps.scrubToolSecrets?.(bot)
-        await linkBotOwnSkills(botHomeFolder(bot)).catch((error: unknown) => {
+        await linkBotOwnSkills(botHomeFolder(bot), {
+          agent: botSessionAgent(bot.agent, record.provider)
+        }).catch((error: unknown) => {
           console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
         })
       }
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
-    resolveSessionToolServers: async (record, launchDirectory, relays) => {
+    resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
       const { tools, launched } = await sessionMcpLaunchTools(
         botOfRecord(record),
         record,
         launchDirectory,
         {
           relays,
+          ...(spawnToken ? { spawnToken } : {}),
           isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
         }
       )
@@ -228,6 +261,15 @@ export function botStructuredSessionWiring(deps: {
           ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
           : new Map()
       }
+    },
+    resolveSessionOwnSkills: async (record) => {
+      const bot = botOfRecord(record)
+      return bot
+        ? botOwnSkillFolders(botHomeFolder(bot)).catch((error: unknown) => {
+            console.warn("[bots] the bot's own skills could not be read", bot.id, error)
+            return []
+          })
+        : []
     },
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)

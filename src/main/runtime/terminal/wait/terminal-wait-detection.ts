@@ -20,6 +20,7 @@ import {
   isSettledAfter,
   isUnblockedAfter
 } from '../../agent-state-rules/blocked-text-layer'
+import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
 
 // Include Orca ready titles and agents that state rest in words.
 const EXPLICIT_IDLE_TITLE_RE = /(^|\s)(ready|idle|done)(\s|$|[.!?])/i
@@ -110,6 +111,20 @@ export function detectTerminalWaitBlockedReason(
 ): RuntimeTerminalWaitBlockedReason | null {
   const normalized = preview.toLowerCase()
   return findActionableTerminalWaitBlockedSignal(normalized)?.reason ?? null
+}
+
+/** Readiness-only blocked reason: blocking dialogs plus agy's dismissible announcement card (#51191). */
+export function detectTuiIdleBlockedReason(
+  text: string,
+  agent: TuiAgent | null,
+  screenLines?: readonly string[] | null
+): RuntimeTerminalWaitBlockedReason | null {
+  return (
+    detectTerminalWaitBlockedReason(text) ??
+    (agent === 'antigravity' || agent === null
+      ? detectAntigravityAnnouncementBlockedReason(screenLines ?? null, text)
+      : null)
+  )
 }
 
 export function findActionableTerminalWaitBlockedSignal(

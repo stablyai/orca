@@ -87,6 +87,9 @@ export async function reopenAcpSession<Opened>(input: {
       return { takeover: acpReplacement(resume.key, 'backend-changed', input.now()) }
     }
     withAcpStartupDiagnostic(error, connection, dialect)
+    if (error instanceof AcpAgentError && dialect.reopenRefusedKeepSession?.(error)) {
+      throw new AgentSessionStartFailure(error, 'never')
+    }
     return {
       takeover: await acpReopenTakeover(error, resume, {
         over: connection.closed || connection.exited || input.abandoned(),
@@ -257,11 +260,19 @@ export async function resolveAcpLaunchResume(input: {
 }
 
 export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
-  return reason === 'restore-failed' || reason === 'restore-failed-catch-up'
+  return (
+    reason === 'restore-failed' ||
+    reason === 'restore-failed-catch-up' ||
+    reason === 'mcp-servers-changed'
+  )
 }
 
 export function acpIsBackendReplacementReason(reason: string | undefined): boolean {
   return reason === 'backend-changed' || reason === 'poisoned'
+}
+
+export function acpReplacementDropsUnlistedModel(reason: string | undefined): boolean {
+  return acpIsBackendReplacementReason(reason) || reason === 'mcp-servers-changed'
 }
 
 export function acpVerifyReplacementSession(
@@ -276,7 +287,7 @@ export function acpVerifyReplacementSession(
       'never'
     )
   }
-  if (acpIsBackendReplacementReason(takeover?.replaces?.reason)) {
+  if (acpReplacementDropsUnlistedModel(takeover?.replaces?.reason)) {
     options.replacedBackend = true
   }
 }
@@ -289,7 +300,7 @@ export function acpSessionNotRestoredRow(
 ): ProviderTimelineEvent[] {
   const kind = acpIsBackendReplacementReason(reason)
     ? 'sessionBackendChanged'
-    : reason === 'restore-failed-catch-up'
+    : reason === 'restore-failed-catch-up' || reason === 'mcp-servers-changed'
       ? 'sessionRestoredWithHistory'
       : 'sessionNotRestored'
   return [

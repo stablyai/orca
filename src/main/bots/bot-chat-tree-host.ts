@@ -2,13 +2,16 @@
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
-import type { BotChatTreeRead, BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
   placeBotChatDispatches,
   type BotChatFacts,
+  type BotChatHostTree,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
 import {
   readAgentSessionRecordStore,
@@ -49,6 +52,8 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
+  homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
 }
@@ -105,15 +110,21 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   return { store, inputs, build }
 }
 
-/** The bot's newest empty side chat on its agent whose tab is open, so New chat opens it again. */
-export async function openEmptyBotChat(host: BotChatTreeHost, bot: Bot): Promise<string | null> {
+/** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
+ *  teammate's), so New chat opens it again; `reusable` narrows it to the chats the asker may have. */
+export async function openEmptyBotChat(
+  host: BotChatTreeHost,
+  bot: Bot,
+  reusable: (chatId: string) => boolean = () => true
+): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
   const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
   const chat = orderedBaseChats(build.chats.values()).find(
     (entry) =>
       entry.empty &&
-      tabbed.has(entry.chatId) &&
-      store?.getRecord(entry.chatId)?.provider === bot.agent
+      (tabbed.has(entry.chatId) || store?.isSessionInBackground?.(entry.chatId) === true) &&
+      store?.getRecord(entry.chatId)?.provider === bot.agent &&
+      reusable(entry.chatId)
   )
   return chat?.chatId ?? null
 }
@@ -121,14 +132,14 @@ export async function openEmptyBotChat(host: BotChatTreeHost, bot: Bot): Promise
 export async function readBotChatTree(
   host: BotChatTreeHost,
   params: BotChatTreeParams
-): Promise<BotChatTreeRead> {
+): Promise<BotChatHostTree> {
   return (await readBotChatTreeParts(host, params)).tree
 }
 
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
-  tree: BotChatTreeRead
+  tree: BotChatHostTree
   placed: ReturnType<typeof placeBotChatDispatches>
   workerChats: readonly BotChatFacts[]
   rootOf: (sessionId: string) => string
@@ -170,7 +181,12 @@ export async function readBotChatTreeParts(
       )
     )
   })
-  const everyPlaced = placeBotChatDispatches(chats, build.placement.dispatches())
+  const homeOfChat = host.homeOfChat
+  const everyPlaced = placeBotChatDispatches(
+    chats,
+    build.placement.dispatches(),
+    homeOfChat && ((chatId) => homeOfChat(bot, chatId))
+  )
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
   const placed = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
@@ -179,7 +195,8 @@ export async function readBotChatTreeParts(
   const page =
     params.chatId !== undefined
       ? {
-          chatId: params.chatId,
+          // A /clear successor names its chat by the session it runs now.
+          chatId: rootOf(params.chatId),
           ...(params.finishedAfter ? { after: params.finishedAfter } : {})
         }
       : undefined
@@ -272,17 +289,17 @@ function partitionWorkerChats<T extends { chatId: string }>(
   return { shown, hidden }
 }
 
-const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeRead>()
+const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
 
 /** A full read is shared by every caller asking at once; a page read is one caller's own. */
-export function readSharedBotChatTree(
+export function readSharedBotChatTreeParts(
   runtime: OrcaRuntimeService,
   params: BotChatTreeParams
-): Promise<BotChatTreeRead> {
+): Promise<BotChatTreeParts> {
   const host = runtimeBotChatTreeHost(runtime)
   return params.chatId === undefined
-    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTree(host, params))
-    : readBotChatTree(host, params)
+    ? sharedTreeBuilds(runtime, params.botId, () => readBotChatTreeParts(host, params))
+    : readBotChatTreeParts(host, params)
 }
 
 export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTreeHost {
@@ -303,6 +320,7 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
   }
