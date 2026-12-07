@@ -271,16 +271,15 @@ export class PiRpcMessages {
   }
 
   private claimTimestamp(timestamp: number): void {
-    const seen = this.seenTimestamps.get(timestamp) ?? 0
-    if (seen === 0 && this.seenTimestamps.size >= 256) {
-      const oldest = this.seenTimestamps.keys().next().value
-      if (oldest !== undefined) {
-        this.seenTimestamps.delete(oldest)
-      }
+    const seen = this.seenTimestamps.get(timestamp)
+    if (seen === undefined && this.seenTimestamps.size >= 256) {
+      // Never evict a previously seen timestamp; fall back to generation:ordinal past 256 distinct stamps.
+      return
     }
-    this.seenTimestamps.set(timestamp, seen + 1)
+    const count = seen ?? 0
+    this.seenTimestamps.set(timestamp, count + 1)
     this.activeTimestamp = timestamp
-    this.activeTimestampCount = seen
+    this.activeTimestampCount = count
   }
 
   private key(index: number, channel: string): string {

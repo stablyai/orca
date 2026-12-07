@@ -144,6 +144,9 @@ describe('Pi relay ack floor and stable message identity', () => {
     expect(floor.floor(2)).toBe(1)
     expect(floor.floor(3)).toBe(null)
     expect(floor.floor(10)).toBe(10)
+    // Partial release across merged tail spans retains protection for spans starting after released seq.
+    floor.released?.(520)
+    expect(floor.floor(608)).toBe(521)
     expect(floor.floor(700)).toBe(null)
   })
 })

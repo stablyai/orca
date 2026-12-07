@@ -177,4 +177,35 @@ it('disambiguates distinct assistant messages that share a timestamp within one 
   )
   expect(first[0]).toMatchObject({ item: { id: `message:ts:${ts}:0:assistant` } })
   expect(second[0]).toMatchObject({ item: { id: `message:ts:${ts}:1:0:assistant` } })
+
+  // Even after 256 distinct timestamps in the same turn, repeating `ts` never collides with the first row.
+  for (let i = 1; i <= 260; i += 1) {
+    messages.message(
+      { type: 'message_start', message: { role: 'assistant', content: [], timestamp: ts + i } },
+      4 + i * 2
+    )
+    messages.message(
+      {
+        type: 'message_end',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: `m${i}` }],
+          timestamp: ts + i
+        }
+      },
+      5 + i * 2
+    )
+  }
+  messages.message(
+    { type: 'message_start', message: { role: 'assistant', content: [], timestamp: ts } },
+    600
+  )
+  const repeated = messages.message(
+    {
+      type: 'message_end',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'again' }], timestamp: ts }
+    },
+    601
+  )
+  expect(repeated[0]).toMatchObject({ item: { id: `message:ts:${ts}:2:0:assistant` } })
 })

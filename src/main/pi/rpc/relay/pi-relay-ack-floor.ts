@@ -79,20 +79,23 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
 } {
   let openMessage: number | null = null
   const tools = new Map<string, number>()
-  /** Earliest start of any open tool evicted past `MAX_OPEN_ITEMS`, held until `agent_end` or `released`. */
-  let overflowToolStart: number | null = null
+  /** Range of open tool starts evicted past `MAX_OPEN_ITEMS`, held until `agent_end` or `released`. */
+  let overflowTools: { min: number; max: number } | null = null
   /** Ended items still held until the reader passes `stop`, because `observe` sees pushed lines ahead of it. */
-  const closed: { start: number; stop: number }[] = []
+  const closed: { start: number; maxStart: number; stop: number }[] = []
 
-  const pushClosed = (start: number, stop: number): void => {
+  const pushClosed = (start: number, stop: number, maxStart = start): void => {
     if (closed.length >= MAX_OPEN_ITEMS) {
-      // Merge into the newest tail entry so older spans near a paused reader are never evicted.
-      const last = closed[closed.length - 1]
-      last.start = Math.min(last.start, start)
-      last.stop = Math.max(last.stop, stop)
-      return
+      // Merge into the newest tail entry while retaining maxStart so released() never drops still-retained spans.
+      const last = closed.at(-1)
+      if (last) {
+        last.start = Math.min(last.start, start)
+        last.maxStart = Math.max(last.maxStart, maxStart)
+        last.stop = Math.max(last.stop, stop)
+        return
+      }
     }
-    closed.push({ start, stop })
+    closed.push({ start, maxStart, stop })
   }
 
   return {
@@ -100,8 +103,12 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       if (openMessage !== null && openMessage <= seq) {
         openMessage = null
       }
-      if (overflowToolStart !== null && overflowToolStart <= seq) {
-        overflowToolStart = null
+      if (overflowTools !== null) {
+        if (overflowTools.max <= seq) {
+          overflowTools = null
+        } else if (overflowTools.min <= seq) {
+          overflowTools.min = seq + 1
+        }
       }
       for (const [id, start] of tools) {
         if (start <= seq) {
@@ -110,8 +117,12 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       }
       let write = 0
       for (let read = 0; read < closed.length; read += 1) {
-        if (closed[read].start > seq) {
-          closed[write++] = closed[read]
+        const entry = closed[read]
+        if (entry.maxStart > seq) {
+          if (entry.start <= seq) {
+            entry.start = seq + 1
+          }
+          closed[write++] = entry
         }
       }
       closed.length = write
@@ -134,8 +145,13 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
           const oldest = tools.entries().next().value
           if (oldest !== undefined) {
             tools.delete(oldest[0])
-            overflowToolStart =
-              overflowToolStart === null ? oldest[1] : Math.min(overflowToolStart, oldest[1])
+            overflowTools =
+              overflowTools === null
+                ? { min: oldest[1], max: oldest[1] }
+                : {
+                    min: Math.min(overflowTools.min, oldest[1]),
+                    max: Math.max(overflowTools.max, oldest[1])
+                  }
           }
         }
         tools.set(event.toolCallId, seq)
@@ -150,9 +166,9 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
           pushClosed(openMessage, seq)
           openMessage = null
         }
-        if (overflowToolStart !== null) {
-          pushClosed(overflowToolStart, seq)
-          overflowToolStart = null
+        if (overflowTools !== null) {
+          pushClosed(overflowTools.min, seq, overflowTools.max)
+          overflowTools = null
         }
         for (const start of tools.values()) {
           pushClosed(start, seq)
@@ -176,8 +192,8 @@ export function piRelayAckFloor(): ProviderRelayAckFloor & {
       if (openMessage !== null && openMessage <= cutoff) {
         min = Math.min(min, openMessage)
       }
-      if (overflowToolStart !== null && overflowToolStart <= cutoff) {
-        min = Math.min(min, overflowToolStart)
+      if (overflowTools !== null && overflowTools.min <= cutoff) {
+        min = Math.min(min, overflowTools.min)
       }
       for (const start of tools.values()) {
         if (start <= cutoff && start < min) {
