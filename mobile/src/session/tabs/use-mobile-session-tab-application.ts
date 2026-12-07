@@ -277,14 +277,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       activeSessionTabIdRef.current = active?.id ?? null
       setActiveSessionTabId(active?.id ?? null)
       if (active) {
-        applyActiveTabTerminalSelection({
-          scope,
-          active,
-          followsHost,
-          pendingTabId: pendingActiveSessionTabId,
-          unsubscribeTerminal,
-          subscribeToTerminal
-        })
+        const pendingId = pendingActiveSessionTabId
+        applyActiveTabTerminalSelection(scope, active, followsHost, pendingId, unsubscribeTerminal)
       }
       return outcome
     },

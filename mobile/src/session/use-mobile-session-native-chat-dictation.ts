@@ -42,12 +42,9 @@ export function useMobileSessionNativeChatDictation(
   } = scope
   const handleSelectTerminalView = useCallback((tabId: string) => {
     const tab = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fallback = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
     const handle =
-      tab?.type === 'terminal' && typeof tab.terminal === 'string'
-        ? tab.terminal
-        : tabId === scope.activeSessionTabIdRef.current
-          ? activeHandleRef.current
-          : null
+      tab?.type === 'terminal' && typeof tab.terminal === 'string' ? tab.terminal : fallback
     if (handle) {
       noteExplicitTerminalOpen(scope, handle, { intent: 'user' })
     }

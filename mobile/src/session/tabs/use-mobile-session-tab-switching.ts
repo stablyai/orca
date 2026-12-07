@@ -114,6 +114,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
+            subscribeToTerminal(tab.terminal, { intent: 'user' })
             return
           }
           switchTab(tab.terminal)
@@ -195,6 +196,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       readFileTab,
       readMarkdownTab,
       reportActivation,
+      subscribeToTerminal,
       switchTab,
       unsubscribeTerminal,
       worktreeId

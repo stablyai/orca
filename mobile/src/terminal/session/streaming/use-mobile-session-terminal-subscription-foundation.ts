@@ -3,6 +3,7 @@ import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge
 import { useSessionRouteRequest } from '../../../session/use-session-route-request'
 import type { MobileSessionNativeChatDictationModel } from '../../../session/use-mobile-session-native-chat-dictation'
 import type { MobileDisplayMode } from '../mobile-terminal-model'
+import * as streamSub from './mobile-terminal-stream-subscribe'
 import { TerminalResumeState } from './terminal-stream-resume'
 
 export function useMobileSessionTerminalSubscriptionFoundation(
@@ -54,13 +55,13 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }, [])
 
   const unsubscribeTerminal = useCallback(
-    (handle: string) => {
+    (handle: string, options?: streamSub.MobileTerminalUnsubscribeOptions) => {
       terminalUnsubsRef.current.get(handle)?.()
       terminalUnsubsRef.current.delete(handle)
       const wasSubscribing = subscribingHandlesRef.current.delete(handle)
-      // Preserve pending explicit-open intent across Native Chat lease handoff or in-flight subscribe failure.
+      // Preserve pending explicit-open intent across lease handoff, in-flight setup, or pane replacement.
       const wasLeaseOnly = leaseOnlyHandlesRef.current.delete(handle)
-      if (!wasLeaseOnly && !wasSubscribing) {
+      if (!wasLeaseOnly && !wasSubscribing && !options?.preserveExplicitOpen) {
         explicitOpenHandlesRef.current.delete(handle)
       }
       terminalDiagnosticsRef.current.terminalUnsubscribed(handle)
@@ -89,7 +90,8 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   const releaseTerminalDocument = useCallback(
     (handle: string) => {
       if (terminalUnsubsRef.current.has(handle) && !leaseOnlyHandlesRef.current.has(handle)) {
-        unsubscribeTerminalRef.current(handle)
+        const preserveExplicitOpen = streamSub.preservesExplicitOpenOnRelease(scope, handle)
+        unsubscribeTerminalRef.current(handle, { preserveExplicitOpen })
       }
       webReadyHandlesRef.current.delete(handle)
       terminalResume.forget(handle)
@@ -121,6 +123,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   return {
     terminalResume,
     terminalModesRef,
+    openIntentRequest,
     awaitingInitialRouteOpenRef,
     getTerminalRef,
     unsubscribeTerminal,

@@ -54,10 +54,9 @@ export function usePageOpenTarget(args: {
   }
   const requested = route.params?.[BRIDGE_OPEN_ROUTE_PARAM]
   const requestedOpenIntent = route.params?.[BRIDGE_OPEN_INTENT_ROUTE_PARAM]
-  if (requestedOpenIntent === undefined && openIntentOwner !== null) {
-    setOpenIntentOwner(null)
-  } else if (requestedOpenIntent !== undefined && sessionId !== null && openIntentOwner === null) {
-    setOpenIntentOwner(sessionId)
+  const nextOwner = requestedOpenIntent === undefined ? null : (openIntentOwner ?? sessionId)
+  if (nextOwner !== openIntentOwner) {
+    setOpenIntentOwner(nextOwner)
   }
   const opensTargets = pageVersion !== null && pageVersion >= MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
   const goesNative = requested !== undefined && pageVersion !== null && !opensTargets
@@ -96,9 +95,9 @@ export function usePageOpenTarget(args: {
     }
   }, [goesNative, requested])
 
-  const clearOpenIntent = useEffectEvent((value: string) => {
-    args.onRouteParamClear?.(BRIDGE_OPEN_INTENT_ROUTE_PARAM, value)
-  })
+  const clearOpenIntent = useEffectEvent((v: string) =>
+    args.onRouteParamClear?.(BRIDGE_OPEN_INTENT_ROUTE_PARAM, v)
+  )
   useEffect(() => {
     if (dropOpenIntent && requestedOpenIntent !== undefined) {
       clearOpenIntent(requestedOpenIntent)

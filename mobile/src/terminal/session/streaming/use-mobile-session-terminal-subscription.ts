@@ -45,7 +45,6 @@ export function useMobileSessionTerminalSubscription(
     showNativeChatRef,
     getTerminalRef,
     unsubscribeTerminal,
-    unsubscribeTerminalRef,
     signalTerminalInventoryRecovery
   } = scope
   const subscribeToTerminal = useCallback(
@@ -110,7 +109,7 @@ export function useMobileSessionTerminalSubscription(
         scope,
         handle,
         covered,
-        () => (unsubscribeTerminalRef.current(handle), signalTerminalInventoryRecovery())
+        signalTerminalInventoryRecovery
       )
       diagnostics.streamArmed(handle, seq, viewportRef.current)
       const sentViewport = nativeChatTerminalStream.mobileNativeChatSubscribeViewport(
