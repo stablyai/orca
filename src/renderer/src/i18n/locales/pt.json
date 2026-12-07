@@ -31937,6 +31937,19 @@
       "stopSharing": "Parar de compartilhar…",
       "allYourLinks": "Todos os seus links",
       "alreadyUpToDate": "O link já está atualizado"
+    },
+    "folders": {
+      "moveTo": "Mover para pasta",
+      "remove": "Remover da pasta",
+      "rename": "Renomear pasta…",
+      "delete": "Excluir pasta",
+      "newTitle": "Nova pasta",
+      "renameTitle": "Renomear pasta",
+      "description": "Pastas só organizam esta lista. Os bots de uma pasta não conversam entre si.",
+      "nameLabel": "Nome da pasta",
+      "create": "Criar",
+      "save": "Salvar",
+      "newFolder": "Nova pasta"
     }
   },
   "speechModelUpdate": {

@@ -32731,7 +32731,20 @@
       "back": "Back",
       "backTip": "Back (Esc)"
     },
-    "offline": "Offline"
+    "offline": "Offline",
+    "folders": {
+      "rename": "Rename folder…",
+      "delete": "Delete folder",
+      "moveTo": "Move to folder",
+      "remove": "Remove from folder",
+      "newTitle": "New folder",
+      "renameTitle": "Rename folder",
+      "description": "Folders only organize this list. Bots in a folder don’t talk to each other.",
+      "nameLabel": "Folder name",
+      "create": "Create",
+      "save": "Save",
+      "newFolder": "New folder"
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
