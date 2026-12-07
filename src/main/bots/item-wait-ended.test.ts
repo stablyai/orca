@@ -286,6 +286,90 @@ describe('a linked automation ending', () => {
     }
   })
 
+  it('retries an expired bot wait through real persistence once a paused bot resumes', async () => {
+    let paused = true
+    const home: FolderWorkspace = {
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'Bot',
+      folderPath: '/bot-home',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    vi.spyOn(store, 'getBots').mockImplementation(() => [
+      makeTestBot({ id: AGENT.botId, folderWorkspaceId: 'f1', paused })
+    ])
+    vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([home])
+    const sent: string[] = []
+    const send = { sessionId: AGENT.chatId, clientMessageId: 'm1', fingerprint: 'f1' }
+    const botDispatcher = createBotAutomationDispatcher(
+      {
+        startConversation: async () => send,
+        sendToBotChat: async (_bot, _chatId, text) => {
+          sent.push(text)
+          return send
+        },
+        sendToSession: async () => send,
+        release: async () => undefined,
+        sendToChat: async () => send,
+        homeOf: () => 'owner'
+      },
+      {
+        watch: async () => ({
+          next: async () => ({ outcome: 'success', message: 'Checked.' }),
+          dispose: () => undefined
+        }),
+        deliver: async () => ({ status: 'completed', outputSnapshot: null }),
+        couldNotStart: () => undefined
+      }
+    )
+
+    const automation = watch(undefined)
+    vi.setSystemTime(automation.createdAt + WAIT_EXPIRY_MS + HOUR)
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' })),
+        available: () => true
+      },
+      botDispatcher
+    })
+    service.once = waitEndEffects(runtime(), async () => undefined)
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(store.listAutomationRuns(automation.id)).toMatchObject([
+          { status: 'skipped_unavailable', trigger: 'scheduled' }
+        ])
+      )
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(store.listAutomationRuns(automation.id)).toHaveLength(1)
+      expect(sent).toHaveLength(0)
+
+      paused = false
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => {
+        expect(sent).toHaveLength(1)
+        expect(
+          store.listAutomationRuns(automation.id).some((run) => run.status === 'completed')
+        ).toBe(true)
+      })
+      expect(sent[0]).toContain('nothing you were waiting for came within 30 days')
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
+      expect(lines().at(-1)).toBe('Wait on PR #48061 woke at its deadline · item-chat')
+    } finally {
+      service.stop()
+    }
+  })
+
   it('records `automations remove` of a wait still waiting as cancelled, with no chat', async () => {
     const automation = watch(Date.now() + 2 * HOUR)
     await deleteAutomationRecordingCancelledWait(runtime(), automation.id, undefined)
