@@ -15,7 +15,7 @@ export type NativeChatSessionTpsSnapshot = {
   source: NativeChatSessionTpsSource
   /** True while the turn is actively generating. */
   live: boolean
-  /** Output token count used for the calculation (exact or estimated). */
+  /** Output token count used for the calculation (window delta for rolling live rates; turn total for averages). */
   outputTokens: number
   /** Duration in milliseconds used as the denominator. */
   durationMs: number
@@ -79,6 +79,11 @@ function readExactOutputTokens(usage: AgentSessionContextUsage | null | undefine
   outputTokens: number
   capturedAt: number
 } | null {
+  const spendOutput = usage?.turnSpend?.outputTokens
+  if (typeof spendOutput === 'number' && Number.isFinite(spendOutput) && spendOutput > 0) {
+    const capturedAt = Math.max(usage?.used?.capturedAt ?? 0, usage?.window?.capturedAt ?? 0)
+    return { outputTokens: spendOutput, capturedAt }
+  }
   const used = usage?.used
   if (!used || used.kind !== 'estimate') {
     return null
@@ -101,13 +106,21 @@ function isSubagentItem(item: AgentJournalRenderItem): boolean {
 function belongsToTargetTurn(
   item: AgentJournalRenderItem,
   targetTurnItemId: string | null,
-  turnStartSequence: number
+  turnStartSequence: number,
+  excludedTurnItemIds: ReadonlySet<string>
 ): boolean {
   if (isSubagentItem(item)) {
     return false
   }
   if (targetTurnItemId !== null && item.turnScope?.kind === 'turn') {
     return item.turnScope.turnItemId === targetTurnItemId
+  }
+  if (
+    targetTurnItemId === null &&
+    item.turnScope?.kind === 'turn' &&
+    excludedTurnItemIds.has(item.turnScope.turnItemId)
+  ) {
+    return false
   }
   return item.sequence >= turnStartSequence
 }
@@ -123,6 +136,8 @@ export function extractTurnOutputStats(
       : journalItems
 
   let targetTurnRow: { item: AgentJournalRenderItem; turn: AgentJournalTurnLifecycle } | null = null
+  const loadedTurnItemIds = new Set<string>()
+  let newestLoadedTurnSequence = 0
   for (const item of scopedItems) {
     if (isSubagentItem(item)) {
       continue
@@ -131,9 +146,16 @@ export function extractTurnOutputStats(
     if (!turn) {
       continue
     }
-    if (turnId && turn.turnId === turnId) {
-      targetTurnRow = { item, turn }
-      break
+    loadedTurnItemIds.add(item.itemId)
+    if (item.sequence > newestLoadedTurnSequence) {
+      newestLoadedTurnSequence = item.sequence
+    }
+    if (turnId) {
+      if (turn.turnId === turnId) {
+        targetTurnRow = { item, turn }
+        break
+      }
+      continue
     }
     if (targetTurnRow === null || item.sequence >= targetTurnRow.item.sequence) {
       targetTurnRow = { item, turn }
@@ -141,14 +163,17 @@ export function extractTurnOutputStats(
   }
 
   let effectiveTurn: AgentJournalTurnLifecycle | null = targetTurnRow?.turn ?? null
+  let unloadedTurn = false
   if (latestTurn) {
     if (!effectiveTurn) {
       effectiveTurn = latestTurn
+      unloadedTurn = true
     } else if (latestTurn.turnId === effectiveTurn.turnId) {
       if (
         latestTurn.completedAt !== undefined ||
         latestTurn.durationMs !== undefined ||
-        latestTurn.contextUsage !== undefined
+        latestTurn.contextUsage !== undefined ||
+        latestTurn.state !== effectiveTurn.state
       ) {
         effectiveTurn = {
           ...effectiveTurn,
@@ -156,12 +181,15 @@ export function extractTurnOutputStats(
           contextUsage: latestTurn.contextUsage ?? effectiveTurn.contextUsage
         }
       }
-    } else if (turnId && latestTurn.turnId === turnId) {
+    } else if (!turnId || latestTurn.turnId === turnId) {
       // Latest active turn is not loaded in scopedItems yet: use it independently and
       // discard the older loaded turn row so prior turn usage/text never bleeds into it.
       targetTurnRow = null
       effectiveTurn = latestTurn
+      unloadedTurn = true
     }
+  } else if (turnId && !targetTurnRow) {
+    unloadedTurn = true
   }
 
   let lastUserSequence = 0
@@ -182,6 +210,7 @@ export function extractTurnOutputStats(
 
   const targetTurnItemId = targetTurnRow?.item.itemId ?? null
   let turnStartSequence = lastUserSequence
+  let hasTrustworthyTextBoundary = true
   if (targetTurnRow) {
     if (effectiveTurn?.userItemId) {
       const userRow = scopedItems.find((item) => item.itemId === effectiveTurn.userItemId)
@@ -192,6 +221,19 @@ export function extractTurnOutputStats(
         lastUserSequence || targetTurnRow.item.sequence
       )
     }
+  } else if (unloadedTurn) {
+    const userRow = effectiveTurn?.userItemId
+      ? scopedItems.find((item) => item.itemId === effectiveTurn.userItemId)
+      : undefined
+    if (userRow) {
+      turnStartSequence = userRow.sequence
+    } else if (lastUserSequence > newestLoadedTurnSequence) {
+      turnStartSequence = lastUserSequence
+    } else {
+      // Neither the new turn row nor its user boundary is loaded: omit text estimation
+      // so messages from earlier turns cannot bleed into the new turn's TPS.
+      hasTrustworthyTextBoundary = false
+    }
   }
 
   let outputChars = 0
@@ -200,38 +242,40 @@ export function extractTurnOutputStats(
   let lastObservedAt: number | null = null
   let lastMsgCompletedAt: number | null = null
 
-  for (const item of scopedItems) {
-    if (
-      item.body.kind !== 'message' ||
-      (item.body.role !== 'assistant' && item.body.role !== 'reasoning') ||
-      !belongsToTargetTurn(item, targetTurnItemId, turnStartSequence)
-    ) {
-      continue
-    }
-    let itemChars = 0
-    for (const block of item.body.blocks) {
+  if (hasTrustworthyTextBoundary) {
+    for (const item of scopedItems) {
       if (
-        block.type === 'text' &&
-        block.text &&
-        !block.failure &&
-        !block.orcaStop &&
-        !block.forkedFrom &&
-        !block.harnessSwitch
+        item.body.kind !== 'message' ||
+        (item.body.role !== 'assistant' && item.body.role !== 'reasoning') ||
+        !belongsToTargetTurn(item, targetTurnItemId, turnStartSequence, loadedTurnItemIds)
       ) {
-        itemChars += block.text.length
-        estimatedOutputTokens += estimateTokensFromText(block.text)
+        continue
       }
-    }
-    if (itemChars > 0) {
-      outputChars += itemChars
-      const obs = positiveMs(item.observedAt)
-      if (obs !== null) {
-        firstObservedAt = firstObservedAt === null ? obs : Math.min(firstObservedAt, obs)
-        lastObservedAt = lastObservedAt === null ? obs : Math.max(lastObservedAt, obs)
+      let itemChars = 0
+      for (const block of item.body.blocks) {
+        if (
+          block.type === 'text' &&
+          block.text &&
+          !block.failure &&
+          !block.orcaStop &&
+          !block.forkedFrom &&
+          !block.harnessSwitch
+        ) {
+          itemChars += block.text.length
+          estimatedOutputTokens += estimateTokensFromText(block.text)
+        }
       }
-      const comp = positiveMs(item.body.completedAt)
-      if (comp !== null) {
-        lastMsgCompletedAt = lastMsgCompletedAt === null ? comp : Math.max(lastMsgCompletedAt, comp)
+      if (itemChars > 0) {
+        outputChars += itemChars
+        const obs = positiveMs(item.observedAt)
+        if (obs !== null) {
+          firstObservedAt = firstObservedAt === null ? obs : Math.min(firstObservedAt, obs)
+          lastObservedAt = lastObservedAt === null ? obs : Math.max(lastObservedAt, obs)
+        }
+        const comp = positiveMs(item.body.completedAt)
+        if (comp !== null) {
+          lastMsgCompletedAt = lastMsgCompletedAt === null ? comp : Math.max(lastMsgCompletedAt, comp)
+        }
       }
     }
   }

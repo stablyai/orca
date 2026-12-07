@@ -1,6 +1,9 @@
 import {
   contextTokensFromUsage,
+  readBillableTurnSpend,
   type AgentSessionContextUsage,
+  type AgentSessionCumulativeSpend,
+  type AgentSessionJournalSpend,
   type AgentSessionTokenUsage
 } from '../agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
@@ -65,7 +68,7 @@ export function computeTpsWindowRate(
     return null
   }
   const deltaTokens = latestVal - anchorVal
-  const deltaMs = latest.at - anchor.at
+  const deltaMs = Math.max(latest.at, nowMs) - anchor.at
   if (deltaMs < MIN_LIVE_WINDOW_MS || deltaTokens < MIN_LIVE_DELTA_TOKENS) {
     return null
   }
@@ -136,101 +139,122 @@ export function resolveNativeChatSessionRunState(
   return 'idle'
 }
 
-export type NativeChatSessionCumulativeUsage = {
-  /** Sum of non-overlapping turn tokens: uncached input + cache write + cache read + output. */
-  totalTokens: number
-  /** Uncached input tokens across counted turns. */
-  inputTokens: number
-  /** Model output tokens across counted turns (never double-counts reasoning already included by providers). */
-  outputTokens: number
-  /** Cache read input tokens across counted turns. */
-  cacheReadInputTokens: number
-  /** Cache creation input tokens across counted turns. */
-  cacheCreationInputTokens: number
-  /** Number of main-thread turns with provider token breakdowns included in the total. */
-  turnsCounted: number
-}
+export type NativeChatSessionCumulativeUsage = AgentSessionCumulativeSpend
 
 export type SessionCumulativeUsageInput = {
   journalItems: readonly AgentJournalRenderItem[]
   latestTurn?: AgentJournalTurnLifecycle | null
   turnId?: string | null
   liveContextUsage?: AgentSessionContextUsage | null
+  /** Whole-journal settled spend snapshot from the host options read. */
+  journalSpend?: AgentSessionJournalSpend | null
 }
 
-function sanitizeCount(value: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+type RetainedTurnUsage = {
+  usage: AgentSessionTokenUsage
+  capturedAt: number
+  fromTurnSpend: boolean
+  sequence: number | null
+  settled: boolean
 }
 
-/**
- * Accepts only provider-reported per-turn token breakdowns (`kind: 'estimate'`) that carry
- * real turn billing/generation fields (`outputTokens > 0` or cache breakdown).
- * Context-window-only snapshots (`kind: 'report'`, `kind: 'percentage'`, or ACP `usage_update`
- * estimates with `outputTokens === 0` and zero cache fields) are excluded so single-turn window
- * sizes are never miscounted as cumulative spend.
- */
-function readBillableTurnUsage(
-  usage: AgentSessionContextUsage | null | undefined
-): AgentSessionTokenUsage | null {
-  const used = usage?.used
-  if (!used || used.kind !== 'estimate') {
+type SessionUsageTrack = {
+  epoch: string | null
+  byTurn: Map<string, RetainedTurnUsage>
+}
+
+function readObservedTurnUsage(
+  usage: AgentSessionContextUsage | null | undefined,
+  fallbackAt = 0
+): { usage: AgentSessionTokenUsage; capturedAt: number; fromTurnSpend: boolean } | null {
+  const parsed = readBillableTurnSpend(usage)
+  if (!parsed) {
     return null
   }
-  const inputTokens = sanitizeCount(used.usage.inputTokens)
-  const cacheCreationInputTokens = sanitizeCount(used.usage.cacheCreationInputTokens)
-  const cacheReadInputTokens = sanitizeCount(used.usage.cacheReadInputTokens)
-  const outputTokens = sanitizeCount(used.usage.outputTokens)
-  if (outputTokens === 0 && cacheCreationInputTokens === 0 && cacheReadInputTokens === 0) {
-    return null
-  }
-  return {
-    inputTokens,
-    cacheCreationInputTokens,
-    cacheReadInputTokens,
-    outputTokens
-  }
+  const fromTurnSpend = Boolean(usage?.turnSpend)
+  const usedAt = usage?.used?.capturedAt ?? 0
+  const windowAt = usage?.window?.capturedAt ?? 0
+  const capturedAt = Math.max(usedAt, windowAt, fallbackAt)
+  return { usage: parsed, capturedAt, fromTurnSpend }
 }
 
 function isSubagentItem(item: AgentJournalRenderItem): boolean {
   return Boolean(item.agentId || item.parentAgentId)
 }
 
-function summarizeTurnUsageMap(
-  usageByTurn: ReadonlyMap<string, AgentSessionTokenUsage>
-): NativeChatSessionCumulativeUsage | null {
-  if (usageByTurn.size === 0) {
-    return null
+function shouldReplaceTurnUsage(
+  existing: RetainedTurnUsage | undefined,
+  incoming: RetainedTurnUsage
+): boolean {
+  if (!existing) {
+    return true
   }
-  let inputTokens = 0
-  let cacheCreationInputTokens = 0
-  let cacheReadInputTokens = 0
-  let outputTokens = 0
-  let totalTokens = 0
-  for (const usage of usageByTurn.values()) {
+  if (incoming.fromTurnSpend !== existing.fromTurnSpend) {
+    return incoming.fromTurnSpend
+  }
+  if (incoming.fromTurnSpend && incoming.settled && !existing.settled) {
+    return true
+  }
+  return incoming.capturedAt >= existing.capturedAt
+}
+
+function upsertRetainedTurnUsage(
+  byTurn: Map<string, RetainedTurnUsage>,
+  turnId: string,
+  incoming: RetainedTurnUsage
+): void {
+  const existing = byTurn.get(turnId)
+  if (shouldReplaceTurnUsage(existing, incoming)) {
+    byTurn.set(turnId, {
+      ...incoming,
+      sequence: incoming.sequence ?? existing?.sequence ?? null
+    })
+  }
+}
+
+function summarizeSpend(
+  baseline: AgentSessionCumulativeSpend | null,
+  extraTurns: Iterable<RetainedTurnUsage>
+): NativeChatSessionCumulativeUsage | null {
+  let inputTokens = baseline?.inputTokens ?? 0
+  let cacheCreationInputTokens = baseline?.cacheCreationInputTokens ?? 0
+  let cacheReadInputTokens = baseline?.cacheReadInputTokens ?? 0
+  let outputTokens = baseline?.outputTokens ?? 0
+  let totalTokens = baseline?.totalTokens ?? 0
+  let turnsCounted = baseline?.turnsCounted ?? 0
+
+  for (const entry of extraTurns) {
+    const { usage } = entry
     inputTokens += usage.inputTokens
     cacheCreationInputTokens += usage.cacheCreationInputTokens
     cacheReadInputTokens += usage.cacheReadInputTokens
     outputTokens += usage.outputTokens
     totalTokens += contextTokensFromUsage(usage) + usage.outputTokens
+    turnsCounted += 1
   }
-  if (totalTokens <= 0) {
+
+  if (turnsCounted === 0 || totalTokens <= 0) {
     return null
   }
+
   return {
     totalTokens,
     inputTokens,
     outputTokens,
     cacheReadInputTokens,
     cacheCreationInputTokens,
-    turnsCounted: usageByTurn.size
+    turnsCounted
   }
 }
 
 function mergeObservedTurnUsage(
-  usageByTurn: Map<string, AgentSessionTokenUsage>,
-  input: SessionCumulativeUsageInput
+  byTurn: Map<string, RetainedTurnUsage>,
+  input: SessionCumulativeUsageInput,
+  baselineSeq: number
 ): void {
   const { journalItems, latestTurn, turnId, liveContextUsage } = input
+  const coveredByBaseline = new Set<string>()
+
   for (const item of journalItems) {
     if (isSubagentItem(item)) {
       continue
@@ -239,48 +263,83 @@ function mergeObservedTurnUsage(
     if (!turn) {
       continue
     }
-    const parsed = readBillableTurnUsage(turn.contextUsage)
+    const settled = turn.state !== 'running'
+    if (settled && baselineSeq > 0 && item.sequence <= baselineSeq) {
+      coveredByBaseline.add(turn.turnId)
+      byTurn.delete(turn.turnId)
+      continue
+    }
+    const parsed = readObservedTurnUsage(turn.contextUsage, turn.completedAt ?? turn.startedAt ?? 0)
     if (parsed) {
-      usageByTurn.set(turn.turnId, parsed)
+      upsertRetainedTurnUsage(byTurn, turn.turnId, {
+        ...parsed,
+        sequence: item.sequence,
+        settled
+      })
     }
   }
-  if (latestTurn) {
-    const parsed = readBillableTurnUsage(latestTurn.contextUsage)
+
+  if (latestTurn && !coveredByBaseline.has(latestTurn.turnId)) {
+    const parsed = readObservedTurnUsage(
+      latestTurn.contextUsage,
+      latestTurn.completedAt ?? latestTurn.startedAt ?? 0
+    )
     if (parsed) {
-      usageByTurn.set(latestTurn.turnId, parsed)
+      upsertRetainedTurnUsage(byTurn, latestTurn.turnId, {
+        ...parsed,
+        sequence: null,
+        settled: latestTurn.state !== 'running'
+      })
     }
   }
-  const liveParsed = readBillableTurnUsage(liveContextUsage)
+
+  const liveParsed = readObservedTurnUsage(liveContextUsage)
   if (liveParsed) {
     const activeTurnKey = turnId ?? latestTurn?.turnId ?? '__live__'
-    usageByTurn.set(activeTurnKey, liveParsed)
+    if (!coveredByBaseline.has(activeTurnKey)) {
+      upsertRetainedTurnUsage(byTurn, activeTurnKey, {
+        ...liveParsed,
+        sequence: null,
+        settled: false
+      })
+      if (activeTurnKey !== '__live__') {
+        byTurn.delete('__live__')
+      }
+    }
   }
 }
 
 /**
- * Aggregates cumulative session token usage across all main-thread turns in the journal
- * (including history/restored turns), deduplicated by turnId so live updates replace rather
- * than double-count the active turn.
+ * Aggregates cumulative session token spend across the whole-journal baseline (when
+ * available) plus loaded/live main-thread turns above it, deduplicated by turnId.
  */
 export function computeSessionCumulativeUsage(
   input: SessionCumulativeUsageInput
 ): NativeChatSessionCumulativeUsage | null {
-  const usageByTurn = new Map<string, AgentSessionTokenUsage>()
-  mergeObservedTurnUsage(usageByTurn, input)
-  return summarizeTurnUsageMap(usageByTurn)
+  const baseline = input.journalSpend?.settled ?? null
+  const baselineSeq = input.journalSpend?.settledThroughSequence ?? 0
+  const byTurn = new Map<string, RetainedTurnUsage>()
+  mergeObservedTurnUsage(byTurn, input, baselineSeq)
+  return summarizeSpend(baseline, byTurn.values())
 }
 
 /**
- * Session-scoped LRU store that retains observed per-turn usage across transcript window
- * trimming and subsequent context-report overwrites, strictly isolated by sessionId.
+ * Session-scoped LRU store that retains observed per-turn spend (with `capturedAt` ordering
+ * so stale journal estimates never overwrite newer live readings) across transcript trimming
+ * and context-report overwrites, while merging with the host's whole-journal SQL baseline.
  */
 export class SessionCumulativeUsageStore {
-  private readonly sessions = new Map<string, Map<string, AgentSessionTokenUsage>>()
+  private readonly sessions = new Map<string, SessionUsageTrack>()
 
-  private getOrCreate(sessionId: string): Map<string, AgentSessionTokenUsage> {
+  private getOrCreate(sessionId: string, epoch: string | null): SessionUsageTrack {
     const existing = this.sessions.get(sessionId)
     if (existing) {
       this.sessions.delete(sessionId)
+      if (existing.epoch !== epoch) {
+        const reset: SessionUsageTrack = { epoch, byTurn: new Map() }
+        this.sessions.set(sessionId, reset)
+        return reset
+      }
       this.sessions.set(sessionId, existing)
       return existing
     }
@@ -290,21 +349,33 @@ export class SessionCumulativeUsageStore {
         this.sessions.delete(oldest)
       }
     }
-    const created = new Map<string, AgentSessionTokenUsage>()
+    const created: SessionUsageTrack = { epoch, byTurn: new Map() }
     this.sessions.set(sessionId, created)
     return created
   }
 
   record(
     sessionId: string,
-    input: SessionCumulativeUsageInput
+    input: SessionCumulativeUsageInput,
+    epoch: string | null = null
   ): NativeChatSessionCumulativeUsage | null {
     if (!sessionId) {
       return null
     }
-    const usageByTurn = this.getOrCreate(sessionId)
-    mergeObservedTurnUsage(usageByTurn, input)
-    return summarizeTurnUsageMap(usageByTurn)
+    const track = this.getOrCreate(sessionId, epoch)
+    const baseline = input.journalSpend?.settled ?? null
+    const baselineSeq = input.journalSpend?.settledThroughSequence ?? 0
+
+    if (baselineSeq > 0) {
+      for (const [key, entry] of track.byTurn) {
+        if (entry.settled && entry.sequence !== null && entry.sequence <= baselineSeq) {
+          track.byTurn.delete(key)
+        }
+      }
+    }
+
+    mergeObservedTurnUsage(track.byTurn, input, baselineSeq)
+    return summarizeSpend(baseline, track.byTurn.values())
   }
 }
 
