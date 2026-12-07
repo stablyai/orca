@@ -76,7 +76,7 @@ run_pass() {
       [ "$(stat -Lc '%d:%i' -- . 2>/dev/null)" = "$id" ] || reject race
       cur=$(pwd -P) || reject inspection
       case "$cur/" in "$root_physical/"*) ;; *) reject containment ;; esac
-      for chunk in ./*.[jJ][sS][oO][nN][lL]; do
+      for chunk in ./*.[jJ][sS][oO][nN][lL] ./.*.[jJ][sS][oO][nN][lL]; do
         [ -e "$chunk" ] || [ -L "$chunk" ] || continue
         cs=$(stat -c '%F' -- "$chunk" 2>/dev/null) || reject inspection
         case "$cs" in 'regular file'|'regular empty file') witness_found=1 ;; *) reject kind ;; esac

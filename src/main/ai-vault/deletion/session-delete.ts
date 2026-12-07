@@ -6,10 +6,7 @@ import type {
   AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import {
-  compareAntigravityChunkFileNames,
-  isAntigravityChunkFileName
-} from '../scanners/antigravity/session-scanner-antigravity-paths'
+import { isAntigravityChunkFileName } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
   validateAiVaultSessionDeleteTarget,
   type ValidateAiVaultSessionDeleteTargetArgs
@@ -90,68 +87,52 @@ export async function deleteAiVaultSessionFile(
   }
 }
 
+// One valid candidate proves the session, but every candidate on disk must be valid, as in the WSL batch check.
 async function inspectLocalWitnesses(
   witnesses: readonly AiVaultSessionDeleteWitness[],
   realRootsCache: Map<string, Promise<string>>
 ): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
   let foundValid = false
   for (const witness of witnesses) {
-    if (witness.kind !== 'file') {
-      continue
-    }
-    const inspection = await inspectLocalRemoval(witness, realRootsCache)
+    const { path, roots } = witness
+    const inspection = await inspectLocalRemoval(
+      { path, kind: witness.kind === 'file' ? 'file' : 'directory', roots },
+      realRootsCache
+    )
     if (inspection === 'missing') {
       continue
     }
     if (inspection !== 'ready') {
       return inspection
     }
-    foundValid = true
-  }
-  if (foundValid) {
-    return 'ready'
-  }
-  for (const witness of witnesses) {
-    if (witness.kind !== 'chunk-directory') {
+    if (witness.kind === 'file') {
+      foundValid = true
       continue
-    }
-    const dirInspection = await inspectLocalRemoval(
-      { path: witness.path, kind: 'directory', roots: witness.roots },
-      realRootsCache
-    )
-    if (dirInspection === 'missing') {
-      continue
-    }
-    if (dirInspection !== 'ready') {
-      return dirInspection
     }
     let names: string[]
     try {
-      names = await readdir(witness.path)
+      names = await readdir(path)
     } catch (error) {
       if (isENOENT(error)) {
         continue
       }
       throw error
     }
-    const chunkNames = names
-      .filter(isAntigravityChunkFileName)
-      .sort(compareAntigravityChunkFileNames)
-    for (const name of chunkNames) {
-      const fileInspection = await inspectLocalRemoval(
-        { path: join(witness.path, name), kind: 'file', roots: witness.roots },
+    for (const name of names.filter(isAntigravityChunkFileName)) {
+      const chunkInspection = await inspectLocalRemoval(
+        { path: join(path, name), kind: 'file', roots },
         realRootsCache
       )
-      if (fileInspection === 'missing') {
+      if (chunkInspection === 'missing') {
         continue
       }
-      if (fileInspection !== 'ready') {
-        return fileInspection
+      if (chunkInspection !== 'ready') {
+        return chunkInspection
       }
-      return 'ready'
+      foundValid = true
     }
   }
-  return 'unexpected-target-kind'
+  return foundValid ? 'ready' : 'unexpected-target-kind'
 }
 
 // Missing companions or externally removed transcripts are successful, idempotent removals.

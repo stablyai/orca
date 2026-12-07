@@ -177,46 +177,54 @@ export class PluginMarketplaceInstaller {
       applyRevokedConsent?: () => Promise<void>
     } = { version: null, repositoryMoved: false }
     const { installPluginFromMarketplace } = await import('../installation/plugin-install')
-    const result = await installPluginFromMarketplace({
-      pluginsDir: getUserPluginsDir(this.userDataPath),
-      hostVersion: this.hostVersion,
-      expectedPluginKey: preview.pluginKey,
-      expectedResolvedCommit: preview.resolvedCommit,
-      marketplace: {
-        url: sourceState.source.url,
-        ref: sourceState.source.ref,
-        resolvedCommit: preview.marketplaceCommit
-      },
-      registeredCatalogs,
-      plugin: {
-        url: listing.source.url,
-        ref: listing.source.ref,
-        ...(listing.source.path ? { path: listing.source.path } : {})
-      },
-      ...(listing.release ? { release: listing.release } : {}),
-      blockedPluginReason: (key) => {
-        if (
-          options.stillAllowed?.() === false ||
-          !this.marketplace.allowsSource(sourceState.source)
-        ) {
-          return 'The team plugin policy changed during installation.'
+    let result: PluginInstallResult
+    try {
+      result = await installPluginFromMarketplace({
+        pluginsDir: getUserPluginsDir(this.userDataPath),
+        hostVersion: this.hostVersion,
+        expectedPluginKey: preview.pluginKey,
+        expectedResolvedCommit: preview.resolvedCommit,
+        marketplace: {
+          url: sourceState.source.url,
+          ref: sourceState.source.ref,
+          resolvedCommit: preview.marketplaceCommit
+        },
+        registeredCatalogs,
+        plugin: {
+          url: listing.source.url,
+          ref: listing.source.ref,
+          ...(listing.source.path ? { path: listing.source.path } : {})
+        },
+        ...(listing.release ? { release: listing.release } : {}),
+        blockedPluginReason: (key) => {
+          if (
+            options.stillAllowed?.() === false ||
+            !this.marketplace.allowsSource(sourceState.source)
+          ) {
+            return 'The team plugin policy changed during installation.'
+          }
+          return this.blockedPluginReason(key)
+        },
+        ...(options.requireInstalled ? { requireInstalled: true } : {}),
+        ...(options.requireMissing ? { requireMissing: true } : {}),
+        ...(options.expectedInstalledContentHash
+          ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
+          : {}),
+        beforePublish: async (priorEntry) => {
+          replaced.version = priorEntry?.version ?? null
+          replaced.repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
+          if (replaced.repositoryMoved) {
+            // Why revoke before publishing: a content-only fingerprint does not name its repository.
+            replaced.applyRevokedConsent = this.revokeConsent(preview.pluginKey)
+          }
         }
-        return this.blockedPluginReason(key)
-      },
-      ...(options.requireInstalled ? { requireInstalled: true } : {}),
-      ...(options.requireMissing ? { requireMissing: true } : {}),
-      ...(options.expectedInstalledContentHash
-        ? { expectedInstalledContentHash: options.expectedInstalledContentHash }
-        : {}),
-      beforePublish: async (priorEntry) => {
-        replaced.version = priorEntry?.version ?? null
-        replaced.repositoryMoved = marketplaceInstallMoved(priorEntry, listing.source)
-        if (replaced.repositoryMoved) {
-          // Why revoke before publishing: a content-only fingerprint does not name its repository.
-          replaced.applyRevokedConsent = this.revokeConsent(preview.pluginKey)
-        }
-      }
-    })
+      })
+    } finally {
+      // Why outside the install queue: applying waits on the plugin service queue, which an
+      // uninstall holds while it waits for the install queue. Why finally: an install that fails
+      // or rejects after the drop must still stop what the dropped approval was running.
+      await replaced.applyRevokedConsent?.()
+    }
     if (result.ok) {
       trackPluginInstalled({
         marketplaceUrl: sourceState.source.url,
@@ -226,9 +234,6 @@ export class PluginMarketplaceInstaller {
         trigger: options.trigger ?? 'catalog'
       })
     }
-    // Why outside the install queue: applying waits on the plugin service queue, which an uninstall
-    // holds while it waits for the install queue. Also runs when publishing failed after the drop.
-    await replaced.applyRevokedConsent?.()
     return result.ok && replaced.repositoryMoved ? { ...result, repositoryMoved: true } : result
   }
 

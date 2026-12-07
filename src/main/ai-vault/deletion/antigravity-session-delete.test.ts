@@ -647,6 +647,57 @@ describe('Antigravity AI Vault session deletion', () => {
         [emptyChunkDir, join(cliHome, 'brain', emptyChunkId), true, true]
       ])
       expect(existsSync(join(cliHome, 'brain', emptyChunkId))).toBe(false)
+
+      // A dot-prefixed chunk is a witness too, as it is for the local check.
+      const dotChunkId = 'cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd'
+      const dotChunkBrain = join(cliHome, 'brain', dotChunkId)
+      const dotChunkDir = join(dotChunkBrain, '.system_generated', 'logs', 'chunks', 'transcript')
+      mkdirSync(dotChunkDir, { recursive: true })
+      writeFileSync(join(dotChunkDir, '.00000001.jsonl'), '{}\n')
+      runBatch([
+        [dotChunkBrain, join(cliHome, 'brain'), true],
+        [transcriptOf(cliHome, dotChunkId), dotChunkBrain, false, true],
+        [dotChunkDir, dotChunkBrain, true, true]
+      ])
+      expect(existsSync(dotChunkBrain)).toBe(false)
     }
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects an invalid chunk witness even when another witness is valid',
+    async () => {
+      const cliHome = cliHomeOf()
+      const outside = join(root, 'outside-chunk.jsonl')
+      writeFileSync(outside, '{}\n')
+      const chunkDirOf = (brainDir: string, kind: string) =>
+        join(brainDir, '.system_generated', 'logs', 'chunks', kind)
+
+      // 1. A valid monolithic transcript does not excuse a symlinked chunk directory.
+      const idDir = '9a9a9a9a-9a9a-49a9-89a9-9a9a9a9a9a9a'
+      const seededDir = seedConversation(cliHome, idDir, true)
+      rmSync(seededDir.transcriptPath)
+      mkdirSync(chunkDirOf(seededDir.brainDir, 'transcript_full'), { recursive: true })
+      const outsideDir = join(root, 'outside-chunks')
+      mkdirSync(outsideDir)
+      symlinkSync(outsideDir, chunkDirOf(seededDir.brainDir, 'transcript'))
+      expect(await deleteAgy(seededDir.transcriptPath, { sessionId: idDir })).toEqual(
+        rejected('unexpected-target-kind')
+      )
+      expect([seededDir.brainDir, ...seededDir.companions].every(existsSync)).toBe(true)
+
+      // 2. A valid first chunk does not excuse a symlinked later chunk.
+      const idChunk = '9b9b9b9b-9b9b-49b9-89b9-9b9b9b9b9b9b'
+      const seededChunk = seedConversation(cliHome, idChunk, false)
+      rmSync(seededChunk.transcriptPath)
+      const chunkDir = chunkDirOf(seededChunk.brainDir, 'transcript')
+      mkdirSync(chunkDir, { recursive: true })
+      writeFileSync(join(chunkDir, '00000001.jsonl'), '{}\n')
+      symlinkSync(outside, join(chunkDir, '00000002.jsonl'))
+      expect(await deleteAgy(seededChunk.transcriptPath, { sessionId: idChunk })).toEqual(
+        rejected('unexpected-target-kind')
+      )
+      expect([seededChunk.brainDir, ...seededChunk.companions].every(existsSync)).toBe(true)
+      expect(existsSync(outside)).toBe(true)
+    }
+  )
 })
