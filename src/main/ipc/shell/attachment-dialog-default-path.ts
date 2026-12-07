@@ -1,7 +1,9 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import { isNetworkSharePath } from '../filesystem/access/automatic-load-path-text'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import {
+  isDeviceNamespacePath,
+  isNetworkSharePath
+} from '../filesystem/access/automatic-load-path-text'
 
 const STAT_TIMEOUT_MS = 1_000
 let probeInFlight = false
@@ -20,7 +22,7 @@ export async function attachmentDialogDefaultPath(candidate: unknown): Promise<s
   }
   // A UNC path is absolute, but statting one dials the remote host first and Windows may offer the
   // user's credentials during that call. Only local folders are a preference here.
-  if (isRejectedNetworkShare(candidate)) {
+  if (isDeviceNamespacePath(candidate) || isNetworkSharePath(candidate)) {
     return undefined
   }
   // Async and capped: a hung network mount must not freeze the main thread before the dialog opens.
@@ -29,17 +31,6 @@ export async function attachmentDialogDefaultPath(candidate: unknown): Promise<s
   } catch {
     return undefined
   }
-}
-
-/**
- * Whether a path names a network share. A device-namespace UNC path (`\\?\UNC\host\share`) hides the
- * host behind its verbatim prefix, so strip it before the guard, which would otherwise let it reach stat.
- */
-export function isRejectedNetworkShare(
-  path: string,
-  isShare: (path: string) => boolean = isNetworkSharePath
-): boolean {
-  return isShare(stripWin32LongPathPrefix(path))
 }
 
 async function statWithTimeout(path: string): Promise<{ isDirectory(): boolean } | undefined> {
