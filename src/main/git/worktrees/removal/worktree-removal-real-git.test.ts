@@ -23,13 +23,16 @@ import { removeTree } from '../../../../shared/file-write/windows-transient-lock
 import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory,
-  isBranchReservedByWorktreeOperation
+  isAnyBranchReservedByWorktreeOperation
 } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { settleWslAutomountRoot } from '../../../wsl/filesystem/wsl-automount-root'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
+import { forceDeleteLocalBranch } from './worktree-branch-removal'
 import {
+  deleteBranchOfUnregisteredWorktree,
+  localBranchExists,
   removeMissingWorktreeRegistration,
   removePrunableWorktreeRegistration,
   removeWorktree
@@ -202,11 +205,11 @@ describe('worktree removal against the real Git binary', () => {
     const listed = parseWorktreeList(await git(['worktree', 'list', '--porcelain'], repoPath))
     expect(listed).toHaveLength(2)
     expect(listed.find((row) => areWorktreePathsEqual(row.path, worktreePath))?.branch).toBe('')
-    expect(await isBranchReservedByWorktreeOperation(repoPath, 'feature', listed)).toBe(true)
+    expect(await isAnyBranchReservedByWorktreeOperation(repoPath, ['feature'], listed)).toBe(true)
     await expect(git(['branch', '-d', 'feature'], repoPath)).rejects.toThrow()
 
     await git(['bisect', 'reset', 'HEAD'], worktreePath)
-    expect(await isBranchReservedByWorktreeOperation(repoPath, 'feature', listed)).toBe(false)
+    expect(await isAnyBranchReservedByWorktreeOperation(repoPath, ['feature'], listed)).toBe(false)
     await git(['branch', '-d', 'feature'], repoPath)
   })
 
@@ -766,4 +769,71 @@ describe('worktree removal against the real Git binary', () => {
       expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe('keep\n')
     }
   )
+})
+
+describe('localBranchExists against the real Git binary', () => {
+  async function createBrokenBranch(): Promise<string> {
+    const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'broken'], repoPath)
+    // show-ref exits 128, not 1, for a ref whose object is missing.
+    await writeFile(
+      join(repoPath, '.git', 'refs', 'heads', 'broken'),
+      'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef\n'
+    )
+    return head
+  }
+
+  it('reports a missing branch as absent', async () => {
+    await expect(localBranchExists(repoPath, 'no-such-branch', {})).resolves.toBe(false)
+  })
+
+  it('rejects when Git cannot resolve the branch ref', async () => {
+    await createBrokenBranch()
+    await expect(localBranchExists(repoPath, 'broken', {})).rejects.toThrow(/bad ref/)
+  })
+
+  it('fails branch cleanup on a broken ref instead of skipping it', async () => {
+    const head = await createBrokenBranch()
+    await expect(
+      deleteBranchOfUnregisteredWorktree(
+        repoPath,
+        join(scratchDir, 'gone'),
+        { name: 'broken', head },
+        {}
+      )
+    ).rejects.toThrow(/bad ref/)
+  })
+})
+
+describe('forceDeleteLocalBranch against the real Git binary', () => {
+  it('refuses to delete a symref branch whose target is checked out in a worktree', async () => {
+    const head = (await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()
+    await git(['symbolic-ref', 'refs/heads/feature-alias', 'refs/heads/feature'], repoPath)
+
+    await expect(forceDeleteLocalBranch(repoPath, 'feature-alias', head)).rejects.toThrow(
+      /checked out in another worktree/
+    )
+    expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('restores the branch ref if a concurrent worktree checks it out during update-ref -d', async () => {
+    const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'raced'], repoPath)
+    const racingWorktree = join(workspaceRoot, 'repo', 'raced-wt')
+
+    await expect(
+      forceDeleteLocalBranch(repoPath, 'raced', head, async (args, cwd) => {
+        const result = await execFileAsync('git', args, { cwd })
+        if (args[0] === 'update-ref' && args[1] === '-d') {
+          await git(['worktree', 'add', '-q', '--detach', racingWorktree], repoPath)
+          const racedAdmin = (await readFile(join(racingWorktree, '.git'), 'utf8'))
+            .trim()
+            .replace(/^gitdir: /, '')
+          await writeFile(join(racedAdmin, 'HEAD'), 'ref: refs/heads/raced\n')
+        }
+        return result
+      })
+    ).rejects.toThrow(/checked out in another worktree/)
+    expect((await git(['rev-parse', 'refs/heads/raced'], repoPath)).trim()).toBe(head)
+  })
 })

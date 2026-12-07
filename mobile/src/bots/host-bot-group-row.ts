@@ -1,5 +1,5 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
-import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
+import { botPreviewFacts, botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
 import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
 import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
@@ -61,8 +61,18 @@ export function drawHostBotGroupEntry(
     live: !input.offline && (dot === 'working' || dot === 'permission'),
     activity: {
       asleep: Boolean(input.offline),
-      needsYou: !input.offline && botStatusNeedsAttention(getWorktreeDotStatus(input.homeRow)),
-      working: dot === 'working',
+      // Its home, its room's members and its home's unread. The desktop also counts the home's
+      // worker workspaces, which a phone's group entry doesn't list.
+      signal: input.offline
+        ? null
+        : botPreviewSignal(
+            botPreviewFacts({
+              own: getWorktreeDotStatus(input.homeRow),
+              workspaces: dot ? [dot] : [],
+              homeUnread: input.homeRow.unread,
+              paused: false
+            })
+          ),
       activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0)
     }
   }

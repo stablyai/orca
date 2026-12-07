@@ -22,7 +22,7 @@ export function capHostBotEntries(
   }
   const keeps = ({ entry, items }: BotEntryRows, index: number) =>
     index < HOST_BOTS_SHOWN ||
-    entry.activity.needsYou ||
+    entry.activity.signal === 'attention' ||
     entry.live ||
     items.some((item) => item.row.isActive === true)
   // Keep the newer rows above any live exception that needs to stay visible.

@@ -82,6 +82,7 @@ export function BotCopyLinkOnlySharingView({
     <>
       <SettingsInsetGroup>
         <div
+          data-inset-row=""
           data-row-icon=""
           className="flex min-w-0 flex-wrap items-start gap-2.5 py-2 pr-2.5 pl-3 text-[13px]"
         >

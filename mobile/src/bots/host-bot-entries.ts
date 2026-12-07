@@ -336,7 +336,7 @@ export function drawHostBotEntries(
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       // prettier-ignore
-      activity: hostBotListingEntryActivity(offline, preview, botFacts.line, [drawnHome, ...lines], asking, status, latestChat, [home.row, ...statusWorkers])
+      activity: hostBotListingEntryActivity(offline, preview, botFacts.line, [drawnHome, ...lines], asking, latestChat, [home.row, ...statusWorkers])
     })
   }
   return { drawn, listed, total: entries.length }

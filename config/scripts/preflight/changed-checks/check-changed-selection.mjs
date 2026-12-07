@@ -23,6 +23,7 @@ const FULL_SUITE_TRIGGER =
 const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json|css|scss|svg|html|wasm|ya?ml|txt|sql)$/
 const UNIT_TEST_FILE = /\.test\.[cm]?[jt]sx?$/
 const COLOCATED_TEST_STEMS = new Map([
+  ['config/scripts/preflight/changed-checks/check-changed-mobile-tests.mjs', 'check-changed'],
   // The collector's rules live beside it; their fixture suite is the collector's.
   [
     'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs',
@@ -87,6 +88,8 @@ const RATCHET_INPUTS = {
   'check-tab-map-seam-ratchet.mjs': ['src/renderer/src/'],
   'check-terminal-parking-ownership-ratchet.mjs': ['src/renderer/src/'],
   'check-unproven-pty-retirement-ratchet.mjs': ['src/main/'],
+  // Scans cloud/ as well as the default roots.
+  'check-vague-module-name-ratchet.mjs': [...SOURCE_ROOTS, 'cloud/'],
   'check-raw-tab-list-read-ratchet.mjs': [
     'src/main/runtime/',
     'src/main/orcad/',

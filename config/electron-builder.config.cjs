@@ -23,6 +23,9 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
+  verifyPackagedRustTerminalHostBoots
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
+const {
   verifyPackagedMainChunks
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
 const {
@@ -87,6 +90,9 @@ const {
   verifyPackagedWindowsNodePty
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-node-pty-job-ownership.cjs')
 const {
+  assertPackagedWindowsRegistryAddon
+} = require('./scripts/native-build/windows/windows-registry-contract.cjs')
+const {
   assertOrcadTemplateBuilt,
   finalizePackagedOrcadTemplate,
   orcadTemplateExtraResource,
@@ -129,6 +135,7 @@ const {
 const {
   thinMacFatResourceBinaries
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
+const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -658,6 +665,7 @@ module.exports = {
     if (context.electronPlatformName === 'win32') {
       verifyPackagedWindowsNodePty(resourcesDir, context.arch, { canExecuteTargetArch })
       verifyPackagedWindowsAgentHook(resourcesDir, context.arch)
+      assertPackagedWindowsRegistryAddon(resourcesDir, context.arch)
     }
     verifySkillsCliRuntime(join(resourcesDir, 'app.asar.unpacked', 'out'), resourcesDir, {
       executeCommands: canExecuteTargetArch
@@ -789,10 +797,28 @@ module.exports = {
       )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
+    const packagedArch = normalizeElectronArchitecture(context.arch)
+    verifyPackagedRustTerminalHostBoots(resourcesDir, {
+      platform: context.electronPlatformName,
+      arch: packagedArch,
+      required:
+        context.electronPlatformName === 'darwin'
+          ? isMacRelease || process.env.CI === 'true'
+          : context.electronPlatformName === process.platform && packagedArch === process.arch
+    })
     if (context.electronPlatformName === 'linux') {
       // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
       stripGroupWorldWritePermissions(context.appOutDir)
     }
+    // Before app signing/packaging so the read-only compile cache is sealed into the bundle and flows into all formats.
+    await generateNodeCompileCache({
+      appOutDir: context.appOutDir,
+      resourcesDir,
+      platform: context.electronPlatformName,
+      arch: normalizeElectronArchitecture(context.arch),
+      productFilename: context.packager.appInfo.productFilename,
+      executableName: context.packager.executableName
+    })
   },
   win: {
     executableName: 'Orca',

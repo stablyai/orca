@@ -10,7 +10,7 @@ import { resetComposioClientForTest } from './composio/composio-client'
 import { resetBotToolSignInsForTest } from './bot-tools-client'
 import { retryBotToolCheck } from './bot-tools-revision'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotOwnTool } from '../../../../shared/bot-tools'
+import type { BotOwnTool, BotToolProblem } from '../../../../shared/bot-tools'
 import type {
   WebhookCallRow,
   WebhookSummary
@@ -91,6 +91,8 @@ export type StubOptions = {
   tools?: boolean
   /** The bot's tools, when Orca signs in to them (in place of `tools`). */
   owned?: BotOwnTool[]
+  /** What each read of the tools' problems answers; none by default. */
+  problems?: () => Promise<Record<string, BotToolProblem>>
   /** How a Connect goes: the browser opens and waits, or the app refuses Orca's registration. */
   connect?: 'waiting' | 'unsupported'
   /** The host refuses a new address with this message (Add by URL's sorting). */
@@ -269,7 +271,7 @@ export function stub(options: StubOptions): void {
           : [],
       inherited: []
     }),
-    'bots.tools.problems': () => ({ problems: {} }),
+    'bots.tools.problems': async () => ({ problems: (await options.problems?.()) ?? {} }),
     'bots.tools.context': () => ({
       folder: '/Users/sam/bots/cos',
       platform: 'darwin',

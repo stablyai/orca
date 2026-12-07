@@ -59,3 +59,11 @@ export function stripElectronRunAsNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEn
   delete next[SERVE_SUPERVISOR_APP_ROOT_ENV]
   return next
 }
+
+/** The WSL CLI bridge sets these for one call; app terminals that inherit them misread their caller. */
+export function appLaunchEnv(): NodeJS.ProcessEnv {
+  const env = stripElectronRunAsNode(process.env)
+  delete env.ORCA_CLI_CWD
+  delete env.ORCA_CLI_WSL_DISTRO
+  return env
+}

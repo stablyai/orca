@@ -171,6 +171,7 @@ export const MCP_SERVER_TYPED_FAILURE_CODES = [
   'mcp_server_not_command',
   'mcp_server_from_plugin',
   'mcp_server_not_for_caller',
+  'mcp_servers_off',
   'mcp_servers_not_yet'
 ] as const
 
