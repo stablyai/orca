@@ -120,7 +120,7 @@ describe('botRecentChatsSection', () => {
     expect(workerDiff?.text).toContain('worker running: "Run tests"')
     expect(workerDiff?.text).not.toContain('chat:chat-1')
 
-    // Dropped chat out of 48 h window: reports only the dropped chat.
+    // Dropped chat (left 48 h window or pushed past the cap): reports only the dropped chat.
     const dropDiff = botRecentChatsSection(
       'Bot',
       [updatedTriage],
@@ -129,12 +129,12 @@ describe('botRecentChatsSection', () => {
       workerDiff?.snapshot
     )
     expect(dropDiff).not.toBeNull()
-    expect(dropDiff?.text).toContain('chat:chat-2  "Release"  no longer active in last 48 h')
+    expect(dropDiff?.text).toContain('chat:chat-2  "Release"  no longer listed in recent chats')
     expect(dropDiff?.text).not.toContain('chat:chat-1')
 
     // Remaining chat drops too -> notice once, then no-op while still empty.
     const allDropped = botRecentChatsSection('Bot', [], now + 900_000, undefined, dropDiff?.snapshot)
-    expect(allDropped?.text).toContain('chat:chat-1  "Triage"  no longer active in last 48 h')
+    expect(allDropped?.text).toContain('chat:chat-1  "Triage"  no longer listed in recent chats')
     expect(
       botRecentChatsSection('Bot', [], now + 1_200_000, undefined, allDropped?.snapshot)
     ).toBeNull()
