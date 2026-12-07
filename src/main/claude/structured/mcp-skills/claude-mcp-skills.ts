@@ -185,7 +185,8 @@ export class ClaudeMcpSkills {
           row.description !== this.rows[index]?.description ||
           row.unavailableReason !== this.rows[index]?.unavailableReason
       )
-    if (withdrawals !== this.withdrawals) {
+    // Turned off applies at once; an enabled read that began before a withdrawal must not undo it.
+    if (this.allowed === true && withdrawals !== this.withdrawals) {
       return false
     }
     this.offers = offers

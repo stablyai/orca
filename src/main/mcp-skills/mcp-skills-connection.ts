@@ -1,6 +1,7 @@
 // A short-lived MCP 2026-07-28 client for the skills extension: one request at a time to a server the
 // agent already reaches, over its own stdio child or its HTTP endpoint. The protocol carries its
 // version and capabilities on every request, so no handshake or session outlives a listing or read.
+import { parsedMessage, sseAnswer } from './mcp-skills-sse'
 import { spawnProcess } from '@orca/process-host'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import {
@@ -78,14 +79,6 @@ function settle(message: Record<string, unknown>): unknown {
     )
   }
   return message.result
-}
-
-function parsedMessage(text: string): Record<string, unknown> | null {
-  try {
-    return record(JSON.parse(text))
-  } catch {
-    return null
-  }
 }
 
 function abortError(signal: AbortSignal): Error {
@@ -215,61 +208,6 @@ async function boundedText(response: Response): Promise<string> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-/** The answer to request `id` in an SSE stream; stops reading at the first event that carries it. */
-async function sseAnswer(response: Response, id: number): Promise<Record<string, unknown> | null> {
-  const reader = response.body?.getReader()
-  if (!reader) {
-    return null
-  }
-  const decoder = new TextDecoder()
-  let size = 0
-  let pending = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    pending += done ? decoder.decode() : decoder.decode(value, { stream: true })
-    if (!done) {
-      size += value.byteLength
-      if (size > MAX_RESPONSE_BYTES) {
-        await reader.cancel()
-        throw new Error('The server’s answer is too large.')
-      }
-    }
-    // A trailing CR may be the first half of a CRLF split across chunks.
-    const held = !done && pending.endsWith('\r') ? '\r' : ''
-    const events = pending
-      .slice(0, pending.length - held.length)
-      .replace(/\r\n?/g, '\n')
-      .split('\n\n')
-    pending = (done ? '' : events.pop()!) + held
-    for (const event of events) {
-      const message = sseResponseFor(id, event)
-      if (message) {
-        await reader.cancel()
-        return message
-      }
-    }
-    if (done) {
-      return null
-    }
-  }
-}
-
-/** The response to request `id` in an SSE body: the first event carrying it with a result or error. */
-export function sseResponseFor(id: number, body: string): Record<string, unknown> | null {
-  for (const event of body.replace(/\r\n?/g, '\n').split('\n\n')) {
-    const data = event
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).replace(/^ /, ''))
-      .join('\n')
-    const message = data ? parsedMessage(data) : null
-    if (message?.id === id && ('result' in message || 'error' in message)) {
-      return message
-    }
-  }
-  return null
-}
-
 const NAMED_METHODS = new Set(['resources/read', 'skills/get'])
 
 /** Header values outside printable ASCII travel base64-encoded, as the transport spells it. */
@@ -307,7 +245,7 @@ export function httpSkillsConnection(
         throw new McpSkillsUnauthorizedError()
       }
       const message = response.headers.get('content-type')?.includes('text/event-stream')
-        ? await sseAnswer(response, id)
+        ? await sseAnswer(response, id, MAX_RESPONSE_BYTES)
         : parsedMessage(await boundedText(response))
       if (!message) {
         throw new McpSkillsRequestError(null, `HTTP ${response.status}`)

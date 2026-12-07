@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mcpSkillEntryOf } from './mcp-skill-entries'
-import {
-  McpSkillsRequestError,
-  sseResponseFor,
-  type McpSkillsConnection
-} from './mcp-skills-connection'
+import { McpSkillsRequestError, type McpSkillsConnection } from './mcp-skills-connection'
+import { sseResponseFor } from './mcp-skills-sse'
 import { McpSkillsListings, readMcpSkillMarkdown } from './mcp-skills-listing'
 
 const SKILL_MD =
