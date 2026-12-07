@@ -10,3 +10,10 @@ describe('classifyRemotePairingHostname', () => {
     expect(classifyRemotePairingHostname('fcab.dev')).toBe('public')
   })
 })
+
+describe('classifyRemotePairingHostname private IPv4 ranges', () => {
+  it('treats a host as a private IPv4 address only when every label is a number, never a DNS name', () => {
+    expect(classifyRemotePairingHostname('10.0.0.1e0')).toBe('public')
+    expect(classifyRemotePairingHostname('10.0.0.1')).toBe('lan')
+  })
+})

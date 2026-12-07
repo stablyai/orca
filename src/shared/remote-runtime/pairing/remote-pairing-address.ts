@@ -34,7 +34,8 @@ const LOOPBACK_HOSTS = new Set([
 
 function isPrivateIPv4Address(hostname: string): boolean {
   const octets = hostname.split('.').map(Number)
-  if (octets.length !== 4 || octets.some((octet) => !Number.isInteger(octet))) {
+  // Why: Number also reads 1e0, 0b1 and an empty label as integers, so the DNS name 10.0.0.1e0 looked like 10/8.
+  if (!/^(?:\d+|0x[\da-f]+)(?:\.(?:\d+|0x[\da-f]+)){3}$/.test(hostname)) {
     return false
   }
   return (
