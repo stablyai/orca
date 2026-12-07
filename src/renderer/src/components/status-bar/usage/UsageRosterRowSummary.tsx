@@ -93,15 +93,12 @@ export function UsageRosterRowSummary({
   }
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
-  const urgentScoped = getUrgentScopedSection(p, t)
-  // For Antigravity, when the primary pool is spent but the other pool still has room, surface it too.
-  const alternateScoped =
-    p.provider === 'antigravity' && headlineUrgent ? getTopScopedSection(p, t) : null
-  const scoped = !headlineUrgent
-    ? urgentScoped
-    : alternateScoped && getUsageHealthTone(alternateScoped.window.usedPercent) !== 'urgent'
-      ? alternateScoped
+  // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
+  const scoped = headlineUrgent
+    ? p.provider === 'antigravity'
+      ? getTopScopedSection(p, t)
       : null
+    : getUrgentScopedSection(p, t)
   const showScoped = scoped !== null
   const resetsAt = validResetAt(headline.window.resetsAt)
   const resetLabel =
