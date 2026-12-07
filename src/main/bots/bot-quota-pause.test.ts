@@ -93,8 +93,15 @@ it('pauses only for the bot account, releases its final subscription and stays p
     await vi.waitFor(() => expect(lookup.mock.settledResults[0]?.type).toBe('fulfilled'))
     expect((await runtime.bots.update(bot.id, () => null)).paused).toBe(false)
     expect(rates.subscribed).toBe(true)
+    store.updateSettings({ automaticAccountSwitching: true }, { notifyListeners: true })
+    expect(rates.subscribed).toBe(false)
     rates.publish(testState.dir, 100)
-    await vi.waitFor(() => expect(rates.subscribed).toBe(false))
+    expect((await runtime.bots.update(bot.id, () => null)).paused).toBe(false)
+    store.updateSettings({ automaticAccountSwitching: false }, { notifyListeners: true })
+    await vi.waitFor(() =>
+      expect(runtime.bots.list().find((b) => b.id === bot.id)?.paused).toBe(true)
+    )
+    expect(rates.subscribed).toBe(false)
     expect(runtime.bots.list().map((b) => [b.id, b.paused])).toEqual([
       [bot.id, true],
       [other.id, false]

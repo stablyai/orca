@@ -11,6 +11,8 @@ const providers = ['claude', 'codex'] as const
 export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitService): () => void {
   const { accountUsage, accountWitness } = runtime.usageAccountSources
   const schedule = createCoalescingKeyedRunner<void>()
+  const enabled = () =>
+    runtime.bots.enabled() && !runtime.requireStore().getSettings().automaticAccountSwitching
   let unsubscribe: (() => void) | undefined
 
   async function check(provider: (typeof providers)[number]): Promise<void> {
@@ -41,7 +43,7 @@ export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitServi
         // Account, reading and bot can all change while this write waits in the bot queue.
         if (
           !unsubscribe ||
-          !runtime.bots.enabled() ||
+          !enabled() ||
           accountWitness(provider) !== witness ||
           account.read() !== reading ||
           !low(current)
@@ -67,7 +69,7 @@ export function watchBotQuota(runtime: OrcaRuntimeService, rates: RateLimitServi
 
   function sync(): void {
     if (
-      runtime.bots.enabled() &&
+      enabled() &&
       runtime.bots
         .list()
         .some((bot) => !bot.paused && (bot.agent === 'claude' || bot.agent === 'codex'))
