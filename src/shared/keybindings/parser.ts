@@ -79,6 +79,9 @@ const SIMPLE_KEY_TOKENS = new Map<string, string>(
   })
 )
 
+// `{` and `}` are the shifted bracket keys, so a text binding naming them implies Shift (input events carry Shift separately).
+const SHIFTED_BRACE_TEXT_TOKENS = new Set(['{', '}'])
+
 function isFunctionKeyToken(key: string): boolean {
   return /^F([1-9]|1[0-9]|2[0-4])$/.test(key)
 }
@@ -234,6 +237,9 @@ function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
       return null
     }
     parsed.key = key
+    if (SHIFTED_BRACE_TEXT_TOKENS.has(rawPart)) {
+      parsed.shift = true
+    }
   }
   if (!parsed.key && endsWithPlusKey(binding)) {
     parsed.key = 'Plus'
