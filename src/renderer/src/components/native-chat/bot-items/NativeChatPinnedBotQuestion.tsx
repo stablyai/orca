@@ -31,18 +31,15 @@ import { NativeChatNeedsYouTag } from './NativeChatBotNeedsYouCard'
 export function NativeChatPinnedBotQuestion({
   bot,
   listed,
-  stepper,
-  paused
+  stepper
 }: {
   bot: Bot
   /** The item as the bot's list has it, shown until its Activity is read. */
   listed: BotItem
   stepper?: React.ReactNode
-  /** Out of sight, so its Activity isn't read. */
-  paused: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const view = useBotItemView(bot, listed.uid, listed, paused)
+  const view = useBotItemView(bot, listed.uid, listed)
   const item = view.item ?? listed
   const pending = useBotItemPendingComments(bot, item.uid, view.events)
   const sendComment: Parameters<typeof useBotItemQuestionSteps>[3] = (text, paths = [], ...rest) =>

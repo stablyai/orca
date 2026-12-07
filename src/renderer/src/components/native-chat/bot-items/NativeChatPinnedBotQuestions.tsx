@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Activity, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -22,21 +22,24 @@ export function NativeChatPinnedBotQuestions({
   /** Null where the chat isn't a bot's. */
   bot: Bot | null
   sessionId: string
-  /** The chat's host can't take an answer: hidden, not unmounted, so unfinished answers are kept. */
+  /** The chat's host can't take an answer. */
   down: boolean
 }): React.JSX.Element | null {
   const pinned = useAppStore((state) => nativeChatPinsBotQuestions(state.settings))
-  return pinned && bot ? <PinnedQuestions bot={bot} sessionId={sessionId} down={down} /> : null
+  return pinned && bot ? (
+    // Hidden, not unmounted: unfinished answers are kept, and nothing hidden reads or writes.
+    <Activity mode={down ? 'hidden' : 'visible'}>
+      <PinnedQuestions bot={bot} sessionId={sessionId} />
+    </Activity>
+  ) : null
 }
 
 function PinnedQuestions({
   bot,
-  sessionId,
-  down
+  sessionId
 }: {
   bot: Bot
   sessionId: string
-  down: boolean
 }): React.JSX.Element | null {
   const { read } = useBotItems(bot)
   // A snooze that ends brings its question back.
@@ -69,20 +72,19 @@ function PinnedQuestions({
     <div
       className="scrollbar-sleek max-h-1/2 min-h-0 shrink-[4] overflow-y-auto"
       data-native-chat-pinned-bot-questions=""
-      hidden={down}
     >
       <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
         {items.map((entry) =>
           entry === item || visited.includes(askKey(entry)) ? (
-            // Once shown it stays mounted, so stepping away keeps what was checked or typed.
-            <div key={askKey(entry)} hidden={entry !== item}>
+            // Once shown it stays, so stepping away keeps what was checked or typed. Its effects stop
+            // while hidden: a stale card must not write the reply target its item's other views share.
+            <Activity key={askKey(entry)} mode={entry === item ? 'visible' : 'hidden'}>
               <NativeChatPinnedBotQuestion
                 bot={bot}
                 listed={entry}
                 stepper={entry === item ? stepper : undefined}
-                paused={down || entry !== item}
               />
-            </div>
+            </Activity>
           ) : null
         )}
       </div>

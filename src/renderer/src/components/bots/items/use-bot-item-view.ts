@@ -55,14 +55,8 @@ export function rereadBotItemView({ hostId, id }: BotRef, uid: string): void {
   rereads.get(`${hostId}\0${id}\0${uid}`)?.forEach((reread) => reread())
 }
 
-/** `listed`: the item's list row, shown until the first read of its Activity lands. `paused`: a view
- *  kept mounted out of sight reads nothing, and reads what changed once shown again. */
-export function useBotItemView(
-  bot: BotRef,
-  uid: string,
-  listed?: BotItem,
-  paused = false
-): BotItemViewRead {
+/** `listed`: the item's list row, shown until the first read of its Activity lands. */
+export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotItemViewRead {
   const { hostId, id } = bot
   const key = `${hostId}\0${id}\0${uid}`
   const [loaded, setLoaded] = useState<Loaded | null>(
@@ -80,9 +74,6 @@ export function useBotItemView(
   }, [key, loaded, deleted])
 
   useEffect(() => {
-    if (paused) {
-      return
-    }
     let live = true
     const ref = { hostId, id }
     // Only one read runs at a time; a change during it reads once more after.
@@ -163,7 +154,7 @@ export function useBotItemView(
         rereads.delete(viewKey)
       }
     }
-  }, [hostId, id, uid, attempt, paused])
+  }, [hostId, id, uid, attempt])
 
   const loadEarlier = useCallback(() => {
     const before = current.current?.earlierCursor
