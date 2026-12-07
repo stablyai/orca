@@ -20,8 +20,8 @@ type CachedRemoteNames = {
   remotes: string[]
   expiresAt: number
   configSignature?: string
-  /** When the read behind this listing began; a read that began earlier never replaces it. */
-  readStartedAt: number
+  /** When the read behind this listing ran Git, in read order; a read that ran earlier never replaces it. */
+  readOrder: number
 }
 
 const remoteNameListingCache = new Map<string, CachedRemoteNames>()
@@ -77,9 +77,13 @@ function pruneRemoteNameListingCache(now: number): void {
   }
 }
 
+// Why a sequence, not the clock: a wall clock can step back and reverse two reads.
+let lastReadOrder = 0
+const nextReadOrder = (): number => ++lastReadOrder
+
 // Reads at different admission tiers run side by side; a slower, older one must not undo a newer listing.
-function hasNewerListing(cacheKey: string, readStartedAt: number): boolean {
-  return (remoteNameListingCache.get(cacheKey)?.readStartedAt ?? -Infinity) > readStartedAt
+function hasNewerListing(cacheKey: string, readOrder: number): boolean {
+  return (remoteNameListingCache.get(cacheKey)?.readOrder ?? 0) > readOrder
 }
 
 function listingGitConfigContext(
@@ -124,20 +128,24 @@ export async function listCachedRemoteNames(
   // Interactive callers never join a background-tier probe.
   const inFlightKey = `${cacheKey}\0${effectiveOptions.admissionTier ?? ''}`
   return runCoalescedProbe(remoteNameListingInFlight, inFlightKey, async (ownsKey) => {
-    const readStartedAt = Date.now()
     const configContext = listingGitConfigContext(repoPath, effectiveOptions)
     const configSignatureBefore = await readEffectiveLocalGitConfigSignature(configContext)
-    const remotes = await listUncachedRemoteNames(repoPath, effectiveOptions)
+    // Ordered when Git starts, after admission: a read queued behind a newer one runs later and sees more.
+    let readOrder = 0
+    const remotes = await listUncachedRemoteNames(repoPath, effectiveOptions, () => {
+      readOrder = nextReadOrder()
+    })
     if (remotes === null) {
       return null
     }
+    readOrder ||= nextReadOrder()
     if (ownsKey()) {
       const configSignatureAfter = await readEffectiveLocalGitConfigSignature(configContext)
       const configSignature =
         configSignatureBefore !== undefined && configSignatureBefore === configSignatureAfter
           ? configSignatureAfter
           : undefined
-      if (!hasNewerListing(cacheKey, readStartedAt)) {
+      if (!hasNewerListing(cacheKey, readOrder)) {
         remoteNameListingCache.set(cacheKey, {
           remotes,
           expiresAt:
@@ -146,7 +154,7 @@ export async function listCachedRemoteNames(
               ? SIGNED_REMOTE_NAME_LISTING_TTL_MS
               : UNSIGNED_REMOTE_NAME_LISTING_TTL_MS),
           ...(configSignature ? { configSignature } : {}),
-          readStartedAt
+          readOrder
         })
         pruneRemoteNameListingCache(Date.now())
       }
@@ -191,7 +199,7 @@ export async function rememberSignedRemoteNames(
     return
   }
   // The caller read under this signature before now; it still holds, so this listing is current.
-  const readStartedAt = Date.now()
+  const readOrder = nextReadOrder()
   const effectiveOptions = effectiveRemoteListingOptions(repoPath, localGitOptions)
   const configSignatureAfter = await readEffectiveLocalGitConfigSignature(
     listingGitConfigContext(repoPath, effectiveOptions)
@@ -205,14 +213,15 @@ export async function rememberSignedRemoteNames(
     remotes,
     expiresAt: now + SIGNED_REMOTE_NAME_LISTING_TTL_MS,
     configSignature: configSignatureAfter,
-    readStartedAt
+    readOrder
   })
   pruneRemoteNameListingCache(now)
 }
 
 async function listUncachedRemoteNames(
   repoPath: string,
-  localGitOptions: RemoteNameListingGitOptions = {}
+  localGitOptions: RemoteNameListingGitOptions = {},
+  onGitStart?: () => void
 ): Promise<string[] | null> {
   try {
     const { stdout } = await withRepositoryGitCause(
@@ -224,7 +233,10 @@ async function listUncachedRemoteNames(
           cwd: repoPath,
           timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
           ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
-          ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
+          ...(localGitOptions.admissionTier
+            ? { admissionTier: localGitOptions.admissionTier }
+            : {}),
+          ...(onGitStart ? { observeGitRuntime: onGitStart } : {})
         })
     )
     return parseRemoteNames(stdout)

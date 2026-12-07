@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+/** A Git read: `start` runs it once admitted, `finish` returns its output. */
+type GitRead = { start: () => void; finish: (stdout: string) => void }
+
 const gitReads = vi.hoisted(() => {
-  const pending: ((stdout: string) => void)[] = []
+  const pending: GitRead[] = []
   return { pending }
 })
 
 vi.mock('../command-runner/git-exec-file', () => ({
-  gitExecFileAsync: () =>
+  gitExecFileAsync: (_args: string[], options: { observeGitRuntime?: (runsIn: string) => void }) =>
     new Promise<{ stdout: string; stderr: string }>((resolve) => {
-      gitReads.pending.push((stdout) => resolve({ stdout, stderr: '' }))
+      gitReads.pending.push({
+        start: () => options.observeGitRuntime?.('host'),
+        finish: (stdout) => resolve({ stdout, stderr: '' })
+      })
     })
 }))
 
@@ -25,6 +31,18 @@ async function settle(): Promise<void> {
   }
 }
 
+/** A background read and a later interactive read of the same repo, both waiting for admission. */
+async function overlappingReads() {
+  const older = listCachedRemoteNames('/repo', null, { admissionTier: 'background' })
+  await settle()
+  vi.setSystemTime(1_000_500)
+  const newer = listCachedRemoteNames('/repo', null, { admissionTier: 'interactive' })
+  await settle()
+  expect(gitReads.pending).toHaveLength(2)
+  const [olderGit, newerGit] = gitReads.pending
+  return { older, newer, olderGit: olderGit!, newerGit: newerGit! }
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(1_000_000)
@@ -37,18 +55,14 @@ afterEach(() => {
 })
 
 describe('listCachedRemoteNames', () => {
-  it('keeps the newer listing when an older read at another admission tier finishes last', async () => {
-    const older = listCachedRemoteNames('/repo', null, { admissionTier: 'background' })
-    await settle()
-    vi.setSystemTime(1_000_500)
-    // The remote list changed in between; this read sees it.
-    const newer = listCachedRemoteNames('/repo', null, { admissionTier: 'interactive' })
-    await settle()
-    expect(gitReads.pending).toHaveLength(2)
+  it('keeps the newer listing when a read that ran Git earlier finishes last', async () => {
+    const { older, newer, olderGit, newerGit } = await overlappingReads()
+    olderGit.start()
+    newerGit.start()
 
-    gitReads.pending[1]!('origin\nfork\n')
+    newerGit.finish('origin\nfork\n')
     await expect(newer).resolves.toEqual(['origin', 'fork'])
-    gitReads.pending[0]!('origin\n')
+    olderGit.finish('origin\n')
     await expect(older).resolves.toEqual(['origin'])
 
     await expect(listCachedRemoteNames('/repo', null)).resolves.toEqual(['origin', 'fork'])
@@ -56,18 +70,29 @@ describe('listCachedRemoteNames', () => {
   })
 
   it('caches a newer read that finishes after an older one', async () => {
-    const older = listCachedRemoteNames('/repo', null, { admissionTier: 'background' })
-    await settle()
-    vi.setSystemTime(1_000_500)
-    const newer = listCachedRemoteNames('/repo', null, { admissionTier: 'interactive' })
-    await settle()
-
-    gitReads.pending[0]!('origin\n')
+    const { older, newer, olderGit, newerGit } = await overlappingReads()
+    olderGit.start()
+    olderGit.finish('origin\n')
     await older
-    gitReads.pending[1]!('origin\nfork\n')
+    newerGit.start()
+    newerGit.finish('origin\nfork\n')
     await newer
 
     await expect(listCachedRemoteNames('/repo', null)).resolves.toEqual(['origin', 'fork'])
+    expect(gitReads.pending).toHaveLength(2)
+  })
+
+  it('caches a read that waited for admission and ran Git after a later caller', async () => {
+    const { older, newer, olderGit, newerGit } = await overlappingReads()
+    newerGit.start()
+    newerGit.finish('origin\n')
+    await newer
+    // The remote list changed before the queued read ran; it sees the change.
+    olderGit.start()
+    olderGit.finish('origin\nupstream\n')
+    await older
+
+    await expect(listCachedRemoteNames('/repo', null)).resolves.toEqual(['origin', 'upstream'])
     expect(gitReads.pending).toHaveLength(2)
   })
 })
