@@ -22,7 +22,7 @@ function manualEntry(managedOverSsh: boolean): RemoteServerUpdateEntry {
   }
 }
 
-function problemLine(remoteUpdate: RemoteServerUpdateEntry) {
+function problemLine(remoteUpdate: RemoteServerUpdateEntry, managedUpdateAvailable = false) {
   return getRuntimeServerProblemLine(
     {
       environment: { lastUsedAt: null },
@@ -36,6 +36,7 @@ function problemLine(remoteUpdate: RemoteServerUpdateEntry) {
       remoteUpdate,
       managedStatusError: null,
       managedSummary: null,
+      managedUpdateAvailable,
       address: null
     },
     t
@@ -44,7 +45,11 @@ function problemLine(remoteUpdate: RemoteServerUpdateEntry) {
 
 describe('managed server update status', () => {
   it('leaves the row meta to the managed host’s available update instead of a manual-update hint', () => {
-    expect(problemLine(manualEntry(true))).toBeNull()
+    expect(problemLine(manualEntry(true), true)).toBeNull()
+  })
+
+  it('keeps the hint on an outdated managed host until it reports an update', () => {
+    expect(problemLine(manualEntry(true), false)?.text).toBe('Update Orca on the server host')
   })
 
   it('still tells other hosts without an updater to update on the host', () => {

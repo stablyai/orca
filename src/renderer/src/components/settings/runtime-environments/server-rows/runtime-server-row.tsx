@@ -176,6 +176,7 @@ export function RuntimeServerRow({
       remoteUpdate,
       managedStatusError: managed?.statusError ?? null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
+      managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
       duplicateOfNames
     },
