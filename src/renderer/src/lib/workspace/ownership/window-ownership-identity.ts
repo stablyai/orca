@@ -1,3 +1,5 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
 
@@ -54,4 +56,17 @@ export function isSingleWorkspaceWindow(): boolean {
 export function isSecondaryAppWindow(): boolean {
   const kind = currentWindowKind()
   return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
+}
+
+/** Whether "Hide popped-out" applies for the effective view: main desktop window, never scoped or paired web. */
+export function canHidePoppedOut(options?: {
+  readonly effectiveWindowKey?: string
+  readonly projectScope?: ProjectWindowScope | null
+}): boolean {
+  if (isPairedWebClientWindow() || options?.projectScope) {
+    return false
+  }
+  return options?.effectiveWindowKey !== undefined
+    ? options.effectiveWindowKey === MAIN_WINDOW_KEY
+    : isMainWindow()
 }

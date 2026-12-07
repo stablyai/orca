@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/window-ownership/window-claims'
 import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
 import {
+  canHidePoppedOut,
   currentWindowKey,
   currentWindowKind,
   isBotWindow,
@@ -39,6 +40,7 @@ import {
 import { resolveWindowSidebarScope } from './window-sidebar-scope'
 
 export {
+  canHidePoppedOut,
   currentWindowKey,
   currentWindowKind,
   isBotWindow,
