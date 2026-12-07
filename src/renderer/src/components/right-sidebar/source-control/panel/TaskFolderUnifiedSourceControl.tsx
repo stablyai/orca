@@ -10,9 +10,16 @@ import { Input } from '@/components/ui/input'
 import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
 import { TaskFolderRepoCard } from './TaskFolderRepoCard'
 import { TaskFolderRepoFilterBar } from './TaskFolderRepoFilterBar'
+import {
+  commitTaskFolderMember,
+  getTaskFolderStatus,
+  pushTaskFolderMember,
+  type TaskFolderSourceControlRoute
+} from '@/runtime/source-control/git/runtime-task-folder-client'
 
 type TaskFolderUnifiedSourceControlProps = {
-  worktreeId: string
+  /** The Task Folder's host: this app's IPC, or the runtime of the host that owns it. */
+  route: TaskFolderSourceControlRoute
   taskFolderRoot: string
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -20,7 +27,7 @@ type TaskFolderUnifiedSourceControlProps = {
 }
 
 export function TaskFolderUnifiedSourceControl({
-  worktreeId,
+  route,
   taskFolderRoot,
   members,
   anchorCheckoutPath,
@@ -40,12 +47,7 @@ export function TaskFolderUnifiedSourceControl({
   const loadStatus = useCallback(async (): Promise<void> => {
     const seq = ++loadSeqRef.current
     try {
-      const next = await window.api.projects.getMultiRepoStatus({
-        worktreeId,
-        workspaceRoot: taskFolderRoot,
-        explicitMembers: [...members],
-        discoverNested: false
-      })
+      const next = await getTaskFolderStatus(route, { workspaceRoot: taskFolderRoot, members })
       if (loadSeqRef.current === seq) {
         setSnapshot(next)
       }
@@ -54,7 +56,7 @@ export function TaskFolderUnifiedSourceControl({
         setSnapshot(null)
       }
     }
-  }, [worktreeId, taskFolderRoot, members])
+  }, [route, taskFolderRoot, members])
 
   useEffect(() => {
     void loadStatus()
@@ -94,8 +96,7 @@ export function TaskFolderUnifiedSourceControl({
     }
     setCommittingRoot(rootPath)
     try {
-      const res = await window.api.projects.commitCompanionMember({
-        worktreeId,
+      const res = await commitTaskFolderMember(route, {
         memberRootPath: rootPath,
         message,
         stageAllIfIndexEmpty: !stagedOnly
@@ -121,10 +122,7 @@ export function TaskFolderUnifiedSourceControl({
     }
     setPushingRoot(rootPath)
     try {
-      const res = await window.api.projects.pushCompanionMember({
-        worktreeId,
-        memberRootPath: rootPath
-      })
+      const res = await pushTaskFolderMember(route, rootPath)
       toast.success(
         t('sourceControl.multiRepo.pushed', 'Pushed {{name}} to {{remote}} ({{branch}})', {
           name: displayName,
@@ -155,8 +153,7 @@ export function TaskFolderUnifiedSourceControl({
     const failures: string[] = []
     for (const repo of targetRepos) {
       try {
-        const res = await window.api.projects.commitCompanionMember({
-          worktreeId,
+        const res = await commitTaskFolderMember(route, {
           memberRootPath: repo.rootPath,
           message,
           stageAllIfIndexEmpty: !stagedOnly
@@ -192,10 +189,7 @@ export function TaskFolderUnifiedSourceControl({
     const failures: string[] = []
     for (const repo of includedRepos) {
       try {
-        const res = await window.api.projects.pushCompanionMember({
-          worktreeId,
-          memberRootPath: repo.rootPath
-        })
+        const res = await pushTaskFolderMember(route, repo.rootPath)
         pushedNames.push(repo.displayName)
         if (res.compareUrl) {
           await openSystemHttpLink(res.compareUrl)
@@ -373,8 +367,8 @@ export function TaskFolderUnifiedSourceControl({
 
           {focusedRepo ? (
             <TaskFolderRepoCard
-              key={`${worktreeId}:${focusedRepo.rootPath}`}
-              worktreeId={worktreeId}
+              key={`${route.worktreeId}:${focusedRepo.rootPath}`}
+              route={route}
               repo={focusedRepo}
               showIncludeToggle={false}
               included
@@ -390,7 +384,7 @@ export function TaskFolderUnifiedSourceControl({
               {repositories.map((repo) => (
                 <TaskFolderRepoCard
                   key={repo.rootPath}
-                  worktreeId={worktreeId}
+                  route={route}
                   repo={repo}
                   showIncludeToggle
                   included={!excludedRoots[repo.rootPath]}

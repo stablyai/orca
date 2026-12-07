@@ -39,6 +39,9 @@ export const ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE =
   'This remote Orca server does not support Antigravity text generation. Update the remote server or choose another Source Control AI agent.'
 // Older servers lack bitbucket.connect; clients refuse rather than save the credential on the wrong machine.
 export const BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY = 'bitbucket.credentials.v1' as const
+// Hosts with this capability serve a Task Folder's unified multi-repo Source Control over RPC.
+export const GIT_TASK_FOLDER_SOURCE_CONTROL_CAPABILITY =
+  'git.task-folder-source-control.v1' as const
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_HISTORY_REFS_CAPABILITY,
@@ -55,5 +58,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
-  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
+  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+  GIT_TASK_FOLDER_SOURCE_CONTROL_CAPABILITY
 ] as const

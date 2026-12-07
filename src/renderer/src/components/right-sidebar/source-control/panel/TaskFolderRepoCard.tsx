@@ -9,9 +9,13 @@ import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  getTaskFolderMemberDiff,
+  type TaskFolderSourceControlRoute
+} from '@/runtime/source-control/git/runtime-task-folder-client'
 
 type TaskFolderRepoCardProps = {
-  worktreeId: string
+  route: TaskFolderSourceControlRoute
   repo: MultiRepoRepositoryStatus
   showIncludeToggle: boolean
   included: boolean
@@ -51,7 +55,7 @@ function statusDecorationColor(statusChar: string): string {
 }
 
 export function TaskFolderRepoCard({
-  worktreeId,
+  route,
   repo,
   showIncludeToggle,
   included,
@@ -77,36 +81,33 @@ export function TaskFolderRepoCard({
     const seq = ++diffRequestSeqRef.current
     setOpenFilePath(filePath)
     setLoadingDiffPath(filePath)
-    void window.api.projects
-      .getCompanionFileDiff({
-        worktreeId,
-        memberRootPath: repo.rootPath,
-        filePath,
-        untracked
-      })
-      .then(
-        (res) => {
-          if (diffRequestSeqRef.current !== seq) {
-            return
-          }
-          setDiffByPath((prev) => ({
-            ...prev,
-            [filePath]:
-              res.diff.trim() || t('sourceControl.multiRepo.emptyDiff', 'No textual diff available')
-          }))
-          setLoadingDiffPath(null)
-        },
-        (error) => {
-          if (diffRequestSeqRef.current !== seq) {
-            return
-          }
-          setDiffByPath((prev) => ({
-            ...prev,
-            [filePath]: error instanceof Error ? error.message : String(error)
-          }))
-          setLoadingDiffPath(null)
+    void getTaskFolderMemberDiff(route, {
+      memberRootPath: repo.rootPath,
+      filePath,
+      untracked
+    }).then(
+      (res) => {
+        if (diffRequestSeqRef.current !== seq) {
+          return
         }
-      )
+        setDiffByPath((prev) => ({
+          ...prev,
+          [filePath]:
+            res.diff.trim() || t('sourceControl.multiRepo.emptyDiff', 'No textual diff available')
+        }))
+        setLoadingDiffPath(null)
+      },
+      (error) => {
+        if (diffRequestSeqRef.current !== seq) {
+          return
+        }
+        setDiffByPath((prev) => ({
+          ...prev,
+          [filePath]: error instanceof Error ? error.message : String(error)
+        }))
+        setLoadingDiffPath(null)
+      }
+    )
   }
 
   return (
