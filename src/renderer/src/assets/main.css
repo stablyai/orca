@@ -415,9 +415,9 @@
   --worktree-sidebar-ring: #a1a1a1;
   /* Popped-out sidebar marker rows: foreground mix percentages keeping name >= 4.5:1 and secondary >= 3:1. */
   --window-marker-name-mix: 58%;
-  --window-marker-secondary-mix: 46%;
-  --window-marker-hover-name-mix: 82%;
-  --window-marker-hover-secondary-mix: 68%;
+  --window-marker-secondary-mix: 50%;
+  --window-marker-hover-name-mix: 90%;
+  --window-marker-hover-secondary-mix: 76%;
   --window-marker-hover-bg-mix: 4.5%;
   --sidebar-seam-border: none;
   --sidebar: #fafafa;
@@ -596,10 +596,10 @@
   --worktree-sidebar-border: rgb(255 255 255 / 0.07);
   --worktree-sidebar-section-divider: rgb(255 255 255 / 0.14);
   --worktree-sidebar-ring: #737373;
-  --window-marker-name-mix: 53%;
-  --window-marker-secondary-mix: 42%;
-  --window-marker-hover-name-mix: 82%;
-  --window-marker-hover-secondary-mix: 66%;
+  --window-marker-name-mix: 53.5%;
+  --window-marker-secondary-mix: 46.5%;
+  --window-marker-hover-name-mix: 92%;
+  --window-marker-hover-secondary-mix: 78%;
   --window-marker-hover-bg-mix: 5.5%;
   --sidebar-seam-border: none;
   --sidebar: #171717;
@@ -3088,12 +3088,11 @@ html.native-shell .app-layout {
 }
 
 .window-marker-row [data-window-marker-badge] {
-  color: var(--worktree-sidebar-foreground);
-  opacity: 0.4;
+  color: var(--window-marker-secondary);
 }
 
 .window-marker-row:hover [data-window-marker-badge] {
-  opacity: 1;
+  color: var(--worktree-sidebar-foreground);
 }
 
 .worktree-agent-row-hover:hover {

@@ -7,7 +7,7 @@ import {
   focusWindowByKey,
   routeWorkspaceSelectionToOwner
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { WindowMarkerLine } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   endSharedBotPendingOpen,
   rememberSharedBotOpen,
@@ -129,9 +129,7 @@ export function BotRow({
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
-        windowBadge={
-          windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
-        }
+        windowBadge={null}
         windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
@@ -160,15 +158,8 @@ export function BotRow({
         }}
         age={age}
         line={
-          isMarker ? (
-            <div
-              data-bot-window-marker-note=""
-              className="flex min-w-0 items-center gap-1.5 text-xs leading-4 italic text-muted-foreground"
-            >
-              <span className="min-w-0 flex-1 truncate">
-                {t('sidebar.windowMarker.inAnotherWindow', 'In another window')}
-              </span>
-            </div>
+          isMarker && windowMarkerKey ? (
+            <WindowMarkerLine windowKey={windowMarkerKey} />
           ) : // Time by the name, Up next count under it; both end where the fold strip starts.
           line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView

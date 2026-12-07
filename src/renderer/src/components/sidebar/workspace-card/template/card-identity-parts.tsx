@@ -14,7 +14,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
-import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { WindowMarkerLine } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 const LazyAutoNameFailedIndicator = lazyWithRetry(
@@ -208,9 +208,9 @@ export const CARD_IDENTITY_PARTS = {
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
   TitlePrSlot: part([], (_props, _children, card) => <CardTitlePrSlot card={card} />),
-  WindowMarkerBadge: part([], (_props, _children, card) =>
+  WindowMarkerLine: part([], (_props, _children, card) =>
     card.windowMarkerOwnerKey ? (
-      <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
+      <WindowMarkerLine windowKey={card.windowMarkerOwnerKey} className="-mt-0.5" />
     ) : null
   ),
   RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
