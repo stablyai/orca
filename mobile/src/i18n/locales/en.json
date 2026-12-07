@@ -1310,6 +1310,10 @@
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
       "loading": "Loading workspaces…"
     },
+    "serverHostHealth": {
+      "startOnComputer": "Start on computer",
+      "openOnComputer": "Open on computer"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "your computer",
       "distroHost": "WSL distro {{distro}}",

@@ -145,7 +145,8 @@ export function useHostScreenController({
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
     connState,
     state,
-    hostPlatform
+    hostPlatform,
+    t
   )
   // Row identities, so a workspace swapped for another of the same count still rereads the bots.
   const botRowsKey = useMemo(
