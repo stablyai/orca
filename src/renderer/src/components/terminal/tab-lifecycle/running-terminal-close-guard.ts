@@ -17,6 +17,21 @@ export type RunningTerminalCloseGuardOptions = {
   skipRunningProcessConfirm?: boolean
 }
 
+/** How long the prompt waits on the workspace check; past it, the prompt opens without Sleep. */
+const SLEEP_OFFER_CHECK_TIMEOUT_MS = 1_000
+
+/** Whether the workspace can sleep, or false once `timeoutMs` passes without an answer. */
+function checkSleepOffer(worktreeId: string, terminalTabId: string): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), SLEEP_OFFER_CHECK_TIMEOUT_MS)
+  })
+  return Promise.race([
+    revalidateTerminalCloseSleep(worktreeId, terminalTabId).catch(() => false),
+    timedOut
+  ]).finally(() => clearTimeout(timer))
+}
+
 /** Only interactive closes ask; lifecycle, bulk, CLI/RPC and confirmed re-entry skip this guard. */
 export function shouldConfirmRunningTerminalClose(
   options?: RunningTerminalCloseGuardOptions
@@ -94,10 +109,10 @@ export function guardRunningTerminalClose(params: {
       return
     }
     // Why the whole workspace: sleeping stops every terminal in it, so offer it only when the same
-    // check that runs on the click passes now, not just for this tab.
+    // check that runs on the click passes now, not just for this tab. Bounded so a slow host never
+    // holds the prompt.
     checkingSleep = true
-    void revalidateTerminalCloseSleep(worktreeId, terminalTabId)
-      .catch(() => false)
+    void checkSleepOffer(worktreeId, terminalTabId)
       .then((canSleepInstead) => {
         checkingSleep = false
         if (!decided) {

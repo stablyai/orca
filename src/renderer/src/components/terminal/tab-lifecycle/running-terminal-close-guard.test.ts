@@ -9,17 +9,21 @@ const WORKSPACE = 'wt-1'
 /** Which PTYs run work; every other PTY has exited. */
 const running = vi.hoisted(() => {
   const ptyIds = new Set<string>()
-  return { ptyIds }
+  /** When set, a probe of the whole workspace never answers, as with a stalled remote host. */
+  const stall = { workspace: false }
+  return { ptyIds, stall }
 })
 
 vi.mock('./pty-running-work-probe', () => ({
   probePtyRunningWork: async (ptyIds: readonly string[]) =>
-    ptyIds.map((ptyId) => ({
-      ptyId,
-      verdict: running.ptyIds.has(ptyId) ? 'live' : 'exited',
-      timedOut: false,
-      remote: false
-    }))
+    running.stall.workspace && ptyIds.length > 1
+      ? new Promise<never>(() => {})
+      : ptyIds.map((ptyId) => ({
+          ptyId,
+          verdict: running.ptyIds.has(ptyId) ? 'live' : 'exited',
+          timedOut: false,
+          remote: false
+        }))
 }))
 
 // The tab with the resumable agent qualifies on its own; the dev-server tab never does.
@@ -67,6 +71,8 @@ async function promptForClosingAgentTab() {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
+  running.stall.workspace = false
   running.ptyIds.clear()
   useRunningTerminalCloseConfirmStore.getState().dismissRunningTerminalClose()
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -90,5 +96,25 @@ describe('guardRunningTerminalClose', () => {
     const request = await promptForClosingAgentTab()
 
     expect(request?.canSleepInstead).toBe(true)
+  })
+
+  it('opens the prompt without Sleep when the workspace check does not answer in time', async () => {
+    vi.useFakeTimers()
+    seedWorkspace()
+    running.ptyIds.add('pty-agent')
+    running.stall.workspace = true
+
+    guardRunningTerminalClose({
+      terminalTabId: 'tab-agent',
+      worktreeId: WORKSPACE,
+      onClose: () => {}
+    })
+    await vi.advanceTimersByTimeAsync(999)
+    expect(useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm).toBeNull()
+    await vi.advanceTimersByTimeAsync(1)
+
+    const request = useRunningTerminalCloseConfirmStore.getState().runningTerminalCloseConfirm
+    expect(request).not.toBeNull()
+    expect(request?.canSleepInstead).toBeUndefined()
   })
 })
