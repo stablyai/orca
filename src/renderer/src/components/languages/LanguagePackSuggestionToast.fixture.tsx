@@ -4,33 +4,33 @@ import { LanguagePackSuggestionToast } from './LanguagePackSuggestionToast'
 
 const noop = (): void => {}
 const actions = { onAccept: noop, onClose: noop }
-const italian: LanguageOfferSummary = {
-  locale: 'it',
-  name: 'italiano',
-  englishName: 'Italian',
+const dutch: LanguageOfferSummary = {
+  locale: 'nl',
+  name: 'Nederlands',
+  englishName: 'Dutch',
   installed: false
 }
 
 export const suggestionToast = defineFixture({
   width: 448,
-  render: () => <LanguagePackSuggestionToast offer={italian} {...actions} />
+  render: () => <LanguagePackSuggestionToast offer={dutch} {...actions} />
 })
 
 export const suggestionToastInstalled = defineFixture({
   width: 448,
-  render: () => <LanguagePackSuggestionToast offer={{ ...italian, installed: true }} {...actions} />
+  render: () => <LanguagePackSuggestionToast offer={{ ...dutch, installed: true }} {...actions} />
 })
 
 export const suggestionToastInstalling = defineFixture({
   width: 448,
-  render: () => <LanguagePackSuggestionToast offer={italian} progress="installing" {...actions} />
+  render: () => <LanguagePackSuggestionToast offer={dutch} progress="installing" {...actions} />
 })
 
 export const suggestionToastError = defineFixture({
   width: 448,
   render: () => (
     <LanguagePackSuggestionToast
-      offer={italian}
+      offer={dutch}
       error="Couldn’t download. Check your connection."
       {...actions}
     />

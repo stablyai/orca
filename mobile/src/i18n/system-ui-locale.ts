@@ -19,7 +19,7 @@ export function parseUiLocaleTag(tag: string): UiLocaleParts | null {
   return { language, script: script ?? null, region: region ?? null }
 }
 
-// Walk the whole preference list: a phone set to Italian, then Japanese, should get Japanese.
+// Walk the whole preference list: a phone set to Dutch, then Japanese, should get Japanese.
 export function resolveUiLocaleFromTags(tags: readonly string[]): SupportedUiLocale {
   for (const tag of tags) {
     const parts = parseUiLocaleTag(tag)

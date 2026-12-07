@@ -35,8 +35,8 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount, catalogChunk
 
 // UI-language catalogs have their own allowance, like the font: one chunk per non-English locale,
 // fetched only for the active language, never before the first route. Code keeps its own fence.
-// 4 MiB covers the 10 translated locale chunks (~3.19 MiB as of 2026-11-26).
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
+// The 10 chunks before Italian emitted 3,971,242 bytes in CI (2026-12-07); Italian is the 11th.
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 11
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4 * 1024 * 1024
 // A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
 // reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint

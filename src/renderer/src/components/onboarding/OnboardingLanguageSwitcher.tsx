@@ -7,7 +7,7 @@ import type { OnboardingLanguageOffer } from './use-onboarding-language-offer'
 
 /**
  * Header language control: always the English "Language" escape hatch; with an offer it also
- * names the offered language in its own script, e.g. "Language · italiano".
+ * names the offered language in its own script, e.g. "Language · Nederlands".
  */
 export function OnboardingLanguageSwitcherButton({
   offer,

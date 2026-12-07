@@ -39,8 +39,8 @@ function installedPack(publisher: string, locale: string): PluginLanguagePackReg
 }
 
 const catalogPacks = [
-  catalogPack('ebbop', 'it'),
-  catalogPack('matteoeusebi', 'it'),
+  catalogPack('ebbop', 'nl'),
+  catalogPack('matteoeusebi', 'nl'),
   catalogPack('dohaidang', 'vi'),
   catalogPack('mancunianez', 'uk')
 ]
@@ -97,25 +97,25 @@ export const catalogLoaded = defineFixture({
 
 export const catalogNotReady = defineFixture({
   width: 720,
-  render: () => <LanguageDropdown installed={[installedPack('ebbop', 'it')]} catalog={[]} />,
+  render: () => <LanguageDropdown installed={[installedPack('ebbop', 'nl')]} catalog={[]} />,
   interact: openDropdown
 })
 
 export const installedAndAvailableDuplicate = defineFixture({
   width: 720,
   render: () => (
-    <LanguageDropdown installed={[installedPack('ebbop', 'it')]} catalog={catalogPacks} />
+    <LanguageDropdown installed={[installedPack('ebbop', 'nl')]} catalog={catalogPacks} />
   ),
   interact: openDropdown
 })
 
-export const searchingItal = defineFixture({
+export const searchingDutch = defineFixture({
   width: 720,
   render: () => (
     <LanguageDropdown
-      installed={[installedPack('ebbop', 'it')]}
+      installed={[installedPack('ebbop', 'nl')]}
       catalog={catalogPacks}
-      query="ital"
+      query="ned"
     />
   ),
   interact: openDropdown
@@ -124,7 +124,7 @@ export const searchingItal = defineFixture({
 export const catalogLoadedScrolled = defineFixture({
   width: 720,
   render: () => (
-    <LanguageDropdown installed={[installedPack('ebbop', 'it')]} catalog={catalogPacks} />
+    <LanguageDropdown installed={[installedPack('ebbop', 'nl')]} catalog={catalogPacks} />
   ),
   interact: async (frame) => {
     openDropdown(frame)

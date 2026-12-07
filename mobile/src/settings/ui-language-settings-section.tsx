@@ -20,7 +20,7 @@ const LANGUAGE_CHOICES: readonly MobileUiLanguagePreference[] = [
 // Development-only layout check; never shipped.
 const PSEUDO = 'pseudo'
 
-/** One Language row; the eleven choices open in a picker instead of filling the page. */
+/** One Language row; the language choices open in a picker instead of filling the page. */
 export function UiLanguageSettingsSection() {
   const t = useMobileTranslation()
   const preference = useMobileUiLanguagePreference()

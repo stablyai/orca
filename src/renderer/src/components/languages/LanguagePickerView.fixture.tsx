@@ -59,17 +59,17 @@ function pack(
 
 type Overrides = Partial<Record<'ebbop' | 'matteo' | 'uk' | 'vi', Partial<LanguageRowModel>>>
 
-/** Two italiano packs (publisher shown to tell them apart), plus two other languages. */
+/** Two Nederlands packs (publisher shown to tell them apart), plus two other languages. */
 function packs(overrides: Overrides = {}) {
   return {
-    ebbop: pack('it', 'ebbop', { publisher: 'ebbop', needsInstall: false, ...overrides.ebbop }),
-    matteo: pack('it', 'matteoeusebi', { publisher: 'matteoeusebi', ...overrides.matteo }),
+    ebbop: pack('nl', 'ebbop', { publisher: 'ebbop', needsInstall: false, ...overrides.ebbop }),
+    matteo: pack('nl', 'matteoeusebi', { publisher: 'matteoeusebi', ...overrides.matteo }),
     uk: pack('uk', 'mancunianez', overrides.uk),
     vi: pack('vi-VN', 'dohaidang', overrides.vi)
   }
 }
 
-/** Device is Italian: ebbop's pack is pinned first; the rest stay in the community group. */
+/** Device is Dutch: ebbop's pack is pinned first; the rest stay in the community group. */
 function devicePinned(overrides: Overrides = {}) {
   const all = packs({
     ...overrides,
@@ -133,7 +133,7 @@ function picker(
   })
 }
 
-/** Device is Italian (not built in) and ebbop's pack is installed: pinned, one click to switch. */
+/** Device is Dutch (not built in) and ebbop's pack is installed: pinned, one click to switch. */
 export const suggested = picker(devicePinned())
 
 /** The device pack isn't installed yet: the pinned row offers "Get". */
@@ -167,7 +167,7 @@ export const deviceBuiltIn = picker({ builtIns: builtIns('system', { id: 'en', d
 export const deviceBuiltInLoading = picker({ community: [], catalogStatus: 'loading' })
 
 export const communityActive = picker({
-  builtIns: builtIns('plugin:ebbop.lang/it'),
+  builtIns: builtIns('plugin:ebbop.lang/nl'),
   ...devicePinned({ ebbop: { selected: true } }),
   switchBackTo: { name: 'System' }
 })
@@ -179,9 +179,9 @@ export const catalogError = picker({ community: [], catalogStatus: 'error' }, { 
 export const searchNoResults = picker({ query: 'klingon', builtIns: [], community: [] })
 
 export const searchMatches = picker({
-  query: 'ital',
+  query: 'ned',
   builtIns: [],
-  community: allCommunity().filter((row) => row.nameLang === 'it')
+  community: allCommunity().filter((row) => row.nameLang === 'nl')
 })
 
 export const rowInstallingScrolled = picker(
@@ -224,7 +224,7 @@ export const pluginsDisabled = picker({
 })
 
 export const languageLoadFailed = picker({
-  failedLanguage: { name: 'italiano' },
+  failedLanguage: { name: 'Nederlands' },
   builtIns: builtIns('none', { id: 'en', effective: true }),
   ...devicePinned({ ebbop: { failed: true } }),
   switchBackTo: { name: 'System' }
@@ -252,7 +252,7 @@ export const narrow = picker(devicePinned({ ebbop: { needsInstall: true } }), { 
 
 export const narrowCommunityActive = picker(
   {
-    builtIns: builtIns('plugin:ebbop.lang/it'),
+    builtIns: builtIns('plugin:ebbop.lang/nl'),
     ...devicePinned({ ebbop: { selected: true } }),
     switchBackTo: { name: 'English', lang: 'en' }
   },

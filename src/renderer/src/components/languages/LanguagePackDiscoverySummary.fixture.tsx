@@ -12,10 +12,10 @@ import type { LanguageOfferProgress } from './use-language-offer-action'
 
 const noop = (): void => {}
 
-const italian: LanguageOfferSummary = {
-  locale: 'it',
-  name: 'italiano',
-  englishName: 'Italian',
+const dutch: LanguageOfferSummary = {
+  locale: 'nl',
+  name: 'Nederlands',
+  englishName: 'Dutch',
   installed: false
 }
 
@@ -43,7 +43,7 @@ function LanguageRow({
             <LanguagePackDiscoverySummary
               hint={hint}
               busy={progress !== null}
-              pending={progress ? { offer: italian, progress } : null}
+              pending={progress ? { offer: dutch, progress } : null}
               error={error}
               onAccept={noop}
               onRestore={noop}
@@ -63,7 +63,7 @@ function LanguageRow({
                     label: hint.kind === 'browse' ? 'System' : 'System (English)'
                   },
                   { value: 'en', label: 'English' },
-                  { value: 'plugin:ebbop.orca-italian/it', label: 'italiano' }
+                  { value: 'plugin:ebbop.orca-dutch/nl', label: 'Nederlands' }
                 ]
               }
             ]}
@@ -94,22 +94,22 @@ export const settingsRowDefault = defineFixture({
 
 export const settingsRowOfferInstall = defineFixture({
   width: 720,
-  render: () => <LanguageRow hint={{ kind: 'offer', offer: italian }} />
+  render: () => <LanguageRow hint={{ kind: 'offer', offer: dutch }} />
 })
 
 export const settingsRowOfferInstalled = defineFixture({
   width: 720,
-  render: () => <LanguageRow hint={{ kind: 'offer', offer: { ...italian, installed: true } }} />
+  render: () => <LanguageRow hint={{ kind: 'offer', offer: { ...dutch, installed: true } }} />
 })
 
 export const settingsRowOfferConfirming = defineFixture({
   width: 720,
-  render: () => <LanguageRow progress="confirming" hint={{ kind: 'offer', offer: italian }} />
+  render: () => <LanguageRow progress="confirming" hint={{ kind: 'offer', offer: dutch }} />
 })
 
 export const settingsRowOfferInstalling = defineFixture({
   width: 720,
-  render: () => <LanguageRow progress="installing" hint={{ kind: 'offer', offer: italian }} />
+  render: () => <LanguageRow progress="installing" hint={{ kind: 'offer', offer: dutch }} />
 })
 
 export const settingsRowOfferError = defineFixture({
@@ -117,7 +117,7 @@ export const settingsRowOfferError = defineFixture({
   render: () => (
     <LanguageRow
       error="Couldn’t download. Check your connection."
-      hint={{ kind: 'offer', offer: italian }}
+      hint={{ kind: 'offer', offer: dutch }}
     />
   )
 })
@@ -168,7 +168,7 @@ export const settingsRowCommunityActive = defineFixture({
   render: () => (
     <LanguageRow
       hint={{ kind: 'community', publisher: 'ebbop', previousName: 'English (System)' }}
-      value="plugin:ebbop.orca-italian/it"
+      value="plugin:ebbop.orca-dutch/nl"
     />
   )
 })

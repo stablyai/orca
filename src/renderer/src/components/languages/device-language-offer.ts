@@ -8,9 +8,9 @@ import {
 /** A community translation matching a device language Orca has no built-in translation for. */
 export type DeviceLanguageOffer = {
   locale: string
-  /** Native name, e.g. "italiano"; render it with `lang={locale}`. */
+  /** Native name, e.g. "Nederlands"; render it with `lang={locale}`. */
   name: string
-  /** English name, e.g. "Italian". */
+  /** English name, e.g. "Dutch". */
   englishName: string
   /** Set when the matching pack is already installed and usable: offer to switch, not install. */
   installed: PluginLanguagePackRegistration | null

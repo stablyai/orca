@@ -29,7 +29,7 @@ export const headerDefault = defineFixture({
 
 export const headerOffer = defineFixture({
   width: 900,
-  render: () => <Header offer={{ locale: 'it', name: 'italiano' }} />
+  render: () => <Header offer={{ locale: 'nl', name: 'Nederlands' }} />
 })
 
 export const headerOfferRtl = defineFixture({
