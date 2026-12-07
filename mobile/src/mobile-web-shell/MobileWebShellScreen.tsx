@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect } from 'react'
-import { Alert, Linking, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { OrcaMobileWebShellView } from '../../modules/orca-mobile-web-shell/src/index'
@@ -22,7 +22,7 @@ import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
-import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
+import { useShellDeviceVerbs } from './native-capabilities/use-native-recent-photos-sheet'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useNativeImageActions } from '../platform/image-actions/native-image-actions'
 import { processDeviceStore } from '../device-store/device-store'
@@ -31,6 +31,7 @@ import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
 import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
+import { openUrlForPage } from './routing/open-url-for-page'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
 import { usePageLocationOnFold } from './page-geometry/page-location-on-fold'
 import { usePageOpenTarget } from './routing/page-open-target'
@@ -165,7 +166,7 @@ export function MobileWebShellScreen({
     readWorkspaceKey
   } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Create the media registry before the bridge; staged files belong to this page session.
-  const serveDeviceVerb = useNativeDeviceVerbs(
+  const { serve: serveDeviceVerb, sheet: recentPhotosSheet } = useShellDeviceVerbs(
     readySessionId,
     hostId,
     routeGrants.includes('native.media.skipped')
@@ -183,12 +184,6 @@ export function MobileWebShellScreen({
           : verb === BRIDGE_STORE_VERB
             ? serveDeviceStoreVerb(processDeviceStore(), hostId, params)
             : serveDeviceVerb(verb, params)
-  // Both externalLink and cancelled navigation use this filtered opener. Report device-handler failure without throwing from a native frame callback; neither path has a reply.
-  const openUrlForPage = (url: string) => {
-    void Linking.openURL(url).catch((error: unknown) => {
-      console.warn('[web-shell] could not open a URL for the page', { url, error })
-    })
-  }
 
   // Push so Back reveals the mounted page without downloading or handshaking again, unless the page replaced itself.
   const openPageRoute = (href: string, replace = false) => {
@@ -430,6 +425,7 @@ export function MobileWebShellScreen({
       />
       {overlay ? null : <ShellPageCover visible={pageFrame === 'unpainted'} />}
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
+      {recentPhotosSheet}
     </View>
   )
 }

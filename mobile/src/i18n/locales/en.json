@@ -2944,7 +2944,8 @@
       "skills": "Skills",
       "commands": "Commands",
       "plan": "Plan first",
-      "goal": "Set a goal"
+      "goal": "Set a goal",
+      "takePhoto": "Take a photo"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "Continue in terminal"
@@ -3079,7 +3080,8 @@
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
       "imageTooLarge": "Image too large to attach",
-      "attachFailed": "Attach failed"
+      "attachFailed": "Attach failed",
+      "cameraPermissionDenied": "Camera permission denied"
     },
     "useNativeChatStop": {
       "terminalNotReady": "Stop not sent (terminal not ready)",
@@ -3538,6 +3540,12 @@
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you"
     },
+    "nativeChatAddContext": {
+      "attachSelected": "Attach ({{count}})",
+      "choosePhotos": "Choose photos",
+      "recentPhoto": "Recent photo",
+      "recentPhotos": "Recent photos"
+    },
     "browserProfile": {
       "title": "Profile",
       "default": "Default",
@@ -3648,7 +3656,8 @@
       "disconnected": "Attach failed (disconnected)",
       "permissionDenied": "Photo permission denied",
       "imageTooLarge": "Image too large to attach",
-      "attachFailed": "Attach failed"
+      "attachFailed": "Attach failed",
+      "cameraPermissionDenied": "Camera permission denied"
     },
     "ask": {
       "send": "Send",

@@ -722,7 +722,6 @@
     },
     "composer": {
       "addToMessage": "메시지에 추가",
-      "attachImage": "이미지 첨부",
       "askAnything": "무엇이든 물어보세요",
       "cancelEditing": "편집 취소",
       "saveEditedMessage": "수정한 메시지 저장",
@@ -731,7 +730,8 @@
       "sendSteer": "지금 보내기",
       "sendSteerQueued": "다음 항목 보내기",
       "sendQueueHint": "현재 턴이 끝난 뒤 실행됩니다",
-      "sendSteerHint": "에이전트가 지금 하고 있는 작업에 들어갑니다"
+      "sendSteerHint": "에이전트가 지금 하고 있는 작업에 들어갑니다",
+      "attachImage": "이미지 첨부"
     },
     "contextUsage": {
       "title": "컨텍스트",
@@ -1181,7 +1181,8 @@
       "imageCountLimit": "메시지당 이미지를 최대 {{max}}개 첨부할 수 있습니다. 다른 이미지를 제거하거나 스크린샷을 나누세요.",
       "disconnected": "첨부 실패(연결 끊김)",
       "imageTooLarge": "이미지가 너무 커서 첨부할 수 없습니다.",
-      "permissionDenied": "사진 접근 권한 거부됨"
+      "permissionDenied": "사진 접근 권한 거부됨",
+      "cameraPermissionDenied": "카메라 권한이 거부되었습니다"
     },
     "textAttachmentPreview": {
       "unreadableReply": "첨부 파일 응답을 읽을 수 없습니다. 다시 시도하세요.",
@@ -3624,10 +3625,11 @@
       "commands": "명령어",
       "plan": "먼저 계획 세우기",
       "goal": "목표 설정",
-      "files": "파일",
-      "photos": "사진",
       "skills": "스킬",
-      "workspaceFile": "워크스페이스 파일"
+      "workspaceFile": "워크스페이스 파일",
+      "takePhoto": "사진 찍기",
+      "files": "파일",
+      "photos": "사진"
     },
     "nativeChatCliFork": {
       "continueInTerminal": "터미널에서 계속"
@@ -3905,7 +3907,8 @@
       "attachFailed": "첨부 실패",
       "disconnected": "첨부 실패 (연결 끊김)",
       "imageTooLarge": "이미지가 너무 커서 첨부할 수 없습니다.",
-      "permissionDenied": "사진 접근 권한이 거부되었습니다."
+      "permissionDenied": "사진 접근 권한이 거부되었습니다.",
+      "cameraPermissionDenied": "카메라 권한이 거부되었습니다"
     },
     "useMarkdownActions": {
       "copyFailed": "복사하지 못함",
@@ -4126,6 +4129,12 @@
       "unsupported": "Orca를 업데이트하기 전에는 {{agent}}의 채팅을 다시 열 수 없습니다.",
       "unreachable": "{{agent}}의 채팅을 아직 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
       "paneUnavailable": "에이전트 창을 더 이상 사용할 수 없습니다."
+    },
+    "nativeChatAddContext": {
+      "attachSelected": "첨부 ({{count}})",
+      "choosePhotos": "사진 선택",
+      "recentPhoto": "최근 사진",
+      "recentPhotos": "최근 사진"
     },
     "nativeChatView": {
       "linkedMessageMissing": "해당 메시지를 찾을 수 없습니다.",
