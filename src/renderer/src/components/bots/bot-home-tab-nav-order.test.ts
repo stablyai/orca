@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { displayedTabNavOrder } from './bot-home-tab-order'
 import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
+import { buildRecentTabSwitcherModel } from '../tab-bar/recent-switcher/recent-tab-switching'
 import type * as BotCatalog from '@/lib/bot-catalog'
 
 const WORKSPACE = 'folder:ws-1'
@@ -57,6 +58,13 @@ afterEach(() => {
 })
 
 describe('displayedTabNavOrder', () => {
+  it('keeps the positional Ctrl+Tab switcher in the displayed Home-first order', () => {
+    seed('a')
+    const model = buildRecentTabSwitcherModel(useAppStore.getState(), WORKSPACE, 'sequential')
+    expect(model?.items.map((item) => item.tabId)).toEqual(['home', 'a', 'b'])
+    expect(model?.activeIndex).toBe(1)
+  })
+
   it('orders keyboard navigation as the tab bar draws it, Home first', () => {
     seed('a')
     const { refs, pinnedHomeTabId } = displayedTabNavOrder(useAppStore.getState(), WORKSPACE)
