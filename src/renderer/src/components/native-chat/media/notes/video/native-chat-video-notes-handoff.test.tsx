@@ -19,8 +19,13 @@ import type {
   NativeChatGeneratedImageBytes
 } from '../../../composer/native-chat-composer-types'
 import { insertImageReferences } from '../../../composer/editor/native-chat-composer-image-references'
-import { attachNativeChatNotes } from '../native-chat-notes-handoff'
-import type { NativeChatMediaNote } from '../native-chat-media-notes'
+import { attachNativeChatNotes, NativeChatNotesTooLargeError } from '../native-chat-notes-handoff'
+import {
+  NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES,
+  nativeChatMediaBytesHeld,
+  reserveNativeChatMediaBytes
+} from '../native-chat-media-ledger'
+import { nativeChatSentNotesNumberMax, type NativeChatMediaNote } from '../native-chat-media-notes'
 import { useNativeChatNotesEditor } from '../use-native-chat-notes-editor'
 import { useNativeChatNotesDelivery } from '../use-native-chat-notes-delivery'
 import { resetNativeChatNotesNoticesForTests } from '../native-chat-notes-notice'
@@ -116,15 +121,15 @@ it('draws every frame before the first attach, then attaches them back to back',
     'frame 3',
     'draw 3',
     'release',
-    'attach demo-1_20s-notes.png',
-    'attach demo-3_00s-notes.png'
+    'attach demo-0_01s-notes.png',
+    'attach demo-0_03s-notes.png'
   ])
   // Each attach carries its bytes, read ahead, so it starts at once.
   const [, generated] = attachGeneratedImage.mock.calls[0]!
   expect(generated?.png).toBeInstanceOf(Uint8Array)
 })
 
-it('gives frames in the same second tenths, across the whole video, in the order notes were made', async () => {
+it('writes one head, then each frame with its time and file name, as the files are named', async () => {
   const { destination } = chat()
   // A1 and A3 are on one frame, B2 on another in the same second.
   await attachNativeChatNotes({
@@ -134,14 +139,95 @@ it('gives frames in the same second tenths, across the whole video, in the order
     frame
   })
   const { text, images } = readNativeChatComposerDraft(SCOPE)
-  expect(images.map(({ path }) => path)).toEqual(['/demo-1_20s-notes.png', '/demo-1_60s-notes.png'])
-  expect(text).toContain(
-    'Notes on demo.mp4 at 0:01.2 (numbered marks in the attached image):\n1. first\n3. third'
+  expect(images.map(({ path }) => path)).toEqual([
+    '/demo-0_01.2s-notes.png',
+    '/demo-0_01.6s-notes.png'
+  ])
+  expect(text).toBe(
+    [
+      'Notes on demo.mp4:',
+      'At 0:01.2 (demo-0_01.2s-notes.png):',
+      '1. first',
+      '3. third',
+      'At 0:01.6 (demo-0_01.6s-notes.png):',
+      '2. second'
+    ].join('\n')
   )
-  expect(text).toContain(
-    'Notes on demo.mp4 at 0:01.6 (numbered marks in the attached image):\n2. second'
-  )
-  expect(text.indexOf('0:01.2')).toBeLessThan(text.indexOf('0:01.6'))
+  // A later note on one of these frames, from the sent message, continues after them.
+  expect(nativeChatSentNotesNumberMax(text)).toBe(3)
+})
+
+it('attaches and writes frames in time order, whatever order they were noted in', async () => {
+  const { destination } = chat()
+  await attachNativeChatNotes({
+    destination,
+    mediaName: 'demo.mp4',
+    notes: [note('late', 1, 7.5, 'later frame'), note('early', 2, 2, 'earlier frame')],
+    frame
+  })
+  expect(order.filter((step) => step.startsWith('attach'))).toEqual([
+    'attach demo-0_02s-notes.png',
+    'attach demo-0_07s-notes.png'
+  ])
+  const { text } = readNativeChatComposerDraft(SCOPE)
+  expect(text.indexOf('At 0:02')).toBeLessThan(text.indexOf('At 0:07'))
+})
+
+it('frames within the same tenth read apart, in the text and the file names', async () => {
+  const { destination } = chat()
+  await attachNativeChatNotes({
+    destination,
+    mediaName: 'demo.mp4',
+    notes: [note('a', 1, 1.201, 'a'), note('b', 2, 1.234, 'b')],
+    frame
+  })
+  const { text, images } = readNativeChatComposerDraft(SCOPE)
+  expect(text).toContain('At 0:01.20 (demo-0_01.20s-notes.png):\n1. a')
+  expect(text).toContain('At 0:01.23 (demo-0_01.23s-notes.png):\n2. b')
+  expect(images.map(({ path }) => path)).toEqual([
+    '/demo-0_01.20s-notes.png',
+    '/demo-0_01.23s-notes.png'
+  ])
+})
+
+it('holds the drawn images in the window’s ledger only while the hand-off runs', async () => {
+  const { destination, attachGeneratedImage } = chat()
+  const during: number[] = []
+  attachGeneratedImage.mockImplementationOnce(async () => {
+    during.push(nativeChatMediaBytesHeld().prepared)
+    return null
+  })
+  await expect(
+    attachNativeChatNotes({
+      destination,
+      mediaName: 'demo.mp4',
+      notes: [note('a', 1, 1), note('b', 2, 3)],
+      frame
+    })
+  ).rejects.toThrow()
+  // Both frames' PNGs were drawn and counted before the first attach, and are given back after.
+  expect(during).toEqual([new Blob(['frame 1']).size + new Blob(['frame 3']).size])
+  expect(nativeChatMediaBytesHeld().prepared).toBe(0)
+})
+
+it('refuses a hand-off whose drawn images the window has no room for, adding nothing', async () => {
+  const { destination, attachGeneratedImage } = chat()
+  const release = reserveNativeChatMediaBytes('prepared', NATIVE_CHAT_MEDIA_PREPARED_MAX_BYTES)
+  try {
+    await expect(
+      attachNativeChatNotes({
+        destination,
+        mediaName: 'demo.mp4',
+        notes: [note('a', 1, 1)],
+        frame
+      })
+    ).rejects.toBeInstanceOf(NativeChatNotesTooLargeError)
+  } finally {
+    release?.()
+  }
+  expect(attachGeneratedImage).not.toHaveBeenCalled()
+  expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
+  expect(nativeChatMediaBytesHeld().prepared).toBe(0)
 })
 
 it('a frame that fails to draw attaches nothing at all', async () => {
@@ -186,6 +272,49 @@ it('a message box holding a command takes no video notes: Close says why and the
   expect(attachGeneratedImage).not.toHaveBeenCalled()
   expect(frame).not.toHaveBeenCalled()
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
+})
+
+it('a blocked Close offers Copy notes beside Discard, so the notes can leave with the user', async () => {
+  const { opener } = chat('command')
+  const written: string[] = []
+  Object.assign(window, {
+    api: { ui: { writeClipboardText: async (text: string) => void written.push(text) } }
+  })
+  const onOpenChange = vi.fn()
+  const viewer = renderHook(() => {
+    const editor = useNativeChatNotesEditor({
+      notes: [note('b', 1, 3, 'later'), note('a', 2, 1.5, 'earlier')]
+    })
+    const delivery = useNativeChatNotesDelivery({
+      opener: { current: opener },
+      loaded: { size: { width: 640, height: 360 }, frame },
+      editor,
+      title: 'demo.mp4',
+      onOpenChange,
+      showPanel: () => {},
+      onRestored: () => {}
+    })
+    return { editor, delivery }
+  })
+  await act(async () => viewer.result.current.delivery.close())
+  const status = viewer.result.current.editor.status
+  expect(status?.kind === 'error' && status.copy).toBeTruthy()
+  await act(async () => {
+    if (status?.kind === 'error') {
+      status.copy?.()
+    }
+    await vi.waitFor(() => expect(written).toHaveLength(1))
+  })
+  // The same words Close would have added, frames in time order.
+  expect(written[0]).toBe(
+    'Notes on demo.mp4:\nAt 0:01 (demo-0_01s-notes.png):\n2. earlier\nAt 0:03 (demo-0_03s-notes.png):\n1. later'
+  )
+  // Still open, nothing in the message box, and Discard still there.
+  expect(onOpenChange).not.toHaveBeenCalled()
+  expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
+  const after = viewer.result.current.editor.status
+  expect(after?.kind === 'error' && after.discard).toBeTruthy()
+  expect(after?.kind === 'error' && after.message).toContain('Notes copied')
 })
 
 it('Open in editor goes through Close: notes are added first, then the editor opens', async () => {

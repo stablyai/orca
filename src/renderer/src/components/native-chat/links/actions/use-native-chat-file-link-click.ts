@@ -27,7 +27,8 @@ import {
 } from './native-chat-link-target-actions'
 import {
   nativeChatVideoLinkRoute,
-  openNativeChatVideoLink
+  openNativeChatVideoLink,
+  withVideoPrimary
 } from '../../media/notes/video/native-chat-video-link'
 
 /** An explicit open button's actions on chat file hrefs; undefined where the chat cannot open files. */
@@ -193,15 +194,4 @@ export function useNativeChatFileLinkClick(
     [context, request, rootRef]
   )
   return context ? openFileLink : undefined
-}
-
-/** The popover's Open goes to the notes viewer for a video on this computer. */
-function withVideoPrimary(
-  actions: ReturnType<typeof nativeChatFileLinkActions>,
-  videoRoute: ReturnType<typeof nativeChatVideoLinkRoute>,
-  openVideo: () => boolean
-): ReturnType<typeof nativeChatFileLinkActions> {
-  return videoRoute === 'notes'
-    ? { ...actions, primary: { ...actions.primary, run: () => void openVideo() } }
-    : actions
 }

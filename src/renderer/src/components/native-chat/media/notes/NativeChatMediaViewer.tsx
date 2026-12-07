@@ -182,9 +182,8 @@ function ViewerBody({
   const canAnnotate = annotateReason === null && Boolean(loaded) && !phone
   // An image too large to draw on, found once it loads, stays view-only even when opened to annotate.
   const annotating = wantsAnnotating && annotateReason === null
-  const showWidePanel = annotating && !panelHidden && layout === 'wide'
-  const showCompactPanel = annotating && !panelHidden && layout === 'compact'
-  const showNarrowSheet = annotating && !panelHidden && layout === 'sheet'
+  // Where the notes panel shows now: beside the picture (wide or compact), as a sheet, or not at all.
+  const panelShown = annotating && !panelHidden ? layout : null
   const { notes } = editor
   // The unzoomed viewport takes focus, so its ring always shows whole, at any zoom.
   const focusMedia = useCallback(
@@ -299,7 +298,8 @@ function ViewerBody({
           step,
           startAnnotating: startAnnotatingNow,
           finishAnnotating,
-          togglePanel: () => setPanelHidden((hidden) => !hidden)
+          togglePanel: () => setPanelHidden((hidden) => !hidden),
+          togglePlay: video.togglePlay
         })
     }
   })
@@ -319,9 +319,9 @@ function ViewerBody({
       <div
         className={cn(
           'absolute inset-0',
-          showWidePanel && 'right-[21.5rem]',
-          showCompactPanel && 'right-[260px]',
-          showNarrowSheet && 'bottom-[54%]'
+          panelShown === 'wide' && 'right-[21.5rem]',
+          panelShown === 'compact' && 'right-[260px]',
+          panelShown === 'sheet' && 'bottom-[54%]'
         )}
         onWheelCapture={still.onWheelCapture}
       >
@@ -399,7 +399,7 @@ function ViewerBody({
           step={step}
           annotateReason={annotateReason}
           annotateHidden={phone}
-          aboveSheet={showNarrowSheet}
+          aboveSheet={panelShown === 'sheet'}
           pictureBottom={pictureBottom}
           frozenTop={frozenDockTop}
           onFreezeTop={onFreezeDockTop}
@@ -408,6 +408,7 @@ function ViewerBody({
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
+          notice={video.notice(annotating, scale)}
         />
       </div>
       {annotating && !panelHidden ? (

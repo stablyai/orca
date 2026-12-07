@@ -1,14 +1,37 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest'
 import { groupNativeChatNotesByFrame } from '../native-chat-media-notes'
+import { nativeChatMediaBytesHeld } from '../native-chat-media-ledger'
 import {
   NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES,
   NativeChatVideoSnapshots,
   nativeChatSameVideoFrame,
+  nativeChatSnapVideoTime,
+  nativeChatVideoCurrentFrameReady,
+  nativeChatVideoHasCurrentFrame,
   nativeChatVideoHasLength,
-  nativeChatVideoNoteTime
+  nativeChatVideoNoteTime,
+  nativeChatVideoSeeksWhole
 } from './native-chat-video-frames'
 
 const snap = (time: number) => ({ time, png: new Blob(['png']), width: 4, height: 3 })
+const sized = (time: number, bytes: number) => ({
+  time,
+  png: new Blob([new Uint8Array(bytes)]),
+  width: 4,
+  height: 3
+})
+
+// Every viewer made here gives its share of the window's ledger back after its test.
+const made: NativeChatVideoSnapshots[] = []
+function fresh(): NativeChatVideoSnapshots {
+  const frames = new NativeChatVideoSnapshots()
+  made.push(frames)
+  return frames
+}
+afterEach(() => {
+  made.splice(0).forEach((frames) => frames.leave())
+})
 
 describe('video note times', () => {
   it('keeps the playhead to the millisecond, which is the frame it names', () => {
@@ -29,7 +52,7 @@ describe('video note times', () => {
     })
     const groups = groupNativeChatNotesByFrame([at('a', 1.015), at('b', 1.03), at('c', 1.015)])
     expect(groups.map((group) => group.map((note) => note.id))).toEqual([['a', 'c'], ['b']])
-    const frames = new NativeChatVideoSnapshots()
+    const frames = fresh()
     frames.add(snap(1), [1])
     frames.add(snap(1.015), [1, 1.015])
     expect(frames.find(1.015)?.time).toBe(1.015)
@@ -41,11 +64,42 @@ describe('video note times', () => {
     expect(nativeChatVideoHasLength({ duration: Number.POSITIVE_INFINITY })).toBe(false)
     expect(nativeChatVideoHasLength({ duration: Number.NaN })).toBe(false)
   })
+
+  it('takes notes only on a video that can be moved to any time in it', () => {
+    const ranges = (...spans: [number, number][]) => ({
+      length: spans.length,
+      start: (index: number) => spans[index]![0],
+      end: (index: number) => spans[index]![1]
+    })
+    const video = (duration: number, seekable: ReturnType<typeof ranges>) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these two fields are read.
+      ({ duration, seekable }) as unknown as Pick<HTMLVideoElement, 'duration' | 'seekable'>
+    expect(nativeChatVideoSeeksWhole(video(12, ranges([0, 12])))).toBe(true)
+    // A length, but no range reads: it only plays from the start.
+    expect(nativeChatVideoSeeksWhole(video(12, ranges()))).toBe(false)
+    expect(nativeChatVideoSeeksWhole(video(12, ranges([0, 3])))).toBe(false)
+    expect(nativeChatVideoSeeksWhole(video(Number.POSITIVE_INFINITY, ranges([0, 3])))).toBe(false)
+  })
+
+  it('lands a seek near a noted frame on it, and leaves one far from any alone', () => {
+    expect(nativeChatSnapVideoTime(1.21, [1.2, 5])).toBe(1.2)
+    expect(nativeChatSnapVideoTime(4.99, [1.2, 5])).toBe(5)
+    expect(nativeChatSnapVideoTime(3, [1.2, 5])).toBe(3)
+    // The nearer of two in reach.
+    expect(nativeChatSnapVideoTime(2, [1.5, 2.2], 1)).toBe(2.2)
+  })
+
+  it('gives up waiting for a first frame that never decodes', async () => {
+    const element = document.createElement('video')
+    Object.defineProperty(element, 'readyState', { value: 1 })
+    expect(nativeChatVideoHasCurrentFrame(element)).toBe(false)
+    await expect(nativeChatVideoCurrentFrameReady(element, 10)).resolves.toBe(false)
+  })
 })
 
 describe('NativeChatVideoSnapshots', () => {
   it('keeps every frame a note is on and the newest, and drops other unused ones', () => {
-    const frames = new NativeChatVideoSnapshots()
+    const frames = fresh()
     frames.add(snap(1), [])
     frames.add(snap(2), [1])
     // Frame 3 is captured but 2 has no note: 2 goes, 1 (used) and 3 (newest) stay.
@@ -59,7 +113,7 @@ describe('NativeChatVideoSnapshots', () => {
   })
 
   it('never holds more than a message’s frames plus the newest', () => {
-    const frames = new NativeChatVideoSnapshots()
+    const frames = fresh()
     // Eight noted frames (the editor's limit), then more captures that no note takes.
     const used = [0, 1, 2, 3, 4, 5, 6, 7]
     for (let time = 0; time < 12; time += 1) {
@@ -71,7 +125,7 @@ describe('NativeChatVideoSnapshots', () => {
   })
 
   it('keeps a new capture when Undo and Redo already hold a message’s frames and more', () => {
-    const frames = new NativeChatVideoSnapshots()
+    const frames = fresh()
     // Nine frames that notes in the history are on, more than one message carries.
     const used = [0, 1, 2, 3, 4, 5, 6, 7, 8]
     for (const time of used) {
@@ -84,7 +138,7 @@ describe('NativeChatVideoSnapshots', () => {
   })
 
   it('never drops a frame a note is on, and refuses a capture past the byte budget', () => {
-    const frames = new NativeChatVideoSnapshots()
+    const frames = fresh()
     const big = (time: number) => ({
       time,
       png: new Blob([new Uint8Array(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4)]),
@@ -103,13 +157,7 @@ describe('NativeChatVideoSnapshots', () => {
   })
 
   it('keeps a used frame when a larger recapture of it is refused', () => {
-    const frames = new NativeChatVideoSnapshots()
-    const sized = (time: number, bytes: number) => ({
-      time,
-      png: new Blob([new Uint8Array(bytes)]),
-      width: 4,
-      height: 3
-    })
+    const frames = fresh()
     const quarter = NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4
     const used = [0, 1, 2, 3]
     for (const time of used) {
@@ -120,5 +168,27 @@ describe('NativeChatVideoSnapshots', () => {
     expect(frames.add(sized(1, quarter + 1), used)).toBe(false)
     expect(frames.find(1)).toBe(kept)
     expect(frames.size).toBe(4)
+    expect(nativeChatMediaBytesHeld().frames).toBe(frames.bytes())
+  })
+
+  it('shares one budget across viewers, and a closed viewer gives its share back', () => {
+    const quarter = NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4
+    const first = fresh()
+    const used = [0, 1, 2]
+    for (const time of used) {
+      expect(first.add(sized(time, quarter), used)).toBe(true)
+    }
+    // A second viewer, inside a budget of its own, still can't take the window past the shared one.
+    const second = fresh()
+    expect(second.add(sized(0, quarter + 1), [0])).toBe(false)
+    expect(second.size).toBe(0)
+    expect(second.add(sized(0, quarter), [0])).toBe(true)
+    expect(nativeChatMediaBytesHeld().frames).toBe(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES)
+    // Dropping a frame gives its bytes back at once (the newest, frame 2, stays as the spare).
+    first.prune([0])
+    expect(nativeChatMediaBytesHeld().frames).toBe(3 * quarter)
+    first.leave()
+    expect(nativeChatMediaBytesHeld().frames).toBe(quarter)
+    expect(second.add(sized(1, 2 * quarter), [0, 1])).toBe(true)
   })
 })

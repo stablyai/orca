@@ -2,32 +2,46 @@ import { Copy, Download, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   clipboardImageCopyErrorDescription,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
 import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
 
-/** The dock's file actions: Copy and Download for an image, or Open in editor for a video a link
+/** Open in editor's name: with notes, it says they are added to the message on the way. */
+export function nativeChatOpenInEditorLabel(t: Translate, noteCount: number): string {
+  return noteCount > 0
+    ? t(
+        'components.native-chat.notes.openInEditorAddsNotes',
+        'Open in editor and add notes to message'
+      )
+    : t('components.native-chat.notes.openInEditor', 'Open in editor')
+}
+
+/** The dock's file actions:Copy and Download for an image, or Open in editor for a video a link
  *  opened (its file opens there; a video is not copied as a picture). */
 export function NativeChatMediaViewerFileActions({
   title,
   src,
-  onOpenInEditor
+  onOpenInEditor,
+  noteCount = 0
 }: {
   title: string
   src: string | null
   onOpenInEditor?: () => void
+  /** Notes in the viewer: Open in editor adds them to the message first, as Close does. */
+  noteCount?: number
 }): React.JSX.Element {
   const t = useTranslate()
   if (onOpenInEditor) {
+    const label = nativeChatOpenInEditorLabel(t, noteCount)
     return (
       <Button
         type="button"
         onClick={onOpenInEditor}
-        aria-label={t('components.native-chat.notes.openInEditor', 'Open in editor')}
-        title={t('components.native-chat.notes.openInEditor', 'Open in editor')}
+        aria-label={label}
+        title={label}
         variant="media-dock-ghost"
         size="icon-toolbar"
       >

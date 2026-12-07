@@ -41,14 +41,8 @@ export function useNativeChatVideoNotes({
     editor.setConfirm({ reason: 'replace' })
   }
   // A failed capture is said where the notes are: the panel open and the error focused.
-  const onCaptureFailed = (_result: Exclude<NativeChatVideoCaptureResult, 'held'>): void => {
-    editor.setStatus({
-      kind: 'error',
-      message: t(
-        'components.native-chat.notes.captureFailed',
-        'Couldn’t capture this frame. Try again.'
-      )
-    })
+  const onCaptureFailed = (result: Exclude<NativeChatVideoCaptureResult, 'held'>): void => {
+    editor.setStatus({ kind: 'error', message: nativeChatVideoCaptureFailedText(t, result) })
     showPanel()
     requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
   }
@@ -129,9 +123,25 @@ export function useNativeChatVideoNotes({
   const onShownFrame = <T extends NativeChatMediaNote>(list: readonly T[]): T[] =>
     player.playing ? [] : list.filter((note) => nativeChatSameVideoFrame(note.time, player.time))
 
+  const annotateReason = active ? nativeChatVideoAnnotateReason(t, player) : null
   return {
     player,
-    annotateReason: active ? nativeChatVideoAnnotateReason(t, player) : null,
+    annotateReason,
+    /** What the viewer says under the video without hovering; null for an image. `shownScale`:
+     *  the picture's on-screen pixels per video pixel. */
+    notice: (annotating: boolean, shownScale: number): string | null =>
+      active
+        ? nativeChatVideoNotice(t, {
+            annotateReason,
+            annotating,
+            capturing: frames.capturing,
+            size: player.size,
+            shownScale,
+            devicePixelRatio: window.devicePixelRatio
+          })
+        : null,
+    /** Space's Play/Pause, refused like the button while a note on this frame isn't added. */
+    togglePlay: loaded ? (): void => void (canMove() && player.togglePlay()) : null,
     capturing: frames.capturing,
     /** What the picture needs to show the video and its marks. */
     picture: {
@@ -149,14 +159,95 @@ export function useNativeChatVideoNotes({
   }
 }
 
+/** Why a frame wasn't captured, and what helps: a failed read can be tried again; a full store
+ *  can't take one more until the notes so far are added. */
+export function nativeChatVideoCaptureFailedText(
+  t: Translate,
+  result: Exclude<NativeChatVideoCaptureResult, 'held'>
+): string {
+  if (result === 'full') {
+    return t(
+      'components.native-chat.notes.captureFull',
+      'No room for another frame. Close to add these notes, then open the video again for more.'
+    )
+  }
+  return result === 'covered'
+    ? t(
+        'components.native-chat.notes.captureCovered',
+        'Something is covering the frame. Move it away, then try again.'
+      )
+    : t('components.native-chat.notes.captureFailed', 'Couldn’t capture this frame. Try again.')
+}
+
+/** A frame shown with a long edge under this many device pixels is called small: its fine text
+ *  may not read once sent. */
+export const NATIVE_CHAT_VIDEO_SMALL_FRAME_EDGE = 1000
+
+/** Whether the frame a note would be sent with is small: frames are read from the screen, so one
+ *  shown smaller than the video is sent at the shown size. A video that is small itself isn't. */
+export function nativeChatVideoFrameIsSmall(
+  natural: { width: number; height: number },
+  shownScale: number,
+  devicePixelRatio: number
+): boolean {
+  const naturalEdge = Math.max(natural.width, natural.height)
+  const shownEdge = naturalEdge * shownScale * (devicePixelRatio > 0 ? devicePixelRatio : 1)
+  return shownEdge < NATIVE_CHAT_VIDEO_SMALL_FRAME_EDGE && shownEdge < naturalEdge
+}
+
+/** What the viewer says, seen without hovering, under a video: why notes can't be made on it, that
+ *  a frame is being captured (so a click or key that waits for it isn't silently lost), or, while
+ *  annotating a small frame, that frames go at the shown size. */
+export function nativeChatVideoNotice(
+  t: Translate,
+  {
+    annotateReason,
+    annotating,
+    capturing = false,
+    size,
+    shownScale,
+    devicePixelRatio
+  }: {
+    annotateReason: string | null
+    annotating: boolean
+    /** A frame is being read: playing, moving and placing wait for it, and say so. */
+    capturing?: boolean
+    size: { width: number; height: number } | null
+    shownScale: number
+    devicePixelRatio: number
+  }
+): string | null {
+  if (annotateReason) {
+    return annotateReason
+  }
+  if (capturing) {
+    return t('components.native-chat.notes.capturing', 'Capturing this frame…')
+  }
+  return annotating && size && nativeChatVideoFrameIsSmall(size, shownScale, devicePixelRatio)
+    ? t(
+        'components.native-chat.notes.smallFrame',
+        'Frames are sent at the size shown here. A larger window gives a sharper picture.'
+      )
+    : null
+}
+
 /** Why notes can't be made on this video; null when they can. */
 export function nativeChatVideoAnnotateReason(
   t: Translate,
-  player: { size: unknown; hasLength: boolean }
+  player: { size: unknown; hasLength: boolean; seeksWhole: boolean }
 ): string | null {
-  return player.size && !player.hasLength
-    ? t('components.native-chat.notes.noLength', 'Notes need a video with a known length.')
-    : null
+  if (!player.size) {
+    return null
+  }
+  if (!player.hasLength) {
+    return t('components.native-chat.notes.noLength', 'Notes need a video with a known length.')
+  }
+  return player.seeksWhole
+    ? null
+    : t(
+        'components.native-chat.notes.notSeekable',
+        'Notes need a video that can be moved through; this one only plays from the start.'
+      )
 }
 
 /** While a video is annotated it is paused and fitted, with zoom off: notes go on the whole frame

@@ -22,7 +22,10 @@ it('names a copy of a marked copy by generation, never -notes-notes', () => {
   expect(nativeChatNotesImageName('dashboard.png', undefined)).toBe('dashboard-notes.png')
   expect(nativeChatNotesImageName('dashboard-notes.png', undefined)).toBe('dashboard-notes-2.png')
   expect(nativeChatNotesImageName('dashboard-notes-2.png', undefined)).toBe('dashboard-notes-3.png')
-  expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-1_50s-notes.png')
+  // A frame's time reads as the notes text writes it: 1:20 would read as a minute and twenty.
+  expect(nativeChatNotesImageName('clip.mov', 1.5)).toBe('clip-0_01s-notes.png')
+  expect(nativeChatNotesImageName('clip.mov', 1.5, 1)).toBe('clip-0_01.5s-notes.png')
+  expect(nativeChatNotesImageName('clip.mov', 80.25, 2)).toBe('clip-1_20.25s-notes.png')
 })
 
 it('says why notes wait, by what the message box is doing', () => {

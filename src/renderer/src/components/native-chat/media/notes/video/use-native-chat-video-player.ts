@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   nativeChatSameVideoFrame,
   nativeChatVideoHasLength,
+  nativeChatVideoSeeksWhole,
   seekNativeChatVideo
 } from './native-chat-video-frames'
 
@@ -15,6 +16,8 @@ type PlayerState = {
   /** The video's natural size, once its metadata is in. */
   size: { width: number; height: number } | null
   hasLength: boolean
+  /** It can be moved to any time in it, which notes need. */
+  seeksWhole: boolean
   broken: boolean
 }
 
@@ -25,6 +28,7 @@ const INITIAL: PlayerState = {
   speed: 1,
   size: null,
   hasLength: false,
+  seeksWhole: false,
   broken: false
 }
 
@@ -45,6 +49,7 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
         time: video.currentTime,
         duration: Number.isFinite(video.duration) ? video.duration : 0,
         hasLength: nativeChatVideoHasLength(video),
+        seeksWhole: nativeChatVideoSeeksWhole(video),
         ...patch
       })),
     []
@@ -78,6 +83,8 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
       onDurationChange: (event: React.SyntheticEvent<HTMLVideoElement>) =>
         update(event.currentTarget),
       onTimeUpdate: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),
+      // The seekable range can grow as the file is read.
+      onProgress: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),
       onSeeked: (event: React.SyntheticEvent<HTMLVideoElement>) => update(event.currentTarget),
       onPlay: (event: React.SyntheticEvent<HTMLVideoElement>) =>
         update(event.currentTarget, { playing: true }),

@@ -8,9 +8,16 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner', () => ({
 const toastMessage = vi.hoisted(() => vi.fn())
 vi.mock('sonner', () => ({ toast: { message: toastMessage } }))
 
-import { nativeChatVideoLinkRoute, openNativeChatVideoLink } from './native-chat-video-link'
+import {
+  nativeChatVideoLinkRoute,
+  nativeChatVideoNotesUnavailableText,
+  openNativeChatVideoLink,
+  resetNativeChatVideoNotesExplainedForTests,
+  withVideoPrimary
+} from './native-chat-video-link'
 import {
   closeNativeChatVideoNotes,
+  holdNativeChatVideoNotesHost,
   useNativeChatVideoNotesRequest
 } from './native-chat-video-notes-request'
 import { act, renderHook } from '@testing-library/react'
@@ -26,6 +33,7 @@ const link = (path: string, runtimeEnvironmentId: string | null = null) => ({
 beforeEach(() => {
   owner.host = 'local'
   toastMessage.mockClear()
+  resetNativeChatVideoNotesExplainedForTests()
 })
 afterEach(() => document.body.replaceChildren())
 
@@ -36,7 +44,7 @@ it('opens notes only for a video whose workspace is known to be on this computer
   expect(nativeChatVideoLinkRoute(STATE, link('/work/notes.md'), false)).toBeNull()
   // A paired server, the web client, an SSH host, or an owner not yet known keep the editor route.
   expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4', 'env-1'), false)).toBe('not-local')
-  expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4'), true)).toBe('not-local')
+  expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4'), true)).toBe('web')
   owner.host = 'ssh:box'
   expect(nativeChatVideoLinkRoute(STATE, link('/work/demo.mp4'), false)).toBe('not-local')
   owner.host = null
@@ -57,7 +65,44 @@ it('a video that is not local opens in the editor, and says once why notes are n
     ).toBe(true)
   }
   expect(openInEditor).toHaveBeenCalledTimes(2)
-  expect(toastMessage).toHaveBeenCalledTimes(1)
+  // Said once, in words about where the workspace is.
+  expect(toastMessage.mock.calls).toEqual([
+    [
+      'Notes on video frames work for videos in workspaces on this computer, not on SSH hosts or paired servers.'
+    ]
+  ])
+})
+
+it('the link popover’s Open on a video that is not local says why, as a click does', () => {
+  const openInEditor = vi.fn()
+  const editorOpen = vi.fn()
+  const anchor = document.createElement('a')
+  const actions = withVideoPrimary(
+    { primary: { label: 'Open', run: editorOpen } },
+    'not-local',
+    () =>
+      openNativeChatVideoLink({
+        route: 'not-local',
+        absolutePath: '/work/demo.mp4',
+        anchor,
+        openInEditor
+      })
+  )
+  actions.primary.run()
+  expect(openInEditor).toHaveBeenCalledTimes(1)
+  expect(editorOpen).not.toHaveBeenCalled()
+  expect(toastMessage.mock.calls).toEqual([[nativeChatVideoNotesUnavailableText('not-local')]])
+  // Not a video: the popover's Open is its own.
+  const plain = { primary: { label: 'Open', run: editorOpen } }
+  expect(withVideoPrimary(plain, null, () => false)).toBe(plain)
+})
+
+it('words each reason so it holds where it is read', () => {
+  // The web client runs on another computer than the workspace: it never says "this computer".
+  expect(nativeChatVideoNotesUnavailableText('web')).toBe(
+    'Notes on video frames work in the desktop app.'
+  )
+  expect(nativeChatVideoNotesUnavailableText('attached')).toContain('open it from a link')
 })
 
 it('the viewer stays with its chat after the link row that opened it is gone', () => {
@@ -88,5 +133,36 @@ it('the viewer stays with its chat after the link row that opened it is gone', (
   mine.rerender()
   expect(mine.result.current?.path).toBe('/work/demo.mp4')
   act(() => closeNativeChatVideoNotes(mine.result.current!))
+  expect(mine.result.current).toBeNull()
+})
+
+it('a chat that goes drops its open video, but a host that remounts at once keeps it', async () => {
+  const root = document.createElement('div')
+  root.dataset.nativeChatRoot = 'true'
+  const anchor = document.createElement('a')
+  root.append(anchor)
+  document.body.append(root)
+  const mine = renderHook(() => useNativeChatVideoNotesRequest({ current: root }))
+  const leave = holdNativeChatVideoNotesHost(root)
+  act(() => {
+    openNativeChatVideoLink({
+      route: 'notes',
+      absolutePath: '/work/demo.mp4',
+      anchor,
+      openInEditor: () => {}
+    })
+  })
+  // Unmounted and mounted again in one go (a development double mount): still open.
+  leave()
+  const again = holdNativeChatVideoNotesHost(root)
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(mine.result.current?.path).toBe('/work/demo.mp4')
+  // The chat surface goes: its request goes with it, so coming back opens nothing stale.
+  again()
+  await act(async () => {
+    await Promise.resolve()
+  })
   expect(mine.result.current).toBeNull()
 })

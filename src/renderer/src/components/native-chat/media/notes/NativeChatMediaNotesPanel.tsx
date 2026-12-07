@@ -12,7 +12,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   formatNativeChatNoteTime,
   NATIVE_CHAT_NOTE_TEXT_MAX,
-  type NativeChatMediaNote
+  type NativeChatMediaNote,
+  type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
 import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -22,7 +23,7 @@ const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
 /** The notes list and its editor, in the white card the viewer floats at the right (a bottom sheet when narrow). */
 export function NativeChatMediaNotesPanel({
   editor,
-  preciseTimes,
+  timeDigits,
   narrow,
   compact = false,
   onHide,
@@ -30,8 +31,8 @@ export function NativeChatMediaNotesPanel({
   onEditorClosed
 }: {
   editor: NativeChatNotesEditor
-  /** Notes on two frames in the same second show tenths. */
-  preciseTimes: boolean
+  /** Digits after the second that keep every noted frame's time apart. */
+  timeDigits: NativeChatNoteTimeDigits
   narrow: boolean
   /** Slimmer, beside a video in a mid-width window. */
   compact?: boolean
@@ -47,7 +48,7 @@ export function NativeChatMediaNotesPanel({
     note.time === undefined
       ? null
       : t('components.native-chat.notes.atTime', 'at {{time}}', {
-          time: formatNativeChatNoteTime(note.time, preciseTimes)
+          time: formatNativeChatNoteTime(note.time, timeDigits)
         })
   return (
     <section
@@ -148,17 +149,24 @@ export function NativeChatMediaNotesPanel({
               {t('components.native-chat.notes.undo', 'Undo')}
             </Button>
           ) : status.kind === 'error' && status.discard ? (
-            // Closes without these notes: the only way they are dropped. Waits while Close is
-            // adding them again (still focusable, so focus isn't dropped).
-            <Button
-              type="button"
-              variant="media-paper-ghost"
-              size="xs"
-              aria-disabled={editor.locked || undefined}
-              onClick={status.discard}
-            >
-              {t('components.native-chat.notes.discard', 'Discard')}
-            </Button>
+            // Discard closes without these notes: the only way they are dropped, so Copy notes
+            // sits beside it. Both wait while Close is adding them again (still focusable).
+            <span className="flex shrink-0 gap-1">
+              {status.copy ? (
+                <Button type="button" variant="media-paper-ghost" size="xs" onClick={status.copy}>
+                  {t('components.native-chat.notes.copyNotes', 'Copy notes')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="media-paper-ghost"
+                size="xs"
+                aria-disabled={editor.locked || undefined}
+                onClick={status.discard}
+              >
+                {t('components.native-chat.notes.discard', 'Discard')}
+              </Button>
+            </span>
           ) : null}
         </div>
       ) : null}

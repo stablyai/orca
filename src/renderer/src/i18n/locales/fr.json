@@ -23231,8 +23231,20 @@
         "pause": "Pause",
         "noLength": "Les notes nécessitent une vidéo de durée connue.",
         "videoControls": "Commandes vidéo",
-        "videoNotLocal": "Les notes sur les images d’une vidéo fonctionnent pour les vidéos de cet ordinateur.",
-        "zoomWhileAnnotating": "Les notes portent sur l’image entière"
+        "videoNotLocal": "Les notes sur les images d’une vidéo fonctionnent pour les vidéos des espaces de travail de cet ordinateur, pas sur les hôtes SSH ni les serveurs appairés.",
+        "zoomWhileAnnotating": "Les notes portent sur l’image entière",
+        "seekValue": "{{time}} sur {{duration}}",
+        "smallFrame": "Les images sont envoyées à la taille affichée ici. Une fenêtre plus grande donne une image plus nette.",
+        "captureFull": "Plus de place pour une autre image. Fermez pour ajouter ces notes, puis rouvrez la vidéo pour en ajouter d’autres.",
+        "captureCovered": "Quelque chose recouvre l’image. Déplacez-le, puis réessayez.",
+        "capturing": "Capture de cette image…",
+        "notSeekable": "Les notes demandent une vidéo dans laquelle on peut se déplacer ; celle-ci ne se lit que depuis le début.",
+        "videoNeedsDesktop": "Les notes sur les images d’une vidéo fonctionnent dans l’application de bureau.",
+        "videoAttached": "Pour annoter les images d’une vidéo, ouvrez-la depuis un lien dans une réponse.",
+        "openInEditorAddsNotes": "Ouvrir dans l’éditeur et ajouter les notes au message",
+        "copyNotes": "Copier les notes",
+        "notesCopied": "Notes copiées. Supprimer ferme sans les ajouter au message.",
+        "notesCopyFailed": "Impossible de copier les notes."
       }
     },
     "tab": {

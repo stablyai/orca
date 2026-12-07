@@ -23369,8 +23369,20 @@
         "pause": "Pause",
         "noLength": "Notizen brauchen ein Video mit bekannter Länge.",
         "videoControls": "Videosteuerung",
-        "videoNotLocal": "Notizen zu Videobildern gibt es für Videos auf diesem Computer.",
-        "zoomWhileAnnotating": "Notizen gelten für das ganze Bild"
+        "videoNotLocal": "Notizen zu Videobildern gibt es für Videos in Workspaces auf diesem Computer, nicht auf SSH-Hosts oder gekoppelten Servern.",
+        "zoomWhileAnnotating": "Notizen gelten für das ganze Bild",
+        "seekValue": "{{time}} von {{duration}}",
+        "smallFrame": "Bilder werden in der hier gezeigten Größe gesendet. Ein größeres Fenster ergibt ein schärferes Bild.",
+        "captureFull": "Kein Platz für ein weiteres Bild. Schließe, um diese Notizen hinzuzufügen, und öffne das Video dann erneut für weitere.",
+        "captureCovered": "Etwas verdeckt das Bild. Schiebe es weg und versuche es dann erneut.",
+        "capturing": "Dieses Bild wird erfasst…",
+        "notSeekable": "Notizen brauchen ein Video, in dem man springen kann; dieses spielt nur von Anfang an ab.",
+        "videoNeedsDesktop": "Notizen zu Videobildern gibt es in der Desktop-App.",
+        "videoAttached": "Um Notizen zu Bildern eines Videos hinzuzufügen, öffne es über einen Link in einer Antwort.",
+        "openInEditorAddsNotes": "Im Editor öffnen und Notizen zur Nachricht hinzufügen",
+        "copyNotes": "Notizen kopieren",
+        "notesCopied": "Notizen kopiert. Verwerfen schließt, ohne sie zur Nachricht hinzuzufügen.",
+        "notesCopyFailed": "Die Notizen konnten nicht kopiert werden."
       }
     },
     "tab": {

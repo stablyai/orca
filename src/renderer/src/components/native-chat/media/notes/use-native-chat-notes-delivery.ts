@@ -4,6 +4,7 @@ import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
 import { useTranslate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { showNativeChatNotesNotice } from './native-chat-notes-notice'
+import { copyNativeChatNotesText, nativeChatNotesCopiedText } from './native-chat-notes-copy'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
 import type { useNativeChatNotesEditor } from './use-native-chat-notes-editor'
 import { observeNativeChatPrimaryComposerIn } from '../../composer/focus/native-chat-composer-destination'
@@ -169,7 +170,16 @@ export function useNativeChatNotesDelivery({
   }, [])
   const showError = useCallback(
     (message: string, discard?: () => void): void => {
-      editor.setStatus({ kind: 'error', message, ...(discard ? { discard } : {}) })
+      // Wherever Discard is offered, Copy notes is too: their text leaves with the user.
+      const copy = (): void =>
+        void copyNativeChatNotesText(latest.current.title, latest.current.notes).then((copied) =>
+          editor.setStatus({
+            kind: 'error',
+            message: nativeChatNotesCopiedText(translate, copied),
+            ...(discard ? { discard, copy } : {})
+          })
+        )
+      editor.setStatus({ kind: 'error', message, ...(discard ? { discard, copy } : {}) })
       // The failure is shown where the notes are: back to annotating, the panel open, the error focused.
       onRestored()
       showPanel()

@@ -24507,8 +24507,20 @@
         "pause": "Pausar",
         "noLength": "As notas precisam de um vídeo com duração conhecida.",
         "videoControls": "Controles de vídeo",
-        "videoNotLocal": "Notas em quadros de vídeo funcionam para vídeos neste computador.",
-        "zoomWhileAnnotating": "As notas vão no quadro inteiro"
+        "videoNotLocal": "Notas em quadros de vídeo funcionam para vídeos em espaços de trabalho neste computador, não em hosts SSH nem em servidores pareados.",
+        "zoomWhileAnnotating": "As notas vão no quadro inteiro",
+        "seekValue": "{{time}} de {{duration}}",
+        "smallFrame": "Os quadros são enviados no tamanho mostrado aqui. Uma janela maior dá uma imagem mais nítida.",
+        "captureFull": "Não há espaço para outro quadro. Feche para adicionar estas notas e depois abra o vídeo de novo para adicionar mais.",
+        "captureCovered": "Algo está cobrindo o quadro. Afaste-o e tente de novo.",
+        "capturing": "Capturando este quadro…",
+        "notSeekable": "As notas precisam de um vídeo em que seja possível avançar e voltar; este só é reproduzido desde o início.",
+        "videoNeedsDesktop": "Notas em quadros de vídeo funcionam no aplicativo para desktop.",
+        "videoAttached": "Para adicionar notas aos quadros de um vídeo, abra-o por um link em uma resposta.",
+        "openInEditorAddsNotes": "Abrir no editor e adicionar as notas à mensagem",
+        "copyNotes": "Copiar notas",
+        "notesCopied": "Notas copiadas. Descartar fecha sem adicioná-las à mensagem.",
+        "notesCopyFailed": "Não foi possível copiar as notas."
       }
     },
     "tab": {

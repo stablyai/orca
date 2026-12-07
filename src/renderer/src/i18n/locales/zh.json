@@ -22259,8 +22259,20 @@
         "pause": "暂停",
         "noLength": "需要已知时长的视频才能添加备注。",
         "videoControls": "视频控件",
-        "videoNotLocal": "视频帧备注适用于这台电脑上的视频。",
-        "zoomWhileAnnotating": "备注添加在整个画面上"
+        "videoNotLocal": "视频帧备注适用于这台电脑上工作区中的视频，不适用于 SSH 主机或已配对服务器上的视频。",
+        "zoomWhileAnnotating": "备注添加在整个画面上",
+        "seekValue": "{{time}} / {{duration}}",
+        "smallFrame": "帧会按此处显示的大小发送。窗口越大，画面越清晰。",
+        "captureFull": "没有空间再截取帧了。关闭以添加这些备注，然后重新打开视频继续添加。",
+        "captureCovered": "有东西挡住了画面。移开后再试一次。",
+        "capturing": "正在截取此帧…",
+        "notSeekable": "备注需要可以拖动进度的视频；这个视频只能从头播放。",
+        "videoNeedsDesktop": "视频帧备注可在桌面应用中使用。",
+        "videoAttached": "要为视频帧添加备注，请从回复中的链接打开视频。",
+        "openInEditorAddsNotes": "在编辑器中打开并将备注添加到消息",
+        "copyNotes": "复制备注",
+        "notesCopied": "备注已复制。丢弃会关闭且不将其添加到消息。",
+        "notesCopyFailed": "无法复制备注。"
       }
     },
     "tab": {

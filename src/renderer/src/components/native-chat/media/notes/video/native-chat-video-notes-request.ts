@@ -35,6 +35,31 @@ export function closeNativeChatVideoNotes(request: NativeChatVideoNotesRequest):
   }
 }
 
+/** How many notes hosts each chat surface has mounted now. */
+const hosts = new Map<HTMLElement, number>()
+
+/** Marks a notes host for the chat at `root` as mounted; the returned function, on unmount, drops
+ *  that chat's open request once no host for it is left. So the window holds no chat that went,
+ *  and coming back to one never reopens a viewer whose notes already left with it. Checked after a
+ *  microtask, so a host that remounts at once (a development double mount) keeps its request. */
+export function holdNativeChatVideoNotesHost(root: HTMLElement): () => void {
+  hosts.set(root, (hosts.get(root) ?? 0) + 1)
+  return () => {
+    const left = (hosts.get(root) ?? 1) - 1
+    if (left > 0) {
+      hosts.set(root, left)
+    } else {
+      hosts.delete(root)
+    }
+    queueMicrotask(() => {
+      if (!hosts.has(root) && current?.root === root) {
+        current = null
+        emit()
+      }
+    })
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)

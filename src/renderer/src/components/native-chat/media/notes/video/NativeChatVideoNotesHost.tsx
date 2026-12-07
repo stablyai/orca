@@ -1,8 +1,12 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { readNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import { NativeChatMediaViewer } from '../NativeChatMediaViewer'
+import { nativeChatSentNotesNumberMax } from '../native-chat-media-notes'
+import { nativeChatNotesPrimaryDestination } from '../native-chat-notes-handoff'
 import {
   closeNativeChatVideoNotes,
+  holdNativeChatVideoNotesHost,
   useNativeChatVideoNotesRequest
 } from './native-chat-video-notes-request'
 import { useNativeChatVideoSrc } from './use-native-chat-video-src'
@@ -16,8 +20,18 @@ export function NativeChatVideoNotesHost({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const request = useNativeChatVideoNotesRequest(root)
+  useEffect(() => {
+    const element = root.current
+    return element ? holdNativeChatVideoNotesHost(element) : undefined
+  }, [root])
   // The chat's message box is found from here: inside the chat, wherever the link went.
   const opener = useMemo(() => ({ current: request?.root ?? null }), [request])
+  // Numbering goes on after the notes already in the message (a second pass over the same video,
+  // or notes on an image), read from its text as for an image chip: nothing else is stored.
+  const offset = useMemo(() => {
+    const scopeKey = request ? nativeChatNotesPrimaryDestination(request.root)?.scopeKey : null
+    return scopeKey ? nativeChatSentNotesNumberMax(readNativeChatComposerDraft(scopeKey).text) : 0
+  }, [request])
   const { src, failed } = useNativeChatVideoSrc(request?.path ?? null)
   if (!request) {
     return null
@@ -35,6 +49,7 @@ export function NativeChatVideoNotesHost({
       title={request.title}
       source={{ path: request.path }}
       opener={opener}
+      offset={offset}
       onOpenInEditor={request.openInEditor}
       fallback={
         <span className="text-sm text-media-canvas-foreground">

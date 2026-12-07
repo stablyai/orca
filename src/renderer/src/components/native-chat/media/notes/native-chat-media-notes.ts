@@ -79,7 +79,8 @@ export function nativeChatSameNoteFrame(a: number | undefined, b: number | undef
   )
 }
 
-/** Notes grouped by video frame (images have one group), in first-note order. */
+/** Notes grouped by video frame (images have one group): frames in time order, each frame's notes
+ *  in the order they were made. */
 export function groupNativeChatNotesByFrame<T extends NativeChatMediaNote>(
   notes: readonly T[]
 ): T[][] {
@@ -92,40 +93,76 @@ export function groupNativeChatNotesByFrame<T extends NativeChatMediaNote>(
       groups.push([note])
     }
   }
-  return groups
+  // Stable, so images (no time) and equal times keep their order.
+  return groups.sort((a, b) => (a[0]?.time ?? 0) - (b[0]?.time ?? 0))
 }
 
-/** "0:02", or "0:02.4" when another noted frame falls in the same second. */
-export function formatNativeChatNoteTime(time: number, precise: boolean): string {
-  const whole = Math.floor(time + 1e-6)
+/** Digits after the second a time is shown with: 0 ("0:02"), 1 ("0:02.4"), 2 or 3. */
+export type NativeChatNoteTimeDigits = 0 | 1 | 2 | 3
+
+const toMilliseconds = (time: number): number => Math.max(0, Math.round(time * 1000))
+
+/** "0:02", "0:02.4", "0:02.41" or "0:02.413": the time cut (not rounded) to `digits`. */
+export function formatNativeChatNoteTime(time: number, digits: NativeChatNoteTimeDigits): string {
+  const ms = toMilliseconds(time)
+  const whole = Math.floor(ms / 1000)
   const minutes = Math.floor(whole / 60)
   const seconds = String(whole % 60).padStart(2, '0')
-  const tenths = precise ? `.${Math.floor((time - whole) * 10 + 1e-6)}` : ''
-  return `${minutes}:${seconds}${tenths}`
+  const fraction =
+    digits > 0
+      ? `.${String(ms % 1000)
+          .padStart(3, '0')
+          .slice(0, digits)}`
+      : ''
+  return `${minutes}:${seconds}${fraction}`
 }
 
-/** Whether two noted frames share a whole second, so their times need tenths to differ. */
-export function nativeChatNoteTimesNeedTenths(notes: readonly NativeChatMediaNote[]): boolean {
-  const frames = groupNativeChatNotesByFrame(notes).map((group) => group[0]?.time)
-  const seconds = frames.flatMap((time) => (time === undefined ? [] : [Math.floor(time + 1e-6)]))
-  return new Set(seconds).size < seconds.length
+/** The fewest digits that give every noted frame its own time: whole seconds when no two share
+ *  one, tenths when two share a second, and so on to the millisecond that names a frame. */
+export function nativeChatNoteTimeDigits(
+  notes: readonly NativeChatMediaNote[]
+): NativeChatNoteTimeDigits {
+  const frames = groupNativeChatNotesByFrame(notes).flatMap((group) =>
+    group[0]?.time === undefined ? [] : [toMilliseconds(group[0].time)]
+  )
+  for (const digits of [0, 1, 2] as const) {
+    const unit = 10 ** (3 - digits)
+    if (new Set(frames.map((ms) => Math.floor(ms / unit))).size === frames.length) {
+      return digits
+    }
+  }
+  return 3
 }
 
-/** The words the agent receives with a marked image: which media, which frame, and each note. */
+const noteLine = (note: NativeChatMediaNote): string =>
+  `${note.number}. ${note.text.trim().replace(/\r?\n/g, ' ')}`
+
+/** The words the agent receives with the marked images. An image: one head and its notes. A video:
+ *  one head, then each frame in time order with its time and its image's file name, then the notes
+ *  on it. Times use the fewest digits that keep every frame's apart. */
 export function nativeChatNotesText(
   mediaName: string,
-  notes: readonly NativeChatMediaNote[],
-  precise: boolean
+  notes: readonly NativeChatMediaNote[]
 ): string {
-  const time = notes[0]?.time
-  const where =
-    time === undefined ? mediaName : `${mediaName} at ${formatNativeChatNoteTime(time, precise)}`
-  const lines = notes.map((note) => `${note.number}. ${note.text.trim().replace(/\r?\n/g, ' ')}`)
-  return [`Notes on ${where} (numbered marks in the attached image):`, ...lines].join('\n')
+  const groups = groupNativeChatNotesByFrame(notes)
+  if (groups.every((group) => group[0]?.time === undefined)) {
+    return [
+      `Notes on ${mediaName} (numbered marks in the attached image):`,
+      ...groups.flat().map(noteLine)
+    ].join('\n')
+  }
+  const digits = nativeChatNoteTimeDigits(notes)
+  const frames = groups.flatMap((group) => {
+    const time = group[0]?.time ?? 0
+    const name = nativeChatNotesImageName(mediaName, time, digits)
+    return [`At ${formatNativeChatNoteTime(time, digits)} (${name}):`, ...group.map(noteLine)]
+  })
+  return [`Notes on ${mediaName}:`, ...frames].join('\n')
 }
 
-/** The marked image's file name: the media's name, its frame time if any, and "-notes". */
-const SENT_NOTES_HEAD = /^Notes on .+ \(numbered marks in the attached image\):$/
+/** A head that starts notes text: an image's, or a video frame's "At 0:01.2 (name.png):". */
+const SENT_NOTES_HEAD =
+  /^(?:Notes on .+ \(numbered marks in the attached image\)|At \d+:\d{2}(?:\.\d{1,3})? \(.+-notes(?:-\d+)?\.png\)):$/
 
 /** The highest note number already drawn into the marked images of a sent message, read from the
  *  notes text it carries, so new notes on one of those images continue after it. */
@@ -148,13 +185,19 @@ export function nativeChatSentNotesNumberMax(text: string): number {
 }
 
 /** `dashboard.png` gives `dashboard-notes.png`; notes on that copy give `dashboard-notes-2.png`, then
- *  `-3`, so a copy of a copy never reads `-notes-notes`. */
-export function nativeChatNotesImageName(mediaName: string, time: number | undefined): string {
+ *  `-3`, so a copy of a copy never reads `-notes-notes`. A video frame adds its time as the notes
+ *  text writes it: `demo.mp4` at 0:01.2 gives `demo-0_01.2s-notes.png`. */
+export function nativeChatNotesImageName(
+  mediaName: string,
+  time: number | undefined,
+  digits: NativeChatNoteTimeDigits = 0
+): string {
   const stem = mediaName.replace(/\.[^.]+$/, '')
   const marked = /^(.+)-notes(?:-(\d+))?$/.exec(stem)
   const base = marked ? marked[1] : stem
   const generation = marked ? Number(marked[2] ?? 1) + 1 : 1
-  const frame = time === undefined ? '' : `-${time.toFixed(2).replace('.', '_')}s`
+  const frame =
+    time === undefined ? '' : `-${formatNativeChatNoteTime(time, digits).replace(':', '_')}s`
   return `${base}${frame}-notes${generation > 1 ? `-${generation}` : ''}.png`
 }
 

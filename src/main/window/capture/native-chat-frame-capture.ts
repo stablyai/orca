@@ -15,6 +15,7 @@ import {
   type BitmapImageFactory
 } from '../../plugins/view/plugin-view-capture'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
+import { admitNativeChatMediaWork } from './native-chat-media-admission'
 import {
   GENERATED_NOTE_IMAGE_MAX_BYTES,
   GENERATED_NOTE_IMAGE_MAX_EDGE
@@ -131,20 +132,16 @@ export type NativeChatFrameCaptureEnv = {
   fromBitmap: BitmapImageFactory
 }
 
-// One capture at a time in this process, across windows and chats: each holds its own budget.
-let captures: Promise<unknown> = Promise.resolve()
-
 /** The pixels on screen inside `rect` (CSS pixels of the sender's page) as a PNG within the notes
  *  image limits. Why a screen capture: a video served by the media scheme taints a canvas, so the
- *  renderer can't read its frame itself. */
+ *  renderer can't read its frame itself. One at a time with every other capture and notes-image
+ *  save in this process (a shared admission), across windows and chats. */
 export function captureNativeChatFrame(
   contents: WebContents,
   rect: NativeChatFrameCaptureRect,
   env: NativeChatFrameCaptureEnv
 ): Promise<{ png: Uint8Array; width: number; height: number }> {
-  const run = captures.then(() => captureNow(contents, rect, env))
-  captures = run.catch(() => undefined)
-  return run
+  return admitNativeChatMediaWork(() => captureNow(contents, rect, env))
 }
 
 async function captureNow(

@@ -10,7 +10,7 @@ import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pa
 import { NativeChatMediaViewerFileActions } from './NativeChatMediaViewerFileActions'
 import type { NativeChatMediaViewerLayout } from './use-native-chat-media-viewer-narrow'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
-import { nativeChatNoteTimesNeedTenths } from './native-chat-media-notes'
+import { nativeChatNoteTimeDigits } from './native-chat-media-notes'
 import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -84,7 +84,8 @@ export function NativeChatMediaViewerDock({
   onShowNotes,
   onOpenInEditor,
   zoomLockedReason = null,
-  transport = null
+  transport = null,
+  notice = null
 }: {
   title: string
   src: string | null
@@ -111,6 +112,9 @@ export function NativeChatMediaViewerDock({
   zoomLockedReason?: string | null
   /** A video's playback bar, shown above the dock. */
   transport?: React.ReactNode
+  /** A line said above the controls, seen without hovering: why notes can't be made here, or how
+   *  the frames will be sent. */
+  notice?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const dockWrapperRef = useRef<HTMLDivElement>(null)
@@ -169,6 +173,14 @@ export function NativeChatMediaViewerDock({
         desiredTop === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
       )}
     >
+      {notice ? (
+        <p
+          role="status"
+          className="pointer-events-auto max-w-[min(32rem,100%)] rounded-lg bg-media-surface px-2.5 py-1 text-center text-xs text-media-paper-foreground/85 shadow-floating backdrop-blur-md"
+        >
+          {notice}
+        </p>
+      ) : null}
       {transport}
       <div
         role="group"
@@ -283,7 +295,12 @@ export function NativeChatMediaViewerDock({
             <span className="tabular-nums">{noteCount}</span>
           </Button>
         ) : null}
-        <NativeChatMediaViewerFileActions title={title} src={src} onOpenInEditor={onOpenInEditor} />
+        <NativeChatMediaViewerFileActions
+          title={title}
+          src={src}
+          onOpenInEditor={onOpenInEditor}
+          noteCount={noteCount}
+        />
       </div>
     </div>
   )
@@ -319,7 +336,7 @@ export function NativeChatMediaNotesHolder({
     >
       <NativeChatMediaNotesPanel
         editor={editor}
-        preciseTimes={nativeChatNoteTimesNeedTenths(editor.notes)}
+        timeDigits={nativeChatNoteTimeDigits(editor.notes)}
         narrow={narrow}
         compact={compact}
         onHide={onHide}

@@ -7,14 +7,11 @@ vi.mock('electron', () => ({
   screen: { getDisplayMatching: vi.fn() },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() }
 }))
-vi.mock('../clipboard/clipboard-ipc-sender-trust', () => ({
-  assertTrustedClipboardSender: vi.fn((event: { trusted?: boolean }) => {
-    if (!event.trusted) {
-      throw new Error('Untrusted sender')
-    }
-  })
-}))
+// The real sender check runs; only the popout window module (which opens windows) is left out.
+vi.mock('../dashboard-popout-window', () => ({ isDashboardPopoutRenderer: () => false }))
 
+import { setTrustedClipboardRendererWebContentsId } from '../clipboard/clipboard-ipc-sender-trust'
+import { queueGeneratedNoteImageSave } from '../clipboard/generated-note-image-admission'
 import {
   captureNativeChatFrame,
   nativeChatFrameCaptureRect,
@@ -153,23 +150,45 @@ describe('captureNativeChatFrame', () => {
     fromBitmap: fromBitmap(pngBytes)
   })
 
-  it('assembles the tiles into one PNG of the planned size', async () => {
+  it('puts each screen read where it belongs in the frame, reading no more than a tile at once', async () => {
     const { fake, capturePage } = contents(2)
-    const result = await captureNativeChatFrame(
-      fake,
-      { x: 0, y: 0, width: 1200, height: 600 },
-      env(2)
-    )
-    // 1200×600 points at 2x are 2400×1200 device pixels: 512-point tiles, 3 across and 2 down.
-    expect(capturePage).toHaveBeenCalledTimes(6)
-    for (const [rect, options] of capturePage.mock.calls) {
-      expect(rect.width).toBeLessThanOrEqual(512)
-      expect(rect.height).toBeLessThanOrEqual(512)
-      expect(options).toEqual({ stayHidden: true })
+    // Each read is filled with its own number, so the assembled frame shows where each landed.
+    let reads = 0
+    capturePage.mockImplementation(async (rect: { width: number; height: number }) => {
+      reads += 1
+      return image(rect.width * 2, rect.height * 2, reads)
+    })
+    let assembled: Buffer | null = null
+    const keep = vi.fn((bitmap: Buffer, size: { width: number; height: number }) => {
+      assembled = Buffer.from(bitmap)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the capture reads only the FakeImage members.
+      return image(size.width, size.height) as unknown as NativeImage
+    })
+    const rect = { x: 0, y: 0, width: 1200, height: 600 }
+    const result = await captureNativeChatFrame(fake, rect, { ...env(2), fromBitmap: keep })
+    const plan = planNativeChatFrameCapture(rect, {
+      zoomFactor: 1,
+      viewport: env(2).viewport,
+      scaleFactor: 2
+    })
+    expect(result).toMatchObject(plan.output)
+    // Every pixel of each tile's target came from that tile's read, in plan order.
+    plan.tiles.forEach(({ target }, index) => {
+      for (const [x, y] of [
+        [target.x, target.y],
+        [target.x + target.width - 1, target.y + target.height - 1]
+      ]) {
+        expect(assembled![(y! * plan.output.width + x!) * 4]).toBe(index + 1)
+      }
+    })
+    // 2400×1200 device pixels never read as one bitmap: no read over a tile's edge.
+    for (const [read] of capturePage.mock.calls) {
+      expect(read.width * 2).toBeLessThanOrEqual(NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE)
+      expect(read.height * 2).toBeLessThanOrEqual(NATIVE_CHAT_FRAME_CAPTURE_TILE_EDGE)
     }
-    expect(result.width).toBeLessThanOrEqual(NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE)
-    expect(result.width / result.height).toBeCloseTo(2, 1)
-    expect(result.png.byteLength).toBe(16)
+    expect(Math.max(result.width, result.height)).toBeLessThanOrEqual(
+      NATIVE_CHAT_FRAME_CAPTURE_OUTPUT_EDGE
+    )
   })
 
   it('draws an encoding over the byte limit smaller, then refuses', async () => {
@@ -215,28 +234,33 @@ describe('captureNativeChatFrame', () => {
     ).rejects.toThrow('Nothing was drawn to capture')
   })
 
-  it('runs one capture at a time', async () => {
+  it('never runs at once with another capture or a notes-image save, across windows', async () => {
     let active = 0
     let most = 0
-    const { fake, capturePage } = contents(1)
-    capturePage.mockImplementation(async (rect: { width: number; height: number }) => {
+    const busy = async <T>(result: T): Promise<T> => {
       active += 1
       most = Math.max(most, active)
-      // A macrotask yield: captures that were not serialized would overlap here.
+      // A macrotask yield: work that was not admitted one at a time would overlap here.
       await new Promise((resolve) => setTimeout(resolve, 0))
       active -= 1
-      return image(rect.width, rect.height)
-    })
-    await Promise.all([
+      return result
+    }
+    const { fake, capturePage } = contents(1)
+    capturePage.mockImplementation(async (rect: { width: number; height: number }) =>
+      busy(image(rect.width, rect.height))
+    )
+    const done = await Promise.all([
       captureNativeChatFrame(fake, { x: 0, y: 0, width: 100, height: 100 }, env(1)),
-      captureNativeChatFrame(fake, { x: 0, y: 0, width: 100, height: 100 }, env(1)),
-      // A failure does not stop the captures after it.
+      queueGeneratedNoteImageSave(() => busy('saved')),
+      // A failure does not stop the work after it.
       captureNativeChatFrame(fake, { x: 9000, y: 0, width: 100, height: 100 }, env(1)).catch(
-        () => null
+        () => 'refused'
       ),
+      queueGeneratedNoteImageSave(() => busy('saved')),
       captureNativeChatFrame(fake, { x: 0, y: 0, width: 100, height: 100 }, env(1))
     ])
     expect(most).toBe(1)
+    expect(done.slice(1, 4)).toEqual(['saved', 'refused', 'saved'])
   })
 })
 
@@ -247,10 +271,20 @@ describe('registerNativeChatFrameCaptureChannel', () => {
       handle: (channel, listener) => handlers.set(channel, listener)
     })
     const handler = handlers.get('nativeChat:captureFrame')!
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the trust check reads only this field.
-    const untrusted = { trusted: false, sender: {} } as unknown as IpcMainInvokeEvent
+    setTrustedClipboardRendererWebContentsId(1)
+    const from = (id: number) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the trust check reads only these sender members.
+      ({
+        sender: { id, isDestroyed: () => false, getType: () => 'window', getURL: () => '' }
+      }) as unknown as IpcMainInvokeEvent
+    // Another window or a webview can't read the screen through this channel.
     await expect(async () =>
-      handler(untrusted, { x: 0, y: 0, width: 10, height: 10 })
-    ).rejects.toThrow('Untrusted sender')
+      handler(from(2), { x: 0, y: 0, width: 10, height: 10 })
+    ).rejects.toThrow('Unauthorized')
+    // The main window gets past the check (and on to the capture, which has no real window here).
+    await expect(async () =>
+      handler(from(1), { x: 0, y: 0, width: 10, height: 10 })
+    ).rejects.not.toThrow('Unauthorized')
+    setTrustedClipboardRendererWebContentsId(null)
   })
 })

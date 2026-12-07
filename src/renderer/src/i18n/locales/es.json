@@ -22831,8 +22831,20 @@
         "pause": "Pausar",
         "noLength": "Las notas necesitan un vídeo de duración conocida.",
         "videoControls": "Controles de vídeo",
-        "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de este equipo.",
-        "zoomWhileAnnotating": "Las notas van sobre el fotograma completo"
+        "videoNotLocal": "Las notas en fotogramas de vídeo funcionan con vídeos de espacios de trabajo en este equipo, no en hosts SSH ni servidores vinculados.",
+        "zoomWhileAnnotating": "Las notas van sobre el fotograma completo",
+        "seekValue": "{{time}} de {{duration}}",
+        "smallFrame": "Los fotogramas se envían al tamaño que se ve aquí. Una ventana más grande da una imagen más nítida.",
+        "captureFull": "No hay espacio para otro fotograma. Cierra para añadir estas notas y vuelve a abrir el vídeo para añadir más.",
+        "captureCovered": "Algo tapa el fotograma. Apártalo y vuelve a intentarlo.",
+        "capturing": "Capturando este fotograma…",
+        "notSeekable": "Las notas necesitan un vídeo en el que se pueda avanzar y retroceder; este solo se reproduce desde el principio.",
+        "videoNeedsDesktop": "Las notas en fotogramas de vídeo funcionan en la aplicación de escritorio.",
+        "videoAttached": "Para añadir notas a los fotogramas de un vídeo, ábrelo desde un enlace en una respuesta.",
+        "openInEditorAddsNotes": "Abrir en el editor y añadir las notas al mensaje",
+        "copyNotes": "Copiar notas",
+        "notesCopied": "Notas copiadas. Descartar cierra sin añadirlas al mensaje.",
+        "notesCopyFailed": "No se pudieron copiar las notas."
       }
     },
     "tab": {

@@ -9,6 +9,15 @@ import type { NativeChatVideoPlayer } from './video/use-native-chat-video-player
 
 /** The media as laid out by the viewport: the image or the video, with the numbered marks over it.
  *  A video's marks show only on their own frame and hide while a frame is captured. */
+/** The video element's look. While a frame is captured it has square corners and no shadow: the
+ *  capture reads its whole box, and a rounded corner would send the backdrop behind it. */
+export function nativeChatVideoElementClass(capturing: boolean): string {
+  return cn(
+    'pointer-events-none size-full object-contain',
+    capturing ? 'rounded-none' : 'rounded-md shadow-floating'
+  )
+}
+
 export function NativeChatMediaViewerPicture({
   kind,
   src,
@@ -84,7 +93,7 @@ export function NativeChatMediaViewerPicture({
               playsInline
               aria-label={title}
               {...videoProps}
-              className="pointer-events-none size-full rounded-md object-contain shadow-floating"
+              className={nativeChatVideoElementClass(capturing)}
             />
           ) : (
             <img

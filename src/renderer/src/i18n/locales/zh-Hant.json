@@ -23052,8 +23052,20 @@
         "pause": "暫停",
         "noLength": "需要已知長度的影片才能加入備註。",
         "videoControls": "影片控制項",
-        "videoNotLocal": "影片畫面備註僅適用於這台電腦上的影片。",
-        "zoomWhileAnnotating": "備註會加在整個畫面上"
+        "videoNotLocal": "影片畫面備註適用於這台電腦上工作區中的影片，不適用於 SSH 主機或已配對伺服器上的影片。",
+        "zoomWhileAnnotating": "備註會加在整個畫面上",
+        "seekValue": "{{time}} / {{duration}}",
+        "smallFrame": "畫面會以此處顯示的大小傳送。視窗越大，畫面越清晰。",
+        "captureFull": "沒有空間再擷取畫面了。關閉以加入這些備註，然後重新開啟影片繼續加入。",
+        "captureCovered": "有東西擋住了畫面。移開後再試一次。",
+        "capturing": "正在擷取此畫面…",
+        "notSeekable": "備註需要可以拖曳進度的影片；這部影片只能從頭播放。",
+        "videoNeedsDesktop": "影片畫面備註可在桌面應用程式中使用。",
+        "videoAttached": "若要為影片畫面加入備註，請從回覆中的連結開啟影片。",
+        "openInEditorAddsNotes": "在編輯器中開啟並將備註加入訊息",
+        "copyNotes": "複製備註",
+        "notesCopied": "備註已複製。捨棄會關閉且不將其加入訊息。",
+        "notesCopyFailed": "無法複製備註。"
       }
     },
     "tab": {

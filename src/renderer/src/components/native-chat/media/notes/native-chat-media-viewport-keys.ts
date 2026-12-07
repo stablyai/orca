@@ -157,7 +157,8 @@ export function handleNativeChatMediaDialogKey(
     step,
     startAnnotating,
     finishAnnotating,
-    togglePanel
+    togglePanel,
+    togglePlay = null
   }: {
     editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
     annotating: boolean
@@ -166,11 +167,26 @@ export function handleNativeChatMediaDialogKey(
     startAnnotating: () => void
     finishAnnotating: () => void
     togglePanel: () => void
+    /** A video's Play/Pause, for Space; null for an image. */
+    togglePlay?: (() => void) | null
   }
 ): void {
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
   if (typing) {
+    return
+  }
+  // Space plays or pauses, except on a button, where it presses that button instead.
+  if (
+    event.key === ' ' &&
+    togglePlay &&
+    !(event.target instanceof HTMLButtonElement) &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  ) {
+    event.preventDefault()
+    togglePlay()
     return
   }
   if (event.key.toLowerCase() === 'z' && (isMacPlatform() ? event.metaKey : event.ctrlKey)) {

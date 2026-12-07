@@ -23379,8 +23379,20 @@
         "pause": "Duraklat",
         "noLength": "Notlar için uzunluğu bilinen bir video gerekir.",
         "videoControls": "Video denetimleri",
-        "videoNotLocal": "Video karelerine notlar bu bilgisayardaki videolarda çalışır.",
-        "zoomWhileAnnotating": "Notlar karenin tamamına eklenir"
+        "videoNotLocal": "Video karelerine not ekleme, bu bilgisayardaki çalışma alanlarında bulunan videolarda çalışır; SSH sunucularında veya eşlenmiş sunucularda çalışmaz.",
+        "zoomWhileAnnotating": "Notlar karenin tamamına eklenir",
+        "seekValue": "{{time}} / {{duration}}",
+        "smallFrame": "Kareler burada gösterilen boyutta gönderilir. Daha büyük bir pencere daha net bir görüntü verir.",
+        "captureFull": "Başka bir kare için yer yok. Bu notları eklemek için kapat, daha fazlası için videoyu yeniden aç.",
+        "captureCovered": "Kareyi bir şey kapatıyor. Onu kenara çekip yeniden dene.",
+        "capturing": "Bu kare yakalanıyor…",
+        "notSeekable": "Notlar için içinde ileri geri gidilebilen bir video gerekir; bu video yalnızca baştan oynatılabiliyor.",
+        "videoNeedsDesktop": "Video karelerine not ekleme masaüstü uygulamasında çalışır.",
+        "videoAttached": "Bir videonun karelerine not eklemek için onu bir yanıttaki bağlantıdan aç.",
+        "openInEditorAddsNotes": "Düzenleyicide aç ve notları mesaja ekle",
+        "copyNotes": "Notları kopyala",
+        "notesCopied": "Notlar kopyalandı. Sil, notları mesaja eklemeden kapatır.",
+        "notesCopyFailed": "Notlar kopyalanamadı."
       }
     },
     "tab": {
