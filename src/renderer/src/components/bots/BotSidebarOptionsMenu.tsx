@@ -68,9 +68,11 @@ function BotHostsOptionItem({
 
 /** The Bots header's options: which computers' bots list, how they order and what they leave out. */
 export function BotSidebarOptionsMenu({
-  entries
+  entries,
+  onMenuOpenChange
 }: {
   entries: readonly HostedEntry[]
+  onMenuOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const sharingOffered = useTeamSharingOffered()
@@ -110,6 +112,7 @@ export function BotSidebarOptionsMenu({
           : title
       }
       tooltip={title}
+      onMenuOpenChange={onMenuOpenChange}
     >
       {showHosts ? (
         <>

@@ -325,7 +325,7 @@ export function createClaudeChildTreeReaper(
     },
     get treeUnobservable() {
       // Also before a post-exit capture records it: no capture of an exited root is ever admitted.
-      return snapshots && !observed && exited()
+      return (snapshots ? !observed : !windowsTree) && exited()
     }
   }
 }

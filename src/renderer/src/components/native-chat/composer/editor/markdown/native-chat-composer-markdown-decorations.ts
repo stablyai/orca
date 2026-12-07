@@ -60,9 +60,14 @@ export function chunkDecorations(
     }
   }
   for (const mark of syntax.marks.filter(within)) {
+    const isCode = mark.mark === 'code'
     inline(mark.from + mark.open, mark.to - mark.close, { class: MARK_CLASS[mark.mark] })
-    inline(mark.from, mark.from + mark.open, { class: 'nc-md-hidden' })
-    inline(mark.to - mark.close, mark.to, { class: 'nc-md-hidden' })
+    inline(mark.from, mark.from + mark.open, {
+      class: isCode ? 'nc-md-code nc-md-code-open' : 'nc-md-hidden'
+    })
+    inline(mark.to - mark.close, mark.to, {
+      class: isCode ? 'nc-md-code nc-md-code-close' : 'nc-md-hidden'
+    })
   }
   for (const { line: number, style, marker } of syntax.lines) {
     if (number < firstLine || number > lastLine) {

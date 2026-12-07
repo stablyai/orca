@@ -71,6 +71,12 @@ function isFailedHookBlock(block: NativeChatBlock): boolean {
   )
 }
 
+/** A failure about a reply that finished (calls it could not check) explains the turn like Orca's
+ *  stop row: it stays visible and leaves that reply the turn's answer. */
+function reportsOnFinishedReply(block: NativeChatBlock): boolean {
+  return block.type === 'text' && block.failure?.kind === 'permissionCheckUnavailable'
+}
+
 /** How the fold reads a transcript row, with the same derivation the row renders from. */
 export function nativeChatTurnFoldRow(
   message: NativeChatMessage,
@@ -125,6 +131,7 @@ function deriveTurnFoldRow(
         block.type === 'text' &&
         (block.tone === 'error' || block.failure?.kind === 'usageLimitReached') &&
         block.presentation !== AGENT_SESSION_ORCA_STOP_PRESENTATION &&
+        !reportsOnFinishedReply(block) &&
         !isFailedHookBlock(block)
     ),
     explainsTurn:
@@ -138,7 +145,8 @@ function deriveTurnFoldRow(
             block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION ||
             block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
             block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION ||
-            block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY)
+            block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY ||
+            reportsOnFinishedReply(block))
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
