@@ -45,7 +45,7 @@ import {
 } from './comment-markdown-block-pipeline'
 import {
   linkGitHubReferences,
-  markEscapedGitHubReferences,
+  remarkMarkEscapedGitHubReferences,
   type GitHubRepoReference
 } from '../../../../shared/github/markdown/github-reference-links'
 
@@ -64,19 +64,6 @@ function remarkNativeChatFileLinks(
   exists: FileLinkExists
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
   return () => (tree) => linkNativeChatFilePaths(tree, exists)
-}
-
-// Runs before the mention, file-link and item passes, which rebuild text nodes without positions.
-// The escape is written into the text, so those passes carry it and the link pass still sees it.
-export function remarkMarkEscapedGitHubReferences(): (
-  tree: Parameters<typeof markEscapedGitHubReferences>[0],
-  file: { value?: unknown }
-) => void {
-  return () => (tree, file) => {
-    if (typeof file.value === 'string') {
-      markEscapedGitHubReferences(tree, file.value)
-    }
-  }
 }
 
 export function remarkGitHubReferences(
@@ -218,7 +205,7 @@ const CommentMarkdown = React.memo(
       // The escape has to be marked before any pass that rebuilds text without positions.
       return linking
         ? [
-            remarkMarkEscapedGitHubReferences(),
+            remarkMarkEscapedGitHubReferences,
             ...withExtension,
             remarkGitHubReferences(githubRepo ?? null)
           ]

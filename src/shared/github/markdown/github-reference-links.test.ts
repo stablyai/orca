@@ -1,13 +1,17 @@
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { expect, it } from 'vitest'
-import { linkGitHubReferences, markEscapedGitHubReferences } from './github-reference-links'
+import { linkGitHubReferences, remarkMarkEscapedGitHubReferences } from './github-reference-links'
 
 type Node = { type: string; value?: string; children?: Node[] }
 
+function parseMarked(markdown: string) {
+  const processor = unified().use(remarkParse).use(remarkMarkEscapedGitHubReferences)
+  return processor.runSync(processor.parse(markdown))
+}
+
 function linkedParagraph(markdown: string): unknown {
-  const tree = unified().use(remarkParse).parse(markdown)
-  markEscapedGitHubReferences(tree, markdown)
+  const tree = parseMarked(markdown)
   linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' })
   return tree.children[0]
 }
@@ -84,10 +88,9 @@ it('leaves a Windows path in front of an escaped reference as written', () => {
 
 it('keeps the escape through text a mention pass rebuilt without positions', () => {
   const markdown = 'row \\#1 and #2'
-  const tree = unified().use(remarkParse).parse(markdown)
-  markEscapedGitHubReferences(tree, markdown)
+  const tree = parseMarked(markdown)
   // Mimic the mention pass: split the paragraph text into fresh nodes that carry no position.
-  const paragraph = tree.children[0] as Node
+  const paragraph: Node = tree.children[0]
   paragraph.children = (paragraph.children ?? []).flatMap((child) => {
     if (child.type !== 'text' || child.value === undefined) {
       return [child]
@@ -130,18 +133,20 @@ it('marks past continuation indentation on the next line of the same text node',
 
 it('keeps a marker out of inline code and leaves its authored text alone', () => {
   const markdown = 'see `a\u{E000}b` and \\#1'
-  const tree = unified().use(remarkParse).parse(markdown) as unknown as {
-    type: 'root'
-    children: { type: string; children: Node[] }[]
-  }
-  markEscapedGitHubReferences(tree, markdown)
-  expect(tree.children[0].children[1]).toMatchObject({ type: 'inlineCode', value: 'a\u{E000}b' })
+  const paragraph = parseMarked(markdown).children[0]
+  expect(paragraph).toMatchObject({
+    type: 'paragraph',
+    children: [
+      { type: 'text', value: 'see ' },
+      { type: 'inlineCode', value: 'a\u{E000}b' },
+      { type: 'text' }
+    ]
+  })
 })
 
 it('keeps an authored escape marker in inline code through the link pass', () => {
   const markdown = 'see `a\u{E000}b` here #3'
-  const tree = unified().use(remarkParse).parse(markdown)
-  markEscapedGitHubReferences(tree, markdown)
+  const tree = parseMarked(markdown)
   linkGitHubReferences(tree, { owner: 'acme', repo: 'widgets' })
   expect(tree.children[0]).toMatchObject({
     type: 'paragraph',
@@ -151,5 +156,23 @@ it('keeps an authored escape marker in inline code through the link pass', () =>
       { type: 'text', value: ' here ' },
       issueLink('#3', 3)
     ]
+  })
+})
+
+it.each([
+  ['R&D', 'R&D'],
+  ['&notAnEntity;', '&notAnEntity;'],
+  ['&#x1F600; &NotEqualTilde;', '😀 ≂̸'],
+  ['a\uE000b &#xE000;', 'a\uE000b \uE000'],
+  ['a\0b &#0;', 'a\uFFFDb \uFFFD']
+])('preserves %s and distinguishes escaped and bare references after it', (source, text) => {
+  expect(linkedParagraph(`${source} \\#1 then #2`)).toMatchObject({
+    children: [{ type: 'text', value: `${text} #1 then ` }, issueLink('#2', 2)]
+  })
+})
+
+it('retains a private-use character in prose without references', () => {
+  expect(linkedParagraph('a\uE000b')).toMatchObject({
+    children: [{ type: 'text', value: 'a\uE000b' }]
   })
 })

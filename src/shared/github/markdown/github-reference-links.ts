@@ -1,3 +1,5 @@
+import type { Root } from 'mdast'
+import type { Processor, Transformer } from 'unified'
 import { githubHostFromIdentityKey } from '../repositories/repository-identity-key'
 
 export type GitHubRepoReference = {
@@ -11,22 +13,11 @@ type MarkdownNode = {
   url?: string
   title?: string | null
   data?: unknown
-  position?: {
-    start: { offset?: number }
-    end?: { offset?: number }
-  }
   children?: MarkdownNode[]
 }
 
-/** The source text the tree was parsed from, so `\#123` can be told from a bare `#123`. */
-export type ReferenceSourceText = string
-
-/**
- * Written into a text value right before the `#` of an escaped reference. Later passes split and
- * rebuild text nodes without positions, so the escape has to travel inside the text itself.
- * Built from its code point: a literal private-use character is too easy to lose in transit.
- */
-const ESCAPED_HASH = String.fromCharCode(0xe000)
+// CommonMark replaces authored NUL (including character references) with U+FFFD before this pass.
+const ESCAPED_HASH = '\0'
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
 
@@ -42,123 +33,46 @@ function isLiteralNode(node: MarkdownNode): boolean {
   return node.type === 'inlineCode' || node.type === 'code' || node.type === 'html'
 }
 
-/** The blockquote markers at the start of a source line, which the parse drops from the text it yields. */
-const BLOCKQUOTE_PREFIX_PATTERN = /^\s*(?:>\s?)+/
-
-/**
- * When `at` sits at the start of a source line, the index where that line's text begins, past its
- * blockquote markers and the continuation indentation the parse drops. A line with no marker, or
- * one that holds no text, is returned unchanged.
- */
-function textStartOfLine(source: ReferenceSourceText, at: number): number {
-  if (at !== 0 && source[at - 1] !== '\n') {
-    return at
-  }
-  const lineEnd = source.indexOf('\n', at)
-  const line = source.slice(at, lineEnd === -1 ? undefined : lineEnd)
-  const prefix = BLOCKQUOTE_PREFIX_PATTERN.exec(line)
-  if (prefix) {
-    return at + prefix[0].length
-  }
-  // Why: up to three leading spaces continue the paragraph and are not part of its text; four
-  // spaces start an indented code block, which is a literal node of its own.
-  const indent = /^ {1,3}(?=\S)/.exec(line)
-  return indent ? at + indent[0].length : at
-}
-
-/**
- * Maps each character of a parsed text node up to `stopAt` back to its index in the source, or null
- * when the node cannot be lined up. Backslash escapes and entities shrink the text, so offsets drift.
- */
-function alignTextToSource(
-  node: MarkdownNode,
-  source: ReferenceSourceText,
-  stopAt: number
-): number[] | null {
-  const { value, position } = node
-  if (value === undefined || position?.start.offset === undefined) {
-    return null
-  }
-  const map: number[] = []
-  let at = position.start.offset
-  for (let index = 0; index <= stopAt && index < value.length; index += 1) {
-    const want = value[index]
-    if (index > 0) {
-      at = textStartOfLine(source, at)
-    }
-    if (source[at] === '\\' && source[at + 1] === want) {
-      at += 2
-    } else if (source[at] === '&') {
-      const terminator = source.indexOf(';', at)
-      if (terminator === -1 || terminator - at > 32) {
-        return null
+/** Record real Markdown escapes during parsing, before later transforms rebuild text nodes. */
+export function remarkMarkEscapedGitHubReferences(this: Processor): Transformer<Root> {
+  const escaped = new WeakMap<MarkdownNode, number[]>()
+  const data = this.data()
+  ;(data.fromMarkdownExtensions ??= []).push({
+    enter: {
+      characterEscapeValue(token) {
+        const text = this.stack.at(-1)
+        if (text?.type === 'text' && this.sliceSerialize(token) === '#') {
+          const offsets = escaped.get(text)
+          if (offsets) {
+            offsets.push(text.value.length)
+          } else {
+            escaped.set(text, [text.value.length])
+          }
+        }
       }
-      at = terminator + 1
-    } else if (source[at] === want) {
-      at += 1
-    } else {
-      return null
     }
-    map.push(at - 1)
-  }
-  return map
-}
+  })
 
-/** Backslashes written directly before the source offset of the `#`. */
-function backslashesBefore(source: ReferenceSourceText, at: number): number {
-  let backslashes = 0
-  for (let index = at - 1; index >= 0 && source[index] === '\\'; index -= 1) {
-    backslashes += 1
+  function markText(node: MarkdownNode): void {
+    if (isSkippedNode(node)) {
+      return
+    }
+    const offsets = escaped.get(node)
+    if (offsets && node.value !== undefined) {
+      const parts: string[] = []
+      let start = 0
+      for (const offset of offsets) {
+        parts.push(node.value.slice(start, offset), ESCAPED_HASH)
+        start = offset
+      }
+      node.value = parts.join('') + node.value.slice(start)
+    }
+    for (const child of node.children ?? []) {
+      markText(child)
+    }
   }
-  return backslashes
-}
 
-/**
- * Marks escaped references before a later pass rebuilds text nodes. Runs on the parse, while text
- * nodes still carry positions into the source; escape parity is decided at the `#` itself, so
- * `acme/widgets\#1` is escaped while `\acme/widgets#1` still links.
- */
-export function markEscapedGitHubReferences(node: MarkdownNode, source: ReferenceSourceText): void {
-  if (!node.children || isSkippedNode(node)) {
-    return
-  }
-  for (const child of node.children) {
-    if (child.type !== 'text' || child.value === undefined) {
-      if (!isLiteralNode(child)) {
-        markEscapedGitHubReferences(child, source)
-      }
-      continue
-    }
-    const value = child.value
-    const lastHash = value.lastIndexOf('#')
-    if (lastHash === -1) {
-      continue
-    }
-    // Node rebuilding passes keep the text as they split it, so marked text is already done.
-    if (value.includes(ESCAPED_HASH)) {
-      continue
-    }
-    const map = alignTextToSource(child, source, lastHash)
-    if (!map) {
-      continue
-    }
-    let marked = ''
-    let cursor = 0
-    let found = false
-    for (let hashIndex = value.indexOf('#'); hashIndex !== -1;) {
-      const at = map[hashIndex]
-      if (at !== undefined && backslashesBefore(source, at) % 2 === 1) {
-        // The escape resolves to the `#` itself, so the marker goes right in front of it.
-        marked += value.slice(cursor, hashIndex) + ESCAPED_HASH
-        cursor = hashIndex
-        found = true
-      }
-      hashIndex = value.indexOf('#', hashIndex + 1)
-    }
-    if (found) {
-      child.value = marked + value.slice(cursor)
-    }
-  }
+  return markText
 }
 
 export function githubReferenceRepo(identityKey: string | null): GitHubRepoReference | null {
