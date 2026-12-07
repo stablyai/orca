@@ -1,4 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import {
+  getProviderRuntimeSessionGeneration,
+  useProviderRuntimeSessionGeneration
+} from '@/runtime/hosts/observations/provider-runtime-context'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -70,7 +74,7 @@ export function PrWatchUpgradeTip({
 }
 
 type PrWatchQueueEntry = { count: number; draft?: PrWatchSettings; chain: Promise<void> }
-const prWatchQueues = new Map<string, PrWatchQueueEntry>()
+const prWatchQueues = new Map<number, PrWatchQueueEntry>()
 const prWatchListeners = new Set<() => void>()
 const notifyPrWatchQueue = (): void => prWatchListeners.forEach((fn) => fn())
 const subscribePrWatchQueue = (fn: () => void): (() => void) => {
@@ -78,15 +82,15 @@ const subscribePrWatchQueue = (fn: () => void): (() => void) => {
   return () => prWatchListeners.delete(fn)
 }
 
-/** Chains PR-watch updates per active runtime environment across Settings and Chat remounts. */
+/** Chains PR-watch updates per runtime session generation across Settings and Chat remounts. */
 export function queuePrWatchUpdate(
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId' | 'prWatch'> | null | undefined,
+  current: PrWatchSettings | undefined,
   patch: PrWatchSettingsPatch,
   persist: (next: ReturnType<typeof buildPrWatchSettingsPatch>) => void | Promise<void>
 ): PrWatchSettings {
-  const key = settings?.activeRuntimeEnvironmentId ?? ''
+  const key = getProviderRuntimeSessionGeneration()
   const q = prWatchQueues.get(key) ?? { count: 0, chain: Promise.resolve() }
-  const next = buildPrWatchSettingsPatch(q.count > 0 ? q.draft : settings?.prWatch, patch)
+  const next = buildPrWatchSettingsPatch(q.count > 0 ? q.draft : current, patch)
   q.count += 1
   q.draft = next.prWatch
   prWatchQueues.set(key, q)
@@ -116,16 +120,16 @@ function ChatPrWatchSetting({
   forceVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const owner = settings.activeRuntimeEnvironmentId ?? ''
+  const generation = useProviderRuntimeSessionGeneration()
   const optimistic = useSyncExternalStore(
     subscribePrWatchQueue,
-    () => prWatchQueues.get(owner)?.draft
+    () => prWatchQueues.get(generation)?.draft
   )
   const effective = optimistic ?? settings.prWatch
   const mode = prWatchModeOf({ prWatch: effective })
   const events = effective?.events ?? DEFAULT_PR_WATCH_EVENTS
   const save = (patch: PrWatchSettingsPatch): void => {
-    queuePrWatchUpdate(settings, patch, updateSettings)
+    queuePrWatchUpdate(settings.prWatch, patch, updateSettings)
   }
   const desc =
     mode === 'wake'
