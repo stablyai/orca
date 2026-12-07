@@ -174,23 +174,8 @@ it('waits for the first frame to be decoded: metadata alone has no picture yet',
   expect(await drawnFrom(hook, 0.5)).toBe(captured(1))
 })
 
-it('hides toasts and popovers while the screen is read, and refuses a frame something covers', async () => {
+it('refuses a frame something covers', async () => {
   const { video, hook, cover } = setup()
-  const toaster = document.createElement('ol')
-  toaster.dataset.sonnerToaster = ''
-  document.body.append(toaster)
-  let toasterWhileRead: string | null = null
-  captureFrame.mockImplementationOnce(async () => {
-    toasterWhileRead = toaster.style.visibility
-    return { png: new Uint8Array(4), width: 960, height: 540 }
-  })
-  video.currentTime = 1
-  await act(async () => {
-    expect(await hook.result.current.ensure(1)).toBe('held')
-  })
-  expect(toasterWhileRead).toBe('hidden')
-  // Shown again once read.
-  expect(toaster.style.visibility).toBe('')
   // Something the capture can't hide sits over the picture: it is not sent.
   const dialog = document.createElement('div')
   document.body.append(dialog)

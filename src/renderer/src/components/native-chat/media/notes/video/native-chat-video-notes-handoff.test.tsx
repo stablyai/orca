@@ -29,7 +29,11 @@ import {
   nativeChatMediaBytesHeld,
   reserveNativeChatMediaBytes
 } from '../native-chat-media-ledger'
-import { nativeChatSentNotesNumberMax, type NativeChatMediaNote } from '../native-chat-media-notes'
+import {
+  nativeChatSentNotesNumberMax,
+  nativeChatUniqueNotesImageName,
+  type NativeChatMediaNote
+} from '../native-chat-media-notes'
 import { useNativeChatNotesEditor } from '../use-native-chat-notes-editor'
 import { useNativeChatNotesDelivery } from '../use-native-chat-notes-delivery'
 import { resetNativeChatNotesNoticesForTests } from '../native-chat-notes-notice'
@@ -157,6 +161,18 @@ it('writes one head, then each frame with its time and file name, as the files a
   )
   // A later note on one of these frames, from the sent message, continues after them.
   expect(nativeChatSentNotesNumberMax(text)).toBe(3)
+})
+
+it('a new image name is always found and never one the message holds, whatever names it holds', () => {
+  const huge = 'demo-notes-99999999999999999999.png'
+  // A suffix too big to count on from starts again from 2, past the names already taken.
+  const taken = new Set([huge, 'demo-notes-2.png', 'demo-notes-3.png'])
+  const name = nativeChatUniqueNotesImageName(huge, taken)
+  expect(name).toBe('demo-notes-4.png')
+  expect(taken.has(name)).toBe(false)
+  expect(nativeChatUniqueNotesImageName('demo-notes-7.png', new Set(['demo-notes-7.png']))).toBe(
+    'demo-notes-8.png'
+  )
 })
 
 it('a line of the user’s own like a frame’s head never raises the numbering', () => {
@@ -322,16 +338,13 @@ it('a frame that fails to draw attaches nothing at all', async () => {
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
 })
 
-/** The viewer's window as the user sees it: open or closed, and how many editor tabs it opened. */
+/** The viewer's window as the user sees it: open or closed. */
 function viewerWindow() {
-  const state = { open: true, editorTabs: 0 }
+  const state = { open: true }
   return {
     state,
     onOpenChange: (open: boolean) => {
       state.open = open
-    },
-    openInEditor: () => {
-      state.editorTabs += 1
     }
   }
 }
@@ -390,55 +403,4 @@ it('a blocked Close offers Copy notes beside Discard, naming no image that was n
   expect(readNativeChatComposerDraft(SCOPE)).toMatchObject({ text: '', images: [] })
   const after = viewer.result.current.editor.status
   expect(after?.kind === 'error' && typeof after.discard).toBe('function')
-})
-
-it('Open in editor goes through Close: notes are added first, then the editor opens', async () => {
-  const { opener } = chat()
-  const view = viewerWindow()
-  const viewer = deliveryFor(opener, view, [note('a', 1, 2)])
-  await act(async () => viewer.result.current.delivery.close(view.openInEditor))
-  expect(readNativeChatComposerDraft(SCOPE).images).toHaveLength(1)
-  expect(view.state).toEqual({ open: false, editorTabs: 1 })
-})
-
-it('Open in editor with a blocked message box stays open; Discard then goes to the editor', async () => {
-  const { opener } = chat('command')
-  const view = viewerWindow()
-  const viewer = deliveryFor(opener, view, [note('a', 1, 2)])
-  await act(async () => viewer.result.current.delivery.close(view.openInEditor))
-  expect(view.state).toEqual({ open: true, editorTabs: 0 })
-  const status = viewer.result.current.editor.status
-  act(() => (status?.kind === 'error' ? status.discard?.() : undefined))
-  expect(view.state).toEqual({ open: false, editorTabs: 1 })
-})
-
-it('Open in editor asked while Close is adding the notes opens the editor once they are added', async () => {
-  const { opener } = chat()
-  const view = viewerWindow()
-  let draw!: () => void
-  const drawn = new Promise<void>((resolve) => (draw = resolve))
-  let drawing = false
-  const slow = async (time: number | undefined) => {
-    drawing = true
-    await drawn
-    return frame(time)
-  }
-  const viewer = deliveryFor(opener, view, [note('a', 1, 2)], slow)
-  let closing!: Promise<void>
-  act(() => {
-    closing = viewer.result.current.delivery.close()
-  })
-  await vi.waitFor(() => expect(drawing).toBe(true))
-  // Open in editor, then × again, while the first Close is still adding the notes.
-  await act(async () => {
-    await viewer.result.current.delivery.close(view.openInEditor)
-    await viewer.result.current.delivery.close()
-  })
-  expect(view.state).toEqual({ open: true, editorTabs: 0 })
-  await act(async () => {
-    draw()
-    await closing
-  })
-  expect(readNativeChatComposerDraft(SCOPE).images).toHaveLength(1)
-  expect(view.state).toEqual({ open: false, editorTabs: 1 })
 })

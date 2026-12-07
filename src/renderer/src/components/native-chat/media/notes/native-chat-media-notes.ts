@@ -238,11 +238,16 @@ export function nativeChatUniqueNotesImageName(name: string, taken: ReadonlySet<
   }
   const marked = /^(.+)-notes(?:-(\d+))?\.png$/.exec(name)
   const base = marked ? `${marked[1]}-notes` : name.replace(/\.png$/i, '')
-  let generation = marked?.[2] ? Number(marked[2]) + 1 : 2
-  while (taken.has(`${base}-${generation}.png`)) {
-    generation += 1
+  const after = marked?.[2] ? Number(marked[2]) + 1 : 2
+  // A suffix too big to count on from (a hand-named file, say) starts again from 2.
+  const start = Number.isSafeInteger(after + taken.size) ? after : 2
+  // One of any `taken.size + 1` names in a row is free, so the search always ends.
+  for (let generation = start; generation <= start + taken.size; generation += 1) {
+    if (!taken.has(`${base}-${generation}.png`)) {
+      return `${base}-${generation}.png`
+    }
   }
-  return `${base}-${generation}.png`
+  return `${base}-${start + taken.size + 1}.png`
 }
 
 /** A name as one line: control characters (a newline in a file name, say) become spaces, so a

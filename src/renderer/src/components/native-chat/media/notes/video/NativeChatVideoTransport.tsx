@@ -3,61 +3,13 @@ import { Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatNativeChatNoteTime } from '../native-chat-media-notes'
+import { nativeChatSameVideoFrame } from './native-chat-video-frames'
 import {
-  nativeChatSameVideoFrame,
-  nativeChatSnapVideoTime,
-  NATIVE_CHAT_VIDEO_SNAP_SECONDS
-} from './native-chat-video-frames'
+  nativeChatVideoDragTarget,
+  nativeChatVideoKeyTarget,
+  nativeChatVideoTickLeft
+} from './native-chat-video-seek'
 import type { useNativeChatVideoNotes } from './use-native-chat-video-notes'
-
-/** The slider thumb's width: its centre, and so each tick, runs from half of it in from either end. */
-const THUMB_PX = 16
-/** A drag that lands this many pixels from a tick lands on its frame. */
-const TICK_SNAP_PX = 6
-/** A drag snaps to a noted frame from at most this far, however long the video: on a long one a
- *  tick's reach would otherwise cover many seconds of frames a person may want. */
-export const NATIVE_CHAT_VIDEO_SNAP_MAX_SECONDS = 0.5
-
-/** How close, in seconds, a pointer seek must come to a noted frame to land on it: a tick's reach
- *  on the slider, or one frame, whichever is more, and never more than half a second. Keys never
- *  snap: a step away from a noted frame must leave it. */
-export function nativeChatVideoSnapTolerance(duration: number, trackPx: number): number {
-  const travel = trackPx - THUMB_PX
-  const perPixel = travel > 0 && duration > 0 ? duration / travel : 0
-  return Math.min(
-    NATIVE_CHAT_VIDEO_SNAP_MAX_SECONDS,
-    Math.max(NATIVE_CHAT_VIDEO_SNAP_SECONDS, perPixel * TICK_SNAP_PX)
-  )
-}
-
-/** Where a key moves the playhead from `time`: ←/→ (and ↑/↓) a second, with Shift a tenth; Page keys
- *  ten seconds; Home and End the ends. Null for any other key. */
-export function nativeChatVideoKeySeek(
-  key: string,
-  shift: boolean,
-  time: number,
-  duration: number
-): number | null {
-  const step = shift ? 0.1 : 1
-  const moves: Record<string, number> = {
-    ArrowLeft: time - step,
-    ArrowDown: time - step,
-    ArrowRight: time + step,
-    ArrowUp: time + step,
-    PageDown: time - 10,
-    PageUp: time + 10,
-    Home: 0,
-    End: duration
-  }
-  const to = moves[key]
-  return to === undefined ? null : Math.min(duration, Math.max(0, to))
-}
-
-/** Where a tick sits: on the thumb's centre at that time. */
-export function nativeChatVideoTickLeft(at: number, duration: number): string {
-  const fraction = Math.min(1, Math.max(0, at / duration))
-  return `calc(${THUMB_PX / 2}px + (100% - ${THUMB_PX}px) * ${fraction})`
-}
 
 /** Play/Pause, the time, a position slider with a tick at each noted frame, and speed. `canMove`
  *  refuses playing or seeking while a note on the shown frame isn't added yet; it says why. A seek
@@ -91,11 +43,7 @@ export function NativeChatVideoTransport({
       return
     }
     const track = slider.current?.getBoundingClientRect().width ?? 0
-    player.seek(
-      snap
-        ? nativeChatSnapVideoTime(to, noteTimes, nativeChatVideoSnapTolerance(duration, track))
-        : to
-    )
+    player.seek(snap ? nativeChatVideoDragTarget(to, noteTimes, duration, track) : to)
   }
   return (
     <div className="pointer-events-auto flex w-[min(32rem,100%)] items-center gap-1.5 rounded-xl border border-media-surface-border bg-media-surface px-1.5 py-1 text-media-paper-foreground shadow-floating backdrop-blur-md">
@@ -140,10 +88,13 @@ export function NativeChatVideoTransport({
               }
               return
             }
-            // From where the video is now: a key pressed again before the bar redraws goes on
-            // from the last step, not from the time shown.
-            const from = player.videoRef.current?.currentTime ?? time
-            const to = nativeChatVideoKeySeek(event.key, event.shiftKey, from, duration)
+            const to = nativeChatVideoKeyTarget({
+              key: event.key,
+              shift: event.shiftKey,
+              videoTime: player.videoRef.current?.currentTime,
+              shownTime: time,
+              duration
+            })
             if (to !== null && !event.altKey && !event.metaKey && !event.ctrlKey) {
               // The native step (a millisecond) moves too little to see.
               event.preventDefault()
