@@ -20,7 +20,7 @@ const evictionNoteSchema = lazyZodSchema(() =>
 )
 
 export type PluginPanelEvictionLogService = {
-  findValidPlugin(pluginKey: string): unknown
+  getDiscovered(): readonly { pluginKey?: string }[]
   captureLog(pluginKey: string): (level: PluginLogLine['level'], line: string) => void
 }
 
@@ -33,7 +33,10 @@ export function logPluginPanelEviction(
   args: unknown
 ): boolean {
   const parsed = evictionNoteSchema.safeParse(args)
-  if (!parsed.success || !service.findValidPlugin(parsed.data.pluginKey)) {
+  if (
+    !parsed.success ||
+    !service.getDiscovered().some((plugin) => plugin.pluginKey === parsed.data.pluginKey)
+  ) {
     return false
   }
   service.captureLog(parsed.data.pluginKey)(

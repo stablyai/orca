@@ -3,13 +3,13 @@ import { logPluginPanelEviction } from './plugin-panel-eviction-log'
 
 function service(known: string[]): {
   lines: { pluginKey: string; level: string; line: string }[]
-  findValidPlugin: (pluginKey: string) => unknown
+  getDiscovered: () => readonly { pluginKey?: string }[]
   captureLog: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
 } {
   const lines: { pluginKey: string; level: string; line: string }[] = []
   return {
     lines,
-    findValidPlugin: (pluginKey) => (known.includes(pluginKey) ? { pluginKey } : null),
+    getDiscovered: () => known.map((pluginKey) => ({ pluginKey })),
     captureLog: vi.fn((pluginKey: string) => (level: string, line: string) => {
       lines.push({ pluginKey, level, line })
     })
@@ -28,6 +28,21 @@ describe('logPluginPanelEviction', () => {
         line: '[panel] board: hidden page closed because it stayed hidden too long; it loads again when shown'
       }
     ])
+  })
+
+  it('keeps the eviction note when a discovered plugin becomes invalid', () => {
+    const host = service([])
+    host.getDiscovered = () => [
+      { pluginKey: 'samples.broken', rootDir: '/unused', error: 'invalid manifest', isDev: false }
+    ]
+    expect(
+      logPluginPanelEviction(host, {
+        pluginKey: 'samples.broken',
+        panelId: 'board',
+        reason: 'changed'
+      })
+    ).toBe(true)
+    expect(host.lines.map((entry) => entry.pluginKey)).toEqual(['samples.broken'])
   })
 
   it('logs a crash or a missed heartbeat as a warning', () => {
