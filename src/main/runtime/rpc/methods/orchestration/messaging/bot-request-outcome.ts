@@ -32,6 +32,7 @@ import { readChatRequestFailure } from '../../../../orchestration/workers/turn-s
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
+import { alertBotSideChatFailure } from '../../../../../bots/bot-side-chat-failure-alert'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 
 const ACTIVE_DISPATCH = new Set(['pending', 'dispatched'])
@@ -159,7 +160,8 @@ export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {
-  if (!botOfSession(runtime.bots, failure.sessionId)) {
+  const bot = botOfSession(runtime.bots, failure.sessionId)
+  if (!bot) {
     return
   }
   const { error, submission } = await readChatRequestFailure(failure)
@@ -187,6 +189,7 @@ export async function settleBotRequestFailure(
     reason,
     refusedSend: failure.kind === 'refused-send'
   })
+  await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
 }
 
 /** The open requests a send never handed to its agent carried each get their one notice. A sender
