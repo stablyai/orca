@@ -9,6 +9,7 @@ import { admitSshConnectionState } from '../../../../../shared/remote-runtime/ss
 import { getRuntimeEnvironmentRevision } from '../environment-revisions/runtime-environment-revision'
 import { subscribeRuntimeEnvironment } from '../environment-revisions/runtime-environment-pairing-refresh'
 import { answerBrowserClientHostRequest } from '../../browser/client-hosting/browser-client-host-request-answer'
+import { answerTerminalClientFocusRequest } from '../../terminal/terminal-client-focus-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
@@ -87,6 +88,10 @@ function handleRuntimeClientEventResponse(
   }
   if (message.type === 'browserHostRequested') {
     void answerBrowserClientHostRequest(environmentId, message.requestId)
+    return
+  }
+  if (message.type === 'terminalFocusRequested') {
+    void answerTerminalClientFocusRequest(environmentId, message.requestId, message.target)
     return
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.

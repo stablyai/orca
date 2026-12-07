@@ -32692,7 +32692,12 @@
       "back": "Back",
       "backTip": "Back (Esc)"
     },
-    "offline": "Offline"
+    "offline": "Offline",
+    "terminalLink": {
+      "ambiguousEnvironment": "Multiple paired servers match \"{{environment}}\".",
+      "unknownEnvironment": "Server \"{{environment}}\" is not paired on this computer.",
+      "unavailable": "Terminal is no longer running or its host is unreachable."
+    }
   },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",

@@ -15,6 +15,10 @@ import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImag
 import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
+import {
+  MarkdownTerminalLinkOriginContext,
+  requestMobileTerminalLink
+} from './links/markdown-terminal-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 import { MobileMarkdownSlackPeopleContext } from './parsing/mobile-markdown-mentions'
 import {
@@ -109,6 +113,7 @@ function MobileMarkdownContent({
   // Interactive children own their touches and must forward the row action.
   const setup = useContext(MarkdownTextContext)
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
+  const terminalOrigin = useContext(MarkdownTerminalLinkOriginContext)
   const links = useContext(MobileMarkdownLinksContext)
   const slackPeople = useContext(MobileMarkdownSlackPeopleContext)
   const fileLinkExists = useNativeChatFileLinkExistsFrom(
@@ -142,6 +147,7 @@ function MobileMarkdownContent({
     growing,
     chatMath,
     onOpenFile,
+    onOpenTerminal: (reference) => requestMobileTerminalLink(reference, terminalOrigin),
     onOpenLink,
     filePathsLinkedInTree: fileLinkExists !== undefined,
     tone,

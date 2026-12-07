@@ -11,6 +11,8 @@ import {
 } from '../../../../../shared/rpc-contract/client-ui/client-events-params'
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/browser-host-request-registry'
+import { TERMINAL_CLIENT_FOCUS_CLIENT_CAPABILITY } from '../../../../../shared/terminal/client-focus/terminal-client-focus-protocol'
+import { getTerminalClientFocusRegistry } from '../../../terminal/focus/terminal-client-focus-registry'
 import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '../../../../../shared/google/google-connect-types'
 import { registerGoogleCardRenderer } from '../../../../google/google-card-reach'
 import {
@@ -64,7 +66,14 @@ export const CLIENT_EVENT_METHODS = [
     share: 'not-shared',
     params: ClientEventsSubscribeParams,
     handler: async (params, ctx, emit) => {
-      const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
+      const {
+        runtime,
+        connectionId,
+        clientKind,
+        pairedDeviceId,
+        pairedDeviceName,
+        clientCapabilities
+      } = ctx
       const teammate = workspaceTeammateOf(ctx)
       // Built before this stream listens, so its re-reads run ahead of the events they decide.
       const tracker = teammate ? new AgentWorkspaceTracker(runtime, teammate) : null
@@ -129,6 +138,19 @@ export const CLIENT_EVENT_METHODS = [
           clientCapabilities?.includes(BROWSER_CLIENT_HOST_REQUEST_CAPABILITY)
             ? getBrowserHostRequestRegistry(runtime).register({ pairedDeviceId, emit })
             : undefined
+        // Owner desktops and phones that advertise client focus can take `terminal switch --on-client`.
+        const unregisterTerminalFocusClient =
+          ctx.callerScope?.kind !== 'bot-share' &&
+          (clientKind === 'runtime' || clientKind === 'mobile') &&
+          pairedDeviceId &&
+          clientCapabilities?.includes(TERMINAL_CLIENT_FOCUS_CLIENT_CAPABILITY)
+            ? getTerminalClientFocusRegistry(runtime).register({
+                pairedDeviceId,
+                pairedDeviceName: pairedDeviceName ?? null,
+                clientKind,
+                emit
+              })
+            : undefined
         const unregisterCardRenderer =
           clientKind === 'runtime' &&
           clientCapabilities?.includes(GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY)
@@ -162,6 +184,7 @@ export const CLIENT_EVENT_METHODS = [
             subscribed = false
             unsubscribe()
             unregisterHostVolunteer?.()
+            unregisterTerminalFocusClient?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()
             tracker?.dispose()

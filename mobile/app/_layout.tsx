@@ -35,6 +35,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { BotLinkRouter } from '../src/bots/BotLinkRouter'
+import { MobileTerminalFocusRouter } from '../src/terminal/links/MobileTerminalFocusRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage } from '../src/i18n/ui-language-preference'
@@ -263,6 +264,7 @@ export default function RootLayout() {
             </SideSafeArea>
             {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
             <BotLinkRouter />
+            <MobileTerminalFocusRouter />
           </SideRailProvider>
           {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
         </View>

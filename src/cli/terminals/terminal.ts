@@ -1,7 +1,6 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import type {
-  RuntimeTerminalFocus,
   RuntimeTerminalListResult,
   RuntimeTerminalRead,
   RuntimeTerminalRename,
@@ -14,7 +13,6 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { shouldUseRendererBackedInteractiveTerminal } from './codex-command-classification'
 import {
   formatTerminalCreate,
-  formatTerminalFocus,
   formatTerminalList,
   formatTerminalRead,
   formatTerminalRename,
@@ -51,24 +49,12 @@ import {
   getRequiredWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 import { getTerminalHandle } from './terminal-selector'
-import { revealPairedTerminalOnLocalDesktop } from './paired-terminal-desktop-reveal'
 import { terminalCloseHandler } from './terminal-close'
+import { terminalFocusHandler } from './terminal-focus'
 import { terminalSendHandler } from './terminal-send'
 
 // Long terminal waits must outlive the ordinary transport timeout.
 const DEFAULT_TERMINAL_WAIT_RPC_TIMEOUT_MS = 5 * 60 * 1000
-
-const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
-  const terminal = await getTerminalHandle(flags, cwd, client)
-  const result = await client.call<{ focus: RuntimeTerminalFocus }>('terminal.focus', {
-    terminal,
-    navigation: 'host'
-  })
-  if (client.isRemote && result.result.focus.navigated === false) {
-    result.result.focus.navigated = await revealPairedTerminalOnLocalDesktop(client, terminal)
-  }
-  printResult(result, json, formatTerminalFocus)
-}
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {

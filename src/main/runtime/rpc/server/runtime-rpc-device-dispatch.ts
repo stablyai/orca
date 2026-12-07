@@ -226,6 +226,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         connectionId,
         clientId: principal.clientId,
         pairedDeviceId: device.deviceId,
+        pairedDeviceName: this.deviceRegistry?.getDevice(device.deviceId)?.name,
         pairedDeviceParentId: device.parentDeviceId,
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
@@ -317,6 +318,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
         authenticatedCallerFingerprint: principal.callerFingerprint,
         clientId: principal.clientId,
         pairedDeviceId: device.deviceId,
+        pairedDeviceName: this.deviceRegistry?.getDevice(device.deviceId)?.name,
         pairedDeviceParentId: device.parentDeviceId,
         // As the teammate's desktop would send it live: its handshake's capabilities, which take a
         // send's answer at acceptance.

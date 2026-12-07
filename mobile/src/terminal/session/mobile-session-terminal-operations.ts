@@ -80,3 +80,13 @@ export const sessionTerminalFocus = bindDeferredRpcOperation(
     read: rpcResultVariant('terminal-focused', sessionWriteUnreadReplySchema)
   })
 )
+
+export const sessionTerminalClientFocusResult = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'terminal.clientFocus.result',
+    method: 'terminal.clientFocus.result',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('terminal-client-focus-result', sessionWriteUnreadReplySchema)
+  })
+)

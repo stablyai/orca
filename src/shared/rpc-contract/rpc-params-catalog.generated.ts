@@ -1209,6 +1209,7 @@ import {
   SkillUploadChunkRequestSchema,
   SkillUploadCommitRequestSchema
 } from '../skills/sharing/skill-upload-session-contract'
+import { TerminalClientFocusResultParams } from '../terminal/client-focus/terminal-client-focus-protocol'
 import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-loopback-host'
 
 // Why: the host parses params with these schemas, so a client that matches this map
@@ -2379,6 +2380,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.agentId': TerminalAgentId,
   'terminal.agentStatus': TerminalHandle,
   'terminal.clearBuffer': TerminalHandle,
+  'terminal.clientFocus.result': TerminalClientFocusResultParams,
   'terminal.close': TerminalHandle,
   'terminal.closeAll': TerminalCloseAll,
   'terminal.closeTab': TerminalHandle,

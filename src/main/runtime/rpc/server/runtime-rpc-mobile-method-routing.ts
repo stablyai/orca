@@ -278,6 +278,7 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.adoptOrphans',
   'terminal.agentStatus',
   'terminal.clearBuffer',
+  'terminal.clientFocus.result',
   'terminal.close',
   'terminal.closeAll',
   'terminal.closeTab',

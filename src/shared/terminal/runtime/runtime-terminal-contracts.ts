@@ -314,12 +314,7 @@ export type RuntimeTerminalResolvePane = TerminalLaunchResult & {
   hostPlatform?: NodeJS.Platform
 }
 
-export type RuntimeTerminalFocus = {
-  handle: string
-  tabId: string
-  worktreeId: string
-  navigated?: boolean
-}
+export type { RuntimeTerminalFocus } from '../client-focus/terminal-client-focus-protocol'
 
 export type RuntimeTerminalClose = {
   handle: string

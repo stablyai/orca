@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest'
+import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
+import {
+  resolveMobileClientFocusTarget,
+  resolveMobileTerminalEnvironmentTargets
+} from './mobile-terminal-link-target'
+
+describe('mobile terminal links and --on-client target resolution', () => {
+  const directHosts = [
+    {
+      hostId: 'host-build',
+      name: 'Build Server',
+      machineName: 'build-box.local',
+      runtimeId: 'rt-build',
+      installationId: 'inst-build'
+    },
+    {
+      hostId: 'host-laptop',
+      name: 'My Laptop',
+      machineName: 'macbook-pro',
+      runtimeId: 'rt-laptop',
+      installationId: 'inst-laptop'
+    }
+  ]
+
+  const relayedHosts = [
+    // Relayed duplicate of Build Server (also directly paired above) should prefer direct pairing.
+    {
+      pairedHostId: 'host-laptop',
+      executionHost: 'runtime:env-build-relayed' as const,
+      name: 'Build Server',
+      installationId: 'inst-build'
+    },
+    {
+      pairedHostId: 'host-laptop',
+      executionHost: 'runtime:env-dev' as const,
+      name: 'Dev Box',
+      installationId: 'inst-dev'
+    }
+  ]
+
+  it('routes terminal: markdown hrefs before file/web routing', () => {
+    expect(routeMarkdownHref('terminal:Build%20Server:term_gate_1')).toEqual({
+      kind: 'terminal',
+      reference: { environment: 'Build Server', handle: 'term_gate_1' }
+    })
+    expect(routeMarkdownHref('terminal:term_local_2')).toEqual({
+      kind: 'terminal',
+      reference: { environment: null, handle: 'term_local_2' }
+    })
+  })
+
+  it('resolves bare, local, directly paired, and desktop-relayed terminal targets without duplicate ambiguity', () => {
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: null, handle: 'term_1' },
+        { hostId: 'host-laptop', executionHost: 'runtime:env-dev' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [{ hostId: 'host-laptop', executionHost: 'runtime:env-dev' }]
+    })
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'local', handle: 'term_1' },
+        { hostId: 'host-laptop', executionHost: 'runtime:env-dev' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [
+        { hostId: 'host-laptop', executionHost: 'runtime:env-dev' },
+        { hostId: 'host-laptop' }
+      ]
+    })
+
+    // Direct pairing wins over relayed twin with matching installationId (no ambiguity).
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Build Server', handle: 'term_1' },
+        { hostId: 'host-laptop' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [{ hostId: 'host-build' }]
+    })
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'Dev Box', handle: 'term_1' },
+        { hostId: 'host-build' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [{ hostId: 'host-laptop', executionHost: 'runtime:env-dev' }]
+    })
+
+    expect(
+      resolveMobileTerminalEnvironmentTargets(
+        { environment: 'macbook-pro', handle: 'term_1' },
+        { hostId: 'host-build' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({
+      kind: 'targets',
+      targets: [{ hostId: 'host-laptop' }]
+    })
+  })
+
+  it('resolves incoming --on-client focus requests for origin, direct hosts, and relayed servers', () => {
+    expect(resolveMobileClientFocusTarget('host-build', {}, directHosts, relayedHosts)).toEqual({
+      hostId: 'host-build'
+    })
+    expect(
+      resolveMobileClientFocusTarget(
+        'host-build',
+        { targetRuntimeId: 'rt-laptop', environmentName: 'My Laptop' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({ hostId: 'host-laptop' })
+    expect(
+      resolveMobileClientFocusTarget(
+        'host-build',
+        { environmentId: 'env-dev', environmentName: 'Dev Box' },
+        directHosts,
+        relayedHosts
+      )
+    ).toEqual({ hostId: 'host-laptop', executionHost: 'runtime:env-dev' })
+    expect(
+      resolveMobileClientFocusTarget(
+        'host-build',
+        { targetRuntimeId: 'rt-missing', environmentName: 'Nowhere' },
+        directHosts,
+        relayedHosts
+      )
+    ).toBeNull()
+  })
+})

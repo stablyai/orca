@@ -3,7 +3,10 @@ import { useAppStore } from '@/store'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { NativeChatFileLinkContext } from '../actions/native-chat-file-link-context'
 import { useNativeChatGitHubRepo, type NativeChatGitHubRepo } from './native-chat-github-repo'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   authorityKey,
   type HostAuthorityKey
@@ -16,12 +19,15 @@ export type NativeChatLinkPeek = {
   githubRoutingAuthorityKey: HostAuthorityKey | null
   /** Null while web link previews are turned off. */
   webPreviews: { runtimeEnvironmentId: string | null } | null
+  /** The chat or item's owning runtime environment id, null for the local host, or undefined outside a provider. */
+  runtimeEnvironmentId?: string | null
 }
 
 export const NativeChatLinkPeekContext = createContext<NativeChatLinkPeek>({
   githubRepo: null,
   githubRoutingAuthorityKey: null,
-  webPreviews: null
+  webPreviews: null,
+  runtimeEnvironmentId: undefined
 })
 
 /** Resolved once per chat; every message's links read it. */
@@ -42,7 +48,10 @@ export function NativeChatLinkPeekProvider({
   const webPreviewsEnabled = useAppStore(
     (state) => state.settings?.nativeChatLinkPreviews !== false
   )
-  const runtimeEnvironmentId = fileLinkContext?.runtimeEnvironmentId ?? null
+  const parsedHost = parseExecutionHostId(hostId)
+  const runtimeEnvironmentId =
+    fileLinkContext?.runtimeEnvironmentId ??
+    (parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null)
   const githubRoutingAuthorityKey = useAppStore((state) => {
     const match = fileLinkContext
       ? resolveOwnerOrLocal(state, { workspaceId: fileLinkContext.worktreeId, hostId })
@@ -53,7 +62,8 @@ export function NativeChatLinkPeekProvider({
     () => ({
       githubRepo,
       githubRoutingAuthorityKey,
-      webPreviews: webPreviewsEnabled ? { runtimeEnvironmentId } : null
+      webPreviews: webPreviewsEnabled ? { runtimeEnvironmentId } : null,
+      runtimeEnvironmentId
     }),
     [githubRepo, githubRoutingAuthorityKey, runtimeEnvironmentId, webPreviewsEnabled]
   )

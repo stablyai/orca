@@ -29,6 +29,7 @@ import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../src
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../../../src/shared/terminal/pty/lifecycle/host-pane-respawn-capability'
+import { TERMINAL_CLIENT_FOCUS_CLIENT_CAPABILITY } from '../../../../src/shared/terminal/client-focus/terminal-client-focus-protocol'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
@@ -68,7 +69,9 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // Mobile History has no depth footer, so a host may list each chat once.
   AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY,
   // The logical client reads a reply over one frame in parts, e.g. a large desktop's worktree.ps.
-  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+  // The phone can focus a terminal when a paired server targets it with `--on-client`.
+  TERMINAL_CLIENT_FOCUS_CLIENT_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =
