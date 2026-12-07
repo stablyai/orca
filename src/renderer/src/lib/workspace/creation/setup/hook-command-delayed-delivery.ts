@@ -58,52 +58,34 @@ export function resetHookCommandDelayedDeliveryForTests(): void {
   unsubscribePendingHookCommandDeliveries = null
 }
 
+/** Everything the flush reads: workspace existence, first-tab availability, and every route-ownership input. */
+function pendingHookCommandInputsChanged(state: AppStoreSnapshot, prev: AppStoreSnapshot): boolean {
+  return (
+    state.tabsByWorktree !== prev.tabsByWorktree ||
+    selectWorktreesByRepo(state) !== selectWorktreesByRepo(prev) ||
+    selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev) ||
+    selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
+    state.getKnownWorktreeById !== prev.getKnownWorktreeById ||
+    state.activeWorktreeId !== prev.activeWorktreeId ||
+    state.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId ||
+    state.repos !== prev.repos ||
+    state.projectGroups !== prev.projectGroups ||
+    state.runtimeEnvironments !== prev.runtimeEnvironments ||
+    state.runtimeEnvironmentCatalogHydrated !== prev.runtimeEnvironmentCatalogHydrated ||
+    state.restoredRuntimeHostIdByWorkspaceSessionKey !==
+      prev.restoredRuntimeHostIdByWorkspaceSessionKey
+  )
+}
+
 function ensurePendingHookCommandSubscription(): void {
   if (unsubscribePendingHookCommandDeliveries) {
     return
   }
-  const initial = useAppStore.getState()
-  // Track references so unrelated PTY/status writes cannot rescan all pending runtime workspaces.
-  let previousTabsByWorktree = initial.tabsByWorktree
-  let previousWorktreesByRepo = selectWorktreesByRepo(initial)
-  let previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(initial)
-  let previousFolderWorkspaces = selectFolderWorkspaces(initial)
-  let previousWorktreeLookup = initial.getKnownWorktreeById
-  let previousActiveWorktreeId = initial.activeWorktreeId
-  let previousActiveWorkspaceExecutionHostId = initial.activeWorkspaceExecutionHostId
-  let previousRepos = initial.repos
-  let previousProjectGroups = initial.projectGroups
-  let previousRuntimeEnvironments = initial.runtimeEnvironments
-  let previousRuntimeEnvironmentCatalogHydrated = initial.runtimeEnvironmentCatalogHydrated
-  unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state) => {
-    // Only these slices/adapter lookup can change workspace existence, route ownership, or first-tab availability.
-    if (
-      state.tabsByWorktree === previousTabsByWorktree &&
-      selectWorktreesByRepo(state) === previousWorktreesByRepo &&
-      selectDetectedWorktreesByRepo(state) === previousDetectedWorktreesByRepo &&
-      selectFolderWorkspaces(state) === previousFolderWorkspaces &&
-      state.getKnownWorktreeById === previousWorktreeLookup &&
-      state.activeWorktreeId === previousActiveWorktreeId &&
-      state.activeWorkspaceExecutionHostId === previousActiveWorkspaceExecutionHostId &&
-      state.repos === previousRepos &&
-      state.projectGroups === previousProjectGroups &&
-      state.runtimeEnvironments === previousRuntimeEnvironments &&
-      state.runtimeEnvironmentCatalogHydrated === previousRuntimeEnvironmentCatalogHydrated
-    ) {
-      return
+  // Compare references so unrelated PTY/status writes cannot rescan all pending runtime workspaces.
+  unsubscribePendingHookCommandDeliveries = useAppStore.subscribe((state, prev) => {
+    if (pendingHookCommandInputsChanged(state, prev)) {
+      flushPendingHookCommandDeliveries()
     }
-    previousTabsByWorktree = state.tabsByWorktree
-    previousWorktreesByRepo = selectWorktreesByRepo(state)
-    previousDetectedWorktreesByRepo = selectDetectedWorktreesByRepo(state)
-    previousFolderWorkspaces = selectFolderWorkspaces(state)
-    previousWorktreeLookup = state.getKnownWorktreeById
-    previousActiveWorktreeId = state.activeWorktreeId
-    previousActiveWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId
-    previousRepos = state.repos
-    previousProjectGroups = state.projectGroups
-    previousRuntimeEnvironments = state.runtimeEnvironments
-    previousRuntimeEnvironmentCatalogHydrated = state.runtimeEnvironmentCatalogHydrated
-    flushPendingHookCommandDeliveries()
   })
 }
 

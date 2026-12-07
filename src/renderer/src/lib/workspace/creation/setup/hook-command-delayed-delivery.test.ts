@@ -205,4 +205,29 @@ describe('hook-command-delayed-delivery executionHostId isolation', () => {
     expect(deliver).toHaveBeenCalledTimes(1)
     expect(deliver).toHaveBeenCalledWith(expect.anything(), 'remote-tab-2')
   })
+
+  it('flushes when only the restored session owner, a folder route input, changes', () => {
+    const worktreeId = 'repo-1::/worktrees/shared'
+    const deliver = vi.fn()
+    const worktree = makeWorktree(worktreeId)
+    const routeSpy = vi.spyOn(route, 'resolveWorktreeOperationRouteResult').mockReturnValue({
+      kind: 'resolved',
+      route: { executionHostId: 'local', runtimeEnvironmentId: null }
+    })
+    useAppStore.setState({
+      tabsByWorktree: { [worktreeId]: [makeTab('remote-tab-3', worktreeId)] },
+      getKnownWorktreeById: (id) => (id === worktreeId ? worktree : undefined)
+    })
+
+    queueHookCommandsForFirstWorktreeTab({ worktreeId, executionHostId: 'runtime:env1', deliver })
+    expect(deliver).not.toHaveBeenCalled()
+
+    routeSpy.mockReturnValue({
+      kind: 'resolved',
+      route: { executionHostId: 'runtime:env1', runtimeEnvironmentId: 'env1' }
+    })
+    useAppStore.setState({ restoredRuntimeHostIdByWorkspaceSessionKey: { other: 'runtime:env1' } })
+    expect(deliver).toHaveBeenCalledTimes(1)
+    expect(deliver).toHaveBeenCalledWith(expect.anything(), 'remote-tab-3')
+  })
 })

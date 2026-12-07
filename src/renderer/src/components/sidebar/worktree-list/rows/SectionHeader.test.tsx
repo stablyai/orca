@@ -250,4 +250,36 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(spaceNotPrevented).toBe(true)
     expect(toggleGroupWithScrollAnchor).not.toHaveBeenCalled()
   })
+
+  it('names an empty host-labelled header as a group so its aria-label stays valid without button semantics', () => {
+    const row: GroupHeaderRow = {
+      type: 'header',
+      key: 'repo:empty',
+      label: 'empty-repo',
+      count: 0,
+      icon: { kind: 'project' },
+      repo: {
+        id: 'empty',
+        path: '/repos/empty',
+        displayName: 'empty-repo',
+        badgeColor: '#6366f1',
+        addedAt: 0
+      }
+    }
+
+    const { container } = renderHeader({
+      ctx: makeCtx({
+        projectHeaderHostContexts: new Map([
+          ['repo:empty', { hostId: 'runtime:env1', label: 'Build box', detail: 'Paired server' }]
+        ])
+      }),
+      row,
+      collapsibleHeaderKeys: new Set()
+    })
+
+    const header = container.querySelector('[data-repo-header-id]')
+    expect(header?.getAttribute('role')).toBe('group')
+    expect(header?.getAttribute('aria-label')).toBe('empty-repo — Build box')
+    expect(header?.getAttribute('tabindex')).toBeNull()
+  })
 })

@@ -46,6 +46,7 @@ function readCachedPRChecksObservedAt(
   sourceContext: ReturnType<typeof getTaskPageRepoSourceContext>
 ): number | undefined {
   const { checksCache } = useAppStore.getState()
+  // A GitHub task source scopes the key by itself, so fetchPRChecks' repo-owner inputs do not apply.
   const key = (sha?: string) =>
     sourceScopedRepoCacheKey(
       repoPath,

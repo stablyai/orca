@@ -8,10 +8,7 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
 import { patchTaskPageGitHubWorkItemPages } from '../mutations/task-page-github-work-item-mutation-pages'
 import { useAppStore } from '@/store/index'
-import {
-  prChecksCacheSuffix,
-  sourceScopedRepoCacheKey
-} from '@/store/github/cache/cache-identity'
+import { prChecksCacheSuffix, sourceScopedRepoCacheKey } from '@/store/github/cache/cache-identity'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { useTaskPagePRCheckHydration } from './use-task-page-pr-check-hydration'
 
