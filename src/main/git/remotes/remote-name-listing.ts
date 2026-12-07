@@ -20,6 +20,8 @@ type CachedRemoteNames = {
   remotes: string[]
   expiresAt: number
   configSignature?: string
+  /** When the read behind this listing began; a read that began earlier never replaces it. */
+  readStartedAt: number
 }
 
 const remoteNameListingCache = new Map<string, CachedRemoteNames>()
@@ -75,6 +77,11 @@ function pruneRemoteNameListingCache(now: number): void {
   }
 }
 
+// Reads at different admission tiers run side by side; a slower, older one must not undo a newer listing.
+function hasNewerListing(cacheKey: string, readStartedAt: number): boolean {
+  return (remoteNameListingCache.get(cacheKey)?.readStartedAt ?? -Infinity) > readStartedAt
+}
+
 function listingGitConfigContext(
   repoPath: string,
   localGitOptions: RemoteNameListingGitOptions = {}
@@ -117,6 +124,7 @@ export async function listCachedRemoteNames(
   // Interactive callers never join a background-tier probe.
   const inFlightKey = `${cacheKey}\0${effectiveOptions.admissionTier ?? ''}`
   return runCoalescedProbe(remoteNameListingInFlight, inFlightKey, async (ownsKey) => {
+    const readStartedAt = Date.now()
     const configContext = listingGitConfigContext(repoPath, effectiveOptions)
     const configSignatureBefore = await readEffectiveLocalGitConfigSignature(configContext)
     const remotes = await listUncachedRemoteNames(repoPath, effectiveOptions)
@@ -129,16 +137,19 @@ export async function listCachedRemoteNames(
         configSignatureBefore !== undefined && configSignatureBefore === configSignatureAfter
           ? configSignatureAfter
           : undefined
-      remoteNameListingCache.set(cacheKey, {
-        remotes,
-        expiresAt:
-          Date.now() +
-          (configSignature
-            ? SIGNED_REMOTE_NAME_LISTING_TTL_MS
-            : UNSIGNED_REMOTE_NAME_LISTING_TTL_MS),
-        ...(configSignature ? { configSignature } : {})
-      })
-      pruneRemoteNameListingCache(Date.now())
+      if (!hasNewerListing(cacheKey, readStartedAt)) {
+        remoteNameListingCache.set(cacheKey, {
+          remotes,
+          expiresAt:
+            Date.now() +
+            (configSignature
+              ? SIGNED_REMOTE_NAME_LISTING_TTL_MS
+              : UNSIGNED_REMOTE_NAME_LISTING_TTL_MS),
+          ...(configSignature ? { configSignature } : {}),
+          readStartedAt
+        })
+        pruneRemoteNameListingCache(Date.now())
+      }
     }
     return remotes
   })
@@ -179,6 +190,8 @@ export async function rememberSignedRemoteNames(
   if (configSignatureBefore === undefined) {
     return
   }
+  // The caller read under this signature before now; it still holds, so this listing is current.
+  const readStartedAt = Date.now()
   const effectiveOptions = effectiveRemoteListingOptions(repoPath, localGitOptions)
   const configSignatureAfter = await readEffectiveLocalGitConfigSignature(
     listingGitConfigContext(repoPath, effectiveOptions)
@@ -191,7 +204,8 @@ export async function rememberSignedRemoteNames(
   remoteNameListingCache.set(cacheKey, {
     remotes,
     expiresAt: now + SIGNED_REMOTE_NAME_LISTING_TTL_MS,
-    configSignature: configSignatureAfter
+    configSignature: configSignatureAfter,
+    readStartedAt
   })
   pruneRemoteNameListingCache(now)
 }
