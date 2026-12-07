@@ -14,6 +14,8 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
@@ -56,15 +58,27 @@ export function hostCooldownAccountKey(
     : accountId
 }
 
-function freshAccountReading(
+function latestAccountReading(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
-  accountId: string | null,
-  now: number
+  accountId: string | null
 ) {
-  const reading =
-    observations &&
-    getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
-  return reading && now - reading.updatedAt <= STALE_THRESHOLD_MS ? reading : null
+  return (
+    (observations &&
+      getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
+    null
+  )
+}
+
+/** A confirmed sign-out holds until the account signs in again, however old. A `stale-token` 401
+ *  may be a lapsed access token the CLI renews on its next run, so it vetoes only while fresh. */
+function readingNeedsSignIn(
+  provider: OrderedAccountProvider,
+  reading: ProviderRateLimits
+): boolean {
+  const failure = reading.usageMetadata?.failureKind
+  return provider === 'claude'
+    ? failure === 'missing-credentials'
+    : reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
 }
 
 const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
@@ -77,7 +91,8 @@ export type NextHostAccountResolution =
   | { reason: AutomaticAccountSwitchSkipReason }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. */
+ *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
+ *  one vetoes until the account signs in again. */
 export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
@@ -156,16 +171,18 @@ export async function resolveNextHostAccount(input: {
       flags.coolingDown = true
       continue
     }
-    const reading = freshAccountReading(observations, login.covered ? null : account.id, now)
+    const latest = latestAccountReading(observations, login.covered ? null : account.id)
+    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
     if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
       flags.coolingDown = true
       continue
     }
-    const failure = reading?.usageMetadata?.failureKind
     const authRejected =
-      (failure === 'stale-token' || failure === 'missing-credentials') &&
-      reading !== null &&
-      account.lastAuthenticatedAt <= reading.updatedAt
+      (latest !== null &&
+        readingNeedsSignIn(provider, latest) &&
+        account.lastAuthenticatedAt <= latest.updatedAt) ||
+      (reading?.usageMetadata?.failureKind === 'stale-token' &&
+        account.lastAuthenticatedAt <= reading.updatedAt)
     if (authRejected || (await login.checkLogin?.()) !== true) {
       flags.notSignedIn = true
       continue

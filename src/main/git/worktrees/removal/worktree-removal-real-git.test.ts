@@ -2,6 +2,7 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -37,6 +38,7 @@ import {
   removePrunableWorktreeRegistration,
   removeWorktree
 } from './worktree-removal'
+import { tryRecoverMissingGitLinkRemovalError } from './prunable-worktree-registration-removal'
 import {
   _queuedWorktreeDeletesForTests,
   runUnderWorktreeDeleteLimit,
@@ -801,6 +803,49 @@ describe('worktree removal against the real Git binary', () => {
       }
       expect(await isRegistered(worktreePath)).toBe(true)
       expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe('keep\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'does not unregister or delete the branch when a live worktree fails mid-delete leaving a non-empty folder',
+    async () => {
+      if (process.getuid?.() !== 0) {
+        const lockedSubdir = join(worktreePath, 'locked-sub')
+        await mkdir(lockedSubdir, { recursive: true })
+        await writeFile(join(lockedSubdir, 'busy.txt'), 'keep\n')
+        await chmod(lockedSubdir, 0o555)
+        try {
+          // Real git worktree remove fails partway; merged branch must survive when files remain.
+          await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow()
+          expect(await git(['branch', '--list', 'feature'], repoPath)).toContain('feature')
+          expect(existsSync(join(lockedSubdir, 'busy.txt'))).toBe(true)
+        } finally {
+          await chmod(lockedSubdir, 0o755).catch(() => {})
+        }
+      }
+
+      // Directly verify mid-delete fallback refuses to swallow ENOTEMPTY when requireDirectoryRemoved is set.
+      const wt2 = join(workspaceRoot, 'repo', 'feature-mid-delete')
+      await git(['worktree', 'add', '-q', wt2, '-b', 'feature-mid-delete'], repoPath)
+      await unlink(join(wt2, '.git'))
+      await writeFile(join(wt2, 'remaining.txt'), 'busy\n')
+
+      expect(
+        await removePrunableWorktreeRegistration(repoPath, wt2, { requireDirectoryRemoved: true })
+      ).toBe('directory-remains')
+      expect(
+        await tryRecoverMissingGitLinkRemovalError({
+          repoPath,
+          targetPath: wt2,
+          originalError: new Error('ENOTEMPTY'),
+          options: { force: true },
+          requireDirectoryRemoved: true
+        })
+      ).toBe(false)
+      expect(await isRegistered(wt2)).toBe(true)
+      expect(await git(['branch', '--list', 'feature-mid-delete'], repoPath)).toContain(
+        'feature-mid-delete'
+      )
     }
   )
 })

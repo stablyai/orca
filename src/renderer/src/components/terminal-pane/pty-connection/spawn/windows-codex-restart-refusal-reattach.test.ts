@@ -169,7 +169,12 @@ function makeSession() {
     finishReattachLiveDataDeferral: noop,
     clearRegisteredStartupLaunchConfig: noop,
     keepResumeRecordAfterColdRestoreSpawn: noop,
-    bindActivePanePty: noop,
+    bindActivePanePty: (ptyId: string) => {
+      const tab = storeState.tabsByWorktree[WORKTREE_ID]?.find((t) => t.id === TAB_ID)
+      if (tab) {
+        tab.ptyId = ptyId
+      }
+    },
     reconcilePtySizeAfterSpawn: noop,
     registerPaneSerializerFor: noop,
     noteBoundProcessIncarnation: noop,
@@ -197,7 +202,13 @@ function makeSession() {
         isDestroyed: () => session.disposed,
         isExpectedExitCurrent: () => false,
         ownsPtyId: (id) => boundPtyId === id,
-        bind: (id) => (boundPtyId = id),
+        bind: (id) => {
+          boundPtyId = id
+          const tab = storeState.tabsByWorktree[WORKTREE_ID]?.find((t) => t.id === TAB_ID)
+          if (tab) {
+            tab.ptyId = id
+          }
+        },
         isCurrent: (id) => !session.disposed && boundPtyId === id,
         setCallbacks: (next) => (callbacks = next),
         getCallbacks: () => callbacks
@@ -366,5 +377,33 @@ describe('Windows Codex restart refusal recovery', () => {
     expect(toastError).toHaveBeenCalledWith(windowsCodexRestartRefusalText(), {
       id: 'codex-restart-shared-windows-history'
     })
+  })
+
+  it('skips restoring the restart prompt and toast if the tab closes while listing accounts', async () => {
+    const replacementPtyId = 'repo::/wt@@replacement-closed-mid-list'
+    let resolveList!: (value: { accounts: { id: string; email: string }[] }) => void
+    spawnMock.mockResolvedValueOnce({ id: replacementPtyId })
+    listStalePanesMock.mockResolvedValueOnce([
+      { ptyId: replacementPtyId, launchAccountId: 'acc-old', activeAccountId: 'acc-new' }
+    ])
+    listAccountsMock.mockImplementationOnce(() => new Promise((resolve) => (resolveList = resolve)))
+    storeState.codexRestartNoticeByPtyId = {}
+    const session = makeSession()
+    await expect(session.startFreshSpawn()).resolves.toBe(replacementPtyId)
+    await vi.waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(1))
+    // Simulate closeTab while api.list() is pending.
+    storeState.tabsByWorktree[WORKTREE_ID] = []
+    storeState.terminalLayoutsByTabId = {}
+    resolveList({
+      accounts: [
+        { id: 'acc-old', email: 'old@example.test' },
+        { id: 'acc-new', email: 'new@example.test' }
+      ]
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(storeState.codexRestartNoticeByPtyId[replacementPtyId]).toBeUndefined()
+    expect(storeState.markCodexRestartNotices).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
   })
 })
