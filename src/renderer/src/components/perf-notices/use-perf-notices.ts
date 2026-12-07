@@ -89,12 +89,23 @@ async function nextNotice(
     return null
   }
   tracking.chatHistoryCheckedAt = now
-  const usage = await callRuntimeRpc<OrcaChatHistoryDiskUsage>(
-    runtimeTargetForOwnerEnvironment(null),
-    'workspaceCleanup.orcaChatHistoryDiskUsage',
-    undefined,
-    { timeoutMs: CHAT_HISTORY_TIMEOUT_MS }
-  )
+  let timeoutId: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<null>((resolve) => {
+    timeoutId = setTimeout(() => resolve(null), CHAT_HISTORY_TIMEOUT_MS)
+  })
+  const usage = await Promise.race([
+    callRuntimeRpc<OrcaChatHistoryDiskUsage>(
+      runtimeTargetForOwnerEnvironment(null),
+      'workspaceCleanup.orcaChatHistoryDiskUsage',
+      undefined,
+      { timeoutMs: CHAT_HISTORY_TIMEOUT_MS }
+    ),
+    timeout
+  ]).finally(() => {
+    if (timeoutId !== undefined) {
+      clearTimeout(timeoutId)
+    }
+  })
   return blocked() || !usage || usage.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES
     ? null
     : { id: 'orca-chat-history', bytes: usage.bytes }

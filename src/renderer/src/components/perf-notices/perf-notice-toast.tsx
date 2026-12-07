@@ -111,7 +111,8 @@ function copyFor(notice: PerfNotice): Copy {
               pane: 'agents',
               repoId: null,
               hostScope: { kind: 'local' },
-              sectionId: getSettingsTitleTargetId(getDeleteOrcaChatsSearchEntry().title)
+              sectionId: getSettingsTitleTargetId(getDeleteOrcaChatsSearchEntry().title),
+              focusFirstControl: true
             })
             openSettingsPage()
           }
