@@ -82,14 +82,28 @@ it('redacts tokens, sensitive URLs, and emails from both UI errors and log summa
     'Could not start Antigravity sign-in: Failed: [redacted]'
   )
   const colonToken = `${'AbCdEf0123456789'.repeat(7)}:`
-  expect(agyLoginLogSummary(colonToken)).toBe('[redacted]')
+  expect(agyLoginLogSummary(colonToken)).toBe('[redacted]:')
   expect(agyLoginFailure(colonToken, { beforeLink: true })).toBe(SIGN_IN_FAILED)
+  const adjacentToken = `/tmp/agy.log,"${'AbCdEf0123456789'.repeat(7)}"`
+  expect(agyLoginLogSummary(adjacentToken)).toBe('/tmp/agy.log,"[redacted]"')
+  expect(agyLoginFailure(adjacentToken, { beforeLink: true })).toBe(
+    'Could not start Antigravity sign-in: /tmp/agy.log,"[redacted]"'
+  )
 
-  // File paths remain intact even when longer than the opaque-token threshold.
+  // File paths (absolute and relative) and semver specs with long prereleases stay intact.
   const longPathError =
     'exec: /home/user/.local/share/mise/installs/antigravity-cli/1.5.24/bin/agy: permission denied'
   expect(agyLoginFailure(longPathError, { beforeLink: true })).toBe(
     `Could not start Antigravity sign-in: ${longPathError}`
+  )
+  const relativePathError = 'missing node_modules/antigravity-cli/dist/commands/auth/login.js'
+  expect(agyLoginFailure(relativePathError, { beforeLink: true })).toBe(
+    `Could not start Antigravity sign-in: ${relativePathError}`
+  )
+  const longSemverError =
+    'install antigravity-cli@1.5.24-prerelease.20261207.very.long.identifier.with.metadata.12345'
+  expect(agyLoginFailure(longSemverError, { beforeLink: true })).toBe(
+    `Could not start Antigravity sign-in: ${longSemverError}`
   )
 
   // Overflowed (>4 KB) tails fail closed so truncated credentials or incomplete PEMs never leak.

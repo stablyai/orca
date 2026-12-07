@@ -23,25 +23,17 @@ const EMAIL_PATTERN =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
 const STACK_FRAME_PATTERN = /^(?:at\s|File\s"|Traceback\b)/i
-const OPAQUE_WORD_MIN_CHARS = 48
+const SEMVER_SPEC_PATTERN =
+  /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+@\d+\.\d+\.\d+(?:[-+][A-Za-z0-9._-]+)?$/
+const OPAQUE_RUN_PATTERN = /(?<![A-Za-z0-9._~+=-])[A-Za-z0-9._~+=-]{64,}(?![A-Za-z0-9._~+=-])/g
 
-/** Redacts long unlabelled opaque/base64 tokens while sparing file paths and plain URLs. */
+/** Redacts >=64-char unbroken non-path opaque tokens while sparing file paths and semver specs. */
 function redactOpaqueTokens(input: string): string {
-  return input.replace(/\S+/g, (word) => {
-    const trimmed = word.replace(/^["'([{<]+|["')\]}>.,;:!?]+$/g, '')
-    if (
-      trimmed.length < OPAQUE_WORD_MIN_CHARS ||
-      /^(?:https?:\/\/|[A-Za-z]:[\\/]|[.~]?\/)/.test(trimmed)
-    ) {
-      return word
+  return input.replace(/[^\s"'<>(),;[\]{}]+/g, (segment) => {
+    if (segment.length < 64 || SEMVER_SPEC_PATTERN.test(segment)) {
+      return segment
     }
-    if (/^[A-Za-z0-9._~+/=-]{48,}$/.test(trimmed)) {
-      return '[redacted]'
-    }
-    return word.replace(
-      /(?<![A-Za-z0-9._~+/=-])[A-Za-z0-9._~+/=-]{48,}(?![A-Za-z0-9._~+/=-])/g,
-      '[redacted]'
-    )
+    return segment.replace(OPAQUE_RUN_PATTERN, '[redacted]')
   })
 }
 
