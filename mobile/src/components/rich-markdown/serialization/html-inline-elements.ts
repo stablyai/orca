@@ -36,9 +36,19 @@ export function codeMarkdown(code: string): string {
   return `${delimiter}${pad}${code}${pad}${delimiter}`
 }
 
+const TITLE_ESCAPES: Record<string, string> = {
+  '"': '&quot;',
+  ')': '&#41;',
+  '\\': '&#92;'
+}
+
 export function titleMarkdown(node: Element): string {
   const title = node.getAttribute('title')
-  return title === null || /[")\n\\]/.test(title) ? '' : ` "${title}"`
+  if (title === null) {
+    return ''
+  }
+  const safe = title.replace(/\r\n?|\n/g, ' ').replace(/[")\\]/g, (char) => TITLE_ESCAPES[char]!)
+  return ` "${safe}"`
 }
 
 export const oneLine = (text: string): string =>

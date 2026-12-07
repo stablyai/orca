@@ -203,7 +203,7 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown.join('\n'))
   })
 
-  it('keeps a code block in a quote as a code block, losing no line of a lazy list beside it', () => {
+  it('keeps a code block in a quote as a code block while preserving adjacent lazy list and table alignment', () => {
     const { scope, editor } = surface(
       [
         '> Run this first:',
@@ -212,7 +212,11 @@ describe('the editor document, from markdown and back', () => {
         '> ```sh',
         '> pnpm install',
         '> pnpm dev',
-        '> ```'
+        '> ```',
+        '>',
+        '> | Left | Center | Right |',
+        '> | :--- | :---: | ---: |',
+        '> | 1 | 2 | 3 |'
       ].join('\n')
     )
 
@@ -222,17 +226,39 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(
       [
         '> Run this first:',
-        '>',
-        '> - a',
-        '>',
+        '> * a',
         '> lazy',
         '>',
         '> ```sh',
         '> pnpm install',
         '> pnpm dev',
-        '> ```'
+        '> ```',
+        '>',
+        '> | Left | Center | Right |',
+        '> | :--- | :---: | ---: |',
+        '> | 1 | 2 | 3 |'
       ].join('\n')
     )
+  })
+
+  it('round-trips a multiword code-fence info string containing backtick character references', () => {
+    const markdown = ['```ts title=&#96;app&#x60;', 'const x = 1', '```'].join('\n')
+    const { scope, editor } = surface(markdown)
+
+    expect(editor.querySelector('pre')?.getAttribute('data-language')).toBe(
+      'ts title=&#96;app&#x60;'
+    )
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe(markdown)
+    expect(surface(saved).editor.querySelector('pre')?.getAttribute('data-language')).toBe(
+      'ts title=&#96;app&#x60;'
+    )
+
+    // Even a literal backtick set in DOM data-language serializes safely as &#96;.
+    editor.querySelector('pre')!.setAttribute('data-language', 'ts `unsafe`')
+    const escaped = currentMarkdown(scope)
+    expect(escaped).toBe(['```ts &#96;unsafe&#96;', 'const x = 1', '```'].join('\n'))
+    expect(surface(escaped).editor.querySelector('pre')?.tagName).toBe('PRE')
   })
 
   it('reads a rule with spaces between its marks as a rule, ending a list above it', () => {
@@ -665,16 +691,34 @@ describe('the editor document, from markdown and back', () => {
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 
-  it('drops a pasted title the saved address could not read back', () => {
+  it('encodes unsafe characters in link and image titles so they round-trip on save', () => {
     const pasted = surface('')
     pasted.editor.innerHTML = '<p><a href="https://x.com" title="a (b)">a</a></p>'
-    const saved = currentMarkdown(pasted.scope)
+    const savedParen = currentMarkdown(pasted.scope)
 
-    expect(saved).toBe('[a](https://x.com)')
-    expect(surface(saved).html).toBe('<p><a href="https://x.com">a</a></p>')
+    expect(savedParen).toBe('[a](https://x.com "a (b&#41;")')
+    expect(surface(savedParen).editor.querySelector('a')?.getAttribute('title')).toBe('a (b)')
 
     pasted.editor.innerHTML = '<p><a href="https://x.com" title=\'say "hi"\'>a</a></p>'
-    expect(currentMarkdown(pasted.scope)).toBe('[a](https://x.com)')
+    const savedQuote = currentMarkdown(pasted.scope)
+    expect(savedQuote).toBe('[a](https://x.com "say &quot;hi&quot;")')
+    expect(surface(savedQuote).editor.querySelector('a')?.getAttribute('title')).toBe('say "hi"')
+
+    const source =
+      '[Docs](https://x.com "say &quot;hi&quot; &#41; \\path") and ![Pic](https://x.com/a.png "a &#41; &#92; b")'
+    const opened = surface(source)
+    const resaved = currentMarkdown(opened.scope)
+    expect(resaved).toBe(
+      '[Docs](https://x.com "say &quot;hi&quot; &#41; &#92;path") and ![Pic](https://x.com/a.png "a &#41; &#92; b")'
+    )
+    const reopened = surface(resaved)
+    expect(reopened.editor.querySelector('a')?.getAttribute('title')).toBe('say "hi" ) \\path')
+    expect(reopened.editor.querySelector('img')?.getAttribute('title')).toBe('a ) \\ b')
+
+    // Bare carriage return / newline in DOM title is normalized to space instead of breaking markdown.
+    pasted.editor.innerHTML = '<p><a href="https://x.com">a</a></p>'
+    pasted.editor.querySelector('a')!.setAttribute('title', 'line1\rline2\nline3')
+    expect(currentMarkdown(pasted.scope)).toBe('[a](https://x.com "line1 line2 line3")')
   })
 
   it('saves and reloads a pasted plain title', () => {

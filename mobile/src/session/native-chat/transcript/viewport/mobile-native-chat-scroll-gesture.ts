@@ -93,12 +93,14 @@ export function connectMobileNativeChatScrollContact(
   const onPointerEnd = (event: Event) => {
     const { id, isTouch } = pointerInfoOf(event)
     if (isTouch) {
-      // Native touch panning fires pointercancel while the finger is still pressed; wait for lift.
+      if (!touchPointers.delete(id)) {
+        return
+      }
+      // Native touch panning fires pointercancel while a touch contact is still active;
+      // wait for lift in that case, but release immediately when no touch contacts remain.
       if (
-        event.type === 'pointerup' &&
-        touchPointers.delete(id) &&
         touchPointers.size === 0 &&
-        contacts <= 1
+        (event.type === 'pointerup' ? contacts <= 1 : contacts === 0)
       ) {
         endTouch(true)
       }
