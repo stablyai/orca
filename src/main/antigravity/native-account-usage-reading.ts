@@ -225,8 +225,13 @@ export async function recordAntigravityUsageReading(
       const latest = await deps.store.read()
       const saved = latest.accounts.find((entry) => entry.id === accountId)
       if (saved && signedOut) {
-        saved.signedOutAt = limits.updatedAt
-        await deps.store.write(latest)
+        // Only the credential this read used is signed out; a newer saved sign-in is not.
+        const sameCredential =
+          before.kind !== 'credential' || saved.credentials === before.credential.contents
+        if (sameCredential && !(saved.updatedAt <= (saved.signedOutAt ?? -1))) {
+          saved.signedOutAt = limits.updatedAt
+          await deps.store.write(latest)
+        }
       } else if (saved) {
         delete saved.signedOutAt
         saved.usage = withStoredAntigravityReading(saved, target, {
