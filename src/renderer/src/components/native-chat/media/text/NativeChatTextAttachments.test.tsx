@@ -11,6 +11,8 @@ import type { AppState } from '@/store/types'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { nativeChatFindSource } from '../../../../../../shared/native-chat/find/native-chat-find-text'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { queuedMessageEditableText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import type { TerminalLinkClickBehavior } from '@/components/terminal-pane/links/gestures/terminal-link-click-behavior'
@@ -20,6 +22,7 @@ import {
   useNativeChatExplicitFileOpener,
   useNativeChatFileLinkClick
 } from '../../links/actions/use-native-chat-file-link-click'
+import { NativeChatAgentMessageCard } from '../../messages/rows/NativeChatAgentMessageCard'
 import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
 import {
   NativeChatAttachmentOpener,
@@ -319,5 +322,41 @@ describe('sent user bubble attachment token hiding', () => {
     expect(screen.getByText('quarterly report 2.pdf')).toBeTruthy()
     expect(view.container.querySelector('.native-chat-markdown')).toBeNull()
     expect(view.container.textContent).not.toContain('/Users/alex/Downloads/quarterly report 2.pdf')
+  })
+
+  it('keeps sender-message card prose consistent with Find for a file-only message', () => {
+    const raw = '@/Users/alex/Downloads/report.pdf'
+    const from: AgentMessageSource = {
+      kind: 'agent',
+      senders: [
+        {
+          party: { address: 'term_sender', terminalHandle: 'term_sender', orcaSessionId: null },
+          name: 'Worker'
+        }
+      ],
+      orchestration: null
+    }
+    const message: NativeChatMessage = {
+      id: 'msg-sender-1',
+      role: 'user',
+      from,
+      source: 'transcript',
+      timestamp: 1,
+      blocks: [{ type: 'text', text: raw }]
+    }
+    expect(nativeChatFindSource(message)).toBe(raw)
+
+    const view = render(
+      <TooltipProvider>
+        <NativeChatAgentMessageCard
+          message={message}
+          from={from}
+          textAttachmentContent={raw}
+          onRefolded={() => {}}
+        />
+      </TooltipProvider>
+    )
+    fireEvent.click(view.container.querySelector('button[aria-expanded]')!)
+    expect(view.container.querySelector('.native-chat-markdown')?.textContent).toContain(raw)
   })
 })

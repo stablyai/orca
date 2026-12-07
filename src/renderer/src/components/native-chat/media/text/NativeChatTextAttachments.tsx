@@ -183,11 +183,13 @@ function AttachmentButton({
 export function NativeChatTextAttachments({
   content,
   structured,
+  hideTokens = true,
   runtimeContext,
   renderText
 }: {
   content: string
   structured: boolean
+  hideTokens?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   renderText: (text: string) => ReactNode
 }) {
@@ -197,7 +199,7 @@ export function NativeChatTextAttachments({
   )
   return (
     <>
-      {text || paths.length === 0 ? renderText(text) : null}
+      {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
       {paths.map((path) => (
         <AttachmentButton
           key={JSON.stringify([path, runtimeContext])}

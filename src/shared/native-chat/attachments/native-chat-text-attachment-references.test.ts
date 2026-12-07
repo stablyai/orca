@@ -72,11 +72,17 @@ describe('native-chat-text-attachment-references display stripping', () => {
       'compare @src/app.ts with /Users/alex/Downloads/report.pdf',
       'check @/Users/alex/Downloads/Makefile',
       'see `@"/Users/alex/Downloads/quarterly report 2.pdf"` for reference',
+      '``@"/tmp/report.pdf"``',
+      '``foo ` @"/tmp/report.pdf" bar``',
       '```\n@"/Users/alex/Downloads/quarterly report 2.pdf"\n```'
     ]
     for (const input of noCards) {
       expect(nativeChatAttachmentDisplay(input)).toEqual({ text: input, paths: [] })
     }
+
+    expect(stripNativeChatAttachmentTokens('@/tmp/report.pdf compare `@"/tmp/a  b.pdf"`')).toBe(
+      'compare `@"/tmp/a  b.pdf"`'
+    )
 
     const mixed =
       '@"/Users/alex/Downloads/quarterly report 2.pdf" compare with @src/report.ts and `@"/Users/alex/Downloads/quarterly report 2.pdf"`'

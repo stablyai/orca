@@ -1,6 +1,7 @@
 import { hasBinaryFileExtension } from '../../file-preview/binary-file-extensions'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import { indexBacktickRuns } from '../transcript/images/native-chat-sent-image-prompt-markers'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
   return !hasBinaryFileExtension(path) && isChatAttachmentStorePath(path)
@@ -79,10 +80,23 @@ function scanAttachmentParts(text: string): ChatAttachmentPart[] | null {
   if (!text.includes('@')) {
     return null
   }
-  // Code quotes `@/alias` imports; blank it so those aren't taken for files.
-  let prose = text.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+  // Code quotes `@/alias` imports; blank fences then code spans so those aren't taken for files.
+  let prose = text
   for (const [start, end] of getMarkdownFenceRanges(text)) {
     prose = prose.slice(0, start) + ' '.repeat(end - start) + prose.slice(end)
+  }
+  if (prose.includes('`')) {
+    const runs = indexBacktickRuns(prose)
+    let out = ''
+    let pos = 0
+    for (const { 0: ticks, index } of prose.matchAll(/`+/g)) {
+      const closeEnd = index >= pos ? runs.findClosing(index, ticks.length) : -1
+      if (closeEnd !== -1) {
+        out += prose.slice(pos, index) + ' '.repeat(closeEnd - index)
+        pos = closeEnd
+      }
+    }
+    prose = pos === 0 ? prose : out + prose.slice(pos)
   }
   return nativeChatTextAttachmentParts(prose, true, isAttachmentCardPath)
 }
@@ -98,14 +112,20 @@ export function nativeChatAttachmentDisplay(text: string): { text: string; paths
   let stripped = ''
   let offset = 0
   let line = 0
+  let justDropped = false
   for (const part of parts) {
     const nextOffset = offset + part.text.length
     if (part.path) {
       seen.add(part.path)
       touchedLines.add(line)
+      justDropped = true
     } else {
       const chunk = text.slice(offset, nextOffset)
-      stripped += chunk
+      stripped +=
+        justDropped && (stripped === '' || /[ \t\n]$/.test(stripped))
+          ? chunk.replace(/^[ \t]+/, '')
+          : chunk
+      justDropped = false
       for (let i = chunk.indexOf('\n'); i !== -1; i = chunk.indexOf('\n', i + 1)) {
         line += 1
       }
@@ -121,10 +141,7 @@ export function nativeChatAttachmentDisplay(text: string): { text: string; paths
       if (!touchedLines.has(index)) {
         return [entry]
       }
-      const tidied = entry
-        .replace(/\r$/, '')
-        .replace(/[ \t]{2,}/g, ' ')
-        .trim()
+      const tidied = entry.replace(/\r$/, '').trim()
       return tidied ? [tidied] : []
     })
     .join('\n')
