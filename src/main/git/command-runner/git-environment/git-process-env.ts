@@ -1,6 +1,7 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { gitCredentialPromptGuardEnv } from '../../../../shared/git/commands/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
+import { stripOrcaForgeCredentialEnv } from '../../../../shared/agent-launch/startup/orca-forge-credential-env'
 
 export function gitOptionalLocksDisabledEnv(
   env: NodeJS.ProcessEnv = process.env
@@ -26,16 +27,24 @@ export function offlineGitEnv(
   return next
 }
 
-/** Pin Git diagnostics to English so parsers work under any user locale. */
-export function untranslatedGitOutputEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV }
+/**
+ * Pin Git diagnostics to English so parsers work under any user locale. Every Git child passes
+ * through here, and its hooks and filters run repo content, so Orca's forge tokens stay out (#44365).
+ */
+export function untranslatedGitOutputEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const next = { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV }
+  stripOrcaForgeCredentialEnv(next, platform)
+  return next
 }
 
 export function promptGuardGitEnv(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
-  return gitCredentialPromptGuardEnv(untranslatedGitOutputEnv(env), platform)
+  return gitCredentialPromptGuardEnv(untranslatedGitOutputEnv(env, platform), platform)
 }
 
 /** Guard PTYs/hooks without locale pins, which would affect every shell child. */

@@ -9,6 +9,7 @@ import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-va
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
 import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
+import { stripOrcaForgeCredentialEnv } from '../../shared/agent-launch/startup/orca-forge-credential-env'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -241,6 +242,8 @@ export function runHook(
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
+  // orca.yaml scripts are repo content an agent can edit; Orca's forge tokens are not theirs (#44365).
+  stripOrcaForgeCredentialEnv(shellHookEnv)
 
   return getHookShell().then(
     (shell) =>
