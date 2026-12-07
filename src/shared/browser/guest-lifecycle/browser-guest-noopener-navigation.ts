@@ -15,15 +15,13 @@ export type BrowserGuestNoOpenerNavigationRequest = {
   postBody?: unknown
 }
 
-export function parseBrowserGuestNoOpenerNavigation(
-  payload: unknown
-): BrowserGuestNoOpenerNavigation | null {
-  if (typeof payload !== 'object' || payload === null) {
-    return null
-  }
-  const [kind, url, target, suppressReferrer] = ['kind', 'url', 'target', 'suppressReferrer'].map(
-    (k) => Object.getOwnPropertyDescriptor(payload, k)?.value
-  )
+function parseNoOpenerNavigation(payload: unknown): BrowserGuestNoOpenerNavigation | null {
+  const [kind, url, target, suppressReferrer] =
+    typeof payload === 'object' && payload !== null
+      ? ['kind', 'url', 'target', 'suppressReferrer'].map(
+          (k) => Object.getOwnPropertyDescriptor(payload, k)?.value
+        )
+      : []
   return (kind === 'link' || kind === 'form') &&
     typeof url === 'string' &&
     typeof target === 'string' &&
@@ -33,26 +31,49 @@ export function parseBrowserGuestNoOpenerNavigation(
     : null
 }
 
-export function matchesNoOpenerNavigationRequest(
-  report: BrowserGuestNoOpenerNavigation,
-  request: BrowserGuestNoOpenerNavigationRequest
+function matchesNoOpenerNavigation(
+  { kind, url, target }: BrowserGuestNoOpenerNavigation,
+  { url: reqUrl, frameName = '', features, postBody }: BrowserGuestNoOpenerNavigationRequest
 ): boolean {
-  const frame = request.frameName ?? ''
-  const targetOk =
-    report.target.toLowerCase() === '_blank'
-      ? frame === '' || frame.toLowerCase() === '_blank'
-      : frame === report.target
-  if (request.postBody || request.features?.trim() || !targetOk) {
+  const blank = target.toLowerCase() === '_blank'
+  const targetOk = blank ? !frameName || frameName.toLowerCase() === '_blank' : frameName === target
+  if (postBody || features?.trim() || !targetOk) {
     return false
   }
-  if (report.kind === 'link' || report.url === request.url) {
-    return report.url === request.url
+  if (kind === 'link' || url === reqUrl) {
+    return url === reqUrl
   }
   try {
-    const a = new URL(report.url)
-    const b = new URL(request.url)
+    const [a, b] = [new URL(url), new URL(reqUrl)]
     return a.origin === b.origin && a.pathname === b.pathname
   } catch {
     return false
+  }
+}
+
+export type NoOpenerNavigationTracker = {
+  record: (payload: unknown) => void
+  consume: (request: BrowserGuestNoOpenerNavigationRequest) => { suppressReferrer: boolean } | null
+}
+
+export function createNoOpenerNavigationTracker(
+  now: () => number,
+  isRecent: (observedAt: number, now: number) => boolean
+): NoOpenerNavigationTracker {
+  let pending: { at: number; report: BrowserGuestNoOpenerNavigation } | null = null
+  return {
+    record: (payload) => {
+      const parsed = payload === null ? null : parseNoOpenerNavigation(payload)
+      if (payload === null || parsed) {
+        pending = parsed ? { at: now(), report: parsed } : null
+      }
+    },
+    consume: (request) => {
+      const cur = pending
+      pending = null
+      return cur && isRecent(cur.at, now()) && matchesNoOpenerNavigation(cur.report, request)
+        ? { suppressReferrer: cur.report.suppressReferrer }
+        : null
+    }
   }
 }

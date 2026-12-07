@@ -6,10 +6,8 @@ import {
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import {
   BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
-  matchesNoOpenerNavigationRequest,
-  parseBrowserGuestNoOpenerNavigation,
-  type BrowserGuestNoOpenerNavigation,
-  type BrowserGuestNoOpenerNavigationRequest
+  createNoOpenerNavigationTracker,
+  type NoOpenerNavigationTracker
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
@@ -225,9 +223,7 @@ export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
   consume: () => ObservedBrowserGuestGesture | null
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
-  consumeNoOpenerNavigation: (
-    request: BrowserGuestNoOpenerNavigationRequest
-  ) => { suppressReferrer: boolean } | null
+  consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
   dispose: () => void
 }
 
@@ -250,10 +246,7 @@ export function trackBrowserGuestInputGesture(
   let lastGestureFromThisDesktop = false
   let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
-  let lastNoOpenerNavigation: {
-    at: number
-    report: BrowserGuestNoOpenerNavigation
-  } | null = null
+  const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
   let unsubscribe: (() => void) | null = null
   let stopInput: (() => void) | null = null
   const mousePresses = new Map<
@@ -265,7 +258,7 @@ export function trackBrowserGuestInputGesture(
       lastGestureAt = now()
       lastGestureKind = kind
       lastGestureSystemBrowserChord = false
-      lastNoOpenerNavigation = null
+      noOpener.record(null)
       lastGestureDomActivations = domActivationsByGuest.get(guest) ?? 0
       lastGestureByAgent = isAgentInjectingInput(guest)
       lastGestureFromThisDesktop =
@@ -286,10 +279,7 @@ export function trackBrowserGuestInputGesture(
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
     const onGuestIpcMessage = (_event: Electron.Event, channel: string, payload: unknown): void => {
       if (channel === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
-        const parsed = payload === null ? null : parseBrowserGuestNoOpenerNavigation(payload)
-        if (payload === null || parsed) {
-          lastNoOpenerNavigation = parsed ? { at: now(), report: parsed } : null
-        }
+        noOpener.record(payload)
         return
       }
       if (
@@ -335,24 +325,12 @@ export function trackBrowserGuestInputGesture(
           }
         : null
     },
-    consumeNoOpenerNavigation: (request) => {
-      const pending = lastNoOpenerNavigation
-      lastNoOpenerNavigation = null
-      if (
-        !unsubscribe ||
-        !pending ||
-        !isRecentBrowserGuestInput(pending.at, now()) ||
-        !matchesNoOpenerNavigationRequest(pending.report, request)
-      ) {
-        return null
-      }
-      return { suppressReferrer: pending.report.suppressReferrer }
-    },
+    consumeNoOpenerNavigation: (request) => (unsubscribe ? noOpener.consume(request) : null),
     dispose: () => {
       lastGestureAt = null
       lastGestureKind = null
       lastGestureSystemBrowserChord = false
-      lastNoOpenerNavigation = null
+      noOpener.record(null)
       unsubscribe?.()
       unsubscribe = null
     }
