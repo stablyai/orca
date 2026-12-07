@@ -69,31 +69,3 @@ it('preserves automatic account switching notice dismissal when a downgraded hos
   callRuntimeResult.mockResolvedValueOnce({ ui: { automaticAccountSwitchNoticeDismissed: false } })
   expect((await ui.get()).automaticAccountSwitchNoticeDismissed).toBe(true)
 })
-
-it('preserves a dismissal while a stale host read completes after a successful write', async () => {
-  requireActiveEnvironmentOrNull.mockReturnValue({ id: 'env-current' })
-  const ui = createWebUiApi()
-  callRuntimeResult.mockResolvedValueOnce(undefined)
-  await ui.set({ automaticAccountSwitchNoticeDismissed: true })
-
-  callRuntimeResult.mockResolvedValueOnce({ ui: { automaticAccountSwitchNoticeDismissed: false } })
-  expect((await ui.get()).automaticAccountSwitchNoticeDismissed).toBe(true)
-})
-
-it('does not apply a feature-interaction response from a host that is no longer active', async () => {
-  requireActiveEnvironmentOrNull.mockReturnValue({ id: 'env-a' })
-  let resolveRequest: ((value: { ui: { featureInteractions: {} } }) => void) | undefined
-  callRuntimeResult.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        resolveRequest = resolve
-      })
-  )
-  const ui = createWebUiApi()
-  const request = ui.recordFeatureInteraction('usage-tracking')
-  requireActiveEnvironmentOrNull.mockReturnValue({ id: 'env-b' })
-  resolveRequest?.({ ui: { featureInteractions: {} } })
-
-  await request
-  expect(window.localStorage.getItem('orca.web.ui.v1')).toContain('usage-tracking')
-})

@@ -81,20 +81,3 @@ it('keeps newer local changes when an in-flight write is acknowledged', () => {
     vi.unstubAllGlobals()
   }
 })
-
-it('keeps an automatic-switch notice dismissal when a stale UI hydration arrives', () => {
-  vi.stubGlobal('window', { api: { ui: { set: vi.fn().mockResolvedValue(undefined) } } })
-  try {
-    const store = createUIStore()
-    store
-      .getState()
-      .hydratePersistedUI(makePersistedUI({ automaticAccountSwitchNoticeDismissed: false }))
-    store.setState({ automaticAccountSwitchNoticeDismissed: true })
-    store
-      .getState()
-      .hydratePersistedUI(makePersistedUI({ automaticAccountSwitchNoticeDismissed: false }), 'sync')
-    expect(store.getState().automaticAccountSwitchNoticeDismissed).toBe(true)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})

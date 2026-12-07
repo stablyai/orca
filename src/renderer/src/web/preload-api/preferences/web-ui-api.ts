@@ -116,14 +116,16 @@ export function createWebUiApi(): WebUiApi {
       persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
       const { environmentId, hostUpdates } = prepareHostUpdates(updates)
-      if (hostUpdates.automaticAccountSwitchNoticeDismissed) {
-        setAutoSwitchNoticeDismissedForHost(environmentId, true)
-      }
       try {
         await callRuntimeResult('ui.set', hostUpdates, 15_000)
         explorerRoots.acknowledge(environmentId, hostUpdates)
+        if (hostUpdates.automaticAccountSwitchNoticeDismissed) {
+          setAutoSwitchNoticeDismissedForHost(environmentId, false)
+        }
       } catch {
-        // The local per-host latch preserves a dismissal when an older host rejects this field.
+        if (hostUpdates.automaticAccountSwitchNoticeDismissed) {
+          setAutoSwitchNoticeDismissedForHost(environmentId, true)
+        }
       }
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
@@ -159,16 +161,12 @@ export function createWebUiApi(): WebUiApi {
         }
       })
       writeJson(UI_STORAGE_KEY, optimistic)
-      const environmentId = requireActiveEnvironmentOrNull()?.id
       try {
         const result = await callRuntimeResult<{ ui: PairedUiState }>(
           'ui.recordFeatureInteraction',
           id,
           15_000
         )
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
-        }
         return persistHostState(result.ui)
       } catch {
         return optimistic
