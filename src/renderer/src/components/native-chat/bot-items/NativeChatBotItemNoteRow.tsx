@@ -11,13 +11,11 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
 import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
 import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
 import { findBotByWorkspace, useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotSession } from '@/components/bots/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
-import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { BotItemNoteItem, BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -40,16 +38,6 @@ import type { AgentMessageSender } from '../../../../../shared/agent-session/jou
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
-
-/** The Items panel of the chat's home, a bot's or a group's, opens the item. */
-function openChipItem(uid: string, ownerBotId?: string): void {
-  const workspaceId = useAppStore.getState().activeWorktreeId
-  const home =
-    findBotByWorkspace(readBots(), workspaceId) ?? botOfHomeWorkspace(readBotGroups(), workspaceId)
-  if (home) {
-    openBotItem(home, uid, ownerBotId)
-  }
-}
 
 function ChipPreview({ item }: { item: BotItemNoteItem }): React.JSX.Element {
   const t = useTranslate()
@@ -86,7 +74,7 @@ export function ItemChip({
             status: botItemStatusName(item.status, t)
           })}
           className={cn(NATIVE_CHAT_INLINE_CHIP, className)}
-          onClick={() => openChipItem(item.uid, ownerBotId)}
+          onClick={() => openBotItemInHome(item.uid, ownerBotId)}
         >
           <BotItemStatusIcon status={item.status} />
           <span className="min-w-0 truncate">{item.title}</span>
@@ -283,7 +271,7 @@ function QuietLine({
         opens
           ? (event) => {
               if (!(event.target instanceof Element && event.target.closest('button'))) {
-                openChipItem(opens, ownerBotId)
+                openBotItemInHome(opens, ownerBotId)
               }
             }
           : undefined

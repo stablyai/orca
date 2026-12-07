@@ -189,18 +189,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   return null
 }
 
-const GLOBAL_VALUE_FLAG_PATTERN = CLI_GLOBAL_VALUE_FLAGS.join('|')
-const GLOBAL_VALUE_EQUALS = new RegExp(`(--(?:${GLOBAL_VALUE_FLAG_PATTERN}))=(?:'[^']*'|\\S+)`, 'g')
-const GLOBAL_VALUE_SEPARATE = new RegExp(
-  `(--(?:${GLOBAL_VALUE_FLAG_PATTERN}))([ \\t]+)(?:'[^']*'|\\S+)`,
-  'g'
-)
-
-function redactRefusedPart(part: string): string {
-  return part
-    .replace(GLOBAL_VALUE_EQUALS, '$1=<redacted>')
-    .replace(GLOBAL_VALUE_SEPARATE, '$1$2<redacted>')
-}
+/** A selector flag, however its part reads: its value may be a pairing credential. */
+const SELECTOR_FLAG = new RegExp(`--(?:${CLI_GLOBAL_VALUE_FLAGS.join('|')})(?![A-Za-z0-9-])`)
 
 /** Why a shell command is not reads the run may make, or null when it is: each part of a chain is
  *  held to the same rules, and one refused part refuses the whole command. */
@@ -217,8 +207,12 @@ export function lookAroundCommandRefusal(
   for (const part of parts) {
     const refusal = partRefusal(part, shell)
     if (refusal !== null) {
-      const shown = part ? redactRefusedPart(part) : '(empty)'
-      return parts.length > 1 ? `${refusal} Refused part: ${shown}` : refusal
+      const selector = SELECTOR_FLAG.exec(part)?.[0]
+      if (selector) {
+        // Named by the flag alone: no refusal may echo the part, or the word a shell check quotes.
+        return notARead(`"${selector}" makes this more than a read of this Orca`)
+      }
+      return parts.length > 1 ? `${refusal} Refused part: ${part || '(empty)'}` : refusal
     }
   }
   return null

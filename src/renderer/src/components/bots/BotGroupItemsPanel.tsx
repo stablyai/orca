@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -98,22 +98,31 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     setHeldKey(nextHeldKey)
   }
   useBotItemBackFocus(openBot !== null, scroll)
-  // An item outside loaded pages (e.g. an older Closed item) resolves its owner on demand before
-  // falling back to the list.
-  const { uid: openUid, close: closeItem } = walk
+  // An item outside the loaded pages (an older Closed one) asks each member's computer whose it is
+  // before falling back to the list.
+  const { uid: openUid, close } = walk
   const unowned = openUid !== null && openBot === null && merged.ready
-  const alreadyTriedOwner = openOwner?.uid === openUid
+  const ownerAsked = openOwner?.uid === openUid
+  // Read through effect events: `close` and `members` change on unrelated renders, and re-running
+  // the effect on those would cancel and repeat every ask.
+  const closeItem = useEffectEvent(() => void close())
+  const memberHosts = useEffectEvent(() => [
+    ...new Map(members.map((bot) => [bot.hostId, bot])).values()
+  ])
+  const memberOn = useEffectEvent((hostId: string, botId: string) =>
+    members.some((bot) => bot.id === botId && bot.hostId === hostId)
+  )
   useEffect(() => {
-    if (!unowned) {
+    if (!unowned || openUid === null) {
       return
     }
-    if (alreadyTriedOwner || members.length === 0) {
+    const hosts = ownerAsked ? [] : memberHosts()
+    if (hosts.length === 0) {
       closeItem()
       return
     }
-    let cancelled = false
-    const hosts = [...new Map(members.map((bot) => [bot.hostId, bot])).values()]
-    let remaining = hosts.length
+    let waiting = hosts.length
+    let live = true
     for (const host of hosts) {
       void callBotRpc<{ item: BotItem }>(host, 'bots.items.owner.show', {
         item: openUid,
@@ -121,25 +130,24 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       })
         .catch(() => null)
         .then((shown) => {
-          if (cancelled) {
+          if (!live) {
             return
           }
-          const ownerBotId = shown?.item.owner.botId
-          if (ownerBotId && members.some((bot) => bot.id === ownerBotId)) {
-            cancelled = true
-            setOpenOwner({ uid: openUid, botId: ownerBotId })
-            return
-          }
-          remaining -= 1
-          if (remaining === 0) {
+          waiting -= 1
+          const botId = shown?.item.owner.botId ?? null
+          // Only its own computer says whose an item is.
+          if (botId !== null && memberOn(host.hostId, botId)) {
+            live = false
+            setOpenOwner({ uid: openUid, botId })
+          } else if (waiting === 0) {
             closeItem()
           }
         })
     }
     return () => {
-      cancelled = true
+      live = false
     }
-  }, [unowned, alreadyTriedOwner, openUid, members, closeItem])
+  }, [unowned, ownerAsked, openUid])
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
   // Keep row placement stable until the group changes.

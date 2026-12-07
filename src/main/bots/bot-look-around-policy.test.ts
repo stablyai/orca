@@ -232,14 +232,22 @@ describe('lookAroundToolDecision', () => {
     for (const [command, flag, secret] of [
       ['orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],
       ['orca bot suggest --title x --pairing-code=secret-token', '--pairing-code', 'secret-token'],
+      // A real pairing code is a URL whose `?` fails the plain-word check before any flag is read.
+      ['orca bot list --pairing-code orca://pair?code=c2VjcmV0', '--pairing-code', 'c2VjcmV0'],
+      ['orca bot list --pairing-code=orca://pair?code=c2VjcmV0', '--pairing-code', 'c2VjcmV0'],
       ['orca worktree ps --environment other-server', '--environment', 'other-server'],
-      ['orca bot list --environment=other-server', '--environment', 'other-server'],
       ['git status && orca bot list --pairing-code=secret-token', '--pairing-code', 'secret-token'],
       ['git status && orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],
       [
-        "git status && orca bot list --pairing-code 'secret token'",
+        'git status; orca bot list --pairing-code orca://pair?code=c2VjcmV0',
         '--pairing-code',
-        'secret token'
+        'c2VjcmV0'
+      ],
+      ['git status && orca bot list --pairing-code "secret token"', '--pairing-code', 'token'],
+      [
+        "git status && orca bot list '--pairing-code' secret-token",
+        '--pairing-code',
+        'secret-token'
       ]
     ] as const) {
       const answer = lookAroundToolDecision('Bash', { command })

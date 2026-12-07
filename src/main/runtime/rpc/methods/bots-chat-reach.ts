@@ -41,9 +41,8 @@ export function botChatMailReachNow(
   const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
   const root = createCanonicalOrcaSessionResolver(store)
   if (reach.kind === 'ended') {
-    return isOrcaSessionId(record.sessionId) &&
-      root(record.sessionId) === id &&
-      botOfHomeWorkspace([bot], record.location.workspaceId) &&
+    // Whichever session of the chat was named: a /clear successor's id closes with its chat too.
+    return botOfHomeWorkspace([bot], record.location.workspaceId) &&
       !isBotBackgroundRun(runtime.lookAround, record)
       ? { kind: 'closed' }
       : { kind: 'unavailable' }
