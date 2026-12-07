@@ -1,6 +1,7 @@
 // Which MCP servers a new chat session gets from Orca, decided on the host that runs it: a bot's own
 // tools in its home folder, and the host's list for every session (a bot only when it opts in),
 // filtered by the session's agent and workspace.
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import type { Bot } from '../../shared/bot-types'
 import { currentBotToolsRevision, readBotLaunchServers } from '../bots/bot-tools-file'
@@ -270,6 +271,35 @@ async function compareHostServers(
         : [[name, Object.hasOwn(after, name) ? 'changed' : 'removed'] as const]
     )
   )
+}
+
+/** Two LRUs, so chats that launched with no server can't evict the ones that launched with some. */
+export function createSessionLaunchedToolsStore(maxEntries = 2_000): {
+  set: (sessionId: string, launched: SessionLaunchedTools | null) => void
+  get: (sessionId: string) => SessionLaunchedTools | undefined
+  getWithServers: (sessionId: string) => SessionLaunchedTools | undefined
+} {
+  const withServers = new BoundedMap<string, SessionLaunchedTools>({ maxEntries })
+  const emptyHostOnly = new BoundedMap<string, SessionLaunchedTools>({ maxEntries })
+  const hasServers = (launched: SessionLaunchedTools): boolean =>
+    launched.bot !== null ||
+    (launched.host !== null && Object.keys(launched.host.digests).length > 0)
+  return {
+    set: (sessionId, launched) => {
+      if (!launched) {
+        withServers.delete(sessionId)
+        emptyHostOnly.delete(sessionId)
+      } else if (hasServers(launched)) {
+        withServers.set(sessionId, launched)
+        emptyHostOnly.delete(sessionId)
+      } else {
+        emptyHostOnly.set(sessionId, launched)
+        withServers.delete(sessionId)
+      }
+    },
+    get: (sessionId) => withServers.get(sessionId) ?? emptyHostOnly.get(sessionId),
+    getWithServers: (sessionId) => withServers.get(sessionId)
+  }
 }
 
 /** A new server whose name the agent's own config already has restarts once; reading the agent's

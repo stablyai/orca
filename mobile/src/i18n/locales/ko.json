@@ -3482,7 +3482,6 @@
       "compactionFailed": "압축에 실패했습니다.",
       "compactionFailedQuoted": "압축에 실패했습니다: {{detail}}.",
       "compactionUnconfirmed": "압축 완료가 확인되지 않았습니다.",
-      "conversationOpenElsewhere": "Codex가 아직 이 대화를 열어 두고 있습니다. 잠시 후 다시 시도하거나 다른 Codex 터미널을 닫으세요.",
       "conversationOpenInTerminal": "{{agent}}이(가) 다른 터미널에서 이미 이 대화를 실행 중입니다. 그곳에서 {{agent}}을(를) 종료하거나 해당 터미널을 닫은 후 여기서 계속하세요.",
       "couldNotRestart": "{{agent}}을(를) 다시 시작하지 못했습니다.",
       "couldNotStart": "{{agent}}을(를) 시작하지 못했습니다.",

@@ -2,6 +2,7 @@ import { Loader2, RotateCcw } from 'lucide-react'
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Dialog,
   DialogContent,
@@ -15,6 +16,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { RowActionGuard, stopRowKeyDown } from '../usage/UsageRefreshButton'
 
+export type ResetConfirmationOption = {
+  value: string
+  label: string
+  detail: string
+}
+
 export function CodexResetActionButton({
   resetCreditCount,
   isRedeemingReset,
@@ -22,7 +29,8 @@ export function CodexResetActionButton({
   disabled = false,
   onReset,
   stopRowEvents = false,
-  wrapTrigger
+  wrapTrigger,
+  tooltip: customTooltip
 }: {
   resetCreditCount: number
   isRedeemingReset: boolean
@@ -31,6 +39,7 @@ export function CodexResetActionButton({
   onReset: () => void
   stopRowEvents?: boolean
   wrapTrigger?: (button: React.ReactElement) => React.ReactNode
+  tooltip?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = isRedeemingReset
@@ -38,7 +47,7 @@ export function CodexResetActionButton({
     : resetFailed
       ? t('auto.components.status.bar.StatusBar.retryReset', 'Retry')
       : t('auto.components.status.bar.StatusBar.e159fc1fd7', 'Use reset')
-  const tooltip = resetFailed
+  const defaultTooltip = resetFailed
     ? t(
         'auto.components.status.bar.StatusBar.retryResetTooltip',
         "Reset didn't finish. Retry won't use a second credit"
@@ -48,6 +57,7 @@ export function CodexResetActionButton({
         'Uses 1 of {{count}} reset credits',
         { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
       )
+  const tooltip = customTooltip ?? defaultTooltip
   const button = (
     <Button
       type="button"
@@ -97,7 +107,9 @@ export function CodexResetCredits({
   disabled = false,
   onReset,
   renderAction,
-  unsupportedRuntime
+  unsupportedRuntime,
+  availableLabel,
+  actionTooltip
 }: {
   resetCreditCount: number
   resetCreditExpiry: string | null
@@ -108,6 +120,8 @@ export function CodexResetCredits({
   onReset: () => void
   renderAction?: (action: React.ReactElement) => React.ReactNode
   unsupportedRuntime?: 'wsl'
+  availableLabel?: string
+  actionTooltip?: string
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -122,7 +136,8 @@ export function CodexResetCredits({
                 defaultValue_one: '{{count}} reset available · not in WSL yet'
               }
             )
-          : t(
+          : availableLabel ||
+            t(
               'auto.components.status.bar.StatusBar.rateLimitResetsAvailable',
               '{{count}} rate-limit resets available',
               {
@@ -140,6 +155,7 @@ export function CodexResetCredits({
           disabled={disabled}
           onReset={onReset}
           wrapTrigger={renderAction}
+          tooltip={actionTooltip}
         />
       ) : null}
     </div>
@@ -154,7 +170,13 @@ export function CodexResetConfirmation({
   isRedeemingReset,
   onConfirm,
   accountLabel,
-  hostLabel
+  hostLabel,
+  title,
+  description,
+  options,
+  selectedOption,
+  onOptionChange,
+  showSkipConfirm = true
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -165,6 +187,12 @@ export function CodexResetConfirmation({
   accountLabel?: string
   /** The remote host that owns the account, named so a reset can't be mistaken for this device's. */
   hostLabel?: string
+  title?: string
+  description?: string
+  options?: readonly ResetConfirmationOption[]
+  selectedOption?: string
+  onOptionChange?: (value: string) => void
+  showSkipConfirm?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -178,34 +206,57 @@ export function CodexResetConfirmation({
       >
         <DialogHeader>
           <DialogTitle>
-            {t('auto.components.status.bar.StatusBar.972a1ff497', 'Reset Codex limit?')}
+            {title ?? t('auto.components.status.bar.StatusBar.972a1ff497', 'Reset Codex limit?')}
           </DialogTitle>
           <DialogDescription>
-            {accountLabel && hostLabel
-              ? t(
-                  'auto.components.status.bar.StatusBar.confirmHostReset',
-                  'This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets its current usage limit immediately.',
-                  { account: accountLabel, host: hostLabel }
-                )
-              : accountLabel
+            {description ??
+              (accountLabel && hostLabel
                 ? t(
-                    'components.native-chat.usage.confirmReset',
-                    'This uses one Codex rate-limit reset credit for {{account}} and resets its current usage limit immediately.',
-                    { account: accountLabel }
+                    'auto.components.status.bar.StatusBar.confirmHostReset',
+                    'This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets its current usage limit immediately.',
+                    { account: accountLabel, host: hostLabel }
                   )
-                : t(
-                    'auto.components.status.bar.StatusBar.6d1042aa6f',
-                    'This uses one Codex rate-limit reset credit for the active account and resets its current usage limit immediately.'
-                  )}
+                : accountLabel
+                  ? t(
+                      'components.native-chat.usage.confirmReset',
+                      'This uses one Codex rate-limit reset credit for {{account}} and resets its current usage limit immediately.',
+                      { account: accountLabel }
+                    )
+                  : t(
+                      'auto.components.status.bar.StatusBar.6d1042aa6f',
+                      'This uses one Codex rate-limit reset credit for the active account and resets its current usage limit immediately.'
+                    ))}
           </DialogDescription>
         </DialogHeader>
-        <label className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-xs text-foreground/80 transition-colors hover:text-foreground">
-          <Checkbox
-            checked={skipFutureResetConfirm}
-            onCheckedChange={(checked) => onSkipChange(checked === true)}
-          />
-          <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
-        </label>
+        {options && options.length > 1 && onOptionChange ? (
+          <RadioGroup
+            layout="rows"
+            value={selectedOption ?? options[0].value}
+            onValueChange={onOptionChange}
+          >
+            {options.map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 transition-colors hover:bg-accent"
+              >
+                <RadioGroupItem value={option.value} />
+                <span className="text-xs font-medium text-foreground">{option.label}</span>
+                <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
+                  {option.detail}
+                </span>
+              </label>
+            ))}
+          </RadioGroup>
+        ) : null}
+        {showSkipConfirm ? (
+          <label className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-xs text-foreground/80 transition-colors hover:text-foreground">
+            <Checkbox
+              checked={skipFutureResetConfirm}
+              onCheckedChange={(checked) => onSkipChange(checked === true)}
+            />
+            <span>{t('auto.components.status.bar.StatusBar.f077f586db', "Don't ask again")}</span>
+          </label>
+        ) : null}
         <DialogFooter>
           <Button variant="ghost" data-dialog-cancel="" onClick={() => onOpenChange(false)}>
             {t('auto.components.status.bar.StatusBar.c0e972d726', 'Cancel')}
