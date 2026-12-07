@@ -50,23 +50,17 @@ import {
 
 const reservations = new Map<string, { stop: () => void; drop: () => void; retry?: () => void }>()
 
-/** Retry a pending send whose attachment upload failed while keeping its transcript position. */
-export function retryStructuredAgentSessionPendingSend(clientMessageId: string): void {
+export const retryStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
   reservations.get(clientMessageId)?.retry?.()
-}
+export const dismissStructuredAgentSessionPendingSend = (clientMessageId: string): void =>
+  reservations.get(clientMessageId)?.drop()
 
 /** Reserve one chat send; resolve as recorded, returned, unconfirmed or dropped, and return null while another is outstanding. */
 export function sendStructuredAgentSessionMessage(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget }
 ): StructuredAgentSessionSent | null {
-  if (
-    Boolean(input.prepareAttachments) ||
-    structuredAgentSessionHasUploadWaitingSend(input.sessionId)
-  ) {
-    const reservation = reserveStructuredAgentSessionSend({
-      ...input,
-      uploadState: 'uploading'
-    })
+  if (input.prepareAttachments || structuredAgentSessionHasUploadWaitingSend(input.sessionId)) {
+    const reservation = reserveStructuredAgentSessionSend({ ...input, uploadState: 'uploading' })
     if (!reservation) {
       return null
     }

@@ -387,6 +387,7 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     }).get(agentJournalSubmissionKey(first.clientMessageId))
     expect(failedNotice).toMatchObject({ sending: true, text: 'Upload failed' })
     expect(failedNotice?.onRetry).toBeTypeOf('function')
+    expect(failedNotice?.onDismiss).toBeTypeOf('function')
     expect(sendCalls()).toBe(0)
 
     // Retrying first finishes and dispatches strictly in FIFO order: first -> second -> third.
@@ -431,14 +432,32 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     expect(await ordinary.outcome).toBe('recorded')
     expect(sendCalls()).toBe(4)
 
+    // Dismissing a failed upload drops it and unblocks a queued follow-up without needing host Stop.
+    const bad = send('bad', { prepareAttachments })
+    const afterBad = send('after-bad')
+    uploads[3]!.fail()
+    await flush()
+    const badNotice = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    }).get(agentJournalSubmissionKey(bad.clientMessageId))
+    badNotice!.onDismiss!()
+    expect(await bad.outcome).toBe('dropped')
+    await flush()
+    expect(sendCalls()).toBe(5)
+    calls[4]!.resolve(okSubmission(afterBad.clientMessageId, 'accepted'))
+    expect(await afterBad.outcome).toBe('recorded')
+
     // Stopping a failed upload and a queued follow-up ends both waits and ignores late completions.
     const stuck = send('stuck', { prepareAttachments })
     const behind = send('behind')
-    uploads[3]!.fail()
+    uploads[4]!.fail()
     await flush()
     stopStructuredAgentSessionSends(SESSION)
     expect(await stuck.outcome).toBe('returned')
     expect(await behind.outcome).toBe('returned')
-    expect(sendCalls()).toBe(4)
+    expect(sendCalls()).toBe(5)
   })
 })

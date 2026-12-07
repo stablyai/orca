@@ -81,11 +81,15 @@ export function NativeChatFileReferencePill({ node, selected }: NodeViewProps): 
         ) : undefined
       }
       label={label}
-      // A paste's own label ("Pasted text") already says what it is.
+      // A paste's own label ("Pasted text") already says what it is; include upload progress when active.
       spokenLabel={
-        pasted
-          ? undefined
-          : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
+        uploadProgress !== undefined
+          ? pasted
+            ? `${label} (${uploadProgress}%)`
+            : `${t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })} (${uploadProgress}%)`
+          : pasted
+            ? undefined
+            : t('components.native-chat.composer.filePillLabel', 'File: {{name}}', { name: label })
       }
       selected={selected}
       title={

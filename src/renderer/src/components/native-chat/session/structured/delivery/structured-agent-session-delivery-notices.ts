@@ -13,7 +13,10 @@ import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent
 import { translate } from '@/i18n/i18n'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
-import { retryStructuredAgentSessionPendingSend } from './structured-agent-session-message-sender'
+import {
+  dismissStructuredAgentSessionPendingSend,
+  retryStructuredAgentSessionPendingSend
+} from './structured-agent-session-message-sender'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 
 /** One shared value, so a rebuilt map re-renders no row still sending. */
@@ -48,7 +51,8 @@ export function structuredAgentSessionDeliveryNotices(args: {
         notices.set(id, {
           sending: true,
           text: translate('components.native-chat.composer.uploadFailed', 'Upload failed'),
-          onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId)
+          onRetry: () => retryStructuredAgentSessionPendingSend(entry.clientMessageId),
+          onDismiss: () => dismissStructuredAgentSessionPendingSend(entry.clientMessageId)
         })
       } else {
         notices.set(id, STRUCTURED_AGENT_SESSION_DELIVERY_SENDING)
