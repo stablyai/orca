@@ -19,7 +19,8 @@ function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
  * running past the turn's quiet end.
  */
 export function acpChildRelayOpenWork(
-  session: AcpStructuredChild | undefined
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
 ): Record<string, string[][]> | null {
   const translator = session?.lane?.translator
   if (!session || !translator) {
@@ -32,6 +33,7 @@ export function acpChildRelayOpenWork(
   const work = acpRelayOpenWork({
     tasks: [
       ...translator.backgroundTasks.runningIds,
+      ...translator.idleWork.activeIds(now),
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
     subagents: translator.subagents.openIds
@@ -46,7 +48,8 @@ export function acpChildRelayOpenWork(
 
 /** See `StructuredAgentSessionAdapter.confirmIdle`. */
 export function acpChildConfirmIdle(
-  session: AcpStructuredChild | undefined
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
 ): Promise<AgentSessionIdleConfirmation> | undefined {
   if (
     !session ||
@@ -61,9 +64,10 @@ export function acpChildConfirmIdle(
   if (ompHasUnknownBackgroundWork(session)) {
     return Promise.resolve('unknown')
   }
-  // A call that outran its turn is hidden from child work, but stopping the agent can end it.
+  // Calls or timers that outran their turn are hidden from child work, but stopping the agent can end them.
   const translator = session.lane?.translator
   return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+    translator?.idleWork.hasActive(now) ||
     translator?.agentTurnCalls()?.running
     ? Promise.resolve('busy')
     : undefined

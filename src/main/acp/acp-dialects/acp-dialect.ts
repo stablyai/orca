@@ -88,6 +88,10 @@ export type AcpIdleWorkChange = {
   open?: readonly string[]
   settled?: readonly string[]
   clearPrefixes?: readonly string[]
+  /** Optional wall-clock deadlines (ms) keyed by work id for one-shot waits. */
+  deadlines?: Readonly<Record<string, number>>
+  /** Authoritative running snapshot; tracked entries opened before the call and absent here settle. */
+  runningSnapshot?: readonly string[]
 }
 
 /** Omitted fields leave existing subagent state unchanged. */
@@ -274,8 +278,11 @@ export type AcpDialect = {
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
-    tool?: AgentJournalToolCallItem
+    tool?: AgentJournalToolCallItem,
+    at?: number
   ): AcpIdleWorkChange | undefined
+  /** Session-update signals that open or settle dialect-tracked idle work. */
+  notificationIdleWork?(update: SessionUpdate, at: number): AcpIdleWorkChange | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
   /** Child conversation id encoded in a root-stream toolCallId, when the tool belongs to a subagent. */

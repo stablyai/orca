@@ -207,6 +207,7 @@ export function acpSessionUpdate(
       return [...prefix, body]
     }
     case 'user_message_chunk':
+      context.idleWork.applyNotification(context.dialect.notificationIdleWork?.(update, at))
       // The original send already owns a journal row.
       return []
     case 'tool_call':
@@ -218,7 +219,7 @@ export function acpSessionUpdate(
         }
         context.idleWork.apply(
           update.toolCallId,
-          dialect.toolIdleWork(update, call),
+          dialect.toolIdleWork(update, call, at),
           update.status === 'completed' || update.status === 'failed',
           update.sessionUpdate === 'tool_call'
         )

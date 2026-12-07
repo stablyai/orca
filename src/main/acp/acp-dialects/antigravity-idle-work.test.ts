@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+
+const SESSION = 'agy-idle-session'
+
+function createTranslator() {
+  const translator = new AcpTimelineTranslator({
+    sessionId: SESSION,
+    dialect: ANTIGRAVITY_ACP_DIALECT
+  })
+  const notify = (update: Record<string, unknown>, at: number, meta?: Record<string, unknown>) =>
+    translator.notification(
+      'session/update',
+      { sessionId: SESSION, update, ...(meta ? { _meta: meta } : {}) },
+      at
+    )
+  return { translator, notify }
+}
+
+describe('Antigravity idle work tracking', () => {
+  it('ignores read-only tools, failed schedules, MCP tools, and replayed history', () => {
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 100)
+
+    // Reading a file whose contents mention the background task banner must not open idle work.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'read-1',
+        name: 'read_file',
+        title: 'Read file',
+        kind: 'read',
+        status: 'completed',
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'text',
+              text: 'Tool is running as a background task with task id: fake/task-1'
+            }
+          }
+        ]
+      },
+      200
+    )
+    // A failed schedule call must not open idle work.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'sched-fail',
+        name: 'schedule',
+        title: 'Schedule',
+        kind: 'other',
+        status: 'failed',
+        rawInput: { DurationSeconds: 600, Prompt: 'Retry' }
+      },
+      250
+    )
+    // Replayed schedule completions from history must not pin a resumed session.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'sched-replay',
+        name: 'schedule',
+        title: 'Schedule',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { CronExpression: '*/5 * * * *', Prompt: 'Old cron' }
+      },
+      300,
+      { isReplay: true }
+    )
+    translator.promptResult('m1', { stopReason: 'end_turn' }, 400)
+
+    expect(translator.idleWork.hasActive(500)).toBe(false)
+  })
+
+  it('tracks mid-turn handed-off execute calls that complete with a background task id and settles them via manage_task', () => {
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 100)
+
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-1',
+        name: 'run_command',
+        title: 'npm run build',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'npm run build', WaitMsBeforeAsync: 500 }
+      },
+      100
+    )
+    // Planner text hands cmd-1 off to synthetic in-turn background tracking.
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Waiting on the build.' }
+      },
+      200
+    )
+    // Tool call completes with the background task id before end_turn.
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-1',
+        kind: 'execute',
+        status: 'completed',
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'text',
+              text: 'Tool is running as a background task with task id: conv/task-99'
+            }
+          }
+        ]
+      },
+      300
+    )
+    translator.promptResult('m1', { stopReason: 'end_turn' }, 400)
+
+    expect(translator.backgroundTasks.runningIds).toEqual([])
+    expect(translator.idleWork.activeIds(500)).toEqual(['conv/task-99'])
+
+    // Failed kill proving the task already finished still settles it.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'kill-1',
+        name: 'manage_task',
+        title: 'Kill task conv/task-99',
+        kind: 'other',
+        status: 'failed',
+        rawInput: { Action: 'kill', TaskId: 'conv/task-99' },
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'text',
+              text: 'cannot kill task "conv/task-99": task is not running (status: DONE)'
+            }
+          }
+        ]
+      },
+      600
+    )
+    expect(translator.idleWork.hasActive(700)).toBe(false)
+  })
+
+  it('preserves one-shot timer expiry across manage_task status checks and clears all work on empty list', () => {
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 1_000)
+
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'sched-1',
+        name: 'schedule',
+        title: 'Schedule: Check status',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { DurationSeconds: 120, Prompt: 'Check status' },
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'text',
+              text: 'Tool is running as a background task with task id: conv/timer-1'
+            }
+          }
+        ]
+      },
+      10_000
+    )
+    // Polling status while running must not erase the one-shot deadline.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'status-1',
+        name: 'manage_task',
+        title: 'Task status: conv/timer-1',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { Action: 'status', TaskId: 'conv/timer-1' },
+        content: [
+          {
+            type: 'content',
+            content: { type: 'text', text: 'Task: conv/timer-1\nStatus: RUNNING' }
+          }
+        ]
+      },
+      20_000
+    )
+    expect(translator.idleWork.hasActive(120_000)).toBe(true)
+    expect(translator.idleWork.hasActive(10_000 + 120_000 + 60_000)).toBe(false)
+
+    // A recurring cron without an extractable task id still clears on an empty task list.
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'sched-2',
+        name: 'schedule',
+        title: 'Run schedule',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { CronExpression: '*/5 * * * *', Prompt: 'Heartbeat' },
+        content: [{ type: 'content', content: { type: 'text', text: 'Scheduled cron.' } }]
+      },
+      200_000
+    )
+    expect(translator.idleWork.activeIds(999_999)).toEqual(['schedule:sched-2'])
+
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'list-1',
+        name: 'manage_task',
+        title: 'List tasks',
+        kind: 'other',
+        status: 'completed',
+        rawInput: { Action: 'list' },
+        content: [{ type: 'content', content: { type: 'text', text: 'No running tasks.' } }]
+      },
+      210_000
+    )
+    expect(translator.idleWork.hasActive(210_000)).toBe(false)
+  })
+})

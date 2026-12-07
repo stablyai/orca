@@ -15,6 +15,7 @@ import {
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
+import { ANTIGRAVITY_IDLE_WORK_HOOKS } from './antigravity-idle-work'
 import {
   ANTIGRAVITY_POISONED_MODEL_MESSAGE,
   antigravityExecutorErrorWords,
@@ -92,17 +93,17 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     command === undefined
       ? aliasAntigravityToolInputKeys(update.rawInput)
       : { command, ...(cwd === undefined ? {} : { cwd }) }
+  const rawOutput =
+    stdout === undefined && exitCode === undefined
+      ? undefined
+      : {
+          ...(stdout === undefined ? {} : { stdout }),
+          ...(exitCode === undefined ? {} : { exitCode })
+        }
   return {
     ...update,
     ...(rawInput === update.rawInput ? {} : { rawInput }),
-    ...(stdout === undefined && exitCode === undefined
-      ? {}
-      : {
-          rawOutput: {
-            ...(stdout === undefined ? {} : { stdout }),
-            ...(exitCode === undefined ? {} : { exitCode })
-          }
-        })
+    ...(rawOutput === undefined ? {} : { rawOutput })
   }
 }
 
@@ -212,6 +213,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Older releases end the turn while subagents run; before 1.5.10 results wait for a prompt (#52194).
   outdatedBelow: { version: '1.5.15', notice: 'antigravity-outdated' },
   normalizeToolUpdate,
+  ...ANTIGRAVITY_IDLE_WORK_HOOKS,
   promptErrorDetail,
   sessionLost: (error, sessionId) => {
     const detail = acpErrorDataWords(error.data)

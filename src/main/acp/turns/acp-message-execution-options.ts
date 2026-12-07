@@ -158,6 +158,7 @@ function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
     !session.turns?.holdsSteers &&
     session.lane?.openTurnId === null &&
     (translator?.backgroundTasks.runningIds.length ?? 0) === 0 &&
+    !translator?.idleWork.hasActive(Date.now()) &&
     (translator?.subagents.openIds.length ?? 0) === 0 &&
     !translator?.agentTurnCalls()?.running
   )

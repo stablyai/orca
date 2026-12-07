@@ -300,9 +300,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   }
 
   confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (sessionId) =>
-    relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId))
+    relayWork.acpChildConfirmIdle(this.children.sessions.get(sessionId), this.now())
 
-  relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.children.sessions.get(id))
+  relayOpenWork = (id: string) =>
+    relayWork.acpChildRelayOpenWork(this.children.sessions.get(id), this.now())
   keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
     relayWork.acpChildKeptLaunchOutgrown(this.children.sessions.get(id), toolsOutdated, owesWork)
 
