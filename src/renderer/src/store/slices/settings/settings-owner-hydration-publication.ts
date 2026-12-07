@@ -7,6 +7,7 @@ import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
+import { migrateLegacyBrowserUseOptOut } from '@/lib/browser/browser-use-setup-state'
 
 export type SettingsStateSetter = Parameters<StateCreator<AppState, [], []>>[0]
 type SettingsStateGetter = Parameters<StateCreator<AppState, [], []>>[1]
@@ -110,6 +111,9 @@ export async function fetchSettingsWithOwnerHydration(args: {
     if (!args.options?.deferOwnerWorktreeVisibilityDefaults) {
       await ownerVisibilityDefaultsHydration
     }
+    void migrateLegacyBrowserUseOptOut(localSettings, (updates) =>
+      args.get().updateSettingsOrThrow(updates)
+    )
   } catch (err) {
     console.error('Failed to fetch settings:', err)
   } finally {

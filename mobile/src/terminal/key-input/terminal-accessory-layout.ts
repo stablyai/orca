@@ -22,7 +22,7 @@ export type TerminalAccessoryLayout = {
   orderedBuiltInIds: string[]
   visibleBuiltInIds: string[]
   directionPadEnabled?: boolean
-  /** Agent keys at the front of the phone's key row; off unless the user turns it on. */
+  /** The running agent's keys on the key row and toolbar; on unless the user turns it off. */
   smartRail?: boolean
   /** The phone toolbar's items in order; absent means the default toolbar. */
   toolbarItemIds?: string[]
@@ -30,6 +30,9 @@ export type TerminalAccessoryLayout = {
 
 export type TerminalAccessoryLayoutPreference = TerminalAccessoryLayout & {
   version: 2
+  // Saved `smartRail` was false by default when the keys were off by default, so it can't tell an
+  // opt-out from never choosing; this is read instead, and `smartRail` stays for older pages.
+  agentKeys?: boolean
 }
 
 // Kept only when saved, so a layout without one follows the default toolbar as it changes.
@@ -53,7 +56,7 @@ function defaultPreference(
       ? ids.filter((id) => !id.startsWith('arrow'))
       : [...ids],
     directionPadEnabled: true,
-    smartRail: false
+    smartRail: true
   }
 }
 
@@ -133,7 +136,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     visibleBuiltInIds: 'visibleBuiltInIds' in value ? value.visibleBuiltInIds : undefined,
     knownBuiltInIds: 'knownBuiltInIds' in value ? value.knownBuiltInIds : undefined,
     directionPadEnabled: 'directionPadEnabled' in value ? value.directionPadEnabled : undefined,
-    smartRail: 'smartRail' in value ? value.smartRail : undefined,
+    agentKeys: 'agentKeys' in value ? value.agentKeys : undefined,
     toolbarItemIds: 'toolbarItemIds' in value ? value.toolbarItemIds : undefined
   }
   const builtInSet = new Set(currentBuiltInIds)
@@ -155,7 +158,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail === true,
+      smartRail: candidate.agentKeys !== false,
       orderedBuiltInIds: ordered,
       visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
       ...toolbarField(candidate.toolbarItemIds)
@@ -179,7 +182,7 @@ export function normalizeTerminalAccessoryLayoutPreference(
     return {
       version: 2,
       directionPadEnabled: candidate.directionPadEnabled !== false,
-      smartRail: candidate.smartRail === true,
+      smartRail: candidate.agentKeys !== false,
       orderedBuiltInIds: [...currentBuiltInIds],
       visibleBuiltInIds: currentBuiltInIds.filter((id) => visibleSet.has(id))
     }
@@ -201,7 +204,8 @@ export function createTerminalAccessoryLayoutPreference(
   return {
     version: 2,
     directionPadEnabled: layout.directionPadEnabled !== false,
-    smartRail: layout.smartRail === true,
+    smartRail: layout.smartRail !== false,
+    agentKeys: layout.smartRail !== false,
     orderedBuiltInIds: ordered,
     visibleBuiltInIds: ordered.filter((id) => visibleSet.has(id)),
     ...toolbarField(layout.toolbarItemIds)

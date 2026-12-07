@@ -48,7 +48,8 @@ setSharedWatcherDeliveryStallListener(setLocalWatcherDeliveryStalled)
 const DIRECTORY_STAT_CONCURRENCY = 8
 const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
-// delete→create retains both for subtree/parent refresh; create→delete cancels within the window.
+// delete→create retains both for subtree/parent refresh; create→delete cancels within the window
+// unless a delete preceded that create, so the path existed before it.
 function coalesceEvents(
   raw: WatcherEvent[]
 ): { type: 'create' | 'update' | 'delete'; path: string }[] {
@@ -64,9 +65,8 @@ function coalesceEvents(
       if (prev.type === 'delete' && evt.type === 'create') {
         deleteBeforeCreate.add(p)
       }
-      if (prev.type === 'create' && evt.type === 'delete') {
+      if (prev.type === 'create' && evt.type === 'delete' && !deleteBeforeCreate.has(p)) {
         lastByPath.delete(p)
-        deleteBeforeCreate.delete(p)
         continue
       }
     }

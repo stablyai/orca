@@ -5,7 +5,6 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalPet: false,
   experimentalActivity: false,
   experimentalActivityDefaultedOffForAllUsers: true,
-  experimentalTerminalAttention: false,
   experimentalAgentHibernation: false,
   experimentalSharedCodexServers: false,
   agentHibernationIdleMs: 30 * 60 * 1000,
@@ -13,9 +12,11 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalWorktreeCardV2: true,
   // New profiles only; saved profiles without a choice keep both off (keepAppRailAndActivityCenterOffForExistingProfiles).
   experimentalAppRail: true,
-  experimentalRustTerminalHost: false,
   experimentalActivityCenter: true,
   experimentalEphemeralVms: false,
-  experimentalWslHosts: false,
+  experimentalWslHosts: true,
+  // Fresh profiles start past both one-shot WSL rollouts, so nothing in them reads as pre-rollout.
+  experimentalWslHostsDefaultedOn: true,
+  wslDriveLegacyGitRepoIds: [],
   experimentalOrchestrationPanel: false
 } satisfies Partial<GlobalSettings>

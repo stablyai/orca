@@ -1,99 +1,85 @@
 import Link from 'next/link'
 import Image from 'next/image'
+import { FooterPixelKelp } from './FooterPixelKelp'
+import siteChrome from './site-chrome.json'
 
+// Chrome links, copy, and pixel kelp config are shared via `./site-chrome.json`
+// with `stablyai/orca-marketing-website/src/components/layout/site-chrome.json`.
+const SITE_ORIGIN = siteChrome.brand.siteOrigin
 const currentYear = new Date().getFullYear()
+
+type ChromeFooterLink = {
+  label: string
+  path?: string
+  href?: string
+  external?: boolean
+}
+
+type ChromeFooterColumn = {
+  title: string
+  links: readonly ChromeFooterLink[]
+}
+
+const footerColumns: readonly ChromeFooterColumn[] = siteChrome.footer.columns
 
 export function DocsFooter() {
   return (
-    <footer className="border-t border-border bg-background pb-8 pt-12">
-      <div className="container mx-auto max-w-7xl px-4">
-        <div className="mb-12 flex flex-col gap-10 md:flex-row md:items-start md:justify-between">
+    <footer className="relative overflow-hidden border-t border-white/[0.06] bg-background">
+      {siteChrome.footer.pixelKelp.enabled && <FooterPixelKelp />}
+      <div className="site-container relative z-10 py-16 md:py-20">
+        <div className="grid gap-12 md:grid-cols-[1.4fr_repeat(3,1fr)]">
           <div>
-            <Link
-              href="/docs"
-              aria-label="Orca docs"
-              className="mb-4 inline-flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
+            <a href={SITE_ORIGIN} className="inline-flex items-center gap-2.5 text-white">
               <Image src="/docs/logo.svg" alt="" width={32} height={20} />
-              <span
-                aria-hidden="true"
-                className="font-sans text-xl font-bold tracking-tight text-foreground"
-              >
-                ORCA
+              <span className="text-[15px] font-semibold tracking-[-0.02em]">
+                {siteChrome.brand.name}
               </span>
-            </Link>
-            <p className="text-muted-foreground max-w-sm text-sm">
-              The worktree IDE for AI coding agents. Free and open source.
+            </a>
+            <p className="mt-5 max-w-xs text-sm leading-relaxed text-muted-foreground">
+              {siteChrome.footer.tagline}
             </p>
           </div>
 
-          <div>
-            <h2 className="mb-4 font-mono text-sm uppercase tracking-widest text-foreground">
-              Links
-            </h2>
-            <ul className="space-y-3 text-sm text-muted-foreground">
-              <li>
-                <Link
-                  href="/docs"
-                  className="rounded-md px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  Docs
-                </Link>
-              </li>
-              <li>
-                <a
-                  href="https://orca.dev"
-                  className="rounded-md px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  Home
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://github.com/stablyai/orca"
-                  className="rounded-md px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  GitHub
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://discord.gg/fzjDKHxv8Q"
-                  className="rounded-md px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  Discord
-                </a>
-              </li>
-              <li>
-                <a
-                  href="https://x.com/orca_build"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md px-1 py-0.5 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  X
-                </a>
-              </li>
-            </ul>
-          </div>
+          {footerColumns.map((column) => (
+            <div key={column.title}>
+              <h4 className="text-[13px] font-medium text-white">{column.title}</h4>
+              <ul className="mt-4 space-y-3">
+                {column.links.map((link) => {
+                  const isInternalDocs = link.path === '/docs'
+                  const href = link.href ?? `${SITE_ORIGIN}${link.path ?? ''}`
+                  return (
+                    <li key={link.label}>
+                      {isInternalDocs ? (
+                        <Link
+                          href="/docs"
+                          className="text-[13.5px] text-muted-foreground transition-colors hover:text-white"
+                        >
+                          {link.label}
+                        </Link>
+                      ) : (
+                        <a
+                          href={href}
+                          {...(link.external
+                            ? { target: '_blank', rel: 'noopener noreferrer' }
+                            : {})}
+                          className="text-[13.5px] text-muted-foreground transition-colors hover:text-white"
+                        >
+                          {link.label}
+                        </a>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-4 border-t border-border pt-6 font-mono text-sm text-muted-foreground md:flex-row">
+        <div className="mt-16 flex flex-col gap-3 border-t border-white/[0.06] pt-8 text-[12.5px] text-muted-foreground md:flex-row md:items-center md:justify-between">
           <p>
-            © {currentYear} Lovecast Inc. ·{' '}
-            <a
-              href="https://github.com/stablyai/orca/blob/main/LICENSE"
-              className="rounded-sm underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              MIT licensed
-            </a>
+            © {currentYear} {siteChrome.footer.copyrightOwner}. All rights reserved.
           </p>
-          <a
-            href="https://github.com/stablyai/orca/tree/main/docs/site"
-            className="rounded-sm text-xs underline decoration-border underline-offset-4 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            Docs source: docs/site in stablyai/orca
-          </a>
+          <p>{siteChrome.footer.subline}</p>
         </div>
       </div>
     </footer>

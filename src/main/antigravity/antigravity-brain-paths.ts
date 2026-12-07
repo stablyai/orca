@@ -2,13 +2,13 @@
 
 import { open, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 
 const AGY_DEFAULT_APP_DATA_DIR = 'antigravity-cli'
 const CONVERSATION_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,127}$/
 const MAX_TAIL_CHUNK_BYTES = 512 * 1024
 const MAX_TAIL_BYTES_PER_TICK = 2 * 1024 * 1024
-const MAX_REMAINDER_BYTES = 2 * 1024 * 1024
+const MAX_REMAINDER_BYTES = 16 * 1024 * 1024
 
 export const isMissingFsError = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
@@ -21,20 +21,21 @@ export type FileTail = {
 }
 
 function readGoFlag(args: readonly string[], names: readonly string[]): string | undefined {
+  let value: string | undefined
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     for (const name of names) {
       if (arg === name) {
         const next = args[index + 1]
         if (next !== undefined && !next.startsWith('-')) {
-          return next
+          value = next
         }
       } else if (arg.startsWith(`${name}=`)) {
-        return arg.slice(name.length + 1)
+        value = arg.slice(name.length + 1)
       }
     }
   }
-  return undefined
+  return value
 }
 
 /** Resolve the `brain/` folder that a launched `agy acp` process writes conversations to. */
@@ -44,7 +45,6 @@ export function resolveAntigravityBrainDir(
 ): string {
   const geminiDir =
     readGoFlag(launch.args, ['--gemini-dir', '--gemini_dir', '-gemini-dir', '-gemini_dir']) ??
-    launch.env.GEMINI_HOME ??
     join(launch.env.HOME ?? launch.env.USERPROFILE ?? fallbackHome, '.gemini')
   const appDataDir =
     readGoFlag(launch.args, [
@@ -53,7 +53,8 @@ export function resolveAntigravityBrainDir(
       '-app-data-dir',
       '-app_data_dir'
     ]) ?? AGY_DEFAULT_APP_DATA_DIR
-  return isAbsolute(appDataDir) ? join(appDataDir, 'brain') : join(geminiDir, appDataDir, 'brain')
+  // agy joins `--app-data-dir` beneath `--gemini-dir` with Go `filepath.Join` even when absolute.
+  return join(geminiDir, appDataDir, 'brain')
 }
 
 export function emptyFileTail(): FileTail {

@@ -21,13 +21,13 @@ import type {
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
   SidebarPRGroupReader,
-  WorktreeGroupBy
+  SectionGroupBy
 } from '../row-types'
 
 const EMPTY_NOTICE_REPOS: readonly (readonly [string, Repo])[] = []
 
 export function buildOrderedGroups(args: {
-  groupBy: WorktreeGroupBy
+  groupBy: SectionGroupBy
   naturalWorktrees: readonly Worktree[]
   repoMap: Map<string, Repo>
   prGroupOf: SidebarPRGroupReader

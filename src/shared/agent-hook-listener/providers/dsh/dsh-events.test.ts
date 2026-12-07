@@ -6,6 +6,7 @@ import {
 } from '../../listener-state'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import type { AgentHookEventPayload } from '../../listener-event'
+import { DshChildLivenessExpiryTimers } from './dsh-child-liveness-expiry-timers'
 
 const LEAD_ID = 'lead-session-1'
 const CHILD_ID = 'child-session-1'
@@ -38,6 +39,7 @@ function sendDsh(
 
 describe('normalizeDshEvent background subagent lifecycle', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -120,5 +122,80 @@ describe('normalizeDshEvent background subagent lifecycle', () => {
     expect(
       sendDsh(state, dshHook(CHILD_ID, 'SubagentStop', { agent_id: CHILD_ID }))?.payload.state
     ).toBe('done')
+  })
+
+  it('expires a silently exited idle child after 45 minutes without another hook', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_700_000_000_000)
+
+    const state = createHookListenerState()
+    const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+    const timers = new DshChildLivenessExpiryTimers(state)
+    const publish = (row: AgentHookEventPayload): void => {
+      admitLegacyAgentStatus(state, 'main-status-update', row, {
+        kind: 'current-producer',
+        servingReadiness: { servingReady: true }
+      })
+      timers.arm(row.paneKey, publish)
+    }
+
+    sendDsh(state, dshHook(LEAD_ID, 'UserPromptSubmit', { prompt: 'silent child' }))
+    sendDsh(state, dshHook(LEAD_ID, 'SubagentStart', { agent_id: CHILD_ID }))
+    expect(sendDsh(state, dshHook(LEAD_ID, 'Stop'))?.payload.state).toBe('working')
+    timers.arm(paneKey, publish)
+
+    vi.advanceTimersByTime(44 * 60 * 1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('working')
+
+    vi.advanceTimersByTime(60 * 1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('done')
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.prompt).toBe('silent child')
+    expect(state.lastStatusByPaneKey.get(paneKey)?.providerSession?.id).toBe(LEAD_ID)
+    timers.clearAll()
+  })
+
+  it('holds an open-tool child up to 4 hours and shortens the deadline to 45 minutes once PostToolUse closes it', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_700_000_000_000)
+
+    const state = createHookListenerState()
+    const paneKey = 'tab-1:11111111-1111-4111-8111-111111111111'
+    const timers = new DshChildLivenessExpiryTimers(state)
+    const publish = (row: AgentHookEventPayload): void => {
+      admitLegacyAgentStatus(state, 'main-status-update', row, {
+        kind: 'current-producer',
+        servingReadiness: { servingReady: true }
+      })
+      timers.arm(row.paneKey, publish)
+    }
+
+    sendDsh(state, dshHook(LEAD_ID, 'UserPromptSubmit', { prompt: 'long tool child' }))
+    sendDsh(state, dshHook(LEAD_ID, 'SubagentStart', { agent_id: 'child-session-2' }))
+    sendDsh(state, dshHook('child-session-2', 'PreToolUse', { tool_name: 'bash' }))
+    expect(sendDsh(state, dshHook(LEAD_ID, 'Stop'))?.payload.state).toBe('working')
+    timers.arm(paneKey, publish)
+
+    vi.advanceTimersByTime(60 * 60 * 1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('working')
+
+    sendDsh(state, dshHook('child-session-2', 'PostToolUse', { tool_name: 'bash' }))
+    timers.arm(paneKey, publish)
+    vi.advanceTimersByTime(44 * 60 * 1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('working')
+    vi.advanceTimersByTime(60 * 1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('done')
+
+    // A permanently wedged open tool still expires at the 4-hour hard limit.
+    sendDsh(state, dshHook(LEAD_ID, 'UserPromptSubmit', { prompt: 'wedged tool child' }))
+    sendDsh(state, dshHook(LEAD_ID, 'SubagentStart', { agent_id: 'child-session-3' }))
+    sendDsh(state, dshHook('child-session-3', 'PreToolUse', { tool_name: 'bash' }))
+    expect(sendDsh(state, dshHook(LEAD_ID, 'Stop'))?.payload.state).toBe('working')
+    timers.arm(paneKey, publish)
+
+    vi.advanceTimersByTime(4 * 60 * 60 * 1000 - 1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('working')
+    vi.advanceTimersByTime(1000)
+    expect(state.lastStatusByPaneKey.get(paneKey)?.payload.state).toBe('done')
+    timers.clearAll()
   })
 })
