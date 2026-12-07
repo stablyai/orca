@@ -1,13 +1,15 @@
+import { EventEmitter } from 'node:events'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runGenerationRequest } from '../agent-generation-request'
 import { discoverCommitMessageModelsLocal } from '../commit-message-text-generation'
 import { rememberManagedAgentRelease } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { cancelLocalGeneration } from './source-control-generation-lanes'
+import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
 
 // Host install dirs are searched whatever PATH says, so the user's own install is a stub here.
 const lookup = vi.hoisted(() =>
-  vi.fn<(name: string, options?: { pathEnv?: string | null }) => Promise<string>>()
+  vi.fn<(name: string, options?: { pathEnv?: string | null; signal?: AbortSignal }) => Promise<string>>()
 )
 vi.mock('../../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync: lookup
@@ -42,6 +44,7 @@ async function spawnedBinary(
 
 describe('managed agent copies in text tasks', () => {
   afterEach(() => {
+    vi.useRealTimers()
     rememberManagedAgentRelease('claude', null)
     rememberManagedAgentRelease('opencode2', null)
     lookup.mockReset()
@@ -123,5 +126,61 @@ describe('managed agent copies in text tasks', () => {
     for (const pathEnv of pathEnvs) {
       expect(pathEnv).not.toContain(checkout)
     }
+  })
+
+  it('bounds a stalled managed-binary lookup by the task execution deadline', async () => {
+    vi.useFakeTimers()
+    rememberManagedAgentRelease('claude', release)
+    let seenSignal: AbortSignal | undefined
+    lookup.mockImplementation((_name, options) => {
+      seenSignal = options?.signal
+      return new Promise<string>(() => {})
+    })
+    const spawnAgent = vi.fn()
+    const run = runGenerationRequest({
+      params: { agentId: 'claude', model: 'sonnet' },
+      prompt: 'Write a commit message.',
+      target: { kind: 'local', cwd: '/repo', env: { PATH: '/empty', HOME: '/home' } },
+      operation: 'commit-message',
+      spawnAgent
+    })
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled())
+    expect(seenSignal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
+    expect(seenSignal?.aborted).toBe(true)
+    expect(await run).toMatchObject({ success: false, errorCode: 'timedOut' })
+    expect(spawnAgent).not.toHaveBeenCalled()
+  })
+
+  it('deducts managed-binary lookup elapsed time from the remaining execution budget', async () => {
+    vi.useFakeTimers()
+    rememberManagedAgentRelease('claude', release)
+    const found = Promise.withResolvers<string>()
+    lookup.mockReturnValue(found.promise)
+    const child = Object.assign(new EventEmitter(), {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      stdin: { end: vi.fn(), on: vi.fn() },
+      kill: vi.fn(() => {
+        queueMicrotask(() => child.emit('close', null, 'SIGTERM'))
+        return true
+      }),
+      pid: 4242
+    })
+    const spawnAgent = vi.fn(() => child as never)
+    const run = runGenerationRequest({
+      params: { agentId: 'claude', model: 'sonnet' },
+      prompt: 'Write a commit message.',
+      target: { kind: 'local', cwd: '/repo', env: { PATH: '/empty', HOME: '/home' } },
+      operation: 'commit-message',
+      spawnAgent
+    })
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(20_000)
+    found.resolve('claude')
+    await vi.waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(1))
+    // 40s remain of the 60s budget, not another full 60s.
+    await vi.advanceTimersByTimeAsync(SOURCE_CONTROL_GENERATION_TIMEOUT_MS - 20_000)
+    expect(await run).toMatchObject({ success: false, errorCode: 'timedOut' })
   })
 })

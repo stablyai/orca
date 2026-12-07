@@ -21,6 +21,7 @@ import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-t
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
+import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './execution/source-control-generation-limits'
 import { managedGenerationBinary } from './execution/managed-generation-binary'
 import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
@@ -66,18 +67,32 @@ export async function runGenerationRequest(input: {
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
+  const lookupStartedAt = local && !params.agentCommandOverride?.trim() ? Date.now() : null
   const managedBinary =
     local && !params.agentCommandOverride?.trim()
       ? await runCancelableLocalGeneration(
           input.operation,
           local.cwd,
-          () => managedGenerationBinary(params.agentId, planned.plan, local),
-          local.laneId
+          (_isCanceled, signal) =>
+            managedGenerationBinary(params.agentId, planned.plan, local, true, signal),
+          local.laneId,
+          SOURCE_CONTROL_GENERATION_TIMEOUT_MS
         )
       : null
   if (managedBinary !== null && typeof managedBinary !== 'string') {
     return managedBinary
   }
+  const lookupElapsedMs = lookupStartedAt === null ? 0 : Math.max(0, Date.now() - lookupStartedAt)
+  if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
+    return {
+      success: false,
+      ...textGenerationFailure('timedOut', {
+        seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000
+      })
+    }
+  }
+  const remainingTimeoutMs =
+    lookupElapsedMs > 0 ? SOURCE_CONTROL_GENERATION_TIMEOUT_MS - lookupElapsedMs : undefined
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
       ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
@@ -103,6 +118,7 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
+            ...(remainingTimeoutMs !== undefined ? { timeoutMs: remainingTimeoutMs } : {}),
             legacyVariantFlag:
               input.params.agentId === 'opencode' && input.operation !== 'jira-issue-summary'
           })
@@ -112,7 +128,8 @@ export async function runGenerationRequest(input: {
             target: input.target,
             operation: input.operation,
             spawnAgent: input.spawnAgent,
-            shouldExecute: input.shouldExecute
+            shouldExecute: input.shouldExecute,
+            ...(remainingTimeoutMs !== undefined ? { timeoutMs: remainingTimeoutMs } : {})
           })
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
