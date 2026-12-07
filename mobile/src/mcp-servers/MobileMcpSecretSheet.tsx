@@ -17,6 +17,7 @@ import {
   canSaveRecoveryHeaders,
   headerPrefixFor,
   initialRecoveryHeaders,
+  MAX_RECOVERY_HEADER_VALUE_LENGTH,
   MAX_RECOVERY_HEADERS,
   recoveryHeaderError,
   type RecoveryHeader
@@ -27,6 +28,7 @@ export { buildRecoveredSecretConfig }
 function HttpRecoveryHeadersEditor(props: {
   server: PhoneMcpServer
   details: BotToolDetails
+  saving?: boolean
   onClose: () => void
   onSave: (config: BotToolInput) => void
 }) {
@@ -72,11 +74,17 @@ function HttpRecoveryHeadersEditor(props: {
             placeholder: headerPlaceholder(currentKey),
             secret: true,
             required: true,
-            maxLength: 4096
+            maxLength: MAX_RECOVERY_HEADER_VALUE_LENGTH
           }
         ]}
         problem={([currentKey, currentValue]) => {
-          const error = recoveryHeaderError(headers, index, currentKey, currentValue)
+          const error = recoveryHeaderError(
+            headers,
+            index,
+            currentKey,
+            currentValue,
+            headerPrefixFor(props.server, currentKey)
+          )
           if (error === 'duplicate') {
             return {
               text: t(
@@ -125,7 +133,7 @@ function HttpRecoveryHeadersEditor(props: {
     )
   }
 
-  const canSave = canSaveRecoveryHeaders(headers)
+  const canSave = canSaveRecoveryHeaders(headers) && !props.saving
   const save = () => {
     if (!canSave) {
       return
@@ -143,7 +151,11 @@ function HttpRecoveryHeadersEditor(props: {
     <>
       <SheetHeader
         title={t('mcpServers.headers', 'Headers')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          onPress: props.onClose,
+          disabled: props.saving
+        }}
         trailing={{ label: t('common.save', 'Save'), onPress: save, disabled: !canSave }}
       />
       <SettingsNote>
@@ -168,6 +180,7 @@ function HttpRecoveryHeadersEditor(props: {
             }
             value={header.value ? '••••••' : t('mcpServers.headerEmpty', 'Empty')}
             navigates
+            disabled={props.saving}
             onPress={() => setEditing({ index })}
           />
         ))}
@@ -176,6 +189,7 @@ function HttpRecoveryHeadersEditor(props: {
             key="add"
             title={t('mcpServers.addHeader', 'Add header')}
             leading={<Plus size={18} color={colors.textMuted} />}
+            disabled={props.saving}
             onPress={() => setEditing({ index: null })}
           />
         ) : null}
@@ -188,26 +202,38 @@ export function MobileMcpSecretSheet(props: {
   server: PhoneMcpServer
   details: BotToolDetails | null
   initialKey: string | null
+  saving?: boolean
   onClose: () => void
   onSave: (config: BotToolInput) => void
 }) {
   const t = useMobileTranslation()
   const detailsServer = props.details?.server
   const isHttp = detailsServer !== undefined && 'url' in detailsServer
+  const handleClose = () => {
+    if (!props.saving) {
+      props.onClose()
+    }
+  }
   return (
-    <BottomDrawer visible={props.initialKey !== null} onClose={props.onClose}>
+    <BottomDrawer
+      visible={props.initialKey !== null}
+      dismissible={!props.saving}
+      onClose={handleClose}
+    >
       {props.initialKey !== null && props.details ? (
         isHttp ? (
           <HttpRecoveryHeadersEditor
             server={props.server}
             details={props.details}
-            onClose={props.onClose}
+            saving={props.saving}
+            onClose={handleClose}
             onSave={props.onSave}
           />
         ) : (
           <MobileBotToolValuePage
             title={t('mcpServers.envVar', 'Environment variable')}
             initial={[props.initialKey, '']}
+            busy={props.saving}
             fields={() => [
               {
                 label: t('mcpServers.envName', 'Name'),
@@ -218,10 +244,10 @@ export function MobileMcpSecretSheet(props: {
                 label: t('mcpServers.envValue', 'Value'),
                 secret: true,
                 required: true,
-                maxLength: 4096
+                maxLength: MAX_RECOVERY_HEADER_VALUE_LENGTH
               }
             ]}
-            onCancel={props.onClose}
+            onCancel={handleClose}
             onDone={([key, value]) => {
               if (!props.details) {
                 return
