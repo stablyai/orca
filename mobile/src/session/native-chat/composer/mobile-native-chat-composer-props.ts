@@ -54,6 +54,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */
   sendDisabled?: boolean
   placeholder?: string
+  /** Suggested next message shown as ghost text when empty; swipe left-to-right accepts it into the draft. */
+  promptSuggestion?: string | null
   filePaths?: string[]
   /** Set in a room: `@` lists these members instead of files. */
   roomMentions?: readonly ComposerRoomMention[]
