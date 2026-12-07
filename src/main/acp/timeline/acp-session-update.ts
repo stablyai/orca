@@ -11,15 +11,8 @@ import type { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
-import type {
-  PlanEntry,
-  SessionNotification,
-  SessionUpdate
-} from '../generated/acp-protocol.generated'
-import {
-  ACP_STANDARD_PLAN_ID,
-  acpNamedPlanId
-} from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
+import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
@@ -47,24 +40,12 @@ export const ACP_SUBSTANTIVE_UPDATES = [
   'plan'
 ]
 
-const visiblePlanSteps = (entries: readonly PlanEntry[]) =>
-  entries.flatMap(({ content, status }) =>
-    content.trim().length > 0 ? [{ title: content, status }] : []
-  )
-
-const isStructuredPlanSnapshot = (update: SessionUpdate): boolean =>
-  (update.sessionUpdate === 'plan' && update.entries.some((e) => e.content.trim().length > 0)) ||
-  (update.sessionUpdate === 'plan_update' &&
-    update.plan.type === 'items' &&
-    acpNamedPlanId(update.plan.planId) !== undefined &&
-    update.plan.entries.some((e) => e.content.trim().length > 0))
-
 export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
   return (
     ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
     (dialect.structuredPlanTasks === true &&
       update.sessionUpdate === 'plan_update' &&
-      isStructuredPlanSnapshot(update))
+      hasStructuredPlanSteps(update))
   )
 }
 
@@ -131,7 +112,7 @@ export function translatePreparedAcpSessionUpdate(
     failures: context.failures,
     messageKey: prepared.messageKey,
     planSnapshotKey:
-      context.dialect.structuredPlanTasks && isStructuredPlanSnapshot(standard.update)
+      context.dialect.structuredPlanTasks && hasStructuredPlanSteps(standard.update)
         ? context.ownership.messages.planSnapshotKey(turn, running)
         : undefined
   })
@@ -186,31 +167,6 @@ export function acpSessionUpdate(
     handedOff && handedOff.tasks.length > 0
       ? [...handedOff.events, ...context.backgroundTasks.translate(handedOff.tasks, join.join)]
       : []
-  const structuredPlanEvent = (
-    planId: string,
-    steps: { title: string; status: PlanEntry['status'] }[]
-  ): ProviderTimelineEvent => ({
-    type: 'item.update',
-    item:
-      context.planSnapshotKey ?? `acp-plan-snapshot:${JSON.stringify([turn ?? 'thread', planId])}`,
-    body: { kind: 'tool-call', name: 'update_steps', state: 'completed', input: { planId, steps } },
-    ...join
-  })
-  // Minimal clear frames stay tiny so oversized `_meta` or markdown content can never truncate them.
-  const clearPlanEvent = (barePlanId: string | undefined): ProviderTimelineEvent =>
-    barePlanId === undefined
-      ? {
-          type: 'provider.frame',
-          frameKind: 'plan',
-          payload: { sessionUpdate: 'plan', entries: [] },
-          ...join
-        }
-      : {
-          type: 'provider.frame',
-          frameKind: 'plan_removed',
-          payload: { sessionUpdate: 'plan_removed', planId: barePlanId },
-          ...join
-        }
   switch (update.sessionUpdate) {
     case 'agent_message_chunk':
     case 'agent_thought_chunk': {
@@ -269,13 +225,20 @@ export function acpSessionUpdate(
       ]
     }
     case 'plan':
+    case 'plan_update':
+    case 'plan_removed': {
       if (context.dialect.structuredPlanTasks) {
-        const steps = visiblePlanSteps(update.entries)
+        const event = translateStructuredAcpPlanUpdate(
+          update,
+          turn,
+          join.join,
+          context.planSnapshotKey
+        )
+        return event ? [...prefix, event] : prefix
+      }
+      if (update.sessionUpdate !== 'plan') {
         return [
-          ...prefix,
-          steps.length > 0
-            ? structuredPlanEvent(ACP_STANDARD_PLAN_ID, steps)
-            : clearPlanEvent(undefined)
+          { type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }
         ]
       }
       return [
@@ -296,6 +259,7 @@ export function acpSessionUpdate(
           ...join
         }
       ]
+    }
     case 'usage_update':
       return context.usage
         ? context.usage.update(acpWindowUsage(update, at), join.join)
@@ -306,26 +270,6 @@ export function acpSessionUpdate(
     case 'session_info_update':
       // Options, commands and titles update outside the timeline.
       return []
-    case 'plan_update':
-      if (context.dialect.structuredPlanTasks) {
-        const bareId = update.plan.planId.trim()
-        const scopedId = acpNamedPlanId(bareId)
-        if (!scopedId) {
-          return prefix
-        }
-        const steps = update.plan.type === 'items' ? visiblePlanSteps(update.plan.entries) : []
-        return [
-          ...prefix,
-          steps.length > 0 ? structuredPlanEvent(scopedId, steps) : clearPlanEvent(bareId)
-        ]
-      }
-      return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
-    case 'plan_removed':
-      if (context.dialect.structuredPlanTasks) {
-        const bareId = update.planId.trim()
-        return bareId ? [clearPlanEvent(bareId)] : []
-      }
-      return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]
     case 'compaction_update':
     case 'compaction_summary_chunk':
       return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]

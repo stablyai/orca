@@ -16,16 +16,12 @@ import { acpTurnEndEvents, AcpPromptTurns, type AcpPromptOpening } from './acp-p
 
 import { translateAcpRequest } from '../requests/acp-timeline-requests'
 import { AcpUrlElicitations } from '../requests/acp-url-elicitation'
-<<<<<<< HEAD
-import { acpSessionUpdate, isAcpSubstantiveUpdate } from './acp-session-update'
-=======
 import {
-  ACP_SUBSTANTIVE_UPDATES,
   acpExtensionSideEvents,
+  isAcpSubstantiveUpdate,
   translatePreparedAcpSessionUpdate,
   type AcpPreparedSessionUpdateContext
 } from './acp-session-update'
->>>>>>> origin/main
 import { AcpSubagents } from './acp-subagents'
 import { AcpChildSessions } from './acp-child-sessions'
 import { AcpTimelineOwnership } from './acp-timeline-ownership'

@@ -20,18 +20,14 @@ type TaskListFormat =
   | { tool: 'update_plan'; entries: 'plan'; label: 'step' }
   | { tool: 'update_plan'; entries: 'steps'; label: 'title' }
 
-function taskListFormat(name: string): TaskListFormat | null {
-  switch (name.trim().toLowerCase()) {
-    case 'todowrite':
-      return { tool: 'todowrite', entries: 'todos', label: 'content' }
-    case 'update_plan':
-      return { tool: 'update_plan', entries: 'plan', label: 'step' }
-    case 'update_steps':
-      return { tool: 'update_plan', entries: 'steps', label: 'title' }
-    default:
-      return null
-  }
-}
+const TASK_LIST_FORMATS = new Map<string, TaskListFormat>([
+  ['todowrite', { tool: 'todowrite', entries: 'todos', label: 'content' }],
+  ['update_plan', { tool: 'update_plan', entries: 'plan', label: 'step' }],
+  ['update_steps', { tool: 'update_plan', entries: 'steps', label: 'title' }]
+])
+
+const taskListFormat = (name: string): TaskListFormat | null =>
+  TASK_LIST_FORMATS.get(name.trim().toLowerCase()) ?? null
 
 export function nativeChatTaskListTool(name: string): NativeChatTaskListTool | null {
   return taskListFormat(name)?.tool ?? null
@@ -174,6 +170,14 @@ export function nativeChatTaskLabel(task: NativeChatTask): string {
   return task.status === 'in_progress' && task.activeForm ? task.activeForm : task.content
 }
 
+const STATUS_CHANGE_KIND: Record<NativeChatTaskStatus, NativeChatTaskChange['kind']> = {
+  completed: 'completed',
+  in_progress: 'started',
+  skipped: 'skipped',
+  failed: 'failed',
+  pending: 'pending'
+}
+
 /** Content plus occurrence is the only identity the providers give these entries. */
 export function diffNativeChatTaskLists(
   previous: NativeChatTaskList,
@@ -201,19 +205,7 @@ export function diffNativeChatTaskLists(
     }
     consumed.add(before)
     if (before.status !== task.status) {
-      changes.push({
-        kind:
-          task.status === 'completed'
-            ? 'completed'
-            : task.status === 'in_progress'
-              ? 'started'
-              : task.status === 'skipped'
-                ? 'skipped'
-                : task.status === 'failed'
-                  ? 'failed'
-                  : 'pending',
-        task
-      })
+      changes.push({ kind: STATUS_CHANGE_KIND[task.status], task })
     } else if (before.activeForm !== task.activeForm) {
       changes.push({ kind: 'updated', task })
     }

@@ -1,5 +1,6 @@
 import type {
   NativeChatBlock,
+  NativeChatToolCallBlock,
   NativeChatToolResultBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { pairNativeChatToolResults } from '../../../../../../shared/native-chat/tools/native-chat-tool-pairing'
@@ -8,7 +9,6 @@ import { buildEditCards } from '../../../../../../shared/native-chat/tools/nativ
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import {
   buildNativeChatTaskListRows,
-  type NativeChatTaskListPredecessors,
   type NativeChatTaskListRow
 } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
@@ -50,14 +50,19 @@ export function buildNativeChatToolRunRows({
   blocks,
   headerBlocks,
   asides,
-  previousTaskLists
+  previousTodoWrite,
+  previousUpdatePlan
 }: {
   blocks: NativeChatBlock[]
   headerBlocks: NativeChatBlock[]
   asides?: NativeChatToolRunAsides
-  previousTaskLists?: NativeChatTaskListPredecessors
+  previousTodoWrite?: NativeChatToolCallBlock
+  previousUpdatePlan?: NativeChatToolCallBlock
 }): NativeChatToolRunRow[] {
-  const taskLists = buildNativeChatTaskListRows(blocks, previousTaskLists)
+  const taskLists = buildNativeChatTaskListRows(blocks, {
+    todowrite: previousTodoWrite,
+    update_plan: previousUpdatePlan
+  })
   const { editCards, consumedResults } = buildEditCards(blocks)
   const { resultByCall, pairedResults } = pairNativeChatToolResults(headerBlocks)
   const seen = new Map<string, number>()

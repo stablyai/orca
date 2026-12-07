@@ -23,18 +23,19 @@ import {
 } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list'
 
 function statusLabel(task: NativeChatTask, t: Translate = translate): string {
-  switch (task.status) {
-    case 'completed':
-      return t('components.native-chat.taskList.completed', 'Completed')
-    case 'in_progress':
-      return t('components.native-chat.taskList.inProgress', 'In progress')
-    case 'skipped':
-      return t('components.native-chat.taskList.skipped', 'Skipped')
-    case 'failed':
-      return t('components.native-chat.taskList.failed', 'Failed')
-    case 'pending':
-      return t('components.native-chat.taskList.pending', 'Pending')
+  if (task.status === 'completed') {
+    return t('components.native-chat.taskList.completed', 'Completed')
   }
+  if (task.status === 'in_progress') {
+    return t('components.native-chat.taskList.inProgress', 'In progress')
+  }
+  if (task.status === 'skipped') {
+    return t('components.native-chat.taskList.skipped', 'Skipped')
+  }
+  if (task.status === 'failed') {
+    return t('components.native-chat.taskList.failed', 'Failed')
+  }
+  return t('components.native-chat.taskList.pending', 'Pending')
 }
 
 function changeLabel(change: NativeChatTaskChange, t: Translate = translate): string {
@@ -61,18 +62,17 @@ function changeLabel(change: NativeChatTaskChange, t: Translate = translate): st
   }
 }
 
+const TASK_ICONS = {
+  completed: CircleCheck,
+  in_progress: CircleDot,
+  skipped: CircleMinus,
+  failed: CircleX,
+  pending: Circle
+} as const
+
 function TaskRow({ task, label }: { task: NativeChatTask; label?: string }): React.JSX.Element {
   const t = useTranslate()
-  const Icon =
-    task.status === 'completed'
-      ? CircleCheck
-      : task.status === 'in_progress'
-        ? CircleDot
-        : task.status === 'skipped'
-          ? CircleMinus
-          : task.status === 'failed'
-            ? CircleX
-            : Circle
+  const Icon = TASK_ICONS[task.status]
   return (
     <li
       className={cn(

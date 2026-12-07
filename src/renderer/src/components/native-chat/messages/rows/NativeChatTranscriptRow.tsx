@@ -10,10 +10,7 @@ import { NativeChatQuietTurnLeave } from '../../conversation/turns/NativeChatQui
 import { NativeChatTurnDiffRollup } from '../../tools/diffs/NativeChatTurnDiffRollup'
 import { NativeChatOpenedPullRequestCard } from '../../tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { NativeChatSubagentHead } from '../../subagents/NativeChatSubagentHead'
-import {
-  workRunTaskListPredecessors,
-  type NativeChatTaskListPredecessors
-} from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
+import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatBarDrawsJoin } from '../../conversation/slots/native-chat-turn-bar-joins'
@@ -135,11 +132,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
   const members = itemNotes ?? updates ?? [message]
   const deliveryNotice = context.deliveryNotices?.get(message.id)
-  const previousTaskLists = workRunTaskListPredecessors(
-    workRun,
-    message,
-    context.taskListPredecessors
-  )
+  const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
   const marker = newRowsMarker ? (
     <NativeChatNewRowsMarker
@@ -232,7 +225,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           message={message}
           agentName={context.agentName}
           hostAgentName={context.hostAgentName}
-          previousTaskLists={previousTaskLists}
+          previousTodoWrite={predecessors?.todowrite}
+          previousUpdatePlan={predecessors?.update_plan}
           revealedDiff={
             context.revealedDiff &&
             (workRun ?? [message]).some((member) => member.id === context.revealedDiff?.messageId)

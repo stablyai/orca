@@ -1,8 +1,8 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  workRunTaskListPredecessors,
-  type NativeChatTaskListPredecessors
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
+import type {
+  NativeChatMessage,
+  NativeChatToolCallBlock
+} from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatTaskListPredecessors } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
@@ -43,7 +43,8 @@ export type MobileNativeChatTurnRow = {
 export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'> & {
   message: NativeChatMessage
   rowKey: string
-  previousTaskLists: NativeChatTaskListPredecessors | undefined
+  previousTodoWrite: NativeChatToolCallBlock | undefined
+  previousUpdatePlan: NativeChatToolCallBlock | undefined
   unsentNotice: string | undefined
   /** The unsent notice is one only a newer Orca on the chat's computer fixes. */
   unsentHostUpdate: boolean
@@ -73,12 +74,8 @@ export function resolveMobileNativeChatRowProps(
   message: NativeChatMessage,
   lookups: MobileNativeChatRowLookups
 ): MobileNativeChatRowProps {
+  const predecessors = lookups.taskListPredecessors.get(message.id)
   const { opensTurn, ...turn } = lookups.resolveTurnRow(index, message)
-  const previousTaskLists = workRunTaskListPredecessors(
-    turn.workRun,
-    message,
-    lookups.taskListPredecessors
-  )
   const unsentNotice = message.unsent ? lookups.unsentNotices.get(message.id) : undefined
   // The phone nests no subagent sections; the chat's eligible ids still exclude other chats' rows.
   const rewindable = nativeChatRowOffersRewind(
@@ -89,7 +86,9 @@ export function resolveMobileNativeChatRowProps(
   return {
     message,
     rowKey: lookups.rowKeyOf(message),
-    previousTaskLists,
+    // The calls, not the record: a rebuilt record would defeat the row's memo.
+    previousTodoWrite: predecessors?.todowrite,
+    previousUpdatePlan: predecessors?.update_plan,
     unsentNotice,
     unsentHostUpdate: unsentNotice !== undefined && lookups.unsentHostUpdates.has(message.id),
     receipt: lookups.receipts?.get(message.id),

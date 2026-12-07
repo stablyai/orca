@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from 'react'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
+import type {
+  NativeChatBlock,
+  NativeChatToolCallBlock
+} from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatDiffCard } from '../diffs/NativeChatDiffCard'
 import { NativeChatTaskList } from '../tasks/NativeChatTaskList'
 import { NativeChatToolLine } from '../lines/NativeChatToolLine'
@@ -13,7 +15,8 @@ import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
 export function NativeChatToolRunMemberList({
   blocks,
   headerBlocks,
-  previousTaskLists,
+  previousTodoWrite,
+  previousUpdatePlan,
   revealedDiff,
   onRevealDiff,
   disclosureId,
@@ -24,7 +27,8 @@ export function NativeChatToolRunMemberList({
   headerBlocks: NativeChatBlock[]
   /** Rows the transcript draws among the calls, such as the thoughts between them. */
   asides?: NativeChatToolRunAsides
-  previousTaskLists?: NativeChatTaskListPredecessors
+  previousTodoWrite?: NativeChatToolCallBlock
+  previousUpdatePlan?: NativeChatToolCallBlock
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
@@ -36,9 +40,10 @@ export function NativeChatToolRunMemberList({
         blocks,
         headerBlocks,
         asides,
-        previousTaskLists
+        previousTodoWrite,
+        previousUpdatePlan
       }),
-    [asides, blocks, headerBlocks, previousTaskLists]
+    [asides, blocks, headerBlocks, previousTodoWrite, previousUpdatePlan]
   )
 
   const renderRow = useCallback(

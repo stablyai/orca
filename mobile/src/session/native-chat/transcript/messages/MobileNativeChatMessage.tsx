@@ -62,7 +62,8 @@ function MobileNativeChatMessageImpl({
   rowKey,
   runOwner,
   mayStillGrow = false,
-  previousTaskLists,
+  previousTodoWrite,
+  previousUpdatePlan,
   fontScale = 1,
   turnStatus,
   turnStatusAbove = false,
@@ -367,7 +368,8 @@ function MobileNativeChatMessageImpl({
               activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}
               trailing={trailingRun}
               awaitingAnswer={askPending}
-              previousTaskLists={previousTaskLists}
+              previousTodoWrite={previousTodoWrite}
+              previousUpdatePlan={previousUpdatePlan}
               fontScale={fontScale}
               viewedImages={
                 viewedImages.length > 0

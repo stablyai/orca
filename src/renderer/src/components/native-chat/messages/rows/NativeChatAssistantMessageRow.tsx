@@ -180,7 +180,8 @@ function toolRunProps(
   }
   return {
     blocks: run?.blocks ?? content.tools,
-    previousTaskLists: props.previousTaskLists,
+    previousTodoWrite: props.previousTodoWrite,
+    previousUpdatePlan: props.previousUpdatePlan,
     revealedDiff: run ? run.revealedDiff : props.revealedDiff,
     onRevealDiff: props.onScrollMessageToTop,
     subagentGroups: content.subagentGroups,

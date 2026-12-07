@@ -11,9 +11,9 @@ import {
   isToolCallBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
-  type NativeChatSubagentGroupBlock
+  type NativeChatSubagentGroupBlock,
+  type NativeChatToolCallBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatTaskListPredecessors } from '../../../../../../shared/native-chat/input/task-lists/native-chat-task-list-history'
 import { isRenderableSubagentGroup } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { nativeChatToolRunSentence } from './native-chat-tool-run-label'
@@ -46,7 +46,8 @@ const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
 
 export function NativeChatToolRun({
   blocks,
-  previousTaskLists,
+  previousTodoWrite,
+  previousUpdatePlan,
   revealedDiff,
   onRevealDiff,
   subagentGroups = NO_SUBAGENT_GROUPS,
@@ -61,7 +62,8 @@ export function NativeChatToolRun({
   runtimeContext
 }: {
   blocks: NativeChatBlock[]
-  previousTaskLists?: NativeChatTaskListPredecessors
+  previousTodoWrite?: NativeChatToolCallBlock
+  previousUpdatePlan?: NativeChatToolCallBlock
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   /** Spawn-group rosters that belong with this run's activity, one row each. */
@@ -229,7 +231,8 @@ export function NativeChatToolRun({
           blocks={blocks}
           headerBlocks={headerBlocks}
           asides={asides}
-          previousTaskLists={previousTaskLists}
+          previousTodoWrite={previousTodoWrite}
+          previousUpdatePlan={previousUpdatePlan}
           revealedDiff={revealedDiff}
           onRevealDiff={onRevealDiff}
           disclosureId={disclosureId}

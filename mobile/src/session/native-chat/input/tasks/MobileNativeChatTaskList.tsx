@@ -39,6 +39,14 @@ function occurrenceKeyed<T>(items: readonly T[], content: (item: T) => string): 
   })
 }
 
+const TASK_ICONS = {
+  completed: CircleCheck,
+  in_progress: CircleDot,
+  skipped: CircleMinus,
+  failed: CircleX,
+  pending: Circle
+} as const
+
 function TaskRow({
   task,
   label,
@@ -59,16 +67,7 @@ function TaskRow({
     skipped: copy.skipped,
     failed: copy.failed
   }
-  const Icon =
-    task.status === 'completed'
-      ? CircleCheck
-      : task.status === 'in_progress'
-        ? CircleDot
-        : task.status === 'skipped'
-          ? CircleMinus
-          : task.status === 'failed'
-            ? CircleX
-            : Circle
+  const Icon = TASK_ICONS[task.status]
   const active = task.status === 'in_progress'
   const iconColor =
     task.status === 'failed' ? colors.statusRed : active ? colors.textPrimary : colors.textMuted

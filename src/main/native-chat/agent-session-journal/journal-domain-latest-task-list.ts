@@ -22,7 +22,7 @@ function loadRemovedPlanPositions(
   scope: JournalSqlScope,
   minSequence: number
 ): Map<string, RowPos> {
-  // Filter to valid Antigravity plan frames in SQL so unrelated or malformed status rows cannot evict or fail reads.
+  // Filter in SQL so unrelated or malformed status rows cannot evict or fail plan-removal reads.
   const statusRows = scope.db
     .prepare(`SELECT payload_json,sequence,sequence_index,ordinal FROM journal_items
     WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND sequence>=?
@@ -56,28 +56,27 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
   let sawRemovedPlan = false
   for (const row of rows) {
     if (row.turn_item_id !== turn) {
-      return sawRemovedPlan ? { tasks: [] } : null
+      break
     }
     const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     const list =
       body.kind === 'tool-call' && body.state !== 'failed'
         ? normalizeNativeChatTaskList(body.name, body.input)
         : null
-    if (!list) {
+    if (
+      !list ||
+      (body.kind === 'tool-call' && body.state === 'running' && list.tasks.length === 0)
+    ) {
       continue
     }
     if (list.planId) {
-      // Only pay for status-row inspection when a named ACP plan snapshot is actually present, bounded to this turn.
-      if (!removedByPlan) {
-        let minTurnSequence = Number(row.sequence)
-        for (const candidate of rows) {
-          if (candidate.turn_item_id !== turn) {
-            break
-          }
-          minTurnSequence = Number(candidate.sequence)
-        }
-        removedByPlan = loadRemovedPlanPositions(scope, minTurnSequence)
-      }
+      // Only query status rows when a named ACP plan snapshot is present, bounded to this turn.
+      removedByPlan ??= loadRemovedPlanPositions(
+        scope,
+        Number(
+          rows.findLast((candidate) => candidate.turn_item_id === turn)?.sequence ?? row.sequence
+        )
+      )
       const clearedAt = removedByPlan.get(list.planId)
       if (clearedAt && isAfter(clearedAt, posOf(row))) {
         sawRemovedPlan = true

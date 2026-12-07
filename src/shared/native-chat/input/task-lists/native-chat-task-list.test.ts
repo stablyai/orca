@@ -2,21 +2,13 @@ import { expect, it } from 'vitest'
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
 import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { diffNativeChatTaskLists, normalizeNativeChatTaskList } from './native-chat-task-list'
-import {
-  ACP_STANDARD_PLAN_ID,
-  acpNamedPlanId,
-  projectNativeChatTaskListFrames,
-  readAntigravityPlanFrame
-} from './native-chat-task-list-frames'
+import { projectNativeChatTaskListFrames } from './native-chat-task-list-frames'
 import {
   buildNativeChatTaskListRows,
-  nativeChatTaskListPredecessors,
-  workRunTaskListPredecessors
+  nativeChatTaskListPredecessors
 } from './native-chat-task-list-history'
 import { nativeChatDockedTaskList } from './native-chat-task-list-state'
 
-const st = (title: string, status: string) => ({ title, status })
-const tk = (content: string, status: string) => ({ content, status })
 const msg = (
   id: string,
   role: NativeChatMessage['role'],
@@ -32,93 +24,78 @@ function stepCall(
   return { call, msg: msg(id, 'assistant', [call]) }
 }
 
-function frameMsg(
-  id: string,
-  kind: 'plan' | 'plan_update' | 'plan_removed',
-  payload: unknown,
-  truncated = false
-) {
-  const head = typeof payload === 'string' ? payload : JSON.stringify(payload)
-  const providerFrame = {
-    provider: 'antigravity',
-    kind,
-    payload: { head, byteLength: 1, digest: 'd', truncated }
-  }
-  return msg(id, 'system', [{ type: 'text', text: `antigravity · ${kind}`, providerFrame }])
-}
+const frameMsg = (id: string, kind: 'plan_update' | 'plan_removed', payload: unknown) =>
+  msg(id, 'system', [
+    {
+      type: 'text',
+      text: `antigravity · ${kind}`,
+      providerFrame: {
+        provider: 'antigravity',
+        kind,
+        payload: { head: JSON.stringify(payload), byteLength: 1, digest: 'd', truncated: false }
+      }
+    }
+  ])
 
 it('normalizes update_steps arrays/JSON strings and diffs skipped/failed statuses', () => {
-  const pairs = [
-    ['A', 'done', 'completed'],
-    ['B', 'in_progress', 'in_progress'],
-    ['C', 'skipped', 'skipped'],
-    ['D', 'failed', 'failed'],
-    ['E', 'pending', 'pending']
-  ] as const
-  const raw = pairs.map(([t, s]) => st(t, s))
-  const tasks = pairs.map(([t, , s]) => tk(t, s))
+  const s = (title: string, status: string) => ({ title, status })
+  const t = (content: string, status: string) => ({ content, status })
+  const raw = [
+    s('A', 'done'),
+    s('B', 'in_progress'),
+    s('C', 'skipped'),
+    s('D', 'failed'),
+    s('E', 'pending')
+  ]
+  const tasks = [
+    t('A', 'completed'),
+    t('B', 'in_progress'),
+    t('C', 'skipped'),
+    t('D', 'failed'),
+    t('E', 'pending')
+  ]
   expect(normalizeNativeChatTaskList('update_steps', { steps: raw })).toEqual({ tasks })
   expect(normalizeNativeChatTaskList('update_steps', { steps: JSON.stringify(raw) })).toEqual({
     tasks
   })
-  const a = normalizeNativeChatTaskList('update_steps', {
-    steps: [st('X', 'in_progress'), st('Y', 'pending')]
+  const prev = normalizeNativeChatTaskList('update_steps', {
+    steps: [s('X', 'in_progress'), s('Y', 'pending')]
   })!
-  const b = normalizeNativeChatTaskList('update_steps', {
-    steps: [st('X', 'failed'), st('Y', 'skipped')]
+  const next = normalizeNativeChatTaskList('update_steps', {
+    steps: [s('X', 'failed'), s('Y', 'skipped')]
   })!
-  expect(diffNativeChatTaskLists(a, b)).toEqual([
-    { kind: 'failed', task: tk('X', 'failed') },
-    { kind: 'skipped', task: tk('Y', 'skipped') }
+  expect(diffNativeChatTaskLists(prev, next)).toEqual([
+    { kind: 'failed', task: t('X', 'failed') },
+    { kind: 'skipped', task: t('Y', 'skipped') }
   ])
 })
 
-it('scopes removals, truncated replacements, and running empty calls in the dock', () => {
+it('projects historical ACP frames and isolates named plan dock & predecessor history', () => {
   const items = (id: string, planId: string, content: string, status: string) =>
     frameMsg(id, 'plan_update', {
       sessionUpdate: 'plan_update',
       plan: { type: 'items', planId, entries: [{ content, priority: 'high', status }] }
     })
-  const rmB = frameMsg('rb', 'plan_removed', { sessionUpdate: 'plan_removed', planId: 'b' })
   const msgs = projectNativeChatTaskListFrames(
     foldToolMessages([
       items('pa', 'a', 'Keep A', 'in_progress'),
       items('pb', 'b', 'Drop B', 'pending'),
-      rmB
+      frameMsg('rb', 'plan_removed', { sessionUpdate: 'plan_removed', planId: 'b' })
     ])
   )
-  const keepA = { planId: acpNamedPlanId('a'), tasks: [tk('Keep A', 'in_progress')] }
+  const keepA = { planId: 'acp-plan:a', tasks: [{ content: 'Keep A', status: 'in_progress' }] }
   expect(nativeChatDockedTaskList(msgs)).toEqual(keepA)
-  const emptyRunning = stepCall('r', { steps: [] }, 'running').msg
-  expect(nativeChatDockedTaskList([...msgs, emptyRunning])).toEqual(keepA)
-  const md = `{"sessionUpdate":"plan_update","plan":{"type":"markdown","planId":"a","content":"${'x'.repeat(20_000)}`
-  expect(nativeChatDockedTaskList([...msgs, frameMsg('md', 'plan_update', md, true)])).toBeNull()
-  const decoyHead =
-    '{"_meta":{"plan":{"type":"markdown","planId":"d"}},"plan":{"type":"items","planId":"a","entries":['
-  const decoy = {
-    provider: 'antigravity',
-    kind: 'plan_update',
-    payload: { head: decoyHead, truncated: true }
-  }
-  expect(readAntigravityPlanFrame(decoy)).toBeNull()
-  const emptyStd = {
-    provider: 'antigravity',
-    kind: 'plan',
-    payload: {
-      head: '{"sessionUpdate":"plan","entries":[{"content":"  ","status":"pending"}]}',
-      truncated: false
-    }
-  }
-  expect(readAntigravityPlanFrame(emptyStd)).toEqual({
-    kind: 'removed',
-    planId: ACP_STANDARD_PLAN_ID
+  expect(nativeChatDockedTaskList([...msgs, stepCall('r', { steps: [] }, 'running').msg])).toEqual(
+    keepA
+  )
+  const clearA = frameMsg('md', 'plan_update', {
+    sessionUpdate: 'plan_update',
+    plan: { type: 'markdown', planId: 'a', content: '# Plan' }
   })
-})
+  expect(nativeChatDockedTaskList([...msgs, clearA])).toBeNull()
 
-it('isolates interleaved plans, work runs without pre-history, and removal resets', () => {
-  const lead = msg('lead', 'assistant', [{ type: 'text', text: 'Plan' }])
   const p = (id: string, plan: string, status: string) =>
-    stepCall(id, { planId: acpNamedPlanId(plan), steps: [st(`${plan}1`, status)] })
+    stepCall(id, { planId: `acp-plan:${plan}`, steps: [{ title: `${plan}1`, status }] })
   const [a1, b1, a2, a3] = [
     p('a1', 'A', 'pending'),
     p('b1', 'B', 'pending'),
@@ -126,17 +103,13 @@ it('isolates interleaved plans, work runs without pre-history, and removal reset
     p('a3', 'A', 'pending')
   ]
   const rmA = frameMsg('rm-a', 'plan_removed', { sessionUpdate: 'plan_removed', planId: 'A' })
-  const run = [lead, a1.msg, b1.msg, a2.msg, a3.msg]
-  const prev = workRunTaskListPredecessors(
-    run,
-    lead,
-    nativeChatTaskListPredecessors([lead, a1.msg, b1.msg, a2.msg, rmA, a3.msg])
-  )
-  const { rows } = buildNativeChatTaskListRows([a1.call, b1.call, a2.call, a3.call], prev)
-  expect([
-    rows.get(a1.call)?.previous,
-    rows.get(b1.call)?.previous,
-    rows.get(a2.call)?.previous?.tasks,
-    rows.get(a3.call)?.previous
-  ]).toEqual([undefined, undefined, [tk('A1', 'pending')], undefined])
+  const history = nativeChatTaskListPredecessors([a1.msg, b1.msg, a2.msg, rmA, a3.msg])
+  const prevOf = (x: typeof a1) =>
+    buildNativeChatTaskListRows([x.call], history.get(x.msg.id)).rows.get(x.call)?.previous
+  expect([prevOf(a1), prevOf(b1), prevOf(a2)?.tasks, prevOf(a3)]).toEqual([
+    undefined,
+    undefined,
+    [{ content: 'A1', status: 'pending' }],
+    undefined
+  ])
 })

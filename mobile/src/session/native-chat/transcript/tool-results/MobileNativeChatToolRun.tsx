@@ -25,11 +25,11 @@ import { pairNativeChatToolResults } from '../../../../../../src/shared/native-c
 import { nativeChatToolRunHeader } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunSentence } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
-import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  buildNativeChatTaskListRows,
-  type NativeChatTaskListPredecessors
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
+import type {
+  NativeChatBlock,
+  NativeChatToolCallBlock
+} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { buildNativeChatTaskListRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
@@ -174,7 +174,8 @@ export function ToolRun({
   activeTurnIsWorking,
   trailing,
   awaitingAnswer = false,
-  previousTaskLists,
+  previousTodoWrite,
+  previousUpdatePlan,
   fontScale = 1,
   viewedImages
 }: MobileNativeChatToolRunProps): React.JSX.Element {
@@ -264,7 +265,8 @@ export function ToolRun({
         >
           <ToolRunMemberList
             blocks={blocks}
-            previousTaskLists={previousTaskLists}
+            previousTodoWrite={previousTodoWrite}
+            previousUpdatePlan={previousUpdatePlan}
             disclosureId={disclosureId}
             asides={asides}
             fontScale={fontScale}
@@ -280,18 +282,24 @@ function ToolRunMemberList({
   blocks,
   disclosureId,
   asides,
-  previousTaskLists,
+  previousTodoWrite,
+  previousUpdatePlan,
   fontScale
 }: {
   blocks: NativeChatBlock[]
   disclosureId?: string
   asides?: MobileNativeChatToolRunAsides
-  previousTaskLists?: NativeChatTaskListPredecessors
+  previousTodoWrite?: NativeChatToolCallBlock
+  previousUpdatePlan?: NativeChatToolCallBlock
   fontScale: number
 }): React.JSX.Element {
   const taskLists = useMemo(
-    () => buildNativeChatTaskListRows(blocks, previousTaskLists),
-    [blocks, previousTaskLists]
+    () =>
+      buildNativeChatTaskListRows(blocks, {
+        todowrite: previousTodoWrite,
+        update_plan: previousUpdatePlan
+      }),
+    [blocks, previousTodoWrite, previousUpdatePlan]
   )
   const { editCards, consumedResults } = useMemo(() => buildEditCards(blocks), [blocks])
   const { resultByCall, pairedResults } = useMemo(() => pairNativeChatToolResults(blocks), [blocks])
