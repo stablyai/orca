@@ -8,7 +8,7 @@ import {
   hearsTurnCompletionEdge,
   type TurnCompletionAudience
 } from './structured-agent-session-turn-completion-audience'
-import type { StructuredAgentSessionTurnCompletionSubscriber } from './structured-agent-session-turn-completion-feed'
+import type { StructuredAgentSessionTurnCompletionSubscriber } from './structured-agent-session-turn-completion-feed-contract'
 
 export class TurnCompletionSubscriberRegistry {
   /** Host-wide subscribers (no `sessionId` filter). */

@@ -6488,6 +6488,8 @@
         "needsYouCount": "{{count}} braucht dich",
         "workingCount": "{{count}} arbeitet"
       },
+      "closeThread": "Thread schließen",
+      "closedThreads": "Geschlossene Threads",
       "newThreadTab": "Neuer Thread",
       "newThreadHint": "beginnt neu",
       "newThread": "Neuer Thread in {{name}}",

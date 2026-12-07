@@ -36,8 +36,6 @@ export type QueuedMessageDrainDeps = {
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
-  /** Commits a staged harness switch before claiming queued messages so the divider precedes them. */
-  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
   /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
   isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
@@ -111,12 +109,6 @@ export class StructuredAgentSessionQueuedMessageDrain {
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
       return
     }
-    if (this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
-      const switched = await this.deps.commitPendingProviderSwitch?.(sessionId)
-      if (switched || this.deps.getRecord(sessionId)?.pendingProviderSwitch) {
-        return
-      }
-    }
     const fence = this.deps.conversationFence(sessionId)
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
     let refused: { error: unknown } | undefined
@@ -161,12 +153,8 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
-      const switchesAgent = Boolean(
-        this.deps.isProviderSwitchReleased?.() &&
-        result.targetSelection &&
-        result.targetSelection.agent !== this.deps.getRecord(sessionId)?.provider
-      )
-      if (!switchesAgent) {
+      // A picked card is told at its handover, whatever agent the chat is on by then.
+      if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)
       }
       this.deps.wakeDelivery(sessionId)

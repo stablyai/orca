@@ -35,10 +35,8 @@ import type { StructuredAgentSessionStatusSubscriber as StatusSubscriber } from 
 import type { CapturedChildWorkStops } from '../../observations/structured-agent-session-status-ownership'
 import { createStructuredAgentSessionHostStatusFeed } from '../../observations/structured-agent-session-host-status-feed'
 import type { StructuredAgentSessionChildWorkProducer } from '../../observations/structured-agent-session-subagent-rows'
-import {
-  StructuredAgentSessionTurnCompletionFeed,
-  type StructuredAgentSessionTurnCompletionSubscriber as TurnCompletionSubscriber
-} from '../../observations/structured-agent-session-turn-completion-feed'
+import { StructuredAgentSessionTurnCompletionFeed } from '../../observations/structured-agent-session-turn-completion-feed'
+import type { StructuredAgentSessionTurnCompletionSubscriber as TurnCompletionSubscriber } from '../../observations/structured-agent-session-turn-completion-feed-contract'
 
 export class StructuredAgentSessionClientDelivery {
   readonly subscribers: AgentSessionSubscribers
@@ -145,11 +143,9 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.read(sessionId, commandsOnRequest)
+  readCommands = this.commandReads.read
 
-  readCommandsSettled = (sessionId: string, commandsOnRequest = false) =>
-    this.commandReads.settled(sessionId, commandsOnRequest)
+  readCommandsSettled = this.commandReads.settled
 
   readUsageLimitCut = async (id: string) =>
     (await this.journalProjection(id))?.usageLimitCut ?? null
@@ -158,16 +154,14 @@ export class StructuredAgentSessionClientDelivery {
 
   drainChildWork = (sessionId?: string): Promise<void> => this.statusFeed.drainChildWork(sessionId)
 
-  publishSavedStatusGroup = (
-    visit: Parameters<StructuredAgentSessionStatusFeed['publishSavedGroup']>[0]
-  ): void => this.statusFeed.publishSavedGroup(visit)
+  publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
+    this.statusFeed.publishSavedGroup(visit)
 
   publishStatus = (sessionId: string): void => {
     this.statusFeed.publish(sessionId)
   }
 
-  publishConversationName = (sessionId: string): void =>
-    this.statusFeed.publishConversationName(sessionId)
+  publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
 
   publishRecordNotes = (sessionId: string): void => this.statusFeed.publishRecordNotes(sessionId)
 
@@ -296,13 +290,19 @@ export class StructuredAgentSessionClientDelivery {
     this.onChildWorkChanged(sessionId)
   }
 
-  async closeAll(): Promise<void> {
+  stopDelivery(): void {
+    this.turnCompletionFeed.stopPromptHolds()
     this.publications?.endPublications()
+  }
+
+  async closeAll(): Promise<void> {
+    this.stopDelivery()
     await this.drainChildWork()
     await this.drainStatusWrites()
     this.requestFailures.clear()
     this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
+    this.turnCompletionFeed.clear()
     this.journalObservers.clear()
   }
 

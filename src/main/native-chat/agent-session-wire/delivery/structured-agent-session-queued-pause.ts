@@ -130,20 +130,3 @@ export async function liftStructuredQueueRestartHold(
 ): Promise<void> {
   await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
 }
-
-/** Whether a staged queued pick lost its claimed send to a Stop, restart or failure. */
-export async function pickedSendTakenBack(
-  journal: StructuredAgentSessionHostSession['journal'],
-  pending: { forSubmission?: string }
-): Promise<boolean> {
-  if (!pending.forSubmission) {
-    return false
-  }
-  // One point read: still owed is pending, or unknown and not yet recovered.
-  const submission = await journal.reads.submission(pending.forSubmission)
-  return !(
-    submission &&
-    (submission.dispatchState === 'pending' ||
-      (submission.dispatchState === 'unknown' && submission.recovered !== true))
-  )
-}

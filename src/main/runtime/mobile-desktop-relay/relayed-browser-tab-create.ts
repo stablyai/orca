@@ -80,9 +80,9 @@ export async function createRelayedBrowserTab(args: {
   }
   const response = await create()
   if (args.isCurrent()) {
-    const frame = link.replies.text(JSON.stringify({ ...response, id: request.id }))
-    if (frame) {
-      link.phone.reply(frame)
+    const reply = link.replies.text(JSON.stringify({ ...response, id: request.id }))
+    if (reply) {
+      link.phone.reply(reply.frame, reply.method)
     }
   }
   return true

@@ -81,6 +81,12 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     fallbackKind?: NativeChatBackgroundTaskBlock['kind']
   }
 
+export type AcpIdleWorkChange = {
+  open?: readonly string[]
+  settled?: readonly string[]
+  clearPrefixes?: readonly string[]
+}
+
 /** Omitted fields leave existing subagent state unchanged. */
 export type AcpSubagentUpdate = {
   id: string
@@ -252,6 +258,11 @@ export type AcpDialect = {
     tool: AgentJournalToolCallItem
   ): AcpBackgroundTaskUpdate[]
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
+  toolIdleWork?(
+    update: ToolCallUpdate,
+    tool?: AgentJournalToolCallItem
+  ): AcpIdleWorkChange | undefined
   /** A child-session notice supplies only its outcome; the translator owns membership and replay. */
   subagentSessionEnd?(method: string, params: unknown): 'completed' | 'stopped' | undefined
   notification?(method: string, params: unknown, at: number): AcpDialectNotification | undefined
@@ -353,6 +364,9 @@ export type AcpDialect = {
   }
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
+  /** The agent runs slash commands named mid-prompt; this keeps Orca's prepended context from
+   *  naming one, leaving the person's own words as sent. */
+  escapeContextCommands?(text: string): string
   /** The agent advertises image prompts but drops image blocks, so images go as file references. */
   dropsPromptImages?: true
   /** Hide these commands and reject command-only prompts before dispatch. */

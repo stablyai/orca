@@ -6480,6 +6480,8 @@
         "needsYouCount": "{{count}} 個需要你",
         "workingCount": "{{count}} 個執行中"
       },
+      "closeThread": "關閉討論串",
+      "closedThreads": "已關閉的討論串",
       "newThreadTab": "建立討論串",
       "newThreadHint": "重新開始",
       "newThread": "在 {{name}} 中建立討論串",

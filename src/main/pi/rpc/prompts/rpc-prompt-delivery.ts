@@ -94,6 +94,9 @@ export class PiRpcPromptDelivery {
   get holdsDispatch(): boolean {
     return this.waiting.length > 0 || this.retries.size > 0
   }
+  get hasPendingAcknowledgement(): boolean {
+    return this.acknowledgements.length > 0
+  }
 
   async submit(
     id: string,

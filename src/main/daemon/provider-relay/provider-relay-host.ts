@@ -144,9 +144,7 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    if (job) {
-      this.windowsJobs.adopt(relayId, job, managed, this.options.log)
-    }
+    void (job && this.windowsJobs.adopt(relayId, job, managed, this.options.log))
     const finishSpawn = observeProviderRelaySpawn(managed)
     const relay = new ProviderRelay({
       relayId,
@@ -158,7 +156,8 @@ export class ProviderRelayHost {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
-        windowsRootExit: managed.exitPromise
+        windowsRootExit: managed.exitPromise,
+        windowsJob: this.windowsJobs.closeJob(relayId)
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,

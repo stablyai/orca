@@ -107,7 +107,7 @@ export async function runRelayedRequestPreflight(args: {
         )
       )
       if (reply) {
-        link.phone.reply(reply)
+        link.phone.reply(reply.frame, reply.method)
       }
     }
     return null

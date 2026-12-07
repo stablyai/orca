@@ -29,7 +29,7 @@ export type RelayedPhone = {
   deviceId: string
   deviceToken: string
   clientCapabilities: () => readonly RuntimeCapability[]
-  reply: (frame: string) => void
+  reply: (frame: string, method?: string) => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
 }
 
