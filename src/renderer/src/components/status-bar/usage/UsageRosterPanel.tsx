@@ -29,6 +29,7 @@ import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
 import { UsageDetailsSubmenu } from './UsageDetailsSubmenu'
+import { getAccountOwnerKey } from '../accounts/owner-account-rows'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -367,6 +368,7 @@ export function UsageRosterPanel({
       <div className="border-t border-border/70" />
       {ownerUsage ? (
         <UsageDetailsSubmenu
+          key={ownerUsage.owner ? getAccountOwnerKey(ownerUsage.owner) : 'none'}
           providers={sorted}
           ownerUsage={ownerUsage}
           display={display}

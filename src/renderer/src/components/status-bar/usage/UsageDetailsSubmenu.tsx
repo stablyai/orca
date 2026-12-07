@@ -20,7 +20,6 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { isUsageDialogTarget } from './ProviderDetailsMenu'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
-import { isUnavailableInactiveUsage } from './InlineProviderUsage'
 import { formatPlanLabel } from './usage-roster-formatting'
 import { canOfferReset } from './usage-row-actions'
 import {
@@ -131,13 +130,11 @@ export function UsageDetailsSubmenu({
       if (localEnabled) {
         void loadCodex().catch(() => {})
         void loadClaude().catch(() => {})
-      }
-      if (!isRemote) {
         void fetchInactiveCodex()
         void fetchInactiveClaude()
       }
     },
-    [fetchInactiveClaude, fetchInactiveCodex, isRemote, loadClaude, loadCodex, localEnabled]
+    [fetchInactiveClaude, fetchInactiveCodex, loadClaude, loadCodex, localEnabled]
   )
 
   const codexProvider = providers.find((p) => p.provider === 'codex') ?? null
@@ -211,7 +208,7 @@ export function UsageDetailsSubmenu({
     hostSnapshot: isRemote ? ownerUsage.accounts : null,
     hostLabel: ownerUsage.remoteOwner?.label,
     menuOpen: open,
-    asSubmenu: true,
+    asSubmenu: false,
     disabled: owner === null || claudeProvider === null,
     isWsl: wslHostDistro !== null || claudeInfo.target.runtime === 'wsl',
     needsSignIn: Boolean(claudeInfo.activeTarget?.needsSignIn),
@@ -252,8 +249,7 @@ export function UsageDetailsSubmenu({
               : Boolean(inactive?.isFetching),
             signedOut: target.active
               ? provider.status === 'error' && isCodexUsageSignInRequired(provider)
-              : isUnavailableInactiveUsage(limits) ||
-                (limits?.status === 'error' && isCodexUsageSignInRequired(limits)),
+              : limits?.status === 'error' && isCodexUsageSignInRequired(limits),
             now,
             t
           })
