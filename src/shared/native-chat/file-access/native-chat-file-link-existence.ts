@@ -22,6 +22,8 @@ export type NativeChatFileLinkExistence = {
   watch: () => NativeChatFileLinkWatcher
   /** Files may have changed (a turn ended, the host came back): ask again about every watched path. */
   recheck: () => void
+  /** Detected paths are read as Windows paths; POSIX when unset. */
+  windowsHost?: boolean
 }
 
 /** What a detected path needs: `linked` without asking, `plain` never asked, or a host answer for `key`. */

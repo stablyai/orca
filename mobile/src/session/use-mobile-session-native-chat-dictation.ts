@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
 import {
@@ -88,6 +89,10 @@ export function useMobileSessionNativeChatDictation(
 
   const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
+  // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
+  const itemsInFront = useBotItemsPageInFront(
+    botItemsPageKey(hostId, worktreeId, executionHost, scope.botItemsPageSlot)
+  )
   const sessionDictation = useMobileScreenDictation(
     scope,
     nativeChatController,
@@ -101,7 +106,8 @@ export function useMobileSessionNativeChatDictation(
         `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${paneKey ? `?paneKey=${encodeURIComponent(paneKey)}` : ''}`,
         executionHost
       )
-    }
+    },
+    itemsInFront
   )
 
   useEffect(() => {

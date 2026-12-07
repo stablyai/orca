@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { getMainHttpClient } from '../../network/http-client'
 import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
@@ -59,8 +60,9 @@ export async function claudeUpdateChannel(
   const channels = await Promise.all(
     files.map(async (path) => {
       try {
-        return channelSettingsSchema.safeParse(JSON.parse(await readFile(path, 'utf8'))).data
-          ?.autoUpdatesChannel
+        return channelSettingsSchema.safeParse(
+          JSON.parse(withoutByteOrderMark(await readFile(path, 'utf8')))
+        ).data?.autoUpdatesChannel
       } catch {
         return undefined
       }

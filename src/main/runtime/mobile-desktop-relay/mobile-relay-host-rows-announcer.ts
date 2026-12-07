@@ -47,6 +47,8 @@ type OpenWatch = {
   ready: boolean
   // Changes may have gone unheard before the stream's ready, so its ready is announced.
   announceReady: boolean
+  // performance.now() of its ready or last heard change; null until ready.
+  quietSince: number | null
 }
 
 type WatchedServer = {
@@ -145,6 +147,19 @@ export class RelayHostRowsAnnouncer {
     }
   }
 
+  /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */
+  quietSince(host: DescribedRelayHost): number | null {
+    const server = this.servers.get(host.environmentId)
+    if (
+      !server?.open ||
+      !this.watching(server) ||
+      relayHostFence(server.host.identity) !== relayHostFence(host.identity)
+    ) {
+      return null
+    }
+    return server.open.quietSince
+  }
+
   dispose(): void {
     this.disposed = true
     for (const [key, server] of this.servers) {
@@ -198,7 +213,13 @@ export class RelayHostRowsAnnouncer {
   private open(server: WatchedServer, host: DescribedRelayHost, announceReady: boolean): void {
     this.closeWatch(server)
     server.host = host
-    const open: OpenWatch = { watch: null, closed: false, ready: false, announceReady }
+    const open: OpenWatch = {
+      watch: null,
+      closed: false,
+      ready: false,
+      announceReady,
+      quietSince: null
+    }
     server.open = open
     const key = host.environmentId
     const changed = (): void => {
@@ -220,8 +241,14 @@ export class RelayHostRowsAnnouncer {
           }
           open.ready = true
           open.announceReady = false
+          open.quietSince = performance.now()
         },
-        onRowsChanged: changed,
+        onRowsChanged: () => {
+          changed()
+          if (open.ready) {
+            open.quietSince = performance.now()
+          }
+        },
         onClose: drop
       })
     ).then((watch) => {

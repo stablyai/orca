@@ -2,6 +2,7 @@ import type { CrashReportDetailValue } from '../../../shared/crash-reporting/cra
 import { readSwapVolumeFreeSpace } from './swap-volume-free-space'
 import { notePreGoneHostMemorySample } from './pre-gone-pty-tree-memory'
 import { sampleMainMemoryFootprint } from '../../memory/main-memory-spike-capture'
+import { notifyHostMemorySample } from '../../memory/host-memory-sample-tick'
 import {
   getSystemMemoryDetails,
   SYSTEM_MEMORY_KEY_PREFIX,
@@ -26,7 +27,6 @@ let preGoneTimer: ReturnType<typeof setInterval> | null = null
 let swapVolumeReadInFlight = false
 let samplingGeneration = 0
 let sampleTick = 0
-
 const PRESSURE_SIGNAL_KEY = `${SYSTEM_MEMORY_KEY_PREFIX}PressureSignal`
 
 // Carry the last volume reading with its own age; delayed statfs must not erase it.
@@ -95,6 +95,7 @@ export async function samplePreGoneSystemMemory(nowMs: number = Date.now()): Pro
   if (!commitHostMemorySample(nowMs)) {
     return
   }
+  notifyHostMemorySample()
   await mergeSwapVolumeFreeSpace(tick)
 }
 

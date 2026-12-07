@@ -109,7 +109,8 @@ const orchestration = lazyZodSchema(() =>
           })
         )
         .nullable()
-        .optional()
+        .optional(),
+      itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
     }),
     z.object({
       message: z.literal('task'),
@@ -143,6 +144,7 @@ const block = lazyZodSchema(() =>
         .object({ operationId: z.string(), afterFence: z.number(), clearedAt: z.number() })
         .optional(),
       failure: storedFailureFact.optional(),
+      liveRetryShown: z.literal(true).optional(),
       orcaStop: z.object({ cause: z.string(), turnItemId: text }).optional(),
       usageLimitTurnItemId: text,
       ...storedBotStatusNotes,
@@ -152,6 +154,20 @@ const block = lazyZodSchema(() =>
           sessionId: z.string(),
           sourceForked: z.literal(true).optional(),
           sourceMissing: z.literal(true).optional()
+        })
+        .optional(),
+      harnessSwitch: z
+        .object({
+          fromAgent: z.string(),
+          toAgent: z.string(),
+          toModel: z.string().optional()
+        })
+        .optional(),
+      compaction: z
+        .object({
+          tokensBefore: z.number().optional(),
+          tokensAfter: z.number().optional(),
+          idle: z.literal(true).optional()
         })
         .optional()
     }),
@@ -215,7 +231,8 @@ export const storedMessageBody = lazyZodSchema(() =>
       .object({
         cutTurnId: z.string(),
         cutKind: z.enum(['restart', 'usage_limit']),
-        origin: z.array(storedConnectorDelivery)
+        origin: z.array(storedConnectorDelivery),
+        reportConversation: z.object({ source: z.string(), externalId: z.string() }).optional()
       })
       .optional(),
     tookOver: z
@@ -225,7 +242,8 @@ export const storedMessageBody = lazyZodSchema(() =>
     triggeredBy: z
       .object({ source: z.string(), event: text, actor: text, actorId: text, place: text })
       .optional(),
-    automationRun: storedAutomationRun.optional()
+    automationRun: storedAutomationRun.optional(),
+    itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
   })
 )
 
@@ -272,7 +290,14 @@ export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
-    origin: z.enum(['client', 'host']).optional()
+    origin: z.enum(['client', 'host']).optional(),
+    targetSelection: z
+      .object({
+        agent: z.string(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional()
   })
 )
 

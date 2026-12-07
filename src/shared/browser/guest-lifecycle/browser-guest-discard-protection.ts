@@ -1,6 +1,7 @@
 import type { BrowserLoadStallEvent } from './browser-guest-events'
 export const BROWSER_GUEST_PROTECTION_CHALLENGE = 'browser:guest-protection-challenge'
 export const BROWSER_GUEST_PROTECTION_REPORT = 'browser:guest-protection-report'
+export const BROWSER_GUEST_UNLOAD_TIMEOUT_MS = 5_000
 
 export type BrowserGuestDiscardProtection = {
   webContentsId: number
@@ -43,7 +44,7 @@ export type BrowserGuestDiscardApi = {
     browserPageId: string
     webContentsId: number
     policyToken?: BrowserGuestIdleDiscardToken
-  }) => boolean
+  }) => Promise<boolean>
   /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
   wakeClientPage: (args: { browserPageId: string }) => Promise<boolean>
   acknowledgeGuestRemoval: (args: {
@@ -64,6 +65,8 @@ export type BrowserGuestDiscardApi = {
 export type BrowserGuestIdleDiscardToken = {
   rendererId: number
   generation: number
+  /** Which request of this visibility episode; a late acknowledgment must not settle a newer one. */
+  attempt?: number
 }
 export type BrowserGuestVisibilityReport = {
   browserPageId: string

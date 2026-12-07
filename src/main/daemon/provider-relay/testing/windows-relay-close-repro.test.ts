@@ -1,0 +1,422 @@
+import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import type { ChildProcess } from 'node:child_process'
+import type * as ProcessHost from '@orca/process-host'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type OsBoundary = {
+  terminatedJobs: number
+  releasedJobs: number
+  spawnCount: number
+  exitOnStdinEnd: boolean
+  processTable: { pid: number; ppid: number; name: string; creationTimeMs?: number }[]
+  tableReads: number
+  /** taskkill /T /F's report; null reports the tree terminated. */
+  taskkill: (() => boolean) | null
+  onTableRead: (() => void) | null
+  /** Pids TerminateProcess was asked to end. */
+  terminated: number[]
+  /** Pids whose TerminateProcess is denied. */
+  unkillable: number[]
+  spawned: { kill: () => boolean } | null
+}
+
+const osBoundary = vi.hoisted((): OsBoundary => ({
+  terminatedJobs: 0,
+  releasedJobs: 0,
+  spawnCount: 0,
+  exitOnStdinEnd: true,
+  processTable: [],
+  tableReads: 0,
+  taskkill: null,
+  onTableRead: null,
+  terminated: [],
+  unkillable: [],
+  spawned: null
+}))
+
+vi.mock('../../../windows/windows-job-object', () => ({
+  windowsJobObjectApi: () => ({
+    createKillOnCloseJob: () => ({ id: 'win-job-1' }),
+    assignProcessToJob: () => true,
+    isProcessInJob: () => true,
+    terminateJob: () => {
+      osBoundary.terminatedJobs += 1
+      return true
+    },
+    releaseJob: () => {
+      osBoundary.releasedJobs += 1
+      return true
+    }
+  })
+}))
+
+vi.mock('../../../windows/windows-process-table', () => ({
+  readWindowsProcessCreationTime: (pid: number) =>
+    osBoundary.processTable.find((row) => row.pid === pid)?.creationTimeMs ?? null,
+  readWindowsProcessIdentityTableFresh: async () => {
+    osBoundary.tableReads += 1
+    osBoundary.onTableRead?.()
+    // The native read completes off-thread.
+    await new Promise((resolve) => setImmediate(resolve))
+    return [...osBoundary.processTable]
+  }
+}))
+
+vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
+  terminateWindowsProcessTree: async () => osBoundary.taskkill?.() ?? true
+}))
+
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProcessHost>()
+  return {
+    ...actual,
+    spawnProcess: (): ChildProcess => {
+      osBoundary.spawnCount += 1
+      const stdin = new PassThrough()
+      const stdout = new PassThrough()
+      const stderr = new PassThrough()
+      let exited = false
+      const child = Object.assign(new EventEmitter(), {
+        pid: 42_420 + osBoundary.spawnCount,
+        stdin,
+        stdout,
+        stderr,
+        connected: false,
+        killed: false,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ChildProcess permits null before exit.
+        exitCode: null as number | null,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ChildProcess permits null before exit.
+        signalCode: null as NodeJS.Signals | null,
+        kill: () => {
+          if (!exited) {
+            exited = true
+            child.killed = true
+            child.signalCode = 'SIGTERM'
+            stdout.end()
+            stderr.end()
+            // Node reports a TerminateProcess'd child's exit on a later turn of the loop.
+            setImmediate(() => {
+              child.emit('exit', null, 'SIGTERM')
+              child.emit('close', null, 'SIGTERM')
+            })
+          }
+          return true
+        }
+      })
+      osBoundary.spawned = child
+      // Normal Codex/Claude/ACP agent behavior: exits gracefully with code 0 when stdin closes.
+      stdin.on('finish', () => {
+        if (exited || !osBoundary.exitOnStdinEnd) {
+          return
+        }
+        exited = true
+        child.exitCode = 0
+        stdout.end()
+        stderr.end()
+        child.emit('exit', 0, null)
+        child.emit('close', 0, null)
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OS-boundary fake ChildProcess for win32 relay spawn.
+      return child as unknown as ChildProcess
+    }
+  }
+})
+
+import type { DaemonClient } from '../../transport/client/daemon-client'
+import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import { createClaudeChildTreeReaper } from '../../../claude/child-process/claude-agent-sdk-exit-proof'
+import { GRACEFUL_EXIT_MS } from '../../../claude/child-process/claude-child-exit-proof-ladder'
+import { providerRelayChannel } from '../../../provider-relay/provider-relay-channel'
+import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
+import {
+  forgetListedProviderRelayChat,
+  keptProviderRelayOutstanding,
+  rememberKeptProviderRelay
+} from '../../../provider-relay/provider-relay-launch-inventory'
+import { ProviderRelayHost } from '../provider-relay-host'
+
+const tempDirs: string[] = []
+const CHAT_KEY = 'win32-codex-graceful-delete'
+
+afterEach(async () => {
+  osBoundary.terminatedJobs = 0
+  osBoundary.releasedJobs = 0
+  osBoundary.spawnCount = 0
+  osBoundary.exitOnStdinEnd = true
+  osBoundary.processTable = []
+  osBoundary.tableReads = 0
+  osBoundary.taskkill = null
+  osBoundary.onTableRead = null
+  osBoundary.terminated = []
+  osBoundary.unkillable = []
+  osBoundary.spawned = null
+  vi.restoreAllMocks()
+  forgetListedProviderRelayChat(CHAT_KEY)
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
+
+describe('Suspect 1 (#52836+#54375): Windows relay close after graceful stdin-end exit', () => {
+  it('proves tree exit and removes a live Windows relay after graceful stdin-end exit so Codex delete succeeds', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-win-relay-close-'))
+    tempDirs.push(dir)
+
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.4.287',
+      entryPath: null,
+      platform: 'win32',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: spawnManagedProviderProcess,
+        // Match real Windows runtime where createClaudeChildTreeReaper sees process.platform === 'win32'.
+        reaper: (child, deps) => createClaudeChildTreeReaper(child, { ...deps, platform: 'win32' })
+      })
+    })
+
+    const spawned = await host.spawn(
+      {
+        command: 'C:\\codex\\codex.exe',
+        args: ['app-server'],
+        cwd: dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      CHAT_KEY,
+      undefined,
+      'codex-app-server'
+    )
+    expect('relayId' in spawned).toBe(true)
+    if (!('relayId' in spawned)) {
+      return
+    }
+    const { relayId } = spawned
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements only the DaemonClient calls exercised here.
+    const daemonClient = {
+      getDaemonIdentity: () => ({ providerRelay: true, pid: 1, startedAtMs: 1, launchNonce: 'd1' }),
+      onEvent: () => () => {},
+      onDisconnected: () => () => {},
+      request: async (type: string, payload?: { relayId?: string; relayIds?: string[] }) => {
+        if (type === 'relayClose' && payload?.relayId) {
+          return { closed: await host.close(payload.relayId, undefined) }
+        }
+        if (type === 'relayList') {
+          return host.list(payload?.relayIds)
+        }
+        return {}
+      }
+    } as unknown as DaemonClient
+
+    const firstClose = await host.close(relayId, undefined)
+    // A graceful exit never reaches the forced reap, so it costs no process-table read.
+    expect(osBoundary.tableReads).toBe(0)
+    // ProviderRelayWindowsJobs actually terminated the job in settleExitedJob, yet close() fails.
+    expect(osBoundary.terminatedJobs).toBe(1)
+
+    const listedAfterFirstClose = host.list([relayId]).relays
+    const retryClose =
+      listedAfterFirstClose.length > 0 ? await host.close(relayId, undefined) : true
+
+    if (listedAfterFirstClose.length > 0) {
+      rememberKeptProviderRelay(CHAT_KEY, {
+        channel: providerRelayChannel(daemonClient),
+        info: listedAfterFirstClose[0]
+      })
+    }
+    const deleteStopOk =
+      listedAfterFirstClose.length === 0 ? true : await stopListedDedicatedProviderRelay(CHAT_KEY)
+
+    await host.dispose()
+
+    expect(
+      {
+        firstClose,
+        retryClose,
+        deleteStopOk,
+        remainingCount: listedAfterFirstClose.length,
+        treeCloseUnproven: listedAfterFirstClose[0]?.treeCloseUnproven ?? false,
+        outstanding: listedAfterFirstClose[0]
+          ? keptProviderRelayOutstanding(listedAfterFirstClose[0])
+          : false
+      },
+      'Windows relay whose agent exits gracefully on stdin.end() should prove close, remove relay, and allow chat delete'
+    ).toEqual({
+      firstClose: true,
+      retryClose: true,
+      deleteStopOk: true,
+      remainingCount: 0,
+      treeCloseUnproven: false,
+      outstanding: false
+    })
+  })
+})
+
+describe('Windows relay forced close when taskkill cannot report the tree terminated', () => {
+  const ROOT_PID = 42_421
+  const ROOT_BORN = 1_000
+  const SELF = { pid: process.pid, ppid: 1, name: 'orca.exe', creationTimeMs: 1 }
+  const ROOT = { pid: ROOT_PID, ppid: SELF.pid, name: 'claude.exe', creationTimeMs: ROOT_BORN }
+  const BASH = { pid: 9_001, ppid: ROOT_PID, name: 'bash.exe', creationTimeMs: 1_001 }
+  // Git Bash starts its commands outside the job, so ending the job leaves this running.
+  const SLEEP = { pid: 9_002, ppid: BASH.pid, name: 'sleep.exe', creationTimeMs: 1_002 }
+
+  beforeEach(() => {
+    const realKill = process.kill.bind(process)
+    // Windows TerminateProcess against the fake table; nothing real is signalled.
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (signal === 0) {
+        return realKill(pid, 0)
+      }
+      if (!osBoundary.processTable.some((row) => row.pid === pid)) {
+        throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
+      }
+      osBoundary.terminated.push(pid)
+      if (osBoundary.unkillable.includes(pid)) {
+        throw Object.assign(new Error('kill EPERM'), { code: 'EPERM' })
+      }
+      osBoundary.processTable = osBoundary.processTable.filter((row) => row.pid !== pid)
+      return true
+    })
+  })
+
+  async function spawnRelay(): Promise<{ host: ProviderRelayHost; relayId: string }> {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-win-relay-forced-'))
+    tempDirs.push(dir)
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.4.291',
+      entryPath: null,
+      platform: 'win32',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: spawnManagedProviderProcess,
+        reaper: (child, deps) => createClaudeChildTreeReaper(child, { ...deps, platform: 'win32' })
+      })
+    })
+    // An agent busy in teardown ignores stdin EOF, so the close escalates to taskkill /T /F.
+    osBoundary.exitOnStdinEnd = false
+    osBoundary.processTable = [SELF, ROOT, BASH, SLEEP]
+    const spawned = await host.spawn(
+      {
+        command: 'C:\\claude\\claude.exe',
+        args: [],
+        cwd: dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      'win32-forced-close',
+      undefined,
+      'claude'
+    )
+    if (!('relayId' in spawned)) {
+      throw new Error('expected a relay')
+    }
+    expect(spawned.pid).toBe(ROOT_PID)
+    return { host, relayId: spawned.relayId }
+  }
+
+  async function forceClose(host: ProviderRelayHost, relayId: string): Promise<boolean> {
+    // Only the close's own deadlines run on the fake clock; the spool's file I/O stays real.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const closing = host.close(relayId, undefined)
+      await vi.advanceTimersByTimeAsync(GRACEFUL_EXIT_MS)
+      return await closing
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  async function forceClosedRelay(): Promise<{
+    host: ProviderRelayHost
+    relayId: string
+    closed: boolean
+  }> {
+    const { host, relayId } = await spawnRelay()
+    const readsBeforeClose = osBoundary.tableReads
+    let readsBeforeTaskkill = -1
+    // taskkill fails (a member exited mid-walk); the job then ends what it holds.
+    osBoundary.taskkill = () => {
+      readsBeforeTaskkill = osBoundary.tableReads - readsBeforeClose
+      osBoundary.processTable = [SELF, SLEEP]
+      return false
+    }
+    const closed = await forceClose(host, relayId)
+    // The forced reap read the tree once, before taskkill could orphan any of it.
+    expect(readsBeforeTaskkill).toBe(1)
+    expect(osBoundary.terminated).toEqual([SLEEP.pid])
+    return { host, relayId, closed }
+  }
+
+  it('ends a snapshot member that outlived a failed taskkill', async () => {
+    const { host, relayId, closed } = await forceClosedRelay()
+    expect(closed).toBe(true)
+    expect(host.list([relayId]).relays).toEqual([])
+    await host.dispose()
+  })
+
+  it('stays unproven while a member it cannot end, or a later child of one, still runs', async () => {
+    osBoundary.unkillable = [SLEEP.pid]
+    const { host, relayId, closed } = await forceClosedRelay()
+    expect(closed).toBe(false)
+    expect(await host.close(relayId, undefined)).toBe(false)
+
+    osBoundary.processTable = [
+      SELF,
+      { pid: 9_003, ppid: SLEEP.pid, name: 'node.exe', creationTimeMs: 1_003 }
+    ]
+    expect(await host.close(relayId, undefined)).toBe(false)
+
+    osBoundary.processTable = [SELF, { ...SLEEP, creationTimeMs: undefined }]
+    expect(await host.close(relayId, undefined)).toBe(false)
+    expect(host.list([relayId]).relays[0]?.treeCloseUnproven).toBe(true)
+
+    osBoundary.processTable = [SELF]
+    expect(await host.close(relayId, undefined)).toBe(true)
+    await host.dispose()
+  })
+
+  it('neither ends nor waits on processes that reused the tree pids', async () => {
+    osBoundary.unkillable = [SLEEP.pid]
+    const { host, relayId, closed } = await forceClosedRelay()
+    expect(closed).toBe(false)
+    osBoundary.processTable = [
+      SELF,
+      { pid: SLEEP.pid, ppid: 4, name: 'svchost.exe', creationTimeMs: 5_000 },
+      { pid: 9_004, ppid: SLEEP.pid, name: 'conhost.exe', creationTimeMs: 5_001 },
+      { pid: ROOT_PID, ppid: 4, name: 'svchost.exe', creationTimeMs: 6_000 }
+    ]
+    expect(await host.close(relayId, undefined)).toBe(true)
+    expect(osBoundary.terminated).toEqual([SLEEP.pid])
+    await host.dispose()
+  })
+
+  it('ends the snapshot members itself when the root exits during the snapshot read', async () => {
+    const { host, relayId } = await spawnRelay()
+    osBoundary.onTableRead = () => {
+      osBoundary.onTableRead = null
+      osBoundary.processTable = [SELF, BASH, SLEEP]
+      osBoundary.spawned?.kill()
+    }
+    let taskkills = 0
+    osBoundary.taskkill = () => {
+      taskkills += 1
+      return true
+    }
+    // Its pid is no longer the root's to taskkill, so only the snapshot's identities are ended.
+    expect(await forceClose(host, relayId)).toBe(true)
+    expect(taskkills).toBe(0)
+    expect(osBoundary.terminated).toEqual([BASH.pid, SLEEP.pid])
+    await host.dispose()
+  })
+})

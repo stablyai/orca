@@ -1,11 +1,11 @@
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { agentSessionRecordShownName } from '../../agent-session/records/agent-session-record-shown-name'
+import { agentSessionRecordShownNameIn } from '../../agent-session/records/agent-session-record-shown-name'
 
-type SavedTabs = () => readonly Tab[] | undefined
+export type SavedTabs = () => readonly Tab[] | undefined
 
-/** Names a workspace's chat tabs: the desktop tab's rename, else the chat's saved name; null leaves the agent's default label. */
+/** Names a workspace's chat tabs: host user rename, else legacy desktop tab alias, else chat's saved name; null leaves the agent's default label. */
 export function structuredConversationTabNamer(
   workspaceId: string,
   savedTabs: SavedTabs
@@ -14,12 +14,14 @@ export function structuredConversationTabNamer(
   return (sessionId) => {
     const store = getStructuredAgentSessionHost()?.deps?.store
     const record = store?.getConversation(sessionId)
-    const conversationName =
-      store && record?.location.workspaceId === workspaceId
-        ? agentSessionRecordShownName(store, record)
-        : null
+    const conversationName = agentSessionRecordShownNameIn(store, record, workspaceId)
     return (
-      structuredChatDisplayName(savedChatTab(sessionId)?.customLabel, conversationName, '') || null
+      structuredChatDisplayName(
+        savedChatTab(sessionId)?.customLabel,
+        conversationName,
+        '',
+        record?.conversationNameSource
+      ) || null
     )
   }
 }

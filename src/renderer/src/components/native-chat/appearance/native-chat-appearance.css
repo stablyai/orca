@@ -17,8 +17,14 @@
   letter-spacing: 0;
 }
 
+/* Message prose (paragraphs, lists, quotes) follows Line height without stretching UI chrome. */
+.native-chat-appearance .native-chat-markdown.text-sm {
+  line-height: var(--chat-prose-line-height, var(--chat-line-height, calc(1.25 / 0.875)));
+}
+
 .native-chat-markdown pre {
   font-size: var(--text-chat-code);
+  line-height: var(--text-chat-code--line-height);
 }
 
 /* On the root only: descendants inherit it as highlight styles, which costs no per-element style work. */
@@ -35,12 +41,18 @@
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
-/* Chat keeps a readable canvas over either backdrop. Mixed splits retain their shared terminal
-   paint beneath it so neighboring terminals keep their background. */
+/* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
+   a split one its own pane's (neighboring terminal panes keep theirs). */
 :root:is([data-theme-background], [data-window-material])
-  [data-terminal-chat-pane]:not(.has-multiple-panes) {
-  /* Beats the pane manager's inline split paint (pane-divider.ts applyRootBackground). */
-  background: transparent !important;
+  [data-terminal-chat-pane]:not([data-pane-zoomed])
+  .pane:has(> .native-chat-pane-shell) {
+  background: transparent;
+}
+
+:root:is([data-theme-background], [data-window-material])
+  [data-terminal-chat-pane]:is([data-pane-zoomed], :not(.has-multiple-panes)) {
+  /* Beats the pane root's terminal surface paint (.terminal-pane-root in terminal.css). */
+  background: transparent;
 }
 
 :root:is([data-theme-background], [data-window-material])
@@ -59,7 +71,11 @@
 }
 
 :root:is([data-theme-background], [data-window-material])
-  :is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id])
+  :is(
+    [data-terminal-chat-pane],
+    [data-structured-agent-session-overlay-tab-id],
+    [data-room-overlay-tab-id]
+  )
   [data-native-chat-root] {
   --chat-pane: transparent;
   /* Text-bearing surfaces keep an opaque base, as in the light scheme. */

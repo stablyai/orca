@@ -27,6 +27,7 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 
 import { isAgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export function savedStructuredAgentSessionStatus(
   record: AgentSessionConversationView,
@@ -93,9 +94,14 @@ export class StructuredAgentSessionSavedStatus {
             state,
             at,
             ...(outcome ? { outcome } : {}),
-            prompt: summary.latestPrompt.slice(0, AGENT_SESSION_TURN_PREVIEW_CHARS),
+            prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
-              ? { reply: summary.lastAssistantMessage.slice(0, AGENT_SESSION_TURN_PREVIEW_CHARS) }
+              ? {
+                  reply: sliceAtCodeUnitLimit(
+                    summary.lastAssistantMessage,
+                    AGENT_SESSION_TURN_PREVIEW_CHARS
+                  )
+                }
               : {})
           }
     const edge = savedTurnEdge(lastTurn)

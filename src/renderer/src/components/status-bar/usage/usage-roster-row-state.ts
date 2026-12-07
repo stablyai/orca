@@ -12,6 +12,8 @@ export type UsageRosterRowState = {
   statusLabel: string | null
   /** A second line under the row, for context the label cannot fit. */
   detail?: string | null
+  /** Longer explanation shown behind an info icon after the status label. */
+  note?: string | null
 }
 
 const CONFIRMED_SIGN_OUT_PATTERNS = [
@@ -24,7 +26,7 @@ const CONFIRMED_SIGN_OUT_PATTERNS = [
   /\bplease reauthenticate\b/i
 ]
 
-function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
+export function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
   if (provider.usageMetadata?.failureKind === 'missing-credentials') {
     return true
   }
@@ -46,10 +48,11 @@ export function getUsageRosterRowState(
   }
   const placeholder = provider.usageMetadata?.ownerNotSetUp
   if (placeholder) {
+    const note = getOwnerNotSetUpNote(placeholder, t)
     return {
       kind: 'unavailable',
       statusLabel: getOwnerNotSetUpLabel(placeholder, t),
-      detail: getOwnerNotSetUpNote(placeholder, t)
+      ...(placeholder.kind === 'claude-unknown' ? { note } : { detail: note })
     }
   }
   if (provider.status === 'idle' || provider.status === 'fetching') {

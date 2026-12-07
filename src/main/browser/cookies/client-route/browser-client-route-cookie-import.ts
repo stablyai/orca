@@ -12,10 +12,12 @@ import {
 } from '../route-partition/browser-route-partition-cookie-import'
 import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
 import { resolveBrowserRoutePartitionBinding } from '../../routing/partitions/browser-route-partition-migration'
+import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
+import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partitions/browser-route-partition-storage-dependencies'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
 import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
+import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
 
 type ClientRouteCookieImportTarget = {
@@ -223,16 +225,24 @@ export function bindRoutePartition(
   profile?: unknown
 ): string {
   validateBrowserRouteProfile(browserProfileId, profile)
-  const bindings = currentBrowserRoutePartitionBindingStore()
+  const bindings = currentBrowserRoutePartitionBindingStore({
+    isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
+  })
   const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings)
   const persisted = bindings.get(derived.partition)
   if (persisted === null) {
-    bindings.set(
+    const evicted = bindings.set(
       derived.partition,
       derived.bindingFingerprint,
       routeIdentity.storageScope,
       derived.aliasFingerprint
     )
+    if (evicted.length > 0) {
+      void releaseEvictedBrowserRoutePartitionStorage(
+        evicted,
+        isBrowserRoutePartitionRetainedByAnyOwner
+      )
+    }
   } else if (persisted !== derived.bindingFingerprint) {
     throw new Error('browser_route_partition_binding_conflict')
   }

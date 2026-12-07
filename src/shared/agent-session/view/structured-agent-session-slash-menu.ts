@@ -9,10 +9,19 @@ import type { AgentSessionSlashCommand } from '../agent-session-wire'
 
 const COMPACT_INSTRUCTIONS_HINT = '[instructions]'
 
+/** Structured chats where `/new` aliases host `clear` rather than being parsed by the agent runtime. */
+export const NEW_COMMAND_AGENTS: ReadonlySet<AgentType> = new Set(['codex', 'antigravity'])
+
 export const CONVERSATION_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'clear', description: 'Clear conversation context' },
   { name: 'compact', description: 'Compact conversation context' }
 ]
+
+const STRUCTURED_AGENT_SESSION_NEW_COMMAND: SlashCommandSuggestion = {
+  name: 'new',
+  description: 'Start a new chat',
+  orcaOwned: true
+}
 
 /** Orca's MCP panel, offered where the host manages this agent's servers. */
 export const STRUCTURED_AGENT_SESSION_MCP_COMMAND: SlashCommandSuggestion = {
@@ -69,7 +78,15 @@ export function structuredSessionSlashCommands(
           : [])
       ]
     : []
-  const orcaOwned = [...modeCommands, ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : [])]
+  const newCommands: SlashCommandSuggestion[] =
+    NEW_COMMAND_AGENTS.has(agent) && conversationCommands?.includes('clear') === true
+      ? [STRUCTURED_AGENT_SESSION_NEW_COMMAND]
+      : []
+  const orcaOwned = [
+    ...modeCommands,
+    ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : []),
+    ...newCommands
+  ]
   const hostOwned = [
     ...orcaOwned,
     ...structuredSlashCommands(conversationCommands, agent, compactInstructions).filter(

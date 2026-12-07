@@ -19,7 +19,7 @@ const call = (name: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-function window(historyRows: number, turn: [string, AgentJournalItemBody][]) {
+function window(historyRows: number, turn: readonly (readonly [string, AgentJournalItemBody])[]) {
   const visited = new Set<string>()
   const row = (itemId: string, turnItemId: string, body: AgentJournalItemBody) => {
     const item: AgentJournalRenderItem = { itemId, revision: 1, sequence: 0, observedAt: 0, body }
@@ -42,7 +42,7 @@ function window(historyRows: number, turn: [string, AgentJournalItemBody][]) {
 describe('structuredAgentSessionTurnReply scan', () => {
   it.each([1_000, 10_000])('reads only the answer rows of an answered turn after %i rows', (h) => {
     const { items, rowsRead } = window(h, [
-      ['t', call('Read')],
+      ['c', call('Read')],
       ['a', say('done')]
     ])
     expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
@@ -50,7 +50,28 @@ describe('structuredAgentSessionTurnReply scan', () => {
       botProse: 'done',
       toolsRan: false
     })
-    expect(rowsRead()).toBe(1)
+    expect(rowsRead()).toBe(2)
+  })
+
+  it.each([
+    ['a quiet turn with no tool call', [['q', say('NO_REPLY')]], 'NO_REPLY', 'NO_REPLY'],
+    [
+      'a read-only turn with no answer',
+      [
+        ['a', say('looking')],
+        ['r', call('Read')]
+      ],
+      'looking',
+      ''
+    ]
+  ] as const)('stops at the turn before for %s', (_, turn, prose, botProse) => {
+    const { items, rowsRead } = window(10_000, turn)
+    expect(structuredAgentSessionTurnReply(items, 't')).toEqual({
+      prose,
+      botProse,
+      toolsRan: false
+    })
+    expect(rowsRead()).toBe(turn.length + 1)
   })
 
   it('still finds a side effect in a turn with no bot answer', () => {

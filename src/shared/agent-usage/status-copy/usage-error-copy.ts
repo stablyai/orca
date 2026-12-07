@@ -1,10 +1,20 @@
 import type { ProviderRateLimits, UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
-import { formatRateLimitUserFacingError } from './rate-limit-user-facing-error'
-import { isCodexUsageSignInRequired } from '../../agent-accounts/codex/codex-auth-errors'
+import {
+  formatRateLimitUserFacingError,
+  getKnownRateLimitErrorKey
+} from './rate-limit-user-facing-error'
+import {
+  isCodexUsageSignInRequired,
+  isCodexUsageUnavailable
+} from '../../agent-accounts/codex/codex-auth-errors'
 import type { UsageCopyTranslate } from './usage-copy-translate'
-import { isClaudeUsageWaitingForClaude, isCodexUsageWaitingForCodex } from './usage-waiting-for-cli'
+import {
+  isClaudeUsageWaitingForClaude,
+  isCodexUsageWaitingForCodex,
+  isUsageWaitingForCli
+} from './usage-waiting-for-cli'
 
 /** The fields the copy reads; strings stay open so a phone can pass a newer host's kind, which gets the generic copy. */
 export type UsageStatusCopySource = {
@@ -16,7 +26,7 @@ export type UsageStatusCopySource = {
   }
 }
 
-function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
+export function isUsageRateLimitError(p: UsageStatusCopySource): boolean {
   const failureKind = p.usageMetadata?.failureKind
   // Structured failure kinds outrank wording that may only name the unread rate limits.
   if (failureKind && failureKind !== 'unknown') {
@@ -64,7 +74,27 @@ function getDelegatedCliRefreshProvider(
   return p.provider === 'grok' || p.provider === 'kimi' ? p.provider : null
 }
 
-export { isClaudeUsageWaitingForClaude, isCodexUsageWaitingForCodex }
+const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
+  'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
+  'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
+  'auto.lib.rateLimits.errors.kimiSessionExpiredWslDefault'
+])
+
+/** Kimi's expired-session copy, which names where to run kimi (this computer or a WSL distro); null for other errors. */
+export function formatKimiSessionExpired(
+  p: UsageStatusCopySource,
+  t: UsageCopyTranslate
+): string | null {
+  if (p.provider !== 'kimi') {
+    return null
+  }
+  const key = getKnownRateLimitErrorKey(p.error)
+  return key && KIMI_SESSION_EXPIRED_KEYS.has(key)
+    ? formatRateLimitUserFacingError(p.error, t)
+    : null
+}
+
+export { isClaudeUsageWaitingForClaude, isCodexUsageWaitingForCodex, isUsageWaitingForCli }
 
 export function getProviderUsageStatusLabel(
   p: UsageStatusCopySource,
@@ -73,8 +103,8 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.ownerNotSetUp) {
     return getOwnerNotSetUpLabel(p.usageMetadata.ownerNotSetUp, t)
   }
-  // Why: no refresh fixes an owner that cannot vouch for its usage, so never say "Refresh failed".
-  if (p.usageMetadata?.unverifiableOwner) {
+  // Why: no refresh fixes an unverifiable owner or a login with no usage to read, so never say "Refresh failed".
+  if (p.usageMetadata?.unverifiableOwner || isCodexUsageUnavailable(p)) {
     return t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
@@ -127,8 +157,11 @@ export function getProviderUsageStatusLabel(
   if (isCodexUsageSignInRequired(p)) {
     return t('accounts.codex.usageSignInLabel', 'Signed out')
   }
-  // MiniMax signals credential expiry in its payload, so generic refresh-failure copy is misleading.
-  if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
+  // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
+  if (
+    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    p.usageMetadata?.failureKind === 'stale-token'
+  ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
   }
   // Cursor-agent owns token rotation; signing into its CLI repairs expiry, not another Orca fetch.
@@ -143,6 +176,26 @@ export function getProviderUsageStatusLabel(
     return t('auto.components.status.bar.tooltip.7ad719c4bf', 'Limited')
   }
   return t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
+}
+
+// Why: Claude labels these "Usage unavailable", "Refreshing sign-in" or "Waiting for Claude session"; none needs the user.
+const CLAUDE_NOTICE_FAILURE_KINDS: ReadonlySet<string> = new Set([
+  'cli-unavailable',
+  'usage-unavailable',
+  'deferred-by-live-session',
+  'refreshable-credentials-without-token',
+  'delegated-refresh-required'
+])
+
+/** Not a failure (not set up, unavailable, no subscription, still resolving): the chip shows "--", not the alert. */
+export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
+  const kind = p.usageMetadata?.failureKind
+  return (
+    Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
+    kind === 'no-subscription' ||
+    isCodexUsageUnavailable(p) ||
+    (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
+  )
 }
 
 export function getProviderUsageErrorMessage(
@@ -168,9 +221,12 @@ export function getProviderUsageErrorMessage(
     )
   }
   if (delegatedCliProvider === 'kimi') {
-    return t(
-      'auto.components.status.bar.tooltip.a37e8c15d4',
-      'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
+    return (
+      formatKimiSessionExpired(p, t) ??
+      t(
+        'auto.components.status.bar.tooltip.a37e8c15d4',
+        'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
+      )
     )
   }
   if (isCodexUsageWaitingForCodex(p)) {
@@ -233,11 +289,17 @@ export function getProviderUsageErrorMessage(
         break
     }
   }
-  if (isCodexUsageSignInRequired(p)) {
+  if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
     return getProviderUsageStatusLabel(p, t)
   }
   if (isUsageRateLimitError(p)) {
     return formatRateLimitUserFacingError(p.error, t) || p.error
+  }
+  if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
+    return t(
+      'auto.components.status.bar.tooltip.deepseek.expired.apiKey',
+      'DeepSeek API key was rejected. Replace it in Settings.'
+    )
   }
   if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
     return p.usageMetadata.credentialSource === 'api-key'

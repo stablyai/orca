@@ -54,7 +54,8 @@ export function WorktreeCardDetailsHover({
   onUnlinkReview,
   onOpenAutomation,
   onOpenAutomationRun,
-  hoverControl
+  hoverControl,
+  linkedItems = true
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
@@ -91,9 +92,17 @@ export function WorktreeCardDetailsHover({
   })
   const showIdentityHeader = Boolean(branchName || workspaceTitle)
   const attachments = getWorkspaceAttachments(workspace ?? {})
-  const showAttachmentCollection =
-    attachments.length > 1 ||
-    (attachments.length === 1 && !issue && !linearIssue && !jiraIssue && !review)
+  const linkedItemsFilter =
+    linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
+  const showAttachmentCollection = Boolean(
+    linkedItems &&
+    (linkedItemsFilter
+      ? attachments.some((item) =>
+          linkedItemsFilter === 'reviews' ? item.type !== 'issue' : item.type === 'issue'
+        )
+      : attachments.length > 1 ||
+        (attachments.length === 1 && !issue && !linearIssue && !jiraIssue && !review))
+  )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
 
@@ -171,6 +180,7 @@ export function WorktreeCardDetailsHover({
             detailsHoverControl={detailsHoverControl}
             showIdentityHeader={showIdentityHeader}
             showAttachmentCollection={showAttachmentCollection}
+            linkedItemsFilter={linkedItemsFilter}
           />
         </React.Suspense>
       ) : null}

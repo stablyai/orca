@@ -1,8 +1,10 @@
 import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
 import {
+  attachCodexCappedOutputMeta,
   codexCommandOutput,
+  codexDynamicToolOutput,
   codexReasoningText,
-  mcpToolArguments,
+  toolCallArguments,
   mcpToolOutput
 } from '../../structured/items/codex-item-result-readers'
 import { codexMessageBlocks } from '../../structured/items/codex-structured-item-translation'
@@ -13,6 +15,7 @@ import {
 } from '../../structured/items/codex-collab-agent-tool-call'
 import { imagePath, generatedImageUrl } from '../../structured/items/codex-image-item-translation'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
+import { capToolOutputPayload } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import { HISTORY_ASSOCIATION, HISTORY_ITEM_TIMINGS } from './codex-history-source-facts'
 
 function copyKnown(
@@ -79,12 +82,32 @@ export function historySourceItem(item: CodexThreadItem): CodexThreadItem | null
       const error = readString(readRecord(item.error), 'message')
       payload = {
         ...copyKnown(item, ['server', 'tool']),
-        ...(item.arguments !== undefined ? { arguments: mcpToolArguments(item.arguments) } : {}),
+        ...(item.arguments !== undefined ? { arguments: toolCallArguments(item.arguments) } : {}),
         ...(output === null
           ? {}
           : error === null
             ? { result: { content: [{ type: 'text', text: output }] } }
             : { error: { message: output } })
+      }
+      break
+    }
+    case 'dynamicToolCall': {
+      const text = codexDynamicToolOutput(item)
+      const capped = text === null ? null : capToolOutputPayload(text)
+      payload = {
+        ...copyKnown(item, ['namespace', 'tool']),
+        ...(item.arguments !== undefined ? { arguments: toolCallArguments(item.arguments) } : {}),
+        ...toolExecutionMetadata(item),
+        // Catch-up retains and stages the save-time cut copy, so one huge unsaved dynamic tool
+        // result cannot blow the bounded import workspace or plan and skip the whole window.
+        ...(capped === null ? {} : { contentItems: [{ type: 'inputText', text: capped.head }] })
+      }
+      if (capped?.truncated) {
+        payload = attachCodexCappedOutputMeta(payload, {
+          head: capped.head,
+          byteLength: capped.byteLength,
+          digest: capped.digest
+        })
       }
       break
     }

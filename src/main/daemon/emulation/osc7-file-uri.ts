@@ -1,8 +1,7 @@
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import {
-  escapeLiteralPercent,
-  hasNulCharacter
-} from '../../../shared/terminal/output/osc7-path-text'
+import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { extractUncShareHost, isSameUncHost } from '../../../shared/file-access/unc-host'
+import { escapeLiteralPercent } from '../../../shared/file-links/file-uri-path'
+import { hasNulCharacter } from '../../../shared/terminal/output/osc7-path-text'
 
 export type ParsedFileUriPath = {
   path: string
@@ -13,6 +12,7 @@ export type ParseFileUriPathOptions = {
   pathFlavor?: 'posix' | 'win32'
   remotePosixAuthority?: boolean
   wslDistro?: string
+  uncHost?: string | null
 }
 
 export function parseFileUriPath(
@@ -74,8 +74,27 @@ export function parseFileUriPathParts(
     if (/^\/[A-Za-z]:/.test(decodedPath)) {
       return { path: decodedPath.slice(1), hostname }
     }
-    // Local and remote-POSIX authorities keep POSIX paths; other nonlocal Windows authorities become UNC.
+    if (decodedPath.startsWith('//') || /^\/?\\\\/.test(decodedPath)) {
+      const uncCandidate = decodedPath.startsWith('/\\\\') ? decodedPath.slice(1) : decodedPath
+      if (/^\\\\[?.]\\/.test(uncCandidate.replace(/\//g, '\\'))) {
+        return null
+      }
+      if (parseWslUncPath(uncCandidate) !== null) {
+        return { path: uncCandidate, hostname }
+      }
+      const uncHost = extractUncShareHost(uncCandidate)
+      return uncHost && isSameUncHost(uncHost, options.uncHost)
+        ? { path: uncCandidate, hostname: uncHost.toLowerCase() }
+        : null
+    }
+    // Local and remote-POSIX authorities keep POSIX paths; nonlocal Windows authorities require WSL or the launch SMB host.
     if (hostname && hostname !== 'localhost' && !options.remotePosixAuthority) {
+      const isAllowedUnc =
+        parseWslUncPath(`\\\\${url.hostname}\\x`) !== null ||
+        isSameUncHost(url.hostname, options.uncHost)
+      if (!isAllowedUnc) {
+        return null
+      }
       return { path: `\\\\${url.hostname}${decodedPath.replace(/\//g, '\\')}`, hostname }
     }
     return { path: decodedPath, hostname }

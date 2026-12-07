@@ -20,7 +20,8 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
     ('agent' in value &&
       value.agent !== 'opencode2' &&
       value.agent !== 'zcode' &&
-      value.agent !== 'hermes') ||
+      value.agent !== 'hermes' &&
+      value.agent !== 'devin') ||
     ('timeoutMs' in value &&
       (typeof value.timeoutMs !== 'number' ||
         !Number.isFinite(value.timeoutMs) ||
@@ -49,6 +50,27 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
           Number.isSafeInteger(value.beforeMessageRowId) &&
           value.beforeMessageRowId >= 0))
     )
+  }
+  if (value.kind === 'stored-session-ids') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'sessionIds' in value &&
+      Array.isArray(value.sessionIds) &&
+      value.sessionIds.every((id) => typeof id === 'string')
+    )
+  }
+  if (value.kind === 'antigravity-summary-workspaces') {
+    return (
+      'dbPath' in value &&
+      typeof value.dbPath === 'string' &&
+      'conversationIds' in value &&
+      Array.isArray(value.conversationIds) &&
+      value.conversationIds.every((id) => typeof id === 'string')
+    )
+  }
+  if (value.kind === 'antigravity-summary-workspaces-close') {
+    return 'dbPath' in value && typeof value.dbPath === 'string'
   }
   if (value.kind === 'list') {
     return (

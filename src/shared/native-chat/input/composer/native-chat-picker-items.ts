@@ -2,6 +2,7 @@ import type { DiscoveredSkill, SkillSourceKind } from '../../../skills/discovery
 import * as reportedSkills from './native-chat-reported-skill'
 import type * as Commands from '../commands/native-chat-slash-commands'
 import { stripUnsafeDisplayCharacters } from '../../../text/display-text-safety'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import {
   compareDiscoveredSkills,
   comparePickerSkills,
@@ -323,5 +324,5 @@ function isSubsequence(query: string, value: string): boolean {
 }
 
 function sanitizePickerText(value: string, maxLength: number): string {
-  return stripUnsafeDisplayCharacters(value).slice(0, maxLength)
+  return sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(value), maxLength)
 }

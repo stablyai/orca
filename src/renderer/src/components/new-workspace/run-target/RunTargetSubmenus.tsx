@@ -9,7 +9,10 @@ import {
   getRecipeDetail,
   type EphemeralVmRecipeOption
 } from './run-target-options'
-import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styles'
+import {
+  COMBOBOX_MENU_ROW,
+  COMBOBOX_POPOVER_SURFACE
+} from '../type-ahead/type-ahead-combobox-styles'
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   useWslHostsAcceptNewWork,
@@ -183,12 +186,9 @@ export function AddHostSubmenuRow({
           onMouseDown={(event) => event.preventDefault()}
           onMouseMove={onArm}
           onClick={() => onOpenChange(true)}
-          className={cn(
-            'flex h-9 shrink-0 cursor-default items-center gap-2 border-t border-border px-3 text-sm',
-            armed && 'bg-accent text-accent-foreground'
-          )}
+          className={cn(COMBOBOX_MENU_ROW, armed && 'bg-accent text-accent-foreground')}
         >
-          <span className="flex w-4 shrink-0 items-center justify-center">
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
             <Plus className="size-3.5 text-muted-foreground" />
           </span>
           <span className="truncate">{addHostLabel}</span>
@@ -268,7 +268,6 @@ export function AddHostSubmenuRow({
               armed={hoveredKey === 'ssh'}
               current={false}
               keyboardFocusable
-              stacked
               optionId={undefined}
               onArm={() => armOther('ssh')}
               onCommit={onAddSshHost}
@@ -288,7 +287,6 @@ export function AddHostSubmenuRow({
               armed={hoveredKey === 'remote'}
               current={false}
               keyboardFocusable
-              stacked
               optionId={undefined}
               onArm={() => armOther('remote')}
               onCommit={onAddRemoteServer}

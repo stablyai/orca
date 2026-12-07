@@ -134,8 +134,8 @@ export function NativeChatSubagentSheetLayer({
   waiting,
   children
 }: Pick<NativeChatSubagentSheetHostValue, 'paneKey' | 'stop' | 'waiting'> & {
-  /** Changes when the pane switches sessions, which closes the sheet. */
-  sessionKey: string
+  /** Changes when the pane switches sessions, which closes the sheet; null while not yet known. */
+  sessionKey: string | null
   children: React.ReactNode
 }): React.JSX.Element {
   const [element, setElement] = useState<HTMLDivElement | null>(null)
@@ -145,12 +145,20 @@ export function NativeChatSubagentSheetLayer({
     () => ({ paneKey, element, setShown, promptSlot, setPromptSlot, stop, waiting }),
     [element, paneKey, promptSlot, stop, waiting]
   )
-  const sessionRef = useRef(sessionKey)
+  const sessionRef = useRef({ paneKey, sessionKey })
   useEffect(() => {
-    if (sessionRef.current !== sessionKey) {
-      sessionRef.current = sessionKey
+    const previous = sessionRef.current
+    if (previous.paneKey !== paneKey) {
+      sessionRef.current = { paneKey, sessionKey }
+      return
+    }
+    if (sessionKey === null || previous.sessionKey === sessionKey) {
+      return
+    }
+    if (previous.sessionKey !== null) {
       openNativeChatSubagent(paneKey, null)
     }
+    sessionRef.current = { paneKey, sessionKey }
   }, [paneKey, sessionKey])
   return (
     <NativeChatSubagentSheetHost value={host}>

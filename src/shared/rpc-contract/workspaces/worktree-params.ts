@@ -9,9 +9,13 @@ import {
 } from '../rpc-param-primitives'
 import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspace-attachment-schema'
-import { DiffCommentSchema, MobileDiffReviewSchema } from '../../file-review/diff-comment-schema'
+import {
+  DiffCommentDeliverySnapshotSchema,
+  DiffCommentSchema,
+  MobileDiffReviewSchema
+} from '../../file-review/diff-comment-schema'
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
-import { CrossStoreParentRefSchema } from './cross-store-parent-params'
+import { CrossStoreParentRefSchema, WorkspaceBotOwnerSchema } from './cross-store-parent-params'
 import {
   assertLinkedWorkItemSourceContextMatch,
   MatchFolderWorkspaces,
@@ -70,6 +74,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     diffComments: z.array(DiffCommentSchema).optional(),
     // The list the writer started from; the host applies only its changes so other devices' notes survive.
     diffCommentsBase: z.array(DiffCommentSchema).optional(),
+    deliveredDiffCommentSnapshots: z.array(DiffCommentDeliverySnapshotSchema).optional(),
     // Older clients may send unsupported review shapes alongside unrelated metadata edits.
     mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
     parentWorktree: OptionalString,
@@ -78,6 +83,8 @@ export const WorktreeSet = lazyZodSchema(() =>
     crossStoreParent: CrossStoreParentRefSchema.optional(),
     /** The cross-store parent is a bot's home, so cleanup on the child's host never groups it; older hosts strip it. */
     crossStoreParentIsBotHome: z.literal(true).optional(),
+    /** Paired Hand to bot owner stamp; accepted only from a paired device with how='handed-over'. */
+    botOwner: WorkspaceBotOwnerSchema.optional(),
     noParent: OptionalBoolean,
     /** With a parent change: apply it only while the current parent is this workspace key (`folder:<id>`,
      *  `worktree:<id>`); refuses with lineage_parent_changed otherwise, so a newer move stands. */

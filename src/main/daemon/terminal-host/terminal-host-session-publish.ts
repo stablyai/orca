@@ -10,6 +10,7 @@ import {
 } from '../../../shared/shell/launch/startup-command-staging'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { getDaemonSessionResultMetadata } from '../protocol/daemon-create-or-attach-result'
+import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { Session } from '../sessions/session'
 import {
   observeReturnedTerminalProcess,
@@ -122,8 +123,10 @@ export async function spawnAndPublishSession(
     shellReadySupported,
     scrollback: resolveDaemonSessionScrollbackRows(),
     historySeedChunks: opts.historySeedChunks,
+    historySeedAfterContent: opts.historySeedAfterContent,
     ...(opts.startupIngress ? { startupIngress: opts.startupIngress } : {}),
     wslDistro,
+    uncHost: opts.cwd ? extractUncShareHost(opts.cwd) : undefined,
     // A WSL guest root rides only this live session's inventory row; it dies with the session.
     ...(wslDistro ? { onWslGuestRoot: (root) => recordRoot(root) } : {}),
     onExit: createSessionExitHandler(
