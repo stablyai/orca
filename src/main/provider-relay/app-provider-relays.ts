@@ -3,12 +3,10 @@ import { isDaemonRestartInFlight } from '../daemon/providers/lifecycle/daemon-re
 import * as preparedLaunch from './provider-relay-prepared-no-write'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
-import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
 export {
   dropListedProviderRelay,
   stopListedDedicatedProviderRelay
 } from './provider-relay-chat-drop'
-import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 export {
   keptProviderRelaySpawnToken,
   keptRunningProviderRelayPid,
@@ -201,7 +199,7 @@ async function launchRelayed(
   if (!installed) {
     return traceProviderRelayLaunchFallback('no relay route')
   }
-  const { chatKey, markers, keep } = relay
+  const { chatKey } = relay
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(chatKey, 'gone')
   if (verdict === 'unknown') {
@@ -215,16 +213,22 @@ async function launchRelayed(
   if (verdict === 'gone' && providerRelayRebinding(chatKey)) {
     throw new KeptProviderRelayEndedError(chatKey)
   }
-  if (relay.only === 'spawn' && inventory.keptProviderRelay(chatKey)) {
-    // fault A1 (xiha item 49): spawn-only relays never reattach, so an ended kept relay settles
-    // here on this same send instead of refusing the chat forever; fail-closed, no fresh writer
-    // starts beside an unproven one.
-    await settleSpawnOnlyKeptRelayOrRefuse(chatKey)
-  }
   const kept = relay.only === 'spawn' ? null : await reattachListed(relay)
   return (
     kept ??
     relayRoute.withRelaySpawnAdmission(installed, async () => {
+      if (relay.only === 'spawn' && inventory.keptProviderRelay(chatKey)) {
+        // fault A1 (xiha item 49): spawn-only relays never reattach, so an ended kept relay settles
+        // here on this same send instead of refusing the chat forever; fail-closed, no fresh writer
+        // starts beside an unproven one. Inside the admission fence, so the later of two
+        // concurrent launches rechecks the kept fence within its own admission.
+        await settleSpawnOnlyKeptRelayOrRefuse(chatKey)
+      }
+      // r4821376254: the preflight settle above ran before this send could enter the admission
+      // fence, so an earlier send's attach failure (an unattached entry) may have landed only
+      // after this send queued. Settle again here, inside the fence and before the spawn-only
+      // guard: an unproven entry refuses to queue, a proven-gone entry is cleared first.
+      await unattached.settleUnattachedProviderRelaySpawn(chatKey)
       const current = (mode?: 'existing-only') =>
         relayRoute.currentRelaySpawnClient(installed, mode)
       // An earlier spawn of this chat's that went unanswered is settled before anything starts for it.

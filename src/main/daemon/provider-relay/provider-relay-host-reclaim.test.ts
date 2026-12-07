@@ -20,7 +20,7 @@ import { ProviderRelayHost } from './provider-relay-host'
 
 type ReprovingReaper = {
   verdict: DescendantTreeVerdict
-  refreshes: number
+  reaps: number
   capture: () => Promise<void>
   refresh: () => Promise<void>
   reap: () => Promise<DescendantTreeVerdict>
@@ -31,11 +31,12 @@ type ReprovingReaper = {
 function controllableReaper(initial: DescendantTreeVerdict): ReprovingReaper {
   const reaper: ReprovingReaper = {
     verdict: initial,
-    refreshes: 0,
+    reaps: 0,
     capture: async () => {},
-    reap: async () => 'exited',
-    refresh: async () => {
-      reaper.refreshes += 1
+    refresh: async () => {},
+    reap: async () => {
+      reaper.reaps += 1
+      return 'exited'
     },
     get treeVerdict(): DescendantTreeVerdict {
       return reaper.verdict
@@ -222,7 +223,7 @@ describe('daemon-side reclamation of unproven ended relays', () => {
     reaper.verdict = 'exited'
     await host.detach(client, relayId)
     expect(await settleWhen(() => host.list([relayId]).relays.length === 0)).toBe(true)
-    expect(reaper.refreshes).toBe(1)
+    expect(reaper.reaps).toBe(1)
     expect(events).toContain('relay-reproved:'.concat(relayId))
   })
 
@@ -249,7 +250,7 @@ describe('daemon-side reclamation of unproven ended relays', () => {
     await host.detach(client, relayId)
 
     // The reaper looked (once, on the detach) and still can't prove: nothing is invented.
-    expect(reaper.refreshes).toBe(1)
+    expect(reaper.reaps).toBe(1)
     expect(host.list([relayId]).relays[0]?.treeCloseUnproven).toBe(true)
   })
 
