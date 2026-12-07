@@ -301,9 +301,11 @@ export function HostWorkspaceList({
   const listHeader = (
     <HostListHeader
       title={pageTitle?.element}
-      linkBanner={chatsHidden && connState === 'connected'}
+      connState={connState}
+      linkBanner={chatsHidden}
       onRepair={() => router.push('/pair-scan')}
       serverHosts={state.serverWorkspaces.hosts}
+      serverRows={state.serverWorkspaces.worktrees}
       hostName={state.hostName}
     />
   )

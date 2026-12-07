@@ -1,6 +1,7 @@
 // A relayed server's health as its workspace pill says it; no transport, so list builders can read it.
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
+import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
 export function serverHostHealth(host: MobileRelayHost): ExecutionHostHealth {
@@ -48,11 +49,24 @@ export type DesktopWslHostGap = {
 
 // Why (#52540): projects moved onto the WSL host, so its absence must not read as an empty desktop.
 // A host the desktop hides on purpose (WSL off, removed) is never listed, so it never shows here.
-export function desktopWslHostGaps(hosts: readonly MobileRelayHost[]): DesktopWslHostGap[] {
+// Rows it still lists carry their own pill, a host the desktop is connecting needs no telling, and
+// an offline phone's cached list can't say what the desktop's host is doing now.
+export function desktopWslHostGaps(
+  hosts: readonly MobileRelayHost[],
+  rows: readonly { hostId?: string }[],
+  connState: ConnectionState
+): DesktopWslHostGap[] {
+  if (connState !== 'connected' || hosts.length === 0) {
+    return []
+  }
+  const listing = new Set(rows.map((row) => row.hostId))
   return hosts.flatMap((host) => {
-    const reach = serverHostDesktopReach(host)
+    if (host.health === 'connecting' || listing.has(host.hostId)) {
+      return []
+    }
     const reason =
-      reach ?? (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
+      serverHostDesktopReach(host) ??
+      (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
     if (!reason) {
       return []
     }

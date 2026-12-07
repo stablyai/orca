@@ -40,6 +40,10 @@ vi.mock('../../components/feedback/TransientToast', () => ({ TransientToast: () 
 vi.mock('../../components/host-connection/DesktopLinkPairingBanner', () => ({
   DesktopLinkPairingBanner: () => null
 }))
+vi.mock('../../worktree/execution-hosts/desktop-wsl-host-notice', () => ({
+  DesktopWslHostNoticeLine: (props: Record<string, unknown>) =>
+    createElement('DesktopWslHostNoticeLine', props)
+}))
 vi.mock('../../bots/use-mobile-bots-list-parts', () => ({
   isBotsListRow: () => false,
   useMobileBotsListParts: () => ({
@@ -74,13 +78,10 @@ const stoppedWslHost: MobileRelayHost = {
   stoppedOnDesktop: true,
   wsl: { distro: 'Ubuntu' }
 }
-const NOTICE =
-  'Projects on WSL distro Ubuntu aren’t available: the distro is stopped. Open Orca on Workstation to start it.'
-
 function controllerWith(
   serverHosts: MobileRelayHost[],
   withRows: boolean,
-  search = ''
+  { search = '', connState = 'connected' }: { search?: string; connState?: string } = {}
 ): HostScreenController {
   // The list counts sections only; its rows draw through mocked components.
   const sections = withRows ? [{ key: 'all', title: 'All', data: [{}] }] : []
@@ -89,7 +90,7 @@ function controllerWith(
     activeWorktreeScroll: {},
     catalog: { refreshing: false, onRefresh: () => Promise.resolve() },
     collapsedGroups: new Set<string>(),
-    connState: 'connected',
+    connState,
     connectionVerdict: { kind: 'normal', label: 'Connected' },
     activeFilterCount: 0,
     displayWorktrees: [],
@@ -132,30 +133,36 @@ describe('HostWorkspaceList WSL host notice', () => {
     renderer = null
   })
 
-  function texts(controller: HostScreenController): string[] {
+  // The hosts the notice line is handed, or null when the screen draws none.
+  function noticeHostIds(controller: HostScreenController): string[] | null {
     act(() => {
       renderer = create(createElement(HostWorkspaceList, { controller, bottomBarHeight: 0 }))
     })
-    return (renderer?.root.findAll((node) => String(node.type) === 'Text') ?? []).map((node) =>
-      [node.props.children].flat().join('')
-    )
+    const line = renderer?.root.findAll((node) => String(node.type) === 'DesktopWslHostNoticeLine')
+    if (!line?.length) {
+      return null
+    }
+    const gaps: readonly { hostId: string }[] = line[0]?.props.gaps ?? []
+    return gaps.map((gap) => gap.hostId)
   }
 
-  it('shows the notice under the title while the desktop still has rows', () => {
-    expect(texts(controllerWith([stoppedWslHost], true))).toContain(NOTICE)
+  it('hands the gaps to the notice under the title while the desktop has rows', () => {
+    expect(noticeHostIds(controllerWith([stoppedWslHost], true))).toEqual(['runtime:env-wsl'])
   })
 
-  it('shows the notice on an empty desktop', () => {
-    expect(texts(controllerWith([stoppedWslHost], false))).toContain(NOTICE)
+  it('hands the gaps to the notice on an empty desktop', () => {
+    expect(noticeHostIds(controllerWith([stoppedWslHost], false))).toEqual(['runtime:env-wsl'])
   })
 
-  it('shows the notice when a search matches nothing', () => {
-    expect(texts(controllerWith([stoppedWslHost], false, 'api'))).toContain(NOTICE)
+  it('hands the gaps to the notice when a search matches nothing', () => {
+    expect(noticeHostIds(controllerWith([stoppedWslHost], false, { search: 'api' }))).toEqual([
+      'runtime:env-wsl'
+    ])
   })
 
-  it('adds no line for a connected WSL host', () => {
-    const ready = { ...stoppedWslHost, health: 'available', relay: 'ready' } as const
-    const { stoppedOnDesktop: _stopped, ...connected } = ready
-    expect(texts(controllerWith([connected], true)).join('\n')).not.toContain('aren’t available')
+  it('draws no notice while the phone is offline', () => {
+    expect(
+      noticeHostIds(controllerWith([stoppedWslHost], true, { connState: 'reconnecting' }))
+    ).toBeNull()
   })
 })

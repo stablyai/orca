@@ -1,25 +1,9 @@
 import { Text, View } from 'react-native'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { desktopWslHostGaps, type DesktopWslHostGap } from './server-host-health'
-
-/** One line per WSL host whose projects this phone can't list now; null when every host lists. */
-export function desktopWslHostNotice(
-  hosts: readonly MobileRelayHost[],
-  computerName: string,
-  t: Translate
-): string | null {
-  const gaps = desktopWslHostGaps(hosts)
-  if (gaps.length === 0) {
-    return null
-  }
-  const computer =
-    computerName.trim() || t('worktree.desktopWslHostNotice.yourComputer', 'your computer')
-  return gaps.map((gap) => gapLine(gap, computer, t)).join('\n')
-}
+import type { DesktopWslHostGap } from './server-host-health'
 
 // Why: a phone never starts or connects the desktop's WSL host, so each line says where to.
 function gapLine(gap: DesktopWslHostGap, computer: string, t: Translate): string {
@@ -49,23 +33,23 @@ function gapLine(gap: DesktopWslHostGap, computer: string, t: Translate): string
   )
 }
 
-/** The notice above a list that still has rows of its own. */
-export function DesktopWslHostNoticeLine({ notice }: { notice: string }) {
+/** One line per WSL host whose projects this phone can't list now. */
+export function DesktopWslHostNoticeLine({
+  gaps,
+  computerName
+}: {
+  gaps: readonly DesktopWslHostGap[]
+  computerName: string
+}) {
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const computer =
+    computerName.trim() || t('worktree.desktopWslHostNotice.yourComputer', 'your computer')
   return (
     <View style={styles.container} accessibilityRole="text">
-      <Text style={styles.text}>{notice}</Text>
+      <Text style={styles.text}>{gaps.map((gap) => gapLine(gap, computer, t)).join('\n')}</Text>
     </View>
   )
-}
-
-/** The notice for the current host list, translated. */
-export function useDesktopWslHostNotice(
-  hosts: readonly MobileRelayHost[],
-  computerName: string
-): string | null {
-  const t = useMobileTranslation()
-  return desktopWslHostNotice(hosts, computerName, t)
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
