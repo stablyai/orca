@@ -27,7 +27,7 @@ it('calls a frame small when it is shown well under the video’s own size', () 
 it('says a small frame is sent at the shown size while annotating, and not otherwise', () => {
   const small = { annotateReason: null, size: HD, shownScale: 300 / 1920, devicePixelRatio: 1 }
   expect(nativeChatVideoNotice(translate, { ...small, annotating: true })).toBe(
-    'Frames are sent at the size shown here. A larger window gives a sharper picture.'
+    'Widen the window for a sharper frame.'
   )
   expect(nativeChatVideoNotice(translate, { ...small, annotating: false })).toBeNull()
   expect(
@@ -63,7 +63,12 @@ it('a full frame store says how to go on, not to try again, which can’t work',
   expect(full).toBe(
     'No room for another frame. Close to add these notes, then open the video again for more.'
   )
-  expect(nativeChatVideoCaptureFailedText(translate, 'failed')).toMatch(/Try again/)
+  expect(nativeChatVideoCaptureFailedText(translate, 'failed')).toBe(
+    'Couldn’t capture this frame. Pin again to retry.'
+  )
+  expect(nativeChatVideoCaptureFailedText(translate, 'covered')).toBe(
+    'Something is covering the frame. Move it away, then pin again.'
+  )
 })
 
 it('Open in editor says it adds the notes once there are any', () => {

@@ -28,7 +28,11 @@ import {
   groupNativeChatNotesByFrame,
   nativeChatNoteTimeDigits,
   nativeChatNotesImageName,
+  nativeChatNotesNumberedAfter,
   nativeChatNotesText,
+  nativeChatPathFileName,
+  nativeChatSentNotesNumberMax,
+  nativeChatUniqueNotesImageName,
   type NativeChatMediaNote,
   type NativeChatNoteTimeDigits
 } from './native-chat-media-notes'
@@ -128,9 +132,19 @@ export async function attachNativeChatNotes(args: {
   frame: NativeChatNotesFrameSource
 }): Promise<NativeChatNotesAdded> {
   const { destination } = args
-  const beforeText = readNativeChatComposerDraft(destination.scopeKey).text
-  const groups = groupNativeChatNotesByFrame(args.notes)
+  const before = readNativeChatComposerDraft(destination.scopeKey)
+  const beforeText = before.text
+  // Numbered after any notes the message holds now, not only when the viewer opened: another
+  // hand-off since then may have added some.
+  const notes = nativeChatNotesNumberedAfter(args.notes, nativeChatSentNotesNumberMax(beforeText))
+  const groups = groupNativeChatNotesByFrame(notes)
+  // Names the message's images already have: a frame added again gets its own.
+  const taken = new Set(
+    before.images.flatMap(({ path }) => (path ? [nativeChatPathFileName(path)] : []))
+  )
   const ids: string[] = []
+  // Each attached image's stored file name, in frame order.
+  const storedNames: string[] = []
   const own: NativeChatNotesOwnWrites = { chips: [] }
   const stillTaking = (): NativeChatComposerHandle => {
     const status = nativeChatNotesDestinationStatus(destination)
@@ -145,12 +159,15 @@ export async function attachNativeChatNotes(args: {
   try {
     const prepared: PreparedNotesImage[] = []
     // Named as the notes text names them, with the same digits for every frame.
-    const digits = nativeChatNoteTimeDigits(args.notes)
+    const digits = nativeChatNoteTimeDigits(notes)
     // One at a time, so only one full-size canvas exists at once; each keeps only its PNG bytes.
     // Frames go in time order, the order the notes text lists them.
     for (const group of groups) {
       stillTaking()
-      const image = await queueNativeChatMediaWork(() => prepareNotesImage(args, group, digits))
+      const image = await queueNativeChatMediaWork(() =>
+        prepareNotesImage(args, group, digits, taken)
+      )
+      taken.add(image.fileName)
       const release = reserveNativeChatMediaBytes('prepared', image.png.byteLength)
       if (!release) {
         throw new NativeChatNotesTooLargeError()
@@ -190,10 +207,14 @@ export async function attachNativeChatNotes(args: {
         throw new Error('The marked image could not be attached.')
       }
       ids.push(id)
-      own.chips.push(recordOwnChip(pre, readNativeChatComposerDraft(destination.scopeKey), id))
+      const post = readNativeChatComposerDraft(destination.scopeKey)
+      own.chips.push(recordOwnChip(pre, post, id))
+      // The text quotes the name the image was stored under, should the store have named it.
+      const stored = post.images.find((held) => held.id === id)?.path
+      storedNames.push(stored ? nativeChatPathFileName(stored) : image.fileName)
     }
     stillTaking()
-    const text = nativeChatNotesText(args.mediaName, args.notes)
+    const text = nativeChatNotesText(args.mediaName, notes, storedNames)
     // Always its own text after the message, even when the message already ends in the same words
     // (the same notes added twice): each marked image has its notes beside it.
     own.beforeNotes = readNativeChatComposerDraft(destination.scopeKey)
@@ -224,7 +245,9 @@ export async function attachNativeChatNotes(args: {
 async function prepareNotesImage(
   args: { mediaName: string; frame: NativeChatNotesFrameSource },
   group: readonly NativeChatMediaNote[],
-  digits: NativeChatNoteTimeDigits
+  digits: NativeChatNoteTimeDigits,
+  /** Names the message already has. */
+  taken: ReadonlySet<string>
 ): Promise<PreparedNotesImage> {
   const time = group[0]?.time
   const drawable = await args.frame(time)
@@ -235,7 +258,10 @@ async function prepareNotesImage(
     const image = await drawNativeChatNotesImage(drawable.image, drawable, group)
     return {
       png: new Uint8Array(await image.arrayBuffer()),
-      fileName: nativeChatNotesImageName(args.mediaName, time, digits)
+      fileName: nativeChatUniqueNotesImageName(
+        nativeChatNotesImageName(args.mediaName, time, digits),
+        taken
+      )
     }
   } finally {
     drawable.release?.()

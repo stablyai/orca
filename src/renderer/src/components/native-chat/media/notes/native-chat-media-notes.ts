@@ -69,6 +69,21 @@ export function renumberNativeChatNotes<T extends NativeChatMediaNote>(
   return notes.map((note, index) => ({ ...note, number: offset + index + 1 }))
 }
 
+/** `notes` numbered on after `after` when their numbers would repeat ones already in the message
+ *  (another hand-off added notes since these were numbered); otherwise as they are. Order kept. */
+export function nativeChatNotesNumberedAfter<T extends NativeChatMediaNote>(
+  notes: readonly T[],
+  after: number
+): T[] {
+  const lowest = notes.reduce((min, note) => Math.min(min, note.number), Infinity)
+  if (notes.length === 0 || lowest > after) {
+    return [...notes]
+  }
+  const byNumber = [...notes].sort((a, b) => a.number - b.number)
+  const next = new Map(byNumber.map((note, index) => [note.id, after + index + 1]))
+  return notes.map((note) => ({ ...note, number: next.get(note.id) ?? note.number }))
+}
+
 /** Whether two note times are the same frame; two images (no time) are the same media. A note's
  *  time is the paused playhead to the millisecond, so that millisecond is the frame's identity:
  *  the same for every check, never shared by two frames even at high frame rates, and transitive,
@@ -139,10 +154,12 @@ const noteLine = (note: NativeChatMediaNote): string =>
 
 /** The words the agent receives with the marked images. An image: one head and its notes. A video:
  *  one head, then each frame in time order with its time and its image's file name, then the notes
- *  on it. Times use the fewest digits that keep every frame's apart. */
+ *  on it. Times use the fewest digits that keep every frame's apart. `frameNames`, in frame order:
+ *  the names the images were stored under, where they differ from the ones asked for. */
 export function nativeChatNotesText(
   mediaName: string,
-  notes: readonly NativeChatMediaNote[]
+  notes: readonly NativeChatMediaNote[],
+  frameNames: readonly (string | undefined)[] = []
 ): string {
   const groups = groupNativeChatNotesByFrame(notes)
   if (groups.every((group) => group[0]?.time === undefined)) {
@@ -152,17 +169,18 @@ export function nativeChatNotesText(
     ].join('\n')
   }
   const digits = nativeChatNoteTimeDigits(notes)
-  const frames = groups.flatMap((group) => {
+  const frames = groups.flatMap((group, index) => {
     const time = group[0]?.time ?? 0
-    const name = nativeChatNotesImageName(mediaName, time, digits)
+    const name = frameNames[index] ?? nativeChatNotesImageName(mediaName, time, digits)
     return [`At ${formatNativeChatNoteTime(time, digits)} (${name}):`, ...group.map(noteLine)]
   })
   return [`Notes on ${mediaName}:`, ...frames].join('\n')
 }
 
-/** A head that starts notes text: an image's, or a video frame's "At 0:01.2 (name.png):". */
+/** A head that starts notes text: an image's, or a video frame's "At 0:01.2 (name.png):", whatever
+ *  name the image was stored under. */
 const SENT_NOTES_HEAD =
-  /^(?:Notes on .+ \(numbered marks in the attached image\)|At \d+:\d{2}(?:\.\d{1,3})? \(.+-notes(?:-\d+)?\.png\)):$/
+  /^(?:Notes on .+ \(numbered marks in the attached image\)|At \d+:\d{2}(?:\.\d{1,3})? \(.+\)):$/
 
 /** The highest note number already drawn into the marked images of a sent message, read from the
  *  notes text it carries, so new notes on one of those images continue after it. */
@@ -199,6 +217,26 @@ export function nativeChatNotesImageName(
   const frame =
     time === undefined ? '' : `-${formatNativeChatNoteTime(time, digits).replace(':', '_')}s`
   return `${base}${frame}-notes${generation > 1 ? `-${generation}` : ''}.png`
+}
+
+/** `name`, or the next free `-notes-N` of it when the message already holds an image by that name
+ *  (the same frame added twice): `demo-0_01.2s-notes.png`, then `demo-0_01.2s-notes-2.png`. */
+export function nativeChatUniqueNotesImageName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) {
+    return name
+  }
+  const marked = /^(.+)-notes(?:-(\d+))?\.png$/.exec(name)
+  const base = marked ? `${marked[1]}-notes` : name.replace(/\.png$/i, '')
+  let generation = marked?.[2] ? Number(marked[2]) + 1 : 2
+  while (taken.has(`${base}-${generation}.png`)) {
+    generation += 1
+  }
+  return `${base}-${generation}.png`
+}
+
+/** The file name at the end of a stored path, on any platform. */
+export function nativeChatPathFileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path
 }
 
 /** Output size within the edge limit, keeping the aspect ratio. */

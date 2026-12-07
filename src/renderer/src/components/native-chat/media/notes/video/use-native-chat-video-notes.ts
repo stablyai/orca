@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from '../NativeChatMediaNotesPanel'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
@@ -61,6 +61,11 @@ export function useNativeChatVideoNotes({
     [historyTimes, notes, pending]
   )
   const frames = useNativeChatVideoFrames({ video: player.videoRef, layer: layerRef, keepTimes })
+  // Said only once a capture takes long enough to notice: a quick one would just flicker the line.
+  const capturingSlow = useNativeChatDelayedFlag(
+    frames.capturing,
+    NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS
+  )
   const noteTimes = useMemo(
     () => groupNativeChatNotesByFrame(notes).flatMap((group) => group[0]?.time ?? []),
     [notes]
@@ -134,7 +139,7 @@ export function useNativeChatVideoNotes({
         ? nativeChatVideoNotice(t, {
             annotateReason,
             annotating,
-            capturing: frames.capturing,
+            capturing: capturingSlow,
             size: player.size,
             shownScale,
             devicePixelRatio: window.devicePixelRatio
@@ -159,6 +164,25 @@ export function useNativeChatVideoNotes({
   }
 }
 
+/** How long a capture runs before the viewer says it is capturing. */
+export const NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS = 300
+
+/** `on`, once it has stayed on for `delayMs`; off again as soon as it is. */
+export function useNativeChatDelayedFlag(on: boolean, delayMs: number): boolean {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!on) {
+      return
+    }
+    const timer = setTimeout(() => setShown(true), delayMs)
+    return () => {
+      clearTimeout(timer)
+      setShown(false)
+    }
+  }, [delayMs, on])
+  return on && shown
+}
+
 /** Why a frame wasn't captured, and what helps: a failed read can be tried again; a full store
  *  can't take one more until the notes so far are added. */
 export function nativeChatVideoCaptureFailedText(
@@ -174,9 +198,12 @@ export function nativeChatVideoCaptureFailedText(
   return result === 'covered'
     ? t(
         'components.native-chat.notes.captureCovered',
-        'Something is covering the frame. Move it away, then try again.'
+        'Something is covering the frame. Move it away, then pin again.'
       )
-    : t('components.native-chat.notes.captureFailed', 'Couldn’t capture this frame. Try again.')
+    : t(
+        'components.native-chat.notes.captureFailed',
+        'Couldn’t capture this frame. Pin again to retry.'
+      )
 }
 
 /** A frame shown with a long edge under this many device pixels is called small: its fine text
@@ -224,10 +251,7 @@ export function nativeChatVideoNotice(
     return t('components.native-chat.notes.capturing', 'Capturing this frame…')
   }
   return annotating && size && nativeChatVideoFrameIsSmall(size, shownScale, devicePixelRatio)
-    ? t(
-        'components.native-chat.notes.smallFrame',
-        'Frames are sent at the size shown here. A larger window gives a sharper picture.'
-      )
+    ? t('components.native-chat.notes.smallFrame', 'Widen the window for a sharper frame.')
     : null
 }
 
@@ -244,10 +268,7 @@ export function nativeChatVideoAnnotateReason(
   }
   return player.seeksWhole
     ? null
-    : t(
-        'components.native-chat.notes.notSeekable',
-        'Notes need a video that can be moved through; this one only plays from the start.'
-      )
+    : t('components.native-chat.notes.notSeekable', 'Notes need a seekable video.')
 }
 
 /** While a video is annotated it is paused and fitted, with zoom off: notes go on the whole frame

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
-import type { PanZoomInsets } from '../../../../../../shared/document-preview/pan-zoom-view'
+import { nativeChatMediaViewerFit } from './native-chat-media-viewer-insets'
 import { NativeChatMediaViewerPicture } from './NativeChatMediaViewerPicture'
 import {
   NativeChatMediaNotesHolder,
@@ -37,10 +37,6 @@ import {
 
 const NOOP = (): void => {}
 type ImageLoaded = NativeChatMediaLoaded & { src: string }
-// Clears the h-11 (44px) top bar and bottom-pinned floating dock (38px bar + margin) for fit and pan.
-const MEDIA_VIEWER_PAN_INSETS: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }
-// A video also clears its playback bar, which sits above the dock.
-const MEDIA_VIEWER_VIDEO_INSETS: PanZoomInsets = { top: 44, right: 0, bottom: 108, left: 0 }
 
 type ViewerDialogActions = {
   focusMedia: () => void
@@ -212,8 +208,7 @@ function ViewerBody({
   const fullPanZoom = usePanZoomViewport({
     content: loaded?.size ?? null,
     contain: true,
-    fitPadding: 20,
-    insets: isVideo ? MEDIA_VIEWER_VIDEO_INSETS : MEDIA_VIEWER_PAN_INSETS,
+    ...nativeChatMediaViewerFit(isVideo),
     actualSizeClickZoom: 2,
     zoomedDragPans: !annotating,
     metaWheelZooms: true,
@@ -408,7 +403,7 @@ function ViewerBody({
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
-          notice={video.notice(annotating, scale)}
+          notice={isVideo ? video.notice(annotating, scale) : undefined}
         />
       </div>
       {annotating && !panelHidden ? (

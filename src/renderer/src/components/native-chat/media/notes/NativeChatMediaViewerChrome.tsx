@@ -85,7 +85,7 @@ export function NativeChatMediaViewerDock({
   onOpenInEditor,
   zoomLockedReason = null,
   transport = null,
-  notice = null
+  notice
 }: {
   title: string
   src: string | null
@@ -113,7 +113,7 @@ export function NativeChatMediaViewerDock({
   /** A video's playback bar, shown above the dock. */
   transport?: React.ReactNode
   /** A line said above the controls, seen without hovering: why notes can't be made here, or how
-   *  the frames will be sent. */
+   *  the frames will be sent. Null: a video's line, empty now. Undefined: no line (an image). */
   notice?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -173,12 +173,18 @@ export function NativeChatMediaViewerDock({
         desiredTop === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
       )}
     >
-      {notice ? (
+      {notice !== undefined ? (
+        // Always there and always one line high, so the row it takes is kept clear of the frame
+        // (a capture would read it) and a screen reader hears each change of words.
         <p
           role="status"
-          className="pointer-events-auto max-w-[min(32rem,100%)] rounded-lg bg-media-surface px-2.5 py-1 text-center text-xs text-media-paper-foreground/85 shadow-floating backdrop-blur-md"
+          title={notice ?? undefined}
+          className={cn(
+            'h-6 max-w-[min(32rem,100%)] truncate rounded-lg px-2.5 py-1 text-center text-xs leading-4 text-media-paper-foreground/85',
+            notice && 'pointer-events-auto bg-media-surface shadow-floating backdrop-blur-md'
+          )}
         >
-          {notice}
+          {notice ?? ''}
         </p>
       ) : null}
       {transport}

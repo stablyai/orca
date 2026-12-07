@@ -102,7 +102,11 @@ it('words each reason so it holds where it is read', () => {
   expect(nativeChatVideoNotesUnavailableText('web')).toBe(
     'Notes on video frames work in the desktop app.'
   )
-  expect(nativeChatVideoNotesUnavailableText('attached')).toContain('open it from a link')
+  // Someone who attached the file isn't sent off to find a link to it.
+  expect(nativeChatVideoNotesUnavailableText('attached')).toBe(
+    'Notes on frames aren’t available for attached videos.'
+  )
+  expect(nativeChatVideoNotesUnavailableText('attached')).not.toMatch(/link/i)
 })
 
 it('the viewer stays with its chat after the link row that opened it is gone', () => {

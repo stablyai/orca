@@ -191,6 +191,53 @@ it('frames within the same tenth read apart, in the text and the file names', as
   ])
 })
 
+it('the same frame added again gets its own name, and its notes number on after the first', async () => {
+  const { destination } = chat()
+  await attachNativeChatNotes({
+    destination,
+    mediaName: 'demo.mp4',
+    notes: [note('a', 1, 1.2, 'first pass')],
+    frame
+  })
+  // A second viewer, opened before the first pass was added, numbered its note 1 too.
+  await attachNativeChatNotes({
+    destination,
+    mediaName: 'demo.mp4',
+    notes: [note('b', 1, 1.2, 'second pass')],
+    frame
+  })
+  const { text, images } = readNativeChatComposerDraft(SCOPE)
+  expect(images.map(({ path }) => path)).toEqual([
+    '/demo-0_01s-notes.png',
+    '/demo-0_01s-notes-2.png'
+  ])
+  expect(text).toContain('At 0:01 (demo-0_01s-notes.png):\n1. first pass')
+  expect(text).toContain('At 0:01 (demo-0_01s-notes-2.png):\n2. second pass')
+  expect(nativeChatSentNotesNumberMax(text)).toBe(2)
+})
+
+it('quotes the name the image was stored under when the host names it itself', async () => {
+  const { destination, attachGeneratedImage } = chat()
+  // A host that predates names saves the image under its own.
+  attachGeneratedImage.mockImplementation(async () => {
+    appendToNativeChatComposerDraft(SCOPE, {
+      images: [{ id: 'chip-x', path: '/orca-paste-7.png' }]
+    })
+    insertImageReferences(SCOPE, null, ['chip-x'])
+    return 'chip-x'
+  })
+  await attachNativeChatNotes({
+    destination,
+    mediaName: 'demo.mp4',
+    notes: [note('a', 1, 1.2, 'first')],
+    frame
+  })
+  const { text } = readNativeChatComposerDraft(SCOPE)
+  expect(text).toContain('At 0:01 (orca-paste-7.png):\n1. first')
+  // Numbering still goes on after it.
+  expect(nativeChatSentNotesNumberMax(text)).toBe(1)
+})
+
 it('holds the drawn images in the window’s ledger only while the hand-off runs', async () => {
   const { destination, attachGeneratedImage } = chat()
   const during: number[] = []

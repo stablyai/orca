@@ -51,7 +51,7 @@ export function nativeChatVideoNotesUnavailableText(
     case 'attached':
       return translate(
         'components.native-chat.notes.videoAttached',
-        'To add notes on a video’s frames, open it from a link in a reply.'
+        'Notes on frames aren’t available for attached videos.'
       )
     case 'not-local':
       return translate(

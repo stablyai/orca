@@ -3,20 +3,31 @@ import { Pause, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatNativeChatNoteTime } from '../native-chat-media-notes'
-import { nativeChatSnapVideoTime, NATIVE_CHAT_VIDEO_SNAP_SECONDS } from './native-chat-video-frames'
+import {
+  nativeChatSameVideoFrame,
+  nativeChatSnapVideoTime,
+  NATIVE_CHAT_VIDEO_SNAP_SECONDS
+} from './native-chat-video-frames'
 import type { useNativeChatVideoNotes } from './use-native-chat-video-notes'
 
 /** The slider thumb's width: its centre, and so each tick, runs from half of it in from either end. */
 const THUMB_PX = 16
 /** A drag that lands this many pixels from a tick lands on its frame. */
 const TICK_SNAP_PX = 6
+/** A drag snaps to a noted frame from at most this far, however long the video: on a long one a
+ *  tick's reach would otherwise cover many seconds of frames a person may want. */
+export const NATIVE_CHAT_VIDEO_SNAP_MAX_SECONDS = 0.5
 
-/** How close, in seconds, a seek must come to a noted frame to land on it: a tick's reach on the
- *  slider, or one frame, whichever is more. */
+/** How close, in seconds, a pointer seek must come to a noted frame to land on it: a tick's reach
+ *  on the slider, or one frame, whichever is more, and never more than half a second. Keys never
+ *  snap: a step away from a noted frame must leave it. */
 export function nativeChatVideoSnapTolerance(duration: number, trackPx: number): number {
   const travel = trackPx - THUMB_PX
   const perPixel = travel > 0 && duration > 0 ? duration / travel : 0
-  return Math.max(NATIVE_CHAT_VIDEO_SNAP_SECONDS, perPixel * TICK_SNAP_PX)
+  return Math.min(
+    NATIVE_CHAT_VIDEO_SNAP_MAX_SECONDS,
+    Math.max(NATIVE_CHAT_VIDEO_SNAP_SECONDS, perPixel * TICK_SNAP_PX)
+  )
 }
 
 /** Where a key moves the playhead from `time`: ←/→ (and ↑/↓) a second, with Shift a tenth; Page keys
@@ -67,13 +78,23 @@ export function NativeChatVideoTransport({
   // Always to the tenth, so the label keeps its width as the video plays and pauses.
   const shownTime = formatNativeChatNoteTime(time, 1)
   const shownLength = duration > 0 ? formatNativeChatNoteTime(duration, 0) : null
-  const seekTo = (to: number): void => {
+  const onNotedFrame = !playing && noteTimes.some((at) => nativeChatSameVideoFrame(at, time))
+  const position = shownLength
+    ? t('components.native-chat.notes.seekValue', '{{time}} of {{duration}}', {
+        time: shownTime,
+        duration: shownLength
+      })
+    : shownTime
+  /** A drag lands on a noted frame near it; a key moves exactly as far as it says. */
+  const seekTo = (to: number, snap: boolean): void => {
     if (!canMove()) {
       return
     }
     const track = slider.current?.getBoundingClientRect().width ?? 0
     player.seek(
-      nativeChatSnapVideoTime(to, noteTimes, nativeChatVideoSnapTolerance(duration, track))
+      snap
+        ? nativeChatSnapVideoTime(to, noteTimes, nativeChatVideoSnapTolerance(duration, track))
+        : to
     )
   }
   return (
@@ -98,32 +119,35 @@ export function NativeChatVideoTransport({
           type="range"
           aria-label={t('components.native-chat.notes.seek', 'Position')}
           aria-valuetext={
-            shownLength
-              ? t('components.native-chat.notes.seekValue', '{{time}} of {{duration}}', {
-                  time: shownTime,
-                  duration: shownLength
+            onNotedFrame
+              ? t('components.native-chat.notes.seekValueNoted', '{{position}}, noted frame', {
+                  position
                 })
-              : shownTime
+              : position
           }
           min={0}
           max={duration || 0}
           step={0.001}
           value={Math.min(time, duration || 0)}
           disabled={!hasLength || !seeksWhole}
-          onChange={(event) => seekTo(Number(event.currentTarget.value))}
+          onChange={(event) => seekTo(Number(event.currentTarget.value), true)}
           onKeyDown={(event) => {
             if (event.key === ' ') {
+              // Handled here: the viewer's own Space sees it handled and doesn't toggle again.
               event.preventDefault()
               if (canMove()) {
                 player.togglePlay()
               }
               return
             }
-            const to = nativeChatVideoKeySeek(event.key, event.shiftKey, time, duration)
+            // From where the video is now: a key pressed again before the bar redraws goes on
+            // from the last step, not from the time shown.
+            const from = player.videoRef.current?.currentTime ?? time
+            const to = nativeChatVideoKeySeek(event.key, event.shiftKey, from, duration)
             if (to !== null && !event.altKey && !event.metaKey && !event.ctrlKey) {
               // The native step (a millisecond) moves too little to see.
               event.preventDefault()
-              seekTo(to)
+              seekTo(to, false)
             }
           }}
           className="h-4 min-w-0 flex-1 accent-media-note"

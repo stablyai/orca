@@ -173,7 +173,8 @@ export function handleNativeChatMediaDialogKey(
 ): void {
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  if (typing) {
+  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
+  if (typing || event.defaultPrevented) {
     return
   }
   // Space plays or pauses, except on a button, where it presses that button instead.
