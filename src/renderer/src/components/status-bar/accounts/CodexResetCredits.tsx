@@ -83,11 +83,9 @@ export function CodexResetActionButton({
       {isRedeemingReset ? (
         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
       ) : (
-        <>
-          <RotateCcw aria-hidden className="hidden size-3 @max-[24rem]:block" />
-          <span className="@max-[24rem]:hidden">{label}</span>
-        </>
+        <RotateCcw aria-hidden className="hidden size-3 @max-[24rem]:block" />
       )}
+      <span className="@max-[24rem]:hidden">{label}</span>
     </Button>
   )
   const trigger = wrapTrigger ? (
