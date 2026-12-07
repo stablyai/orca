@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -16,7 +17,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   copyPrivateTree,
-  makeTreeWritable
+  makeDirectoriesWritable,
+  shareTree
 } from './artifact-storage/reflink-copy/space-sharing-copy.mjs'
 
 const require = createRequire(import.meta.url)
@@ -74,7 +76,7 @@ afterEach(() => {
     if (existsSync(dir)) {
       if (process.platform !== 'win32') {
         try {
-          makeTreeWritable(dir)
+          makeDirectoriesWritable(dir)
         } catch {
           // Best-effort restore for cleanup.
         }
@@ -177,6 +179,88 @@ describe('generate-node-compile-cache', () => {
       )
     ).toBe('compiled-bytes')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves 0444 source file permissions when failed hardlink cleanup removes a partial 0555 dir',
+    () => {
+      const root = makeTempDir('orca-hardlink-cleanup-')
+      const src = join(root, 'src')
+      const dst = join(root, 'dst')
+      const srcTag = join(src, 'resources', 'node-compile-cache', 'v24.23.0-x64-540de6a9')
+      const srcFile = join(srcTag, 'deadbeef')
+      mkdirSync(srcTag, { recursive: true })
+      writeFileSync(srcFile, 'readonly-source')
+      chmodSync(srcFile, 0o444)
+
+      expect(() =>
+        shareTree(src, dst, {
+          platform: 'linux',
+          reflink: () => {
+            throw new Error('no reflink')
+          },
+          hardlink: (_sourcePath, destinationPath) => {
+            const dstTag = join(
+              destinationPath,
+              'resources',
+              'node-compile-cache',
+              'v24.23.0-x64-540de6a9'
+            )
+            mkdirSync(dstTag, { recursive: true })
+            linkSync(srcFile, join(dstTag, 'deadbeef'))
+            chmodSync(dstTag, 0o555)
+            chmodSync(join(destinationPath, 'resources', 'node-compile-cache'), 0o555)
+            throw new Error('simulated mid-hardlink failure')
+          }
+        })
+      ).toThrow(/Could not share storage/)
+
+      expect(existsSync(dst)).toBe(false)
+      expect(lstatSync(srcFile).mode & 0o777).toBe(0o444)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux')(
+    'terminates a closed-stdio grandchild that ignores SIGTERM when the leader exits on timeout',
+    async () => {
+      const root = makeTempDir('orca-cache-closed-stdio-gc-')
+      const resourcesDir = join(root, 'resources')
+      mkdirSync(resourcesDir, { recursive: true })
+      const grandchildPidFile = join(root, 'grandchild.pid')
+      const exePath = join(root, 'orca-ide')
+
+      writeFileSync(
+        exePath,
+        `#!${process.execPath}
+const { spawn } = require('node:child_process')
+const gc = spawn(process.execPath, ['-e', ${JSON.stringify(
+          `const fs = require('node:fs');
+process.on('SIGTERM', () => {});
+fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(process.pid));
+setInterval(() => {}, 1000);`
+        )}], { stdio: 'ignore' })
+process.on('SIGTERM', () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+        { mode: 0o755 }
+      )
+
+      await expect(
+        generateNodeCompileCache({
+          appOutDir: root,
+          resourcesDir,
+          platform: 'linux',
+          arch: process.arch,
+          productFilename: 'Orca',
+          executableName: 'orca-ide',
+          timeoutMs: 1_200,
+          killEscalationMs: 250
+        })
+      ).rejects.toThrow(/timed out/)
+
+      const grandchildPid = Number(await waitForFile(grandchildPidFile, 2_000))
+      expect(await waitForPidExit(grandchildPid, 3_000)).toBe(true)
+    }
+  )
 
   it.skipIf(process.platform !== 'linux')(
     'escalates SIGKILL to process group and settles when leader exits on SIGTERM while grandchild holds stdout',

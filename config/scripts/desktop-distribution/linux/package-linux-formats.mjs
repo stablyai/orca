@@ -14,7 +14,7 @@ import {
 import { join, resolve } from 'node:path'
 import {
   copyPrivateTree,
-  makeTreeWritable
+  makeDirectoriesWritable
 } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
 import { spawnProcess } from '@orca/process-host'
 import { preparePrAppImageTools } from './package-linux-formats-appimage.mjs'
@@ -137,7 +137,7 @@ export async function packageLinuxFormats({
       `[linux-package] all formats finished in ${Math.round(performance.now() - startedAt)}ms`
     )
   } finally {
-    makeTreeWritable(staging)
+    makeDirectoriesWritable(staging)
     rmSync(staging, { recursive: true, force: true })
   }
 }

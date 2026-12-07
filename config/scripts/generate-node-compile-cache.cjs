@@ -309,6 +309,8 @@ function runGenerationProcess(
     child.once('error', (error) => finish(error))
     child.once('close', (code, signal) => {
       if (didTimeOut) {
+        // Leader exited after SIGTERM; ensure any closed-stdio grandchildren in the timed-out group are terminated.
+        killSpawnedProcess(child, 'SIGKILL', detached)
         finish(timeoutError())
         return
       }

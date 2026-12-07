@@ -29,9 +29,9 @@ export function shareTree(sourcePath, destinationPath, options = {}) {
       return mechanism
     } catch (error) {
       errors.push(error)
-      // A mechanism can fail part-way through a tree (including 0o555 dirs); restore write bits before cleanup.
+      // A mechanism can fail part-way through a tree (including 0o555 dirs); restore directory write bits without touching shared file modes.
       if (statSync(destinationPath, { throwIfNoEntry: false })?.isDirectory()) {
-        makeTreeWritable(destinationPath)
+        makeDirectoriesWritable(destinationPath)
       }
       rmSync(destinationPath, { recursive: true, force: true })
     }
@@ -95,6 +95,16 @@ export function makeTreeReadOnly(targetPath, chmod = chmodSync) {
   chmod(targetPath, 0o755)
 }
 
+// Restore owner write on directories only, so failed hardlink cleanup never mutates shared read-only source files.
+export function makeDirectoriesWritable(targetPath, chmod = chmodSync) {
+  chmod(targetPath, 0o755)
+  for (const entry of readdirSync(targetPath, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      makeDirectoriesWritable(join(targetPath, entry.name), chmod)
+    }
+  }
+}
+
 // Restore owner write bit on private clone/reflink/copy; inherited read-only cache mode otherwise breaks plist/codesign edits. Preserve group/other bits.
 export function makeTreeWritable(targetPath, chmod = chmodSync) {
   for (const entry of readdirSync(targetPath, { withFileTypes: true })) {
@@ -156,7 +166,7 @@ export async function shareTreeAsync(sourcePath, destinationPath, options = {}) 
     } catch (error) {
       errors.push(error)
       if (statSync(destinationPath, { throwIfNoEntry: false })?.isDirectory()) {
-        makeTreeWritable(destinationPath)
+        makeDirectoriesWritable(destinationPath)
       }
       await filesystem.rm(destinationPath, { recursive: true, force: true })
     }
