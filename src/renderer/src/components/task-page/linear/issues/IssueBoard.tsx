@@ -60,7 +60,7 @@ export function TaskPageLinearIssueBoard({
         // Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top.
         <div
           className={cn(
-            'sticky top-0 z-30 grid h-8 items-center gap-3 border-b border-border/50 px-(--rail-page-gutter) text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate',
+            'sticky top-0 z-30 grid h-8 items-center gap-3 border-b border-border/50 rail-page-row-gutter text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate',
             GITHUB_TASK_HEADER_SURFACE_CLASS,
             LIST_TABLE_SPAN_TRACKS_CLASS
           )}
