@@ -172,7 +172,13 @@ function scanAmbiguousTerminalTabIds(
   return ambiguous
 }
 
-/** Look up a mounted tab directly in its worktree without indexing every worktree in the store. */
+// Keyed by one workspace's tab array, which the store replaces on change, so unchanged workspaces reuse it.
+const uniqueTabsByIdByWorktreeTabs = new WeakMap<
+  readonly TerminalTab[],
+  ReadonlyMap<string, TerminalTab | null>
+>()
+
+/** Look up a mounted tab in its worktree without indexing every worktree in the store. */
 export function findUniqueWorktreeTerminalTab(
   tabsByWorktree: AppState['tabsByWorktree'],
   worktreeId: string,
@@ -182,18 +188,17 @@ export function findUniqueWorktreeTerminalTab(
   if (!tabs) {
     return undefined
   }
-  let matched: TerminalTab | undefined
-  for (let i = 0; i < tabs.length; i += 1) {
-    const tab = tabs[i]
-    if (tab.id === tabId) {
+  let byId = uniqueTabsByIdByWorktreeTabs.get(tabs)
+  if (!byId) {
+    const index = new Map<string, TerminalTab | null>()
+    for (const tab of tabs) {
       // Duplicate persisted tab IDs cannot prove mounted PTY ownership.
-      if (matched !== undefined) {
-        return undefined
-      }
-      matched = tab
+      index.set(tab.id, index.has(tab.id) ? null : tab)
     }
+    uniqueTabsByIdByWorktreeTabs.set(tabs, index)
+    byId = index
   }
-  return matched
+  return byId.get(tabId) ?? undefined
 }
 
 // Structural equality under JSON-serialization semantics (undefined-valued keys are absent).
