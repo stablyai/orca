@@ -6911,7 +6911,7 @@
           "sessionCount_other": "{{formatted}} oturum",
           "sessionCount_one": "{{formatted}} oturum",
           "enableCopilot": "Copilot’u etkinleştir",
-          "noLocalUsageYetWithCopilot": "Henüz yerel Claude, Codex, OpenCode, Muse veya Copilot kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak."
+          "noLocalUsageYet": "Henüz yerel {{providers}} kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak."
         },
         "share": {
           "card": {

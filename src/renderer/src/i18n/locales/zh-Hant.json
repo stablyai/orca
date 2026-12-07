@@ -6785,7 +6785,7 @@
           "providersEnabledWithData": "{{enabled}} 個已啟用 - {{withData}} 個有資料",
           "sessionCount_other": "{{formatted}} 個工作階段",
           "enableCopilot": "啟用 Copilot",
-          "noLocalUsageYetWithCopilot": "目前尚未找到本機 Claude、Codex、OpenCode、Muse 或 Copilot 用量。下一次代理程式工作階段寫入 Token 記錄後，這裡就會顯示資料。"
+          "noLocalUsageYet": "目前尚未找到本機 {{providers}} 用量。下一次代理程式工作階段寫入 Token 記錄後，這裡就會顯示資料。"
         },
         "share": {
           "card": {

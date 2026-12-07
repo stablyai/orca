@@ -6072,7 +6072,7 @@
           "providersEnabledWithData": "{{enabled}} 件が有効 - {{withData}} 件にデータあり",
           "sessionCount_other": "{{formatted}} セッション",
           "enableCopilot": "Copilot を有効化",
-          "noLocalUsageYetWithCopilot": "ローカルの Claude、Codex、OpenCode、Muse、Copilot の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。"
+          "noLocalUsageYet": "ローカルの {{providers}} の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。"
         },
         "share": {
           "card": {

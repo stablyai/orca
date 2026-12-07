@@ -17882,7 +17882,7 @@
           "sessionCount_other": "{{formatted}} sessões",
           "sessionCount_many": "{{formatted}} sessões",
           "enableCopilot": "Ativar Copilot",
-          "noLocalUsageYetWithCopilot": "Nenhum uso local de Claude, Codex, OpenCode, Muse ou Copilot encontrado ainda. A visão geral será preenchida quando a próxima sessão de agente gravar registros de tokens."
+          "noLocalUsageYet": "Nenhum uso local de {{providers}} encontrado ainda. A visão geral será preenchida quando a próxima sessão de agente gravar registros de tokens."
         },
         "StatsPane": {
           "42d3e0bdf7": "Provedor de análise de uso: {{value0}}",

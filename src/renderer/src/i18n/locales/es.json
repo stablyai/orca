@@ -6234,7 +6234,7 @@
           "sessionCount_other": "{{formatted}} sesiones",
           "sessionCount_many": "{{formatted}} sesiones",
           "enableCopilot": "Activar Copilot",
-          "noLocalUsageYetWithCopilot": "Aún no se encontró uso local de Claude, Codex, OpenCode, Muse o Copilot. El resumen se completará después de que la próxima sesión de agente escriba registros de tokens."
+          "noLocalUsageYet": "Aún no se encontró uso local de {{providers}}. El resumen se completará después de que la próxima sesión de agente escriba registros de tokens."
         },
         "share": {
           "card": {

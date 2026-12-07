@@ -6048,7 +6048,7 @@
           "providersEnabledWithData": "{{enabled}} 个已启用 - {{withData}} 个有数据",
           "sessionCount_other": "{{formatted}} 个会话",
           "enableCopilot": "启用 Copilot",
-          "noLocalUsageYetWithCopilot": "尚未找到本地 Claude、Codex、OpenCode、Muse 或 Copilot 使用情况，概览将在下一个智能体会话写入token日志后填充"
+          "noLocalUsageYet": "尚未找到本地 {{providers}} 使用情况，概览将在下一个智能体会话写入 token 日志后填充"
         },
         "share": {
           "card": {

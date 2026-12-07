@@ -6129,7 +6129,7 @@
           "sessionCount_one": "세션 {{formatted}}개",
           "sessionCount_other": "세션 {{formatted}}개",
           "enableCopilot": "Copilot 사용 설정",
-          "noLocalUsageYetWithCopilot": "아직 로컬 Claude, Codex, OpenCode, Muse 또는 Copilot 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다."
+          "noLocalUsageYet": "아직 로컬 {{providers}} 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다."
         },
         "share": {
           "card": {

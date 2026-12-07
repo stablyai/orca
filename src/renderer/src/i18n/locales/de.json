@@ -6902,7 +6902,7 @@
           "sessionCount_one": "{{formatted}} Sitzung",
           "sessionCount_other": "{{formatted}} Sitzungen",
           "enableCopilot": "Copilot aktivieren",
-          "noLocalUsageYetWithCopilot": "Bisher wurde keine lokale Nutzung von Claude, Codex, OpenCode, Muse oder Copilot gefunden. Die Übersicht wird gefüllt, sobald die nächste Agentensitzung Token-Protokolle schreibt."
+          "noLocalUsageYet": "Bisher wurde keine lokale Nutzung von {{providers}} gefunden. Die Übersicht wird gefüllt, sobald die nächste Agentensitzung Token-Protokolle schreibt."
         },
         "share": {
           "card": {

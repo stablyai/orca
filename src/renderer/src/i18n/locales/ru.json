@@ -7488,7 +7488,7 @@
           "sessionCount_few": "{{formatted}} сессии",
           "sessionCount_many": "{{formatted}} сессии",
           "enableCopilot": "Включить Copilot",
-          "noLocalUsageYetWithCopilot": "Локальные данные Claude, Codex, OpenCode, Muse и Copilot пока не найдены. Обзор заполнится, когда следующая сессия агента запишет журнал токенов."
+          "noLocalUsageYet": "Локальные данные {{providers}} пока не найдены. Обзор заполнится, когда следующая сессия агента запишет журнал токенов."
         },
         "share": {
           "card": {
