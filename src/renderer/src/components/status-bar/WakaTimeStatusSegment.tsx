@@ -271,9 +271,25 @@ export function WakaTimeStatusSegment(): React.JSX.Element | null {
             ) : null}
             {activeSnapshot.relayActive ? (
               <div className="text-muted-foreground">
-                {t('wakatime.statusBar.relayActive', 'Relay active · {{count}} open project(s)', {
-                  count: activeSnapshot.openProjectCount
-                })}
+                {activeSnapshot.relayTargetMode === 'selected'
+                  ? activeSnapshot.relayProjects && activeSnapshot.relayProjects.length > 0
+                    ? t('wakatime.statusBar.relayActiveSelected', 'Relay active · {{projects}}', {
+                        projects:
+                          activeSnapshot.relayProjects.length <= 2
+                            ? activeSnapshot.relayProjects.join(', ')
+                            : `${activeSnapshot.relayProjects.slice(0, 2).join(', ')} +${activeSnapshot.relayProjects.length - 2}`
+                      })
+                    : t(
+                        'wakatime.statusBar.relayActiveNoProjects',
+                        'Relay active · No projects selected'
+                      )
+                  : t(
+                      'wakatime.statusBar.relayActive',
+                      'Relay active · {{count}} open project(s)',
+                      {
+                        count: activeSnapshot.openProjectCount
+                      }
+                    )}
               </div>
             ) : null}
             {activeSnapshot.lastError ? (

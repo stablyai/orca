@@ -381,7 +381,7 @@ export function WakaTimeSettingsPane({
         ) : null}
       </SettingsGroup>
 
-      <WakaTimeTrackingGroup waka={waka} patchWakaTime={patchWakaTime} />
+      <WakaTimeTrackingGroup target={target} waka={waka} patchWakaTime={patchWakaTime} />
 
       <WakaTimeTimingGroup isRemoteHost={isRemoteHost} waka={waka} patchWakaTime={patchWakaTime} />
 

@@ -67,4 +67,58 @@ describe('WakaTimeRelayScheduler', () => {
     })
     scheduler.dispose()
   })
+
+  it('relays only selected projects even with no open tabs or other open projects', () => {
+    const events: WakaTimeActivityEvent[] = []
+    const scheduler = new WakaTimeRelayScheduler((event) => events.push(event))
+
+    scheduler.setOpenProjects([
+      { project: 'orca', projectFolder: '/repos/orca', branch: 'pster-main', isRemote: false }
+    ])
+    scheduler.configure({
+      active: true,
+      intervalMinutes: 2,
+      targetMode: 'selected',
+      selectedProjects: [
+        { project: 'bidchex-repos', projectFolder: '/repos/bidchex-repos', isRemote: false }
+      ]
+    })
+
+    expect(scheduler.relayProjectNames).toEqual(['bidchex-repos'])
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      entity: 'Orca (bidchex-repos)',
+      entityType: 'app',
+      source: 'relay',
+      category: 'coding',
+      project: 'bidchex-repos',
+      projectFolder: '/repos/bidchex-repos',
+      isWrite: true
+    })
+
+    // Adding a second selected project emits immediately without waiting for the interval
+    scheduler.setSelectedProjects([
+      { project: 'bidchex-repos', projectFolder: '/repos/bidchex-repos', isRemote: false },
+      { project: 'BidChex', projectFolder: '', isRemote: false }
+    ])
+    expect(events).toHaveLength(3)
+    expect(events[2]).toMatchObject({
+      entity: 'Orca (BidChex)',
+      project: 'BidChex',
+      projectFolder: undefined
+    })
+
+    // Empty selection in selected mode does not fall back to generic Orca or open projects
+    scheduler.configure({
+      active: true,
+      intervalMinutes: 2,
+      targetMode: 'selected',
+      selectedProjects: []
+    })
+    const countAfterClear = events.length
+    vi.advanceTimersByTime(4 * 60_000)
+    expect(events).toHaveLength(countAfterClear)
+
+    scheduler.dispose()
+  })
 })

@@ -33259,9 +33259,20 @@
       "excludePatternsDesc": "Comma-separated folder or file names skipped from file heartbeats.",
       "trackAgentsContinuousDesc": "Continuously send heartbeats while AI agents are working (including in the background) and during agent chat.",
       "relayModeTitle": "Relay mode (continuous keepalive)",
-      "relayModeDesc": "Periodically send heartbeats while Orca is open for every project with at least one open tab, regardless of input focus.",
+      "relayModeDesc": "Periodically send heartbeats while Orca is open for open projects or selected projects, regardless of input focus.",
+      "relayTargetModeTitle": "Relay targets",
+      "relayTargetModeDesc": "Relay every project with an open tab, or pin specific projects to relay whenever Orca is open.",
+      "relayTargetOpen": "Open projects",
+      "relayTargetSelected": "Selected projects",
+      "relayProjectsTitle": "Projects to relay",
+      "relayProjectsDesc": "Relay mode will log hours only to these projects from the moment Orca opens, even without open tabs.",
+      "relayProjectsEmpty": "No projects selected yet. Pick one below or add a custom project name.",
+      "relayProjectsAvailable": "Available in Orca",
+      "relayProjectRemove": "Remove {{name}}",
+      "relayProjectCustomPlaceholder": "Add custom project name (e.g. bidchex-repos)…",
+      "relayProjectAdd": "Add",
       "relayIntervalTitle": "Relay interval (minutes)",
-      "relayIntervalDesc": "How often Relay mode sends keepalive heartbeats for open projects (1 to 30 minutes)."
+      "relayIntervalDesc": "How often Relay mode sends keepalive heartbeats (1 to 30 minutes)."
     },
     "actions": {
       "resumeShort": "Resume",
@@ -33287,6 +33298,8 @@
       "zeroMins": "0 mins",
       "activeAgents": "{{count}} AI agent(s) actively tracked",
       "relayActive": "Relay active · {{count}} open project(s)",
+      "relayActiveSelected": "Relay active · {{projects}}",
+      "relayActiveNoProjects": "Relay active · No projects selected",
       "localHost": "Local",
       "hostsSection": "Hosts",
       "remoteFallbackHint": "Tracking {{host}} via local WakaTime"

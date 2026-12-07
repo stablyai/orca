@@ -128,6 +128,8 @@ export function buildWakaTimeStatusSnapshot(input: {
     sentCountSession: input.sentCountSession,
     activeAgentCount: 0,
     relayActive: false,
+    relayTargetMode: 'open',
+    relayProjects: [],
     openProjectCount: 0,
     lastSentAt: input.lastSentAt,
     recentEvents: buffer.getRecentEvents(),

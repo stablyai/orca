@@ -201,7 +201,10 @@ export function buildWakaTimeHeartbeatArgs(
     args.push('--language', event.language)
   }
   if (event.project) {
-    args.push(event.isRemote ? '--project' : '--alternate-project', event.project)
+    args.push(
+      event.isRemote || !event.projectFolder ? '--project' : '--alternate-project',
+      event.project
+    )
   }
   if (event.projectFolder && !event.isRemote) {
     args.push('--project-folder', event.projectFolder)
@@ -242,7 +245,7 @@ export function serializeExtraHeartbeats(events: readonly WakaTimeActivityEvent[
       payload.lines = event.linesInFile
     }
     if (event.project) {
-      if (event.isRemote) {
+      if (event.isRemote || !event.projectFolder) {
         payload.project = event.project
       } else {
         payload.alternate_project = event.project

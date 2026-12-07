@@ -1,7 +1,9 @@
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WakaTimeBrowserTrackMode,
+  WakaTimeRelayTargetMode,
   WakaTimeSettings
 } from '../../../../../shared/wakatime/wakatime-types'
 import {
@@ -10,13 +12,16 @@ import {
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { WakaTimeRelayProjectsRow } from './WakaTimeRelayProjectsRow'
 
 type WakaTimeTrackingGroupProps = {
+  target: RuntimeClientTarget
   waka: WakaTimeSettings
   patchWakaTime: (patch: Partial<WakaTimeSettings>) => void
 }
 
 export function WakaTimeTrackingGroup({
+  target,
   waka,
   patchWakaTime
 }: WakaTimeTrackingGroupProps): React.JSX.Element {
@@ -107,35 +112,67 @@ export function WakaTimeTrackingGroup({
         label={t('wakatime.settings.relayModeTitle', 'Relay mode (continuous keepalive)')}
         description={t(
           'wakatime.settings.relayModeDesc',
-          'Periodically send heartbeats while Orca is open for every project with at least one open tab, regardless of input focus.'
+          'Periodically send heartbeats while Orca is open for open projects or selected projects, regardless of input focus.'
         )}
         checked={waka.relayModeEnabled}
         onChange={() => patchWakaTime({ relayModeEnabled: !waka.relayModeEnabled })}
       />
       {waka.relayModeEnabled ? (
-        <SettingsRow
-          label={t('wakatime.settings.relayIntervalTitle', 'Relay interval (minutes)')}
-          description={t(
-            'wakatime.settings.relayIntervalDesc',
-            'How often Relay mode sends keepalive heartbeats for open projects (1 to 30 minutes).'
-          )}
-          control={
-            <Input
-              type="number"
-              variant="code"
-              min={1}
-              max={30}
-              value={waka.relayIntervalMinutes}
-              onChange={(event) => {
-                const parsed = Number.parseInt(event.target.value, 10)
-                if (Number.isFinite(parsed)) {
-                  patchWakaTime({ relayIntervalMinutes: parsed })
-                }
-              }}
-              className="h-8 w-24"
+        <>
+          <SettingsRow
+            label={t('wakatime.settings.relayTargetModeTitle', 'Relay targets')}
+            description={t(
+              'wakatime.settings.relayTargetModeDesc',
+              'Relay every project with an open tab, or pin specific projects to relay whenever Orca is open.'
+            )}
+            control={
+              <SettingsSegmentedControl<WakaTimeRelayTargetMode>
+                value={waka.relayTargetMode}
+                onChange={(relayTargetMode) => patchWakaTime({ relayTargetMode })}
+                options={[
+                  {
+                    value: 'open',
+                    label: t('wakatime.settings.relayTargetOpen', 'Open projects')
+                  },
+                  {
+                    value: 'selected',
+                    label: t('wakatime.settings.relayTargetSelected', 'Selected projects')
+                  }
+                ]}
+              />
+            }
+          />
+          {waka.relayTargetMode === 'selected' ? (
+            <WakaTimeRelayProjectsRow
+              target={target}
+              selectedProjects={waka.relayProjects}
+              onChange={(relayProjects) => patchWakaTime({ relayProjects })}
             />
-          }
-        />
+          ) : null}
+          <SettingsRow
+            label={t('wakatime.settings.relayIntervalTitle', 'Relay interval (minutes)')}
+            description={t(
+              'wakatime.settings.relayIntervalDesc',
+              'How often Relay mode sends keepalive heartbeats (1 to 30 minutes).'
+            )}
+            control={
+              <Input
+                type="number"
+                variant="code"
+                min={1}
+                max={30}
+                value={waka.relayIntervalMinutes}
+                onChange={(event) => {
+                  const parsed = Number.parseInt(event.target.value, 10)
+                  if (Number.isFinite(parsed)) {
+                    patchWakaTime({ relayIntervalMinutes: parsed })
+                  }
+                }}
+                className="h-8 w-24"
+              />
+            }
+          />
+        </>
       ) : null}
     </SettingsGroup>
   )

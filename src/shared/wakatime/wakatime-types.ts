@@ -41,6 +41,8 @@ export type WakaTimeOpenProject = {
 
 export type WakaTimeBrowserTrackMode = 'domain' | 'url'
 
+export type WakaTimeRelayTargetMode = 'open' | 'selected'
+
 export type WakaTimeApiKeySource = 'orca' | 'env' | 'wakatime-cfg' | 'vault' | 'none'
 
 export type WakaTimeOAuthTokenSource = 'orca' | 'env' | 'none'
@@ -70,6 +72,8 @@ export type WakaTimeSettings = {
   trackGitReview: boolean
   syncAiHeartbeats: boolean
   relayModeEnabled: boolean
+  relayTargetMode: WakaTimeRelayTargetMode
+  relayProjects: string[]
   relayIntervalMinutes: number
   heartbeatIntervalSeconds: number
   flushIntervalSeconds: number
@@ -104,6 +108,8 @@ export function getDefaultWakaTimeSettings(): WakaTimeSettings {
     trackGitReview: true,
     syncAiHeartbeats: true,
     relayModeEnabled: false,
+    relayTargetMode: 'open',
+    relayProjects: [],
     relayIntervalMinutes: 2,
     heartbeatIntervalSeconds: 120,
     flushIntervalSeconds: 30,
@@ -119,48 +125,55 @@ function clampInteger(value: unknown, fallback: number, min: number, max: number
   return Math.max(min, Math.min(max, Math.round(value)))
 }
 
+function normalizeStringList(
+  value: unknown,
+  fallback: readonly string[],
+  dedupe = false
+): string[] {
+  if (!Array.isArray(value)) {
+    return [...fallback]
+  }
+  const cleaned = value
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+  return dedupe ? Array.from(new Set(cleaned)) : cleaned
+}
+
 export function normalizeWakaTimeSettings(
   input: Partial<WakaTimeSettings> | undefined,
   base: WakaTimeSettings = getDefaultWakaTimeSettings()
 ): WakaTimeSettings {
   if (!input) {
-    return { ...base, excludePatterns: [...base.excludePatterns] }
+    return {
+      ...base,
+      relayProjects: [...base.relayProjects],
+      excludePatterns: [...base.excludePatterns]
+    }
   }
-  const excludePatterns = Array.isArray(input.excludePatterns)
-    ? input.excludePatterns
-        .filter((entry): entry is string => typeof entry === 'string')
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0)
-    : [...base.excludePatterns]
-
+  const bool = (v: unknown, fb: boolean): boolean => (typeof v === 'boolean' ? v : fb)
   return {
-    enabled: typeof input.enabled === 'boolean' ? input.enabled : base.enabled,
+    enabled: bool(input.enabled, base.enabled),
     apiUrl: typeof input.apiUrl === 'string' ? input.apiUrl.trim() : base.apiUrl,
-    statusBarEnabled:
-      typeof input.statusBarEnabled === 'boolean' ? input.statusBarEnabled : base.statusBarEnabled,
-    statusBarShowToday:
-      typeof input.statusBarShowToday === 'boolean'
-        ? input.statusBarShowToday
-        : base.statusBarShowToday,
-    statusBarShowActivity:
-      typeof input.statusBarShowActivity === 'boolean'
-        ? input.statusBarShowActivity
-        : base.statusBarShowActivity,
-    trackEditor: typeof input.trackEditor === 'boolean' ? input.trackEditor : base.trackEditor,
-    trackTerminal:
-      typeof input.trackTerminal === 'boolean' ? input.trackTerminal : base.trackTerminal,
-    trackAgents: typeof input.trackAgents === 'boolean' ? input.trackAgents : base.trackAgents,
-    trackBrowser: typeof input.trackBrowser === 'boolean' ? input.trackBrowser : base.trackBrowser,
+    statusBarEnabled: bool(input.statusBarEnabled, base.statusBarEnabled),
+    statusBarShowToday: bool(input.statusBarShowToday, base.statusBarShowToday),
+    statusBarShowActivity: bool(input.statusBarShowActivity, base.statusBarShowActivity),
+    trackEditor: bool(input.trackEditor, base.trackEditor),
+    trackTerminal: bool(input.trackTerminal, base.trackTerminal),
+    trackAgents: bool(input.trackAgents, base.trackAgents),
+    trackBrowser: bool(input.trackBrowser, base.trackBrowser),
     browserTrackMode:
       input.browserTrackMode === 'domain' || input.browserTrackMode === 'url'
         ? input.browserTrackMode
         : base.browserTrackMode,
-    trackGitReview:
-      typeof input.trackGitReview === 'boolean' ? input.trackGitReview : base.trackGitReview,
-    syncAiHeartbeats:
-      typeof input.syncAiHeartbeats === 'boolean' ? input.syncAiHeartbeats : base.syncAiHeartbeats,
-    relayModeEnabled:
-      typeof input.relayModeEnabled === 'boolean' ? input.relayModeEnabled : base.relayModeEnabled,
+    trackGitReview: bool(input.trackGitReview, base.trackGitReview),
+    syncAiHeartbeats: bool(input.syncAiHeartbeats, base.syncAiHeartbeats),
+    relayModeEnabled: bool(input.relayModeEnabled, base.relayModeEnabled),
+    relayTargetMode:
+      input.relayTargetMode === 'open' || input.relayTargetMode === 'selected'
+        ? input.relayTargetMode
+        : base.relayTargetMode,
+    relayProjects: normalizeStringList(input.relayProjects, base.relayProjects, true),
     relayIntervalMinutes: clampInteger(
       input.relayIntervalMinutes,
       base.relayIntervalMinutes,
@@ -179,8 +192,8 @@ export function normalizeWakaTimeSettings(
       10,
       120
     ),
-    debugLogging: typeof input.debugLogging === 'boolean' ? input.debugLogging : base.debugLogging,
-    excludePatterns
+    debugLogging: bool(input.debugLogging, base.debugLogging),
+    excludePatterns: normalizeStringList(input.excludePatterns, base.excludePatterns)
   }
 }
 
@@ -281,6 +294,8 @@ export type WakaTimeStatusSnapshot = {
   sentCountSession: number
   activeAgentCount: number
   relayActive: boolean
+  relayTargetMode?: WakaTimeRelayTargetMode
+  relayProjects?: string[]
   openProjectCount: number
   lastSentAt: number | null
   recentEvents: WakaTimePipelineEvent[]
