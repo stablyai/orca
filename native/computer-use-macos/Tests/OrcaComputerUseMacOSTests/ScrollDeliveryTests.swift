@@ -144,6 +144,12 @@ final class ScrollDeliveryTests: XCTestCase {
         XCTAssertEqual(reversed.performed, ["AXScrollDownByPage", "AXScrollDownByPage"])
         XCTAssertEqual(wrong, .wrongDirection(actionName: "AXScrollDownByPage", position: ScrollPositionReport(axis: .vertical, before: 0.2, after: 0.1)))
 
+        let netZero = FakeScrollAX(value: 0.2)
+        netZero.scriptedReadings = [0.5, 0.2]
+        let returned = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 2, knownInverted: false, ax: netZero)
+        XCTAssertEqual(netZero.performed, ["AXScrollDownByPage", "AXScrollDownByPage"])
+        XCTAssertEqual(returned, .moved(actionName: "AXScrollDownByPage", position: ScrollPositionReport(axis: .vertical, before: 0.2, after: 0.2), verified: false, detectedInverted: nil))
+
         let lost = FakeScrollAX(value: 0.2)
         lost.scriptedReadings = [0.5, nil]
         let indeterminate = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 2, knownInverted: false, ax: lost)

@@ -261,7 +261,8 @@ public enum ScrollDelivery {
         case .opposite:
             return .wrongDirection(actionName: action, position: report)
         case .unchanged:
-            return .noEffect(actionName: action, position: report)
+            // Why: page actions already moved the view earlier in this request, so report the final position without wheel fallback.
+            return .moved(actionName: action, position: report, verified: false, detectedInverted: nil)
         }
     }
 

@@ -1711,34 +1711,39 @@ private func enclosingScrollTarget(
 ) -> ScrollTarget? {
     var current: AXUIElement? = start
     var crossedWebArea = false
-    var fallbackScrollArea: ScrollTarget?
+    var selected: (scrollArea: AXUIElement, isDirectElement: Bool)?
+    var fallbackScrollArea: (scrollArea: AXUIElement, isDirectElement: Bool)?
     for depth in 0..<64 {
-        guard !ax.unanswered, let node = current else { return fallbackScrollArea }
+        guard !ax.unanswered, let node = current else { break }
         let role = ax.stringAttribute(node, kAXRoleAttribute as String)
         if role == "AXWebArea" {
             crossedWebArea = true
+            if selected != nil { break }
         }
-        let isDirectElement = depth == 0
-        let nodeActions = ax.availableActions(of: node)
-        let hasDirectPageAction = allowDirectUnverified && isDirectElement && nodeActions.contains(direction.pageAction)
-        let hasPageAction = nodeActions.contains(direction.pageAction) || nodeActions.contains(direction.opposite.pageAction)
-        if role == "AXScrollArea" {
-            let candidate = ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea, isDirectElement: isDirectElement)
-            if hasDirectPageAction || ax.scrollBarElement(of: node, axis: direction.axis) != nil {
-                return candidate
+        if selected == nil {
+            let isDirectElement = depth == 0
+            let nodeActions = ax.availableActions(of: node)
+            let hasDirectPageAction = allowDirectUnverified && isDirectElement && nodeActions.contains(direction.pageAction)
+            let hasPageAction = nodeActions.contains(direction.pageAction) || nodeActions.contains(direction.opposite.pageAction)
+            if role == "AXScrollArea" {
+                if hasDirectPageAction || ax.scrollBarElement(of: node, axis: direction.axis) != nil {
+                    selected = (scrollArea: node, isDirectElement: isDirectElement)
+                    if crossedWebArea { break }
+                } else if fallbackScrollArea == nil {
+                    fallbackScrollArea = (scrollArea: node, isDirectElement: isDirectElement)
+                }
+            } else if hasDirectPageAction || (hasPageAction && ax.scrollBarElement(of: node, axis: direction.axis) != nil) {
+                selected = (scrollArea: node, isDirectElement: isDirectElement)
+                if crossedWebArea { break }
             }
-            if fallbackScrollArea == nil {
-                fallbackScrollArea = candidate
-            }
-        } else if hasDirectPageAction || (hasPageAction && ax.scrollBarElement(of: node, axis: direction.axis) != nil) {
-            return ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea, isDirectElement: isDirectElement)
         }
         if role == kAXWindowRole as String || role == "AXApplication" {
-            return fallbackScrollArea
+            break
         }
         current = ax.copyElement(node, kAXParentAttribute as String)
     }
-    return fallbackScrollArea
+    guard let chosen = selected ?? fallbackScrollArea else { return nil }
+    return ScrollTarget(scrollArea: chosen.scrollArea, crossedWebArea: crossedWebArea, isDirectElement: chosen.isDirectElement)
 }
 
 /// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
