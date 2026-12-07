@@ -264,7 +264,8 @@ async function performAddWorktree(
           'Reuse branch requires a remote-tracking ref when the local branch is missing.'
         )
       }
-      args.push(effectiveBase)
+      // Pin to the probed commit OID when available so creation and failure cleanup share one start point.
+      args.push(baseContext.effectiveBaseOid ?? effectiveBase)
     }
   }
   // Read Git's existing stderr meter without requesting extra progress output.

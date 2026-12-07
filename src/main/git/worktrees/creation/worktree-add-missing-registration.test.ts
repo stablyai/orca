@@ -97,6 +97,13 @@ describe('addWorktree recovery for stale missing registrations', () => {
       checkoutExistingBranch: true
     })
     expect(await git(['symbolic-ref', '--short', 'HEAD'], existingPath)).toBe('reuse-me')
+
+    const headDefaultPath = join(workspaceRoot, 'head-default-slot')
+    await git(['worktree', 'add', '-q', '-b', 'stale-head', headDefaultPath, 'HEAD'])
+    await removeTree(headDefaultPath)
+
+    await addWorktree(repoPath, headDefaultPath, 'fresh-head')
+    expect(await git(['symbolic-ref', '--short', 'HEAD'], headDefaultPath)).toBe('fresh-head')
   })
 
   it.skipIf(process.platform === 'win32')(
