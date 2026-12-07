@@ -1,5 +1,6 @@
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import type { GitLabMRInvolvement, MRListState } from '../../../shared/gitlab/gitlab-types'
+import { isGitLabLabelFilter } from '../../../shared/gitlab/gitlab-label-names'
 
 export type GitLabIssueListState = 'opened' | 'closed' | 'all'
 
@@ -46,6 +47,20 @@ export function gitLabIssueSearchQueryError(value: unknown): ClassifiedError | u
     Buffer.byteLength(value.trim(), 'utf8') > GITLAB_SEARCH_QUERY_MAX_BYTES
     ? { type: 'validation_error', message: 'This search is too long. Shorten it and try again.' }
     : undefined
+}
+
+// Refused rather than trimmed, so a caller never gets a broader list than it asked for.
+export function gitLabLabelFilterError(value: unknown): ClassifiedError | undefined {
+  return isGitLabLabelFilter(value)
+    ? undefined
+    : {
+        type: 'validation_error',
+        message: 'Labels must be distinct GitLab label names, at most 2 KB in all.'
+      }
+}
+
+export function gitLabLabelsParam(labels: readonly string[] | undefined): string {
+  return labels?.length ? `&labels=${encodeURIComponent(labels.join(','))}` : ''
 }
 
 export function normalizeGitLabIssueAssignee(value: unknown): '@me' | undefined {

@@ -3,6 +3,7 @@ import type { TaskSourceContext } from '../../../shared/work-items/task-source-c
 import type { Store } from '../../persistence/loading-store/store'
 import type { GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
 import {
+  gitLabLabelFilterError,
   normalizeGitLabMRInvolvement,
   normalizeGitLabMRListState,
   normalizeGitLabPositiveInteger,
@@ -66,12 +67,17 @@ export function registerGitLabMergeRequestQueryHandlers(
         perPage?: number
         query?: string
         involvement?: GitLabMRInvolvement
+        labels?: string[]
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const state = normalizeGitLabMRListState(args.state)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
       const perPage = normalizeGitLabPositiveInteger(args.perPage, 20, 100)
+      const labelError = gitLabLabelFilterError(args.labels)
+      if (labelError) {
+        return { items: [], page, perPage, totalCount: 0, totalPages: 0, error: labelError }
+      }
       return listMergeRequests(
         repo.path,
         state,
@@ -81,7 +87,10 @@ export function registerGitLabMergeRequestQueryHandlers(
         normalizeGitLabSearchQuery(args.query),
         repoConnectionId(repo),
         localGitOptionArgs(store, repo)[0] ?? {},
-        { involvement: normalizeGitLabMRInvolvement(args.involvement) }
+        {
+          involvement: normalizeGitLabMRInvolvement(args.involvement),
+          labels: args.labels
+        }
       )
     }
   )
