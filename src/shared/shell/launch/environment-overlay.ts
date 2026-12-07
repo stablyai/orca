@@ -1,3 +1,17 @@
+/** Reject empty names, whitespace, control chars, and `=`, which POSIX/Windows split as `NAME=VALUE`. */
+export function isValidEnvironmentVariableName(name: string): boolean {
+  if (name.length === 0 || /\s/.test(name)) {
+    return false
+  }
+  for (let i = 0; i < name.length; i += 1) {
+    const code = name.charCodeAt(i)
+    if (code < 0x20 || code === 0x7f || code === 0x3d) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,
