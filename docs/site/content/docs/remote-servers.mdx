@@ -224,7 +224,7 @@ To pin a release, replace `latest/download` with `download/v<version>`, and keep
 From a checkout of the Orca repository, review and run the Linux installer as the user who will run the server:
 
 ```bash
-bash scripts/install-orca-server.sh
+bash config/scripts/orcad-distribution/server-artifact/install-orca-server.sh
 ```
 
 Run the same command again for an on-demand update, or pass `--version X.Y.Z`, `--no-service`, or `--rollback`. The installer checks the archive's SHA256 checksum and uses the existing Orca systemd user service command by default. The listener binds to loopback unless you explicitly set `--bind`. For a private address, set both `--bind` and `--pairing-address` and use a trusted private network.

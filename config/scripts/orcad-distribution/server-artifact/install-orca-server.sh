@@ -12,7 +12,8 @@ RELEASES="$ROOT/releases"
 CURRENT="$ROOT/current"
 PREVIOUS="$ROOT/previous"
 CLI="$CURRENT/bin/orca-ide"
-UNIT="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/orca-serve.service"
+# Match the Linux path written by Orca's service installer.
+UNIT="$HOME/.config/systemd/user/orca-serve.service"
 MARKER="$ROOT/.managed-service"
 OPTIONS="$ROOT/.service-options"
 
