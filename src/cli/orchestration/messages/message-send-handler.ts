@@ -26,14 +26,11 @@ import { getOptionalStructuredMessagePayload } from './message-payload'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { refuseAgentServerRoute, requirePeerMailCarrier } from '../identity/agent-server-route'
-import {
-  resolveOrchestrationTerminalHandle,
-  throwNoActiveSenderTerminal
-} from '../identity/terminal-identity'
+import { throwNoActiveSenderTerminal } from '../identity/terminal-identity'
+import { resolveSendSender } from './send-sender'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
-import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
@@ -103,10 +100,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 
     // Preserve the env handle across remints for older runtimes' lifecycle ownership checks.
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
-    const declared = getOptionalStringFlag(flags, 'from')
-    const from = isBackgroundWakeSender(declared)
-      ? declared
-      : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+    const { from, automationSender } = await resolveSendSender(ctx, { to, type })
     const sendParams = {
       from,
       to,
@@ -125,7 +119,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       payload: getOptionalStructuredMessagePayload(flags),
       // Pane keys survive remints; sessions instead authenticate by injected id, never inherited pane keys.
       senderPaneKey:
-        from === undefined || readInjectedAgentSessionId()
+        from === undefined || automationSender || readInjectedAgentSessionId()
           ? undefined
           : process.env.ORCA_PANE_KEY || undefined,
       waitForLifecycleSettlement: type === 'worker_done' ? true : undefined,
