@@ -126,7 +126,7 @@ async function resolveExpectedBranchOid(
   const expectedStart = effectiveBase ?? 'HEAD'
   try {
     const { stdout } = await gitExecFileAsync(
-      ['log', '-g', '-n', '2', '--format=%H%x09%gs', branchRef],
+      ['log', '-g', '-n', '2', '--no-show-signature', '--format=%H%x09%gs', branchRef],
       execOptions
     )
     const entries = stdout
