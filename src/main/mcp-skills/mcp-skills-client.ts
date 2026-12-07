@@ -1,0 +1,266 @@
+import { spawnProcess } from '@orca/process-host'
+import {
+  forceTerminateProcessTree,
+  signalProcessTree
+} from '@orca/process-host/process-tree-termination'
+import { logChildStderr } from '../mcp-servers/shared-process/child-stdio-mcp-transport'
+import { prepareMcpCommandLaunch } from '../mcp-servers/shared-process/shared-mcp-processes'
+import { MAX_SKILL_MD_BYTES, record } from './mcp-skill-entries'
+import { isAnswerTo, parsedMessage, sseAnswer } from './mcp-skills-sse'
+
+export const MCP_MODERN_PROTOCOL_VERSION = '2026-07-28'
+
+export type McpSkillsServer =
+  | {
+      name: string
+      transport: 'stdio'
+      command: string
+      args: readonly string[]
+      env: Record<string, string>
+      cwd: string
+    }
+  | { name: string; transport: 'http'; url: string; headers: Record<string, string> }
+
+export type McpSkillsConnection = {
+  request: (
+    method: string,
+    params: Record<string, unknown>,
+    signal: AbortSignal
+  ) => Promise<unknown>
+  close: () => void
+}
+
+export class McpSkillsRequestError extends Error {
+  constructor(
+    readonly code: number | null,
+    message: string,
+    readonly httpStatus: number | null = null
+  ) {
+    super(message)
+    this.name = 'McpSkillsRequestError'
+  }
+}
+
+export class McpSkillsUnauthorizedError extends Error {
+  constructor() {
+    super('The server asked for a sign-in')
+    this.name = 'McpSkillsUnauthorizedError'
+  }
+}
+
+// JSON \u00XX escaping can expand up to 6x; cap above 6x SKILL.md plus envelope.
+const MAX_RESPONSE_BYTES = 6 * MAX_SKILL_MD_BYTES + 1024 * 1024
+const STOP_GRACE_MS = 2_000
+const NAMED_METHODS = new Set(['resources/read', 'skills/get'])
+
+function requestBody(id: number, method: string, params: Record<string, unknown>): string {
+  return JSON.stringify({
+    jsonrpc: '2.0',
+    id,
+    method,
+    params: {
+      ...params,
+      _meta: {
+        'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
+        'io.modelcontextprotocol/clientInfo': { name: 'orca', version: '1.0.0' },
+        'io.modelcontextprotocol/clientCapabilities': {}
+      }
+    }
+  })
+}
+
+function settle(message: Record<string, unknown>): unknown {
+  const error = record(message.error)
+  if (error) {
+    throw new McpSkillsRequestError(
+      typeof error.code === 'number' ? error.code : null,
+      typeof error.message === 'string' ? error.message.slice(0, 300) : 'request failed'
+    )
+  }
+  return message.result
+}
+
+function abortError(signal: AbortSignal): Error {
+  return signal.reason instanceof Error ? signal.reason : new Error('aborted')
+}
+
+async function openStdioSkillsConnection(
+  server: Extract<McpSkillsServer, { transport: 'stdio' }>,
+  signal?: AbortSignal
+): Promise<McpSkillsConnection> {
+  const launch = await prepareMcpCommandLaunch({ ...server, args: [...server.args] }, server.cwd)
+  signal?.throwIfAborted()
+  const child = spawnProcess({
+    program: launch.program,
+    args: launch.args,
+    cwd: launch.cwd,
+    env: launch.env,
+    stdio: 'pipe',
+    // Own process group on POSIX so stopping it also terminates wrapper children like npx.
+    detached: process.platform !== 'win32',
+    timeoutMs: null
+  })
+  logChildStderr(`${server.name} (skills)`, child)
+  const waiting = new Map<
+    number,
+    { resolve: (m: Record<string, unknown>) => void; reject: (e: Error) => void }
+  >()
+  let ended: Error | null = null
+  const end = (error: Error): void => {
+    ended ??= error
+    for (const pending of waiting.values()) {
+      pending.reject(ended)
+    }
+    waiting.clear()
+  }
+  child.once('error', end)
+  child.once('close', () => end(new Error('The server’s process has ended.')))
+  child.stdin.on('error', () => {})
+  let pieces: string[] = []
+  let bufferedBytes = 0
+  child.stdout.setEncoding('utf8')
+  child.stdout.on('data', (chunk: string) => {
+    bufferedBytes += Buffer.byteLength(chunk)
+    if (bufferedBytes > MAX_RESPONSE_BYTES) {
+      end(new Error('The server’s answer is too large.'))
+      pieces = []
+      bufferedBytes = 0
+      return
+    }
+    const lines = chunk.split('\n')
+    const unfinished = lines.pop()!
+    if (lines.length === 0) {
+      pieces.push(unfinished)
+      return
+    }
+    lines[0] = pieces.join('') + lines[0]
+    pieces = unfinished ? [unfinished] : []
+    bufferedBytes = Buffer.byteLength(unfinished)
+    for (const line of lines) {
+      const message = parsedMessage(line)
+      const id = message?.id
+      if (message && typeof id === 'number' && isAnswerTo(message, id)) {
+        waiting.get(id)?.resolve(message)
+        waiting.delete(id)
+      }
+    }
+  })
+  let nextId = 1
+  let closed = false
+  return {
+    request: (method, params, reqSignal) => {
+      if (ended) {
+        return Promise.reject(ended)
+      }
+      if (reqSignal.aborted) {
+        return Promise.reject(abortError(reqSignal))
+      }
+      const id = nextId++
+      return new Promise<Record<string, unknown>>((resolve, reject) => {
+        const onAbort = (): void => {
+          waiting.delete(id)
+          reject(abortError(reqSignal))
+        }
+        reqSignal.addEventListener('abort', onAbort, { once: true })
+        waiting.set(id, {
+          resolve: (message) => {
+            reqSignal.removeEventListener('abort', onAbort)
+            resolve(message)
+          },
+          reject: (error) => {
+            reqSignal.removeEventListener('abort', onAbort)
+            reject(error)
+          }
+        })
+        child.stdin.write(`${requestBody(id, method, params)}\n`)
+      }).then(settle)
+    },
+    close: () => {
+      if (closed) {
+        return
+      }
+      closed = true
+      end(new Error('closed'))
+      child.stdin.end()
+      void signalProcessTree(child, 'SIGTERM')
+      setTimeout(() => void forceTerminateProcessTree(child), STOP_GRACE_MS).unref()
+    }
+  }
+}
+
+async function boundedText(response: Response): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader) {
+    return ''
+  }
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) {
+      break
+    }
+    size += value.byteLength
+    if (size > MAX_RESPONSE_BYTES) {
+      await reader.cancel()
+      throw new Error('The server’s answer is too large.')
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+function mcpHeaderValue(value: string): string {
+  return /^[\x20-\x7e]*$/.test(value)
+    ? value
+    : `=?base64?${Buffer.from(value).toString('base64')}?=`
+}
+
+export function httpSkillsConnection(
+  server: Extract<McpSkillsServer, { transport: 'http' }>,
+  fetchImpl: typeof fetch = fetch
+): McpSkillsConnection {
+  let nextId = 1
+  return {
+    request: async (method, params, signal) => {
+      const id = nextId++
+      const response = await fetchImpl(server.url, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: {
+          ...server.headers,
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          'mcp-protocol-version': MCP_MODERN_PROTOCOL_VERSION,
+          'mcp-method': method,
+          ...(NAMED_METHODS.has(method) && typeof params.uri === 'string'
+            ? { 'mcp-name': mcpHeaderValue(params.uri) }
+            : {})
+        },
+        body: requestBody(id, method, params)
+      })
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel()
+        throw new McpSkillsUnauthorizedError()
+      }
+      const message = response.headers.get('content-type')?.includes('text/event-stream')
+        ? await sseAnswer(response, id, MAX_RESPONSE_BYTES)
+        : parsedMessage(await boundedText(response))
+      if (!message || !isAnswerTo(message, id)) {
+        throw new McpSkillsRequestError(null, `HTTP ${response.status}`, response.status)
+      }
+      return settle(message)
+    },
+    close: () => {}
+  }
+}
+
+export async function openMcpSkillsConnection(
+  server: McpSkillsServer,
+  signal?: AbortSignal
+): Promise<McpSkillsConnection> {
+  return server.transport === 'stdio'
+    ? openStdioSkillsConnection(server, signal)
+    : httpSkillsConnection(server)
+}
