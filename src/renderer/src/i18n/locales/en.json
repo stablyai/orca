@@ -34137,6 +34137,25 @@
       }
     }
   },
+  "botDashboard": {
+    "title": "Bots",
+    "open": "Bots board",
+    "close": "Close Bots board",
+    "lane": {
+      "needsYou": "Needs you",
+      "working": "Working",
+      "waiting": "Waiting"
+    },
+    "search": {
+      "placeholder": "Search bot, computer, or group…",
+      "label": "Search bots"
+    },
+    "filters": {
+      "thisComputer": "This computer",
+      "computer": "Computer",
+      "group": "Group"
+    }
+  },
   "plugins": {
     "blockedByTeam": "Blocked by your team.",
     "requiredFailures": {

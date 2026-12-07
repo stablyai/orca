@@ -34770,6 +34770,25 @@
       "unshared": "Cet agent n'est plus partagé."
     }
   },
+  "botDashboard": {
+    "title": "Bots",
+    "open": "Tableau de bord des bots",
+    "close": "Fermer le tableau de bord des bots",
+    "lane": {
+      "needsYou": "Vous concerne",
+      "working": "En cours",
+      "waiting": "En attente"
+    },
+    "search": {
+      "placeholder": "Rechercher un bot, un ordinateur ou un groupe…",
+      "label": "Rechercher des bots"
+    },
+    "filters": {
+      "thisComputer": "Cet ordinateur",
+      "computer": "Ordinateur",
+      "group": "Groupe"
+    }
+  },
   "plugins": {
     "blockedByTeam": "Bloqué par votre équipe.",
     "requiredFailures": {
