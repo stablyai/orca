@@ -75,6 +75,7 @@ const openReply = z.lazy(() =>
     result: z.object({
       executionHost: z.string(),
       source: ExpectedRuntimeSourceSchema,
+      label: z.string(),
       flowId: z.string().uuid()
     })
   })

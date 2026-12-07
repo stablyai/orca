@@ -72,7 +72,7 @@ export class RuntimeRpcJiraMobileSetup {
   constructor(
     private readonly runtime: Pick<
       OrcaRuntimeService,
-      'requireStore' | 'getRuntimeId' | 'getClientSettings'
+      'requireStore' | 'getRuntimeId' | 'readMachineName' | 'machineNameReady'
     >
   ) {}
 
@@ -258,15 +258,14 @@ export class RuntimeRpcJiraMobileSetup {
   ): Promise<JiraSetupDestination> {
     const selected = parseExecutionHostId(flow.selection.tag)
     if (selected?.kind === 'local') {
+      // Same bounded wait status uses, so the label is the name status publishes: the configured
+      // name, else the detected one. The phone names an empty label itself, in its own language.
+      await owner.wait(() => this.runtime.machineNameReady())
       const source = this.localSource()
       if (!source) {
         throw jiraDestinationChanged()
       }
-      return {
-        executionHost: selected.id,
-        source,
-        label: this.runtime.getClientSettings().machineName || 'This computer'
-      }
+      return { executionHost: selected.id, source, label: this.runtime.readMachineName() }
     }
     if (selected?.kind !== 'runtime' || !hop.relay) {
       throw new JiraSetupRefusal(
