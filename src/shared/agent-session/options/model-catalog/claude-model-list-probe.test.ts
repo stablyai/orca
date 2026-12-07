@@ -81,3 +81,69 @@ describe('parseClaudeModelList labels', () => {
     ])
   })
 })
+
+const BARE_ROUTE = 'ccs-claude-example--claude-opus-5-5'
+const VARIANT_ROUTE = `${BARE_ROUTE}[1m]`
+
+describe('parseClaudeModelList context variants', () => {
+  it('keeps the explicit 1M variant and the default row distinct', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        {
+          value: 'default',
+          displayName: 'Default (recommended)',
+          resolvedModel: BARE_ROUTE
+        },
+        {
+          value: VARIANT_ROUTE,
+          displayName: 'Opus 5.5 (Example Gateway)',
+          resolvedModel: BARE_ROUTE
+        }
+      ])
+    )
+
+    expect(rows.map((row) => row.id)).toEqual([VARIANT_ROUTE, BARE_ROUTE])
+    expect(rows[0]).toMatchObject({
+      id: VARIANT_ROUTE,
+      label: 'Opus 5.5 (Example Gateway)',
+      resolvedModel: BARE_ROUTE
+    })
+    expect(rows[1]).toMatchObject({
+      id: BARE_ROUTE,
+      label: 'Default (recommended)',
+      resolvedModel: BARE_ROUTE,
+      isDefault: true
+    })
+  })
+
+  it('does not add a generated bare row beside a context variant', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        {
+          value: VARIANT_ROUTE,
+          displayName: 'Opus 5.5 (Example Gateway)',
+          resolvedModel: BARE_ROUTE
+        }
+      ])
+    )
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ id: VARIANT_ROUTE, label: 'Opus 5.5 (Example Gateway)' })
+  })
+
+  it('still keys a plain alias by the versioned route it runs', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        {
+          value: 'opus',
+          displayName: 'Opus 5.5',
+          resolvedModel: 'claude-opus-5-5'
+        }
+      ])
+    )
+
+    expect(rows.map((row) => row.id)).toEqual(['claude-opus-5-5', 'opus'])
+    expect(rows[0]).toMatchObject({ id: 'claude-opus-5-5', resolvedModel: 'claude-opus-5-5' })
+    expect(rows[1]).toMatchObject({ id: 'opus', resolvedModel: 'claude-opus-5-5' })
+  })
+})

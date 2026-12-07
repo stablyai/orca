@@ -175,16 +175,27 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
     const listed: ClaudeListedModel[] = []
     for (const entry of [...rows, ...models.filter((entry) => !rows.includes(entry))]) {
       const model = toListedModel(entry)
+      if (!model) {
+        continue
+      }
       const resolved = resolvedModelOf(entry)
-      const id = resolved ?? model?.id
-      if (!model || !id || id === 'default' || listed.some((row) => row.id === id)) {
+      // A context variant (`<route>[1m]`) stays selectable by its exact value; collapsing it
+      // onto the bare route would add a second, generated row for the same choice.
+      const isContextVariant =
+        resolved !== null && model.id !== resolved && /\[[^\]]+\]$/.test(model.id)
+      const id = isContextVariant ? model.id : (resolved ?? model.id)
+      if (!id || id === 'default' || listed.some((row) => row.id === id)) {
         continue
       }
       listed.push({
         ...model,
         id,
         ...(resolved ? { resolvedModel: resolved } : {}),
-        ...(resolved && resolved !== model.id ? { label: claudeListedModelLabel(resolved) } : {}),
+        // Keep the CLI's label for the default row and context variants; a plain alias is named by
+        // the versioned route it runs, like the native-chat listing.
+        ...(resolved && resolved !== model.id && model.id !== 'default' && !isContextVariant
+          ? { label: claudeListedModelLabel(resolved) }
+          : {}),
         ...(defaultRuns !== null && id === defaultRuns ? { isDefault: true as const } : {})
       })
     }
