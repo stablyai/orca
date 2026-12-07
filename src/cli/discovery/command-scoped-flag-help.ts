@@ -160,6 +160,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--body-file <path|->   Read message body from a file or stdin (avoids shell quoting)',
     type: '--type <type>          status (default), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question',
     priority: '--priority <level>     Message priority: normal, high, or urgent',
+    delivery:
+      '--delivery <queue|immediate> Default: queue; immediate refuses busy, held, or settled local workers',
     'thread-id': '--thread-id <id>       Thread or parent message ID',
     payload:
       '--payload <json>       Raw structured payload JSON (prefer --task-id/--dispatch-id/--outcome)',

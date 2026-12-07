@@ -70,7 +70,7 @@ export function BotItemQuickReplyRows({
   /** Controlled checked labels, when the parent owns them (e.g. footer Send in multi-question asks). */
   checked?: ReadonlySet<string>
   onCheckedChange?: (update: (previous: ReadonlySet<string>) => ReadonlySet<string>) => void
-  onOther: (words: string) => void
+  onOther: (words: string) => boolean | void
   /** Answer in the comment box instead, which can attach files: it names this question again. The
    *  only way for a question with no replies; Shift- or Alt-Enter in Other… otherwise. */
   onAnswerInBox: (words: string) => void
@@ -132,8 +132,9 @@ export function BotItemQuickReplyRows({
     if (!answer) {
       return
     }
-    clearUncontrolled()
-    onOther(answer)
+    if (onOther(answer) !== false) {
+      clearUncontrolled()
+    }
   }
 
   const sendToBox = (extra?: string): void => {
@@ -150,8 +151,9 @@ export function BotItemQuickReplyRows({
     const words = other.trim()
     if (words) {
       // A controlled field is cleared by its owner once the answer is taken.
-      clearUncontrolled()
-      onOther(words)
+      if (onOther(words) !== false) {
+        clearUncontrolled()
+      }
     } else if (recommended) {
       pick(recommended)
     }

@@ -1622,6 +1622,21 @@
         "switch": "切换",
         "unvetted": "未经验证的版本可能无法运行；允许降级到旧版。"
       }
+    },
+    "integrations": {
+      "gitea": {
+        "invalidServerUrl": "请输入有效的 http:// 或 https:// Gitea 服务器 URL。",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea 服务器 URL",
+        "saveServerUrl": "保存",
+        "tokenNeedsServerUrlMessage": "已设置 <tokenEnv>{{tokenEnv}}</tokenEnv>。请在下方输入你的 Gitea 服务器 URL（或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），以确保 Orca 仅将令牌发送到你的 Gitea 主机。",
+        "configureServerUrlMessage": "公开仓库会通过其 Git 远程地址自动检测。对于私有仓库，请设置 <tokenEnv>{{tokenEnv}}</tokenEnv> 并在下方输入你的 Gitea 服务器 URL（或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。",
+        "saveFailed": "保存 Gitea 服务器 URL 失败。",
+        "envOverrideNotice": "当前环境已设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>，将覆盖“设置”中保存的 URL。",
+        "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
+        "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
+        "retryLoad": "重试"
+      }
     }
   },
   "menu": {
@@ -26118,16 +26133,6 @@
       "showLinked_other": "显示 {{count}} 个关联的审查和任务",
       "linkedCount_other": "已关联 {{count}} 项",
       "labels": "标签：{{labels}}",
-      "peek": {
-        "closed": "已关闭",
-        "open": "开放",
-        "merged": "已合并",
-        "draft": "草稿",
-        "failing": "失败",
-        "running": "待处理",
-        "cancelled": "已取消",
-        "passing": "通过"
-      },
       "addEmoji": "添加表情符号",
       "addEmojiTooltip": "添加表情符号（或输入 :）",
       "noEmojiFound": "未找到表情符号"

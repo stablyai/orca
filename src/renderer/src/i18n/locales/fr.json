@@ -2077,7 +2077,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> est défini. Saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) pour qu’Orca envoie votre jeton uniquement à votre hôte Gitea.",
-        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Saisissez une URL de serveur Gitea valide commençant par http:// ou https://.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "URL du serveur Gitea",
+        "saveServerUrl": "Enregistrer",
+        "saveFailed": "Impossible d’enregistrer l’URL du serveur Gitea.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> est définie dans cet environnement et remplace l’URL enregistrée dans les Paramètres.",
+        "remoteHostUnsupported": "Mettez à jour Orca sur cet hôte ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> pour configurer l’URL du serveur Gitea.",
+        "loadFailed": "Impossible de charger l’URL du serveur Gitea enregistrée pour cet hôte.",
+        "retryLoad": "Réessayer"
       }
     }
   },
@@ -26909,17 +26918,7 @@
       "addEmoji": "Ajouter un emoji",
       "addEmojiTooltip": "Ajouter un emoji (ou tapez :)",
       "noEmojiFound": "Aucun emoji trouvé",
-      "labels": "Libellés : {{labels}}",
-      "peek": {
-        "closed": "fermée",
-        "open": "ouverte",
-        "merged": "fusionnée",
-        "draft": "brouillon",
-        "failing": "en échec",
-        "running": "en attente",
-        "cancelled": "annulés",
-        "passing": "réussis"
-      }
+      "labels": "Libellés : {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
