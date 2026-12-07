@@ -8,6 +8,12 @@ export type GpuPreferenceSettings = {
   gpuPreference?: GpuPreference
 }
 
+/** What this desktop process launched with (null when it ignored the setting, e.g. safe graphics) and the GPU it renders on. */
+export type GpuPreferenceStatus = {
+  launchedWith: GpuPreference | null
+  activeGpuName: string | null
+}
+
 export const DEFAULT_GPU_PREFERENCE: GpuPreference = 'auto'
 
 export function normalizeGpuPreference(value: unknown): GpuPreference {

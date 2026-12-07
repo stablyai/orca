@@ -88,16 +88,22 @@ export function writeGpuPreferenceMarker(
   }
 }
 
-/** Pre-ready read; any doubt about the profile's authority falls back to the OS default. */
+// Null until this process applies a preference; safe-graphics launches never do.
+let launchedGpuPreference: GpuPreference | null = null
+
+/** Pre-ready read, remembered as this process's choice; any doubt about the profile's authority falls back to the OS default. */
 export function readGpuPreferenceForLaunch(userDataPath: string): GpuPreference {
   const activeProfileId = readActiveProfileId(userDataPath)
-  if (
+  launchedGpuPreference =
     typeof activeProfileId !== 'string' ||
     hasMissingProfileStateDatabaseWithRetainedAuthority(userDataPath, activeProfileId)
-  ) {
-    return DEFAULT_GPU_PREFERENCE
-  }
-  return readGpuPreferenceMarker(userDataPath, activeProfileId) ?? DEFAULT_GPU_PREFERENCE
+      ? DEFAULT_GPU_PREFERENCE
+      : (readGpuPreferenceMarker(userDataPath, activeProfileId) ?? DEFAULT_GPU_PREFERENCE)
+  return launchedGpuPreference
+}
+
+export function getLaunchedGpuPreference(): GpuPreference | null {
+  return launchedGpuPreference
 }
 
 export function gpuPreferenceChromiumSwitch(

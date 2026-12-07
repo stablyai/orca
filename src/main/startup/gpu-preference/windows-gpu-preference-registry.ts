@@ -47,6 +47,9 @@ async function syncOnce({ preference, exePath, userDataPath }: SyncOptions): Pro
   }
   const statePath = join(userDataPath, STATE_FILE)
   const entries = readState(statePath)
+  if (entries === null) {
+    return
+  }
   const plan = planWindowsGpuPreference(preference, current, entries[exePath] ?? null)
   const nextEntries = withOwnership(entries, exePath, plan.ownership)
   if (plan.ownership !== null) {
@@ -74,12 +77,23 @@ function readCurrentValue(exePath: string): string | null | undefined {
   return entry.type === WINDOWS_REG_SZ && typeof entry.value === 'string' ? entry.value : undefined
 }
 
-function readState(statePath: string): Record<string, WindowsGpuPreferenceOwnership> {
+/** Only a missing file means no ownership; a locked or corrupt one must not be overwritten. */
+function readState(statePath: string): Record<string, WindowsGpuPreferenceOwnership> | null {
+  let text: string
   try {
-    return parseWindowsGpuPreferenceState(readFileSync(statePath, 'utf-8'))
-  } catch {
-    return {}
+    text = readFileSync(statePath, 'utf-8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return {}
+    }
+    console.warn('[gpu-preference] Could not read the registry ownership state:', error)
+    return null
   }
+  const entries = parseWindowsGpuPreferenceState(text)
+  if (entries === null) {
+    console.warn('[gpu-preference] The registry ownership state is unreadable; leaving it as is.')
+  }
+  return entries
 }
 
 function writeState(

@@ -4,6 +4,7 @@ import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-com
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 import { writeGpuPreferenceMarker } from './gpu-preference/gpu-preference-marker'
 import { normalizeGpuPreference } from '../../shared/settings/gpu-preference'
+import { mainProcessState } from './main-process-state'
 
 /** Startup GPU choice: the pre-ready marker for Chromium and, on Windows, the per-app graphics registry value. */
 function applyGpuPreferenceSetting(
@@ -12,7 +13,8 @@ function applyGpuPreferenceSetting(
 ): void {
   const preference = normalizeGpuPreference(value)
   writeGpuPreferenceMarker(options.canonicalUserDataPath, preference, options.profileId)
-  if (process.platform === 'win32') {
+  // A safe-graphics launch is recovering from GPU crashes; do not reinforce the choice that may cause them.
+  if (process.platform === 'win32' && !mainProcessState.gpuFallbackActiveThisLaunch) {
     void import('./gpu-preference/windows-gpu-preference-registry').then(
       ({ syncWindowsGpuPreferenceRegistry }) =>
         syncWindowsGpuPreferenceRegistry({

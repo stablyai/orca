@@ -4,7 +4,8 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import {
   GPU_PREFERENCES,
   normalizeGpuPreference,
-  type GpuPreference
+  type GpuPreference,
+  type GpuPreferenceStatus
 } from '../../../../../shared/settings/gpu-preference'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,17 +35,22 @@ export function GpuPreferenceSetting({
   const preference = normalizeGpuPreference(settings.gpuPreference)
   const initialPreferenceRef = useRef(preference)
   const [relaunching, setRelaunching] = useState(false)
-  const [activeGpuName, setActiveGpuName] = useState<string | null>(null)
-  const restartRequired = preference !== initialPreferenceRef.current
+  const [status, setStatus] = useState<GpuPreferenceStatus | null>(null)
+  const activeGpuName = status?.activeGpuName ?? null
+  // Compare with what this process launched with, so a remount still shows a pending change;
+  // a safe-graphics launch (launchedWith null) ignores the setting, so a restart would not apply it.
+  const restartRequired = status
+    ? status.launchedWith !== null && preference !== status.launchedWith
+    : preference !== initialPreferenceRef.current
   const entry = getAdvancedSearchEntry().gpuPreference
 
   useEffect(() => {
     let cancelled = false
     void window.api.app
-      .getActiveGpuName?.()
-      .then((name) => {
+      .getGpuPreferenceStatus?.()
+      .then((next) => {
         if (!cancelled) {
-          setActiveGpuName(name)
+          setStatus(next)
         }
       })
       .catch(() => undefined)

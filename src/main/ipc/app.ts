@@ -6,6 +6,9 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
+import type { GpuPreferenceStatus } from '../../shared/settings/gpu-preference'
+// Static: the launch choice lives in this module's state, recorded during preflight.
+import { getLaunchedGpuPreference } from '../startup/gpu-preference/gpu-preference-marker'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import {
@@ -174,18 +177,19 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
       await import('../windows/windows-administrator-status')
     return getWindowsAdministratorStatus()
   })
-  ipcMain.handle('app:getActiveGpuName', async (): Promise<string | null> => {
+  ipcMain.handle('app:getGpuPreferenceStatus', async (): Promise<GpuPreferenceStatus> => {
     const { activeGpuDisplayName } =
       await import('../crash-reporting/capture/gpu-crash-diagnostics')
+    let activeGpuName: string | null = null
     try {
       // Windows basic info often lacks the device name; complete info adds it.
-      return (
+      activeGpuName =
         activeGpuDisplayName(await app.getGPUInfo('basic')) ??
         activeGpuDisplayName(await app.getGPUInfo('complete'))
-      )
     } catch {
-      return null
+      // The GPU process may be gone; the launch choice is still known.
     }
+    return { launchedWith: getLaunchedGpuPreference(), activeGpuName }
   })
   ipcMain.handle('app:getMacosUpgradeSupport', async (_event, minimumMacosVersion: unknown) => {
     const { getMacosUpgradeSupport } =

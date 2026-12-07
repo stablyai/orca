@@ -1,6 +1,6 @@
 import type { GpuPreference } from '../../../shared/settings/gpu-preference'
 
-/** What the value held before Orca first overwrote it (null = absent), and what Orca wrote. */
+/** The full value before Orca first changed it (null = absent), and the full value Orca wrote. */
 export type WindowsGpuPreferenceOwnership = {
   previous: string | null
   written: string
@@ -18,17 +18,65 @@ export type WindowsGpuPreferencePlan = {
 }
 
 const STATE_SCHEME_VERSION = 1
+const GPU_PREFERENCE_FLAG = 'gpupreference'
 
-/** Data format of HKCU\Software\Microsoft\DirectX\UserGpuPreferences (Settings > Display > Graphics). */
-export function windowsGpuPreferenceRegistryData(preference: GpuPreference): string | null {
+type RegistryFlag = { key: string; value: string | null }
+
+/** GpuPreference flag value Windows Settings > Display > Graphics uses; null leaves the choice to Windows. */
+export function windowsGpuPreferenceFlag(preference: GpuPreference): string | null {
   switch (preference) {
     case 'low-power':
-      return 'GpuPreference=1;'
+      return '1'
     case 'high-performance':
-      return 'GpuPreference=2;'
+      return '2'
     case 'auto':
       return null
   }
+}
+
+/** The value holds ';'-separated flags such as 'SwapEffectUpgradeEnable=1;GpuPreference=2;'. */
+function parseFlags(data: string | null): RegistryFlag[] {
+  if (data === null) {
+    return []
+  }
+  return data
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .map((part) => {
+      const separator = part.indexOf('=')
+      return separator === -1
+        ? { key: part, value: null }
+        : { key: part.slice(0, separator), value: part.slice(separator + 1) }
+    })
+}
+
+function serializeFlags(flags: RegistryFlag[]): string | null {
+  if (flags.length === 0) {
+    return null
+  }
+  return flags.map(({ key, value }) => (value === null ? `${key};` : `${key}=${value};`)).join('')
+}
+
+function isGpuPreferenceFlag(flag: RegistryFlag): boolean {
+  return flag.key.trim().toLowerCase() === GPU_PREFERENCE_FLAG
+}
+
+export function readGpuPreferenceFlag(data: string | null): string | null {
+  return parseFlags(data).find(isGpuPreferenceFlag)?.value ?? null
+}
+
+/** Sets or removes only GpuPreference, keeping every other flag; null means nothing is left. */
+export function withGpuPreferenceFlag(data: string | null, flag: string | null): string | null {
+  const flags = parseFlags(data)
+  const index = flags.findIndex(isGpuPreferenceFlag)
+  const others = flags.filter((entry) => !isGpuPreferenceFlag(entry))
+  if (flag === null) {
+    return serializeFlags(others)
+  }
+  const replacement = { key: index === -1 ? 'GpuPreference' : flags[index].key, value: flag }
+  const position = index === -1 ? others.length : index
+  return serializeFlags([...others.slice(0, position), replacement, ...others.slice(position)])
 }
 
 export function planWindowsGpuPreference(
@@ -36,52 +84,65 @@ export function planWindowsGpuPreference(
   current: string | null,
   owned: WindowsGpuPreferenceOwnership | null
 ): WindowsGpuPreferencePlan {
-  const desired = windowsGpuPreferenceRegistryData(preference)
-  if (desired !== null) {
-    if (current === desired) {
-      return { action: { kind: 'none' }, ownership: owned && { ...owned, written: desired } }
+  const desiredFlag = windowsGpuPreferenceFlag(preference)
+  const currentFlag = readGpuPreferenceFlag(current)
+  // A GpuPreference changed in Windows Settings since Orca wrote it belongs to the user again.
+  const stillOurs = owned !== null && currentFlag === readGpuPreferenceFlag(owned.written)
+  if (desiredFlag !== null) {
+    if (currentFlag === desiredFlag && current !== null) {
+      return {
+        action: { kind: 'none' },
+        ownership: stillOurs ? { previous: owned.previous, written: current } : null
+      }
     }
-    // Only the first overwrite records the user's original value.
+    const next = withGpuPreferenceFlag(current, desiredFlag) ?? ''
     return {
-      action: { kind: 'set', data: desired },
-      ownership: { previous: owned ? owned.previous : current, written: desired }
+      action: { kind: 'set', data: next },
+      // Only the first overwrite of a user-owned value records it.
+      ownership: { previous: stillOurs ? owned.previous : current, written: next }
     }
   }
-  if (owned === null || current !== owned.written) {
-    // Never ours, or changed in Windows Settings since we wrote it: leave the user's value alone.
+  if (!stillOurs) {
+    return { action: { kind: 'none' }, ownership: null }
+  }
+  // Restores the original GpuPreference (or its absence) and keeps flags Windows owns.
+  const restored = withGpuPreferenceFlag(current, readGpuPreferenceFlag(owned.previous))
+  if (restored === current) {
     return { action: { kind: 'none' }, ownership: null }
   }
   return {
-    action: owned.previous === null ? { kind: 'delete' } : { kind: 'set', data: owned.previous },
+    action: restored === null ? { kind: 'delete' } : { kind: 'set', data: restored },
     ownership: null
   }
 }
 
-/** Ownership keyed by exe path; malformed entries are dropped so a bad file cannot block restores of good ones. */
+/** Ownership keyed by exe path; null means the file is not a readable state file, so nothing may be written over it. */
 export function parseWindowsGpuPreferenceState(
   text: string
-): Record<string, WindowsGpuPreferenceOwnership> {
-  const entries: Record<string, WindowsGpuPreferenceOwnership> = {}
+): Record<string, WindowsGpuPreferenceOwnership> | null {
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(text)
-    if (!isRecord(parsed) || parsed.schemeVersion !== STATE_SCHEME_VERSION) {
-      return entries
-    }
-    if (!isRecord(parsed.entries)) {
-      return entries
-    }
-    for (const [exePath, entry] of Object.entries(parsed.entries)) {
-      if (
-        exePath.length > 0 &&
-        isRecord(entry) &&
-        (entry.previous === null || typeof entry.previous === 'string') &&
-        typeof entry.written === 'string'
-      ) {
-        entries[exePath] = { previous: entry.previous, written: entry.written }
-      }
-    }
+    parsed = JSON.parse(text)
   } catch {
-    // Unreadable state means Orca owns nothing it can safely restore.
+    return null
+  }
+  if (
+    !isRecord(parsed) ||
+    parsed.schemeVersion !== STATE_SCHEME_VERSION ||
+    !isRecord(parsed.entries)
+  ) {
+    return null
+  }
+  const entries: Record<string, WindowsGpuPreferenceOwnership> = {}
+  for (const [exePath, entry] of Object.entries(parsed.entries)) {
+    if (
+      exePath.length > 0 &&
+      isRecord(entry) &&
+      (entry.previous === null || typeof entry.previous === 'string') &&
+      typeof entry.written === 'string'
+    ) {
+      entries[exePath] = { previous: entry.previous, written: entry.written }
+    }
   }
   return entries
 }
