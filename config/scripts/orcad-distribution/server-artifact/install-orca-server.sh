@@ -488,6 +488,9 @@ PYPLAN
     same_unit && systemctl --user daemon-reload || die 'Could not load the new Orca service.'
   fi
   same_loaded_unit || die 'Orca service changed before activation; leaving it untouched.'
+  # Match serve service install: allow an explicit activation to retry a crashed build.
+  # The healthy same-version no-op above leaves this profile state alone.
+  rm -f -- "$DATA_DIR/serve-supervisor-brake.json" || die 'Could not reset the Orca supervisor crash brake.'
   START_ATTEMPTED=1
   systemctl --user start orca-serve.service || die 'Could not start the Orca service.'
   wait_ready || die 'The new Orca runtime did not become ready.'

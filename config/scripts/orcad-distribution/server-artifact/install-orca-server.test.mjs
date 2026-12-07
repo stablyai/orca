@@ -178,6 +178,40 @@ describe.skipIf(process.platform !== 'linux')('standalone Orca server installer'
     }
   )
 
+  it('retries a stopped build after a crash brake without restarting a healthy same-version install', () => {
+    const f = fixture()
+    serviceManager(f)
+    f.release('1.4.295', serviceCli(true))
+    releaseMetadata(f)
+    symlinkSync('releases/1.4.295', f.current)
+    const originalUnit = '# preserve the existing unit\n'
+    writeFileSync(f.unit, originalUnit)
+    writeFileSync(join(f.root, '.managed-service'), '')
+    writeFileSync(join(f.root, '.service-options'), '6768\n127.0.0.1\n127.0.0.1\n')
+    const profile = join(f.config, 'orca')
+    mkdirSync(profile, { recursive: true })
+    const brake = join(profile, 'serve-supervisor-brake.json')
+    writeFileSync(
+      brake,
+      '{"schemaVersion":1,"build":"fixture","failures":[],"gaveUp":{"at":1,"reason":"fixture"}}'
+    )
+    const active = join(f.home, 'active')
+    writeFileSync(active, '')
+
+    const healthy = f.run('--version', '1.4.295')
+    expect(healthy.status, healthy.stderr).toBe(0)
+    expect(healthy.stdout).toContain('no restart')
+    expect(existsSync(brake)).toBe(true)
+    expect(existsSync(join(f.home, 'service-actions'))).toBe(false)
+
+    rmSync(active)
+    const retry = f.runWithEnv({ BLOCK_ON_BRAKE: '1' }, '--version', '1.4.295')
+    expect(retry.status, retry.stderr).toBe(0)
+    expect(existsSync(brake)).toBe(false)
+    expect(existsSync(active)).toBe(true)
+    expect(readFileSync(f.unit, 'utf8')).toBe(originalUnit)
+  })
+
   it('refuses a custom profile before touching an unrelated user unit', () => {
     const f = fixture()
     writeFileSync(f.unit, 'existing unmanaged unit')
@@ -384,6 +418,7 @@ function serviceManager(f) {
       '  stop) echo stop >> "$FIXTURE/service-actions"; rm -f "$FIXTURE/active" "$FIXTURE/activating";;',
       '  start) echo start >> "$FIXTURE/service-actions"',
       '    case "${FAIL_START:-}" in manual) echo manual > "$unit"; exit 1;; own) exit 1;; esac',
+      '    if [[ ${BLOCK_ON_BRAKE:-} == 1 && -f $FIXTURE/config/orca/serve-supervisor-brake.json ]]; then exit 1; fi',
       '    touch "$FIXTURE/active";;',
       '  show-environment|daemon-reload|enable|disable) exit 0;;',
       '  *) exit 2;;',
