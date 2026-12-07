@@ -50,7 +50,6 @@ export class WorkerThreadChildProcess extends EventEmitter {
   ownedGroupStopping = false
   ownedGroupTerminated = false
   ownedGroupStopUnverified = false
-  spawnOutcomeUnverified = false
   closed = false
   pid: number | undefined = undefined
   /** Windows creation time captured on the worker thread immediately after spawn while the child handle is open; null means capture failed despite native support. */

@@ -30,9 +30,12 @@
       }
     }
   },
+  "activityInbox": {
+    "rowCount_one": "{{count}} item",
+    "rowCount_other": "{{count}} items"
+  },
   "agentCliUpdate": {
     "antigravityProduct": "Antigravity CLI",
-    "dshProduct": "DeepSeek Harness",
     "auggieProduct": "Auggie",
     "claudeProduct": "Claude Code",
     "codebuddyProduct": "CodeBuddy Code",
@@ -41,6 +44,7 @@
     "copilotShortProduct": "Copilot CLI",
     "cursorProduct": "Cursor CLI",
     "devinProduct": "Devin CLI",
+    "dshProduct": "DeepSeek Harness",
     "gooseProduct": "Goose CLI",
     "grokProduct": "Grok Build",
     "hermesProduct": "Hermes Agent",
@@ -67,6 +71,10 @@
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice."
     }
   },
+  "agentPicker": {
+    "searchAllModelsAndAgents": "Search all models and agents",
+    "searchModels": "Search models"
+  },
   "aiVault": {
     "scanIssues": {
       "invalidResultsSkipped_one": "Skipped {{count}} invalid Agent Session History result entry.",
@@ -80,6 +88,8 @@
       "openCodeWslDatabaseUnsupported": "{{label}} sessions inside WSL can't be searched from Windows yet.",
       "openCodeWslReaderNotPrepared": "The WSL SQLite reader is not prepared. Refresh Vault to retry.",
       "openCodeWslReaderPreparing": "Preparing the WSL SQLite reader. Refresh Vault after setup finishes.",
+      "orcaJournalScanIncomplete": "Orca chat history scan incomplete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Orca chat history was skipped because its scanner could not start.",
       "scanTimedOut": "Session scan timed out after {{seconds}}s — the machine may be busy. Refresh to try again.",
       "scanTimedOutOnSshHost": "Session scan timed out after {{seconds}}s on this SSH host. Refresh to try again.",
       "scannerBusy": "Too many session scans in flight. Wait a moment, then refresh.",
@@ -472,12 +482,6 @@
             "selectedCount_one": "{{count}} selected",
             "selectedCount_other": "{{count}} selected"
           },
-          "Search": {
-            "fileCount_one": "{{count}} file",
-            "fileCount_other": "{{count}} files",
-            "resultCount_one": "{{count}} result",
-            "resultCount_other": "{{count}} results"
-          },
           "SourceControl": {
             "branchFilesChangedVsBase_one": "{{count}} file changed vs {{ref}}",
             "branchFilesChangedVsBase_other": "{{count}} files changed vs {{ref}}",
@@ -747,6 +751,10 @@
         },
         "PluginDevelopmentSection": {
           "title": "Development"
+        },
+        "PluginInstallConsent": {
+          "allPermissions_one": "{{count}} permission",
+          "allPermissions_other": "All {{count}} permissions"
         },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",
@@ -1084,12 +1092,8 @@
                 "0e0379f24a": "{{count}} branches kept",
                 "0e0379f24a_one": "{{count}} branch kept",
                 "0e0379f24a_other": "{{count}} branches kept",
-                "6310412304": "Review {{count}} Branches",
-                "6310412304_one": "Review {{count}} Branch",
-                "6310412304_other": "Review {{count}} Branches",
-                "a3cdd9d9e6": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
-                "a3cdd9d9e6_one": "Git kept {{count}} local branch because it may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
-                "a3cdd9d9e6_other": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.",
+                "branchesToReview_one": "{{count}} branch to review",
+                "branchesToReview_other": "{{count}} branches to review",
                 "cea24c2b7d": "{{count}} workspaces removed",
                 "cea24c2b7d_one": "{{count}} workspace removed",
                 "cea24c2b7d_other": "{{count}} workspaces removed",
@@ -1242,13 +1246,27 @@
             "moreSshHosts_other": "Find among {{count}} more SSH hosts…"
           },
           "StatusBar": {
+            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
+            "claudeResetKindFable_one": "Fable reset",
+            "claudeResetKindFable_other": "Fable resets",
+            "claudeResetKindFull_one": "full reset",
+            "claudeResetKindFull_other": "full resets",
+            "claudeResetKindSession_one": "5-hour reset",
+            "claudeResetKindSession_other": "5-hour resets",
+            "claudeResetKindWeekly_one": "weekly reset",
+            "claudeResetKindWeekly_other": "weekly resets",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
             "codexSignInError": "Codex sign-in failed. Please try again.",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reset available · not in WSL yet",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
-            "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account."
+            "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
+            "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
+            "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
           },
           "WorkspaceSpaceManagerPanel": {
             "removedFromSpace_one": "{{count}} workspace removed from Space.",
@@ -1431,13 +1449,17 @@
           "failedToLoadUsage": "Failed to load usage data",
           "failedToParseCliOutput": "Failed to parse CLI output",
           "fetchAborted": "Rate-limit fetch aborted",
+          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
+          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
+          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
+          "geminiProjectIdNotFound": "Gemini project ID not found",
           "grokAuthInvalid": "Grok auth file is invalid",
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
           "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
-          "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
           "grokUsageRequestFailed": "Grok usage request failed",
           "grokUsageUnauthorizedHttp": "Grok usage request unauthorized (HTTP {{status}})",
@@ -1468,11 +1490,13 @@
           "opencodeNoWorkspaceIdShort": "No workspace ID found",
           "ptyTimeout": "PTY timeout",
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
+          "quotaFetchFailed": "Quota fetch failed ({{status}})",
           "rpcFailed": "RPC failed",
           "rpcProcessExited": "RPC process exited unexpectedly",
           "rpcTimeout": "RPC timeout",
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
+          "tokenRefreshFailed": "Token refresh failed",
           "unknown": "Unknown error",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
@@ -1507,6 +1531,8 @@
       "orMore_one": "{{names}} or {{count}} other",
       "orMore_other": "{{names}} or {{count}} others",
       "unnamed": {
+        "githubAccount_one": "a GitHub account",
+        "githubAccount_other": "{{count}} GitHub accounts",
         "githubRepo": "{{count}} repositories",
         "githubRepo_one": "a repository",
         "githubRepo_other": "{{count}} repositories",
@@ -1515,12 +1541,16 @@
         "linearTeam": "{{count}} Linear teams",
         "linearTeam_one": "a Linear team",
         "linearTeam_other": "{{count}} Linear teams",
+        "linearWorkspace_one": "a Linear workspace",
+        "linearWorkspace_other": "{{count}} Linear workspaces",
         "people": "{{count}} people",
         "people_one": "{{count}} person",
         "people_other": "{{count}} people",
         "slackChannel": "{{count}} Slack channels",
         "slackChannel_one": "a Slack channel",
-        "slackChannel_other": "{{count}} Slack channels"
+        "slackChannel_other": "{{count}} Slack channels",
+        "slackWorkspace_one": "a Slack workspace",
+        "slackWorkspace_other": "{{count}} Slack workspaces"
       }
     },
     "extraAgentArgs": {
@@ -1858,9 +1888,9 @@
     },
     "items": {
       "activity": {
-        "anotherAgent": "Another agent",
         "onPr": "on PR #{{number}}",
         "setWait": "set wait {{name}}",
+        "startedAfterActor": "started:",
         "waitCancelled": "Wait {{name}} was cancelled",
         "waitExpired": "Wait {{name}} expired without waking",
         "waitWoke": "Wait {{name}} woke",
@@ -1952,6 +1982,13 @@
       "memoryFiles_other": "{{count}} files",
       "youAndOthers_one": "You and {{count}} other",
       "youAndOthers_other": "You and {{count}} others"
+    },
+    "share": {
+      "ownersComputer": "{{name}}’s computer",
+      "review": {
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files"
+      }
     },
     "slack": {
       "postAs": {
@@ -2888,6 +2925,7 @@
         "cliMissingInWslDistro": "{{agent}} isn't installed in the WSL distro {{distro}}. Install it inside {{distro}}, or check its Command in Settings → Agents.",
         "cliTooOld": "Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.",
         "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
+        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "codexSystemNotSignedIn": "Codex isn't signed in. Run `{{loginCommand}}`.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "commandRefused": "This command didn't run.",
@@ -2896,7 +2934,7 @@
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
-        "conversationOpenElsewhere": "Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.",
+        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",
@@ -2929,6 +2967,7 @@
         "notDelivered": "This message was not delivered.",
         "notDeliveredSendAgain": "This message was not delivered. Send it again to continue.",
         "notSignedIn": "{{agent}} is not signed in.",
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
         "providerExitedAnswer": "{{agent}} has stopped, so your answer was not sent. Send a message to continue.",
@@ -2989,6 +3028,10 @@
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
         "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing."
       },
+      "lookAround": {
+        "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+        "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+      },
       "mcp": {
         "status": {
           "tools_one": "{{count}} tool",
@@ -3006,9 +3049,16 @@
         "openMemory": "Open memory",
         "removed": "Removed"
       },
+      "notes": {
+        "removed_one": "{{count}} removed",
+        "removed_other": "{{count}} removed",
+        "showNotes_one": "Show notes ({{count}})",
+        "showNotes_other": "Show notes ({{count}})"
+      },
       "notices": {
         "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
         "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+        "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
@@ -3018,6 +3068,7 @@
         "forkedFromUnknown": "Forked from another chat",
         "historyItemTooLarge": "This part of the chat was too large to show.",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
+        "idleCompaction": "Context compacted while idle",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
@@ -3027,6 +3078,8 @@
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopUnnamedServer": "the remote server",
         "orcaStopUpdate": "Orca on {{machine}} restarted for an update while this response was in progress.",
+        "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
+        "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "plan": "Plan",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
@@ -3172,7 +3225,9 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "reviewChanges_one": "Review {{count}} change",
-        "reviewChanges_other": "Review {{count}} changes"
+        "reviewChanges_other": "Review {{count}} changes",
+        "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+        "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
       },
       "tool": {
         "callCount_one": "{{count}} tool call",
@@ -3307,6 +3362,7 @@
         "outcomeUnknown": "Orca couldn't confirm what happened. Check the chat.",
         "ownerUnproven": "The previous agent in this chat may still be running.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
+        "pickDropsApprovals": "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
         "promptPending": "The agent is waiting for an answer to a question or approval.",
         "questionChanged": "This question was already answered or has changed.",
         "queueTooLarge": "Too much text is waiting in the queue.",
@@ -3558,6 +3614,25 @@
       "suspendExitedWithoutCode": "Suspend exited with code unknown."
     }
   },
+  "fileExplorer": {
+    "combinedSearch": {
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, collapsed",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, collapsed",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} match, collapsed",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} matches, collapsed",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} match, expanded",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} matches, expanded",
+      "fileOptionExpanded_one": "{{name}}, {{count}} match, expanded",
+      "fileOptionExpanded_other": "{{name}}, {{count}} matches, expanded",
+      "textMatchCount_one": "{{count}} text match",
+      "textMatchCount_other": "{{count}} text matches"
+    }
+  },
+  "hosts": {
+    "relayedWsl": {
+      "label": "{{distro}} on {{machine}}"
+    }
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",
@@ -3654,6 +3729,8 @@
       "endRefusedCount_one": "Could not end {{count}} terminal.",
       "endRefusedCount_other": "Could not end {{count}} terminals."
     },
+    "terminalsNotMeasured_one": "{{count}} terminal not measured",
+    "terminalsNotMeasured_other": "{{count}} terminals not measured",
     "terminalsWithNoTab_one": "{{count}} terminal with no tab",
     "terminalsWithNoTab_other": "{{count}} terminals with no tab"
   },
@@ -3789,11 +3866,11 @@
       "confirmEmailLabel": "Type <email>{{email}}</email> to confirm",
       "dialogDescription": "This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it.",
       "error": {
-        "afterFreezeDetail": "We’ve been notified. Check your email or contact <mail>help@stably.ai</mail>.",
+        "afterFreezeDetail": "We’ve been notified. Contact <mail>help@stably.ai</mail> if you need help.",
         "alreadyFrozenDetail": "Email <mail>help@stably.ai</mail> for help.",
         "previewDetail": "Try again, or email <mail>help@stably.ai</mail>.",
         "startDetail": "Nothing was changed. Try again, or email <mail>help@stably.ai</mail>.",
-        "unknownOutcomeDetail": "Check your email or check again before retrying. Questions: <mail>help@stably.ai</mail>."
+        "unknownOutcomeDetail": "Check again before retrying. Questions: <mail>help@stably.ai</mail>."
       }
     },
     "diagnostics": {
@@ -3888,6 +3965,24 @@
         "missingHost": "Proxy URL must include a host.",
         "tooLong": "Proxy URL is too long.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
+      }
+    },
+    "project": {
+      "header": {
+        "folderCount_one": "{{count}} folder",
+        "folderCount_other": "{{count}} folders",
+        "repoCount_one": "{{count}} repository",
+        "repoCount_other": "{{count}} repositories"
+      },
+      "hub": {
+        "memberCount_one": "{{count}} member",
+        "memberCount_other": "{{count}} members",
+        "secretCount_one": "{{count}} secret",
+        "secretCount_other": "{{count}} secrets"
+      },
+      "members": {
+        "refreshAdded_one": "Added {{count}} repository from folder",
+        "refreshAdded_other": "Added {{count}} repositories from folder"
       }
     },
     "repository": {
@@ -4204,7 +4299,9 @@
       "updatesCount_one": "{{count}} update",
       "updatesCount_other": "{{count}} updates",
       "updatesNeedAttention_one": "{{count}} update needs attention",
-      "updatesNeedAttention_other": "{{count}} updates need attention"
+      "updatesNeedAttention_other": "{{count}} updates need attention",
+      "wslUpdatesDeferred_one": "{{count}} update deferred",
+      "wslUpdatesDeferred_other": "{{count}} updates deferred"
     }
   },
   "tabHoverCard": {
@@ -4257,6 +4354,7 @@
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
       "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
       "invalidReleaseTag": "\"{{tag}}\" is not a valid release tag.",
       "linuxPackageExternallyManaged": "This copy of Orca is managed by your system package manager, so Orca cannot install updates itself. Update Orca through your distribution instead.",
       "linuxPackageHashMismatch": "The downloaded package no longer matches the verified release, so Orca will not hand it to a package manager. Download the update again, or get it from the official release page.",

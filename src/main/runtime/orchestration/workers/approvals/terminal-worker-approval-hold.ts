@@ -14,6 +14,8 @@ import {
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { redactWorkerApprovalPayload } from './worker-approval'
+import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
 export type TerminalWorkerApprovalHoldsDeps = WorkerTurnStopReportDeps & {
   /** This pane's worker and its active local Dispatch, as the turn-stop report resolves it. */
@@ -47,6 +49,8 @@ export type TerminalWorkerApprovalHold = {
   db: OrchestrationDb
   dispatch: DispatchContextRow
   summary: WorkerApprovalPayload['summary']
+  /** Cross-line capability masking collapsed text in this prompt; keep allow with a person. */
+  redactedAcrossLines?: true
   channel: ClaudePermissionHookChannel
   /** Compare-and-set: only the step out of `open` may write a decision to the hook. */
   state: 'open' | 'answering' | 'answered' | 'closed'
@@ -71,9 +75,26 @@ export type TerminalWorkerApprovalCloseHow = Pick<WorkerApprovalOutcome, 'by' | 
 // cannot approve it", "hooks cannot approve …"); its dialog shows them as the warning.
 const HOOKS_CANNOT_APPROVE = /\bhooks\b[^.]*\bcannot (?:approve|grant)\b/i
 
+/** Stores the dialog's first redacted warning and marks cross-line masking as person-only. */
+export function recordHoldDialogWarning(
+  hold: TerminalWorkerApprovalHold,
+  warning: string | null
+): void {
+  if (!warning || hold.summary.reason !== null) {
+    return
+  }
+  const masked = replaceWrappedDispatchCapabilities(warning)
+  hold.summary.reason = masked.value
+  if (masked.wrapped) {
+    hold.redactedAcrossLines = true
+  }
+}
+
 /** Claude lets only a person at its terminal allow this prompt. */
-export function holdIsPersonOnly(hold: Pick<TerminalWorkerApprovalHold, 'summary'>): boolean {
-  return HOOKS_CANNOT_APPROVE.test(hold.summary.reason ?? '')
+export function holdIsPersonOnly(
+  hold: Pick<TerminalWorkerApprovalHold, 'summary' | 'redactedAcrossLines'>
+): boolean {
+  return hold.redactedAcrossLines === true || HOOKS_CANNOT_APPROVE.test(hold.summary.reason ?? '')
 }
 
 /** An allow Claude will not take: its check is one only a person at the terminal may approve, or it
@@ -124,12 +145,12 @@ export function holdPayload(
     state: 'open',
     worker: { handle: hold.handle, dispatchId: hold.dispatch.id, taskId: hold.dispatch.task_id },
     summary: hold.summary,
-    allowedActions: ['allow', 'deny'],
+    allowedActions: hold.redactedAcrossLines ? ['deny'] : ['allow', 'deny'],
     ...(holdIsPersonOnly(hold) ? { personOnly: true } : {}),
     ...(hold.helper !== undefined ? { fromHelper: true } : {}),
     ...(hold.expiresAt ? { expiresAt: hold.expiresAt } : {})
   }
-  return outcome ? closedApproval(open, outcome) : open
+  return redactWorkerApprovalPayload(outcome ? closedApproval(open, outcome) : open)
 }
 
 /** Whether Claude took the answer Orca just wrote to this hook. Claude takes a hook's answer at once,

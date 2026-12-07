@@ -50,6 +50,8 @@ export type EndedTurnReplies = {
   live?: true
   /** How a retry of the turn is asked (retryAskerOf): absent when the turn gets none. */
   askedBy?: Pick<AgentJournalMessageItem, 'origin' | 'asker' | 'connectorConversation'>
+  /** Report turn (no outbox rows) cut by a usage limit: check the same pause path with no rows. */
+  reportUsageLimit?: true
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
@@ -87,6 +89,7 @@ export type UsageLimitPause = (
 ) => Promise<false | { resumesAt?: number }>
 
 const keyOf = (account: string, deliveryId: string): string => `${account}\0${deliveryId}`
+const LEGACY_QUIET_ENDING = /(?:^|\s)[`*_]*NO_REPLY[`*_.!]*\s*$/
 
 /**
  * Takes the session's rows the turn's stamps name and fills the unfilled ones. Returns the
@@ -101,8 +104,21 @@ export function conversationReplyFill(
   retry?: Pick<EmptyTurnRetry, 'hold' | 'posted'>
 ): ConversationReplyFill {
   return async (turn) => {
+    if (turn.stamps.length === 0) {
+      if (
+        turn.reportUsageLimit &&
+        turn.outcome === 'failure' &&
+        turn.failure?.category === 'usage_limit'
+      ) {
+        const paused = await pause?.(turn, [])
+        return paused
+          ? { covered: new Set(), paused: true, ...paused }
+          : { covered: new Set(), paused: false }
+      }
+      return { covered: new Set(), paused: false }
+    }
     const store = journal()
-    if (!store || turn.stamps.length === 0) {
+    if (!store) {
       return { covered: new Set(), paused: false }
     }
     const order = new Map<string, number>()
@@ -166,14 +182,6 @@ export function conversationReplyFill(
     // still kept, filled or not). A row an older build admitted read the bot's last message alone
     // (its newest prose, once it answered): a marker ending it silences the whole reply, though the
     // answer leaves out a message of only the marker, except to its owner in their own DM.
-    const quietIn = (row: JournalConnectorReplyRow) => {
-      const answered = answeredIn(row)
-      const heard =
-        row.quietRule === undefined && turn.prose
-          ? (turn.earlierProse ?? turn.prose)
-          : answered.prose
-      return answered.bot && answered.outcome === 'success' && isQuietBotResult(heard)
-    }
     const filling = new Set(own.map((row) => JSON.stringify([row.account, row.conversation])))
     const silencedWhole = new Map<string, boolean>()
     for (const row of rows) {
@@ -181,19 +189,27 @@ export function conversationReplyFill(
       if (!filling.has(conversation) || silencedWhole.has(conversation)) {
         continue
       }
-      if (!quietIn(row)) {
+      const answered = answeredIn(row).prose
+      const legacy = row.quietRule === undefined
+      const quiet =
+        turn.bot &&
+        turn.outcome === 'success' &&
+        (legacy
+          ? LEGACY_QUIET_ENDING.test(turn.prose ? (turn.earlierProse ?? turn.prose) : answered)
+          : isQuietBotResult(answered))
+      if (!quiet) {
         // Every row heard the same answer: its head's rule decides, not a later older row's.
-        if (turn.prose) {
+        if (answered) {
           silencedWhole.set(conversation, false)
         }
         continue
       }
       const ownerDm =
-        row.quietRule === undefined &&
+        legacy &&
         isSlackDirectMessage(row.conversation) &&
         (ownerAsked.has(keyOf(row.account, row.deliveryId)) ||
           (await askedByOwner?.(turn.sessionId, row.messageId).catch(() => false)) === true)
-      silencedWhole.set(conversation, row.quietRule === undefined && !ownerDm)
+      silencedWhole.set(conversation, legacy && !ownerDm)
     }
     const fills: JournalConnectorReplyFill[] = []
     for (const row of own) {

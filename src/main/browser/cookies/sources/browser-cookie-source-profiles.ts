@@ -1,5 +1,11 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  discoverFirefoxProfilesWithFs,
+  type DiscoveredFirefoxProfile
+} from './firefox-profile-discovery'
+import { firefoxInstallLocations } from './firefox-profiles-ini'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserProfile = {
@@ -15,6 +21,8 @@ export type DetectedBrowser = {
   keychainAccount?: string
   profiles: BrowserProfile[]
   selectedProfile: string
+  // Firefox only: maps each discovered profile id to its folder (main-process only).
+  profileFolders?: ReadonlyMap<string, string>
 }
 
 export type ChromiumBrowserDef = {
@@ -133,9 +141,6 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
 export function discoverProfiles(browserRoot: string): BrowserProfile[] {
   try {
     const localStatePath = join(browserRoot, 'Local State')
-    if (!existsSync(localStatePath)) {
-      return [{ name: 'Default', directory: 'Default' }]
-    }
     const raw = readFileSync(localStatePath, 'utf-8')
     const localState = JSON.parse(raw)
     const infoCache = localState?.profile?.info_cache
@@ -157,72 +162,76 @@ export function discoverProfiles(browserRoot: string): BrowserProfile[] {
   }
 }
 
+export type FirefoxProfileFolder = DiscoveredFirefoxProfile
+
 export function firefoxProfilesRoot(): string | null {
-  if (process.platform === 'darwin') {
-    const home = process.env.HOME ?? ''
-    return join(home, 'Library', 'Application Support', 'Firefox', 'Profiles')
-  }
-  if (process.platform === 'win32') {
-    const appData = process.env.APPDATA ?? ''
-    return appData ? join(appData, 'Mozilla', 'Firefox', 'Profiles') : null
-  }
-  const home = process.env.HOME ?? ''
-  return join(home, '.mozilla', 'firefox')
+  return firefoxInstallLocations()[0]?.profilesRoot ?? null
 }
 
-export function discoverFirefoxProfiles(): BrowserProfile[] {
-  const profilesRoot = firefoxProfilesRoot()
-  if (!profilesRoot) {
-    return []
-  }
+export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]> {
+  return discoverFirefoxProfilesWithFs({
+    readDirEntries: (dir) => readdir(dir, { withFileTypes: true }),
+    readUtf8: (filePath) => readFile(filePath, 'utf8'),
+    statPath: async (targetPath) => {
+      try {
+        return await stat(targetPath, { bigint: true })
+      } catch {
+        return null
+      }
+    },
+    realpath: async (targetPath) => {
+      try {
+        return await realpath(targetPath)
+      } catch {
+        return null
+      }
+    },
+    isSafeDirName: isSafeBrowserProfileDirectory
+  })
+}
+
+const COOKIE_PROBE_BATCH_SIZE = 8
+
+async function hasCookieFile(cookiesPath: string): Promise<boolean> {
   try {
-    if (!existsSync(profilesRoot)) {
-      return []
-    }
-    const entries = readdirSync(profilesRoot, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
-    // Firefox usually uses default-release as the primary profile.
-    const sorted = entries.sort((a, b) => {
-      if (a.includes('default-release')) {
-        return -1
-      }
-      if (b.includes('default-release')) {
-        return 1
-      }
-      if (a.includes('default')) {
-        return -1
-      }
-      if (b.includes('default')) {
-        return 1
-      }
-      return 0
-    })
-    return sorted.map((dir) => {
-      const label = dir.includes('.') ? dir.split('.').slice(1).join('.') : dir
-      return { name: label, directory: dir }
-    })
+    return (await stat(cookiesPath)).isFile()
   } catch {
-    return []
+    return false
   }
 }
 
-export function detectFirefox(): DetectedBrowser | null {
-  const profilesRoot = firefoxProfilesRoot()
-  if (!profilesRoot) {
+export async function detectFirefox(): Promise<DetectedBrowser | null> {
+  const folders = await discoverFirefoxProfiles()
+  if (folders.length === 0) {
     return null
   }
-  const profiles = discoverFirefoxProfiles()
-  for (const profile of profiles) {
-    const cookiesPath = join(profilesRoot, profile.directory, 'cookies.sqlite')
-    if (existsSync(cookiesPath)) {
-      return {
-        family: 'firefox',
-        label: 'Firefox',
-        cookiesPath,
-        profiles,
-        selectedProfile: profile.directory
-      }
+  const makeDetected = (profile: FirefoxProfileFolder, cookiesPath: string): DetectedBrowser => ({
+    family: 'firefox',
+    label: 'Firefox',
+    cookiesPath,
+    profiles: folders.map(({ name, directory }) => ({ name, directory })),
+    selectedProfile: profile.directory,
+    profileFolders: new Map(folders.map(({ directory, folder }) => [directory, folder]))
+  })
+
+  // Probe the highest-priority profile alone first so the common single-hit case runs one stat.
+  const firstCookiesPath = join(folders[0].folder, 'cookies.sqlite')
+  if (await hasCookieFile(firstCookiesPath)) {
+    return makeDetected(folders[0], firstCookiesPath)
+  }
+
+  // Probe remaining profiles in order-preserving concurrent batches so missing external cookie stores don't accumulate serial latency.
+  for (let offset = 1; offset < folders.length; offset += COOKIE_PROBE_BATCH_SIZE) {
+    const batch = folders.slice(offset, offset + COOKIE_PROBE_BATCH_SIZE)
+    const checks = await Promise.all(
+      batch.map(async (profile) => {
+        const cookiesPath = join(profile.folder, 'cookies.sqlite')
+        return (await hasCookieFile(cookiesPath)) ? { profile, cookiesPath } : null
+      })
+    )
+    const hit = checks.find((entry) => entry !== null)
+    if (hit) {
+      return makeDetected(hit.profile, hit.cookiesPath)
     }
   }
   return null

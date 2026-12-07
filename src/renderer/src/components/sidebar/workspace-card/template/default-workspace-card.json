@@ -40,7 +40,7 @@
     "title": "trim(ws.title)",
     "hoverBranch": "vars.newStyle ? ws.identity : vars.compact && vars.branch ? ws.branch : null",
     "hoverTitle": "len(vars.title) > 0 && vars.title != vars.hoverBranch ? vars.title : null",
-    "hoverDetails": "place.compactLine || ws.hasRenameError || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null))",
+    "hoverDetails": "ws.hasRenameError || (!vars.v2 && (place.compactLine || (!vars.classic && (links.count > 0 || links.issue || links.linearIssue || links.jiraIssue || review != null || vars.hasComment || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot || ports.count > 0 || vars.hoverTitle != null || vars.hoverBranch != null))))",
     "singleLine": "!(vars.hasMetaRow || git.remoteBranchConflict != null || (vars.v2 && ws.removalError != null) || lineage.toggleable || (vars.inlineAgents && (!vars.v2 || (agents != null && agents.count > 0))))"
   },
   "frame": {
@@ -124,7 +124,12 @@
                         "gap": "sm",
                         "inset": "=vars.newStyle ? 'hair' : 'end'"
                       },
-                      "children": [{ "el": "Indicators" }]
+                      "children": [
+                        {
+                          "el": "Indicators",
+                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                        }
+                      ]
                     },
                     {
                       "el": "Row",
@@ -144,7 +149,8 @@
                       "children": [
                         {
                           "el": "TitlePrSlot",
-                          "when": "!vars.metaRowTrailing && vars.titlePr"
+                          "when": "!vars.metaRowTrailing && vars.titlePr",
+                          "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                         },
                         {
                           "el": "TitleStatus"
@@ -241,11 +247,15 @@
                 {
                   "el": "Indicators",
                   "when": "vars.metaIndicators",
-                  "props": { "hover": "=vars.classic && !vars.hoverDetails ? 'meta' : null" }
+                  "props": {
+                    "hover": "=vars.classic && !vars.hoverDetails ? 'meta' : null",
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming"
+                  }
                 },
                 {
                   "el": "TitlePrSlot",
-                  "when": "vars.metaRowTrailing && vars.titlePr"
+                  "when": "vars.metaRowTrailing && vars.titlePr",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 }
               ]
             }

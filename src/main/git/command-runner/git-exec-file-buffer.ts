@@ -33,12 +33,19 @@ async function gitExecFileAsyncBufferInSpan(
       await readEnvironmentReady
     }
     // Fence fallback login-shell output so rc banners cannot become raw blob content.
+    const hostPathBeforeEnvReady =
+      process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
     let resolved = resolveGitCommand(args, options, false, true)
     const environmentReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
     if (environmentReady) {
       await environmentReady
+      if (
+        process.platform === 'win32' &&
+        (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
+      ) {
+        resolved = resolveGitCommand(args, options, false, true)
+      }
     }
-    resolved = resolveGitCommand(args, options, false, true)
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
@@ -51,8 +58,10 @@ async function gitExecFileAsyncBufferInSpan(
     const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
     let termination: Promise<void> | null = null
     try {
-      const { promise, resolve: reportTerminated } = Promise.withResolvers<void>()
-      termination = promise
+      let reportTerminated: () => void = () => {}
+      termination = new Promise<void>((resolve) => {
+        reportTerminated = resolve
+      })
       const { stdout } = await execFileCapture(resolved.binary, resolved.args, {
         cwd: resolved.cwd,
         ownedPosixGroup: process.platform !== 'win32' && !resolved.wsl,
@@ -63,7 +72,6 @@ async function gitExecFileAsyncBufferInSpan(
         timeout: timeoutMs,
         env: untranslatedGitOutputEnv(options.env),
         admissionTier: options.admissionTier,
-        workerRoute: 'git',
         onChildTerminated: reportTerminated,
         // A buffered read holds only admission, so a lost worker ends it.
         workerLossEndsLifetime: true,

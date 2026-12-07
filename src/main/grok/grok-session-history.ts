@@ -1,5 +1,4 @@
 import {
-  ownOptionsInclude,
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
@@ -11,7 +10,7 @@ export const GROK_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) => {
     // `--fork-session` resumes into a new session id, so it writes no owned one.
-    if (ownOptionsInclude(args, ['--fork-session'])) {
+    if (args.includes('--fork-session')) {
       return null
     }
     const invocation = resumeInvocationFromOptions(args, {

@@ -284,7 +284,7 @@ export function runProcess(
     }
 
     child.once('error', (error) => {
-      treeTerminationReporter.reportIf(!child.pid && !launched?.spawnOutcomeUnverified?.())
+      treeTerminationReporter.reportIf(!child.pid)
       if (barrierStopping) {
         deferredError = error
         resolveBarrierIfSafe()

@@ -9,7 +9,10 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog
 
 export const CLAUDE_API_RETRY_FRAME_KIND = 'message:system:api_retry'
 
-export function claudeApiRetryRowBody(message: Record<string, unknown>): AgentJournalStatusItem {
+export function claudeApiRetryRowBody(
+  message: Record<string, unknown>,
+  options?: { liveRetryShown?: boolean }
+): AgentJournalStatusItem {
   const retry = readProviderRetry({
     error: message.error,
     status: message.error_status,
@@ -23,7 +26,12 @@ export function claudeApiRetryRowBody(message: Record<string, unknown>): AgentJo
     }),
     { surface: 'row', agentName: TUI_AGENT_DISPLAY_NAMES.claude }
   )
-  return { kind: 'status', tone: 'warning', ...words }
+  return {
+    kind: 'status',
+    tone: 'warning',
+    ...words,
+    ...(options?.liveRetryShown ? { liveRetryShown: true as const } : {})
+  }
 }
 
 // Missing or non-increasing attempt numbers start a new retry run.

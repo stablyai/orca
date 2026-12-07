@@ -4,10 +4,6 @@ import {
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
 import {
-  agentChildWorkLiveness,
-  type AgentChildWorkLiveness
-} from '../../../agent-status/child-work/agent-status-child-work-liveness'
-import {
   continueMainAgentStatus,
   foldAgentLeadStatus
 } from '../../../agent-status/lifecycle/agent-lead-status-fold'
@@ -21,11 +17,8 @@ import {
 } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
+import { dshChildWorkLiveness, settleHeldDshLeadStatus } from './dsh-child-liveness'
 
-// A child whose SubagentStop is lost must not hold the lead pane open forever.
-const CHILD_INACTIVITY_LIMIT_MS = 45 * 60 * 1000
-// Even a child with an open tool must eventually expire if it crashed without PostToolUse/SubagentStop.
-const CHILD_OPEN_TOOL_INACTIVITY_LIMIT_MS = 4 * 60 * 60 * 1000
 // Cap historical and active child ids per pane so long-lived leads never grow listener memory without bound.
 const MAX_HISTORICAL_CHILD_IDS_PER_PANE = 256
 
@@ -68,6 +61,14 @@ export function isDshSubagentProviderSession(
     return owner ?? null
   }
   return undefined
+}
+
+/** The current DSH lead session recorded on this pane, even after its own turn finished. */
+function currentLeadSessionId(state: HookListenerState, paneKey: string): string | undefined {
+  const previous = state.lastStatusByPaneKey.get(paneKey)
+  return previous?.payload.agentType === 'dsh' && !previous.providerSessionOnly
+    ? previous.providerSession?.id
+    : undefined
 }
 
 /** The session that owns the pane's open DSH row; undefined once its turn or process ended. */
@@ -144,32 +145,6 @@ function recordRunningChild(
   }
 }
 
-function dshChildWorkLiveness(
-  state: HookListenerState,
-  paneKey: string,
-  now: number,
-  pruneAll = false
-): AgentChildWorkLiveness {
-  const running = state.dshPaneStateByPaneKey.get(paneKey)?.runningChildren
-  if (!running || running.size === 0) {
-    return agentChildWorkLiveness([])
-  }
-  let hasLive = false
-  for (const [childId, entry] of running) {
-    const limit =
-      entry.openTools > 0 ? CHILD_OPEN_TOOL_INACTIVITY_LIMIT_MS : CHILD_INACTIVITY_LIMIT_MS
-    if (now - entry.lastSeenAt < limit) {
-      if (!pruneAll) {
-        return agentChildWorkLiveness([{ kind: 'agent' }])
-      }
-      hasLive = true
-    } else {
-      running.delete(childId)
-    }
-  }
-  return agentChildWorkLiveness(hasLive ? [{ kind: 'agent' }] : [])
-}
-
 /** DSH's Claude-shaped bridge lacks Notification/PermissionRequest. ask_user_question blocks between Pre/PostToolUse; unobservable approval pauses remain working. */
 export function normalizeDshEvent(
   state: HookListenerState,
@@ -199,47 +174,30 @@ export function normalizeDshEvent(
     }
     // If the lead's own turn already ended and was held open solely for background children,
     // settle the pane to done once the last active child stops.
-    const previous = state.lastStatusByPaneKey.get(paneKey)
-    if (
-      previous?.payload.agentType === 'dsh' &&
-      !previous.providerSessionOnly &&
-      previous.payload.state === 'working' &&
-      previous.payload.mainAgent?.state === 'done'
-    ) {
-      const resolution = foldAgentLeadStatus({
-        leadState: 'done',
-        childWorkLiveness: dshChildWorkLiveness(state, paneKey, now)
-      })
-      if (resolution.stateName === 'done') {
-        return normalizeAgentStatusPayload({
-          state: 'done',
-          prompt: previous.payload.prompt,
-          agentType: 'dsh',
-          lastAssistantMessage: previous.payload.lastAssistantMessage,
-          lastAssistantMessageIsToolOutput: previous.payload.lastAssistantMessageIsToolOutput
-        })
-      }
-    }
-    return null
+    return settleHeldDshLeadStatus(state, paneKey, now)
   }
 
   if (isChildAgentEvent(state, paneKey, eventName, hookPayload)) {
     const childSessionId = readString(hookPayload, 'session_id')
-    const entry = childSessionId
-      ? state.dshPaneStateByPaneKey.get(paneKey)?.runningChildren.get(childSessionId)
-      : undefined
-    if (entry) {
+    const running = state.dshPaneStateByPaneKey.get(paneKey)?.runningChildren
+    const entry = childSessionId ? running?.get(childSessionId) : undefined
+    if (childSessionId && running && entry) {
       entry.lastSeenAt = now
       if (eventName === 'PreToolUse') {
         entry.openTools += 1
       } else if (eventName === 'PostToolUse' && entry.openTools > 0) {
         entry.openTools -= 1
       }
+      running.delete(childSessionId)
+      running.set(childSessionId, entry)
     }
     return null
   }
 
   const toolName = readString(hookPayload, 'tool_name')
+  const sessionId = readString(hookPayload, 'session_id')
+  const isSameLeadSession =
+    sessionId !== undefined && sessionId === currentLeadSessionId(state, paneKey)
 
   let stateName: 'working' | 'waiting' | 'done'
   switch (eventName) {
@@ -251,8 +209,10 @@ export function normalizeDshEvent(
       stateName = isAskUserQuestionTool(toolName) ? 'waiting' : 'working'
       break
     case 'SessionStart':
-      state.dshPaneStateByPaneKey.delete(paneKey)
-      state.childSessionIdsByPaneKey.delete(paneKey)
+      // A compact keeps the lead's session_id while its subagents stay alive; only a replacement clears them.
+      if (!isSameLeadSession) {
+        state.dshPaneStateByPaneKey.delete(paneKey)
+      }
       stateName = 'done'
       break
     case 'Stop':
@@ -262,7 +222,6 @@ export function normalizeDshEvent(
       return null
   }
 
-  const sessionId = readString(hookPayload, 'session_id')
   const leadSessionId = openLeadSessionId(state, paneKey)
   // A session taking over an unsettled row had its announcements dropped; never show the old turn's prompt.
   const resetOnNewTurn =
@@ -270,7 +229,6 @@ export function normalizeDshEvent(
     (sessionId !== undefined && leadSessionId !== undefined && leadSessionId !== sessionId)
   if (sessionId !== undefined && leadSessionId !== undefined && leadSessionId !== sessionId) {
     state.dshPaneStateByPaneKey.delete(paneKey)
-    state.childSessionIdsByPaneKey.delete(paneKey)
   }
   const snapshot = resolveToolState(
     state,
@@ -279,10 +237,11 @@ export function normalizeDshEvent(
     { resetOnNewTurn }
   )
 
-  // Lead Stop never retires background subagents; hold the pane working until all children stop.
+  // Lead Stop (and same-lead compact SessionStart) never retire background subagents; hold the pane working until all children stop.
+  const checkChildWork = eventName === 'Stop' || (eventName === 'SessionStart' && isSameLeadSession)
   const resolution = foldAgentLeadStatus({
     leadState: stateName,
-    childWorkLiveness: eventName === 'Stop' ? dshChildWorkLiveness(state, paneKey, now, true) : null
+    childWorkLiveness: checkChildWork ? dshChildWorkLiveness(state, paneKey, now) : null
   })
   const heldOpen = resolution.stateName !== stateName
   const dshPane = getOrCreateDshPaneState(state, paneKey)

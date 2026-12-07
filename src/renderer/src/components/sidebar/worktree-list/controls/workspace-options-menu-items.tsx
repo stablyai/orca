@@ -1,4 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
   DropdownMenuItem,
@@ -28,6 +29,7 @@ import {
 } from '../../workspace-card/surface/worktree-card-option-items'
 import {
   getShownWorkspaceViewSections,
+  resolveWorkspaceGroupBy,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '../../../../../../shared/workspace-view/workspace-view-options'
@@ -35,13 +37,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
 import {
+  WORKTREE_CARD_STYLES,
+  isWorktreeCardStyle,
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards,
-  selectSavedWorktreeCardStyle,
-  worktreeCardStyleSettingsPatch,
-  type WorktreeCardStyle
+  selectSavedWorktreeCardStyle
 } from '@/store/appearance/worktree-card-style'
-import { trackWorktreeCardStyleChanged } from '../../workspace-card/template/worktree-card-style-telemetry'
+import { saveWorktreeCardStyle } from '../../workspace-card/template/save-worktree-card-style'
+import { useWorktreeCardStyleLabels } from '../../workspace-card/template/use-worktree-card-style-labels'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const clearProjectFilter = (): void => getAppStoreState().setFilterRepoIds([])
@@ -55,19 +58,7 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
   const t = useTranslate()
   const savedStyle = useAppStore((s) => selectSavedWorktreeCardStyle(s.settings))
   const { updateSettings } = getAppStoreState()
-  const classicLabel = t(
-    'auto.components.settings.ExperimentalPane.worktreeCardStyle.classic',
-    'Classic'
-  )
-  const v1Label = t(
-    'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV1',
-    'Experimental v1'
-  )
-  const v2Label = t(
-    'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimentalV2',
-    'Experimental v2'
-  )
-  const activeLabel = savedStyle === 'v2' ? v2Label : savedStyle === 'v1' ? v1Label : classicLabel
+  const labels = useWorktreeCardStyleLabels()
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -75,7 +66,7 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
           <span>
             {t('auto.components.settings.ExperimentalPane.worktreeCardStyle.title', 'Card style')}
           </span>
-          <span className="text-2xs font-medium text-muted-foreground">{activeLabel}</span>
+          <span className="text-2xs font-medium text-muted-foreground">{labels[savedStyle]}</span>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -85,25 +76,16 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
         <DropdownMenuRadioGroup
           value={savedStyle}
           onValueChange={(value) => {
-            if (value !== 'classic' && value !== 'v1' && value !== 'v2') {
-              return
+            if (isWorktreeCardStyle(value)) {
+              saveWorktreeCardStyle(value, 'options_menu', updateSettings)
             }
-            const next: WorktreeCardStyle = value
-            void updateSettings(worktreeCardStyleSettingsPatch(next)).then(() => {
-              const state = useAppStore.getState()
-              if (selectSavedWorktreeCardStyle(state.settings) !== next) {
-                return
-              }
-              state.setWorktreeCardsIntroChoice(null)
-              if (next !== savedStyle) {
-                trackWorktreeCardStyleChanged(next, 'options_menu')
-              }
-            })
           }}
         >
-          <DropdownMenuRadioItem value="classic">{classicLabel}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="v1">{v1Label}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="v2">{v2Label}</DropdownMenuRadioItem>
+          {WORKTREE_CARD_STYLES.map((style) => (
+            <DropdownMenuRadioItem key={style} value={style}>
+              {labels[style]}
+            </DropdownMenuRadioItem>
+          ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -130,7 +112,7 @@ function HostsOptionItem({
 }
 
 function GroupByOptionItem(): JSX.Element {
-  const groupBy = useAppStore((s) => s.groupBy)
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const { setGroupBy } = getAppStoreState()
   return (
     <div className="px-2 pt-0.5 pb-1">
@@ -235,8 +217,8 @@ export function WorkspaceOptionsMenuItems({
   showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const repoCount = useAppStore((s) => s.repos.length)
-  const groupBy = useAppStore((s) => s.groupBy)
+  const repoCount = useUserManagedRepos().length
+  const groupBy = useAppStore(resolveWorkspaceGroupBy)
   const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
   const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)

@@ -11,6 +11,7 @@ import { AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES } from '../lifecycle/resume/a
 import { AGENT_SESSION_STOP_RUNTIME_CAPABILITIES } from '../lifecycle/stopping/agent-session-stop-capabilities'
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../lifecycle/stopping/agent-session-workspace-sleep'
 import { STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES } from './structured-agent-session-surface-capabilities'
+import { isAgentSessionProviderSwitchReleased } from '../lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY
@@ -61,6 +62,7 @@ export const AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY =
 // the next eligible card; null/missing means none. Per-card holds: send_failed conversion or kept.
 export const AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY =
   'agent-session.queued-messages.v2' as const
+export const AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY = 'agent-session.queue-batch.v1' as const
 // Advertise in-place update/edit holds separately from mid-turn queueing: kept/mail cards remain editable while queueing is off. Never fall back to copy/delete.
 export const AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-edit.v1' as const
@@ -96,6 +98,9 @@ export const AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_REWIND_RUNTIME_CAPABILITY = 'agent-session.rewind.v1' as const
 // Why: the rewind UI relies on the next send settling an in-doubt rewind, even with the agent up.
 export const AGENT_SESSION_REWIND_RECOVERY_CAPABILITY = 'agent-session.rewind-recovery.v1' as const
+// Why: strict older hosts reject `restoreFiles` on agentSession.rewind and lack agentSession.rewindCheckpoint.
+export const AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY =
+  'agent-session.rewind-files.v1' as const
 // Why: hosts before this advertise rewind.v1 but refuse agentSession.rewind from a phone.
 export const AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY =
   'agent-session.rewind.phone.v1' as const
@@ -113,6 +118,9 @@ export const AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY =
 // Question-answer params are strict: older hosts need packed optionId instead of structured answers.
 export const AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY =
   'agent-session.question-answers.v1' as const
+// Question answers may carry files (answers[].attachments); older hosts' strict params refuse them.
+export const AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY =
+  'agent-session.question-answer-attachments.v1' as const
 // Paired attachments belong on the server; refuse unsupported servers instead of passing local machine paths.
 export const AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY = 'agent-session.attachments.v1' as const
 // Why: hosts before this advertise attachments.v1 but refuse the upload methods from a phone.
@@ -158,7 +166,7 @@ export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
-// The host supports switching harnesses in place within an existing chat via agentSession.switchProvider.
+// The host supports switching harnesses in place within an existing chat via targetSelection on agentSession.send.
 export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v1' as const
 
 // Individual client flags must not retain the unused host capability aggregate.
@@ -184,6 +192,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
@@ -199,6 +208,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY,
     AGENT_SESSION_REWIND_RUNTIME_CAPABILITY,
     AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
+    AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_RESTART_RESUME_RUNTIME_CAPABILITY,
     AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY,
@@ -207,6 +217,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
@@ -222,6 +233,6 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
-    AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+    ...(isAgentSessionProviderSwitchReleased() ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY] : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
   ] as const)()

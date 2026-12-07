@@ -11,7 +11,10 @@ import {
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
-import { growSpacedPathRanges } from './terminal-spaced-path-candidates'
+import {
+  detectQuotedSpacedPathRanges,
+  growSpacedPathRanges
+} from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 
@@ -34,8 +37,16 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // filename tokens that only become links if they resolve against the cwd.
 
 // Match separator paths with optional :line:col; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const LOCAL_PATH_REGEX =
-  /(?:~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/])[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]*(?::\d+)?(?::\d+)?/gu
+const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|[\p{L}\p{N}\p{M}._-]+[\\/]`
+const LOCAL_PATH_BODY = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]*(?::\d+)?(?::\d+)?`
+// Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
+const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
+
+const LOCAL_PATH_REGEX = new RegExp(`(?:${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`, 'gu')
+const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
+  `(?:${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
+  'gu'
+)
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
 
@@ -58,7 +69,10 @@ function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRang
 }
 
 /** Separator paths plus their spaced extensions, ported from VS Code TerminalLocalLinkDetector. */
-function detectLocalPathLinks(lineText: string): {
+function detectLocalPathLinks(
+  lineText: string,
+  windowsHost: boolean
+): {
   paths: ParsedTerminalFileLink[]
   spacedPaths: ParsedTerminalFileLink[]
 } {
@@ -68,7 +82,8 @@ function detectLocalPathLinks(lineText: string): {
     return { paths, spacedPaths }
   }
   let grownWordEndIndex = 0
-  for (const match of lineText.matchAll(LOCAL_PATH_REGEX)) {
+  const pathRegex = windowsHost ? WINDOWS_HOST_LOCAL_PATH_REGEX : LOCAL_PATH_REGEX
+  for (const match of lineText.matchAll(pathRegex)) {
     const rawStart = match.index ?? 0
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
@@ -120,23 +135,108 @@ export type TerminalFileLinkReadings = {
   guesses: ParsedTerminalFileLink[]
 }
 
-export function extractTerminalFileLinkReadings(lineText: string): TerminalFileLinkReadings {
+export function extractTerminalFileLinkReadings(
+  lineText: string,
+  windowsHost = false
+): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
-  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText)
+  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText, windowsHost)
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
   const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const withLine = (link: ParsedTerminalFileLink): ParsedTerminalFileLink =>
+    withToolLineSuffix(withQuotedLineSuffix(link, markdown.remainingText), markdown.remainingText)
+  // Growth already reads a quoted path whose first word has a separator.
+  const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
   return {
-    links: [...claimingLinks, ...bare.links].sort(byStart),
-    guesses: [...spacedPaths, ...bare.guesses]
+    links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
+    guesses: [
+      ...spacedPaths,
+      ...bare.guesses,
+      ...detectQuotedSpacedPathRanges(markdown.remainingText).flatMap((range) =>
+        grownRanges.has(`${range.startIndex}:${range.endIndex}`)
+          ? []
+          : (toParsedTerminalFileLink(range) ?? [])
+      )
+    ].map(withLine)
   }
 }
 
-export function extractTerminalFileLinks(lineText: string): ParsedTerminalFileLink[] {
-  return extractTerminalFileLinkReadings(lineText).links
+export function extractTerminalFileLinks(
+  lineText: string,
+  windowsHost = false
+): ParsedTerminalFileLink[] {
+  return extractTerminalFileLinkReadings(lineText, windowsHost).links
+}
+
+// Python tracebacks print `File "path", line 42` (as VS Code reads, microsoft/vscode#40468); other tools print `"path":12:4`.
+// Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
+const QUOTED_LINE_SUFFIX_REGEX = /["'](?:, line (\d+)|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$)))/y
+const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
+const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
+
+function withQuotedLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  QUOTED_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const match = QUOTED_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  const column = Number(match[3]) || null
+  // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
+  if (
+    match[2] !== undefined &&
+    column === null &&
+    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
+    JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
+  ) {
+    return link
+  }
+  return { ...link, line, column }
+}
+
+// .NET stack frames print `Program.cs:line 12`; Maven's javac prints `Foo.java:[12,5]` (as VS Code reads).
+const TOOL_LINE_SUFFIX_REGEX = /:line (\d+)(?!\w)|:\[(\d+)(?:,(\d+))?\]/y
+const LINE_WORD = ':line'
+
+function withToolLineSuffix(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  // Why: growing a spaced path (`C:\My App\a.cs:line 12`) takes `:line` into its last word.
+  const swallowed = link.pathText.endsWith(LINE_WORD) ? LINE_WORD.length : 0
+  TOOL_LINE_SUFFIX_REGEX.lastIndex = link.endIndex - swallowed
+  const match = TOOL_LINE_SUFFIX_REGEX.exec(lineText)
+  if (!match) {
+    return link
+  }
+  const line = Number(match[1] ?? match[2]) || null
+  if (line === null) {
+    return link
+  }
+  return {
+    ...link,
+    pathText: link.pathText.slice(0, link.pathText.length - swallowed),
+    endIndex: link.endIndex - swallowed,
+    displayText: link.displayText.slice(0, link.displayText.length - swallowed),
+    line,
+    column: Number(match[3]) || null
+  }
 }
 
 function byStart(a: ParsedTerminalFileLink, b: ParsedTerminalFileLink): number {

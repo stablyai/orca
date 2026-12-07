@@ -19,6 +19,10 @@ export function takeBrowserAttachmentFile(token: string): File | null {
   return file
 }
 
+export function isBrowserAttachmentFileToken(token: string): boolean {
+  return token.startsWith(TOKEN_PREFIX)
+}
+
 export function readBrowserAttachmentFile(token: string): File | null {
   return heldFiles.get(token) ?? null
 }

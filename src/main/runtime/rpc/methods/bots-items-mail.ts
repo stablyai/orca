@@ -108,7 +108,10 @@ const notedSelfEchoes = new WeakMap<object, Set<number>>()
 function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
   return (
     changes.length > 0 &&
-    changes.every(({ event }) => event.actor.kind === 'bot' && event.actor.botId === botId)
+    changes.every(
+      ({ event }) =>
+        event.kind !== 'reassigned' && event.actor.kind === 'bot' && event.actor.botId === botId
+    )
   )
 }
 

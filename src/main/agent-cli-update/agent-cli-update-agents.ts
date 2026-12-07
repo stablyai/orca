@@ -9,7 +9,7 @@ import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cl
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
-/** Runs `args` on the found CLI, or names a command the user runs themselves. */
+/** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
   | { runnable: true; args: readonly string[] }
   | { runnable: false; command: string }
@@ -66,6 +66,11 @@ function manualCodexUpdateCommand(realPath: string): string {
     agentSessionInstallCommand('codex', process.platform) ??
     'codex update'
   )
+}
+
+// A Windows npm install resolves to its .cmd shim, not into node_modules, so it isn't recognized.
+export function isNpmInstall(realPath: string): boolean {
+  return realPath.includes('/node_modules/')
 }
 
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a

@@ -1,6 +1,6 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { readBotSlack, slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
+import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { slackInstallState } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
@@ -52,10 +52,19 @@ export function useSlackApprovalOutcome(
   teamId: string | null,
   follow: boolean,
   returnUrl: string | null
-): { installed: boolean; otherUser: boolean; uncertain: boolean } {
+): { installed: boolean; otherUser: boolean; uncertain: boolean; view: BotSlackView } {
+  const view = useBotSlack(
+    bot,
+    teamId !== null && follow
+      ? (current) => {
+          const outcome = slackApprovalOutcome(current, teamId)
+          return !outcome.installed && !outcome.otherUser
+        }
+      : false,
+    returnUrl
+  )
   const outcome = teamId
-    ? slackApprovalOutcome(readBotSlack(bot), teamId)
+    ? slackApprovalOutcome(view, teamId)
     : { installed: false, otherUser: false, uncertain: false }
-  useBotSlack(bot, teamId !== null && follow && !outcome.installed && !outcome.otherUser, returnUrl)
-  return outcome
+  return { ...outcome, view }
 }

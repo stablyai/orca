@@ -27,17 +27,17 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
-import type {
-  AgentSessionPendingProviderSwitchSummary,
-  AgentSessionSwitchProviderResult
-} from './lifecycle/provider-switch/agent-session-provider-switch'
-export type { AgentSessionPendingProviderSwitchSummary, AgentSessionSwitchProviderResult }
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
-export type AgentSessionTurnActivity = { turnId: string; text: string }
+import type {
+  AgentSessionTurnActivity,
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryKind
+} from './agent-session-turn-activity-wire'
+export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
 export type AgentSessionPromptSuggestion = {
@@ -183,8 +183,6 @@ export type AgentSessionSubscribeEvent =
       promptSuggestion?: AgentSessionPromptSuggestion | null
       /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
       contextUsage?: AgentSessionContextUsage | null
-      /** Alone on its frame: the provider confirmed it holds this client message id. Local only. */
-      providerReceived?: string
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null
@@ -222,8 +220,6 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
-  /** Target harness staged while the active turn finishes; absent when none is pending. */
-  pendingProviderSwitch?: AgentSessionPendingProviderSwitchSummary
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Present only while this host has the provider child executing the session. */

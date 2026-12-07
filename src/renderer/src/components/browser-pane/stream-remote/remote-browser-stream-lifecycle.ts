@@ -1,3 +1,4 @@
+import { frameDrawnServerTabOfPage } from './frame-drawn-server-browser-tab'
 import { RemoteBrowserPageSession } from './remote-browser-page-session'
 import { RemoteBrowserPagePrompts } from './remote-browser-page-prompts'
 import { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
@@ -43,7 +44,8 @@ export class RemoteBrowserStreamLifecycle {
 
   constructor(private readonly deps: RemoteBrowserStreamLifecycleDeps) {
     this.tokens = new RemoteBrowserOperationTokens(deps.identity)
-    this.session = new RemoteBrowserPageSession({ ...deps, tokens: this.tokens })
+    const joins = { frameDrawnServerTab: frameDrawnServerTabOfPage }
+    this.session = new RemoteBrowserPageSession({ ...joins, ...deps, tokens: this.tokens })
     this.viewportUpdates = new RemoteBrowserViewportUpdateTracker(
       (token) =>
         this.tokens.isCurrentStreamToken(token) &&
@@ -90,10 +92,10 @@ export class RemoteBrowserStreamLifecycle {
         if (!ensured || cancelled || !tokens.isCurrent(operationToken)) {
           return
         }
-        const { pageId, tab: initialTab } = ensured
+        const { pageId } = ensured
         const pageToken = { ...operationToken, remotePageId: pageId }
-        if (initialTab) {
-          this.session.captureTabInfoAdmission(pageToken).apply(initialTab)
+        if (ensured.tab) {
+          ensured.tabAdmission.apply(ensured.tab)
         } else {
           let readFailed = false
           await this.session.refreshTabInfo(pageToken, {

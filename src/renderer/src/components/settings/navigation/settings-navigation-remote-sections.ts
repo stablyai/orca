@@ -3,6 +3,7 @@ import { getRepositoryGitHooksSearchEntries } from '@/components/settings/reposi
 import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/advanced-search'
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
+import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
 import {
   getPluginsPaneSearchEntries,
   getPluginsSectionPresentation
@@ -10,10 +11,15 @@ import {
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
+import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
+import { groupSettingsCheckoutsByHost } from './settings-checkout-list'
 import { getSshPaneSearchEntries } from '@/components/settings/ssh/ssh-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
+import {
+  PROJECT_SETTINGS_SECTION_ID,
+  type SettingsNavSection
+} from '@/components/settings/navigation/settings-navigation-types'
 import { getRepoKindLabel } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -21,6 +27,7 @@ import {
   Bug,
   Cable,
   FlaskConical,
+  FolderGit2,
   Lock,
   Server,
   ShieldCheck,
@@ -35,7 +42,6 @@ export function buildRemoteSettingsSections(
     isWebClient,
     isDev,
     optInOnlyExperiments,
-    worktreeCardStyleInSettings,
     accountSelfDeleteAvailable = false
   }: SettingsNavigationBuildOptions,
   runtimeEnvironmentsSearchEntry: SettingsNavSection['searchEntries'][number],
@@ -68,7 +74,7 @@ export function buildRemoteSettingsSections(
             'Work on another machine from here.'
           ),
       icon: Server,
-      searchEntries: [runtimeEnvironmentsSearchEntry],
+      searchEntries: [runtimeEnvironmentsSearchEntry, ...getWslHostsSearchEntries()],
       group: 'remote'
     },
     ...(showDesktopOnlySettings && isMac
@@ -140,10 +146,7 @@ export function buildRemoteSettingsSections(
         'New features that are still taking shape. Give them a try.'
       ),
       icon: FlaskConical,
-      searchEntries: getExperimentalPaneSearchEntries(
-        optInOnlyExperiments,
-        worktreeCardStyleInSettings === true
-      ),
+      searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments),
       group: 'experimental'
     },
     ...(showDesktopOnlySettings
@@ -177,13 +180,31 @@ export function buildProjectSettingsSections(
   t: Translate = translate
 ): SettingsNavSection[] {
   // Collapse host-specific repo rows to one project entry using the same inputs as settings panes.
+  const projectSettingsTitle = t('settings.breadcrumb.projectSettings', 'Project Settings')
+  const projectSettingsDescription = t(
+    'settings.projects.overviewDescription',
+    'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+  )
   return [
+    {
+      id: PROJECT_SETTINGS_SECTION_ID,
+      title: projectSettingsTitle,
+      description: projectSettingsDescription,
+      icon: FolderGit2,
+      searchEntries: [
+        {
+          title: projectSettingsTitle,
+          description: projectSettingsDescription
+        }
+      ],
+      group: 'repositories'
+    },
     ...projectGroups.flatMap((group) => {
       const owner = projectGroupHookOwner(group)
       return owner
         ? [
             {
-              id: `group-${encodeURIComponent(owner.id)}`,
+              id: getSettingsGroupSectionId(owner.id),
               title: group.settingsLabel ?? group.name,
               description: owner.path,
               icon: SlidersHorizontal,
@@ -196,26 +217,26 @@ export function buildProjectSettingsSections(
         : []
     }),
     ...buildSettingsProjectList(repos, projectGrouping).map((settingsProject) => {
-      const { project, representativeRepoId, setups, checkoutLabel } = settingsProject
+      const { project, representativeRepoId, setups } = settingsProject
       const representativeRepo = reposById.get(representativeRepoId) ?? repos[0]
+      const hostCount = groupSettingsCheckoutsByHost(setups).length
       const hostSummary =
-        setups.length > 1
+        hostCount > 1
           ? t('auto.hooks.useSettingsNavigationMetadata.projectHostsSummary', '{{value0}} hosts', {
-              value0: setups.length
+              value0: hostCount
             })
           : (setups[0]?.path ?? representativeRepo.path)
+      const searchEntries = getRepositoryPaneSearchEntries(
+        representativeRepo,
+        { windowsRuntimeSupported: isWindowsTerminalHost },
+        t
+      )
       return {
         id: `repo-${representativeRepoId}`,
-        title: checkoutLabel ?? project.displayName,
+        title: project.displayName,
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
-        searchEntries: getRepositoryPaneSearchEntries(
-          representativeRepo,
-          {
-            windowsRuntimeSupported: isWindowsTerminalHost
-          },
-          t
-        ),
+        searchEntries,
         group: 'repositories'
       }
     })

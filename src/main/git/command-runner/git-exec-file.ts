@@ -64,15 +64,28 @@ async function gitExecFileAsyncUnlocked(
         await readEnvironmentReady
       }
       // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
+      const hostPathBeforeEnvReady =
+        process.platform === 'win32' ? (process.env.Path ?? process.env.PATH) : undefined
       let resolved = resolveGitCommand(args, options, false, true)
       const environmentReady = prepareWindowsHostGitEnvironment(
         resolved,
         options.env,
         options.signal
       )
-      const env = environmentReady ? await environmentReady : options.env
-      const effectiveOptions = env === options.env ? options : { ...options, env }
-      resolved = resolveGitCommand(args, effectiveOptions, false, true)
+      let effectiveOptions = options
+      if (environmentReady) {
+        const env = await environmentReady
+        const envChanged = env !== options.env
+        const hostPathChanged =
+          process.platform === 'win32' &&
+          (process.env.Path ?? process.env.PATH) !== hostPathBeforeEnvReady
+        if (envChanged) {
+          effectiveOptions = { ...options, env }
+        }
+        if (envChanged || hostPathChanged) {
+          resolved = resolveGitCommand(args, effectiveOptions, false, true)
+        }
+      }
       const policy =
         effectiveOptions.useConfiguredSshCommandForNetwork || classifyGitCommand(args) === 'network'
           ? await buildNetworkSshPolicyEnv(effectiveOptions, args)
@@ -100,8 +113,10 @@ async function gitExecFileAsyncUnlocked(
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
         options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
-        const { promise, resolve: reportTerminated } = Promise.withResolvers<void>()
-        terminationState.current = promise
+        let reportTerminated: () => void = () => {}
+        terminationState.current = new Promise<void>((resolve) => {
+          reportTerminated = resolve
+        })
         options.observeChildTermination?.(terminationState.current, !readOnly)
         let reportTreeVerified: (() => void) | undefined
         if (options.observeTreeTermination) {
@@ -121,7 +136,6 @@ async function gitExecFileAsyncUnlocked(
           terminationBarrier: options.terminationBarrier,
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
-          workerRoute: 'git' as const,
           ...(options.canStart && { canStart: options.canStart }),
           onChildTerminated: reportTerminated,
           onWorkerLost: () => {
@@ -220,7 +234,7 @@ async function gitExecFileAsyncUnlocked(
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
   const releaseMutation = trackGitWorktreeMutation(args, options)
-  const releaseRefMutation = trackGitRefMutation(args)
+  const releaseRefMutation = trackGitRefMutation(args, options.stdin)
   const terminationState: { current: Promise<void> | null } = { current: null }
   const command = resolveGitFetchHeadCommand(args, options.cwd)
   // Missing folders start no child and must not record a git.exec span.

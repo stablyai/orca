@@ -20,6 +20,8 @@ export type ServerWorkspaces = {
   /** Servers this phone paired with directly when this was read: a restored reply hides them until
    *  the relay list is read again, so they never flash under the desktop on launch. */
   hiddenHostIds?: readonly string[]
+  /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
+  unlistedHostIds?: readonly string[]
 }
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
@@ -105,6 +107,11 @@ export class ServerRowSnapshots {
     if (byHost.size === 0) {
       this.byClient.delete(client)
     }
+  }
+
+  /** One server's rows, leaving the other servers' snapshots alone. */
+  readOne(client: RpcClient, hostId: ExecutionHostId): Promise<Worktree[] | null> {
+    return this.readHost(client, this.hostsOf(client), hostId)
   }
 
   private hostsOf(client: RpcClient): Map<ExecutionHostId, WorktreeCatalogSnapshotClient> {
@@ -225,12 +232,17 @@ export function listedServerWorkspaces(
   const hiddenIds = new Set<string>(workspaces.hiddenHostIds ?? [])
   const isShown = (hostId: string): boolean =>
     listedIds === null ? !hiddenIds.has(hostId) : listedIds.has(hostId)
-  const shown = workspaces.hosts.every((host) => isShown(host.hostId))
-    ? workspaces
-    : {
-        hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
-        worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId))
-      }
+  const unlistedIds = workspaces.hosts
+    .filter((host) => !isShown(host.hostId))
+    .map((host) => host.hostId)
+  const shown =
+    unlistedIds.length === 0
+      ? workspaces
+      : {
+          hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
+          worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
+          unlistedHostIds: unlistedIds
+        }
   listedByReply.set(workspaces, { listed, shown })
   return shown
 }

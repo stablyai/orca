@@ -1,9 +1,13 @@
 import type Database from '../../sqlite/sync-database'
 import { JournalSqlScope } from './journal-sql-scope'
 import { withdrawStopRejectedConnectorReplies } from './connector-replies/journal-connector-stop-withdrawal'
-import { settleJournalDomainRejectedCard } from './journal-domain-rejected-card'
+import {
+  settleJournalDomainRejectedBatch,
+  settleJournalDomainRejectedCard
+} from './journal-domain-rejected-card'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { refreshJournalDomainAcceptedHandover } from './journal-domain-input-ends'
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAcceptanceReceipt } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -47,7 +51,7 @@ export function applyJournalDomainDispatch(
   target: JournalDomainSubmissionTarget,
   operation: JournalDomainDispatchOperation,
   savedAt: number
-): JournalDomainSubmissionCommit {
+): JournalDomainSubmissionCommit<(AgentJournalCursor & { fence?: number }) | null | undefined> {
   if (!db.isTransaction) {
     throw new Error('journal dispatch requires its writer transaction')
   }
@@ -70,7 +74,9 @@ export function applyJournalDomainDispatch(
   const lateAccepted =
     operation.kind === 'accept-late' ||
     (operation.kind === 'late-dispatch' && operation.input.state === 'accepted')
-  const result: JournalDomainSubmissionCommit = {
+  const result: JournalDomainSubmissionCommit<
+    (AgentJournalCursor & { fence?: number }) | null | undefined
+  > = {
     cursor,
     value: operation.kind === 'dispatch' ? null : undefined,
     coordinates: [],
@@ -135,15 +141,30 @@ export function applyJournalDomainDispatch(
       card?.card.state === 'dispatched' && card.card.consumedAs === input.clientMessageId
         ? card
         : null
-    if (linkedCard && next.dispatchState === 'rejected') {
-      settleJournalDomainRejectedCard(db, target, linkedCard, next, savedAt, result)
+    const sources = attempt.admission.batchMessageIds
+    const rejected = next.dispatchState === 'rejected' ? queuedHandOffOutcome(next) : null
+    if (next.dispatchState === 'rejected') {
+      if (sources && !next.answeredInTurn && rejected !== 'inDoubt') {
+        settleJournalDomainRejectedBatch(db, target, sources, next, result)
+      } else if (!sources && linkedCard) {
+        settleJournalDomainRejectedCard(db, target, linkedCard, next, savedAt, result)
+      }
+    }
+    if (
+      sources &&
+      linkedCard &&
+      (next.dispatchState === 'accepted' || (rejected !== null && rejected !== 'inDoubt'))
+    ) {
+      db.prepare(
+        `DELETE FROM journal_queue_cards WHERE session_id=? AND epoch=? AND message_id=?`
+      ).run(...prefix, linkedCard.card.messageId)
     }
     // After its card's return is saved, which keeps a card that can still run owed.
     withdrawStopRejectedConnectorReplies(db, target, next, savedAt)
     if (
       input.state === 'rejected' &&
       attempt.admission.familyId !== null &&
-      queuedHandOffOutcome(next) === 'inDoubt'
+      rejected === 'inDoubt'
     ) {
       rejection = {
         sequence,
@@ -229,7 +250,7 @@ export function applyJournalDomainDispatch(
       )
       result.receipts.push(receipt)
       if (operation.kind === 'late-dispatch' && handover) {
-        result.value = { epoch: target.epoch, sequence: handover.sequence }
+        result.value = { epoch: target.epoch, sequence: handover.sequence, fence: handover.fence }
       }
     }
     result.inputChanged = true

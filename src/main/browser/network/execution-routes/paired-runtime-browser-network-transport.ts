@@ -1,7 +1,7 @@
 import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeSubscriptionOptions
@@ -28,6 +28,7 @@ export type PairedRuntimeTunnelAttach = {
 }
 
 type PairedRuntimeBrowserNetworkTransportOptions = {
+  environmentId?: string
   connection: PairedRuntimeConnection
   attach: PairedRuntimeTunnelAttach
   timeoutMs: number
@@ -98,7 +99,8 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
-      const subscription = await subscribeRemoteRuntimeTransport(
+      const subscription = await subscribePreparedRemoteRuntimeTransport(
+        this.options.environmentId ?? '',
         this.options.connection,
         this.options.attach.method,
         this.options.attach.params,

@@ -11,10 +11,60 @@ import {
 import { orcadWindowsSlotOpCommand } from '../install/orcad-remote-windows-node'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
+const LINUX_MACHINE_ID_PATH = '/etc/machine-id'
+const LINUX_BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id'
 
 export type OrcadInitialActivationAdmission =
   | { decision: 'proceed' }
-  | { decision: 'defer'; code: string; reason: string; livePid?: string }
+  | { decision: 'defer'; code: string; reason: string; livePid?: string; liveStartedAt?: string }
+
+/** Builds the POSIX probe script; paths are injectable for unit testing on non-Linux hosts. */
+export function buildPosixOwnerAdmissionProbeScript(
+  paths: { machineIdPath?: string; bootIdPath?: string } = {}
+): string {
+  const machineIdPath = JSON.stringify(paths.machineIdPath ?? LINUX_MACHINE_ID_PATH)
+  const bootIdPath = JSON.stringify(paths.bootIdPath ?? LINUX_BOOT_ID_PATH)
+  return [
+    'const fs=require("node:fs");',
+    `const limit=${OWNER_RECORD_MAX_BYTES};`,
+    'const owners=JSON.parse(process.argv[1]??"[]");',
+    'const invalid=(owner)=>`UNVERIFIABLE ${owner.name}`;',
+    `const readHostMachineId=()=>{try{const v=fs.readFileSync(${machineIdPath},"utf8").trim();return /^[a-f0-9]{32}$/.test(v)&&!/^0+$/.test(v)?v:null;}catch{return null;}};`,
+    `const readHostBootId=()=>{try{return fs.readFileSync(${bootIdPath},"utf8").trim()||null;}catch{return null;}};`,
+    'const hostMachineId=readHostMachineId();',
+    'const hostBootId=readHostBootId();',
+    'function probe(owner){let fd;',
+    'try{const noFollow=fs.constants.O_NOFOLLOW;',
+    'if(typeof noFollow!=="number")return invalid(owner);',
+    'fd=fs.openSync(owner.path,fs.constants.O_RDONLY|noFollow);',
+    'const before=fs.fstatSync(fd);',
+    'if(!before.isFile()||before.size>limit)return invalid(owner);',
+    'const buffer=Buffer.alloc(limit+1);let bytes=0;',
+    'while(bytes<buffer.length){const count=fs.readSync(fd,buffer,bytes,buffer.length-bytes,bytes);',
+    'if(count===0)break;bytes+=count;}',
+    'const after=fs.fstatSync(fd);',
+    'if(bytes>limit||bytes!==after.size||before.size!==after.size||before.mtimeMs!==after.mtimeMs)',
+    'return invalid(owner);',
+    'const record=JSON.parse(buffer.subarray(0,bytes).toString("utf8"));',
+    'const pid=record?.pid;',
+    'if(!Number.isSafeInteger(pid)||pid<=0)return invalid(owner);',
+    'const recMachine=typeof record?.machineIdentity==="string"&&record.machineIdentity?record.machineIdentity:null;',
+    'if(recMachine&&hostMachineId){',
+    'if(recMachine!==hostMachineId)return invalid(owner);',
+    'if(typeof record?.bootId==="string"&&record.bootId&&hostBootId&&hostBootId!==record.bootId)return null;',
+    '}',
+    'const rawStart=typeof record?.acquiredAt==="string"&&record.acquiredAt?record.acquiredAt:(typeof record?.startedAt==="string"?record.startedAt:"");',
+    'const startToken=rawStart&&!/\\s/.test(rawStart)?` ${rawStart}`:"";',
+    'try{process.kill(pid,0);return `LIVE ${owner.name} ${pid}${startToken}`;}',
+    'catch(error){if(error?.code==="ESRCH")return null;',
+    'if(error?.code==="EPERM")return `LIVE ${owner.name} ${pid}${startToken}`;',
+    'return invalid(owner);}}',
+    'catch(error){return error?.code==="ENOENT"?null:invalid(owner);}',
+    'finally{if(fd!==undefined){try{fs.closeSync(fd);}catch{}}}}',
+    'for(const owner of owners){const result=probe(owner);',
+    'if(result){console.log(result);process.exit(0);}}console.log("CLEAR");'
+  ].join('')
+}
 
 /** Use the candidate's runtime so the host need not supply Node. */
 export function initialOrcadActivationAdmissionCommand(
@@ -31,39 +81,12 @@ export function initialOrcadActivationAdmissionCommand(
     name,
     path: joinRemotePath(host, userDataDir, name)
   }))
-  const script = [
-    'const fs=require("node:fs");',
-    `const limit=${OWNER_RECORD_MAX_BYTES};`,
-    'const owners=JSON.parse(process.argv[1]??"[]");',
-    'const invalid=(owner)=>`UNVERIFIABLE ${owner.name}`;',
-    'function probe(owner){let fd;',
-    'try{const noFollow=fs.constants.O_NOFOLLOW;',
-    'if(typeof noFollow!=="number")return invalid(owner);',
-    'fd=fs.openSync(owner.path,fs.constants.O_RDONLY|noFollow);',
-    'const before=fs.fstatSync(fd);',
-    'if(!before.isFile()||before.size>limit)return invalid(owner);',
-    'const buffer=Buffer.alloc(limit+1);let bytes=0;',
-    'while(bytes<buffer.length){const count=fs.readSync(fd,buffer,bytes,buffer.length-bytes,bytes);',
-    'if(count===0)break;bytes+=count;}',
-    'const after=fs.fstatSync(fd);',
-    'if(bytes>limit||bytes!==after.size||before.size!==after.size||before.mtimeMs!==after.mtimeMs)',
-    'return invalid(owner);',
-    'const record=JSON.parse(buffer.subarray(0,bytes).toString("utf8"));',
-    'const pid=record?.pid;',
-    'if(!Number.isSafeInteger(pid)||pid<=0)return invalid(owner);',
-    'try{process.kill(pid,0);return `LIVE ${owner.name} ${pid}`;}',
-    'catch(error){if(error?.code==="ESRCH")return null;',
-    'if(error?.code==="EPERM")return `LIVE ${owner.name} ${pid}`;',
-    'return invalid(owner);}}',
-    'catch(error){return error?.code==="ENOENT"?null:invalid(owner);}',
-    'finally{if(fd!==undefined){try{fs.closeSync(fd);}catch{}}}}',
-    'for(const owner of owners){const result=probe(owner);',
-    'if(result){console.log(result);process.exit(0);}}console.log("CLEAR");'
-  ].join('')
+  const script = buildPosixOwnerAdmissionProbeScript()
   // The subshell turns the selector's `exit 78` into silence, which parses as unverifiable.
   // BUN_BE_BUN=1 switches standalone Bun binaries into interpreter mode (harmlessly ignored by Node).
   return (
-    `(${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
+    `(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS; ` +
+    `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
     `BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
   )
 }
@@ -75,12 +98,13 @@ export function parseInitialOrcadActivationAdmission(
   if (result === 'CLEAR') {
     return { decision: 'proceed' }
   }
-  const live = /^LIVE ([^ ]+) ([1-9][0-9]*)$/u.exec(result)
+  const live = /^LIVE ([^ ]+) ([1-9][0-9]*)(?: ([^ ]+))?$/u.exec(result)
   if (live) {
     return {
       decision: 'defer',
       code: 'orcad_initial_runtime_live',
       livePid: live[2],
+      ...(live[3] ? { liveStartedAt: live[3] } : {}),
       reason:
         `An unmanaged runtime owner is still live according to ${live[1]} (pid ${live[2]}). ` +
         'Stop that Orca runtime before converting this data root to Orca’s server on the host.'

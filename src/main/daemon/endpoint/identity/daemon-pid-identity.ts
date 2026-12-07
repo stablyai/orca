@@ -17,16 +17,89 @@ import {
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
 
+// Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
+// which tells one spaced executable path apart from a wrapper followed by a relative argument.
+function argvRepeatsExecutablePath(commandLine: string, candidate: string): boolean {
+  return ['--entry-path', '--spawner-exec-path'].some((flag) =>
+    commandLine.includes(`${flag} ${candidate}`)
+  )
+}
+
+function extractExecutableToken(commandLine: string): string {
+  const trimmed = commandLine.trimStart()
+  if (trimmed.length === 0) {
+    return ''
+  }
+  if (trimmed.startsWith('"') || trimmed.startsWith("'")) {
+    const quote = trimmed[0]
+    const closingQuote = trimmed.indexOf(quote, 1)
+    return closingQuote === -1 ? trimmed.slice(1) : trimmed.slice(1, closingQuote)
+  }
+  const nulIndex = trimmed.indexOf('\0')
+  if (nulIndex !== -1) {
+    return trimmed.slice(0, nulIndex)
+  }
+  // Unquoted Windows absolute executable paths may contain spaces (e.g., C:\Program Files\...).
+  if (/^[a-z]:\\/i.test(trimmed)) {
+    const exeMatch = /^([a-z]:\\(?:(?!\s+[-/]).)*?\.exe)(?=\s|$)/i.exec(trimmed)
+    if (exeMatch) {
+      return exeMatch[1]
+    }
+  }
+  // Unquoted macOS `ps` output may contain spaces inside `.app/` bundle paths before CLI flags.
+  if (trimmed.startsWith('/')) {
+    const argIndex = trimmed.search(/\s+(?:-|\/)/)
+    const candidate = (argIndex === -1 ? trimmed : trimmed.slice(0, argIndex)).trimEnd()
+    if (
+      !/\s/.test(candidate) ||
+      candidate.includes('.app/') ||
+      argvRepeatsExecutablePath(trimmed, candidate)
+    ) {
+      return candidate
+    }
+  }
+  const spaceIndex = trimmed.search(/\s/)
+  return spaceIndex === -1 ? trimmed : trimmed.slice(0, spaceIndex)
+}
+
+function isRustTerminalHostExecutable(commandLine: string): boolean {
+  const executable = extractExecutableToken(commandLine)
+  if (!executable) {
+    return false
+  }
+  const normalized = executable.toLowerCase()
+  if (normalized.startsWith('\\\\?\\pipe\\') || normalized.startsWith('\\\\.\\pipe\\')) {
+    return false
+  }
+  const basename = normalized.slice(
+    Math.max(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\')) + 1
+  )
+  return basename === 'orca-terminal-host' || basename === 'orca-terminal-host.exe'
+}
+
 export function commandLineMatchesDaemon(
   commandLine: string,
   socketPath: string,
-  tokenPath: string
+  tokenPath: string,
+  launchSocketPath?: string | null,
+  launchTokenPath?: string | null
 ): boolean {
-  return (
-    (commandLine.includes('daemon-entry') || commandLine.includes('orca-terminal-host')) &&
-    commandLine.includes(socketPath) &&
-    commandLine.includes(tokenPath)
-  )
+  const isDaemonBinary =
+    commandLine.includes('daemon-entry') ||
+    commandLine.includes('daemon-relay-entry') ||
+    isRustTerminalHostExecutable(commandLine)
+  if (!isDaemonBinary) {
+    return false
+  }
+  const matchesCanonical = commandLine.includes(socketPath) && commandLine.includes(tokenPath)
+  const matchesLaunch =
+    typeof launchSocketPath === 'string' &&
+    launchSocketPath.length > 0 &&
+    typeof launchTokenPath === 'string' &&
+    launchTokenPath.length > 0 &&
+    commandLine.includes(launchSocketPath) &&
+    commandLine.includes(launchTokenPath)
+  return matchesCanonical || matchesLaunch
 }
 
 export function isNoSuchProcessError(error: unknown): boolean {
@@ -59,7 +132,9 @@ export async function inspectDaemonProcessIdentity(
   pid: number,
   socketPath: string,
   tokenPath: string,
-  startedAtMs: number | null
+  startedAtMs: number | null,
+  launchSocketPath?: string | null,
+  launchTokenPath?: string | null
 ): Promise<DaemonProcessIdentity> {
   try {
     process.kill(pid, 0)
@@ -77,7 +152,13 @@ export async function inspectDaemonProcessIdentity(
     }
     // Image names alone cannot distinguish a recycled PID from this protocol endpoint.
     return verdict(
-      commandLineMatchesDaemon(identity.commandLine, socketPath, tokenPath) &&
+      commandLineMatchesDaemon(
+        identity.commandLine,
+        socketPath,
+        tokenPath,
+        launchSocketPath,
+        launchTokenPath
+      ) &&
         startTimesWithinTolerance(identity.startedAtMs, startedAtMs, WIN32_START_TIME_TOLERANCE_MS)
     )
   }
@@ -85,7 +166,8 @@ export async function inspectDaemonProcessIdentity(
   try {
     const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
     return verdict(
-      commandLineMatchesDaemon(cmdline, socketPath, tokenPath) && startTimeMatches(pid, startedAtMs)
+      commandLineMatchesDaemon(cmdline, socketPath, tokenPath, launchSocketPath, launchTokenPath) &&
+        startTimeMatches(pid, startedAtMs)
     )
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
@@ -93,8 +175,13 @@ export async function inspectDaemonProcessIdentity(
       return 'unknown'
     }
     return verdict(
-      commandLineMatchesDaemon(identity.commandLine, socketPath, tokenPath) &&
-        startTimesWithinTolerance(identity.startedAtMs, startedAtMs, START_TIME_TOLERANCE_MS)
+      commandLineMatchesDaemon(
+        identity.commandLine,
+        socketPath,
+        tokenPath,
+        launchSocketPath,
+        launchTokenPath
+      ) && startTimesWithinTolerance(identity.startedAtMs, startedAtMs, START_TIME_TOLERANCE_MS)
     )
   }
 }
@@ -158,7 +245,9 @@ export async function readVerifiedDaemonPid(
       parsedPid.pid,
       socketPath,
       tokenPath,
-      parsedPid.startedAtMs
+      parsedPid.startedAtMs,
+      parsedPid.launchSocketPath,
+      parsedPid.launchTokenPath
     )) !== 'match'
   ) {
     return null

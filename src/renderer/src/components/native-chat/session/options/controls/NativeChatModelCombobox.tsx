@@ -1,11 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
 import {
   Command,
   CommandEmpty,
   CommandGroup,
   CommandInput,
-  CommandItem,
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
@@ -14,14 +12,15 @@ import type {
   SessionOptionSelectChoice
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import { nativeChatSessionChoiceLabel } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   nativeChatModelSearchIndex,
   nativeChatModelSearchMatcher,
   nativeChatModelSearchText
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-search'
-import { nativeChatModelDuplicateNameDetails } from '../../../../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
+import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { NativeChatModelNeedsCliUpdateRow } from './NativeChatModelNeedsCliUpdateRow'
@@ -64,14 +63,8 @@ export function NativeChatModelCombobox({
   // A query of only "/" or "-" filters nothing, so it browses rather than revealing search-only rows.
   const searching = matcher !== null
   // Built on a list's first search and reused after; cmdk asks for every row on every keystroke.
-  const nameOf = (choice: SessionOptionSelectChoice) => nativeChatSessionChoiceLabel(choice, say)
-  // A search can list every choice, so rows that share a name are told apart across the whole list.
-  const searchDetails = searching ? nativeChatModelDuplicateNameDetails(choices, nameOf) : null
-  const searchTexts = searchDetails
-    ? nativeChatModelSearchIndex(choices, (choice) => [
-        nameOf(choice),
-        searchDetails.get(choice.value) ?? ''
-      ])
+  const searchTexts = searching
+    ? nativeChatModelSearchIndex(choices, (choice) => nativeChatSessionChoiceLabel(choice, say))
     : null
   // Why not cmdk's scorer: it matches scattered letters and reorders the host's list.
   const modelChoiceFilter = (value: string, search: string, keywords?: string[]): number => {
@@ -89,59 +82,38 @@ export function NativeChatModelCombobox({
     (choice) => searching || !choice.hidden || choice.value === currentValue
   )
   const legacyChoices = listed.filter(folded)
-  // Why: identical names (one model from two OMP providers) would hide which provider a pick uses.
-  const details =
-    searchDetails ??
-    nativeChatModelDuplicateNameDetails(
-      listed.filter((choice) => !folded(choice) || legacyExpanded),
-      nameOf
-    )
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const needsUpdate = cliUpdate
     ? cliUpdate.models.filter((model) => !choices.some((choice) => choice.value === model.id))
     : []
+  const duplicateDetails = nativeChatModelDuplicateNameDetails(listed, (choice) =>
+    nativeChatSessionChoiceLabel(choice, say)
+  )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
-    const label = nameOf(choice)
-    const detail = details.get(choice.value)
+    const label = nativeChatSessionChoiceLabel(choice, say)
     const current = choice.value === currentValue
     return (
-      <CommandItem
+      <AgentPickerModelRow
         key={choice.value}
         value={choice.value}
-        keywords={detail ? [label, detail] : [label]}
-        selection="palette"
+        label={label}
+        detail={duplicateDetails.get(choice.value)}
+        current={current}
         disabled={readOnly}
-        aria-current={current || undefined}
         onSelect={() => {
           if (!current) {
             onSelect(choice.value)
           }
         }}
-      >
-        <span
-          className="flex min-w-0 flex-1 items-baseline gap-2 py-0.5"
-          title={detail ? `${label} ${detail}` : undefined}
-        >
-          <span className="min-w-0 truncate">{label}</span>
-          {/* The name gives way first, so long shared names keep their providers apart. */}
-          {detail ? (
-            <span className="min-w-0 shrink-[0.2] truncate text-xs text-muted-foreground">
-              {' '}
-              {detail}
-            </span>
-          ) : null}
-        </span>
-        {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
-        <span className="ml-auto flex size-3.5 shrink-0 items-center justify-center">
-          {current ? <Check className="size-3.5 text-muted-foreground" /> : null}
-        </span>
-      </CommandItem>
+      />
     )
   }
   return (
     <Command
       surface="inline"
-      density="menu"
+      density="model"
+      // The agent picker's flat surface, so this list matches every other agent's.
+      data-agent-launch-setup=""
       label={searchLabel}
       filter={modelChoiceFilter}
       defaultValue={currentValue}

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
-import { botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
+import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
+import { BotItemShowReadSchema } from '../../shared/bots/bot-item-schema'
+import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 
 let db: OrchestrationDb
@@ -11,13 +13,16 @@ beforeEach(() => {
 })
 afterEach(() => db.close())
 
-function failedWorker(error: string): string {
+function failedWorker(
+  error: string,
+  startOptions: { agent?: string } = { agent: 'codex' }
+): string {
   const task = db.createTask({ runId: 'run_legacy_local', spec: 'Polish the strip' })
   const { dispatch } = db.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
-    startOptions: { agent: 'codex' }
+    startOptions
   })
   db.failDispatch(dispatch.id, error, { workerProcessExited: true })
   return dispatch.id
@@ -60,6 +65,26 @@ async function itemLink(
 }
 
 describe('item worker links', () => {
+  it('carries the agent from the worker record to the start row and accepts a record without it', async () => {
+    const join = newJoin()
+    const known = await itemLink(failedWorker('Agent exited', { agent: 'claude' }), join)
+    const legacy = await itemLink(failedWorker('Agent exited', {}), join)
+    const { item, events } = BotItemShowReadSchema.parse({
+      item: makeTestBotItem(1, { links: [known, legacy] }),
+      events: []
+    })
+
+    const started = botItemActivity(item, events).flatMap((entry) =>
+      entry.kind === 'worker' && entry.phase === 'started'
+        ? [[entry.link.ref, entry.link.agent]]
+        : []
+    )
+    expect(started).toEqual([
+      [known.ref, 'claude'],
+      [legacy.ref, undefined]
+    ])
+  })
+
   it('show the reason the worker strip shows for a worker that stopped without a report', async () => {
     const link = await itemLink(failedWorker('Agent process exited with code 137'))
     expect(link.state).toBe('failed')
