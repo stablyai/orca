@@ -75,6 +75,34 @@ describe('Windows Claude-compatible hook ownership', () => {
       })
     }
   )
+
+  it.each(PROFILES)(
+    'replaces the cmd.exe-guarded entry with a direct exe launch (#56781): %s',
+    (profile) => {
+      const agentHooks = win32.join(profile, '.orca', 'agent-hooks')
+      const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
+      const exePath = win32.join(agentHooks, 'orca-agent-hook.exe')
+      const formFor =
+        (cmdGuard: boolean) =>
+        (eventName: string): HookCommandConfig =>
+          getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+            execForm: true,
+            cmdGuard
+          })
+      const guarded = applyManagedHooks({}, formFor(true), 'claude-hook.cmd', plan, false)
+
+      const installed = applyManagedHooks(guarded, formFor(false), 'claude-hook.cmd', plan, false)
+
+      for (const { eventName } of plan.install) {
+        // The fixture must really be the old cmd.exe wrapper, or the migration proves nothing.
+        expect(guarded.hooks?.[eventName]?.[0]?.hooks?.[0]?.command).toMatch(/\\cmd\.exe$/i)
+        const hooks = installed.hooks?.[eventName]?.flatMap((definition) => definition.hooks ?? [])
+        expect(hooks).toEqual([
+          expect.objectContaining({ command: exePath, args: ['claude', scriptPath] })
+        ])
+      }
+    }
+  )
 })
 
 describe('POSIX Claude-compatible async PermissionRequest ownership', () => {

@@ -76,7 +76,7 @@ export function getInstalledManagedEventHookForms(
     ? [
         form(null),
         form(exePath, { execForm: true }),
-        form(exePath, { execForm: true, unguarded: true }),
+        form(exePath, { execForm: true, cmdGuard: true }),
         form(exePath)
       ]
     : [form(null)]
