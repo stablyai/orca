@@ -28,6 +28,8 @@ import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
+import { UsageDetailsSubmenu } from './UsageDetailsSubmenu'
+import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -199,7 +201,7 @@ export function UsageRosterPanel({
   onSignIn,
   canSignIn,
   onManageAccounts,
-  onUsageDetails,
+  ownerUsage,
   actionsAvailable = true,
   renderRow
 }: {
@@ -216,7 +218,7 @@ export function UsageRosterPanel({
   canSignIn: (provider: ProviderId) => boolean
   onManageAccounts: () => void
   actionsAvailable?: boolean
-  onUsageDetails: () => void
+  ownerUsage?: OwnerUsageRateLimits
   // Return null to use the default row instead of a host-supplied detail/account wrapper.
   renderRow?: (
     p: ProviderRateLimits,
@@ -363,14 +365,26 @@ export function UsageRosterPanel({
         )
       })}
       <div className="border-t border-border/70" />
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onUsageDetails}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
-        {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details & history')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
+      {ownerUsage ? (
+        <UsageDetailsSubmenu
+          providers={sorted}
+          ownerUsage={ownerUsage}
+          display={display}
+          now={now}
+          disabled={!actionsAvailable}
+          canSignIn={canSignIn}
+          onSignIn={onSignIn}
+          onManageAccounts={onManageAccounts}
+        />
+      ) : (
+        <DropdownMenuItem
+          disabled
+          className="w-full justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
+        >
+          {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details')}
+          <ChevronRight size={14} className="text-muted-foreground" />
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem
         disabled={!actionsAvailable}
         onSelect={onManageAccounts}
