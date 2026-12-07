@@ -8,14 +8,7 @@ import type {
   WindowsProcessTreeSnapshot
 } from './windows-process-tree-identity'
 
-/**
- * The root's descendants by parent pid. Windows keeps a dead parent's pid on its children, so a
- * child born before its listed parent belongs to an earlier holder of that pid. Null when the
- * root's pid now names another process. When `rootHandleReleasedAtMs` is set, direct root children
- * must have a known creation time strictly before that handle-release bound. A child whose
- * creation time is unknown is left out, or when `strict` (it may be the root's) makes the whole
- * result null.
- */
+/** Descendants of `root` by creation time; null on root PID reuse or strict unknown-age child. */
 export function windowsProcessDescendants(
   rows: readonly WindowsProcessIdentityRow[],
   root: WindowsProcessIdentity,
@@ -97,11 +90,10 @@ export function expandWindowsProcessTreeMembers(
         incomplete = true
         return false
       }
-      const atRootReleaseBound =
+      const boundedRootChild =
         parent === snapshot.root &&
         parentPid === snapshot.root.pid &&
-        rootHandleReleasedAtMs !== undefined &&
-        childBorn === rootHandleReleasedAtMs
+        rootHandleReleasedAtMs !== undefined
       if (
         parentBorn === undefined ||
         childBorn < parentBorn ||
@@ -109,10 +101,7 @@ export function expandWindowsProcessTreeMembers(
           holderBorn !== undefined &&
           holderBorn !== parent.born &&
           childBorn >= holderBorn) ||
-        (parent === snapshot.root &&
-          parentPid === snapshot.root.pid &&
-          rootHandleReleasedAtMs !== undefined &&
-          childBorn > rootHandleReleasedAtMs)
+        (boundedRootChild && childBorn > rootHandleReleasedAtMs)
       ) {
         return false
       }
@@ -127,7 +116,7 @@ export function expandWindowsProcessTreeMembers(
         promotedLive.push(promoted)
         return false
       }
-      if (atRootReleaseBound) {
+      if (boundedRootChild && childBorn === rootHandleReleasedAtMs) {
         return false
       }
       if (!observedKeys.has(key)) {

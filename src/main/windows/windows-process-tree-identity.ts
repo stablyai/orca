@@ -3,21 +3,21 @@ import { waitForProcessExitUntil } from '../provider-process/provider-process-ex
 import {
   readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh,
+  windowsProcessTreeAddon,
   type WindowsProcessIdentityRow
 } from './windows-process-table'
-import {
-  expandWindowsProcessTreeMembers,
-  windowsProcessDescendants
-} from './windows-process-tree-expansion'
+import { expandWindowsProcessTreeMembers } from './windows-process-tree-expansion'
 import {
   createWindowsLateSnapshotController,
   evaluateBoundedTreeRows,
-  type WindowsTreeSnapshotFailureReason,
   type WindowsTreeSnapshotResult
 } from './windows-process-tree-late-snapshot'
 
-export { windowsProcessDescendants }
-export type { WindowsTreeSnapshotFailureReason, WindowsTreeSnapshotResult }
+export { windowsProcessDescendants } from './windows-process-tree-expansion'
+export type {
+  WindowsTreeSnapshotFailureReason,
+  WindowsTreeSnapshotResult
+} from './windows-process-tree-late-snapshot'
 
 /** A process told apart from later holders of its pid by its creation time. */
 export type WindowsProcessIdentity = { pid: number; born: number }
@@ -32,9 +32,9 @@ export type WindowsProcessTreeSnapshot = {
 const readIdentityTable = (): Promise<WindowsProcessIdentityRow[] | null> =>
   readWindowsProcessIdentityTableFresh().catch(() => null)
 
-const readRootIdentity = (rootPid: number): WindowsProcessIdentity | null => {
-  const born = readWindowsProcessCreationTime(rootPid)
-  return born === null ? null : { pid: rootPid, born }
+const readRootIdentity = (pid: number): WindowsProcessIdentity | null => {
+  const born = readWindowsProcessCreationTime(pid)
+  return born === null ? null : { pid, born }
 }
 
 const snapshotTreeWithBound = async (
@@ -44,13 +44,12 @@ const snapshotTreeWithBound = async (
 ): Promise<WindowsTreeSnapshotResult> =>
   evaluateBoundedTreeRows(await readIdentityTable(), root, resolveBound, isProcessInJob)
 
-/** Snapshots descendants of a known `(pid, born)` identity; fails closed on unreadable table, PID reuse, or unknown age. */
+/** Snapshots descendants of `(pid, born)`; fails closed on unreadable table, PID reuse, or unknown age. */
 export const snapshotWindowsProcessTreeByIdentity = (
   root: WindowsProcessIdentity,
   rootHandleReleasedAtMs?: number,
   isProcessInJob?: (pid: number, born: number) => boolean
-): Promise<WindowsTreeSnapshotResult> =>
-  snapshotTreeWithBound(root, () => rootHandleReleasedAtMs, isProcessInJob)
+) => snapshotTreeWithBound(root, () => rootHandleReleasedAtMs, isProcessInJob)
 
 /** Call while the root's handle is held, so its pid is still its own. Null when unreadable. */
 export async function snapshotWindowsProcessTree(
@@ -61,22 +60,17 @@ export async function snapshotWindowsProcessTree(
 }
 
 const isProcessIdentityLive = (pid: number, born: number): boolean =>
-  readWindowsProcessCreationTime(pid) === born
+  readRootIdentity(pid)?.born === born
 
-/** Ends each member still running as itself, as taskkill /T would; returns true if any TerminateProcess succeeded. */
+/** Ends each member still running as itself through a creation-time-verified handle. */
 export function terminateWindowsProcessTreeMembers(snapshot: WindowsProcessTreeSnapshot): boolean {
+  const terminate = windowsProcessTreeAddon()?.terminateProcessByIdentity
+  if (typeof terminate !== 'function') {
+    return false
+  }
   let terminatedAny = false
   for (const { pid, born } of snapshot.members) {
-    if (!isProcessIdentityLive(pid, born)) {
-      continue
-    }
-    try {
-      // TerminateProcess on Windows.
-      process.kill(pid)
-      terminatedAny = true
-    } catch {
-      // Already gone or denied; the verify reports whatever still runs.
-    }
+    terminatedAny = terminate(pid, born) || terminatedAny
   }
   return terminatedAny
 }
@@ -315,7 +309,10 @@ export function verdictForWindowsProcessTreeRows(
     }
     // A child of a tree process, unless it is older than it or a later holder of its pid started it.
     const holderBorn = listed.get(ppid)
-    const rootBound = ppid === snapshot.root.pid ? rootHandleReleasedAtMs : undefined
+    const rootBound =
+      ppid === snapshot.root.pid && holderBorn !== snapshot.root.born
+        ? rootHandleReleasedAtMs
+        : undefined
     if (
       ppidBorns?.some(
         (parentBorn) =>
