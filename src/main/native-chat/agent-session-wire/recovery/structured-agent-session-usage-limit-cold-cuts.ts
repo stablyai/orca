@@ -102,7 +102,11 @@ export class UsageLimitColdCuts {
         }
         this.candidateQueryFailed = false
         if (result === null) {
-          useAllUnread = true
+          for (const id of unclassified) {
+            if (!this.deps.sessions.has(id) && !this.cuts.has(id) && !this.failures.has(id)) {
+              this.candidates.add(id)
+            }
+          }
         } else {
           const matched = new Set(result)
           for (const id of unclassified) {

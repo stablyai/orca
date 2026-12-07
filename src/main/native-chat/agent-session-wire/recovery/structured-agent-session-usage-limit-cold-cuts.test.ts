@@ -123,12 +123,16 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
   expect(readCandidates(upgradedDb, all)).toBeNull()
   expect(readCandidates(freshDb, all)).toEqual(['chat-limited', 'chat-pending', 'chat-unmigrated'])
 
-  // When unindexed (null), UsageLimitColdCuts falls back to 3-per-pass budgeted point reads.
+  // When unindexed (null), UsageLimitColdCuts caches fallback IDs once and drains 3 per pass without re-querying.
+  let unindexedQueries = 0
   const unindexedReads: string[] = []
   const unindexedCold = new UsageLimitColdCuts({
     sessions: new Map(),
     readLoadedCut: async () => null,
-    readUsageLimitCandidates: async (ids) => readCandidates(upgradedDb, ids),
+    readUsageLimitCandidates: async (ids) => {
+      unindexedQueries += 1
+      return readCandidates(upgradedDb, ids)
+    },
     readSavedCut: async (id) => {
       unindexedReads.push(id)
       return readCutFromDb(upgradedDb, id)
@@ -137,7 +141,9 @@ it('skips point-reads for migrated chats without usage-limit rows while finding 
     switchReset: (_id, cut) => cut
   })
   await unindexedCold.readUnread(all)
-  expect(unindexedReads).toEqual(['chat-clean', 'chat-limited', 'chat-pending'])
+  await unindexedCold.readUnread(all)
+  expect(unindexedQueries).toBe(1)
+  expect(unindexedReads).toEqual(all)
   expect(await unindexedCold.read('chat-limited')).toMatchObject({
     turnItemId: 'turn-1',
     resetsAt: RESET_AT
