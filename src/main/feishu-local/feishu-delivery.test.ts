@@ -419,6 +419,68 @@ it('does not start a turn for a group message whose sender was removed in flight
   }
 })
 
+it('drops a revoked group sender without a busy hint when every topic is taken', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'feishu-delivery-revoked-topic-'))
+  const file = join(dir, 'inbox.sqlite')
+  const inbox = new FeishuInbox(file)
+  try {
+    const added = inbox.add('scope', 'bot', {
+      appId: 'cli_example',
+      sealedSecret: 'sealed',
+      group: { chatIds: ['oc_group'], senders: ['ou_member'] }
+    })
+    expect(inbox.pair('scope', added, pairing)).toBe(true)
+    const [initial] = inbox.bindings('scope')
+    expect(inbox.accept(initial, groupMessage)).toBe(true)
+    const row = inbox.next(added.account)
+    expect(row?.mid).toBe('om_group')
+
+    inbox.updateRules(added.account, [], { chatIds: ['oc_group'], senders: [] })
+    const [current] = inbox.bindings('scope')
+    const now = 1_800_000_000_000
+    for (let index = 0; index < 20; index += 1) {
+      expect(inbox.claimGroupTopic(added.account, `occupied-${index}`, now)).toBe(true)
+    }
+
+    const start = vi.fn(async () => ({ initial: { outcome: 'accepted' as const } }))
+    const reply = vi.fn(async () => {})
+    await expect(
+      deliverFeishuInboxRow(
+        runtimeFor(() => null, start),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the revoked path only replies.
+        { reply } as unknown as FeishuTransport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FeishuInbox implements the store contract synchronously.
+        inbox as unknown as FeishuStore,
+        current,
+        row!,
+        'agent',
+        new AbortController().signal,
+        () => true
+      )
+    ).resolves.toBe('ignored')
+    expect(start).not.toHaveBeenCalled()
+    expect(reply).not.toHaveBeenCalled()
+    expect(inbox.next(added.account)).toBeUndefined()
+
+    const reader = new Database(file)
+    try {
+      expect(
+        reader
+          .prepare(
+            'SELECT reply_done,body IS NULL AS bodyCleared,group_body IS NULL AS groupBodyCleared FROM inbox WHERE mid=?'
+          )
+          .get('om_group')
+      ).toEqual({ reply_done: 1, bodyCleared: 1, groupBodyCleared: 1 })
+      expect(reader.prepare('SELECT COUNT(*) AS count FROM group_topics').get()?.count).toBe(20)
+    } finally {
+      reader.close()
+    }
+  } finally {
+    inbox.close()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
+
 const dmMessage = {
   chat_type: 'p2p',
   message_type: 'text',

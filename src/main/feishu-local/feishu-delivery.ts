@@ -24,6 +24,21 @@ export async function deliverFeishuInboxRow(
     return null
   }
   const { group } = row
+  const dm = group
+    ? undefined
+    : (row.dm ?? (await inbox.claimLegacyDm(binding.account, row.mid, chat, owner)))
+  const senderStillAllowed = group
+    ? Boolean(
+        binding.group?.chatIds.includes(group.chatId) &&
+        binding.group.senders.includes(group.sender)
+      )
+    : dm?.sender === owner || Boolean(dm && binding.dmAllowlist.includes(dm.sender))
+  // Why: access rules can change while a message waits in the inbox, so re-check before doing any work.
+  if (!senderStillAllowed) {
+    await inbox.finishReply(binding.account, row.mid, false)
+    await inbox.admitted(binding.account, row.mid)
+    return 'ignored'
+  }
   const input = group
     ? { prompt: row.body, storedImages: [] }
     : await feishuInput(api, inbox, binding, row, agent, signal)
@@ -32,9 +47,6 @@ export async function deliverFeishuInboxRow(
   if (signal.aborted || !active()) {
     return null
   }
-  const dm = group
-    ? undefined
-    : (row.dm ?? (await inbox.claimLegacyDm(binding.account, row.mid, chat, owner)))
   const key = group ? groupKey(binding, group) : dmKey(binding, dm)
   let topicReserved = false
   if (group) {
@@ -55,19 +67,6 @@ export async function deliverFeishuInboxRow(
     }
   }
   const ownerDm = !group && dm?.sender === owner
-  const senderStillAllowed = group
-    ? Boolean(
-        binding.group?.chatIds.includes(group.chatId) &&
-        binding.group.senders.includes(group.sender)
-      )
-    : dm?.sender === owner || Boolean(dm && binding.dmAllowlist.includes(dm.sender))
-  // Why: access rules can change while a message waits in the inbox, so re-check before starting a turn.
-  if (!senderStillAllowed) {
-    await releaseTopic()
-    await inbox.finishReply(binding.account, row.mid, false)
-    await inbox.admitted(binding.account, row.mid)
-    return 'ignored'
-  }
   // A member's receipt must reply in the member's DM, not in the owner's.
   const ackBinding = group ? binding : { ...binding, chat: dm?.chatId ?? chat }
   const started = await seam
