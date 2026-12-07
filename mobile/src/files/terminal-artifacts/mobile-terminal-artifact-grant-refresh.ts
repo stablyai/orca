@@ -1,5 +1,6 @@
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
@@ -18,10 +19,16 @@ export type MobileTerminalArtifactPreviewSource = {
   readOnly?: true
 }
 
-export type TerminalArtifactRetryOptions = {
+export type TerminalArtifactRefreshRequestOptions = Pick<
+  SendRequestOptions,
+  'beforeSend' | 'failWhenDisconnected'
+>
+
+export type TerminalArtifactRetryOptions = TerminalArtifactRefreshRequestOptions & {
   onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
   refreshGrant?: boolean
   isCurrent?: () => boolean
+  signal?: AbortSignal
 }
 
 /** Takes the refusal rather than the envelope: every caller already routed on its own acceptance. */
@@ -31,16 +38,29 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
   refusal: RpcFailure['error'],
   options: TerminalArtifactRetryOptions = {}
 ): Promise<MobileTerminalArtifactPreviewSource | null> {
+  options.signal?.throwIfAborted()
   if (options.isCurrent?.() === false || !isTerminalArtifactGrantFailure(refusal, options)) {
     return null
   }
-  const reply = await terminalArtifactPathResolve.request(client, {
-    worktree: `id:${source.worktreeId}`,
-    pathText: source.pathText ?? source.absolutePath,
-    ...(source.cwd ? { cwd: source.cwd } : {}),
-    ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
-    ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {})
-  })
+  const reply = await terminalArtifactPathResolve.request(
+    client,
+    {
+      worktree: `id:${source.worktreeId}`,
+      pathText: source.pathText ?? source.absolutePath,
+      ...(source.cwd ? { cwd: source.cwd } : {}),
+      ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
+      ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {})
+    },
+    options.signal || options.beforeSend || options.failWhenDisconnected
+      ? {
+          signal: options.signal,
+          beforeSend: options.beforeSend,
+          failWhenDisconnected: options.failWhenDisconnected
+        }
+      : undefined
+  )
+  options.signal?.throwIfAborted()
+  options.beforeSend?.()
   if (options.isCurrent?.() === false) {
     return null
   }
