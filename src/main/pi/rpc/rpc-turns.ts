@@ -1,41 +1,20 @@
 import type { AgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentSessionDispatchOutcome,
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
-import type { JsonlRpcRequestOptions } from '../../jsonl-rpc/peer-oversized-record'
-import type { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { PiRpcCompaction } from './rpc-compaction'
 import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
 import { PiRpcPromptDelivery, piRpcFailureFact } from './prompts/rpc-prompt-delivery'
 import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
-import { type PiRpcState, piRpcMessageSchema, piRpcSkippedEvent } from './rpc-protocol'
+import { piRpcMessageSchema, piRpcSkippedEvent } from './rpc-protocol'
+import type { PiRpcTurnDeps } from './rpc-session-contracts'
+import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-relay-reattach'
 
-export type PiRpcTurnDeps = {
-  lane: JsonlRpcTimelineLane
-  generation: string
-  send: (frame: JsonlRpcRecord) => Promise<void>
-  request: (
-    command: string,
-    params?: Record<string, unknown>,
-    options?: JsonlRpcRequestOptions
-  ) => Promise<unknown>
-  settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
-  /** Pi took this send, before it opens a turn for it; while one runs, it steers it into that turn.
-   *  `opener`: the send that starts a run from idle, which joined no turn. */
-  accepting?: (id: string, opener: boolean) => void
-  idle: () => void
-  /** Called after the timeline accepts the turn end. */
-  turnEnded?: () => void
-  failed: (error: Error) => void
-  diagnostic?: (error: unknown) => void
-  prepareStateObservation?: () => (state: PiRpcState) => void
-}
+export type { PiRpcTurnDeps } from './rpc-session-contracts'
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
@@ -50,6 +29,7 @@ export class PiRpcTurns {
   readonly compaction = new PiRpcCompaction(this.context)
   private stopped = false
   private ended = false
+  private adopted?: 'idle' | 'ended'
   private failure?: AgentSessionFailureFact
   private opening = false
 
@@ -123,7 +103,15 @@ export class PiRpcTurns {
     switch (frame.type) {
       case 'response':
         if (frame.command === 'prompt') {
-          this.delivery.reply(frame)
+          if (this.delivery.hasPendingAcknowledgement || !this.deps.reattached) {
+            this.delivery.reply(frame)
+          } else {
+            const replayed = this.active ? interpretReplayedPiPromptReply(frame) : null
+            if (replayed) {
+              this.failure = replayed.failure ?? this.failure
+              this.commandCompleted()
+            }
+          }
         }
         return
       case 'agent_start': {
@@ -174,7 +162,9 @@ export class PiRpcTurns {
         this.refreshUsage()
         break
       case 'agent_end':
-        // This can precede automatic retry or detached compaction.
+        if (this.active && this.adopted) {
+          this.commandCompleted()
+        }
         break
       case 'agent_settled':
         this.commandCompleted()
@@ -233,13 +223,29 @@ export class PiRpcTurns {
       throw new Error('Pi is still working')
     }
     this.deps.lane.beginCommand(command)
-    this.active = command.turnId
+    this.markAdopted(command.turnId)
+  }
+
+  markAdopted(turnId: string, mode?: 'idle' | 'ended'): string {
+    this.active = turnId
     this.failure = undefined
     this.stopped = false
+    this.adopted = mode
     this.revision++
+    return turnId
+  }
+
+  interruptAdopted(turn: string): void {
+    if (!this.ended && this.active === turn && !this.settling) {
+      this.finish(true)
+    }
   }
 
   commandCompleted(): void {
+    if (this.active && this.adopted === 'ended') {
+      this.finish()
+      return
+    }
     this.settling = true
     this.probe()
   }
@@ -276,39 +282,28 @@ export class PiRpcTurns {
     this.idleCheck.schedule(this.revision)
   }
 
-  private finish(): void {
+  private finish(interruptedUnknown = false): void {
     if (!this.active) {
       this.settling = false
       return
     }
-    const outcome = this.stopped ? 'cancellation' : this.failure ? 'failure' : 'success'
-    const events: ProviderTimelineEvent[] = []
-    if (outcome === 'failure' && this.failure) {
-      events.push({
-        type: 'item.close',
-        item: `error:${this.active}`,
-        body: {
-          kind: 'status',
-          tone: 'error',
-          ...agentSessionFailureWords(this.failure, { agentName: 'Pi', surface: 'row' })
-        }
-      })
-    }
-    events.push({
-      type: 'turn.end',
-      at: Date.now(),
-      state: this.stopped ? 'interrupted' : 'completed',
-      outcome
-    })
-    this.deps.lane.apply(events)
+    this.deps.lane.apply(
+      interruptedUnknown
+        ? [{ type: 'turn.end', at: Date.now(), state: 'interrupted' }]
+        : piTurnEndEvents(this.active, this.stopped, this.failure)
+    )
     this.active = undefined
     this.settling = false
+    this.adopted = undefined
     this.messages.reset()
     this.deps.idle()
     this.deps.turnEnded?.()
   }
 
   private refreshUsage(): void {
+    if (this.adopted === 'ended') {
+      return
+    }
     void this.deps
       .request('get_session_stats')
       .then((value) => {

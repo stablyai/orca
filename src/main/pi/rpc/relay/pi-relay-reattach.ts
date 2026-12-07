@@ -1,0 +1,253 @@
+import { randomUUID } from 'node:crypto'
+import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isStructuredAgentSessionCommandTurnId } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
+import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
+import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
+import { providerRelayRunOutlivesQuit } from '../../../provider-relay/app-provider-relays'
+import { settleRelayedReplay } from '../../../provider-relay/relayed-provider-replay-settle'
+import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
+import { piRpcProviderLink, type PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
+import { piModelOptionId } from '../options/rpc-model-options'
+import {
+  piRpcIdle,
+  piRpcPromptReplySchema,
+  piRpcStateSchema,
+  type PiRpcState
+} from '../rpc-protocol'
+import { piRpcFailureFact } from '../prompts/rpc-prompt-delivery'
+import type { PiRpcKeptWork, PiRpcSessionDeps } from '../rpc-session-contracts'
+import { decodePiHistoryClaim } from '../history/rpc-history-journal-view'
+import type { PiHistoryAnchor } from '../history/rpc-history-capture'
+import type { PiRpcSession } from '../rpc-session'
+import { feedKeptPiLines } from './pi-relay-launch'
+import { piRelayOpenWork } from './pi-relay-markers'
+
+const REATTACH_GET_STATE_TIMEOUT_MS = 1_000
+
+export function piTurnEndEvents(
+  active: string,
+  stopped: boolean,
+  failure?: AgentSessionFailureFact
+): ProviderTimelineEvent[] {
+  const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'
+  const out: ProviderTimelineEvent[] = []
+  if (outcome === 'failure' && failure) {
+    const words = agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' })
+    const body = { kind: 'status' as const, tone: 'error' as const, ...words }
+    out.push({ type: 'item.close', item: `error:${active}`, body })
+  }
+  const state = stopped ? 'interrupted' : 'completed'
+  out.push({ type: 'turn.end', at: Date.now(), state, outcome })
+  return out
+}
+
+export const piSessionKeptForQuit = (s: Pick<PiRpcSession, 'relayed' | 'openedLink'>): boolean =>
+  s.relayed !== undefined &&
+  (s.relayed.child.handedOff ||
+    (providerRelayRunOutlivesQuit('relayed') && (s.openedLink !== null || s.relayed.reattached)))
+
+export const piSessionRelayOpenWork = (
+  s: PiRpcSession | undefined,
+  rootWorking: boolean
+): Record<string, string[][]> | null =>
+  s
+    ? piRelayOpenWork({
+        turnRunning:
+          rootWorking || s.turns.working || s.turns.compaction.running || s.dialogs.hasPending,
+        subagents: s.dialogs.liveSubagents(),
+        commands: s.dialogs.liveCommands()
+      })
+    : null
+
+export async function piSessionKeptOutgrown(
+  s: PiRpcSession | undefined,
+  outdated: boolean,
+  owesWork: () => Promise<boolean>
+): Promise<boolean | 'pending' | undefined> {
+  const relayed = s?.openedLink && s.relayed?.reattached ? s.relayed : null
+  if (!relayed) {
+    return undefined
+  }
+  if (!relayed.freshOwed && !outdated) {
+    return relayed.child.replayAcked() ? undefined : false
+  }
+  if (await owesWork()) {
+    return false
+  }
+  await settleRelayedReplay(relayed.child)
+  return relayed.child.replayAcked()
+    ? relayed.freshOwed || undefined
+    : relayed.freshOwed
+      ? 'pending'
+      : false
+}
+
+export function interpretReplayedPiPromptReply(
+  frame: JsonlRpcRecord
+): { settle: true; failure?: AgentSessionFailureFact } | null {
+  const parsed = piRpcPromptReplySchema.safeParse(frame)
+  if (!parsed.success) {
+    return null
+  }
+  if (!parsed.data.success) {
+    return {
+      settle: true,
+      failure: piRpcFailureFact(parsed.data.error ?? 'Pi rejected the prompt', 'providerRejected')
+    }
+  }
+  const { disposition, agentInvoked } = parsed.data.data ?? {}
+  return disposition === 'handled' || agentInvoked === false ? { settle: true } : null
+}
+
+type ReattachHooks = {
+  setState: (state: PiRpcState) => void
+  setHistoryAnchor: (anchor: PiHistoryAnchor) => void
+  assertLive: (signal: AbortSignal) => void
+  wait: <T>(promise: Promise<T>, signal: AbortSignal) => Promise<T>
+  notSignedIn: () => Error
+}
+
+export async function reattachKeptPiSession(
+  session: PiRpcSession,
+  deps: PiRpcSessionDeps,
+  launch: PiRpcResolvedLaunch,
+  signal: AbortSignal,
+  hooks: ReattachHooks
+): Promise<StructuredAgentSessionProviderOpenResult> {
+  const relayed = session.relayed!
+  const { input, connection, dialogs, turns } = session
+  const { assertLive, wait } = hooks
+  assertLive(signal)
+  const work = await wait(
+    deps.keptWork?.(input.identity.sessionId).catch(() => null) ?? Promise.resolve(null),
+    signal
+  )
+  assertLive(signal)
+  const release = () => {
+    feedKeptPiLines(relayed.child, (frame) => dialogs.receive(frame))
+    relayed.child.releaseOutput()
+  }
+  if (relayed.agentExited) {
+    const prev = launch.previous
+    if (!prev || prev.handle.transport !== 'jsonl-rpc' || prev.handle.agent !== 'pi') {
+      throw new Error('agent_kept_running_unrestorable')
+    }
+    await adoptKeptTurn(session, work, signal, hooks, 'ended')
+    assertLive(signal)
+    release()
+    const link = {
+      ...prev,
+      linkId: randomUUID(),
+      origin: 'resumed' as const,
+      mintedAtFence: input.fence,
+      observedAt: Date.now()
+    }
+    return { link, reportedOptions: {} }
+  }
+  const state = piRpcStateSchema.parse(
+    await wait(
+      connection.request('get_state', {}, { timeoutMs: REATTACH_GET_STATE_TIMEOUT_MS }),
+      signal
+    )
+  )
+  assertLive(signal)
+  if (state.model?.provider === 'unknown') {
+    throw hooks.notSignedIn()
+  }
+  const sameFork = launch.forkFile === state.sessionFile
+  if (sameFork) {
+    relayed.freshOwed = true
+  }
+  const base = piRpcProviderLink(
+    sameFork ? { ...launch, forkFile: undefined } : launch,
+    state.sessionFile,
+    input.fence,
+    randomUUID(),
+    Date.now()
+  )
+  const prev = launch.previous?.handle
+  const cursor = prev?.nativeId === state.sessionFile ? prev.resumeCursor : undefined
+  const link = cursor ? { ...base, handle: { ...base.handle, resumeCursor: cursor } } : base
+  const claim = decodePiHistoryClaim(cursor)
+  if (claim) {
+    hooks.setHistoryAnchor({ entry: claim.entry })
+  }
+  hooks.setState(state)
+  const active = !piRpcIdle(state)
+  const adopted = await adoptKeptTurn(
+    session,
+    work,
+    signal,
+    hooks,
+    active ? undefined : 'idle',
+    state.isCompacting
+  )
+  assertLive(signal)
+  release()
+  if (!active && adopted !== null) {
+    await wait(settleRelayedReplay(relayed.child), signal)
+    assertLive(signal)
+    turns.interruptAdopted(adopted)
+  }
+  const model = state.model ? piModelOptionId(state.model.provider, state.model.id) : ''
+  const effort = state.thinkingLevel
+  return {
+    link,
+    reportedOptions: {
+      model,
+      ...(effort ? { effort } : {}),
+      confirmed: [...(model ? ['model'] : []), ...(effort ? ['effort'] : [])]
+    }
+  }
+}
+
+async function adoptKeptTurn(
+  session: PiRpcSession,
+  work: PiRpcKeptWork | null,
+  signal: AbortSignal,
+  hooks: Pick<ReattachHooks, 'assertLive' | 'wait'>,
+  mode?: 'idle' | 'ended',
+  compacting = false
+): Promise<string | null> {
+  const turnId = work?.turnId ?? null
+  if (turnId === null) {
+    return null
+  }
+  let adopted: string | null = null
+  if (isStructuredAgentSessionCommandTurnId(turnId)) {
+    const clientMessageId = turnId.slice('compact:'.length)
+    const turn = structuredAgentSessionCommandTurn(clientMessageId)
+    const history = session.input.events?.journalHistory?.()
+    const read = history?.readInOrder((r) => r.itemDetail(turn.itemId)).catch(() => null)
+    const saved = await hooks.wait(read ?? Promise.resolve(null), signal)
+    hooks.assertLive(signal)
+    if (saved?.body?.kind === 'turn' && saved.body.state === 'running') {
+      session.turns.beginCommand({ clientMessageId, ...turn, running: saved.body })
+      adopted = session.turns.markAdopted(turn.turnId, mode)
+    }
+  } else {
+    const part = providerTimelineTurnKeyPart(turnId)
+    const providerTurn =
+      part !== null && !part.includes('#')
+        ? (() => {
+            try {
+              return decodeURIComponent(part)
+            } catch {
+              return null
+            }
+          })()
+        : null
+    const userItem = work?.userItemId ?? work?.turnItemId ?? turnId
+    const at = work?.startedAt ?? Date.now()
+    if (providerTurn && session.lane.adoptTurn(providerTurn, userItem, at)) {
+      adopted = session.turns.markAdopted(providerTurn, mode)
+    }
+  }
+  if (adopted !== null && compacting && !session.turns.compaction.running) {
+    session.lane.apply(session.turns.compaction.start())
+  }
+  return adopted
+}

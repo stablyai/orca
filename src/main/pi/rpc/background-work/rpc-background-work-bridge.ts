@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { writePiExtensionFile } from '../launch/pi-extension-file'
 import { inspectProcessLiveness } from '../../../daemon/endpoint/identity/daemon-process-inspection'
@@ -33,11 +33,28 @@ export async function ensurePiBackgroundWorkBridge(
   }
 }
 
-/** A folder outlives its child only when Orca crashed; its owner's process proves it abandoned. */
-async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
+const activeProbeFolders = new Set<string>()
+
+/** Track or release a kept Pi child's probe folder while this app owns or reattaches its relay. */
+export function trackPiProbeFolder(pathOrName: string | null | undefined, active: boolean): void {
+  const name = pathOrName ? basename(pathOrName) : ''
+  if (name) {
+    if (active) {
+      activeProbeFolders.add(name)
+    } else {
+      activeProbeFolders.delete(name)
+    }
+  }
+}
+
+/** A folder outlives its child only when its owner died; active or kept Pi relay folders stay. */
+export async function reclaimAbandonedProbeFolders(probes: string): Promise<void> {
   const names = await readdir(probes).catch(() => [])
   await Promise.all(
     names.map(async (name) => {
+      if (activeProbeFolders.has(name)) {
+        return
+      }
       const owner = Number(name.split('-')[0])
       if (
         !Number.isInteger(owner) ||
