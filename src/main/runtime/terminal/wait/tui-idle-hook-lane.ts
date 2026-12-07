@@ -157,3 +157,18 @@ export function evaluateHookTurn(
       return { kind: 'pending', quietForeground: 'closed' }
   }
 }
+
+/** Whether a live hook row ends this hook-authorized agent's turn so waits and parked mail should re-check. */
+export function isAuthoritativeHookTurnEndForAgent(
+  agent: TuiAgent | null | undefined,
+  row: AgentStatusIpcPayload | null | undefined
+): boolean {
+  return (
+    !!agent &&
+    !!row &&
+    !row.structuredHost &&
+    row.agentType === agent &&
+    hookAuthority(agent) !== 'identity-only' &&
+    hookLeadTurnState(row) === 'done'
+  )
+}

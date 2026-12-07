@@ -139,6 +139,13 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
+  protected wakePendingMailForPty(ptyId: string): void {
+    const reserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
+    if (this.hasDeliverableMailForPty(ptyId, reserved)) {
+      this.deliverPendingMessagesForPty(ptyId, reserved)
+    }
+  }
+
   private hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
     return (

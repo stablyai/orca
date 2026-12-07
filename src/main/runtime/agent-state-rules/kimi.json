@@ -1,0 +1,15 @@
+{
+  "id": "kimi",
+  "engineVersion": 1,
+  "profile": { "hooks": "authoritative" },
+  "anchors": [],
+  "rules": [
+    {
+      "id": "idle_title",
+      "why": "Kimi hooks are authoritative for turn state, so a bare idle status without a fresh hook requires quiet output corroboration rather than settling immediately after newer input.",
+      "priority": 100,
+      "when": { "region": "title", "status": "idle" },
+      "answer": { "state": "idle", "strength": "weak", "requiresQuiet": true }
+    }
+  ]
+}

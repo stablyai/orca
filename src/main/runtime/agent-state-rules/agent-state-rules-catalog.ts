@@ -8,6 +8,7 @@ import cursor from './cursor.json'
 import dsh from './dsh.json'
 import gemini from './gemini.json'
 import hermes from './hermes.json'
+import kimi from './kimi.json'
 import mistralVibe from './mistral-vibe.json'
 import omp from './omp.json'
 import opencode from './opencode.json'
@@ -45,6 +46,7 @@ export const RAW_BUNDLED_AGENT_STATE_RULE_FILES: readonly unknown[] = [
   dsh,
   gemini,
   hermes,
+  kimi,
   mistralVibe,
   omp,
   opencode,
