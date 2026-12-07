@@ -181,11 +181,12 @@ function withListedModel(
   ) {
     return options
   }
-  const listed = session.options.read().models.map((entry) => entry.id)
+  const { models } = session.options.read()
+  const listed = models.map((entry) => entry.id)
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel?.(model, listed)
+  const named = unlistedChatModel?.(model, models)
   if (named) {
     return {
       ...rest,

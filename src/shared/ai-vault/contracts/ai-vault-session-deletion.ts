@@ -101,6 +101,11 @@ export type AiVaultSessionDeleteRemoval = {
   roots: readonly string[]
 }
 
+// On-disk transcript witness candidate: either a specific file or a directory whose `.jsonl` chunk files qualify.
+export type AiVaultSessionDeleteWitness =
+  | { path: string; kind: 'file'; roots: readonly string[] }
+  | { path: string; kind: 'chunk-directory'; roots: readonly string[] }
+
 // CALLER CONTRACT: allowed is path-only. Before removal recheck kind and realpath containment in roots to reject same-named directories/symlinks.
 export type AiVaultSessionDeleteAllowedResult = {
   allowed: true
@@ -110,8 +115,8 @@ export type AiVaultSessionDeleteAllowedResult = {
   resolvedPath: string
   // Remove companions before the transcript so failures leave an on-screen row to retry instead of stranding companions.
   removals: readonly AiVaultSessionDeleteRemoval[]
-  // On-disk transcript witness that must exist as a real file inside its root before deleting any target.
-  witness?: AiVaultSessionDeleteRemoval
+  // On-disk transcript witness candidates; at least one must exist as a contained real file before deleting any target.
+  witnesses?: readonly AiVaultSessionDeleteWitness[]
 }
 
 export type AiVaultSessionDeleteRejectedResult = {

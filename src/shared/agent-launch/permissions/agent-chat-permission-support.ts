@@ -60,7 +60,8 @@ export const NATIVE_CHAT_AGENTS = [
   'devin',
   'codebuddy',
   'mistral-vibe',
-  'dsh'
+  'dsh',
+  'qoder-cn'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -101,7 +102,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   // Vibe's own modes; the value mapping lives in the launch spec's permissionModeConfig.
   'mistral-vibe': VIBE_CHAT_PERMISSION_MODES,
-  dsh: ACP_CHAT_PERMISSION_MODES
+  dsh: ACP_CHAT_PERMISSION_MODES,
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {

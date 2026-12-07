@@ -3,12 +3,19 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { CodexAppServerUnsupportedError } from '../codex-app-server-request-error'
+import {
+  CodexAppServerUnsupportedError,
+  toCodexAppServerResponseError
+} from '../codex-app-server-request-error'
 import { CodexSharedServer } from './codex-shared-server'
 import { CodexSharedServerLease } from './codex-shared-server-lease'
 import { CodexSharedServerPool } from './codex-shared-server-pool'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
-import { stopCodexLeaseWriter, stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import {
+  seedRunningCodexTurns,
+  stopCodexLeaseWriter,
+  stopUnopenedKeptCodexChat
+} from './codex-shared-server-writer-stop'
 import { discoverCodexLoadedSubtree, stopCodexDedicatedSubtree } from './codex-thread-subtree-stop'
 import { chat, launch, startThread } from './codex-shared-server-pool-fixture'
 
@@ -597,6 +604,47 @@ describe('Codex chat delete subtree stop and unsubscribe', () => {
     expect(secondChat.exits).toHaveLength(0)
 
     await expect(second.close()).resolves.toBe(true)
+  })
+
+  it('closes concurrent ephemeral shared Codex leases cleanly when idle and refuses stop proof when active', async () => {
+    const { fakeCodex, chat } = await import('./codex-shared-server-pool-fixture')
+    const codex = fakeCodex()
+    const firstChat = chat()
+    const secondChat = chat()
+    const first = await codex.pool.open(launch(), firstChat.handlers, {
+      sessionId: 'tidy-ephemeral-1',
+      skillRoots: [],
+      keepable: false
+    })
+    const second = await codex.pool.open(launch(), secondChat.handlers, {
+      sessionId: 'tidy-ephemeral-2',
+      skillRoots: [],
+      keepable: false
+    })
+
+    expect(codex.servers).toHaveLength(1)
+    await first.request('thread/start', { cwd: '/work', ephemeral: true })
+    await second.request('thread/start', { cwd: '/work', ephemeral: true })
+
+    await expect(first.close()).resolves.toBe(true)
+    expect(second.closed).toBe(false)
+    expect(secondChat.exits).toHaveLength(0)
+    await expect(second.close()).resolves.toBe(true)
+
+    const activeReads: Pick<CodexAppServerConnection, 'request'> = {
+      request: async (method) => {
+        if (method === 'thread/turns/list') {
+          throw toCodexAppServerResponseError('thread/turns/list', {
+            code: -32600,
+            message: 'ephemeral threads do not support thread/turns/list'
+          })
+        }
+        return { thread: { id: 'ephemeral-active', ephemeral: true, status: { type: 'active' } } }
+      }
+    }
+    await expect(
+      seedRunningCodexTurns(activeReads, ['ephemeral-active'], new CodexSharedServerTurns(), 2_000)
+    ).resolves.toBe(false)
   })
 
   it('fails closed when thread/loaded/list is unsupported so unclaimed subagents cannot keep running', async () => {

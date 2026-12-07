@@ -517,6 +517,7 @@
       "autoReviewDenied": "{{agent}} の自動レビューが拒否しました: {{action}}",
       "truncatedResponse": "プロバイダーの応答は切り詰められています（元のサイズ：{{bytes}} バイト）。",
       "accountSwitch": "このターンは {{from}} のまま完了します。次のメッセージでは {{to}} を使用します。",
+      "antigravityNativeAccountChanged": "Antigravity のネイティブアカウントが変更されました。agy を起動する前に「アカウント」でアカウントを選び直してください。",
       "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
       "signIn": "サインイン",
@@ -585,7 +586,8 @@
       "pausedState": "一時停止中",
       "queuedState": "キュー待ち",
       "resume": "再開",
-      "resumeSending": "キュー内のメッセージの送信を再開"
+      "resumeSending": "キュー内のメッセージの送信を再開",
+      "sendAll": "すべて送信"
     },
     "offlineQueue": {
       "failed": "送信できませんでした — 「送信」をタップして再試行",
@@ -651,6 +653,7 @@
       "speed": "速度",
       "standard": "標準",
       "thinking": "思考",
+      "noEffortLevels": "利用できる推論レベルがありません",
       "toggleOption": "{{value0}}を切り替える",
       "ultra": "ウルトラ",
       "xhigh": "最高",
@@ -794,6 +797,7 @@
       "hoursMinutesSeconds": "{{hours}}時間 {{minutes}}分 {{seconds}}秒",
       "interruptedAfter": "{{value0}} 後に中断",
       "minutesSeconds": "{{minutes}}分 {{seconds}}秒",
+      "waitingFor": "{{agent}} の応答を待っています…",
       "queueAfterStop": "停止後に実行するメッセージをキューに追加",
       "responding": "Agent が応答中です",
       "seconds_one": "{{count}}秒",
@@ -805,7 +809,15 @@
       "workedFor": "{{value0}} で完了",
       "working": "処理中…",
       "workingFor": "{{value0}} 処理中",
-      "compacting": "コンテキストを圧縮中…"
+      "compacting": "コンテキストを圧縮中…",
+      "rateLimitedRetryingInAttempts": "レート制限中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetryingIn": "レート制限中 · {{duration}}後に再試行",
+      "rateLimitedRetryingAttempts": "レート制限中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "rateLimitedRetrying": "レート制限中 · 再試行中",
+      "serverBusyRetryingInAttempts": "サーバーが混雑中 · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetryingIn": "サーバーが混雑中 · {{duration}}後に再試行",
+      "serverBusyRetryingAttempts": "サーバーが混雑中 · 再試行中 ({{attempt}}/{{maxAttempts}})",
+      "serverBusyRetrying": "サーバーが混雑中 · 再試行中"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",
@@ -828,6 +840,7 @@
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
+      "imageCountLimit": "1 メッセージにつき画像は {{max}} 枚までです。他の画像を削除するか、スクリーンショットを分割してください。",
       "disconnected": "添付に失敗しました（接続切断）。",
       "imageTooLarge": "画像が大きすぎて添付できません。",
       "permissionDenied": "写真へのアクセスが拒否されました。"
@@ -847,7 +860,8 @@
       "textAttachment": "テキスト添付ファイル",
       "byteSize": "{{size}} バイト",
       "saveUpdate": "保存はスマートフォンのアップデートで利用可能になります。",
-      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。"
+      "fullCopySaveUpdate": "この添付ファイルの全内容のコピーと保存は、スマートフォンのアップデートで利用可能になります。",
+      "hostUpdateFeature": "テキスト添付ファイルを使用するには新しいバージョンが必要です。"
     },
     "agentMessage": {
       "open": "{{name}} を開く",
@@ -1492,6 +1506,7 @@
     "dictationSetupSheet": {
       "description": "ここからモデルをダウンロードまたは選択し、ペアリング済みのコンピュータでディクテーションを有効にできます。",
       "download": "ダウンロード",
+      "hostUpdateFeature": "音声ディクテーションを使用するには新しいバージョンが必要です。",
       "downloadFailed": "ダウンロードに失敗しました",
       "downloadModel": "{{model}} をダウンロード",
       "enabled": "ディクテーションを有効にする",
@@ -1727,6 +1742,7 @@
       "openGitHubReleases": "GitHub Releases を開く",
       "refreshRecoveryNote": "このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
       "refreshWorkspaceBody": "このホスト用にキャッシュされたワークスペースは、ホストが必要とするバージョンより古くなっています。このホストに再接続して、最新のワークスペースをダウンロードしてください。",
+      "desktopUpdateFeature": "このスマートフォンで使用するには、そのコンピュータに新しいバージョンの Orca が必要です。コンピュータで Orca を開き、アップデートを確認してください。",
       "refreshWorkspaceTitle": "モバイルワークスペースを更新",
       "updateMobileTitle": "Orca Mobile を更新",
       "updateRecoveryNote": "すでに更新済みですか？「ホスト」に戻り、接続を更新してください。このメッセージが表示され続ける場合は、このホストを削除して、再度ペアリングしてください。",
@@ -2221,6 +2237,7 @@
     "setup": {
       "alreadyActive": "コンピュータまたは別のスマートフォンで、すでにディクテーションを使用中です。複数のデバイスから同時にディクテーションするには、コンピュータの Orca をアップデートしてください。",
       "cloudModelNeedsKey": "OpenAI キーが必要",
+      "inUseNeedsUpdate": "別のデバイスで、すでにディクテーションを使用中です。両方のデバイスでディクテーションするには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
       "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
@@ -2409,7 +2426,6 @@
     },
     "filePreviewScreen": {
       "backToFiles": "ファイル一覧に戻る",
-      "chooseWorkspaceFile": "このワークスペース内のファイルを選択してください。",
       "discard": "破棄",
       "discardMessage": "未保存の編集内容は失われます。",
       "discardMessageSaving": "進行中の保存は完了しない可能性があります。未保存の編集内容は失われます。",
@@ -2661,6 +2677,12 @@
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
       "alreadyCurrent": "Orca は最新バージョンです",
+      "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
+      "updateAnyway": "それでも更新",
+      "notNow": "後で",
+      "updateAnywayUncounted": "Orca はこのホスト上のターミナルを数えられませんでした。更新は、そこでターミナルデーモンが動作していない場合にのみ実行され、Orca のサーバー自体が実行しているターミナルは終了します。",
+      "updateAnywayCounted": "このホストでターミナルが実行中です。更新中も実行は続き、Orca のサーバーが再起動するとペインが再接続されます。",
+      "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
       "updateComputerFirst": "先に {{computer}} をアップデート"
     },
     "updateNotice": {
@@ -3458,7 +3480,6 @@
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
       "compactionUnconfirmed": "圧縮の完了は確認されていません。",
-      "conversationOpenElsewhere": "Codex がまだこの会話を開いたままにしています。少し待ってからもう一度試すか、ほかの Codex ターミナルを閉じてください。",
       "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
       "couldNotRestart": "{{agent}} を再起動できませんでした。",
       "couldNotStart": "{{agent}} を起動できませんでした。",
@@ -3819,7 +3840,9 @@
     "useCloseActions": {
       "closeFailed": "タブを閉じられませんでした。もう一度お試しください。",
       "closeFailedDesktopNotReady": "タブを閉じられませんでした。コンピューターの Orca はまだ読み込み中です。少ししてからもう一度お試しください。",
-      "chatNameEmpty": "チャット名を空にすることはできません"
+      "chatNameEmpty": "チャット名を空にすることはできません",
+      "chatRenameChangedElsewhere": "チャット名は別の場所で変更されました。",
+      "chatRenameNotConfirmed": "もう一度お試しください。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "ブラウザコマンドの実行に失敗しました。",
@@ -3973,6 +3996,7 @@
       "continuationSuperseded": "このチャットの状況が変わりました。続行する前に、最新のメッセージを確認してください。",
       "conversationCleared": "この会話はクリアされました。",
       "goalsUnsupported": "この Agent は目標に対応していません。",
+      "goalsDisabled": "この Agent の設定で目標が無効になっているため、目標は変更されませんでした。",
       "historyUnavailable": "Orca は現在このチャットの履歴を開けませんでした。",
       "diskFull": "このチャットを実行しているコンピューターのディスクがいっぱいです。",
       "freeDiskSpace": "そのディスクの空き容量を増やしてから、もう一度お試しください。",
@@ -4371,6 +4395,7 @@
       "runsOn": "{{name}} で実行",
       "dictationOffFooter": "チャットやターミナルで、文字を入力する代わりに話せます。",
       "swipeToDelete": "ダウンロード済みのモデルは、左にスワイプすると削除できます。",
+      "hostUpdateFeature": "音声設定を使用するには新しいバージョンが必要です。",
       "title": "音声",
       "toggleMode": "トグル",
       "updateFailed": "更新できませんでした"
@@ -5610,7 +5635,8 @@
       "updateMessage": "この画面を表示するには、スマートフォンまたは {{host}} の Orca を更新する必要があります。",
       "updateMessageNoHost": "この画面を表示するには、Orca を更新する必要があります。",
       "serverTitle": "このサーバーに接続できません",
-      "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。"
+      "serverMessage": "スマートフォンから {{host}} 経由でこのワークスペースのサーバーに接続できません。",
+      "updateFeature": "この画面を表示するには新しいバージョンが必要です。"
     },
     "iosTooOld": {
       "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
@@ -6485,6 +6511,7 @@
       "workingCount": "{{count}} 個が作業中",
       "memberCount_other": "{{count}} 個のボット",
       "memberCount": "{{count}} 個のボット",
+      "memberAgents_other": "{{count}} 個の Agent",
       "moreCount_other": "他 {{count}} 個",
       "moreCount": "他 {{count}} 個",
       "andNames": "{{names}} と {{last}}",
@@ -8499,5 +8526,19 @@
     "hostUnavailable": "そのコンピューターに接続できません",
     "cloneAccessFailed": "このリポジトリが見つからないか、非公開です。{{host}} で {{service}} にサインインしてから再試行してください。",
     "cloneFailedLine": "{{name}} をクローンできませんでした。"
+  },
+  "queueBatch": {
+    "changed": "キューが変更されました。最新のメッセージを確認してから、もう一度お試しください。",
+    "command": "キュー内のスラッシュコマンドは単独で送信してください。",
+    "editing": "キュー内のメッセージの編集を終えてから、送信してください。",
+    "held": "キュー内に送信が保留されているメッセージがあります。そのメッセージは単独で送信してください。",
+    "incomplete": "すべてのメッセージを送信するには、キュー全体を読み込む必要があります。",
+    "limits": "キュー内のメッセージは、1 件のメッセージとして送信できる上限を超えています。",
+    "prompt": "保留中のリクエストに回答してから、キュー内のメッセージを送信してください。",
+    "separate": "キュー内に個別に送信する必要があるメッセージがあります。",
+    "settings": "キュー内のメッセージで異なる設定が使われています。",
+    "stopping": "Agent が停止してから、キュー内のメッセージを送信してください。",
+    "unavailable": "会話の準備ができてから、キュー内のメッセージを送信してください。",
+    "working": "Agent の処理が終わってから、キュー内のメッセージを送信してください。"
   }
 }

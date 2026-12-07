@@ -21,12 +21,13 @@ import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getVirtualRowTransform } from '../viewport/virtual-rows'
+import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
 import { getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import {
   getProjectGroupHeaderPaddingLeft,
+  PINNED_SECTION_HEADER_PADDING_LEFT,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import {
@@ -55,6 +56,7 @@ export function renderWorktreeSectionHeaderRow(
     vItem: VirtualItem
     isActiveStickyHeader: boolean
     hasStickyHost: boolean
+    stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
@@ -132,6 +134,11 @@ export function renderWorktreeSectionHeaderRow(
       ? getWorkspaceStatusFromGroupKey(row.key, ctx.workspaceStatuses)
       : null
   const isPinnedHeader = row.key === PINNED_GROUP_KEY
+  // Why: Pinned drops its glyph, so it gets its own inset and a muted, lighter title.
+  const sectionPaddingLeft = isPinnedHeader
+    ? PINNED_SECTION_HEADER_PADDING_LEFT
+    : WORKTREE_SECTION_HEADER_PADDING_LEFT
+  const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
   const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
@@ -197,13 +204,14 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      style={isActiveStickyHeader ? undefined : { transform: getVirtualRowTransform(vItem.start) }}
+      {...getStickyHeaderRowProps(isActiveStickyHeader, vItem.start, args.stickyPush)}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <div
           id={getWorktreeOptionId(row.key)}
-          role="button"
-          tabIndex={0}
+          // Why: a header with nothing to toggle is not a button; `group` keeps its host label nameable.
+          role={canToggle ? 'button' : hostContext ? 'group' : undefined}
+          tabIndex={canToggle ? 0 : undefined}
           aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
           aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
           data-root-project-header-key={rootProjectHeaderKey}
@@ -259,7 +267,7 @@ export function renderWorktreeSectionHeaderRow(
             paddingLeft:
               isRepoHeader || isProjectGroupHeader
                 ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                : WORKTREE_SECTION_HEADER_PADDING_LEFT
+                : sectionPaddingLeft
           }}
           onDragOver={
             isPinnedHeader
@@ -296,15 +304,16 @@ export function renderWorktreeSectionHeaderRow(
               toggleHeader(event)
             }
           }}
-          onKeyDown={(e) => {
-            if (shouldIgnoreRepoHeaderToggle(e)) {
-              return
-            }
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              toggleHeader(e)
-            }
-          }}
+          onKeyDown={
+            canToggle
+              ? (e) => {
+                  if (!shouldIgnoreRepoHeaderToggle(e) && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault()
+                    toggleHeader(e)
+                  }
+                }
+              : undefined
+          }
         >
           {/* Stretch the title’s grab area to row height; action attributes exclude buttons while padding still arms drag. */}
           <div
@@ -317,29 +326,33 @@ export function renderWorktreeSectionHeaderRow(
                 'cursor-grab active:cursor-grabbing'
             )}
           >
-            <div
-              className={cn(
-                'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
-                repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
-              )}
-            >
-              {row.repo && repoHeaderColor ? (
-                // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
-                <RepoMark repo={row.repo} size="md" />
-              ) : row.repo ? (
-                <RepoIconGlyph
-                  repoIcon={row.repo.repoIcon}
-                  className="size-4"
-                  iconClassName="size-3.5"
-                />
-              ) : (
-                <headerVisual.icon className="size-3" />
-              )}
-            </div>
+            {isPinnedHeader ? null : (
+              <div
+                className={cn(
+                  'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+                  repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
+                )}
+              >
+                {row.repo && repoHeaderColor ? (
+                  // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
+                  <RepoMark repo={row.repo} size="md" />
+                ) : row.repo ? (
+                  <RepoIconGlyph
+                    repoIcon={row.repo.repoIcon}
+                    className="size-4"
+                    iconClassName="size-3.5"
+                  />
+                ) : (
+                  <headerVisual.icon className="size-3" />
+                )}
+              </div>
+            )}
 
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
-                <div className="min-w-0 truncate text-[13px] font-semibold leading-4">{label}</div>
+                <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
+                  {label}
+                </div>
                 {isPinnedHeader ? collapseAffordance : null}
                 {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                 <RepoForkIndicator upstream={row.repo?.upstream} />

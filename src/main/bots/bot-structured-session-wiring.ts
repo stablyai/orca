@@ -9,11 +9,11 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
+  createSessionLaunchedToolsStore,
   sessionHostMcpChanges,
   sessionLaunchToolsChanged,
   sessionLaunchToolsOutdated,
-  sessionMcpLaunchTools,
-  type SessionLaunchedTools
+  sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from './bot-turn-context'
@@ -38,6 +38,16 @@ import {
 } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds,
+  resolveBotSessionEnv,
+  type BotProjectRuntimeEnvStore
+} from './bot-project-runtime-env'
+import {
+  appendBotBoundProjectInstructions,
+  getBotPrimaryProjectRepoId
+} from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
 const LIVE_SKILLS_PROVIDERS = new Set(['claude', 'codex'])
@@ -47,7 +57,10 @@ export type WiredBot = Bot
 
 export function botStructuredSessionWiring(deps: {
   /** The host's bots, and its projects, which bots link for skills. */
-  store: () => { getBots?: () => readonly Bot[]; getRepos: () => readonly Repo[] }
+  store: () => {
+    getBots?: () => readonly Bot[]
+    getRepos: () => readonly Repo[]
+  } & BotProjectRuntimeEnvStore
   /** First-run setup's end, and each bot's MEMORY.md as Orca last recorded it. */
   bots: Pick<BotController, 'endFirstRun' | 'memory'>
   /** The bot's chats as a turn end reads them. */
@@ -77,6 +90,7 @@ export function botStructuredSessionWiring(deps: {
   Pick<
     StructuredAgentSessionRuntimeDeps,
     | 'resolveSessionInstructions'
+    | 'resolveSessionEnv'
     | 'resolveSessionToolServers'
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
@@ -100,8 +114,13 @@ export function botStructuredSessionWiring(deps: {
   /** The projects each session's launch scanned, so a later link is told apart from them. */
   const launchScans = new Map<string, readonly string[] | null>()
   /** The tools each chat's running agent launched with; a chat with none here never refreshes.
-   *  Every chat that got host servers is here, so the oldest fall out past a bound. */
-  const launchedTools = new BoundedMap<string, SessionLaunchedTools>({ maxEntries: 2_000 })
+   *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
+  const launchedTools = createSessionLaunchedToolsStore()
+  const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
+  const botKey = (id: string): string | null | undefined => {
+    const bot = botById(launchedBotIds.get(id) ?? '')
+    return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
+  }
   /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const turnContext = createBotTurnContext(
@@ -118,19 +137,27 @@ export function botStructuredSessionWiring(deps: {
     (sessionId, message) => deps.work.turnNote(sessionId, message),
     deps.bots.memory,
     {
-      projects: (botId) => botById(botId)?.skillProjects ?? null,
+      projects: (botId) => {
+        const bot = botById(botId)
+        const ids = bot ? mergeBotEffectiveSkillRepoIds(bot, deps.store()) : []
+        return ids.length > 0 ? ids : null
+      },
       launchScanned: (sessionId) => launchScans.get(sessionId) ?? null,
       listed: async (botId, projects, sessionId) => {
-        const repos = deps.store().getRepos()
+        const store = deps.store()
+        const repos = store.getRepos()
+        const bot = botById(botId)
+        const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
         if (!liveSkills.has(sessionId)) {
-          const linked = await linkedSkillListing(projects, repos)
+          const linked = await linkedSkillListing(projects, repos, disabled)
           return linkedSkillsSection(linked, linked)
         }
         // The running agent rereads the folder, so it is brought up to date before the names go.
         const linked = await linkedSkillProjects(
           { skillProjects: [...projects] },
           repos,
-          botLinkedSkillsFolder(botId)
+          botLinkedSkillsFolder(botId),
+          disabled
         )
         return linkedSkillsSection(linked.projects, [], true)
       }
@@ -156,8 +183,16 @@ export function botStructuredSessionWiring(deps: {
   const botOfRecord = (record: AgentSessionRecord): Bot | null =>
     lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
-  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> =>
-    linkedSkillProjects(bot, deps.store().getRepos(), botLinkedSkillsFolder(bot.id))
+  const syncLinkedSkills = (bot: Bot): Promise<LinkedSkills> => {
+    const store = deps.store()
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, store)
+    return linkedSkillProjects(
+      { ...bot, skillProjects: effectiveSkillProjects },
+      store.getRepos(),
+      botLinkedSkillsFolder(bot.id),
+      getBotProjectDisabledSkills(bot, store)
+    )
+  }
   const mentions = createBotSessionMentions({
     botById,
     botChats: deps.botChats,
@@ -165,16 +200,18 @@ export function botStructuredSessionWiring(deps: {
     clientName: deps.clientName
   })
   return {
-    resolveSessionInstructions: (record, launchDirectory, linkedSkills, eachStart) => {
+    resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
       const bot = botOfRecord(record)
-      return botSessionInstructions(
+      const base = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
         { ...record, instructionsEachStart: eachStart },
         launchDirectory,
         linkedSkills
       )
+      return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
+    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
@@ -197,40 +234,33 @@ export function botStructuredSessionWiring(deps: {
     },
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
     resolveSessionToolServers: async (record, launchDirectory, relays, spawnToken) => {
-      const { tools, launched } = await sessionMcpLaunchTools(
-        botOfRecord(record),
-        record,
-        launchDirectory,
-        {
-          relays,
-          ...(spawnToken ? { spawnToken } : {}),
-          isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true
-        }
-      )
-      if (launched) {
-        launchedTools.set(record.sessionId, launched)
+      const bot = botOfRecord(record)
+      const { tools, launched } = await sessionMcpLaunchTools(bot, record, launchDirectory, {
+        relays,
+        ...(spawnToken ? { spawnToken } : {}),
+        isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
+        workspaceKey: bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : null
+      })
+      launchedTools.set(record.sessionId, launched)
+      if (launched && bot) {
+        launchedBotIds.set(record.sessionId, bot.id)
       } else {
-        launchedTools.delete(record.sessionId)
+        launchedBotIds.delete(record.sessionId)
       }
       return tools
     },
     launchTools: {
-      changed: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        return (
-          launched !== undefined &&
-          (await sessionLaunchToolsChanged(launched, sessionHostMcpDelivered(sessionId)))
-        )
+      changed: async (id) => {
+        const l = launchedTools.get(id)
+        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
       },
-      outdated: (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        return launched !== undefined && sessionLaunchToolsOutdated(launched)
+      outdated: (id) => {
+        const l = launchedTools.get(id)
+        return l !== undefined && sessionLaunchToolsOutdated(l)
       },
-      hostChanges: async (sessionId) => {
-        const launched = launchedTools.get(sessionId)
-        return launched
-          ? sessionHostMcpChanges(launched, sessionHostMcpDelivered(sessionId))
-          : new Map()
+      hostChanges: async (id) => {
+        const l = launchedTools.getWithServers(id)
+        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
       }
     },
     resolveSessionOwnSkills: async (record) => {
@@ -253,7 +283,8 @@ export function botStructuredSessionWiring(deps: {
       }
       try {
         const linked = await syncLinkedSkills(bot)
-        launchScans.set(record.sessionId, bot.skillProjects ?? null)
+        const ids = mergeBotEffectiveSkillRepoIds(bot, deps.store())
+        launchScans.set(record.sessionId, ids.length > 0 ? ids : null)
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
         } else {

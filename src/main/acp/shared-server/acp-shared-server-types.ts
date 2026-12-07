@@ -16,10 +16,12 @@ import type {
   InitializeResponse
 } from '../generated/acp-protocol.generated'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
+import type { AcpSharedServerArgsResolver } from '../launch/acp-launch-contract'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSharedServer } from './acp-shared-server'
 import type { AcpSharedServerLease } from './acp-shared-server-lease'
+import type { AcpUnroutedFrame } from './acp-shared-server-session-router'
 
 export type AcpSharedServerHost = {
   readonly pid: number | undefined
@@ -58,10 +60,7 @@ export type AcpSharedServerHost = {
   ): void
   beginSessionCreate(): void
   endSessionCreate(): void
-  registerSession(
-    sessionId: string,
-    lease: AcpSharedServerLease
-  ): { method: string; params: unknown }[]
+  registerSession(sessionId: string, lease: AcpSharedServerLease): AcpUnroutedFrame[]
   unregisterSession(sessionId: string, lease: AcpSharedServerLease): void
   reserveClosingSession(sessionId: string, lease: AcpSharedServerLease): boolean
   releaseClosingSession(sessionId: string, lease: AcpSharedServerLease): void
@@ -123,6 +122,8 @@ export type AcpSharedServerOpenInput = {
   credentialStoreKey?: string
   prefixArgs?: readonly string[]
   stripArgs?: readonly string[]
+  resolveArgs?: AcpSharedServerArgsResolver
+  isolatedCwd?: boolean
   options: AcpAgentConnectionOptions
   version?: string
   accountKey?: string

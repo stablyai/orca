@@ -56,7 +56,11 @@ function Row({
   })
   const subtitle = botMemoryHistoryAuthor(translate, row)
   return (
-    <div data-row-icon="" className="px-3 py-2.5 transition-colors hover:bg-accent/40">
+    <div
+      data-inset-row=""
+      data-row-icon=""
+      className="px-3 py-2.5 transition-colors hover:bg-accent/40"
+    >
       <button
         type="button"
         aria-expanded={open}

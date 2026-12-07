@@ -8,7 +8,7 @@ import { inSessionParseFileLane } from './session-parse-file-lane'
 import { activeAntigravityWorkspaceResolver } from '../scanners/antigravity/antigravity-workspace-scan'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { countOmpSubagentTranscripts } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
-import type { SessionFileCandidate } from '../session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../session-scanner-types'
 import { resumableStateFactoryFor } from './session-resume-state-factories'
 import { refreshCachedCodexTitle } from '../scanners/codex/session-scanner-codex-cached-title'
 import {
@@ -87,12 +87,13 @@ function sessionParseCacheCoversTranscript(
   platform: NodeJS.Platform
 ): boolean {
   const { file } = candidate
+  const stamp = fileVersionStamp(file)
   const entry = getSessionParseCacheEntry(key)
   return (
     entry !== undefined &&
     entry.platform === platform &&
     entry.mtimeMs === file.mtimeMs &&
-    (entry.sizeBytes === null || file.sizeBytes === undefined || entry.sizeBytes === file.sizeBytes)
+    (entry.sizeBytes === null || stamp === undefined || entry.sizeBytes === stamp)
   )
 }
 
@@ -183,7 +184,7 @@ async function parseCachedInLane(
     storeSessionParseCacheEntry(key, {
       agent: candidate.agent,
       mtimeMs: file.mtimeMs,
-      sizeBytes: file.sizeBytes ?? null,
+      sizeBytes: fileVersionStamp(file) ?? null,
       platform,
       session: enriched.session,
       // Preserve transcript work while refused sidecars stay unknown for a metadata-only retry.
@@ -209,7 +210,7 @@ async function parseCachedInLane(
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
     mtimeMs: file.mtimeMs,
-    sizeBytes: file.sizeBytes ?? null,
+    sizeBytes: fileVersionStamp(file) ?? null,
     platform,
     session: enriched.session,
     sidecar: enriched.refused ? 'unknown' : file.sidecar,

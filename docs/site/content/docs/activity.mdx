@@ -9,6 +9,18 @@ The entry is on by default. It shows an unread badge when new events have arrive
 
 Use `Cmd+F` on macOS or `Ctrl+F` on Windows and Linux to focus the feed filter. When the embedded terminal has focus, the same shortcut stays with the terminal instead.
 
+The feed header reflects the active filter. Right-click an agent row for its actions, and hold `Cmd` (`Ctrl` on Windows / Linux) to select several rows and apply one action to all of them at once; acting on rows keeps you in the activity view.
+
+## Experimental Activity inbox
+
+Enable **Settings → Experimental → Activity Center**, then open **Activity** for a single newest-first inbox. It brings together finished agent turns, agents waiting on you, bot items in **Needs you**, and bot access requests. Running work and dispatched child workers do not appear in this inbox. A dot on the Activity button signals that there is something to review; select an entry to open it.
+
+Read rows stay in the inbox until you clear them. Use **Unreads** to filter the list, or **Select** to mark several rows read or unread or clear them together. Items that still need your input cannot be cleared. Read, unread, and clear state syncs across paired devices.
+
+Select a bot item to read and answer it in a popover without leaving your workspace. Choose **Open in bot** in the popover, or `Cmd`-click (`Ctrl`-click on Windows / Linux) the item, to open the full bot panel.
+
+The existing feed and header bell remain available when the experimental rail is off.
+
 ## What shows up
 
 Each entry in the feed is one of:

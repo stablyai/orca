@@ -24,9 +24,11 @@ import {
   isAntigravityPlaceholderModel,
   isAntigravityProviderFailureNotice,
   isAntigravityUnknownModelIdError,
-  isAntigravityUnknownPlaceholderModelError
+  isAntigravityUnknownPlaceholderModelError,
+  unwrapAntigravityWarningFrame
 } from './antigravity-executor-error'
 import { antigravityQuotaFailure, isAntigravityQuotaNotice } from './antigravity-quota-notice'
+import { aliasAntigravityToolInputKeys } from './antigravity-tool-input-keys'
 import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
@@ -109,7 +111,8 @@ const warnedApproval = (method: string, params: unknown): AcpRequestPresentation
       .find(Boolean)
   )
 
-// Normalize the server's command-field variants to command/cwd and stdout/exitCode.
+// Normalize the server's command-field variants to command/cwd and stdout/exitCode, and its
+// capitalised argument keys to the spellings Orca's rows read.
 const optionalText = lazyZodSchema(() => z.string().optional())
 const commandFieldsSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -136,11 +139,13 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     input?.Cwd ?? input?.WorkingDirectory ?? input?.working_dir ?? input?.workingDir ?? input?.cwd
   const stdout = output?.combinedOutput ?? output?.combined_output
   const exitCode = output?.exitCode ?? output?.exit_code
+  const rawInput =
+    command === undefined
+      ? aliasAntigravityToolInputKeys(update.rawInput)
+      : { command, ...(cwd === undefined ? {} : { cwd }) }
   return {
     ...update,
-    ...(command === undefined
-      ? {}
-      : { rawInput: { command, ...(cwd === undefined ? {} : { cwd }) } }),
+    ...(rawInput === update.rawInput ? {} : { rawInput }),
     ...(stdout === undefined && exitCode === undefined
       ? {}
       : {
@@ -198,23 +203,26 @@ function promptErrorDetail(error: AcpAgentError): string | undefined {
 // agy 1.5+ retries an empty model reply until it gets output, sending this text each time.
 const RETRY_NOTICE = /^\s*\u26a0 (Model produced invalid output\.)\s*$/
 
-// Non-warning failure notices from agy or Orca's server: rejected key, missing gcloud
-// credentials, or an agent it could not rebuild (whose reason may span lines).
+// Single-line executor notices (including agy 1.5.5 without a leading newline) and non-warning
+// failure notices from agy or Orca's server: rejected key, missing gcloud credentials, or an agent
+// it could not rebuild (whose reason may span lines).
 const TURN_FAILURE_NOTICE =
-  /^(?:API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
+  /^(?:\u26a0 (?:agent executor error|failed to construct executor): [^\n]*|API key not valid\. Please pass a valid API key\.|Agent execution error: failed to create Gemini client: [^\n]*|Agent connection was lost and could not be re-established: Failed to rebuild agent: [\s\S]*)$/
 // agy drops a session whose agent it cannot rebuild; later prompts find no session.
 const REBUILD_FAILED = 'Failed to rebuild agent: '
 
 const FAILURE_NOTICE = {
-  // Trimmed, so no trailing `\s*` follows `[^\n]*`: that pair backtracks quadratically on spaces.
+  // Raw chunk first so agy's `\n⚠ ...\n` framing is preserved; trimmed fallback keeps no trailing
+  // `\s*` after `[^\n]*`, which would backtrack quadratically on spaces.
   test: (text: string) => {
+    const framed = unwrapAntigravityWarningFrame(text)
     const notice = text.trim()
     return (
+      isAntigravityProviderFailureNotice(text) ||
+      (framed !== undefined && isCorruptedThoughtSignature(framed)) ||
       isAntigravityVerificationNotice(notice) ||
-      isAntigravityProviderFailureNotice(notice) ||
       TURN_FAILURE_NOTICE.test(notice) ||
-      isAntigravityQuotaNotice(notice) ||
-      (notice.startsWith('\u26a0 ') && isCorruptedThoughtSignature(notice))
+      isAntigravityQuotaNotice(notice)
     )
   }
 }
@@ -282,9 +290,10 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // error leads with Google's sentence, its full line under Details.
   notification: (method, params, at) =>
     antigravityChildUpdate(method, params) ??
-    acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (notice) =>
-      noticeFailure(notice, at)
-    ),
+    acpReplyNoticeFailure(method, params, FAILURE_NOTICE, {}, (n) => noticeFailure(n, at), {
+      provisional: true,
+      unkeyedOnly: true
+    }),
   promptFailure: (error, at) => {
     const dataWords = acpErrorDataWords(error.data)
     const quota = antigravityQuotaFailure([dataWords, error.message].join('\n'), at)

@@ -1,10 +1,15 @@
+import {
+  ANTIGRAVITY_EFFORT_FLAGS,
+  ANTIGRAVITY_MODEL_FLAGS
+} from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+
+export { ANTIGRAVITY_EFFORT_FLAGS, ANTIGRAVITY_MODEL_FLAGS }
+
 export const ANTIGRAVITY_VALUE_OPTIONS: readonly string[] = [
   '--settings',
   '-settings',
-  '--model',
-  '-model',
-  '--effort',
-  '-effort',
+  ...ANTIGRAVITY_MODEL_FLAGS,
+  ...ANTIGRAVITY_EFFORT_FLAGS,
   '--agent',
   '-agent',
   '--input-format',
@@ -45,10 +50,8 @@ const ANTIGRAVITY_LONG_VALUE_OPTION_SET = new Set(
 )
 
 const ANTIGRAVITY_TOOL_FREE_ALLOWED_VALUE_OPTIONS = [
-  '--model',
-  '-model',
-  '--effort',
-  '-effort',
+  ...ANTIGRAVITY_MODEL_FLAGS,
+  ...ANTIGRAVITY_EFFORT_FLAGS,
   '--log-file',
   '-log-file',
   '--print-timeout',

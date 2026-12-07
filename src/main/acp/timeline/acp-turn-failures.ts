@@ -17,6 +17,10 @@ import type {
 import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { ACP_SUBSTANTIVE_UPDATES } from './acp-session-update'
+import {
+  AcpProvisionalFailureNotices,
+  type PendingAcpFailureNotice
+} from './acp-provisional-failure-notices'
 
 import {
   acpStopReasonFailed,
@@ -30,6 +34,7 @@ export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({
     maxEntries: 128
   })
+  readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
   private lost?: Error
@@ -37,8 +42,11 @@ export class AcpTurnFailures {
   constructor(
     private readonly sessionId: string,
     private readonly dialect: AcpDialect,
-    private readonly agentName: string | undefined
-  ) {}
+    private readonly agentName: string | undefined,
+    private readonly activeTurn: () => string | undefined
+  ) {
+    this.provisional = new AcpProvisionalFailureNotices(dialect)
+  }
 
   has(turn: string): boolean {
     return this.rows.has(turn)
@@ -46,20 +54,56 @@ export class AcpTurnFailures {
 
   /** The agent's notice, once, that it dropped the session although its prompt then ended. */
   takeSessionLoss(): Error | undefined {
-    const lost = this.lost
+    const pendingLost = this.provisional.takeSessionLoss(this.activeTurn())
+    const lost = this.lost ?? pendingLost
     this.lost = undefined
     return lost
   }
 
+  resolveNotification(
+    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
+    emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[]
+  ): { handled: boolean; events: ProviderTimelineEvent[] } {
+    const provisional = this.provisional.resolve(input, emit, (turn) => this.commitPending(turn))
+    if (provisional.handled) {
+      return provisional
+    }
+    const events = [...provisional.events, ...this.notification(input.turn, input.extension)]
+    const handled =
+      input.extension?.disposition === 'map' &&
+      input.extension.failure !== undefined &&
+      input.standard !== undefined
+    return { handled, events }
+  }
+
+  commitPending(turn: string): ProviderTimelineEvent[] {
+    return this.provisional
+      .take(turn)
+      .flatMap((entry) =>
+        this.notification(entry.turn, entry.extension, { skipSessionLoss: entry.lossTaken })
+      )
+  }
+
+  settlePending(
+    turn: string,
+    stopReason: string,
+    emit: (entry: PendingAcpFailureNotice) => ProviderTimelineEvent[]
+  ): ProviderTimelineEvent[] {
+    return stopReason === 'cancelled' && !this.provisional.hasTakenLoss(turn)
+      ? this.provisional.take(turn).flatMap(emit)
+      : this.commitPending(turn)
+  }
+
   notification(
     turn: string | undefined,
-    extension: AcpDialectNotification | undefined
+    extension: AcpDialectNotification | undefined,
+    options?: { skipSessionLoss?: boolean }
   ): ProviderTimelineEvent[] {
     const notice =
       extension?.disposition === 'map'
         ? (extension.failure?.failureFrame ?? extension.failure?.failureDetail)
         : undefined
-    if (notice && this.dialect.sessionLostNotice?.(notice)) {
+    if (!options?.skipSessionLoss && notice && this.dialect.sessionLostNotice?.(notice)) {
       this.lost = new Error(notice)
     }
     return turn &&

@@ -4,6 +4,7 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
+import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
 import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   getRuntimeTargetForFileOwner,
@@ -145,8 +146,9 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
         connectionId: getConnectionIdForFile(file.worktreeId, file.filePath) ?? undefined,
         origin: 'restore'
       })
-    } catch {
-      if (disposed) {
+    } catch (error) {
+      if (disposed || isUncHostAccessCancelledError(error)) {
+        attemptsByFileId.delete(file.id)
         return
       }
       if (await probeFileMissing(file)) {

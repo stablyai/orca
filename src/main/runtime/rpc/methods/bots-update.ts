@@ -6,21 +6,49 @@ import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-out
 import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
 import type { RpcContext } from '../core'
 import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds
+} from '../../../bots/bot-project-runtime-env'
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
     ownerOnly(context, 'Only the owner can change what posts to Slack')
   }
-  const { members, addMembers: added, permissionMode } = params.updates
-  if (members !== undefined || added !== undefined || permissionMode !== undefined) {
+  const u = params.updates
+  if (
+    u.members !== undefined ||
+    u.addMembers !== undefined ||
+    u.permissionMode !== undefined ||
+    u.projectId !== undefined ||
+    u.projectSecretGrants !== undefined
+  ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  const bot = await context.runtime.bots.update(params.botId, params.updates)
-  if (params.updates.skillProjects !== undefined) {
+  const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+  const bot = await context.runtime.bots.update(
+    params.botId,
+    normalizeBotProjectUpdate(existing?.projectId, params.updates)
+  )
+  if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    await relinkBotSkills(bot, context.runtime.listRepos())
+    const repos = context.runtime.listRepos()
+    const projectStore = {
+      getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
+      getProjects: () => context.runtime.listProjects(),
+      getProjectHostSetups: () => context.runtime.listVisibleProjectHostSetups()
+    }
+    const effectiveSkillProjects = mergeBotEffectiveSkillRepoIds(bot, projectStore)
+    const disabledSkills = getBotProjectDisabledSkills(bot, projectStore)
+    await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
+  }
+  if (params.updates.projectId !== undefined && existing?.projectId !== bot.projectId) {
+    // Advance the bot's tools epoch so running chats pick up the new project's MCP servers and env on next turn.
+    advanceBotToolsEpoch(botHomeFolder(bot))
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})
