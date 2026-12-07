@@ -64,6 +64,7 @@ export class AcpTimelineTranslator {
     this.failures = new AcpTurnFailures(options.sessionId, this.dialect, options.agentName)
     this.backgroundTasks = new AcpBackgroundTaskTimeline(this.ownership.tools)
     this.prompts = new AcpPromptTurns(options.sessionId, this.dialect, options.agentName)
+    this.failures.observeOutput = this.prompts.observeOutput
     const tools = this.ownership.tools
     this.children = new AcpChildSessions(options.sessionId, this.dialect, this.subagents, tools)
     this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
@@ -299,6 +300,7 @@ export class AcpTimelineTranslator {
     const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [
       ...this.agentTurns.background(turn, ending, this.options.sessionId),
       ...this.failures.ended(turn, ending),
+      ...(this.failures.has(turn) ? [] : this.prompts.missingReplyNotice(turn, ending)),
       ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
     ]
     this.end(turn)
