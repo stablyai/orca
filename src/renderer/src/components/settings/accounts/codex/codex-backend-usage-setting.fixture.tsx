@@ -34,9 +34,9 @@ export const narrow = defineFixture({ ...off, width: 360 })
 
 export const infoTooltip = defineFixture({
   ...on,
-  interact: (frame) => {
-    frame
-      .querySelector<HTMLButtonElement>('button[aria-label="About Codex usage from ChatGPT"]')
-      ?.focus()
+  interact: async (frame) => {
+    frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    frame.querySelector<HTMLElement>('[data-slot="tooltip-trigger"]')?.focus()
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   }
 })

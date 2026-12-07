@@ -8,7 +8,10 @@ import {
   supplementCodexUsageWindows
 } from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
-import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
+import {
+  abortedCodexRateLimitResult,
+  withoutCodexResetCredits
+} from './codex-rate-limit-fetch-result'
 import {
   consumeCodexRateLimitResetCreditFromBackend,
   supplementCodexRateLimitResetCredits
@@ -23,6 +26,7 @@ export function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
   backendRequestsDisabled?: boolean
+  signal?: AbortSignal
 }): Promise<CodexRateLimitResetOutcome> {
   if (options.backendRequestsDisabled) {
     return Promise.reject(new Error('Codex usage from ChatGPT is turned off in settings'))
@@ -36,8 +40,7 @@ export async function supplementBackendMetadata(
 ): Promise<ProviderRateLimits> {
   if (options?.backendRequestsDisabled) {
     // Consuming a reset credit needs the backend, so do not offer one.
-    const { rateLimitResetCredits: _resetCredits, ...withoutResetCredits } = limits
-    return withoutResetCredits
+    return withoutCodexResetCredits(limits)
   }
   const withWindows = await supplementCodexUsageWindows(limits, requestCodexBackend, options)
   return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)

@@ -6,6 +6,7 @@ import { Switch } from '../../../ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+import { getCodexBackendUsageSearchEntry } from '../accounts-search'
 
 type CodexBackendUsageSettingProps = Pick<
   AccountsPaneSectionModel,
@@ -18,16 +19,12 @@ export function CodexBackendUsageSetting({
   recordFeatureInteraction
 }: CodexBackendUsageSettingProps): React.JSX.Element {
   const t = useTranslate()
-  const title = t('accounts.codex.backendUsage.title', 'Codex usage from ChatGPT')
-  const description = t(
-    'accounts.codex.backendUsage.description',
-    'Uses your Codex sign-in to read usage windows, reset credits, and inactive accounts from ChatGPT. Turn off to read usage through the Codex CLI only.'
-  )
+  const { title, description, keywords } = getCodexBackendUsageSearchEntry(t)
   return (
     <SearchableSetting
       title={title}
       description={description}
-      keywords={['codex', 'chatgpt', 'usage', 'credentials', 'rate limit', 'reset credits']}
+      keywords={keywords}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="flex min-w-0 items-center gap-1">

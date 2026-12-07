@@ -199,14 +199,17 @@ export async function consumeCodexRateLimitResetCreditFromBackend(
   options: {
     codexHomePath?: string | null
     idempotencyKey: string
+    signal?: AbortSignal
   },
   request: CodexBackendRequest
 ): Promise<CodexRateLimitResetOutcome> {
   if (!options.idempotencyKey.trim()) {
     throw new Error('Codex reset idempotency key is required')
   }
-  const signal = AbortSignal.timeout(REDEEM_BACKEND_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(REDEEM_BACKEND_TIMEOUT_MS)
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const headers = await getCodexBackendAuthHeaders(options, signal)
+  signal.throwIfAborted()
   if (!headers) {
     throw new Error('Codex not signed in')
   }

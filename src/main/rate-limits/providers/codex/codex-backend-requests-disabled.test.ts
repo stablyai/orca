@@ -59,4 +59,17 @@ describe('Codex usage with ChatGPT backend requests turned off', () => {
     ).rejects.toThrow('turned off')
     expect(httpFetch).not.toHaveBeenCalled()
   })
+
+  it('does not post a redemption when cancelled during authentication', async () => {
+    const controller = new AbortController()
+    const redemption = consumeCodexRateLimitResetCredit({
+      codexHomePath: signedInHome(),
+      idempotencyKey: 'key',
+      signal: controller.signal
+    })
+    controller.abort(new Error('Codex backend usage disabled'))
+
+    await expect(redemption).rejects.toThrow('Codex backend usage disabled')
+    expect(httpFetch).not.toHaveBeenCalled()
+  })
 })

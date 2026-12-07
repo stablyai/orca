@@ -7,6 +7,7 @@ import {
 } from './service-types'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutCodexResetCredits } from '../providers/codex/codex-rate-limit-fetch-result'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
@@ -261,6 +262,11 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveCodexFetching.clear()
     this.lastInactiveCodexFetchAt = 0
     this.providerUsageGate.clearSuspendedReading('codex')
+    if (this.state.codex && !this.isCodexBackendUsageEnabled()) {
+      this.updateState({ ...this.state, codex: withoutCodexResetCredits(this.state.codex) })
+    } else {
+      this.pushToRenderer()
+    }
     await this.fetchCodexOnly({ force: true })
   }
 }
