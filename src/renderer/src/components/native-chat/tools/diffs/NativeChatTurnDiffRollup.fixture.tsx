@@ -66,7 +66,33 @@ export const opened = defineFixture({
   width: 560,
   render: () => <NativeChatTurnDiffRollup diff={diff} />,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-label^="Show diff:"]')?.click()
+  }
+})
+export const openedByRow = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label^="Show diff:"]')
+      ?.parentElement?.click()
+  }
+})
+export const openedByBlank = defineFixture({
+  width: 560,
+  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  interact: (frame) => {
+    const toggle = frame.querySelector<HTMLButtonElement>('button[aria-label$="status.ts"]')
+    const row = toggle?.parentElement
+    if (!row) {
+      throw new Error('The status.ts row is missing')
+    }
+    const box = row.getBoundingClientRect()
+    const blank = frame.ownerDocument.elementFromPoint(
+      box.left + box.width * 0.55,
+      box.top + box.height / 2
+    )
+    blank?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   }
 })
 export const hideShown = defineFixture({
