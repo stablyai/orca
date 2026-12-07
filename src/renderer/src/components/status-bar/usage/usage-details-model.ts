@@ -22,6 +22,7 @@ import { validResetAt } from './usage-reset-caption'
 const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000
 
 export type UsageDetailsAccountWindow = {
+  key: string
   label: string
   usedPercent: number
   windowMinutes: number
@@ -41,6 +42,7 @@ export type UsageDetailsAccountRow = {
 }
 
 export type UsageDetailsWindowPool = {
+  key: string
   label: string
   windowMinutes: number
   pool: AccountWindowPool | null
@@ -74,12 +76,18 @@ export function buildAccountRowFromLimits(options: {
 }): UsageDetailsAccountRow {
   const { id, label, sub, active, limits, isFetching, now, t } = options
   const sections = limits ? usedSections(limits, t) : []
-  const windows: UsageDetailsAccountWindow[] = sections.map((section) => ({
-    label: section.label,
-    usedPercent: section.window.usedPercent,
-    windowMinutes: section.window.windowMinutes,
-    resetsAt: validResetAt(section.window.resetsAt)
-  }))
+  const seenLabels = new Map<string, number>()
+  const windows: UsageDetailsAccountWindow[] = sections.map((section) => {
+    const occurrence = seenLabels.get(section.label) ?? 0
+    seenLabels.set(section.label, occurrence + 1)
+    return {
+      key: occurrence === 0 ? section.label : `${section.label}#${occurrence}`,
+      label: section.label,
+      usedPercent: section.window.usedPercent,
+      windowMinutes: section.window.windowMinutes,
+      resetsAt: validResetAt(section.window.resetsAt)
+    }
+  })
   const updatedAt = limits?.updatedAt ?? 0
   const stale = isReadingStale(updatedAt, now)
 
@@ -185,11 +193,8 @@ export function buildUsageDetailsSection(
     if (account.status !== 'ok') {
       continue
     }
-    const seenCounts = new Map<string, number>()
     for (const win of account.windows) {
-      const occurrence = seenCounts.get(win.label) ?? 0
-      seenCounts.set(win.label, occurrence + 1)
-      const key = occurrence === 0 ? win.label : `${win.label}#${occurrence}`
+      const key = win.key
       let bucket = byKey.get(key)
       if (!bucket) {
         bucket = { label: win.label, windowMinutes: win.windowMinutes, members: [] }
@@ -219,7 +224,14 @@ export function buildUsageDetailsSection(
       meanResetRemainingMs: pool?.meanResetRemainingMs ?? null,
       now
     })
-    return { label: entry.label, windowMinutes: entry.windowMinutes, pool, estimate, totalAccounts }
+    return {
+      key,
+      label: entry.label,
+      windowMinutes: entry.windowMinutes,
+      pool,
+      estimate,
+      totalAccounts
+    }
   })
 
   let oldestUpdatedAt: number | null = null
