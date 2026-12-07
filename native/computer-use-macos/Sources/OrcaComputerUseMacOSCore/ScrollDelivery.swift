@@ -102,6 +102,7 @@ public enum ScrollDelivery {
         case wrongDirection(ScrollPositionReport)
         case unchangedNative(ScrollPositionReport, atBoundary: Bool)
         case unchangedWeb(ScrollPositionReport)
+        case indeterminate
     }
 
     public static func classifyDelta(before: Double, after: Double, direction: ScrollDirection, tolerance: Double) -> ScrollBarDelta {
@@ -113,10 +114,11 @@ public enum ScrollDelivery {
 
     public static func classifyPointerScroll(
         before: ScrollBarReading,
-        after: ScrollBarReading,
+        after: ScrollBarReading?,
         direction: ScrollDirection,
         crossedWebArea: Bool
     ) -> PointerObservation {
+        guard let after else { return .indeterminate }
         let position = ScrollPositionReport(axis: direction.axis, before: before.value, after: after.value)
         switch classifyDelta(before: before.value, after: after.value, direction: direction, tolerance: before.tolerance()) {
         case .expected: return .verified(position)
@@ -161,44 +163,105 @@ public enum ScrollDelivery {
 
         let eps = before.tolerance()
         guard try ax.runAction(primaryAction, on: scrollArea) else { return .unsupported }
-        let afterFirst = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: before.value, tolerance: eps) ?? before
+        guard let afterFirst = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: before.value, tolerance: eps) else {
+            return .moved(actionName: primaryAction, position: nil, verified: false, detectedInverted: nil)
+        }
 
         switch classifyDelta(before: before.value, after: afterFirst.value, direction: direction, tolerance: eps) {
         case .expected:
-            let final = try runAdditionalPages(scrollArea: scrollArea, action: primaryAction, direction: direction, remaining: count - 1, current: afterFirst, ax: ax)
-            return .moved(actionName: primaryAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: final.value), verified: true, detectedInverted: useInverted)
+            return try finishPageScroll(
+                scrollArea: scrollArea,
+                action: primaryAction,
+                direction: direction,
+                remaining: count - 1,
+                before: before,
+                current: afterFirst,
+                detectedInverted: useInverted,
+                ax: ax
+            )
 
         case .opposite:
             // Why: some AppKit scroll views invert AXScrollDownByPage/AXScrollUpByPage; undo and step with the opposite action.
             guard availableActions.contains(alternateAction), try ax.runAction(alternateAction, on: scrollArea) else {
                 return .wrongDirection(actionName: primaryAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: afterFirst.value))
             }
-            let afterUndo = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: afterFirst.value, tolerance: eps) ?? afterFirst
+            guard let afterUndo = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: afterFirst.value, tolerance: eps) else {
+                return .moved(actionName: alternateAction, position: nil, verified: false, detectedInverted: nil)
+            }
             guard classifyDelta(before: afterFirst.value, after: afterUndo.value, direction: direction, tolerance: eps) == .expected else {
                 return .wrongDirection(actionName: primaryAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: afterUndo.value))
             }
             let undoOvershotStart = classifyDelta(before: before.value, after: afterUndo.value, direction: direction, tolerance: eps) == .expected
             let remaining = undoOvershotStart ? count - 1 : count
-            let final = try runAdditionalPages(scrollArea: scrollArea, action: alternateAction, direction: direction, remaining: remaining, current: afterUndo, ax: ax)
-            let report = ScrollPositionReport(axis: direction.axis, before: before.value, after: final.value)
-            switch classifyDelta(before: before.value, after: final.value, direction: direction, tolerance: eps) {
-            case .expected: return .moved(actionName: alternateAction, position: report, verified: true, detectedInverted: !useInverted)
-            case .opposite: return .wrongDirection(actionName: alternateAction, position: report)
-            case .unchanged: return .noEffect(actionName: alternateAction, position: report)
-            }
+            return try finishPageScroll(
+                scrollArea: scrollArea,
+                action: alternateAction,
+                direction: direction,
+                remaining: remaining,
+                before: before,
+                current: afterUndo,
+                detectedInverted: !useInverted,
+                ax: ax
+            )
 
         case .unchanged:
             // Why: at the opposite boundary, an inverted primary action is a no-op and probing the alternate cannot move backwards.
             if before.isAtOppositeBoundary(for: direction),
                availableActions.contains(alternateAction),
                try ax.runAction(alternateAction, on: scrollArea) {
-                let afterProbe = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: before.value, tolerance: eps) ?? before
-                if classifyDelta(before: before.value, after: afterProbe.value, direction: direction, tolerance: eps) == .expected {
-                    let final = try runAdditionalPages(scrollArea: scrollArea, action: alternateAction, direction: direction, remaining: count - 1, current: afterProbe, ax: ax)
-                    return .moved(actionName: alternateAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: final.value), verified: true, detectedInverted: !useInverted)
+                guard let afterProbe = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: before.value, tolerance: eps) else {
+                    return .moved(actionName: alternateAction, position: nil, verified: false, detectedInverted: nil)
+                }
+                switch classifyDelta(before: before.value, after: afterProbe.value, direction: direction, tolerance: eps) {
+                case .expected:
+                    return try finishPageScroll(
+                        scrollArea: scrollArea,
+                        action: alternateAction,
+                        direction: direction,
+                        remaining: count - 1,
+                        before: before,
+                        current: afterProbe,
+                        detectedInverted: !useInverted,
+                        ax: ax
+                    )
+                case .opposite:
+                    return .wrongDirection(actionName: alternateAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: afterProbe.value))
+                case .unchanged:
+                    break
                 }
             }
             return .noEffect(actionName: primaryAction, position: ScrollPositionReport(axis: direction.axis, before: before.value, after: afterFirst.value))
+        }
+    }
+
+    private static func finishPageScroll<AX: ScrollDeliveryAccessibility>(
+        scrollArea: AX.Element,
+        action: String,
+        direction: ScrollDirection,
+        remaining: Int,
+        before: ScrollBarReading,
+        current: ScrollBarReading,
+        detectedInverted: Bool,
+        ax: AX
+    ) throws -> PageOutcome {
+        guard let final = try runAdditionalPages(
+            scrollArea: scrollArea,
+            action: action,
+            direction: direction,
+            remaining: remaining,
+            current: current,
+            ax: ax
+        ) else {
+            return .moved(actionName: action, position: nil, verified: false, detectedInverted: nil)
+        }
+        let report = ScrollPositionReport(axis: direction.axis, before: before.value, after: final.value)
+        switch classifyDelta(before: before.value, after: final.value, direction: direction, tolerance: before.tolerance()) {
+        case .expected:
+            return .moved(actionName: action, position: report, verified: true, detectedInverted: detectedInverted)
+        case .opposite:
+            return .wrongDirection(actionName: action, position: report)
+        case .unchanged:
+            return .noEffect(actionName: action, position: report)
         }
     }
 
@@ -209,16 +272,19 @@ public enum ScrollDelivery {
         remaining: Int,
         current initial: ScrollBarReading,
         ax: AX
-    ) throws -> ScrollBarReading {
+    ) throws -> ScrollBarReading? {
         var current = initial
         guard remaining > 0 else { return current }
         for _ in 0..<remaining {
             if current.isAtTargetBoundary(for: direction) { break }
             let eps = current.tolerance()
             guard try ax.runAction(action, on: scrollArea) else { break }
-            let next = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: current.value, tolerance: eps) ?? current
-            guard classifyDelta(before: current.value, after: next.value, direction: direction, tolerance: eps) == .expected else { break }
+            guard let next = ax.waitForScrollBarChange(of: scrollArea, axis: direction.axis, from: current.value, tolerance: eps) else {
+                return nil
+            }
+            let step = classifyDelta(before: current.value, after: next.value, direction: direction, tolerance: eps)
             current = next
+            guard step == .expected else { break }
         }
         return current
     }

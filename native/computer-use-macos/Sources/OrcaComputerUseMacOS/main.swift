@@ -1467,7 +1467,8 @@ final class Provider {
         let scrollAX = AccessibilityScrollDelivery()
         if let elementIndex = try optionalInteger(params, "elementIndex") {
             let record = try element(snapshot, elementIndex)
-            let target = enclosingScrollTarget(from: record.element, direction: direction, allowDirectUnverified: true)
+            let target = enclosingScrollTarget(from: record.element, direction: direction, allowDirectUnverified: true, ax: scrollAX)
+            if scrollAX.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
             if let target, !target.crossedWebArea, let pageCount,
                let result = try runVerifiedPageScroll(
                    scrollArea: target.scrollArea,
@@ -1485,7 +1486,8 @@ final class Provider {
             return try scrollPointerObserved(at: point, direction: direction, pages: pages, pageCount: nil, snapshot: snapshot, params: params, target: target, fallbackReason: "actionUnsupported", ax: scrollAX)
         }
         let point = try coordinatePoint(params: params, xKey: "x", yKey: "y", snapshot: snapshot)
-        let target = scrollTargetAtPoint(point, direction: direction, snapshot: snapshot)
+        let target = scrollTargetAtPoint(point, direction: direction, snapshot: snapshot, ax: scrollAX)
+        if scrollAX.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
         return try scrollPointerObserved(at: point, direction: direction, pages: pages, pageCount: pageCount, snapshot: snapshot, params: params, target: target, fallbackReason: nil, ax: scrollAX)
     }
 
@@ -1510,6 +1512,7 @@ final class Provider {
         )
         switch outcome {
         case let .moved(actionName, position, verified, detectedInverted):
+            if ax.unanswered { throw AccessibilityMessaging.unanswered(actionName) }
             if let detectedInverted { invertedScrollAxes[cacheKey] = detectedInverted }
             return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: verified ? verifiedAction(property: "scrollPosition") : nil, scrollPosition: position)
         case let .atBoundary(actionName, position):
@@ -1517,6 +1520,7 @@ final class Provider {
         case let .wrongDirection(actionName, position):
             return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: unverifiedAction(reason: "scroll_direction_mismatch"), scrollPosition: position)
         case .noEffect, .unsupported:
+            if ax.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
             return nil
         }
     }
@@ -1533,11 +1537,13 @@ final class Provider {
         ax: AccessibilityScrollDelivery
     ) throws -> [String: Any] {
         let before = target.flatMap { ax.scrollBarReading(of: $0.scrollArea, axis: direction.axis) }
+        if ax.unanswered { throw AccessibilityMessaging.appNotResponding(snapshot.app.name) }
         try scrollPointer(at: point, direction: direction.rawValue, pages: pages, snapshot: snapshot, params: params)
         guard let target, let before else {
             return actionMetadata(path: "synthetic", fallbackReason: fallbackReason)
         }
-        let after = ax.waitForScrollBarChange(of: target.scrollArea, axis: direction.axis, from: before.value, tolerance: before.tolerance()) ?? before
+        let after = ax.waitForScrollBarChange(of: target.scrollArea, axis: direction.axis, from: before.value, tolerance: before.tolerance())
+        if ax.unanswered { throw AccessibilityMessaging.unanswered("scroll") }
         switch ScrollDelivery.classifyPointerScroll(before: before, after: after, direction: direction, crossedWebArea: target.crossedWebArea) {
         case let .verified(position):
             return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: verifiedAction(property: "scrollPosition"), scrollPosition: position)
@@ -1552,14 +1558,16 @@ final class Provider {
             return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "suspected_noop"), scrollPosition: position)
         case let .unchangedWeb(position):
             return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "synthetic_input"), scrollPosition: position)
+        case .indeterminate:
+            return actionMetadata(path: "synthetic", fallbackReason: fallbackReason, verification: unverifiedAction(reason: "synthetic_input"))
         }
     }
 
-    private func scrollTargetAtPoint(_ point: CGPoint, direction: ScrollDirection, snapshot: Snapshot) -> ScrollTarget? {
+    private func scrollTargetAtPoint(_ point: CGPoint, direction: ScrollDirection, snapshot: Snapshot, ax: AccessibilityScrollDelivery) -> ScrollTarget? {
         guard let hit = elementAtPoint(point, pid: snapshot.app.pid) else { return nil }
         let recipient = pointerRecipient(of: hit, targetPID: snapshot.app.pid) { WindowCapture.candidates(pid: snapshot.app.pid) }
         guard recipient == .focused(syntheticClickRecipient(pid: snapshot.app.pid, windowId: snapshot.windowId)) else { return nil }
-        return enclosingScrollTarget(from: hit, direction: direction)
+        return enclosingScrollTarget(from: hit, direction: direction, ax: ax)
     }
 
     private func drag(params: [String: JSONValue]) throws -> [String: Any] {
@@ -1698,66 +1706,78 @@ private struct ScrollTarget {
 private func enclosingScrollTarget(
     from start: AXUIElement,
     direction: ScrollDirection,
-    allowDirectUnverified: Bool = false
+    allowDirectUnverified: Bool = false,
+    ax: AccessibilityScrollDelivery
 ) -> ScrollTarget? {
     var current: AXUIElement? = start
     var crossedWebArea = false
     var fallbackScrollArea: ScrollTarget?
     for depth in 0..<64 {
-        guard let node = current else { return fallbackScrollArea }
-        let role = stringAttribute(node, kAXRoleAttribute as String)
+        guard !ax.unanswered, let node = current else { return fallbackScrollArea }
+        let role = ax.stringAttribute(node, kAXRoleAttribute as String)
         if role == "AXWebArea" {
             crossedWebArea = true
         }
         let isDirectElement = depth == 0
-        let nodeActions = actions(node)
+        let nodeActions = ax.availableActions(of: node)
         let hasDirectPageAction = allowDirectUnverified && isDirectElement && nodeActions.contains(direction.pageAction)
         let hasPageAction = nodeActions.contains(direction.pageAction) || nodeActions.contains(direction.opposite.pageAction)
         if role == "AXScrollArea" {
             let candidate = ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea, isDirectElement: isDirectElement)
-            if hasDirectPageAction || scrollBarElement(of: node, axis: direction.axis) != nil {
+            if hasDirectPageAction || ax.scrollBarElement(of: node, axis: direction.axis) != nil {
                 return candidate
             }
             if fallbackScrollArea == nil {
                 fallbackScrollArea = candidate
             }
-        } else if hasDirectPageAction || (hasPageAction && scrollBarElement(of: node, axis: direction.axis) != nil) {
+        } else if hasDirectPageAction || (hasPageAction && ax.scrollBarElement(of: node, axis: direction.axis) != nil) {
             return ScrollTarget(scrollArea: node, crossedWebArea: crossedWebArea, isDirectElement: isDirectElement)
         }
         if role == kAXWindowRole as String || role == "AXApplication" {
             return fallbackScrollArea
         }
-        current = copyElement(node, kAXParentAttribute as String)
+        current = ax.copyElement(node, kAXParentAttribute as String)
     }
     return fallbackScrollArea
 }
 
-private func scrollBarElement(of scrollArea: AXUIElement, axis: ScrollDirection.Axis) -> AXUIElement? {
-    let attribute = axis == .vertical ? "AXVerticalScrollBar" : "AXHorizontalScrollBar"
-    if let bar = copyElement(scrollArea, attribute) {
-        return bar
+/// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
+private final class AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
+    private(set) var unanswered = false
+
+    func availableActions(of element: AXUIElement) -> [String] {
+        guard !unanswered else { return [] }
+        var value: CFArray?
+        let start = CFAbsoluteTimeGetCurrent()
+        let result = AXUIElementCopyActionNames(element, &value)
+        unanswered = AccessibilityMessaging.timedOut(result, since: start)
+        guard result == .success, let value else { return [] }
+        return value as? [String] ?? []
     }
-    guard let children = copyArray(scrollArea, kAXChildrenAttribute as String) else {
-        return nil
-    }
-    let expectedOrientation = axis == .vertical ? "AXVerticalOrientation" : "AXHorizontalOrientation"
-    for child in children where stringAttribute(child, kAXRoleAttribute as String) == "AXScrollBar" {
-        if let orientation = stringAttribute(child, "AXOrientation") {
-            if orientation == expectedOrientation {
+
+    func scrollBarElement(of scrollArea: AXUIElement, axis: ScrollDirection.Axis) -> AXUIElement? {
+        let attribute = axis == .vertical ? "AXVerticalScrollBar" : "AXHorizontalScrollBar"
+        if let bar = copyElement(scrollArea, attribute) {
+            return bar
+        }
+        guard !unanswered, let children = copyArray(scrollArea, kAXChildrenAttribute as String) else {
+            return nil
+        }
+        let expectedOrientation = axis == .vertical ? "AXVerticalOrientation" : "AXHorizontalOrientation"
+        for child in children {
+            guard !unanswered else { return nil }
+            guard stringAttribute(child, kAXRoleAttribute as String) == "AXScrollBar" else { continue }
+            if let orientation = stringAttribute(child, "AXOrientation") {
+                if orientation == expectedOrientation {
+                    return child
+                }
+                continue
+            }
+            if let frame = absoluteFrame(child), !frame.isEmpty, (frame.height >= frame.width) == (axis == .vertical) {
                 return child
             }
-            continue
         }
-        if let frame = absoluteFrame(child), !frame.isEmpty, (frame.height >= frame.width) == (axis == .vertical) {
-            return child
-        }
-    }
-    return nil
-}
-
-private struct AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
-    func availableActions(of element: AXUIElement) -> [String] {
-        actions(element)
+        return nil
     }
 
     func scrollBarReading(of element: AXUIElement, axis: ScrollDirection.Axis) -> ScrollBarReading? {
@@ -1769,6 +1789,7 @@ private struct AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
         }
         let minValue = numberAttribute(bar, "AXMinValue")?.doubleValue
         let maxValue = numberAttribute(bar, "AXMaxValue")?.doubleValue
+        guard !unanswered else { return nil }
         let resolvedMin = (minValue?.isFinite == true) ? minValue! : 0
         let resolvedMax = (maxValue?.isFinite == true) ? maxValue! : 1
         guard resolvedMax > resolvedMin, (resolvedMin...resolvedMax).contains(value) else { return nil }
@@ -1776,7 +1797,8 @@ private struct AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
     }
 
     func runAction(_ action: String, on element: AXUIElement) throws -> Bool {
-        try performAction(element, action)
+        guard !unanswered else { return false }
+        return try performAction(element, action)
     }
 
     func waitForScrollBarChange(
@@ -1789,7 +1811,7 @@ private struct AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
         var lastChanged: Double?
         let deadline = CFAbsoluteTimeGetCurrent() + 0.25
         _ = PermissionTrustSettling.settle(timeoutMs: 200, intervalMs: 25) {
-            guard CFAbsoluteTimeGetCurrent() < deadline else { return true }
+            guard !unanswered, CFAbsoluteTimeGetCurrent() < deadline else { return true }
             guard let reading = scrollBarReading(of: element, axis: axis) else {
                 latest = nil
                 return true
@@ -1804,6 +1826,56 @@ private struct AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
             return false
         }
         return latest
+    }
+
+    func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
+        guard let value = read(element, attribute),
+              CFGetTypeID(value) == CFStringGetTypeID(),
+              let string = value as? String
+        else {
+            return nil
+        }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+        guard let value = read(element, attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        return (value as! AXUIElement)
+    }
+
+    private func copyArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
+        read(element, attribute) as? [AXUIElement]
+    }
+
+    private func numberAttribute(_ element: AXUIElement, _ attribute: String) -> NSNumber? {
+        read(element, attribute) as? NSNumber
+    }
+
+    private func absoluteFrame(_ element: AXUIElement) -> CGRect? {
+        var point = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = read(element, kAXPositionAttribute as String),
+              let extent = read(element, kAXSizeAttribute as String),
+              CFGetTypeID(position) == AXValueGetTypeID(),
+              CFGetTypeID(extent) == AXValueGetTypeID(),
+              AXValueGetValue(position as! AXValue, .cgPoint, &point),
+              AXValueGetValue(extent as! AXValue, .cgSize, &size)
+        else {
+            return nil
+        }
+        return CGRect(origin: point, size: size)
+    }
+
+    private func read(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+        guard !unanswered else { return nil }
+        var value: CFTypeRef?
+        let start = CFAbsoluteTimeGetCurrent()
+        let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+        unanswered = AccessibilityMessaging.timedOut(result, since: start)
+        return result == .success ? value : nil
     }
 }
 

@@ -9,6 +9,7 @@ final class ScrollDeliveryTests: XCTestCase {
         let step: Double
         let inverted: Bool
         var ignoreActions = Set<String>()
+        var scriptedReadings: [Double?]?
         var performed: [String] = []
 
         init(value: Double?, step: Double = 0.36, inverted: Bool = false) {
@@ -25,6 +26,11 @@ final class ScrollDeliveryTests: XCTestCase {
 
         func runAction(_ action: String, on element: String) throws -> Bool {
             performed.append(action)
+            if var readings = scriptedReadings, !readings.isEmpty {
+                value = readings.removeFirst()
+                scriptedReadings = readings
+                return true
+            }
             guard !ignoreActions.contains(action), let current = value else { return true }
             let sign: Double
             switch action {
@@ -113,5 +119,35 @@ final class ScrollDeliveryTests: XCTestCase {
         let allowed = try ScrollDelivery.performPageScroll(scrollArea: "direct", direction: .down, pageCount: 1, knownInverted: false, allowUnverifiedAction: true, ax: direct)
         XCTAssertEqual(direct.performed, ["AXScrollDownByPage"])
         XCTAssertEqual(allowed, .moved(actionName: "AXScrollDownByPage", position: nil, verified: false, detectedInverted: nil))
+    }
+
+    func testUnreadablePostActionScrollBarIsIndeterminateNotNoEffect() throws {
+        let ax = FakeScrollAX(value: 0.2)
+        ax.scriptedReadings = [nil]
+        let pageOutcome = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 2, knownInverted: false, ax: ax)
+        XCTAssertEqual(ax.performed, ["AXScrollDownByPage"])
+        XCTAssertEqual(pageOutcome, .moved(actionName: "AXScrollDownByPage", position: nil, verified: false, detectedInverted: nil))
+
+        let pointerOutcome = ScrollDelivery.classifyPointerScroll(
+            before: ScrollBarReading(value: 0.2),
+            after: nil,
+            direction: .down,
+            crossedWebArea: false
+        )
+        XCTAssertEqual(pointerOutcome, .indeterminate)
+    }
+
+    func testAdditionalPageReversalAndReadLossClassifyFinalObservation() throws {
+        let reversed = FakeScrollAX(value: 0.2)
+        reversed.scriptedReadings = [0.5, 0.1]
+        let wrong = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 2, knownInverted: false, ax: reversed)
+        XCTAssertEqual(reversed.performed, ["AXScrollDownByPage", "AXScrollDownByPage"])
+        XCTAssertEqual(wrong, .wrongDirection(actionName: "AXScrollDownByPage", position: ScrollPositionReport(axis: .vertical, before: 0.2, after: 0.1)))
+
+        let lost = FakeScrollAX(value: 0.2)
+        lost.scriptedReadings = [0.5, nil]
+        let indeterminate = try ScrollDelivery.performPageScroll(scrollArea: "chat", direction: .down, pageCount: 2, knownInverted: false, ax: lost)
+        XCTAssertEqual(lost.performed, ["AXScrollDownByPage", "AXScrollDownByPage"])
+        XCTAssertEqual(indeterminate, .moved(actionName: "AXScrollDownByPage", position: nil, verified: false, detectedInverted: nil))
     }
 }

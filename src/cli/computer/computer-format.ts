@@ -226,13 +226,27 @@ function formatActionScrollPosition(action: ComputerActionMetadata | undefined):
   if (!position || !Number.isFinite(position.before) || !Number.isFinite(position.after)) {
     return ''
   }
-  return ` (${position.axis} ${formatScrollPositionValue(position.before)} -> ${formatScrollPositionValue(position.after)})`
+  const [before, after] = formatScrollPositionPair(position.before, position.after)
+  return ` (${position.axis} ${before} -> ${after})`
 }
 
-function formatScrollPositionValue(value: number): string {
-  return Number.isInteger(value)
-    ? String(value)
-    : value.toFixed(4).replace(/0+$/u, '').replace(/\.$/u, '')
+function formatScrollPositionPair(before: number, after: number): [string, string] {
+  for (let decimals = 4; decimals <= 12; decimals += 1) {
+    const formattedBefore = formatScrollPositionValue(before, decimals)
+    const formattedAfter = formatScrollPositionValue(after, decimals)
+    if (before === after || formattedBefore !== formattedAfter) {
+      return [formattedBefore, formattedAfter]
+    }
+  }
+  return [String(before), String(after)]
+}
+
+function formatScrollPositionValue(value: number, decimals: number): string {
+  if (Number.isInteger(value)) {
+    return String(value)
+  }
+  const formatted = value.toFixed(decimals).replace(/0+$/u, '').replace(/\.$/u, '')
+  return formatted === '-0' ? '0' : formatted
 }
 
 function formatComputerActionScreenshotFailure(result: ComputerActionResult): string {
