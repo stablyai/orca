@@ -45,8 +45,13 @@ function digestMcpNameHashes(sortedHashes: readonly string[]): string {
   return createHash('sha256').update(JSON.stringify(sortedHashes)).digest('hex').slice(0, 16)
 }
 
-function launchMcpNameHashes(launch: Pick<AcpConversationBackendLaunch, 'mcpServers'>): string[] {
-  const names = (launch.mcpServers ?? []).map((server) => server.name)
+function launchMcpNameHashes(
+  launch: Pick<AcpConversationBackendLaunch, 'mcpServers' | 'orcaMcpServerNames'>
+): string[] {
+  const names =
+    launch.orcaMcpServerNames !== undefined
+      ? launch.orcaMcpServerNames
+      : (launch.mcpServers ?? []).map((server) => server.name)
   return [...new Set(names.map(hashMcpServerName))].sort()
 }
 
@@ -57,7 +62,7 @@ function encodeMcpState(sortedHashes: readonly string[]): RecordedMcpState {
 }
 
 function recordedMcpForLaunch(
-  launch: Pick<AcpConversationBackendLaunch, 'mcpServers'>,
+  launch: Pick<AcpConversationBackendLaunch, 'mcpServers' | 'orcaMcpServerNames'>,
   recordedMcp: RecordedMcpState | undefined
 ): RecordedMcpState {
   const currentHashes = launchMcpNameHashes(launch)
