@@ -22,6 +22,16 @@ describe('automaticWorktreeDisplayName', () => {
     ).toBe('custom-ref-worktree')
   })
 
+  it('keeps a local branch whose short name looks like a ref', () => {
+    expect(
+      automaticWorktreeDisplayName({
+        branch: 'refs/heads/refs/custom/head',
+        projectName: 'Repo',
+        path: '/tmp/custom-ref-worktree'
+      })
+    ).toBe('refs/custom/head')
+  })
+
   it('keeps a local branch short name and an already-short name', () => {
     expect(
       automaticWorktreeDisplayName({

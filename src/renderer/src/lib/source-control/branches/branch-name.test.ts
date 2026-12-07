@@ -8,6 +8,7 @@ describe('branchName', () => {
   })
 
   it('keeps a local branch short name and an already-short name', () => {
+    expect(branchName('refs/heads/refs/custom/head')).toBe('refs/custom/head')
     expect(branchName('refs/heads/main')).toBe('main')
     expect(branchName('feature')).toBe('feature')
     expect(branchName('')).toBe('')

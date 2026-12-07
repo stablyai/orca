@@ -791,6 +791,24 @@ describe('worktree removal against the real Git binary', () => {
       await git(['for-each-ref', '--format=%(refname)', 'refs/heads'], repoPath)
     ).not.toContain('refs/custom/head')
   })
+
+  it('still deletes a local branch whose short name is refs/custom/head', async () => {
+    const weirdPath = join(workspaceRoot, 'repo', 'weird-branch')
+    await git(['branch', 'refs/custom/head'], repoPath)
+    await git(['worktree', 'add', '-q', weirdPath, 'refs/custom/head'], repoPath)
+    const listed = (await listWorktreesStrict(repoPath)).find((row) =>
+      areWorktreePathsEqual(row.path, weirdPath)
+    )
+    expect(listed?.branch).toBe('refs/heads/refs/custom/head')
+
+    const result = await removeWorktree(repoPath, weirdPath)
+
+    expect(result).toEqual({})
+    expect(await isRegistered(weirdPath)).toBe(false)
+    expect(
+      await git(['for-each-ref', '--format=%(refname)', 'refs/heads'], repoPath)
+    ).not.toContain('refs/heads/refs/custom/head')
+  })
 })
 
 describe('localBranchExists against the real Git binary', () => {

@@ -14,6 +14,13 @@ describe('getWorktreeGitIdentityDisplay', () => {
     })
   })
 
+  it('keeps a local branch whose short name looks like a ref', () => {
+    expect(getWorktreeGitIdentityDisplay({ branch: 'refs/heads/refs/custom/head', head })).toEqual({
+      kind: 'branch',
+      branchName: 'refs/custom/head'
+    })
+  })
+
   it('keeps a local branch and an already-short name', () => {
     expect(getWorktreeGitIdentityDisplay({ branch: 'refs/heads/main', head })).toEqual({
       kind: 'branch',
