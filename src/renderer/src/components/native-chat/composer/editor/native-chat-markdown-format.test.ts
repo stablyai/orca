@@ -211,6 +211,27 @@ describe('markdown formatting round trips', () => {
     expect(run('a]b [c]', 'link')).toBe('[a\\]b [c]](https://)')
   })
 
+  it('makes a selected address the link target and selects a label to type', () => {
+    const url = 'https://github.com/stablyai/orca/pull/57368'
+    const text = `see ${url} now`
+    const made = markdownFormatEdit(text, 4, 4 + url.length, 'link')
+    const next = applyEdit(text, made)
+    expect(next).toBe(`see [text](${url}) now`)
+    expect(next.slice(made.selectionStart, made.selectionEnd)).toBe('text')
+    // Balanced parentheses stay in the address; a list marker stays outside the link.
+    const wiki = 'https://en.wikipedia.org/wiki/A_(b)'
+    expect(
+      applyEdit(`- ${wiki}`, markdownFormatEdit(`- ${wiki}`, 0, wiki.length + 2, 'link'))
+    ).toBe(`- [text](${wiki})`)
+    expect(applyEdit('mailto:a@b.dev', markdownFormatEdit('mailto:a@b.dev', 0, 14, 'link'))).toBe(
+      '[text](mailto:a@b.dev)'
+    )
+    // Words that are not an address alone still become the label.
+    expect(
+      applyEdit('go https://x.dev', markdownFormatEdit('go https://x.dev', 0, 16, 'link'))
+    ).toBe('[go https://x.dev](https://)')
+  })
+
   it('does not drop characters that are code or that end a link label', () => {
     const code = '`**alpha**`'
     expect(applyEdit(code, markdownFormatEdit(code, 3, 8, 'bold'))).toBe(code)

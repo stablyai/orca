@@ -4,7 +4,7 @@ import type { TextRange } from './native-chat-composer-input'
 import { markdownNodes, shownText } from './markdown/native-chat-composer-markdown-syntax'
 import { clearInlineEdit } from './native-chat-markdown-clear'
 import { wrapEdit } from './native-chat-markdown-inline'
-import { caretPlace, insideLine, linkLabel, pairTakesHold } from './native-chat-markdown-places'
+import { linkEdit } from './native-chat-markdown-link'
 import { tableEdit, type TableOperation } from './native-chat-markdown-table-edits'
 import {
   edit,
@@ -16,7 +16,6 @@ import {
   blockLines,
   headingStarts,
   literalValues,
-  MARKS,
   RULES,
   unmarkableLines
 } from './native-chat-markdown-literal-lines'
@@ -69,7 +68,6 @@ const HEADING_LEAD =
 const HEADING_MARKER = /^#{1,6}(?:[ \t]+|$)/
 const HEADING_CLOSER = /(?:^|[ \t]+)#+[ \t]*$/
 const TABLE_LABEL = 'Column'
-const LINK_TARGET = 'https://'
 
 /** A line's container markers, its heading level (0 for none) and its text without either. Hashes
  *  count only on a line the parser reads as a heading; elsewhere they are the line's text. */
@@ -221,44 +219,6 @@ function insertBlock(
   const prefix = blockPrefix(text, start)
   const selectionStart = start + prefix.length + selectedOffset
   return edit(start, end, `${prefix}${block}`, selectionStart, selectionStart + selectedLength)
-}
-
-function linkEdit(text: string, start: number, end: number): MarkdownFormatEdit {
-  if (start === end) {
-    const [link, nodes] = [`[text](${LINK_TARGET})`, markdownNodes(text)]
-    // Like a style's pair, the link goes after the line's markers and its item's indent.
-    const at = caretPlace(text, start, nodes) ?? -1
-    const next = markdownNodes(text.slice(0, at) + link + text.slice(at))
-    // After a backslash, in a code span or a link's address, the brackets would be characters;
-    // before indented code the link would end it, and above `---` it would make a heading.
-    const kept = at >= 0 && literalValues(next, MARKS) === literalValues(nodes, MARKS)
-    return kept && pairTakesHold(text, at, ['[', `](${LINK_TARGET})`], 'link')
-      ? edit(at, at, link, at + 1, at + 5)
-      : edit(start, start, '', start, end)
-  }
-  // On one line the link goes after the heading, list or quote markers.
-  const nodes = markdownNodes(text)
-  const [from, to] = text.slice(start, end).includes('\n')
-    ? [start, end]
-    : insideLine(text, start, end, nodes)
-  const label = linkLabel(text.slice(from, Math.max(from, to)))
-  const link = `[${label}](${LINK_TARGET})`
-  const next = text.slice(0, from) + link + text.slice(to)
-  // Inside code, or across blocks, the brackets would only be characters; a blank label shows
-  // nothing to click, and across lines the link must not end HTML or code or make a heading.
-  const after = markdownNodes(next)
-  const linked = after.some(
-    ({ type, position }) => type === 'link' && position!.start.offset === from
-  )
-  const same =
-    label.trim() !== '' &&
-    literalValues(after, MARKS) === literalValues(nodes, MARKS) &&
-    blockLines(after, true) === blockLines(nodes, true)
-  if (!linked || !same || shownText(next) !== shownText(text)) {
-    return edit(start, start, '', start, end)
-  }
-  const targetStart = from + label.length + 3
-  return edit(from, to, link, targetStart, targetStart + LINK_TARGET.length)
 }
 
 /** Whether new fences on the selected lines would cut into a code block: a fence inside one closes
