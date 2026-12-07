@@ -51,8 +51,12 @@ export async function readResumableAntigravityChunkTranscript(
 ): Promise<ChunkTranscriptReadResult> {
   const { file } = args.candidate
   let chunkPaths: string[] | null
+  let verifiedResume: Awaited<ReturnType<typeof validateChunkSeriesResume>> = null
   try {
     chunkPaths = await listAntigravityChunkPaths(file.path, args.signal)
+    if (chunkPaths !== null) {
+      verifiedResume = await validateChunkSeriesResume(chunkPaths, file, args.resume, args.signal)
+    }
   } catch (error) {
     if (args.signal?.aborted !== true && !(error instanceof Error && error.name === 'AbortError')) {
       const channel = new TranscriptMessageChannel()
@@ -70,14 +74,13 @@ export async function readResumableAntigravityChunkTranscript(
   if (chunkPaths === null) {
     return finishRejectedChunkSeries(args)
   }
-
-  const verifiedResume = await validateChunkSeriesResume(chunkPaths, file, args.resume, args.signal)
-  const canResume = verifiedResume !== null
+  const verified = verifiedResume
+  const canResume = verified !== null
   const savedSeries = canResume ? args.resume!.chunkSeries! : null
 
   const channel = canResume ? args.resume!.channel : new TranscriptMessageChannel()
   const state = canResume ? args.resume!.state.clone() : args.stateFactory(channel)
-  const startChunkIndex = canResume ? verifiedResume.startChunkIndex : 0
+  const startChunkIndex = canResume ? verified.startChunkIndex : 0
   const firstChunkStartOffset = canResume ? savedSeries!.tailOffset : 0
   const startLogicalOffset = canResume ? args.resume!.byteOffset : 0
   const baseLogicalOffset = canResume ? startLogicalOffset - firstChunkStartOffset : 0
@@ -122,6 +125,7 @@ export async function readResumableAntigravityChunkTranscript(
     let tailOffset = firstChunkStartOffset
     let finalLogicalConsumedThrough = startLogicalOffset
     let finalTrailingPartialLine: string | null = null
+    let resumeValid = true
 
     for (let index = startChunkIndex; index < chunkPaths.length; index++) {
       throwIfAiVaultScanCancelled(args.signal)
@@ -130,7 +134,7 @@ export async function readResumableAntigravityChunkTranscript(
       const chunkStartOffset = index === startChunkIndex ? firstChunkStartOffset : 0
       const chunkStat =
         index === startChunkIndex && canResume
-          ? verifiedResume.tailChunkStat
+          ? verified.tailChunkStat
           : await lstatChunkOrFail(chunkPath, args.signal)
       if (!chunkStat.isFile()) {
         if (args.stats && totalBytesRead > 0) {
@@ -188,9 +192,13 @@ export async function readResumableAntigravityChunkTranscript(
         readThrough > chunkStat.size
           ? await lstatChunkOrFail(chunkPath, args.signal).catch(() => chunkStat)
           : chunkStat
+      // Never record unread growth on a non-final chunk as consumed; drop resume state instead.
+      if (!isLastChunk && savedStat.size > observedSize) {
+        resumeValid = false
+      }
       consumedChunks.push({
         name: basename(chunkPath),
-        size: Math.max(savedStat.size, observedSize),
+        size: isLastChunk ? Math.max(savedStat.size, observedSize) : observedSize,
         mtimeMs: savedStat.mtimeMs,
         dev: savedStat.dev,
         ino: savedStat.ino
@@ -240,22 +248,24 @@ export async function readResumableAntigravityChunkTranscript(
 
     return {
       session,
-      resume: {
-        state,
-        byteOffset: finalLogicalConsumedThrough,
-        mtimeMs: file.mtimeMs,
-        sizeBytes: file.sizeBytes,
-        channel,
-        skippedRecords: mergeSkippedTranscriptRecords(
-          canResume ? args.resume!.skippedRecords : [],
-          skippedRecords
-        ),
-        prefixHash: activePrefixHash ?? null,
-        chunkSeries: {
-          chunks: consumedChunks,
-          tailOffset
-        }
-      }
+      resume: resumeValid
+        ? {
+            state,
+            byteOffset: finalLogicalConsumedThrough,
+            mtimeMs: file.mtimeMs,
+            sizeBytes: file.sizeBytes,
+            channel,
+            skippedRecords: mergeSkippedTranscriptRecords(
+              canResume ? args.resume!.skippedRecords : [],
+              skippedRecords
+            ),
+            prefixHash: activePrefixHash ?? null,
+            chunkSeries: {
+              chunks: consumedChunks,
+              tailOffset
+            }
+          }
+        : null
     }
   } catch (error) {
     channel.finishRead({

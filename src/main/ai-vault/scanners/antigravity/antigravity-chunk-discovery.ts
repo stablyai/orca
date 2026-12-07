@@ -25,6 +25,8 @@ const FAST_PATH_NO_STAT_CACHE_TTL_MS = 5 * 60_000
 type ChunkAnchor = { path: string; dev: number; ino: number; nlink: number }
 type CachedChunkSeries = {
   dirMtimeMs: number
+  dirDev: number
+  dirIno: number
   dirObservedAt: number
   anchor: ChunkAnchor | null
   chunkCount: number
@@ -35,7 +37,10 @@ type CachedChunkSeries = {
 type ObservedSeries = { file: FileWithMtime | null; dirMissing: boolean; wslFailed: boolean }
 
 const chunkSeriesCache = new Map<string, CachedChunkSeries>()
-const missingFullChunkDirCache = new Map<string, { dirMtimeMs: number; observedAt: number }>()
+const missingFullChunkDirCache = new Map<
+  string,
+  { dirMtimeMs: number; dirDev: number; dirIno: number; observedAt: number }
+>()
 
 function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key)
@@ -54,6 +59,21 @@ function pastGranularityGuard(observedAt: number, mtimeMs: number): boolean {
 
 function fastPathWithinTtl(observedAt: number, statCache?: SessionDiscoveryStatCache): boolean {
   return statCache !== undefined || Date.now() - observedAt < FAST_PATH_NO_STAT_CACHE_TTL_MS
+}
+
+const EMPTY_SERIES: ObservedSeries = { file: null, dirMissing: false, wslFailed: false }
+const WSL_FAILED_SERIES: ObservedSeries = { file: null, dirMissing: false, wslFailed: true }
+
+function matchesDirIdentity(
+  cached: { dirMtimeMs: number; dirDev: number; dirIno: number },
+  stat: { mtimeMs: number; dev: number; ino: number }
+): boolean {
+  return (
+    stat.dev !== 0 &&
+    cached.dirDev === stat.dev &&
+    cached.dirIno === stat.ino &&
+    cached.dirMtimeMs === stat.mtimeMs
+  )
 }
 
 export async function observeChunkedLogsDir(
@@ -76,7 +96,7 @@ export async function observeChunkedLogsDir(
   const missingFull = !forceFullRestat ? missingFullChunkDirCache.get(chunksDir) : undefined
   const skipMissingFull =
     missingFull !== undefined &&
-    missingFull.dirMtimeMs === chunksStat.mtimeMs &&
+    matchesDirIdentity(missingFull, chunksStat) &&
     pastGranularityGuard(missingFull.observedAt, missingFull.dirMtimeMs) &&
     fastPathWithinTtl(missingFull.observedAt, statCache)
 
@@ -88,9 +108,11 @@ export async function observeChunkedLogsDir(
     throwIfAiVaultScanCancelled(signal)
     const series = await observeChunkSeries(join(chunksDir, kind), issues, statCache, signal)
     if (kind === 'transcript_full') {
-      if (series.dirMissing && !series.wslFailed) {
+      if (series.dirMissing && !series.wslFailed && chunksStat.dev !== 0) {
         setBounded(missingFullChunkDirCache, chunksDir, {
           dirMtimeMs: chunksStat.mtimeMs,
+          dirDev: chunksStat.dev,
+          dirIno: chunksStat.ino,
           observedAt: Date.now()
         })
       } else {
@@ -126,7 +148,7 @@ async function observeChunkSeries(
   if (
     !forceFullRestat &&
     cached &&
-    cached.dirMtimeMs === dirStat.mtimeMs &&
+    matchesDirIdentity(cached, dirStat) &&
     pastGranularityGuard(cached.dirObservedAt, cached.dirMtimeMs) &&
     fastPathWithinTtl(cached.dirObservedAt, statCache)
   ) {
@@ -147,11 +169,11 @@ async function observeChunkSeries(
         path: seriesDir,
         ...scanIssueTextFromError(error)
       })
-      return { file: null, dirMissing: false, wslFailed: true }
+      return WSL_FAILED_SERIES
     }
     return { file: null, dirMissing: isMissingTranscriptPathError(error), wslFailed: false }
   }
-  return statChunkSeriesEntries(seriesDir, dirStat.mtimeMs, entries, issues, statCache, signal)
+  return statChunkSeriesEntries(seriesDir, dirStat, entries, issues, statCache, signal)
 }
 
 async function reuseUnchangedChunkSeries(
@@ -162,7 +184,7 @@ async function reuseUnchangedChunkSeries(
   signal?: AbortSignal
 ): Promise<ObservedSeries | undefined> {
   if (cached.chunkCount === 0 || !cached.anchor || !cached.tailName) {
-    return { file: null, dirMissing: false, wslFailed: false }
+    return EMPTY_SERIES
   }
   const reused = statCache?.reusable(cached.anchor.path)
   if (reused) {
@@ -175,7 +197,7 @@ async function reuseUnchangedChunkSeries(
   const tailPath = join(seriesDir, cached.tailName)
   const { stat: tailStat, wslFailed } = await lstatRegularChunkFile(tailPath, issues, signal)
   if (wslFailed) {
-    return { file: null, dirMissing: false, wslFailed: true }
+    return WSL_FAILED_SERIES
   }
   if (!tailStat) {
     return undefined
@@ -194,9 +216,26 @@ async function reuseUnchangedChunkSeries(
   return { file, dirMissing: false, wslFailed: false }
 }
 
+function storeSeriesCache(
+  seriesDir: string,
+  dirStat: { mtimeMs: number; dev: number; ino: number },
+  entry: Omit<CachedChunkSeries, 'dirMtimeMs' | 'dirDev' | 'dirIno'>
+): void {
+  if (dirStat.dev !== 0) {
+    setBounded(chunkSeriesCache, seriesDir, {
+      ...entry,
+      dirMtimeMs: dirStat.mtimeMs,
+      dirDev: dirStat.dev,
+      dirIno: dirStat.ino
+    })
+  } else {
+    chunkSeriesCache.delete(seriesDir)
+  }
+}
+
 async function statChunkSeriesEntries(
   seriesDir: string,
-  dirMtimeMs: number,
+  dirStat: { mtimeMs: number; dev: number; ino: number },
   entries: readonly Dirent[],
   issues: AiVaultScanIssue[],
   statCache?: SessionDiscoveryStatCache,
@@ -208,8 +247,7 @@ async function statChunkSeriesEntries(
     .sort(compareAntigravityChunkFileNames)
   const observedAt = Date.now()
   if (names.length === 0) {
-    setBounded(chunkSeriesCache, seriesDir, {
-      dirMtimeMs,
+    storeSeriesCache(seriesDir, dirStat, {
       dirObservedAt: observedAt,
       anchor: null,
       chunkCount: 0,
@@ -217,7 +255,7 @@ async function statChunkSeriesEntries(
       prefixMaxMtimeMs: Number.NEGATIVE_INFINITY,
       tailName: null
     })
-    return { file: null, dirMissing: false, wslFailed: false }
+    return EMPTY_SERIES
   }
 
   let anchor: ChunkAnchor | null = null
@@ -229,15 +267,17 @@ async function statChunkSeriesEntries(
   let tailName: string | null = null
   let tailBytes = 0
   let tailMtimeMs = Number.NEGATIVE_INFINITY
+  let hadTransientStatError = false
 
   for (const name of names) {
     throwIfAiVaultScanCancelled(signal)
     const chunkPath = join(seriesDir, name)
-    const { stat, wslFailed } = await lstatRegularChunkFile(chunkPath, issues, signal)
+    const { stat, missing, wslFailed } = await lstatRegularChunkFile(chunkPath, issues, signal)
     if (wslFailed) {
-      return { file: null, dirMissing: false, wslFailed: true }
+      return WSL_FAILED_SERIES
     }
     if (!stat) {
+      hadTransientStatError ||= !missing
       continue
     }
     if (tailName !== null) {
@@ -254,30 +294,28 @@ async function statChunkSeriesEntries(
   }
 
   if (!anchor || !tailName || !Number.isFinite(maxMtimeMs)) {
-    return { file: null, dirMissing: false, wslFailed: false }
+    if (hadTransientStatError) {
+      chunkSeriesCache.delete(seriesDir)
+    }
+    return EMPTY_SERIES
   }
-  setBounded(chunkSeriesCache, seriesDir, {
-    dirMtimeMs,
-    dirObservedAt: observedAt,
-    anchor,
-    chunkCount,
-    prefixBytes,
-    prefixMaxMtimeMs,
-    tailName
-  })
+  if (!hadTransientStatError) {
+    storeSeriesCache(seriesDir, dirStat, {
+      dirObservedAt: observedAt,
+      anchor,
+      chunkCount,
+      prefixBytes,
+      prefixMaxMtimeMs,
+      tailName
+    })
+  } else {
+    chunkSeriesCache.delete(seriesDir)
+  }
   const file = chunkSeriesFile(anchor, maxMtimeMs, totalBytes)
   statCache?.observed(file.path, { file })
   return { file, dirMissing: false, wslFailed: false }
 }
 
 function chunkSeriesFile(anchor: ChunkAnchor, mtimeMs: number, sizeBytes: number): FileWithMtime {
-  return {
-    path: anchor.path,
-    mtimeMs,
-    modifiedAt: new Date(mtimeMs).toISOString(),
-    sizeBytes,
-    dev: anchor.dev,
-    ino: anchor.ino,
-    nlink: anchor.nlink
-  }
+  return { ...anchor, mtimeMs, modifiedAt: new Date(mtimeMs).toISOString(), sizeBytes }
 }
