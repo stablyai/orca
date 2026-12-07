@@ -4,6 +4,7 @@ import {
   toTransportedError
 } from '../../hooks/installation/codex-hook-pass-worker'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
+import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
 import {
   grantCodexProjectTrust,
   listCodexProjectTrustOwnedConfigs,
@@ -28,6 +29,19 @@ export function handleCodexProjectTrustRequest(
       case 'grant':
         grantCodexProjectTrust(request.configFiles, request.workspacePath, request.ledgerPath)
         return { id: request.id, ok: true }
+      case 'publishSqliteHome':
+        return {
+          id: request.id,
+          ok: true,
+          published: writeFileAtomicallyIfUnchanged(
+            request.configPath,
+            request.current,
+            request.next,
+            {
+              mode: 0o600
+            }
+          )
+        }
       case 'listOwnedConfigs':
         return {
           id: request.id,

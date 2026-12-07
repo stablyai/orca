@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
+import { writeSharedSqliteHome } from '../../history/shared-store/codex-account-sqlite-home-config'
 import { spawnCodexProjectTrustWorker } from './codex-project-trust-worker-spawn'
 import { getAntigravityTrustLedgerPath } from '../../../agent-launch/trust/antigravity-workspace-trust-ownership'
 import type {
@@ -99,6 +100,24 @@ export async function runCodexHookPassOnTrustWorker(
         }
       : {})
   }
+}
+
+export function writeSharedSqliteHomeOffMain(
+  accountHome: string,
+  sqliteHome: string | null
+): Promise<void> {
+  return runExclusivelyForCodexTrustConfig(join(accountHome, 'config.toml'), () =>
+    writeSharedSqliteHome(accountHome, sqliteHome, async (configPath, current, next) => {
+      const response = await request((id) => ({
+        id,
+        kind: 'publishSqliteHome',
+        configPath,
+        current,
+        next
+      }))
+      return response.published === true
+    })
+  )
 }
 
 /** Call with every config's mutation lock held, in hook-installer order. */

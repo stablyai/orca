@@ -278,24 +278,25 @@ export class CodexAccountHistoryPasses {
     // Whatever this pass settles, an older busy retry no longer speaks for the home.
     this.cancelRetry(key)
     try {
+      const { writeSharedSqliteHomeOffMain: writeSqliteHome } =
+        await import('../../trust/project-trust/codex-project-trust-worker-client')
       const { shareCodexAccountHistory, unshareCodexAccountHistory } =
         await import('./codex-account-history-links')
+      const config = { accountHome, storeHome, onWarning, writeSqliteHome }
       if (!shared) {
         this.lockFolderFailedAt.delete(key)
-        if (await unshareCodexAccountHistory({ accountHome, storeHome, onWarning })) {
+        if (await unshareCodexAccountHistory(config)) {
           this.settledThisRun.set(key, false)
           return 'unshared'
         }
         return 'incomplete'
       }
       const result = await shareCodexAccountHistory({
-        accountHome,
-        storeHome,
+        ...config,
         // A user's own CODEX_SQLITE_HOME already points every home's databases at the store.
         sqliteHome: process.env.CODEX_SQLITE_HOME?.trim() ? null : storeHome,
         indexPendingDir: INDEX_PENDING_DIR(),
-        platform: process.platform,
-        onWarning
+        platform: process.platform
       })
       if (result === 'shared') {
         this.settledThisRun.set(key, true)
