@@ -302,6 +302,23 @@ describe('syncLocalBaseBranchToRemote against real Git', () => {
     expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
   })
 
+  it('writes nothing when a fetch moves the remote branch as the write is admitted', async () => {
+    const fixture = await createDivergedRepo()
+    const fetched = newCommitOn(fixture, fixture.remoteOid, 'fetched')
+    const racing = withWriteHook(realGit(fixture), () =>
+      fixture.git(['update-ref', 'refs/remotes/origin/main', fetched])
+    )
+
+    const result = await syncLocalBaseBranchToRemote(racing, fixture.repoPath, {
+      ...request(fixture),
+      remoteTrackingRef: 'refs/remotes/origin/main'
+    })
+
+    expect(result).toEqual({ status: 'failed', reason: 'not_eligible' })
+    expect(tipOf(fixture, 'main')).toBe(fixture.localOid)
+    expect(refExists(fixture, 'refs/heads/main-backup')).toBe(false)
+  })
+
   it('leaves a backup name another writer takes as the write is admitted, and uses the next', async () => {
     const fixture = await createDivergedRepo()
     let raced = false

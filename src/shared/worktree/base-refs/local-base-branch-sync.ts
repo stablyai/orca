@@ -67,8 +67,10 @@ export async function syncLocalBaseBranchToRemote(
   repoPath: string,
   request: LocalBaseBranchSyncRequest
 ): Promise<LocalBaseBranchSyncResult> {
-  const { localBranch, localOid, remoteOid } = request
+  const { localBranch, localOid, remoteOid, remoteTrackingRef } = request
   const fullRef = `refs/heads/${localBranch}`
+  // The same transaction verifies the remote branch, so a fetch after the checks cannot slip in.
+  const verifyRemote = remoteTrackingRef ? `verify ${remoteTrackingRef} ${remoteOid}\n` : ''
   try {
     const blocked =
       (await checkEligible(git, repoPath, request)) ??
@@ -102,7 +104,7 @@ export async function syncLocalBaseBranchToRemote(
             `orca: sync ${localBranch} to remote, local commits on ${backupBranch}`,
             '--stdin'
           ],
-          `create ${backupRef} ${localOid}\nupdate ${fullRef} ${remoteOid} ${localOid}\n`
+          `${verifyRemote}create ${backupRef} ${localOid}\nupdate ${fullRef} ${remoteOid} ${localOid}\n`
         )
       )
       if (!moved) {
@@ -122,6 +124,9 @@ export async function syncLocalBaseBranchToRemote(
       }
       if (settled === 'branch_moved') {
         return { status: 'failed', reason: 'changed' }
+      }
+      if (remoteTrackingRef && (await readTip(git, repoPath, remoteTrackingRef)) !== remoteOid) {
+        return { status: 'failed', reason: 'not_eligible' }
       }
       // Not committed: another writer took the name between the read and the write, so pick again.
       if (await refExists(git, repoPath, backupRef)) {
