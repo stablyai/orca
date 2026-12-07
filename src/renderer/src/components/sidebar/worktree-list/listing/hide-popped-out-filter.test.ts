@@ -5,6 +5,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { EMPTY_SIDEBAR_FEED_DOMAINS } from '../../../../../../shared/sidebar-feed-client/sidebar-feed-snapshot'
 import { buildWorkspaceRows } from '../../../../../../shared/sidebar-list/feed-facts/workspace-rows'
@@ -72,6 +73,21 @@ function makeWorktree(
     sortOrder: 0,
     lastActivityAt: 100,
     ...(opts.hostId ? { hostId: opts.hostId } : {})
+  }
+}
+
+function makeProjectGroup(id: string, name: string, tabOrder = 0): ProjectGroup {
+  return {
+    id,
+    name,
+    parentPath: null,
+    parentGroupId: null,
+    createdFrom: 'manual',
+    tabOrder,
+    isCollapsed: false,
+    color: null,
+    createdAt: 1,
+    updatedAt: 1
   }
 }
 
@@ -428,10 +444,12 @@ describe('Hide popped-out workspaces filter', () => {
 
     try {
       setWindowOwnershipSnapshot(snapshot)
+      const pgFolders = makeProjectGroup('group-1', 'Folders', 0)
       useAppStore.setState({
         repos: localRepos,
         worktreesByRepo: localWorktreesByRepo,
-        folderWorkspaces: [],
+        projectGroups: [pgFolders],
+        folderWorkspaces: [folderMain, folderPopped],
         groupBy: 'repo',
         sortBy: 'name',
         filterRepoIds: [],
@@ -453,12 +471,12 @@ describe('Hide popped-out workspaces filter', () => {
       )
       expect(mainVisible).toEqual(['repo-a::main', 'repo-a::feat-2'])
 
-      // Cmd+N shortcut targets in main drop both the popped-out workspace and the popped-out project marker.
+      // Cmd+N shortcut targets in main drop popped-out worktrees, folder workspaces, and project markers.
       const mainRows = computeUnmountedSidebarRows()
       expect(mainRows.some((r) => r.type === 'project-window-marker')).toBe(false)
       expect(
         buildShortcutTargetsFromRenderedRows(mainRows, 'single-location').map((t) => t.id)
-      ).toEqual(['repo-a::main', 'repo-a::feat-2'])
+      ).toEqual([folderWorkspaceKey(folderMain.id), 'repo-a::main', 'repo-a::feat-2'])
 
       // Workspace and tab windows share main's effectiveWindowKey for buildVisibleWorktreeOptionsFromState
       // so main-order filtering agrees with main instead of leaving popped-out rows in Cmd+N numbering.
@@ -496,6 +514,7 @@ describe('Hide popped-out workspaces filter', () => {
       useAppStore.setState({
         repos: prevState.repos,
         worktreesByRepo: prevState.worktreesByRepo,
+        projectGroups: prevState.projectGroups,
         folderWorkspaces: prevState.folderWorkspaces,
         groupBy: prevState.groupBy,
         sortBy: prevState.sortBy,
@@ -505,5 +524,196 @@ describe('Hide popped-out workspaces filter', () => {
         collapsedGroups: prevState.collapsedGroups
       })
     }
+  })
+
+  it('hides project-group headers whose only members are popped out (expanded or collapsed) while keeping collapsed groups with main-owned projects', () => {
+    const pgPopped = makeProjectGroup('pg-popped', 'Popped Group', 0)
+    const pgKeep = makeProjectGroup('pg-keep', 'Keep Group', 1)
+    const pgMixed = makeProjectGroup('pg-mixed', 'Mixed Group', 2)
+    const pgFoldersOnly = makeProjectGroup('pg-folders', 'Popped Folders', 3)
+
+    const repoInKeep = { ...makeRepo('repo-keep', 'keep'), projectGroupId: pgKeep.id }
+    const repoInPopped = { ...makeRepo('repo-popped', 'popped'), projectGroupId: pgPopped.id }
+    const repoMixedMain = { ...makeRepo('repo-mix-a', 'mix-a'), projectGroupId: pgMixed.id }
+    const repoMixedPopped = { ...makeRepo('repo-mix-b', 'mix-b'), projectGroupId: pgMixed.id }
+    const groupedRepos = [repoInKeep, repoInPopped, repoMixedMain, repoMixedPopped]
+    const groupedRepoMap = new Map(groupedRepos.map((r) => [r.id, r]))
+
+    const wtKeep = makeWorktree('repo-keep::main', repoInKeep.id, { isMainWorktree: true })
+    const wtPoppedProj = makeWorktree('repo-popped::main', repoInPopped.id, {
+      isMainWorktree: true
+    })
+    const wtMixMain = makeWorktree('repo-mix-a::main', repoMixedMain.id, { isMainWorktree: true })
+    const wtMixPopped = makeWorktree('repo-mix-b::main', repoMixedPopped.id, {
+      isMainWorktree: true
+    })
+    const groupedWorktrees = [wtKeep, wtPoppedProj, wtMixMain, wtMixPopped]
+
+    const poppedOnlyFolder: FolderWorkspace = {
+      ...makeFolderWorkspace('folder-only-popped', 'Popped Folder'),
+      projectGroupId: pgFoldersOnly.id
+    }
+
+    const groupedSnapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-proj-popped',
+          windowNumber: 2,
+          claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: repoInPopped.id }]
+        },
+        {
+          windowKey: 'win-proj-mix-b',
+          windowNumber: 3,
+          claims: [{ kind: 'project', hostId: LOCAL_EXECUTION_HOST_ID, repoId: repoMixedPopped.id }]
+        },
+        {
+          windowKey: 'win-folder',
+          windowNumber: 4,
+          claims: [
+            {
+              kind: 'workspace',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              workspaceKey: folderWorkspaceKey(poppedOnlyFolder.id)
+            }
+          ]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtPoppedProj.id)]: 'win-proj-popped',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, wtMixPopped.id)]: 'win-proj-mix-b',
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(poppedOnlyFolder.id))]:
+          'win-folder'
+      }
+    }
+    const groupedLookup = buildWindowOwnershipLookup(groupedSnapshot)
+
+    const domains = {
+      ...EMPTY_SIDEBAR_FEED_DOMAINS,
+      workspaces: buildWorkspaceRows({
+        worktrees: groupedWorktrees,
+        folderWorkspaces: [poppedOnlyFolder],
+        repos: groupedRepos,
+        lineageById: {}
+      })
+    }
+    const index = indexSidebarFeed(domains, groupedRepos)
+    const rankedIdentities = groupedWorktrees.map(getWorktreeHostIdentity)
+    const catalog = {
+      repos: groupedRepos,
+      projectGroups: [pgPopped, pgKeep, pgMixed, pgFoldersOnly],
+      projectGrouping: { projects: [], projectHostSetups: [] }
+    }
+    const view: SidebarFeedView = {
+      groupBy: 'repo',
+      sortBy: 'manual',
+      projectOrderBy: 'manual',
+      collapsedGroups: new Set<string>(),
+      filters: NO_WORKSPACE_ROW_FILTERS,
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: null,
+      workspaceStatuses: [],
+      pinnedDisplayPolicy: 'single-location',
+      defaultHostId: LOCAL_EXECUTION_HOST_ID,
+      hostLabelOverrides: new Map<ExecutionHostId, string>(),
+      localHostLabel: 'Local Mac'
+    }
+
+    const planned = planSidebarFeedRows(domains, index, catalog, view, rankedIdentities, {
+      windowOwnership: groupedLookup,
+      thisWindowKey: MAIN_WINDOW_KEY,
+      hidePoppedOutWorkspaces: true
+    })
+
+    // Expanded: Popped Group and Popped Folders hide; Keep Group and Mixed Group (count 1) remain.
+    const expandedMarked = applySidebarWindowMarkers({
+      rows: planned.plan.render(new Set()),
+      visibleWorktrees: planned.visibleWorktrees,
+      groupBy: 'repo',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: groupedLookup,
+      repoMap: groupedRepoMap,
+      repos: groupedRepos,
+      collapsedGroups: new Set(),
+      hasFilters: true,
+      hidePoppedOut: true
+    })
+    const expandedGroupHeaders = expandedMarked.filter(
+      (r) => r.type === 'header' && r.projectGroup !== undefined && r.repo === undefined
+    )
+    expect(expandedGroupHeaders.map((r) => (r.type === 'header' ? [r.key, r.count] : []))).toEqual([
+      ['project-group:pg-keep', 1],
+      ['project-group:pg-mixed', 1]
+    ])
+
+    // Collapsed: Keep Group and Mixed Group (count 1) stay visible; Popped Group and Popped Folders hide.
+    const collapsedGroups = new Set([
+      'project-group:pg-popped',
+      'project-group:pg-keep',
+      'project-group:pg-mixed',
+      'project-group:pg-folders'
+    ])
+    const collapsedMarked = applySidebarWindowMarkers({
+      rows: planned.plan.render(collapsedGroups),
+      visibleWorktrees: planned.visibleWorktrees,
+      groupBy: 'repo',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: groupedLookup,
+      repoMap: groupedRepoMap,
+      repos: groupedRepos,
+      collapsedGroups,
+      hasFilters: true,
+      hidePoppedOut: true
+    })
+    const collapsedGroupHeaders = collapsedMarked.filter(
+      (r) => r.type === 'header' && r.projectGroup !== undefined && r.repo === undefined
+    )
+    expect(collapsedGroupHeaders.map((r) => (r.type === 'header' ? [r.key, r.count] : []))).toEqual(
+      [
+        ['project-group:pg-keep', 1],
+        ['project-group:pg-mixed', 1]
+      ]
+    )
+
+    // Folder-only pop-out with NO project windows open still hides the emptied project group.
+    const folderOnlySnapshot: WindowOwnershipSnapshot = {
+      claims: [
+        {
+          windowKey: 'win-folder',
+          windowNumber: 2,
+          claims: [
+            {
+              kind: 'workspace',
+              hostId: LOCAL_EXECUTION_HOST_ID,
+              workspaceKey: folderWorkspaceKey(poppedOnlyFolder.id)
+            }
+          ]
+        }
+      ],
+      ownerByWorkspace: {
+        [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(poppedOnlyFolder.id))]:
+          'win-folder'
+      }
+    }
+    const folderOnlyLookup = buildWindowOwnershipLookup(folderOnlySnapshot)
+    const folderOnlyPlan = planSidebarFeedRows(domains, index, catalog, view, rankedIdentities, {
+      windowOwnership: folderOnlyLookup,
+      thisWindowKey: MAIN_WINDOW_KEY,
+      hidePoppedOutWorkspaces: true
+    })
+    const folderOnlyMarked = applySidebarWindowMarkers({
+      rows: folderOnlyPlan.plan.render(new Set()),
+      visibleWorktrees: folderOnlyPlan.visibleWorktrees,
+      groupBy: 'repo',
+      thisWindowKey: MAIN_WINDOW_KEY,
+      ownership: folderOnlyLookup,
+      repoMap: groupedRepoMap,
+      repos: groupedRepos,
+      collapsedGroups: new Set(),
+      hasFilters: true,
+      hidePoppedOut: true
+    })
+    expect(
+      folderOnlyMarked.some((r) => r.type === 'header' && r.key === 'project-group:pg-folders')
+    ).toBe(false)
   })
 })

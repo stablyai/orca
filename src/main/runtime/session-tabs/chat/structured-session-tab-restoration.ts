@@ -12,6 +12,7 @@ import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from './structu
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { restoredChatTabChanges } from './restored-chat-tab-changes'
+import { filterRestorableStartupChatTabChanges } from './startup-chat-tab-batch'
 import type { PersonChatTabPublication } from '../person/person-session-tab-writes'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeRepoSearchRefs } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -85,11 +86,10 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       restored,
       (id) => this.hasCurrentLocalStructuredSessionTab(id)
     )
-    for (const [worktreeId, worktreeChanges] of changes) {
-      await this.changeWindowlessChatTabs(worktreeId, worktreeChanges, (change) =>
-        this.passiveStructuredSessionTabChangeEligible(change)
-      )
-    }
+    await this.changeWindowlessChatTabsBatch(
+      filterRestorableStartupChatTabChanges(this.store, changes),
+      (change) => this.passiveStructuredSessionTabChangeEligible(change)
+    )
     // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
     // person's write makes one, so a teammate's chat the owner opened restores to the owner.
     const { changedWorktrees } = this.projectVisibleSessionRows(
