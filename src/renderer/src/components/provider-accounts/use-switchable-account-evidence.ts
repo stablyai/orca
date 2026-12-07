@@ -4,11 +4,6 @@ import {
   subscribeOwnerAccounts
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { agyLoginRevisions } from '@/runtime/provider-accounts/sign-in/agy-login-revision-store'
-import {
-  callAntigravityAccounts,
-  LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT
-} from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAppStore } from '@/store/index'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -17,14 +12,17 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
+import {
+  readLocalHostAntigravitySnapshot,
+  subscribeLocalHostAntigravityEvidence
+} from './local-host-antigravity-evidence'
 
 const NOOP = (): void => undefined
-const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
-const HOST_ANTIGRAVITY_TARGET = { runtime: 'host' as const }
+const NOOP_SUBSCRIBE = (): (() => void) => NOOP
+const FALSE = (): boolean => false
 const localClaudeCache = new WeakMap<readonly ClaudeManagedAccount[], boolean>()
 let pendingClaude: { roster: readonly ClaudeManagedAccount[]; promise: Promise<boolean> } | null =
   null
-let pendingHostAntigravity: Promise<boolean> | null = null
 
 export const isAutomaticAccountSwitchProvider = (
   agent: string
@@ -116,23 +114,6 @@ export function readLocalClaudeSwitchableEvidence(
   return promise
 }
 
-function readLocalHostAntigravityEvidence(): Promise<boolean> {
-  if (pendingHostAntigravity) {
-    return pendingHostAntigravity
-  }
-  const promise = callAntigravityAccounts(LOCAL_TARGET, HOST_ANTIGRAVITY_TARGET, 'List').then(
-    (state) => state.accounts.length >= 2
-  )
-  pendingHostAntigravity = promise
-  const clear = (): void => {
-    if (pendingHostAntigravity === promise) {
-      pendingHostAntigravity = null
-    }
-  }
-  void promise.then(clear, clear)
-  return promise
-}
-
 /** True once existing account lists prove 2+ switchable saved accounts for `provider` (or any switching agent). */
 export function useSwitchableAccountEvidence({
   enabled,
@@ -148,7 +129,7 @@ export function useSwitchableAccountEvidence({
   rateLimits?: RateLimitState | null
 }): boolean {
   const isLocal = target.kind === 'local'
-  const environmentId = isLocal ? null : target.environmentId
+  const envId = isLocal ? null : target.environmentId
   const localClaudeAccounts = useAppStore((s) =>
     enabled && isLocal && (provider === undefined || provider === 'claude')
       ? s.settings?.claudeManagedAccounts
@@ -168,25 +149,19 @@ export function useSwitchableAccountEvidence({
       : null
   )
   const subscribeRemote = useCallback(
-    (listener: () => void) =>
-      enabled && environmentId && ownerAccounts === undefined
-        ? subscribeOwnerAccounts(environmentId, listener)
-        : NOOP,
-    [enabled, environmentId, ownerAccounts]
+    (cb: () => void) =>
+      enabled && envId && ownerAccounts === undefined ? subscribeOwnerAccounts(envId, cb) : NOOP,
+    [enabled, envId, ownerAccounts]
   )
   const readRemote = useCallback(
-    () =>
-      enabled && environmentId && ownerAccounts === undefined
-        ? readOwnerAccounts(environmentId)
-        : null,
-    [enabled, environmentId, ownerAccounts]
+    () => (enabled && envId && ownerAccounts === undefined ? readOwnerAccounts(envId) : null),
+    [enabled, envId, ownerAccounts]
   )
   const remoteOwnerState = useSyncExternalStore(subscribeRemote, readRemote, readRemote)
   const [loadedClaude, setLoadedClaude] = useState<{
     roster: readonly ClaudeManagedAccount[]
     proven: boolean
   } | null>(null)
-  const [loadedHostAntigravity, setLoadedHostAntigravity] = useState<boolean | null>(null)
 
   const effectiveLocalRates = rateLimits ?? localRateLimits
   const localAntigravityTargetsWsl =
@@ -194,6 +169,12 @@ export function useSwitchableAccountEvidence({
     isLocal &&
     provider === 'antigravity' &&
     effectiveLocalRates?.antigravityTarget?.runtime === 'wsl'
+  const loadedHostAntigravity = useSyncExternalStore(
+    localAntigravityTargetsWsl ? subscribeLocalHostAntigravityEvidence : NOOP_SUBSCRIBE,
+    localAntigravityTargetsWsl ? readLocalHostAntigravitySnapshot : FALSE,
+    FALSE
+  )
+
   const localAntigravityProven =
     enabled &&
     isLocal &&
@@ -219,53 +200,21 @@ export function useSwitchableAccountEvidence({
     hasMultipleSwitchableClaudeAccounts(localClaudeAccounts)
 
   useEffect(() => {
-    let cancelled = false
-    if (shouldFetchLocalClaude && localClaudeAccounts) {
-      void readLocalClaudeSwitchableEvidence(localClaudeAccounts)
-        .then((proven) => {
-          if (!cancelled) {
-            setLoadedClaude({ roster: localClaudeAccounts, proven })
-          }
-        })
-        .catch(() => undefined)
-      return () => {
-        cancelled = true
-      }
-    }
-    if (!localAntigravityTargetsWsl) {
+    if (!shouldFetchLocalClaude || !localClaudeAccounts) {
       return
     }
-    const refresh = (): void => {
-      void readLocalHostAntigravityEvidence()
-        .then((proven) => {
-          if (!cancelled) {
-            setLoadedHostAntigravity(proven)
-          }
-        })
-        .catch(() => undefined)
-    }
-    let lastLogin = agyLoginRevisions.read(LOCAL_TARGET)
-    const onLogin = (): void => {
-      const next = agyLoginRevisions.read(LOCAL_TARGET)
-      if (
-        next.kind === 'known' &&
-        (lastLogin.kind !== 'known' || next.state.login !== lastLogin.state.login)
-      ) {
-        lastLogin = next
-        refresh()
-      }
-    }
-    refresh()
-    const unsubscribeLogin = agyLoginRevisions.subscribe(onLogin)
-    const releaseLogin = agyLoginRevisions.observe(LOCAL_TARGET)
-    window.addEventListener(LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT, refresh)
+    let cancelled = false
+    void readLocalClaudeSwitchableEvidence(localClaudeAccounts)
+      .then((proven) => {
+        if (!cancelled) {
+          setLoadedClaude({ roster: localClaudeAccounts, proven })
+        }
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
-      releaseLogin()
-      unsubscribeLogin()
-      window.removeEventListener(LOCAL_HOST_ANTIGRAVITY_ACCOUNTS_CHANGED_EVENT, refresh)
     }
-  }, [shouldFetchLocalClaude, localClaudeAccounts, localAntigravityTargetsWsl])
+  }, [shouldFetchLocalClaude, localClaudeAccounts])
 
   if (!enabled) {
     return false
@@ -281,7 +230,7 @@ export function useSwitchableAccountEvidence({
           hasMultipleSwitchableAccountsFromSnapshot(remoteSnapshot)
   }
   if (localAntigravityTargetsWsl) {
-    return loadedHostAntigravity === true
+    return loadedHostAntigravity
   }
   if (localAntigravityProven || localCodexProven) {
     return true

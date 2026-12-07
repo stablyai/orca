@@ -51,14 +51,14 @@ export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
   worktreeCardsUpdateNoticeSeen: true,
   worktreeCardsV2IntroNoticeSeen: true,
-  worktreeCardsMinimalDisplayIntroSeen: false
+  worktreeCardsMinimalDisplayIntroSeen: false,
+  automaticAccountSwitchNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const NEW_OFFLINE_PROFILE_NOTICES = {
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
   statusBarCompactChangeNoticeDismissed: true,
-  usagePercentageDisplayChangeNoticeDismissed: true,
-  automaticAccountSwitchNoticeDismissed: true
+  usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
