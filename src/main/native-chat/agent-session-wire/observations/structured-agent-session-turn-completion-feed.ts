@@ -182,10 +182,10 @@ export class StructuredAgentSessionTurnCompletionFeed {
     baseline.latestState = state
     const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
-      const { completion, held, heard, before } = settled
+      const { completion, held, heard, before, beforeHeard } = settled
       if (before) {
         before.journalCursor = cursor
-        this.broadcast({ type: 'completion', completion: before }, 'all')
+        this.broadcast({ type: 'completion', completion: before }, 'all', beforeHeard)
       }
       completion.journalCursor = cursor
       const restatesPrompt = completion.awaitingUser === true && completion.outcome === 'success'
@@ -230,6 +230,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     held?: Set<string>
     heard?: Set<string>
     before?: AgentSessionTurnCompletion
+    beforeHeard?: Set<string>
   } | null {
     const request = state.latestRequest
     if (request?.turnState === 'running') {
@@ -288,6 +289,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     baseline.settled = settledMark(request)
     const before = pausedRefusal(request, state) ? baseline.deferred : null
+    // Those who heard it held while its workers ran don't hear it again.
+    const beforeHeard = before?.turnId === baseline.held?.id ? baseline.held?.heard : undefined
     baseline.deferred = null
     // No outcome means unknown; inferring success would alert on failures.
     if (!request.outcome) {
@@ -295,7 +298,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     return {
       completion: this.completionOf(sessionId, session, state, request.id, request.outcome),
-      ...(before ? { before } : {}),
+      ...(before ? { before, beforeHeard } : {}),
       ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
     }
   }

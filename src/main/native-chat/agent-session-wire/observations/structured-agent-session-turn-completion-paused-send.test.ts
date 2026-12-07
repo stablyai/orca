@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionTurnCompletionFeed } from './structured-agent-session-turn-completion-feed'
 
@@ -30,13 +31,13 @@ function state(
   return value as unknown as StructuredAgentSessionStatusState
 }
 
-function feedOf() {
+function feedOf(workers: () => readonly AgentChildWorkLivenessCandidate[] = () => []) {
   const feed = new StructuredAgentSessionTurnCompletionFeed({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only params here.
     sessions: new Map([['chat', { params: { location: { kind: 'local' } } }]]) as never,
     now: () => 10,
     readStatusState: async () => null,
-    readChildWork: () => []
+    readChildWork: workers
   })
   const ends: [string, string][] = []
   feed.subscribe({
@@ -99,4 +100,24 @@ it('leaves any other refusal, and a send that runs, as they were', () => {
   // A later pause no longer brings back an end the run already superseded.
   ran.observe(state({ kind: 'refused-send', id: 'p' }, { failure: PAUSE }))
   expect(ran.ends).toEqual([['p', 'failure']])
+})
+
+// R ended while its workers ran, so those who hear held ends heard it then. The workers finish,
+// and before any other commit S is admitted (owesWork) and the pause refuses it: R's end is told to
+// everyone else, and not again to those who heard it held.
+it('tells a held end that a pause brings back only to those who did not hear it held', () => {
+  let workers: readonly AgentChildWorkLivenessCandidate[] = []
+  const { ends, observe } = feedOf(() => workers)
+  observe(state({ kind: 'turn', id: 'r', running: true }))
+  observe(state({ kind: 'turn', id: 'r', running: true }))
+  workers = [{ kind: 'agent', state: 'working' }]
+  observe(state({ kind: 'turn', id: 'r' }))
+  expect(ends).toEqual([['r', 'success']])
+  workers = []
+  observe(state({ kind: 'turn', id: 'r' }, { owesWork: true }))
+  observe(state({ kind: 'refused-send', id: 's' }, { failure: PAUSE }))
+  expect(ends).toEqual([
+    ['r', 'success'],
+    ['s', 'failure']
+  ])
 })
