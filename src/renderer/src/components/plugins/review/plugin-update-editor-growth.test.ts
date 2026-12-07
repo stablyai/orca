@@ -23,8 +23,8 @@ type Editor = {
 }
 
 const FILES_CHANGED = 'Changes which files it opens'
-const RAW_BYTES = 'Reads and writes the raw bytes of files it opens, including binary files'
-const CONTENT_KIND = 'Changes how it reads and writes files it opens'
+const RAW_BYTES = 'Can now read and change non-text files it opens, such as images'
+const CONTENT_KIND = 'Now handles the files it opens differently'
 
 const editor = (extra: Editor = {}): Editor => ({
   id: 'sheet',

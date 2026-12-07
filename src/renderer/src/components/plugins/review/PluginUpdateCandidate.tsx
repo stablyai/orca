@@ -128,11 +128,11 @@ function editorGrowthLines(
       kind === 'bytes'
         ? t(
             'auto.components.settings.PluginUpdateAllDialog.readsRawBytes',
-            'Reads and writes the raw bytes of files it opens, including binary files'
+            'Can now read and change non-text files it opens, such as images'
           )
         : t(
             'auto.components.settings.PluginUpdateAllDialog.changesContentKind',
-            'Changes how it reads and writes files it opens'
+            'Now handles the files it opens differently'
           )
     )
   ]

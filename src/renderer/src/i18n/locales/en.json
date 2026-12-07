@@ -15428,8 +15428,8 @@
           "needApproval": "Need your approval",
           "readyToUpdate": "Ready to update",
           "movedRepository": "Comes from a different repository",
-          "readsRawBytes": "Reads and writes the raw bytes of files it opens, including binary files",
-          "changesContentKind": "Changes how it reads and writes files it opens"
+          "readsRawBytes": "Can now read and change non-text files it opens, such as images",
+          "changesContentKind": "Now handles the files it opens differently"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
