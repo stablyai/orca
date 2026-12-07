@@ -3,6 +3,7 @@ import {
   getCommandTokenPathBasename
 } from '../shell/command-resolution/command-token-scanner'
 import { tokenizeCommandLine } from '../agent-status/process/agent-command-line-entrypoint'
+import { CLI_GLOBAL_VALUE_FLAGS, findCliCommandIndex } from './cli-argument-boundary'
 
 // The published launcher names per platform, plus the dev build's.
 const ORCA_CLI_BASENAME = /^orca(?:-dev|-ide)?(?:\.cmd|\.exe)?$/i
@@ -28,32 +29,51 @@ export function orcaCliInvocations(command: string): string[][] {
 /** Canonical form a child row carries for a worker wait; raw commands outgrow the operation preview. */
 export const ORCA_ORCHESTRATION_WAIT_COMMAND = 'orca orchestration check --wait'
 
+const ORCHESTRATION_CHECK_PATHS: readonly (readonly string[])[] = [['orchestration', 'check']]
+
 /** A command that blocks on `orca orchestration check --wait` is waiting on worker agents, not monitoring. */
 export function runsOrcaOrchestrationWait(command: unknown): boolean {
   return (
     typeof command === 'string' &&
     command.includes('orchestration') &&
     orcaCliInvocations(command).some(
-      (args) => args[0] === 'orchestration' && args[1] === 'check' && args.includes('--wait')
+      (args) =>
+        findCliCommandIndex(args, ORCHESTRATION_CHECK_PATHS, CLI_GLOBAL_VALUE_FLAGS) !== -1 &&
+        args.includes('--wait')
     )
   )
 }
 
-/** Splits a command line at `&&`, `||`, `;`, `|` and newlines outside quotes. */
+/** Splits a command line at `&&`, `||`, `;`, `|` and newlines outside quotes while keeping redirections and escaped quotes intact. */
 function splitUnquotedSegments(commandLine: string): string[] {
   const segments: string[] = []
   let current = ''
   let quote: '"' | "'" | null = null
   for (let index = 0; index < commandLine.length; index += 1) {
     const char = commandLine[index]
+    if (quote !== "'" && char === '\\' && index + 1 < commandLine.length) {
+      const next = commandLine[index + 1]
+      if (quote === null || next === '"' || next === '\\') {
+        current += char + next
+        index += 1
+        continue
+      }
+    }
     if (quote === null && (char === '"' || char === "'")) {
       quote = char
     } else if (quote === char) {
       quote = null
     } else if (quote === null && (char === ';' || char === '|' || char === '&' || char === '\n')) {
-      segments.push(current)
-      current = ''
-      continue
+      const isRedirectionAmpersand =
+        char === '&' &&
+        (commandLine[index - 1] === '>' ||
+          commandLine[index - 1] === '<' ||
+          commandLine[index + 1] === '>')
+      if (!isRedirectionAmpersand) {
+        segments.push(current)
+        current = ''
+        continue
+      }
     }
     current += char
   }

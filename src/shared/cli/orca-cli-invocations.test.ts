@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { orcaCliInvocations, runsOrcaOrchestrationWait } from './orca-cli-invocations'
+import { parseOrcaBrowserCommand } from '../browser/automation/orca-browser-cli-commands'
+
+describe('orcaCliInvocations and runsOrcaOrchestrationWait', () => {
+  it('keeps shell redirections (2>&1, &>) inside the same command segment', () => {
+    expect(runsOrcaOrchestrationWait('orca orchestration check 2>&1 --wait')).toBe(true)
+    expect(runsOrcaOrchestrationWait('orca orchestration check &>out.log --wait')).toBe(true)
+    expect(runsOrcaOrchestrationWait('orca orchestration check 2>&1 | tee log.txt --wait')).toBe(
+      false
+    )
+    expect(runsOrcaOrchestrationWait('orca orchestration check --wait 2>&1 | tee log.txt')).toBe(
+      true
+    )
+    expect(parseOrcaBrowserCommand('orca browser click 2>&1 --page p1')).toEqual({ pageId: 'p1' })
+  })
+
+  it('respects backslash-escaped quotes and backslashes inside double quotes', () => {
+    expect(runsOrcaOrchestrationWait('echo "say \\" ; orca orchestration check --wait"')).toBe(
+      false
+    )
+    expect(runsOrcaOrchestrationWait('echo "dir\\\\" && orca orchestration check --wait')).toBe(
+      true
+    )
+    expect(runsOrcaOrchestrationWait("echo 'dir\\' && orca orchestration check --wait")).toBe(true)
+    expect(runsOrcaOrchestrationWait('echo foo\\;orca orchestration check --wait')).toBe(false)
+  })
+
+  it('recognizes global CLI flags before orchestration check --wait', () => {
+    expect(runsOrcaOrchestrationWait('orca --json orchestration check --wait')).toBe(true)
+    expect(
+      runsOrcaOrchestrationWait('orca --environment prod --json orchestration check --wait')
+    ).toBe(true)
+    expect(
+      runsOrcaOrchestrationWait('orca --environment=prod orchestration check --wait')
+    ).toBe(true)
+    expect(runsOrcaOrchestrationWait('orca worktree list orchestration check --wait')).toBe(false)
+  })
+
+  it('preserves Windows executable paths without corrupting backslashes', () => {
+    expect(orcaCliInvocations('C:\\Users\\dev\\orca.exe orchestration check --wait')).toEqual([
+      ['orchestration', 'check', '--wait']
+    ])
+  })
+})
