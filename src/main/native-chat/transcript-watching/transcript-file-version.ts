@@ -1,7 +1,10 @@
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   readTranscriptSlice,
   transcriptFileStat
 } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../transcript-filesystem/wsl-transcript-fs-error'
+import { isZstdTranscriptPath } from '../transcript-streaming/transcript-zstd-decompression'
 
 const BOUNDARY_FINGERPRINT_BYTES = 64
 
@@ -79,4 +82,29 @@ export function transcriptFileReplacement(
     (treatGrowthAsReplacement && current.size !== state.offset) ||
     (state.offset > 0 && state.boundary.toString('base64') !== currentBoundary)
   return { identityChanged, contentReplaced }
+}
+
+/** Remember deterministic compressed decode failures so unchanged broken `.zst` files do not spin. */
+export function createCompressedFailureGuard(filePath: string) {
+  const active = isZstdTranscriptPath(filePath)
+  let [failed, attempted]: (TranscriptFileVersion | null)[] = [null, null]
+  const unchanged = (v: TranscriptFileVersion) =>
+    failed !== null && !transcriptFileVersionChanged(v, failed)
+  return {
+    active,
+    shouldSkip: unchanged,
+    begin: (v: TranscriptFileVersion) => (unchanged(v) ? true : ((attempted = v), false)),
+    clear: () => void (failed = attempted = null),
+    recordFailure: (error: unknown): boolean => {
+      const version = attempted
+      attempted = null
+      if (isENOENT(error)) {
+        failed = null
+      } else if (active && version && !(error instanceof WslTranscriptFsError)) {
+        failed = version
+        return true
+      }
+      return false
+    }
+  }
 }

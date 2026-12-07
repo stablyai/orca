@@ -12,8 +12,6 @@ type TranscriptWatchSchedulerOptions = {
 export type TranscriptWatchScheduler = {
   scheduleEventDrain: () => void
   scheduleRetry: (delayMs: number) => boolean
-  scheduleBackoffRetry: () => void
-  resetBackoff: () => void
   startReconciliation: () => void
   dispose: () => void
 }
@@ -32,7 +30,6 @@ export function createTranscriptWatchScheduler(
   let drainTimer: ReturnType<typeof setTimeout> | null = null
   let firstEventAt: number | null = null
   let reconciliationTimer: ReturnType<typeof setTimeout> | null = null
-  let retryAttempt = 0
 
   function clearDrainTimer(): void {
     if (!drainTimer) {
@@ -83,14 +80,6 @@ export function createTranscriptWatchScheduler(
       firstEventAt = null
       armDrain(delayMs)
       return true
-    },
-    scheduleBackoffRetry(): void {
-      if (this.scheduleRetry(Math.min(25 * 2 ** Math.min(retryAttempt, 7), 2_000))) {
-        retryAttempt += 1
-      }
-    },
-    resetBackoff(): void {
-      retryAttempt = 0
     },
     startReconciliation(): void {
       armReconciliation()

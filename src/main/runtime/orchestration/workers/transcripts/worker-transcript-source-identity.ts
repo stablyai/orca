@@ -55,12 +55,6 @@ export function workerTranscriptSourceChanged(
   return after.size === before.size && after.mtimeMs !== before.mtimeMs
 }
 
-export const WORKER_TRANSCRIPT_SOURCE_CHANGED = {
-  ok: false as const,
-  reason: 'source_changed' as const,
-  warnings: [] as string[]
-}
-
 /** Compressed transcripts cannot seek-read mid-file; only an EOF cursor stays valid without a full reload. */
 export function workerTranscriptForwardCursorInvalid(
   filePath: string,

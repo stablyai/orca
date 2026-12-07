@@ -16,11 +16,8 @@ export function isZstdTranscriptPath(path: string): boolean {
   return lower.endsWith('.zst') || lower.endsWith('.zstd')
 }
 
-/** Pipes raw compressed bytes through the zstd decoder with a decompressed-size budget; errors surface on the output. */
-export function zstdTranscriptStream(
-  raw: Readable,
-  maxDecompressedBytes = MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES
-): Readable {
+/** Pipes raw compressed bytes through the zstd decoder with an optional decompressed-size budget; errors surface on the output. */
+export function zstdTranscriptStream(raw: Readable, maxDecompressedBytes = Infinity): Readable {
   const decoder = createZstdDecompress()
   if (!Number.isFinite(maxDecompressedBytes)) {
     // pipeline links lifetimes so an early close of the decoded stream releases the raw stream's fd.

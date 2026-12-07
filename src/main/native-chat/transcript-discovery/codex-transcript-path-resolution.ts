@@ -1,4 +1,4 @@
-import { dirname } from 'node:path'
+import { dirname, isAbsolute, relative } from 'node:path'
 import { isLegacySharedCodexHome } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { uniqueDirs } from '../../ai-vault/discovery/session-scanner-roots'
@@ -15,18 +15,26 @@ export function isAcceptedHookTranscriptPath(path: string, allowCompressedCodex:
   return lower.endsWith('.jsonl') || (allowCompressedCodex && lower.endsWith('.jsonl.zst'))
 }
 
+const twinStat = (isWsl: boolean, priority: 'exact' | 'scan', signal?: AbortSignal) =>
+  isWsl ? (t: string) => wslGatedStat(t, priority, signal) : undefined
+
 export async function resolveHookTranscriptPath(
   hookPath: string,
   allowCompressedCodex: boolean,
   resolveHostPath: (candidate: string) => Promise<string | null>,
   signal?: AbortSignal
 ): Promise<string | null> {
-  const hostReadable = await resolveHostPath(hookPath)
-  if (hostReadable) {
-    const stat = isWslUncPath(hostReadable)
-      ? (t: string) => wslGatedStat(t, 'exact', signal)
-      : undefined
-    return allowCompressedCodex ? preferPlainRolloutTwin(hostReadable, stat) : hostReadable
+  const host = await resolveHostPath(hookPath)
+  if (host) {
+    if (!allowCompressedCodex) {
+      return host
+    }
+    try {
+      return await preferPlainRolloutTwin(host, twinStat(isWslUncPath(host), 'exact', signal))
+    } catch {
+      signal?.throwIfAborted()
+      return host
+    }
   }
   const twin = allowCompressedCodex ? rolloutTwinPath(hookPath) : hookPath
   return twin !== hookPath ? resolveHostPath(twin) : null
@@ -43,11 +51,16 @@ export async function preferredRolloutTwinSwitch(
     return null
   }
   try {
-    const stat = isWslPath ? (t: string) => wslGatedStat(t, 'exact', signal) : undefined
+    const stat = twinStat(isWslPath, 'exact', signal)
     return (await preferPlainRolloutTwin(filePath, stat)) === twin ? twin : null
   } catch {
     return null
   }
+}
+
+function isInsideDir(filePath: string, dir: string): boolean {
+  const rel = relative(dir, filePath)
+  return Boolean(rel) && !/^\.\.($|[\\/])/.test(rel) && !isAbsolute(rel)
 }
 
 /** Search plain rollouts across all Codex homes first so frozen `.zst` copies never shadow live `.jsonl` files. */
@@ -61,12 +74,23 @@ export async function resolveCodexSessionTiers(args: {
   lookupBase: HostSessionLookupOptions
 }): Promise<string | null> {
   const { primaryDirs, override, includeCompressed, wslTier, findInDirs, lookupBase } = args
-  const plainPrimary = await findInDirs(primaryDirs, lookupBase)
+  const findPlain = async (dirs: readonly string[]) => {
+    const hit = await findInDirs(dirs, lookupBase)
+    if (
+      !hit ||
+      includeCompressed !== true ||
+      dirs.some((d) => isLegacySharedCodexHome(dirname(d)) && isInsideDir(hit, d))
+    ) {
+      return hit
+    }
+    return preferPlainRolloutTwin(hit, twinStat(isWslUncPath(hit), 'scan', lookupBase.signal))
+  }
+  const plainPrimary = await findPlain(primaryDirs)
   if (plainPrimary) {
     return plainPrimary
   }
   const extraAccount = override ? [] : args.accountDirs().filter((d) => !primaryDirs.includes(d))
-  const plainAccount = await findInDirs(extraAccount, lookupBase)
+  const plainAccount = await findPlain(extraAccount)
   if (plainAccount) {
     return plainAccount
   }
@@ -87,7 +111,7 @@ export async function resolveCodexSessionTiers(args: {
   const wslDirs = (await wslAgentSessionsDirs('codex')).filter((d) => !primaryDirs.includes(d))
   lookupBase.signal?.throwIfAborted()
   return (
-    (await findInDirs(wslDirs, lookupBase)) ??
+    (await findPlain(wslDirs)) ??
     (includeCompressed === true
       ? await findInDirs(wslDirs, { ...lookupBase, includeCompressed: true })
       : null)

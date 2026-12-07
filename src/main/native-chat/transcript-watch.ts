@@ -32,14 +32,9 @@ async function attemptInstall(
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
+  const opts = { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true }
   const filePath =
-    args.filePath ??
-    (await resolveSessionFilePath(
-      args.agent,
-      args.sessionId,
-      { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true },
-      signal
-    ))
+    args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
   signal?.throwIfAborted()
   if (!filePath) {
     return null
@@ -63,15 +58,12 @@ const FALLBACK_RESOLVE_POLL_MS = 5_000
 const SLOW_RESOLVE_AFTER_MS = 60_000
 const SLOW_RESOLVE_POLL_MS = 30_000
 
+const allowCompressed = (args: SubscribeNativeChatTranscriptArgs) =>
+  resolveNativeChatTranscriptAgent(args.agent) === 'codex' && args.includeCompressedCodex !== false
+
 function exactTranscriptPath(args: SubscribeNativeChatTranscriptArgs): string | null {
   const path = args.transcriptPath?.trim()
-  if (!path) {
-    return null
-  }
-  const allowCompressed =
-    resolveNativeChatTranscriptAgent(args.agent) === 'codex' &&
-    args.includeCompressedCodex !== false
-  return isAcceptedHookTranscriptPath(path, allowCompressed) ? path : null
+  return path && isAcceptedHookTranscriptPath(path, allowCompressed(args)) ? path : null
 }
 
 /** Return a live subscription while resolve/install retries; pending feedback must not claim settled history. */
@@ -170,13 +162,10 @@ function subscribeViaResolvePoll(
           // Native install handles missing paths; avoid another probe per tick.
           hostReadableExactPath = exactPath
         } else if (wslSnapshot) {
-          const allowCompressed =
-            resolveNativeChatTranscriptAgent(args.agent) === 'codex' &&
-            args.includeCompressedCodex !== false
           // Raw guest paths on Windows can bind a local look-alike on the current drive.
           hostReadableExactPath = await resolveHookTranscriptPath(
             exactPath,
-            allowCompressed,
+            allowCompressed(args),
             (candidate) =>
               toHostReadableTranscriptPath(candidate, {
                 signal: resolveController.signal,

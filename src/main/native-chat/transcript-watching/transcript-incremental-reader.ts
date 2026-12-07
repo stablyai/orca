@@ -48,15 +48,6 @@ export function resetIncrementalTranscriptState(state: IncrementalTranscriptStat
   state.latestTimestamp = Number.NEGATIVE_INFINITY
 }
 
-export function adoptIncrementalSnapshotCursor(
-  state: IncrementalTranscriptState,
-  snapshot: { consumedTo: number; latestTimestamp?: number }
-): void {
-  state.offset = snapshot.consumedTo
-  state.pendingStart = state.offset
-  state.latestTimestamp = snapshot.latestTimestamp ?? Number.NEGATIVE_INFINITY
-}
-
 export async function readIncrementalTranscriptMessages(
   filePath: string,
   state: IncrementalTranscriptState,

@@ -17,21 +17,8 @@ import {
 } from './transcript-zstd-decompression'
 
 const OVERSIZED_SENTINEL = '\0__orca_oversized_zstd__'
-const BOUNDARY_BYTES = 64
-const MAX_CACHE_ENTRIES = 2
-const MAX_CACHE_ENTRY_BYTES = 16 * 1024 * 1024
-
-export type NativeChatTranscriptTailPage<L = NativeChatTurnLifecycle> = {
-  messages: NativeChatMessage[]
-  lifecycle?: L
-  messageOffsets?: number[]
-  consumedTo: number
-  hasMore: boolean
-  beforeOffset: number
-  latestTimestamp?: number
-  malformedRecordCount?: number
-  oversizedRecordCount?: number
-}
+const MAX_CACHE_BYTES = 16 * 1024 * 1024
+const DEFAULT_MAX_RECORD_BYTES = 2 * 1024 * 1024
 
 type DecodedScan = {
   entries: { message: NativeChatMessage; offset: number }[]
@@ -41,13 +28,21 @@ type DecodedScan = {
   oversized: number
   lifecycleLine?: [string, string]
 }
-type CachedTranscript = DecodedScan & {
-  decode: NativeChatLineDecoder
-  decodeLifecycle: ((line: string, id: string) => unknown) | null | undefined
-  maxRecordBytes: number
+const tailCache = new Map<
+  string,
+  DecodedScan & {
+    decode: NativeChatLineDecoder
+    decodeLifecycle: ((line: string, id: string) => unknown) | null | undefined
+    maxRecordBytes: number
+  }
+>()
+const setCache = (key: string, value: NonNullable<ReturnType<typeof tailCache.get>>) => {
+  tailCache.delete(key)
+  tailCache.set(key, value)
+  if (tailCache.size > 2) {
+    tailCache.delete(tailCache.keys().next().value!)
+  }
 }
-
-const tailCache = new Map<string, CachedTranscript>()
 
 function slicePage<L>(
   scan: DecodedScan,
@@ -56,11 +51,11 @@ function slicePage<L>(
   hasEarlier: boolean,
   lifecycle: L | undefined,
   includeOffsets = false
-): NativeChatTranscriptTailPage<L> {
+) {
   const cut = endOffset === undefined ? -1 : scan.entries.findIndex((e) => e.offset >= endOffset)
   const end = cut === -1 ? scan.entries.length : cut
   const start = limit > 0 ? Math.max(0, end - limit) : end
-  const selected = limit > 0 ? scan.entries.slice(start, end) : []
+  const selected = scan.entries.slice(start, end)
   return {
     messages: selected.map((e) => e.message),
     ...(includeOffsets ? { messageOffsets: selected.map((e) => e.offset) } : {}),
@@ -74,89 +69,91 @@ function slicePage<L>(
   }
 }
 
-export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLifecycle>(args: {
-  filePath: string
-  limit: number
-  decode: NativeChatLineDecoder
-  maxRecordBytes: number
-  includeTrailingLine?: boolean
-  maxDecompressedBytes?: number
-  endOffset?: number
-  decodeLifecycle?: ((line: string, id: string) => L | null) | null
-  signal?: AbortSignal
-  onConsumedBoundary?: (boundary: Buffer) => void
-  sourceOrder?: boolean
-  onDecodedLine?: (line: string, id: string, offset: number, msg: NativeChatMessage | null) => void
-}): Promise<NativeChatTranscriptTailPage<L>> {
-  const includeTrailing = args.includeTrailingLine ?? false
-  const maxDecompressed = args.maxDecompressedBytes ?? MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES
-  const sourceOrder = args.sourceOrder ?? false
-  const { size: fileSize, mtimeMs } = await transcriptFileStat(args.filePath, 'exact', args.signal)
-  args.signal?.throwIfAborted()
+export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLifecycle>(
+  filePath: string,
+  limit: number,
+  decode: NativeChatLineDecoder,
+  opts: {
+    includeTrailingLine?: boolean
+    endOffset?: number
+    decodeLifecycle?: ((line: string, id: string) => L | null) | null
+    signal?: AbortSignal
+    onConsumedBoundary?: (boundary: Buffer) => void
+    sourceOrder?: boolean
+    onDecodedLine?: (
+      line: string,
+      id: string,
+      offset: number,
+      msg: NativeChatMessage | null
+    ) => void
+    maxDecompressedBytes?: number
+    maxRecordBytes?: number
+  } = {}
+): Promise<ReturnType<typeof slicePage<L>>> {
+  const { endOffset, decodeLifecycle, signal, onConsumedBoundary, onDecodedLine } = opts
+  const [includeTrailing, sourceOrder] = [
+    opts.includeTrailingLine ?? false,
+    opts.sourceOrder ?? false
+  ]
+  const maxBytes = opts.maxDecompressedBytes ?? MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES
+  const maxRecordBytes = opts.maxRecordBytes ?? DEFAULT_MAX_RECORD_BYTES
+  const { size: fileSize, mtimeMs } = await transcriptFileStat(filePath, 'exact', signal)
+  signal?.throwIfAborted()
   if (fileSize === 0) {
     return { messages: [], consumedTo: 0, hasMore: false, beforeOffset: 0 }
   }
-  if (args.onConsumedBoundary) {
-    const len = Math.min(fileSize, BOUNDARY_BYTES)
-    args.onConsumedBoundary(
-      await readTranscriptSlice(args.filePath, fileSize - len, len, 'exact', args.signal)
-    )
-    args.signal?.throwIfAborted()
+  if (onConsumedBoundary) {
+    const len = Math.min(fileSize, 64)
+    const slice = await readTranscriptSlice(filePath, fileSize - len, len, 'exact', signal)
+    onConsumedBoundary(slice)
+    signal?.throwIfAborted()
   }
-  const key = `${args.filePath}\0${fileSize}\0${mtimeMs}\0${Number(includeTrailing)}\0${Number(sourceOrder)}`
-  const canCache = !args.onDecodedLine && maxDecompressed >= MAX_CACHE_ENTRY_BYTES
+  const key = `${filePath}\0${fileSize}\0${mtimeMs}\0${Number(includeTrailing)}\0${Number(sourceOrder)}`
+  const canCache = !onDecodedLine && maxBytes >= MAX_CACHE_BYTES
   const hit = canCache ? tailCache.get(key) : undefined
   if (
-    hit?.decode === args.decode &&
-    hit.decodeLifecycle === args.decodeLifecycle &&
-    hit.maxRecordBytes === args.maxRecordBytes
+    hit?.decode === decode &&
+    hit.decodeLifecycle === decodeLifecycle &&
+    hit.maxRecordBytes === maxRecordBytes
   ) {
-    tailCache.delete(key)
-    tailCache.set(key, hit)
+    setCache(key, hit)
     const lc =
-      args.endOffset === undefined && hit.lifecycleLine && args.decodeLifecycle
-        ? (args.decodeLifecycle(...hit.lifecycleLine) ?? undefined)
+      endOffset === undefined && hit.lifecycleLine && decodeLifecycle
+        ? (decodeLifecycle(...hit.lifecycleLine) ?? undefined)
         : undefined
-    return slicePage(hit, args.limit, args.endOffset, false, lc)
+    return slicePage(hit, limit, endOffset, false, lc)
   }
-  const raw = openTranscriptReadStream(args.filePath, {}, 'exact', args.signal)
-  const stream = zstdTranscriptStream(raw, maxDecompressed)
-  let caching = canCache && args.endOffset === undefined
+  const raw = openTranscriptReadStream(filePath, {}, 'exact', signal)
+  const stream = zstdTranscriptStream(raw, maxBytes)
   let entries: DecodedScan['entries'] = []
   const observed: [string, string, number, NativeChatMessage | null][] = []
-  const cap = Math.max(args.limit + 1, 1)
-  let hasEarlier = false
-  let malformed = 0
-  let oversized = 0
-  let lineOffset = 0
-  let latest = Number.NEGATIVE_INFINITY
+  const cap = Math.max(limit + 1, 1)
+  let caching = canCache && endOffset === undefined
+  let [hasEarlier, malformed, oversized, lineOffset, latest] = [false, 0, 0, 0, -Infinity]
   let lifecycle: L | undefined
   let lifecycleLine: [string, string] | undefined
   try {
-    for await (const rawLine of splitTranscriptStreamLines(
-      stream,
-      args.maxRecordBytes,
-      () => OVERSIZED_SENTINEL
-    )) {
-      args.signal?.throwIfAborted()
+    const lines = splitTranscriptStreamLines(stream, maxRecordBytes, () => OVERSIZED_SENTINEL)
+    for await (const rawLine of lines) {
+      signal?.throwIfAborted()
       const offset = lineOffset
       lineOffset += rawLine.byteLength
-      if (caching && lineOffset > MAX_CACHE_ENTRY_BYTES) {
+      if (caching && lineOffset > MAX_CACHE_BYTES) {
         caching = false
-        hasEarlier = args.limit > 0 && entries.length > cap
-        entries = args.limit > 0 ? entries.slice(-cap) : []
+        hasEarlier = limit > 0 && entries.length > cap
+        entries = limit > 0 ? entries.slice(-cap) : []
       }
       if (!rawLine.terminated && !includeTrailing) {
         continue
       }
-      if (args.endOffset !== undefined && offset >= args.endOffset) {
+      if (endOffset !== undefined && offset >= endOffset) {
         break
       }
       if (rawLine.line === OVERSIZED_SENTINEL) {
         oversized++
         continue
       }
-      const line = rawLine.line.endsWith('\r') ? rawLine.line.slice(0, -1) : rawLine.line
+      const line = rawLine.line.replace(/\r$/, '')
       if (!line) {
         continue
       }
@@ -166,14 +163,14 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
         malformed++
         continue
       }
-      const id = transcriptFallbackId(args.filePath, offset)
-      const nextLc = args.decodeLifecycle?.(line, id)
+      const id = transcriptFallbackId(filePath, offset)
+      const nextLc = decodeLifecycle?.(line, id)
       if (nextLc) {
         lifecycle = nextLc
         lifecycleLine = [line, id]
       }
-      const message = args.decode(line, id)
-      if (message && (caching || args.limit > 0)) {
+      const message = decode(line, id)
+      if (message && (caching || limit > 0)) {
         const ordered = inTranscriptFileOrder(message, latest, sourceOrder ? offset : undefined)
         latest = ordered.latest
         entries.push({ message: ordered.message, offset })
@@ -181,13 +178,13 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
           hasEarlier = true
           entries = entries.slice(-cap)
           const floor = entries[0]?.offset ?? offset
-          const keep = args.onDecodedLine ? observed.findIndex((i) => i[2] >= floor) : 0
+          const keep = onDecodedLine ? observed.findIndex((i) => i[2] >= floor) : 0
           if (keep > 0) {
             observed.splice(0, keep)
           }
         }
       }
-      if (args.onDecodedLine) {
+      if (onDecodedLine) {
         observed.push([line, id, offset, message])
       }
     }
@@ -197,25 +194,10 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
   }
   const scan: DecodedScan = { entries, fileSize, latest, malformed, oversized, lifecycleLine }
   if (caching) {
-    tailCache.delete(key)
-    tailCache.set(key, {
-      ...scan,
-      decode: args.decode,
-      decodeLifecycle: args.decodeLifecycle,
-      maxRecordBytes: args.maxRecordBytes
-    })
-    if (tailCache.size > MAX_CACHE_ENTRIES) {
-      tailCache.delete(tailCache.keys().next().value!)
-    }
-  } else if (args.onDecodedLine) {
-    observed.toReversed().forEach((item) => args.onDecodedLine!(...item))
+    setCache(key, { ...scan, decode, decodeLifecycle, maxRecordBytes })
+  } else if (onDecodedLine) {
+    observed.toReversed().forEach((item) => onDecodedLine(...item))
   }
-  return slicePage(
-    scan,
-    args.limit,
-    caching ? args.endOffset : undefined,
-    hasEarlier,
-    lifecycle,
-    Boolean(args.onDecodedLine)
-  )
+  const pageEnd = caching ? endOffset : undefined
+  return slicePage(scan, limit, pageEnd, hasEarlier, lifecycle, Boolean(onDecodedLine))
 }

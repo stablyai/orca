@@ -12,29 +12,43 @@ import type {
 } from './transcript-watch-contract'
 import { installTranscriptWatcher } from './transcript-watch-engine'
 
-function observeLocalTwinDirectory(filePath: string, onChange: () => void): () => void {
+const [TWIN_FALLBACK_MIN_MS, TWIN_FALLBACK_MAX_MS] = [5_000, 30_000]
+
+function observeLocalTwinDirectory(filePath: string, onChange: () => Promise<void>): () => void {
   const names = new Set([filePath, rolloutTwinPath(filePath)].map((p) => basename(p).toLowerCase()))
   let watcher: FSWatcher | null = null
-  let debounce: ReturnType<typeof setTimeout> | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let [stopped, delay] = [false, 0]
+  const arm = (ms: number, fn: () => void) => {
+    timer = setTimeout(() => ((timer = undefined), fn()), ms)
+    timer.unref?.()
+  }
+  const fallback = (reset = false) => {
+    if (stopped || (reset && delay > 0)) {
+      return
+    }
+    if (reset) {
+      watcher?.close()
+      watcher = null
+      clearTimeout(timer)
+      timer = undefined
+    }
+    delay = delay ? Math.min(delay * 2, TWIN_FALLBACK_MAX_MS) : TWIN_FALLBACK_MIN_MS
+    arm(delay, () => void onChange().finally(() => fallback()))
+  }
   try {
-    watcher = watch(dirname(filePath), { persistent: false }, (_event, filename) => {
-      if (debounce || (filename && !names.has(String(filename).toLowerCase()))) {
-        return
+    watcher = watch(dirname(filePath), { persistent: false }, (_e, file) => {
+      if (!timer && delay === 0 && (!file || names.has(String(file).toLowerCase()))) {
+        arm(50, () => void onChange())
       }
-      debounce = setTimeout(() => {
-        debounce = null
-        onChange()
-      }, 50)
-      debounce.unref?.()
     })
-    watcher.on('error', () => watcher?.close())
+    watcher.on('error', () => fallback(true))
   } catch {
-    return () => {}
+    fallback(true)
   }
   return () => {
-    if (debounce) {
-      clearTimeout(debounce)
-    }
+    stopped = true
+    clearTimeout(timer)
     watcher?.close()
   }
 }
@@ -48,15 +62,11 @@ export async function installCompressedTranscriptWatcher(
   deps: { observeTwinCheck?: (check: () => Promise<void>) => () => void } = {}
 ): Promise<NativeChatTranscriptSubscription | null> {
   const isWsl = isWslTranscriptWatcherPath(filePath)
-  let closed = false
-  let switching = false
-  let activePath = filePath
+  let [closed, switching, activePath] = [false, false, filePath]
   let current = await installTranscriptWatcher(filePath, decode, args, signal)
-  if (signal?.aborted) {
+  if (signal?.aborted || !current) {
     current?.unsubscribe()
-    signal.throwIfAborted()
-  }
-  if (!current) {
+    signal?.throwIfAborted()
     return null
   }
   const abort = new AbortController()
@@ -73,10 +83,10 @@ export async function installCompressedTranscriptWatcher(
       const nextArgs: SubscribeNativeChatTranscriptArgs = {
         ...args,
         filePath: nextPath,
-        onInitialSnapshot: (msgs, hasMore, beforeOffset, err, lc) =>
-          !err && args.onReplace
-            ? args.onReplace(msgs, hasMore, beforeOffset, lc)
-            : args.onInitialSnapshot?.(msgs, hasMore, beforeOffset, err, lc)
+        onInitialSnapshot: (m, h, b, e, lc) =>
+          !e && args.onReplace
+            ? args.onReplace(m, h, b, lc)
+            : args.onInitialSnapshot?.(m, h, b, e, lc)
       }
       const next = await installTranscriptWatcher(nextPath, decode, nextArgs, abort.signal)
       if (!next || closed) {
@@ -98,18 +108,17 @@ export async function installCompressedTranscriptWatcher(
       ? observeWslTranscriptRunningState(filePath, checkTwin, () => {})
       : parseSshTranscriptPath(filePath)
         ? () => {}
-        : observeLocalTwinDirectory(filePath, () => void checkTwin())
+        : observeLocalTwinDirectory(filePath, checkTwin)
   return {
     watching: current.watching,
     unsubscribe: () => {
-      if (closed) {
-        return
+      if (!closed) {
+        closed = true
+        stopTwin()
+        abort.abort()
+        current?.unsubscribe()
+        current = null
       }
-      closed = true
-      stopTwin()
-      abort.abort()
-      current?.unsubscribe()
-      current = null
     }
   }
 }
