@@ -11,6 +11,10 @@ import {
 } from '../../window/app-window-registry'
 import { ownerOfTab } from '../../window/app-window-routing'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  scopeSharedFolderWorkspaceKey,
+  shareIdOfSharedHostId
+} from '../../../shared/workspace/identity/shared-folder-workspace-id'
 
 export type NotificationWorkspaceRuntime = Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>
 
@@ -21,13 +25,17 @@ export function resolveNotificationWorkspace(
   if (!request?.worktreeId) {
     return null
   }
+  const shareId = shareIdOfSharedHostId(request.workspaceExecutionHostId ?? request.executionHost)
+  const worktreeId = shareId
+    ? scopeSharedFolderWorkspaceKey(shareId, request.worktreeId)
+    : request.worktreeId
   const hint = {
     executionHostId: request.workspaceExecutionHostId,
     executionHost: request.executionHost
   }
   return runtime
-    ? runtime.resolveWorkspaceIdentity(request.worktreeId, hint)
-    : workspaceIdentityFor(request.worktreeId, hint)
+    ? runtime.resolveWorkspaceIdentity(worktreeId, hint)
+    : workspaceIdentityFor(worktreeId, hint)
 }
 
 export function findNotificationTargetWindow(

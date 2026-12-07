@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { SshEgressIndicator } from '@/components/browser-pane/assemble-chrome/feedback/browser-egress-indicator'
@@ -11,6 +12,10 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -20,11 +25,28 @@ import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
 import { openWorkspaceBrowserTab } from './browser/workspace/workspace-browser-tab-open'
 import { openConnectorPageIn } from './connector-page-browser-open'
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 vi.mock('@/runtime/browser/creation/web-runtime-browser-creation', () => ({
   createWebRuntimeSessionBrowserTab: vi.fn(async () => true)
 }))
 
+let drawn: TabsDrawnFromMain | null = null
+
 afterEach(() => {
+  drawn?.close()
+  drawn = null
   cleanup()
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
   useAppStore.setState(useAppStore.getInitialState(), true)
@@ -125,6 +147,7 @@ it('keeps the invoking view in place when falling back to the floating browser',
     activeView: 'settings',
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
+  drawn = await drawTabsFromMain(useAppStore)
   const controller = new AbortController()
   const result = await openConnectorPageIn(
     'local',
