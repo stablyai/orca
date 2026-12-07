@@ -17,6 +17,7 @@ import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { readDaemonPidRecord } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
+import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
@@ -178,14 +179,19 @@ export async function prepareDaemonReplacement(
           if (handedOver) {
             return handedOver
           }
-          console.warn(
-            `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
-          )
-          return preserveDaemon()
+          if (
+            !stalePackagedBundle ||
+            !(await stopStaleDaemonRunningNothing(runtimeDir, pidRecord))
+          ) {
+            console.warn(
+              `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
+            )
+            return preserveDaemon()
+          }
         }
         console.warn(
           stalePackagedBundle
-            ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
+            ? '[daemon] Replaced daemon launched before the current app bundle was installed'
             : '[daemon] Replaced idle daemon launched from a different app path'
         )
         pendingReplacement = {

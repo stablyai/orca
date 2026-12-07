@@ -1,0 +1,92 @@
+// A stale daemon that refuses idle retirement only because its old code never settled ended agents
+// is stopped, but never while a terminal or agent still runs in it (#57828).
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
+
+const daemon = vi.hoisted(() => ({
+  pid: 4242,
+  listed: null as unknown,
+  requests: [] as string[],
+  alive: true
+}))
+
+vi.mock('../transport/client/daemon-client', () => ({
+  DaemonClient: class {
+    async ensureConnected(): Promise<void> {}
+    getDaemonIdentity() {
+      return { pid: daemon.pid }
+    }
+    async request(type: string): Promise<unknown> {
+      daemon.requests.push(type)
+      if (type === 'listSessions' && daemon.listed instanceof Error) {
+        throw daemon.listed
+      }
+      if (type === 'listSessions') {
+        return daemon.listed
+      }
+      if (type === 'shutdown') {
+        daemon.alive = false
+      }
+      return {}
+    }
+    disconnect(): void {}
+  }
+}))
+vi.mock('./daemon-launch-paths', () => ({ probeDaemonSocket: async () => daemon.alive }))
+
+import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
+import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
+import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+
+const stop = () =>
+  cleanupDaemonForProtocol('/nonexistent-runtime', PROTOCOL_VERSION, 4242, { unlessRunning: true })
+
+function listing(result: Partial<ListSessionsResult> & { alivePtys?: number }): void {
+  const ptys = Array.from({ length: result.alivePtys ?? 0 }, () => ({ isAlive: true }))
+  daemon.listed = {
+    sessions: ptys,
+    liveRelays: result.liveRelays,
+    runningRelays: result.runningRelays
+  }
+}
+
+beforeEach(() => {
+  daemon.requests = []
+  daemon.alive = true
+})
+
+it('stops a daemon that holds only ended agents', async () => {
+  listing({ liveRelays: 2, runningRelays: 0 })
+  expect(await stop()).toMatchObject({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
+  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+})
+
+it('never stops a daemon with a running terminal or agent, or one that cannot say', async () => {
+  for (const held of [
+    { alivePtys: 1, liveRelays: 0, runningRelays: 0 },
+    { liveRelays: 2, runningRelays: 1 },
+    { liveRelays: 1 }
+  ]) {
+    daemon.requests = []
+    listing(held)
+    expect(await stop()).toEqual({ cleaned: false, killedCount: 0 })
+    expect(daemon.requests).toEqual(['listSessions'])
+  }
+  daemon.requests = []
+  daemon.listed = new Error('listSessions failed')
+  expect(await stop()).toEqual({ cleaned: false, killedCount: 0 })
+  expect(daemon.requests).not.toContain('shutdown')
+})
+
+it('stops only the stale daemon its pid record names', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  listing({ liveRelays: 1, runningRelays: 0 })
+  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', null)).toBe(false)
+  // Another daemon now owns the endpoint: never stopped.
+  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: 7 })).toBe(false)
+  expect(daemon.requests).toEqual([])
+  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })).toBe(
+    true
+  )
+  expect(daemon.requests).toEqual(['listSessions', 'shutdown'])
+})

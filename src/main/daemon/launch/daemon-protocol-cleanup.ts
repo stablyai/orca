@@ -5,7 +5,11 @@ import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import {
+  countLiveDaemonSessions,
+  countRunningDaemonWork,
+  type ListSessionsResult
+} from '../protocol/daemon-rpc-contract'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 
@@ -25,6 +29,8 @@ export async function cleanupDaemonForProtocol(
   expectedOwnerPid?: number,
   options?: {
     /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */ idleOnly?: boolean
+    /** Stop only when no PTY or agent still runs; ended relays' uncollected output goes with it. */
+    unlessRunning?: boolean
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -65,9 +71,14 @@ export async function cleanupDaemonForProtocol(
       }
       didRequestShutdown = true
     } else {
-      const sessions: ListSessionsResult = await client
+      const listed = await client
         .request<ListSessionsResult>('listSessions', undefined)
-        .catch(() => ({ sessions: [] }))
+        .catch(() => null)
+      // Listed and stopped on one connection, so new work has a single round trip to slip in.
+      if (options?.unlessRunning === true && (!listed || countRunningDaemonWork(listed) !== 0)) {
+        return { cleaned: false, killedCount: 0 }
+      }
+      const sessions: ListSessionsResult = listed ?? { sessions: [] }
       killedCount = sessions.sessions.filter((s) => s.isAlive).length
       // Ended relays kept for collection have no agent left to kill.
       killedRelayCount =

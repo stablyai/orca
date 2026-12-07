@@ -12,6 +12,7 @@ import { DaemonPtyCheckpointPersistence } from '../checkpointing/daemon-pty-chec
 import type { DaemonRespawnReason } from './daemon-pty-adapter-options'
 import {
   countLiveDaemonSessions,
+  countRunningDaemonWork,
   type ListSessionsResult
 } from '../../protocol/daemon-rpc-contract'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
@@ -234,7 +235,8 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       return
     }
 
-    const daemonLiveSessionCount = await this.getDaemonLiveSessionCount()
+    // Ended agents don't hold it: old code may never settle them, so it would never drain (#57828).
+    const daemonLiveSessionCount = await this.getDaemonLiveSessionCount(true)
     const liveSessionCount = Math.max(this.activeSessionIds.size, daemonLiveSessionCount ?? 0)
     if (daemonLiveSessionCount === null || liveSessionCount > 0) {
       console.warn(
@@ -298,11 +300,11 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     await this.respawnPromise
   }
 
-  protected async getDaemonLiveSessionCount(): Promise<number | null> {
+  protected async getDaemonLiveSessionCount(runningOnly = false): Promise<number | null> {
     try {
       await this.client.ensureConnected()
       const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
-      return countLiveDaemonSessions(result)
+      return (runningOnly ? countRunningDaemonWork : countLiveDaemonSessions)(result)
     } catch {
       return null
     }
