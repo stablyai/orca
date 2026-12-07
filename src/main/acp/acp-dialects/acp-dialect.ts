@@ -238,6 +238,9 @@ export type AcpDialect = {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Reactive wakes are only ever caused by a finished background job, and the agent reports no
+   *  per-task completion: the tasks pinned `working` settle when a wake mints an agent turn. */
+  wakeSettlesBackgroundTasks?: true
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true

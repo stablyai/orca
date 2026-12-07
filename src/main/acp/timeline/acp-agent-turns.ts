@@ -12,6 +12,7 @@ const STOP_GRACE_MS = 5_000
 export class AcpAgentTurns {
   private open?: string
   private stoppedAt = Number.NEGATIVE_INFINITY
+  private wakeSettlements: string[] = []
 
   constructor(
     private readonly dialect: AcpDialect,
@@ -31,8 +32,23 @@ export class AcpAgentTurns {
     ) {
       return undefined
     }
+    // A dialect with wake-settled tasks reports no per-task completion: in v2 the wake itself is
+    // the only evidence the job finished, so its pinned tasks settle here as visibility lost
+    // rather than any outcome. Drained alongside the turn open so they join the wake turn.
+    if (this.dialect.wakeSettlesBackgroundTasks) {
+      this.wakeSettlements.push(...this.backgroundTasks.runningIds)
+    }
     this.open = `agent:${randomUUID()}`
     return this.open
+  }
+
+  /** Tasks settled by the wake that minted the open turn, as timeline events, once. */
+  takeWakeSettlements(join: { thread: string; turn?: string }): ProviderTimelineEvent[] {
+    const ids = this.wakeSettlements.splice(0)
+    return this.backgroundTasks.translate(
+      ids.map((taskId) => ({ taskId, state: 'unverifiable' as const })),
+      join
+    )
   }
 
   /** Releases the agent turn if it is the active one; a Stop holds off new ones briefly. */

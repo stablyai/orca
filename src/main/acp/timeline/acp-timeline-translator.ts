@@ -243,6 +243,7 @@ export class AcpTimelineTranslator {
     }
     this.ownership.messages.observe(owner.turn, update)
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
+    events.push(...this.agentTurns.takeWakeSettlements(join))
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
