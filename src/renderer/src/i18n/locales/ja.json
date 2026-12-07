@@ -30381,7 +30381,12 @@
       "youAndOthers_one": "あなたと他 {{count}} 人",
       "youAndOthers_other": "あなたと他 {{count}} 人",
       "shareAction": "共有",
-      "sharingOn": "オン"
+      "sharingOn": "オン",
+      "project": "プロジェクト",
+      "boundProject": "連携プロジェクト",
+      "boundProjectDetail": "任意。未設定にすると、このボットはスタンドアロンのフォルダーボットとして動作します。",
+      "standaloneBot": "なし（スタンドアロン）",
+      "secretGrantDetail": "ボットのオーナーが承認した実行で、このボットがこのプロジェクトシークレットを使用できるようにします。"
     },
     "failures": {
       "lookUnfinished": "前回の見回りは完了しませんでした。",

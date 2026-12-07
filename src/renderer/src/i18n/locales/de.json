@@ -30608,7 +30608,12 @@
       "youAndOthers_one": "Du und {{count}} weitere Person",
       "youAndOthers_other": "Du und {{count}} weitere Personen",
       "shareAction": "Teilen",
-      "sharingOn": "Ein"
+      "sharingOn": "Ein",
+      "project": "Projekt",
+      "boundProject": "Verknüpftes Projekt",
+      "boundProjectDetail": "Optional. Leer lassen, um diesen Bot als eigenständigen Ordner-Bot zu betreiben.",
+      "standaloneBot": "Keines (eigenständig)",
+      "secretGrantDetail": "Diesem Bot erlauben, dieses Projekt-Secret bei vom Bot-Eigentümer genehmigten Ausführungen zu verwenden."
     },
     "failures": {
       "lookUnfinished": "Das letzte Umsehen wurde nicht beendet.",

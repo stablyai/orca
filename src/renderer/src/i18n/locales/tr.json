@@ -29754,6 +29754,11 @@
       "shareAction": "Paylaş",
       "sharing": "Paylaşım",
       "sharingOn": "Açık",
+      "project": "Proje",
+      "boundProject": "Bağlı proje",
+      "boundProjectDetail": "İsteğe bağlı. Bu botu bağımsız bir klasör botu olarak tutmak için boş bırakın.",
+      "standaloneBot": "Yok (bağımsız)",
+      "secretGrantDetail": "Bot sahibinin onayladığı çalıştırmalarda bu botun bu proje gizli bilgisini kullanmasına izin verin.",
       "tidyUpShort": {
         "night": "Her gece",
         "week": "Haftalık"

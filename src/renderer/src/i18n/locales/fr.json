@@ -30667,7 +30667,12 @@
       "youAndOthers_other": "Vous et {{count}} autres personnes",
       "youAndOthers_many": "Vous et {{count}} autres personnes",
       "shareAction": "Partager",
-      "sharingOn": "Activé"
+      "sharingOn": "Activé",
+      "project": "Projet",
+      "boundProject": "Projet associé",
+      "boundProjectDetail": "Facultatif. Laissez vide pour conserver ce bot en tant que bot de dossier autonome.",
+      "standaloneBot": "Aucun (autonome)",
+      "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot."
     },
     "failures": {
       "lookUnfinished": "Le dernier tour d’horizon ne s’est pas terminé.",

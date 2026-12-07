@@ -31246,7 +31246,12 @@
       "youAndOthers_other": "Tú y {{count}} personas más",
       "youAndOthers_many": "Tú y {{count}} personas más",
       "shareAction": "Compartir",
-      "sharingOn": "Activado"
+      "sharingOn": "Activado",
+      "project": "Proyecto",
+      "boundProject": "Proyecto vinculado",
+      "boundProjectDetail": "Opcional. Déjalo sin asignar para mantener este bot como un bot de carpeta independiente.",
+      "standaloneBot": "Ninguno (independiente)",
+      "secretGrantDetail": "Permitir que este bot use este secreto del proyecto en ejecuciones aprobadas por el propietario del bot."
     },
     "failures": {
       "lookUnfinished": "La última revisión no terminó.",

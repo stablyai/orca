@@ -30044,7 +30044,12 @@
       },
       "youAndOthers_other": "你和另外 {{count}} 人",
       "shareAction": "分享",
-      "sharingOn": "已开启"
+      "sharingOn": "已开启",
+      "project": "项目",
+      "boundProject": "绑定项目",
+      "boundProjectDetail": "可选。留空以保持此 bot 为独立文件夹 bot。",
+      "standaloneBot": "无（独立）",
+      "secretGrantDetail": "允许此 bot 在 bot 所有者批准的运行中使用此项目密钥。"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "仅按计划运行：未登录 Orca 期间，事件触发已暂停",

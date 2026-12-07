@@ -30837,6 +30837,11 @@
       "shareAction": "Compartilhar",
       "sharing": "Compartilhamento",
       "sharingOn": "Ativado",
+      "project": "Projeto",
+      "boundProject": "Projeto vinculado",
+      "boundProjectDetail": "Opcional. Deixe sem definir para manter este bot como um bot de pasta autônomo.",
+      "standaloneBot": "Nenhum (autônomo)",
+      "secretGrantDetail": "Permitir que este bot use este segredo do projeto em execuções aprovadas pelo proprietário do bot.",
       "tidyUpShort": {
         "night": "Todas as noites",
         "week": "Semanal"
