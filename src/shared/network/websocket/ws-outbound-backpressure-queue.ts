@@ -1,5 +1,4 @@
-// Share backpressure for text replies and binary client frames with a high-priority control lane.
-// Bound retained memory; overflow asks the caller to reconnect/resync instead of silently dropping frames.
+// Bounded backpressure queue with a high-priority lane for text and binary frames; overflow closes to resync.
 import {
   createWsOutboundPriorityLanes,
   type WsOutboundLaneEntry,

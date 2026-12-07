@@ -185,7 +185,7 @@ export async function enforceRelayedUpdaterFrame(
   if (decision.kind === 'respond') {
     const formatted = link.replies.text(JSON.stringify({ ...decision.response, id: request.id }))
     if (formatted) {
-      phone.reply(formatted)
+      phone.reply(formatted.frame, formatted.method)
     }
     return null
   }

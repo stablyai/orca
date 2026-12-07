@@ -5,12 +5,7 @@ import type { RawData } from 'ws'
 import { closeRelayWebSocket } from './relay-websocket-close.js'
 
 type QueuedFrame = { data: RawData; binary: boolean; bytes: number }
-
-// Minimum sustained drain floor while backpressured (512 kbps) to allow large single frames while evicting trickle links.
-const SPLICE_MIN_DRAIN_BYTES_PER_SEC = 64 * 1024
-const SPLICE_MIN_PROGRESS_BYTES = Math.ceil(
-  (SPLICE_MIN_DRAIN_BYTES_PER_SEC * RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs) / 1000
-)
+type WedgeWindow = { since: number; startBuffered: number; sentBytes: number }
 
 export class ProcessQueuedByteBudget {
   private queued = 0
@@ -93,9 +88,7 @@ export function wireSplice(input: {
     let queueHead = 0
     let queuedFrames = 0
     let queuedBytes = 0
-    let wedgedSince: number | null = null
-    let windowStartBuffered = 0
-    let windowSentBytes = 0
+    let wedgeWindow: WedgeWindow | null = null
     let drainPending = false
     let flushTimer: NodeJS.Timeout | null = null
     const targetSocket = transport(target)
@@ -126,9 +119,6 @@ export function wireSplice(input: {
       queuedFrames = 0
       queueHead = 0
       queue.length = 0
-      wedgedSince = null
-      windowStartBuffered = 0
-      windowSentBytes = 0
       transport(source)?.resume()
     })
 
@@ -149,7 +139,9 @@ export function wireSplice(input: {
         queuedBytes -= frame.bytes
         input.budget.release(frame.bytes + RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes)
         target.send(frame.data, { binary: frame.binary })
-        windowSentBytes += frame.bytes
+        if (wedgeWindow !== null) {
+          wedgeWindow.sentBytes += frame.bytes
+        }
       }
       if (queueHead >= 64 && queueHead * 2 >= queue.length) {
         queue.splice(0, queueHead)
@@ -158,28 +150,30 @@ export function wireSplice(input: {
       if (queuedFrames === 0) {
         queueHead = 0
         queue.length = 0
-        wedgedSince = null
-        windowStartBuffered = 0
-        windowSentBytes = 0
+        wedgeWindow = null
         transport(source)?.resume()
         return
       }
       const now = Date.now()
       const currentBuffered = target.bufferedAmount
-      const elapsedMs = now - wedgedSince!
-      const drainedBytes = windowStartBuffered + windowSentBytes - currentBuffered
+      const window = (wedgeWindow ??= { since: now, startBuffered: currentBuffered, sentBytes: 0 })
+      const elapsedMs = now - window.since
+      const drainedBytes = window.startBuffered + window.sentBytes - currentBuffered
       // Reset the wedge window only once real drain meets the minimum rate floor.
       if (
-        drainedBytes >= SPLICE_MIN_PROGRESS_BYTES &&
-        drainedBytes * 1000 >= elapsedMs * SPLICE_MIN_DRAIN_BYTES_PER_SEC
+        drainedBytes >= RELAY_ADMISSION_BUDGETS.spliceMinProgressBytes &&
+        drainedBytes * 1000 >= elapsedMs * RELAY_ADMISSION_BUDGETS.spliceMinDrainBytesPerSec
       ) {
-        wedgedSince = now
-        windowStartBuffered = currentBuffered
-        windowSentBytes = 0
+        window.since = now
+        window.startBuffered = currentBuffered
+        window.sentBytes = 0
       } else {
         const deadlineMs = Math.max(
           RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs,
-          Math.ceil(((windowStartBuffered + windowSentBytes) * 1000) / SPLICE_MIN_DRAIN_BYTES_PER_SEC)
+          Math.ceil(
+            ((window.startBuffered + window.sentBytes) * 1000) /
+              RELAY_ADMISSION_BUDGETS.spliceMinDrainBytesPerSec
+          )
         )
         if (elapsedMs >= deadlineMs) {
           close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
@@ -241,11 +235,7 @@ export function wireSplice(input: {
       queuedFrames += 1
       queuedBytes += bytes
       input.onForwardedBytes?.(bytes)
-      if (wedgedSince === null) {
-        wedgedSince = Date.now()
-        windowStartBuffered = target.bufferedAmount
-        windowSentBytes = 0
-      }
+      wedgeWindow ??= { since: Date.now(), startBuffered: target.bufferedAmount, sentBytes: 0 }
       transport(source)?.pause()
       if (queuedFrames === 1) {
         flush()

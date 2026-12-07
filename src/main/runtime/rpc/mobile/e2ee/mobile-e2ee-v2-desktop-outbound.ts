@@ -4,15 +4,13 @@ import {
   type WsOutboundBackpressureQueue,
   type WsOutboundOverflowEvidence
 } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
-import {
-  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
-  type DesktopMobileE2EEV2Session
-} from './mobile-e2ee-v2-desktop-session'
+import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import {
   mobileE2EEBinaryPayloadAdmissionBytes,
   mobileE2EETextPayloadAdmissionBytes
 } from './mobile-e2ee-outbound-admission'
 import {
+  REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
 } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
@@ -22,7 +20,7 @@ import type {
 } from './mobile-e2ee-outbound-memory-budget'
 
 // Cap per-socket TCP send bufferbloat so probes and interactive replies aren't stranded behind multi-MB bulk bursts on mobile/DERP links.
-export const MOBILE_E2EE_V2_SOFT_CAP_BYTES = 512 * 1024
+const MOBILE_E2EE_V2_SOFT_CAP_BYTES = 512 * 1024
 
 export type DesktopMobileE2EEV2OutboundItem =
   | { kind: 'text'; plaintext: string; byteLength?: number }
@@ -38,8 +36,11 @@ export function desktopMobileE2EEV2PlaintextAdmissionBytes(
           ? item.byteLength
           : Number.POSITIVE_INFINITY
         : mobileE2EETextPayloadAdmissionBytes(item.plaintext)
-      : mobileE2EEBinaryPayloadAdmissionBytes(item.plaintext)
-  return Number.isFinite(bytes) ? bytes + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES : bytes
+      : mobileE2EEBinaryPayloadAdmissionBytes(
+          item.plaintext,
+          REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
+        )
+  return Number.isFinite(bytes) ? bytes + REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES : bytes
 }
 
 export function desktopMobileE2EEV2OutboundItemBytes(

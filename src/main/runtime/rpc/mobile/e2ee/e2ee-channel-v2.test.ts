@@ -13,7 +13,7 @@ import {
   sealMobileE2EEV2Frame
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
-import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
+import type { RpcBinarySender, RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 import { desktopMobileE2EEV2OutboundItemBytes } from './mobile-e2ee-v2-desktop-outbound'
@@ -416,5 +416,55 @@ describe('E2EEChannel v2', () => {
     expect(accepted).toEqual([true])
     expect(ctx.onError).not.toHaveBeenCalled()
     expect(ctx.ws.sent).toHaveLength(3)
+  })
+
+  it('classifies shared-link replies per frame so opening method never leaks priority across relayed text, streams, or binary', () => {
+    const ctx = setup()
+    const { schedule } = startV2(ctx)
+    authenticate(ctx, schedule)
+    ctx.ws.bufferedAmount = 512 * 1024 + 1
+
+    const replies = new Map<
+      string,
+      { text: (response: string, method?: string) => void; binary: RpcBinarySender }
+    >()
+    ctx.channel.onMessage((request, textReply, binaryReply) => {
+      replies.set(readRequestMethod(request), { text: textReply, binary: binaryReply })
+    })
+
+    // Simulate two relay links: one opened by high-priority status.get, one by normal worktree.ps.
+    ctx.channel.handleRawMessage(clientText('{"id":"req-1","method":"status.get"}', schedule, 1n))
+    ctx.channel.handleRawMessage(clientText('{"id":"req-2","method":"worktree.ps"}', schedule, 2n))
+    const statusOpened = replies.get('status.get')!
+    const bulkOpened = replies.get('worktree.ps')!
+
+    // Relayed bulk text, stream event, and binary sent on the status.get-opened link must stay normal.
+    statusOpened.text('relayed:worktree.ps', 'worktree.ps')
+    statusOpened.text('relayed:stream', 'other')
+    statusOpened.binary(new Uint8Array([9]), { method: 'other' })
+    // Relayed high-priority probe sent on the worktree.ps-opened link must still jump ahead.
+    bulkOpened.text('relayed:status.get', 'status.get')
+    statusOpened.text('relayed:agentSession.send', 'agentSession.send')
+    expect(ctx.ws.sent).toHaveLength(2)
+
+    ctx.ws.bufferedAmount = 0
+    vi.runOnlyPendingTimers()
+
+    expect(ctx.ws.sent).toHaveLength(7)
+    expect(
+      new TextDecoder().decode(openServerFrame(ctx.ws.sent[2]!.data, 'text', schedule, 1n)!)
+    ).toBe('relayed:status.get')
+    expect(
+      new TextDecoder().decode(openServerFrame(ctx.ws.sent[3]!.data, 'text', schedule, 2n)!)
+    ).toBe('relayed:agentSession.send')
+    expect(
+      new TextDecoder().decode(openServerFrame(ctx.ws.sent[4]!.data, 'text', schedule, 3n)!)
+    ).toBe('relayed:worktree.ps')
+    expect(
+      new TextDecoder().decode(openServerFrame(ctx.ws.sent[5]!.data, 'text', schedule, 4n)!)
+    ).toBe('relayed:stream')
+    expect(openServerFrame(ctx.ws.sent[6]!.data, 'binary', schedule, 5n)).toEqual(
+      new Uint8Array([9])
+    )
   })
 })

@@ -15,10 +15,8 @@ import {
   desktopMobileE2EEV2PlaintextAdmissionBytes,
   type DesktopMobileE2EEV2OutboundItem
 } from './mobile-e2ee-v2-desktop-outbound'
-import {
-  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
-  type DesktopMobileE2EEV2Session
-} from './mobile-e2ee-v2-desktop-session'
+import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
+import { REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   createMobileE2EEOutboundMemoryBudget,
@@ -44,12 +42,9 @@ const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessagesResume',
   'agentSession.queuedMessagesSendAll',
-  'agentSession.hold',
-  'agentSession.release',
   'agentSession.liveTextShown',
   'terminal.send',
   'terminal.ackOutput',
-  'terminal.updateViewport',
   'terminal.focus'
 ] as const satisfies readonly RpcMethodName[]
 
@@ -142,7 +137,7 @@ export class MobileE2EEDesktopOutboundOwner {
     }
     const itemWithBytes: DesktopMobileE2EEV2OutboundItem =
       plain.kind === 'text'
-        ? { ...plain, byteLength: plainBytes - MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES }
+        ? { ...plain, byteLength: plainBytes - REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES }
         : plain
     const item = compressMobileE2EEV2Item(itemWithBytes, this.clientCapabilities.current, options)
     const bytes = desktopMobileE2EEV2OutboundItemBytes(item)
@@ -153,9 +148,9 @@ export class MobileE2EEDesktopOutboundOwner {
     if (options?.dropWhenBacklogged && !this.v2Queue.isIdle(bytes)) {
       return 'backlogged'
     }
-    const priority: WsOutboundQueuePriority = isHighPriorityMobileE2EEMethod(method)
-      ? 'high'
-      : 'normal'
+    // Binary frames (terminal output, screencast, channels) stay on the normal lane.
+    const priority: WsOutboundQueuePriority =
+      plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method) ? 'high' : 'normal'
     return this.enqueue(this.v2Queue, item, bytes, method, priority)
   }
 

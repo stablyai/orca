@@ -10,9 +10,9 @@ import {
 } from './splice-forwarder.js'
 
 class FakeTransportSocket extends EventEmitter {
-  pause = vi.fn()
-  resume = vi.fn()
-  setNoDelay = vi.fn()
+  pause(): void {}
+  resume(): void {}
+  setNoDelay(): void {}
 }
 
 class FakeRelaySocket extends EventEmitter {
@@ -38,23 +38,26 @@ function asWebSocket(socket: FakeRelaySocket): WebSocket {
   return socket as unknown as WebSocket
 }
 
+function setupSplice() {
+  const client = new FakeRelaySocket()
+  const host = new FakeRelaySocket()
+  const closed: SpliceCloseInfo[] = []
+  const stop = wireSplice({
+    client: asWebSocket(client),
+    host: asWebSocket(host),
+    budget: new ProcessQueuedByteBudget(),
+    onClose: () => {},
+    onClosed: (info) => closed.push(info)
+  })
+  return { client, host, closed, stop }
+}
+
 describe('wireSplice slow-link progress vs wedged eviction', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
   it('keeps a slow link open while one large frame holds bufferedAmount flat past spliceWedgedTimeoutMs and drops in one step', () => {
-    const client = new FakeRelaySocket()
-    const host = new FakeRelaySocket()
-    const closed: SpliceCloseInfo[] = []
-    const budget = new ProcessQueuedByteBudget()
-
-    const stop = wireSplice({
-      client: asWebSocket(client),
-      host: asWebSocket(host),
-      budget,
-      onClose: () => {},
-      onClosed: (info) => closed.push(info)
-    })
+    const { client, host, closed, stop } = setupSplice()
 
     try {
       // One 2 MiB frame in flight keeps ws bufferedAmount completely flat until the whole write completes.
@@ -78,18 +81,7 @@ describe('wireSplice slow-link progress vs wedged eviction', () => {
   })
 
   it('evicts a trickle reader below the minimum drain floor so it cannot hold relay queue budget indefinitely', () => {
-    const client = new FakeRelaySocket()
-    const host = new FakeRelaySocket()
-    const closed: SpliceCloseInfo[] = []
-    const budget = new ProcessQueuedByteBudget()
-
-    wireSplice({
-      client: asWebSocket(client),
-      host: asWebSocket(host),
-      budget,
-      onClose: () => {},
-      onClosed: (info) => closed.push(info)
-    })
+    const { client, host, closed } = setupSplice()
 
     client.bufferedAmount = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 4096
     host.emit('message', Buffer.alloc(64 * 1024, 1), true)
@@ -112,18 +104,7 @@ describe('wireSplice slow-link progress vs wedged eviction', () => {
   })
 
   it('evicts a stalled link after spliceWedgedTimeoutMs even if bufferedAmount jitters upward without new drain progress', () => {
-    const client = new FakeRelaySocket()
-    const host = new FakeRelaySocket()
-    const closed: SpliceCloseInfo[] = []
-    const budget = new ProcessQueuedByteBudget()
-
-    wireSplice({
-      client: asWebSocket(client),
-      host: asWebSocket(host),
-      budget,
-      onClose: () => {},
-      onClosed: (info) => closed.push(info)
-    })
+    const { client, host, closed } = setupSplice()
 
     const stalledLevel = RELAY_ADMISSION_BUDGETS.spliceHighWaterBytes + 4096
     client.bufferedAmount = stalledLevel
