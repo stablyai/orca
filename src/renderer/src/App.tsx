@@ -136,7 +136,6 @@ function App(): React.JSX.Element {
           <ManagedSignInGate />
         ) : (
           <>
-            <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
             <ConfirmationDialogProvider>
               <BrowserPagePrompts />
               <AddToChatPointMenuHost />
@@ -174,6 +173,8 @@ function App(): React.JSX.Element {
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />
           <RunningTerminalCloseDialog />
+          {/* Mount last: key owners run in registration order, and the global handler must follow them. */}
+          <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
         </>
       )}
       {/* Electron drag hit-testing follows DOM order, ignoring z-index; render controls last to keep them clickable. */}

@@ -118,7 +118,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   posthog = null
   stopObservingTeamCapabilities = observeTeamPolicyConsentSync({
     getClient: () => posthog,
-    getConsent: () => (shuttingDown || !storeRef ? null : resolveConsent(storeRef.getSettings())),
+    getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
     onTelemetryEnabled: () => telemetryAdmissionListeners.forEach((listener) => listener())
   })

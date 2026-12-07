@@ -6,11 +6,13 @@ import { useAppStore } from './store'
 
 const keybindingMountSpy = vi.fn()
 const keybindingUnmountSpy = vi.fn()
+const mountOrder: string[] = []
 
 vi.mock('./hooks/app-commands/use-global-keybindings', () => ({
   useGlobalKeybindings: () => {
     useEffect(() => {
       keybindingMountSpy()
+      mountOrder.push('global-keybindings')
       return () => {
         keybindingUnmountSpy()
       }
@@ -52,7 +54,12 @@ vi.mock('./components/terminal-pane/layout/close/PinnedTabCloseDialog', () => ({
   default: () => null
 }))
 vi.mock('./components/terminal-pane/layout/close/RunningTerminalCloseDialog', () => ({
-  default: () => null
+  default: function RunningTerminalCloseDialogStub() {
+    useEffect(() => {
+      mountOrder.push('last-sibling')
+    }, [])
+    return null
+  }
 }))
 vi.mock(
   './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog',
@@ -73,7 +80,12 @@ vi.mock('./app-shell/AppRootSurfaces', () => ({
   AppRootSurfaces: () => null
 }))
 vi.mock('./app-shell/AppWorkspaceShell', () => ({
-  AppWorkspaceShell: () => null
+  AppWorkspaceShell: function AppWorkspaceShellStub() {
+    useEffect(() => {
+      mountOrder.push('workspace-shell')
+    }, [])
+    return null
+  }
 }))
 vi.mock('./app-shell/chrome/WindowControls', () => ({
   WindowControls: () => null
@@ -152,6 +164,7 @@ describe('App global keybindings behind ManagedSignInGate', () => {
   beforeEach(() => {
     keybindingMountSpy.mockClear()
     keybindingUnmountSpy.mockClear()
+    mountOrder.length = 0
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only supplies window.api.orcaProfiles.initialManagedDevice read by App.
     window.api = {
       ...originalApi,
@@ -190,6 +203,8 @@ describe('App global keybindings behind ManagedSignInGate', () => {
     })
     expect(keybindingMountSpy).toHaveBeenCalledTimes(1)
     expect(keybindingUnmountSpy).not.toHaveBeenCalled()
+    // Key owners run in registration order: the global handler must register after every other subtree.
+    expect(mountOrder).toEqual(['workspace-shell', 'last-sibling', 'global-keybindings'])
 
     act(() => {
       useAppStore.setState({

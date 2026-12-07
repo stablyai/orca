@@ -3,7 +3,8 @@ import type * as PostHogSdk from 'posthog-node'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { getMainHttpClient } from '../network/http-client'
 import type { CommonProps, EventName } from '../../shared/telemetry/telemetry-event-classification'
-import type { ConsentState } from './consent'
+import { recordSharingAtLaunch, resolveConsent, type ConsentState } from './consent'
+import type { Store } from '../persistence/loading-store/store'
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
 const OPT_OUT_CAPTURE_ENQUEUE_TIMEOUT_MS = 1_000
@@ -111,18 +112,30 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
 /** Keeps an initialized PostHog client's opt-state aligned with live cloud teamPolicy.disableTelemetry updates. */
 export function observeTeamPolicyConsentSync(args: {
   getClient: () => PostHogSdk.PostHog | null
-  getConsent: () => ConsentState | null
+  /** Null once telemetry is shutting down or has no store. */
+  getStore: () => Store | null
   isStartDeferred: () => boolean
   onTelemetryEnabled: () => void
 }): () => void {
+  const readConsent = (): ConsentState | null => {
+    const store = args.getStore()
+    return store ? resolveConsent(store.getSettings()) : null
+  }
+  let lastEffective = readConsent()?.effective
   const sync = (): void => {
-    const consent = args.getConsent()
-    if (!consent) {
+    const store = args.getStore()
+    if (!store) {
       return
     }
+    // Stamp the off/on change before anything can send, so days from while sharing was off stay unsent.
+    recordSharingAtLaunch(store)
+    const consent = resolveConsent(store.getSettings())
+    const becameEnabled = consent.effective === 'enabled' && lastEffective !== 'enabled'
+    lastEffective = consent.effective
     const client = args.getClient()
     if (!client) {
-      if (args.isStartDeferred() && consent.effective === 'enabled') {
+      // Capabilities invalidate on every session refresh; only a real change re-admits listeners.
+      if (args.isStartDeferred() && becameEnabled) {
         args.onTelemetryEnabled()
       }
       return
@@ -131,7 +144,7 @@ export function observeTeamPolicyConsentSync(args: {
     if (shouldOptOut && !client.optedOut) {
       void Promise.resolve(client.optOut())
         .then(() => {
-          const latest = args.getConsent()
+          const latest = readConsent()
           if (
             args.getClient() === client &&
             latest &&
@@ -147,7 +160,7 @@ export function observeTeamPolicyConsentSync(args: {
     } else if (!shouldOptOut && client.optedOut) {
       void Promise.resolve(client.optIn())
         .then(() => {
-          const latest = args.getConsent()
+          const latest = readConsent()
           if (args.getClient() !== client || !latest) {
             return
           }

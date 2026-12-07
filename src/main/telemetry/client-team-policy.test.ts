@@ -176,10 +176,13 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry, track } =
       await import('./client')
 
+    const store = makeStore()
     let scheduledStart: (() => void) | null = null
-    initTelemetry(makeStore(), (start) => {
+    initTelemetry(store, (start) => {
       scheduledStart = start
     })
+    expect(store.getSettings().telemetry?.sharingWasOff).toBe(true)
+    expect(store.getSettings().telemetry?.sharingResumedDay).toBeUndefined()
 
     scheduledStart!()
     await vi.waitFor(() => {
@@ -200,16 +203,20 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     expect(sdk.optedOut).toBe(false)
     expect(isTelemetryEnabled()).toBe(true)
     expect(availableListener).toHaveBeenCalledTimes(1)
+    // Sharing resumed mid-session: stamp the day so activity from while it was off is never sent.
+    expect(store.getSettings().telemetry?.sharingWasOff).toBe(false)
+    expect(store.getSettings().telemetry?.sharingResumedDay).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(track('app_opened', {})).toBe(true)
     expect(sdk.captured).toHaveLength(1)
 
-    // Enabling the live cloud veto must call posthog.optOut() so queued SDK items cannot flush.
+    // Enabling the live cloud veto must call posthog.optOut() so the SDK accepts no further captures.
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(true))
     await flushMicrotasks()
 
     expect(sdk.optOutCalls).toBe(2)
     expect(sdk.optedOut).toBe(true)
     expect(isTelemetryEnabled()).toBe(false)
+    expect(store.getSettings().telemetry?.sharingWasOff).toBe(true)
     expect(track('app_opened', {})).toBe(false)
 
     // Race: veto flips true -> false -> true while async optIn() is still in flight;
@@ -236,5 +243,40 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
     await flushMicrotasks()
     expect(sdk.optInCalls).toBe(2)
+  })
+
+  it('re-admits listeners once when the veto lifts before the SDK starts, not on every session refresh', async () => {
+    const { initializeActiveTeamProfile, observeActiveTeamSession } =
+      await import('../orca-profiles/cloud-auth/active-team-capabilities')
+    initializeActiveTeamProfile(TEAM_ROOT, PROFILE)(makeTeamSession(true))
+    await flushMicrotasks()
+
+    const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry } =
+      await import('./client')
+    // Never run the scheduled start: the SDK client stays deferred for the whole test.
+    initTelemetry(makeStore(), () => {})
+    const availableListener = vi.fn()
+    const stopListening = onTelemetryAvailable(availableListener)
+    expect(isTelemetryEnabled()).toBe(false)
+
+    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
+    await flushMicrotasks()
+    expect(isTelemetryEnabled()).toBe(true)
+    expect(availableListener).toHaveBeenCalledTimes(1)
+
+    // A refresh that changes nothing about consent must not replay admission.
+    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
+    await flushMicrotasks()
+    expect(availableListener).toHaveBeenCalledTimes(1)
+
+    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(true))
+    await flushMicrotasks()
+    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
+    await flushMicrotasks()
+    expect(availableListener).toHaveBeenCalledTimes(2)
+
+    stopListening()
+    await shutdownTelemetry()
+    expect(fakeInstances).toHaveLength(0)
   })
 })
