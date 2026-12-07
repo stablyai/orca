@@ -87,10 +87,15 @@ export function installHistorySwipeWheel(ipc: HistorySwipeIpc): void {
   let lastPath: EventTarget[] = []
   // Non-null while a swipe is locked: scrollers under the pointer stop moving until it settles.
   let frozen: Frozen[] | null = null
+  // Why: leave a property alone if the page changed it during the lock (e.g. a modal locking scroll).
+  const stillOurs = (style: CSSStyleDeclaration, name: string, value: string | null): boolean =>
+    style.getPropertyValue(name) === value && style.getPropertyPriority(name) === 'important'
   const unfreeze = (): void => {
     for (const entry of frozen ?? []) {
-      entry.element.style.setProperty('overflow-y', entry.overflowY, entry.overflowYPriority)
-      if (entry.nextPaddingRight !== null) {
+      if (stillOurs(entry.element.style, 'overflow-y', 'hidden')) {
+        entry.element.style.setProperty('overflow-y', entry.overflowY, entry.overflowYPriority)
+      }
+      if (stillOurs(entry.element.style, 'padding-right', entry.nextPaddingRight)) {
         entry.element.style.setProperty(
           'padding-right',
           entry.paddingRight,
