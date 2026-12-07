@@ -10,9 +10,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import {
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
-  structuredAgentSessionHasUploadWaitingSend,
   structuredAgentSessionSendOut,
-  structuredAgentSessionSendsHeld,
   type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 
@@ -69,14 +67,7 @@ export type StructuredAgentSessionSendRequest = Pick<
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendsHeld(input.sessionId)) {
-    return null
-  }
-  const queuesBehindUpload =
-    input.uploadState !== undefined ||
-    input.prepareAttachments !== undefined ||
-    structuredAgentSessionHasUploadWaitingSend(input.sessionId)
-  if (!queuesBehindUpload && structuredAgentSessionSendOut(input.sessionId)) {
+  if (structuredAgentSessionSendOut(input.sessionId)) {
     return null
   }
   const attachments = input.attachments ?? []

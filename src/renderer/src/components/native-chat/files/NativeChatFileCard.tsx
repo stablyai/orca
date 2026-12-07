@@ -84,8 +84,9 @@ export function NativeChatFileCard({
         )
   )
   if (!action) {
+    const title = uploadFailed ? uploadState.reason : path
     return (
-      <div className={className} aria-disabled title={path}>
+      <div className={className} aria-disabled title={title}>
         {content}
       </div>
     )

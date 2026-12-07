@@ -166,7 +166,11 @@ function AttachmentButton({
             ? {
                 label: actionLabel,
                 // The full name, which the card may truncate, alongside what a click does.
-                tooltip: `${actionLabel}: ${name}`,
+                tooltip: uploadFailed
+                  ? uploadState.reason
+                  : uploadProgress !== undefined
+                    ? `${name} (${uploadProgress}%)`
+                    : `${actionLabel}: ${name}`,
                 onOpen: (event) => {
                   if (!visible) {
                     return

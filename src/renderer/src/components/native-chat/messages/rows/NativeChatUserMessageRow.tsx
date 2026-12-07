@@ -283,7 +283,13 @@ function NativeChatDeliveryLine({
       <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (
-        <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="text-chat-foreground"
+          onClick={notice.onRetry}
+        >
           <RotateCw className="size-3" aria-hidden />
           {t('common.retry', 'Retry')}
         </Button>

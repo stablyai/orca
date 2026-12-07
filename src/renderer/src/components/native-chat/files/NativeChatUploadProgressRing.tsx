@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import {
@@ -26,43 +26,24 @@ export function NativeChatUploadProgressRing({
   className?: string
 }): React.JSX.Element | null {
   const progress = uploadProgressPercent(state)
+  const status = state?.status
+  const [prevStatus, setPrevStatus] = useState(status)
   const [fading, setFading] = useState(false)
-  const prevStatusRef = useRef(state?.status)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const justCompleted = prevStatusRef.current === 'uploading' && state === undefined
-  prevStatusRef.current = state?.status
+  if (prevStatus !== status) {
+    setPrevStatus(status)
+    setFading(prevStatus === 'uploading' && status === undefined)
+  }
 
   useEffect(() => {
-    if (state !== undefined) {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-      if (fading) {
-        setFading(false)
-      }
+    if (!fading) {
       return
     }
-    if (justCompleted) {
-      setFading(true)
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null
-        setFading(false)
-      }, RING_FADE_MS)
-    }
-  }, [state, justCompleted, fading])
+    const timer = setTimeout(() => setFading(false), RING_FADE_MS)
+    return () => clearTimeout(timer)
+  }, [fading])
 
-  useEffect(
-    () => () => {
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
-      }
-    },
-    []
-  )
-
-  const showingDone = progress === undefined && (fading || justCompleted)
+  const showingDone = progress === undefined && fading
   if (progress === undefined && !showingDone) {
     return null
   }

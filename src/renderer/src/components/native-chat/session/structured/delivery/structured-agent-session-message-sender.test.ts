@@ -416,6 +416,21 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     calls[2]!.resolve(okSubmission(third.clientMessageId, 'accepted'))
     expect(await third.outcome).toBe('recorded')
 
+    // An upload-waiting send still yields to an ordinary in-flight dispatch so it cannot overtake it.
+    const ordinary = send('ordinary')
+    await flush()
+    expect(
+      sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target,
+        text: 'cannot overtake',
+        prepareAttachments
+      })
+    ).toBeNull()
+    calls[3]!.resolve(okSubmission(ordinary.clientMessageId, 'accepted'))
+    expect(await ordinary.outcome).toBe('recorded')
+    expect(sendCalls()).toBe(4)
+
     // Stopping a failed upload and a queued follow-up ends both waits and ignores late completions.
     const stuck = send('stuck', { prepareAttachments })
     const behind = send('behind')
@@ -424,6 +439,6 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     stopStructuredAgentSessionSends(SESSION)
     expect(await stuck.outcome).toBe('returned')
     expect(await behind.outcome).toBe('returned')
-    expect(sendCalls()).toBe(3)
+    expect(sendCalls()).toBe(4)
   })
 })
