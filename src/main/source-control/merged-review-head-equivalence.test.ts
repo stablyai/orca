@@ -31,6 +31,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   getLocalGitCapabilityCache().clear()
   await repo.remove()
 })
@@ -155,19 +156,35 @@ describe('mergedReviewHeadIsEquivalent', () => {
     repo.git(['config', 'uploadpack.allowFilter', 'true'])
     repo.git(['config', 'uploadpack.allowAnySHA1InWant', 'true'])
     const clone = join(repo.root, '.partial-clone')
-    repo.git(['clone', '-q', '--filter=blob:none', '--no-local', `file://${repo.root}`, clone])
+    // Fixture setup alone may use the file transport.
+    execFileSync(
+      'git',
+      ['clone', '-q', '--filter=blob:none', '--no-local', `file://${repo.root}`, clone],
+      { stdio: 'pipe', env: { ...process.env, GIT_ALLOW_PROTOCOL: 'file' } }
+    )
+    // Checks run with no transport at all and without user or system config, so even Git
+    // before 2.45 (which ignores GIT_NO_LAZY_FETCH) cannot fetch the review head here.
     const cloneGit = (args: string[]) =>
-      // Deny every transport too: Git before 2.45 ignores GIT_NO_LAZY_FETCH.
-      execFileSync('git', ['-c', 'protocol.allow=never', ...args], {
+      execFileSync('git', args, {
         cwd: clone,
         stdio: 'pipe',
         encoding: 'utf8',
-        env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }
+        env: {
+          ...process.env,
+          GIT_NO_LAZY_FETCH: '1',
+          GIT_ALLOW_PROTOCOL: '',
+          GIT_CONFIG_GLOBAL: '/dev/null',
+          GIT_CONFIG_NOSYSTEM: '1'
+        }
       }).trim()
+    const head = cloneGit(['rev-parse', 'origin/work'])
+    // Settings that would let a lazy fetch through unless the proof forces its own offline env.
+    cloneGit(['config', 'protocol.file.allow', 'always'])
+    vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file')
+    vi.stubEnv('GIT_NO_LAZY_FETCH', undefined)
 
-    await expect(
-      isEquivalent(cloneGit(['rev-parse', 'origin/work']), reviewHead, clone)
-    ).resolves.toBe(false)
+    await expect(isEquivalent(head, reviewHead, clone)).resolves.toBe(false)
+    vi.unstubAllEnvs()
     expect(() => cloneGit(['cat-file', '-e', `${reviewHead}^{commit}`])).toThrow()
   })
 
