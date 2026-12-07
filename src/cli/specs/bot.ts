@@ -42,6 +42,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'context'],
+    summary: 'Show registered repos, active worktrees and workers, and open bot items in one call',
+    usage:
+      'orca bot context [--bot <name>] [--here] [--all] [--include-remote] [--limit <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'here', 'all', 'include-remote', 'limit'],
+    booleanFlags: ['here', 'all', 'include-remote'],
+    notes: [
+      ...BOT_NOTES,
+      'Single-call orientation combining registered repos, active worktrees, supervised workers, and open bot items over parallel RPCs.',
+      "Run from a bot's chat to scope items to that bot; pass --bot <name> from another terminal. --here narrows items to the calling chat; --all includes closed items and released workers.",
+      '--include-remote adds paired-server worktrees and remote worker observations. Pass --environment <server> to inspect a paired Orca server directly.'
+    ]
+  },
+  {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
     usage: 'orca bot list [--json]',

@@ -21,9 +21,20 @@ export type WorkerStartReceipt = {
   nextCommands?: string[]
   /** `--item`: the item the worker was linked to. */
   linkedItem?: LinkedItem
+  /** `--create-item-*`: the bot item created atomically before starting the worker. */
+  createdItem?: CreatedBotItemReceipt
 }
 
 type LinkedItem = { number: number; title: string; chatTitle: string | null }
+
+export type CreatedBotItemReceipt = {
+  number: number
+  uid: string
+  title: string
+  status: string
+  canceled?: boolean
+  cancelError?: string
+}
 
 /** Printed on every link so a wrong `--item` number is seen at once. */
 export function formatLinkedItem(item: LinkedItem): string {
@@ -31,9 +42,22 @@ export function formatLinkedItem(item: LinkedItem): string {
   return `Linked to item ${item.number} ${JSON.stringify(item.title)}${chat}`
 }
 
+export function formatCreatedItem(item: CreatedBotItemReceipt, chatTitle?: string | null): string {
+  if (item.canceled === true) {
+    return `Created item ${item.number} ${JSON.stringify(item.title)} (canceled after worker start failed)`
+  }
+  if (item.canceled === false) {
+    return `Created item ${item.number} ${JSON.stringify(item.title)} (still open; cleanup failed: ${item.cancelError ?? 'unknown error'})`
+  }
+  const chat = chatTitle ? ` (owned by chat ${JSON.stringify(chatTitle)})` : ''
+  return `Created and linked item ${item.number} ${JSON.stringify(item.title)}${chat}`
+}
+
 export function formatWorkerStart(value: WorkerStartReceipt): string {
   const lines = [`Worker ${value.dispatchId} [${value.state}] for ${value.taskId}`]
-  if (value.linkedItem) {
+  if (value.createdItem) {
+    lines.push(formatCreatedItem(value.createdItem, value.linkedItem?.chatTitle))
+  } else if (value.linkedItem) {
     lines.push(formatLinkedItem(value.linkedItem))
   }
   if (value.run) {

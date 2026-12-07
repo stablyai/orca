@@ -16,6 +16,14 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot context': {
+    bot: '--bot <name>           Target bot by name or id (default: calling bot chat)',
+    here: '--here                 Only items belonging to the calling chat',
+    all: '--all                  Include closed items and released workers',
+    'include-remote':
+      '--include-remote       Include paired-server worktrees and remote worker observations',
+    limit: '--limit <n>            Maximum rows per section'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
@@ -191,6 +199,17 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
+    item: '--item <n>             Link this worker to existing bot item <n> (mutually exclusive with --create-item-*)',
+    'create-item-title':
+      '--create-item-title <text> Title for a new bot item created and linked with this worker (requires --create-item-done-means)',
+    'create-item-done-means':
+      '--create-item-done-means <text> Done-means for the new bot item (requires --create-item-title)',
+    'create-item-done-means-file':
+      '--create-item-done-means-file <path|-> Read --create-item-done-means from a file or stdin',
+    'create-item-description':
+      '--create-item-description <text> Optional markdown description for the new bot item',
+    'create-item-description-file':
+      '--create-item-description-file <path|-> Read --create-item-description from a file or stdin',
     'retry-of':
       '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
   },
