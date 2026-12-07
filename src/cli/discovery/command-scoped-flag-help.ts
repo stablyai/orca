@@ -164,7 +164,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     payload:
       '--payload <json>       Raw structured payload JSON (prefer --task-id/--dispatch-id/--outcome)',
     'dispatch-capability': '--dispatch-capability <token> Dispatch capability token (legacy hosts)',
-    outcome: '--outcome <result>     Required with --type worker_done: succeeded or failed'
+    outcome: '--outcome <result>     Required with --type worker_done: succeeded or failed',
+    delivery:
+      '--delivery <mode>      Delivery mode: queue (default) or immediate (refuse busy, held, or settled local workers)'
   },
   'orchestration dispatch-show': {
     from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
