@@ -28,7 +28,7 @@ import {
 function kimiHookRow(
   eventName: string,
   receivedAt: number,
-  extra: Record<string, unknown> = {}
+  extra: Readonly<Record<string, unknown>> = {}
 ): AgentStatusIpcPayload {
   const normalized = normalizeHookPayload(
     createHookListenerState(),
@@ -52,9 +52,16 @@ function kimiHookRow(
     paneKey: PANE_KEY,
     worktreeId: WORKTREE_ID,
     terminalHandle: TERMINAL_HANDLE,
+    connectionId: null,
     receivedAt,
     stateStartedAt: receivedAt,
-    observation: { origin: 'hook', observedAt: receivedAt }
+    observation: {
+      origin: 'hook',
+      authorityId: 'test-kimi-hook',
+      incarnation: 1,
+      revision: 1,
+      observedAt: receivedAt
+    }
   }
 }
 
