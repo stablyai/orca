@@ -48,8 +48,11 @@ function useBotMcpWorkspaceKey(bot: Bot): string | null {
         .map((setup) => setup.repoId)
     ]
     for (const repoId of candidates) {
-      const repo = repos.find((entry) => entry.id === repoId)
-      if (repo && getRepoExecutionHostId(repo) === hostId) {
+      const repo = repos.find(
+        (entry) =>
+          entry.id === repoId && getRepoExecutionHostId(entry) === hostId && !entry.connectionId
+      )
+      if (repo) {
         return repo.id
       }
     }

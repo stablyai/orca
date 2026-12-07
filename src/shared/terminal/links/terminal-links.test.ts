@@ -144,6 +144,22 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line from .NET stack frames and Maven compiler errors', () => {
+    expect(readingsAt('   at App.Main() in C:\\src\\App\\Program.cs:line 12', 30)).toEqual([
+      { pathText: 'C:\\src\\App\\Program.cs', line: 12, column: null },
+      { pathText: 'C:\\src\\App\\Program.cs:line 12', line: null, column: null }
+    ])
+    // Why: spaced-path growth swallows `:line`, so that reading must drop it to name the file.
+    expect(readingsAt('   at App.Main() in /home/u/my app/Program.cs:line 12', 22)).toContainEqual({
+      pathText: '/home/u/my app/Program.cs',
+      line: 12,
+      column: null
+    })
+    expect(readingsAt('[ERROR] /home/u/app/Foo.java:[12,5] cannot find symbol', 20)).toEqual([
+      { pathText: '/home/u/app/Foo.java', line: 12, column: 5 }
+    ])
+  })
+
   it('reads the line and column printed after a quoted path', () => {
     // Why every reading: a click keeps the first reading of a path, so none may drop the line.
     const spaced = readingsAt('"src/my file.ts":12:4', 3)

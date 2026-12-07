@@ -25,6 +25,10 @@ import {
   peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
+import { isUnavailableWorktreeCatalogRoot } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
+import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import { runtimeResultForObservation } from './runtime-worktree-catalog-read'
 import {
   needsWorktreeCatalogHygieneClaim,
@@ -33,7 +37,23 @@ import {
 import type { Store } from '../../../persistence/loading-store/store'
 import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
 
+const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
+const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
+const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4
+const MAX_FAILURE_BACKOFF_MS = 15 * 60_000
+const MAX_FAILURE_BACKOFF_EXPONENT = 4
+
+type RepoScanFailureBackoff = {
+  runtimeKey: string
+  repoPath: string
+  consecutiveFailures: number
+  lastCompletedAt: number
+  backoffUntil: number
+}
+
 export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCatalog {
+  private readonly repoScanFailureBackoff = new Map<string, RepoScanFailureBackoff>()
+
   /** Runtime readers accept the owner's observation for the scan TTL, then its admin-fingerprint verifier. */
   protected async readRepoWorktreeCatalog(
     repo: Repo,
@@ -65,6 +85,20 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     const known = peekWorktreeCatalog(repo, runtimeKey)
+    const now = Date.now()
+    const activeBackoff = this.repoScanFailureBackoff.get(repo.id)
+    if (activeBackoff) {
+      const routeChanged =
+        activeBackoff.runtimeKey !== runtimeKey ||
+        !areWorktreePathsEqual(activeBackoff.repoPath, repo.path)
+      const newerSuccess =
+        known?.current === true && known.observation.completedAt > activeBackoff.lastCompletedAt
+      if (routeChanged || newerSuccess) {
+        this.repoScanFailureBackoff.delete(repo.id)
+      } else if (now >= activeBackoff.lastCompletedAt && now < activeBackoff.backoffUntil) {
+        return this.fallbackWorktreeCatalogResult(repo, runtimeKey)
+      }
+    }
     // Preserve last known observation metrics across invalidations so giant repos keep their adaptive TTL.
     const ttlMs = adaptiveWorktreeScanTtlMs(
       resolveWorktreeScanCacheTtlMs(repo),
@@ -118,17 +152,63 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
     if (observation.outcome.kind === 'failed') {
-      // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
-      const fallback = peekWorktreeCatalog(repo, runtimeKey)
-      if (fallback?.current) {
-        const lastGood = runtimeResultForObservation(fallback.observation)
-        return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+      if (!superseded) {
+        this.recordRepoScanFailure(repo, runtimeKey, observation, ttlMs)
       }
-      return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
+      return this.fallbackWorktreeCatalogResult(repo, runtimeKey)
     }
+    this.repoScanFailureBackoff.delete(repo.id)
     const result = runtimeResultForObservation(observation)
     // Mutations kept overtaking scans: publish the rows as non-authoritative, never as current truth.
     return superseded && result.ok ? { ok: false, worktrees: result.worktrees } : result
+  }
+
+  private fallbackWorktreeCatalogResult(repo: Repo, runtimeKey: string): RuntimeWorktreeScanResult {
+    // Transient scan failures (e.g. git timeout) must not wipe known rows; keep current last-good or stored rows as non-authoritative.
+    const fallback = peekWorktreeCatalog(repo, runtimeKey)
+    if (fallback?.current) {
+      const lastGood = runtimeResultForObservation(fallback.observation)
+      return lastGood.ok ? { ok: false, worktrees: lastGood.worktrees } : lastGood
+    }
+    return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
+  }
+
+  private recordRepoScanFailure(
+    repo: Repo,
+    runtimeKey: string,
+    observation: WorktreeCatalogObservation,
+    ttlMs: number
+  ): void {
+    if (observation.outcome.kind !== 'failed') {
+      return
+    }
+    const prev = this.repoScanFailureBackoff.get(repo.id)
+    const sameRoute =
+      prev !== undefined &&
+      prev.runtimeKey === runtimeKey &&
+      areWorktreePathsEqual(prev.repoPath, repo.path)
+    if (sameRoute && prev.lastCompletedAt === observation.completedAt) {
+      return
+    }
+    const consecutiveFailures = sameRoute ? prev.consecutiveFailures + 1 : 1
+    const multiplier = 2 ** Math.min(consecutiveFailures - 1, MAX_FAILURE_BACKOFF_EXPONENT)
+    const unavailable = isUnavailableWorktreeCatalogRoot(observation.outcome.error)
+    const durationMs = Math.max(0, observation.completedAt - observation.startedAt)
+    const baseMs = unavailable
+      ? UNAVAILABLE_ROOT_BACKOFF_BASE_MS
+      : Math.max(
+          ttlMs,
+          durationMs * FAILURE_BACKOFF_DURATION_MULTIPLIER,
+          TRANSIENT_FAILURE_BACKOFF_MIN_MS
+        )
+    const backoffMs = Math.min(MAX_FAILURE_BACKOFF_MS, baseMs * multiplier)
+    this.repoScanFailureBackoff.set(repo.id, {
+      runtimeKey,
+      repoPath: repo.path,
+      consecutiveFailures,
+      lastCompletedAt: observation.completedAt,
+      backoffUntil: observation.completedAt + backoffMs
+    })
   }
 
   protected listStoredWorktreesForResolution(repo: Repo): GitWorktreeInfo[] {
@@ -143,7 +223,20 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     this.resolvedWorktrees.invalidateResolved()
   }
 
+  protected override pruneUnregisteredWorktreeScans(): void {
+    super.pruneUnregisteredWorktreeScans()
+    if (this.store && this.repoScanFailureBackoff.size > 0) {
+      const liveIds = new Set(this.store.getRepos().map((repo) => repo.id))
+      for (const repoId of this.repoScanFailureBackoff.keys()) {
+        if (!liveIds.has(repoId)) {
+          this.repoScanFailureBackoff.delete(repoId)
+        }
+      }
+    }
+  }
+
   invalidateWorktreeScanCacheForRepo(repoId: string): void {
+    this.repoScanFailureBackoff.delete(repoId)
     invalidateWorktreeCatalogForRepo(repoId)
     this.pruneUnregisteredWorktreeScans()
   }
@@ -183,4 +276,3 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     this.notifyReposChanged()
   }
 }
-import { withRepositoryGitCause } from '../../../git/repository-git-cause'
