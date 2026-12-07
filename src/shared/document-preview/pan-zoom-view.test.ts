@@ -68,11 +68,18 @@ describe('pan-zoom containment insets', () => {
     )
   })
 
-  it('scales down instead of snapping to 1:1 when insets leave less than 2x padding', () => {
-    const shortStage: PanZoomSize = { width: 440, height: 124 }
+  it('scales monotonically across small stages without snapping to 1:1', () => {
     const largeImage: PanZoomSize = { width: 1200, height: 800 }
     const chromeInsets: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }
-    const scale = getPanZoomFitScale(largeImage, shortStage, 20, false, chromeInsets)
-    expect(scale).toBeCloseTo(16 / 800, 6)
+    let previous = 0
+    for (let height = 112; height <= 368; height += 1) {
+      const scale = getPanZoomFitScale(largeImage, { width: 440, height }, 20, false, chromeInsets)
+      expect(scale).toBeGreaterThanOrEqual(previous)
+      expect(largeImage.height * scale).toBeLessThanOrEqual(height - 108 + 1e-6)
+      previous = scale
+    }
+    expect(
+      getPanZoomFitScale(largeImage, { width: 440, height: 124 }, 20, false, chromeInsets)
+    ).toBeCloseTo(8 / 800, 6)
   })
 })

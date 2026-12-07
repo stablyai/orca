@@ -25,6 +25,8 @@ export type PanZoomViewport = {
   cursor: PanZoomCursor | null
   /** Rendered pixels per content unit; 1 is actual size. */
   scale: number
+  /** Zoom relative to fit (1 is fitted, <1 zoomed out, >1 zoomed in). */
+  zoom: number
   offset: PanZoomPoint | null
   isFitted: boolean
   canZoomIn: boolean

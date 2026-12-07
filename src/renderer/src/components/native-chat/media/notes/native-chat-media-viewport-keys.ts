@@ -1,8 +1,51 @@
 import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
-import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import type {
+  PanZoomCursor,
+  PanZoomViewport
+} from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+
+export const MEDIA_VIEWER_CURSOR_CLASS: Record<PanZoomCursor, string> = {
+  'zoom-in': 'cursor-zoom-in',
+  'zoom-out': 'cursor-zoom-out',
+  grab: 'cursor-grab',
+  grabbing: 'cursor-grabbing'
+}
+
+export type NativeChatMediaViewerStep = {
+  previous: (() => void) | null
+  next: (() => void) | null
+  index: number
+  count: number
+  blockedReason: string | null
+}
+
+/** Builds gallery step actions; stepping waits while notes are in progress so none are dropped. */
+export function buildNativeChatMediaViewerStep({
+  position,
+  onPrevious,
+  onNext,
+  canStep,
+  blockedReason
+}: {
+  position?: { index: number; count: number }
+  onPrevious?: (() => void) | null
+  onNext?: (() => void) | null
+  canStep: boolean
+  blockedReason: string
+}): NativeChatMediaViewerStep | null {
+  if (!position || position.count <= 1 || (onPrevious === undefined && onNext === undefined)) {
+    return null
+  }
+  return {
+    previous: canStep ? (onPrevious ?? null) : null,
+    next: canStep ? (onNext ?? null) : null,
+    ...position,
+    blockedReason: canStep ? null : blockedReason
+  }
+}
 
 const PAN_STEP_PX = 60
 /** Shift+arrow pans this many ordinary steps at once. */

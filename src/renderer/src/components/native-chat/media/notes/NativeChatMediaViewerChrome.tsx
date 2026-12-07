@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,15 +24,8 @@ import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pa
 import { imageClipboardPngDataUrl } from '@/components/editor/document-images/image-png-export'
 import { NativeChatMediaNotesPanel } from './NativeChatMediaNotesPanel'
 import { nativeChatNoteTimesNeedTenths } from './native-chat-media-notes'
+import type { NativeChatMediaViewerStep } from './native-chat-media-viewport-keys'
 import type { NativeChatNotesConfirm, NativeChatNotesEditor } from './use-native-chat-notes-editor'
-
-export type NativeChatMediaViewerStep = {
-  previous: (() => void) | null
-  next: (() => void) | null
-  index: number
-  count: number
-  blockedReason: string | null
-}
 
 /** Quiet top bar: title clear of macOS traffic lights, and a single Close button clear of Windows/Linux controls. */
 export function NativeChatMediaViewerTopBar({
@@ -83,7 +77,7 @@ export function NativeChatMediaViewerTopBar({
   )
 }
 
-/** Centered bottom floating dock: step, zoom toggle, Annotate/Done, Notes (when hidden), Copy, and Download. */
+/** Floating dock anchored below the image (clamped to the stage bottom): step, zoom, Annotate/Done, Notes, Copy, and Download. */
 export function NativeChatMediaViewerDock({
   title,
   src,
@@ -97,6 +91,8 @@ export function NativeChatMediaViewerDock({
   annotateHidden,
   aboveSheet = false,
   pictureBottom = null,
+  frozenTop = null,
+  onFreezeTop,
   onAnnotate,
   onShowNotes
 }: {
@@ -114,10 +110,14 @@ export function NativeChatMediaViewerDock({
   aboveSheet?: boolean
   /** Stage-relative Y coordinate of the rendered picture bottom, so short images keep the dock nearby. */
   pictureBottom?: number | null
+  /** Locked top coordinate while the pointer is using the dock, so stepping or zooming never shifts buttons under it. */
+  frozenTop?: number | null
+  onFreezeTop?: (top: number | null) => void
   onAnnotate: () => void
   onShowNotes: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const dockWrapperRef = useRef<HTMLDivElement>(null)
   const copy = async (): Promise<void> => {
     if (!src) {
       return
@@ -171,26 +171,45 @@ export function NativeChatMediaViewerDock({
     : t('components.native-chat.notes.annotate', 'Annotate')
 
   const dockMargin = aboveSheet ? '0.75rem' : '1rem'
+  const desiredTop =
+    frozenTop !== null ? frozenTop : pictureBottom !== null ? Math.round(pictureBottom + 16) : null
   // Dock height is p-1 (0.5rem) + h-7 buttons (1.75rem) + 2px border = 2.25rem + 2px.
   const dockStyle =
-    pictureBottom !== null
+    desiredTop !== null
       ? {
-          top: `min(calc(100% - ${dockMargin} - 2.25rem - 2px), ${Math.max(48, Math.round(pictureBottom + 16))}px)`
+          top: `min(calc(100% - ${dockMargin} - 2.25rem - 2px), ${Math.max(48, desiredTop)}px)`
         }
       : undefined
-  const zoomClickZoomsIn = panZoom.isFitted || panZoom.cursor === 'zoom-in'
+  const zoomClickZoomsIn = panZoom.isFitted || panZoom.zoom < 1 - 1e-3
+  const lockDockPosition = (): void => {
+    if (frozenTop === null && dockWrapperRef.current) {
+      onFreezeTop?.(dockWrapperRef.current.offsetTop)
+    }
+  }
 
   return (
     <div
+      ref={dockWrapperRef}
       style={dockStyle}
       className={cn(
         'pointer-events-none absolute left-1/2 z-20 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 justify-center',
-        pictureBottom === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
+        desiredTop === null && (aboveSheet ? 'bottom-3' : 'bottom-4')
       )}
     >
       <div
         role="group"
         aria-label={t('components.native-chat.notes.controls', 'Image controls')}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') {
+            lockDockPosition()
+          }
+        }}
+        onPointerDown={lockDockPosition}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') {
+            onFreezeTop?.(null)
+          }
+        }}
         className="pointer-events-auto flex items-center gap-1 rounded-xl border border-media-surface-border bg-media-surface p-1 shadow-floating backdrop-blur-md"
       >
         {step && step.count > 1 ? (

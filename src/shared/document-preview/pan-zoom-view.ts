@@ -19,18 +19,11 @@ export function getPanZoomFitScale(
 ): number {
   const innerWidth = viewport.width - insets.left - insets.right
   const innerHeight = viewport.height - insets.top - insets.bottom
-  const availableWidth =
-    innerWidth > padding * 2
-      ? innerWidth - padding * 2
-      : innerWidth > 0
-        ? innerWidth
-        : viewport.width
-  const availableHeight =
-    innerHeight > padding * 2
-      ? innerHeight - padding * 2
-      : innerHeight > 0
-        ? innerHeight
-        : viewport.height
+  const basisWidth = innerWidth > 0 ? innerWidth : viewport.width
+  const basisHeight = innerHeight > 0 ? innerHeight : viewport.height
+  // Shrink padding continuously below 4x padding so fitted scale stays monotonic on short stages.
+  const availableWidth = basisWidth - Math.min(padding, basisWidth / 4) * 2
+  const availableHeight = basisHeight - Math.min(padding, basisHeight / 4) * 2
   if (content.width <= 0 || content.height <= 0 || availableWidth <= 0 || availableHeight <= 0) {
     return 1
   }

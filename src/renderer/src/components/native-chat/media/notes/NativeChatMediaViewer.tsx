@@ -2,10 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  usePanZoomViewport,
-  type PanZoomCursor
-} from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
+import { usePanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import type {
   PanZoomInsets,
   PanZoomSize
@@ -28,20 +25,16 @@ import {
 } from './use-native-chat-media-viewer-focus'
 import { useViewerZoomCommands } from '@/components/editor/viewer-viewport/use-viewer-zoom-commands'
 import {
+  buildNativeChatMediaViewerStep,
   focusNativeChatMediaViewportSoon,
   handleNativeChatMediaDialogKey,
   handleNativeChatMediaEscape,
-  handleNativeChatMediaViewportKey
+  handleNativeChatMediaViewportKey,
+  MEDIA_VIEWER_CURSOR_CLASS
 } from './native-chat-media-viewport-keys'
 
-const CURSOR_CLASS: Record<PanZoomCursor, string> = {
-  'zoom-in': 'cursor-zoom-in',
-  'zoom-out': 'cursor-zoom-out',
-  grab: 'cursor-grab',
-  grabbing: 'cursor-grabbing'
-}
 const NOOP = (): void => {}
-// Clears the h-11 (44px) top bar and bottom floating dock (~40px bar + bottom-4 margin).
+// Clears the h-11 (44px) top bar and bottom-pinned floating dock (38px bar + margin) for fit and pan.
 const MEDIA_VIEWER_PAN_INSETS: PanZoomInsets = { top: 44, right: 0, bottom: 64, left: 0 }
 
 type ViewerDialogActions = {
@@ -84,6 +77,8 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
   const actionsRef = useRef<ViewerDialogActions | null>(null)
   const mediaKey = props.source.path ?? props.source.url ?? props.title
   const [stepState, setStepState] = useState({ key: mediaKey, stepped: false })
+  // Kept on the stationary shell so repeated Next/Previous clicks never shift the dock under the pointer.
+  const [frozenDockTop, setFrozenDockTop] = useState<number | null>(null)
   if (stepState.key !== mediaKey) {
     setStepState({ key: mediaKey, stepped: true })
   }
@@ -114,6 +109,8 @@ function ViewerDialogShell(props: NativeChatMediaViewerProps): React.JSX.Element
         {...props}
         actionsRef={actionsRef}
         animateSwap={stepState.stepped}
+        frozenDockTop={frozenDockTop}
+        onFreezeDockTop={setFrozenDockTop}
       />
     </DialogContent>
   )
@@ -133,10 +130,14 @@ function ViewerBody({
   onNext,
   position,
   actionsRef,
-  animateSwap
+  animateSwap,
+  frozenDockTop,
+  onFreezeDockTop
 }: NativeChatMediaViewerProps & {
   actionsRef: React.RefObject<ViewerDialogActions | null>
   animateSwap: boolean
+  frozenDockTop: number | null
+  onFreezeDockTop: (top: number | null) => void
 }): React.JSX.Element {
   const editor = useNativeChatNotesEditor({ notes: initialNotes ?? [], offset })
   const [wantsAnnotating, setAnnotating] = useState(
@@ -204,21 +205,16 @@ function ViewerBody({
   const { setCanvas, canvasHandlers, cursor, scale, offset: viewOffset } = panZoom
   const imageCursor = !annotating && (cursor === 'zoom-in' || cursor === 'zoom-out')
   // Stepping away would drop notes in progress, so it waits until there are none.
-  const stepping = notes.length === 0 && !editor.pending
-  const step =
-    position && position.count > 1 && (onPrevious !== undefined || onNext !== undefined)
-      ? {
-          previous: stepping ? (onPrevious ?? null) : null,
-          next: stepping ? (onNext ?? null) : null,
-          ...position,
-          blockedReason: stepping
-            ? null
-            : t(
-                'components.native-chat.notes.stepBlocked',
-                'Close or clear notes to move between images'
-              )
-        }
-      : null
+  const step = buildNativeChatMediaViewerStep({
+    position,
+    onPrevious,
+    onNext,
+    canStep: notes.length === 0 && !editor.pending,
+    blockedReason: t(
+      'components.native-chat.notes.stepBlocked',
+      'Close or clear notes to move between images'
+    )
+  })
 
   useLayoutEffect(() => {
     if (animateSwap) {
@@ -308,6 +304,7 @@ function ViewerBody({
             setCanvas(element)
           }}
           onPointerDownCapture={() => {
+            onFreezeDockTop(null)
             menuOpenAtPointerDownRef.current = Boolean(
               document.querySelector('[data-native-chat-context-menu][data-state="open"]')
             )
@@ -331,14 +328,14 @@ function ViewerBody({
           }}
           className={cn(
             'relative size-full touch-none overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-media-note-ring',
-            !annotating && cursor && !imageCursor && CURSOR_CLASS[cursor]
+            !annotating && cursor && !imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor]
           )}
         >
           {src && viewOffset && loaded ? (
             <div
               className={cn(
                 'absolute top-0 left-0',
-                imageCursor && CURSOR_CLASS[cursor],
+                imageCursor && MEDIA_VIEWER_CURSOR_CLASS[cursor],
                 animateSwap && 'media-stage-crossfade'
               )}
               style={{
@@ -397,6 +394,8 @@ function ViewerBody({
           annotateHidden={phone}
           aboveSheet={showNarrowSheet}
           pictureBottom={pictureBottom}
+          frozenTop={frozenDockTop}
+          onFreezeTop={onFreezeDockTop}
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
           onShowNotes={() => setPanelHidden(false)}
         />

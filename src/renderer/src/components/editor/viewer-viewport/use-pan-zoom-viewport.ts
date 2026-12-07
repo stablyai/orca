@@ -318,6 +318,7 @@ export function usePanZoomViewport({
     canvasHandlers,
     cursor,
     scale,
+    zoom: view?.zoom ?? 1,
     offset,
     isFitted: manualView === null,
     canZoomIn: !!geometry && !!view && view.zoom < getMaxPanZoom(geometry.fitScale),
