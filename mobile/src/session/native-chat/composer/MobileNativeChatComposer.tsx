@@ -10,11 +10,10 @@ import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComp
 import { useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { MobileNativeChatComposerSuggestions } from './menus/MobileNativeChatComposerMenu'
-import { MobileNativeChatComposerField } from './field/MobileNativeChatComposerField'
-import { MobileNativeChatComposerPillPlaceholder as PillPlaceholder } from './field/MobileNativeChatComposerPillPlaceholder'
+import { MobileNativeChatComposerPromptSuggestionSurface } from './field/MobileNativeChatComposerPromptSuggestionSurface'
+import { activeComposerPromptSuggestion } from './field/mobile-native-chat-prompt-suggestion-swipe'
 import { MobileNativeChatComposerModeRow } from './field/MobileNativeChatComposerModeRow'
 import { MobileNativeChatComposerAttachments } from './attachments/MobileNativeChatComposerAttachments'
 import type { PendingNativeChatFile } from './attachments/mobile-native-chat-file-attachment'
@@ -93,6 +92,7 @@ export function MobileNativeChatComposer({
   offline = false,
   sendDisabled = false,
   placeholder,
+  promptSuggestion = null,
   filePaths = NO_FILE_PATHS,
   roomMentions,
   onNeedFiles,
@@ -105,7 +105,6 @@ export function MobileNativeChatComposer({
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
   const fieldRef = inputRef ?? fallbackInputRef
@@ -276,9 +275,7 @@ export function MobileNativeChatComposer({
     <View ref={groupRef} testID="native-chat-composer-group">
       <MobileNativeChatComposerSuggestions
         anchorRef={groupRef}
-        rows={menu.rows}
-        onPick={menu.pick}
-        onOpenBotChats={menu.openBotChats}
+        {...{ rows: menu.rows, onPick: menu.pick, onOpenBotChats: menu.openBotChats }}
         nestedScrollEnabled={editSession ? true : undefined}
       />
       <View style={styles.composerInset} testID="native-chat-composer-inset">
@@ -293,14 +290,35 @@ export function MobileNativeChatComposer({
           >
             {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
-              images={attachments}
-              files={files}
+              {...{ images: attachments, files }}
               onRemoveImage={editSession?.locked ? undefined : onRemoveAttachment}
               onRemoveFile={editSession?.locked ? undefined : structured?.onRemoveFile}
             />
             <Animated.View style={[collapse.field, collapse.fade]}>
-              <MobileNativeChatComposerField
+              <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
+                {...{ collapsed, fieldPlaceholder, onWebPaste, ...fieldFocusProps }}
+                promptSuggestion={activeComposerPromptSuggestion({
+                  promptSuggestion,
+                  value,
+                  attachmentCount,
+                  isAttaching,
+                  editing: editSession !== undefined,
+                  goalActive: goal.chip !== null,
+                  menuOpen: menu.rows.length > 0,
+                  disabled,
+                  offline,
+                  sendDisabled,
+                  sending,
+                  micLive,
+                  hasDictationPreview: dictation.preview !== null,
+                  hasStop: stop !== null
+                })}
+                onAcceptSuggestion={(suggestion) => {
+                  onChangeText(suggestion)
+                  menu.placeCaret(suggestion.length)
+                  fieldRef.current?.focus()
+                }}
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
@@ -315,8 +333,6 @@ export function MobileNativeChatComposer({
                     headChord?.run(followUp?.action === 'queue' && followUp.offersChoice)
                   }
                 }}
-                {...fieldFocusProps}
-                onWebPaste={onWebPaste}
                 // Controlled only transiently right after an autocomplete insert.
                 selection={menu.pendingSelection ?? undefined}
                 dictationPreview={shownDictationPreview(dictation.preview)}
@@ -324,19 +340,8 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                // The pill draws its own one-line placeholder; an empty field sizes to its placeholder.
-                placeholder={collapsed ? undefined : fieldPlaceholder}
-                accessibilityLabel={collapsed ? fieldPlaceholder : undefined}
-                placeholderTextColor={colors.textMuted}
-                selectionColor={colors.accentBlue}
-                multiline
                 editable={!editSession?.locked}
-                // Why: never revoke `editable` — iOS resigns first responder on a focused
-                // field, so a transient lock would yank the keyboard mid-typing (#10681).
-                // The lock gates sending; the draft survives and rides the next send.
-                textAlignVertical="top"
               />
-              {collapsed && !dictation.preview && <PillPlaceholder text={fieldPlaceholder} />}
             </Animated.View>
             <View
               style={[inputStyles.actionRow, collapsed && styles.pillActionRow]}
@@ -346,26 +351,21 @@ export function MobileNativeChatComposer({
                 {...{ micActive, micStarting, micProcessing, cancelRef }}
               >
                 <MobileNativeChatComposerAttachButton
-                  onAttachImage={onAttachImage}
+                  {...{ onAttachImage, isAttaching, menu }}
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
-                  isAttaching={isAttaching}
                   disabled={disabled || offline}
-                  menu={menu}
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />
                 {collapsed ? null : (
                   <MobileNativeChatComposerModeRow
+                    {...{ roomReplies, sessionOptions, focused, fieldRef }}
                     fade={collapse.fade}
-                    roomReplies={roomReplies}
-                    sessionOptions={sessionOptions}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                     context={modes.context}
                     sendInFlight={sending || isAttaching}
                     picker={pickerState}
-                    focused={focused}
-                    fieldRef={fieldRef}
                     goalChip={goal.chip}
                   />
                 )}
@@ -380,24 +380,11 @@ export function MobileNativeChatComposer({
                 />
               ) : (
                 <MobileNativeChatComposerSendSlot
-                  {...{
-                    fieldRef,
-                    value,
-                    draftScopeKey,
-                    attachmentCount,
-                    structured,
-                    agent,
-                    followUp,
-                    canSend,
-                    sending,
-                    stop,
-                    mic
-                  }}
-                  micLive={micLive}
+                  {...{ fieldRef, value, draftScopeKey, attachmentCount, structured, agent }}
+                  {...{ followUp, canSend, sending, stop, mic, micLive, sendDisabled }}
                   snapshot={sessionOptions?.controller.snapshot}
                   steerHead={headChord}
                   pickerOpen={menu.rows.length > 0}
-                  sendDisabled={sendDisabled}
                   attaching={isAttaching || filesUploading || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}

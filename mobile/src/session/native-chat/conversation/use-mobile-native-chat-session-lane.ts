@@ -99,6 +99,7 @@ export function useMobileNativeChatSessionLane({
     onCommandsChanged: sessionCommands.invalidate,
     onSendError,
     onQueuedEditNotice,
+    showsPromptSuggestions: true,
     ...(onActionResolved ? { onActionResolved } : {})
   })
   // A coordinator's workers report to its session, on the host that runs them.

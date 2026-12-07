@@ -10,10 +10,6 @@ import {
 } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { structuredAgentSessionHolderId } from '../../../../../src/shared/agent-session/view/structured-agent-session-holder'
 import { startStructuredAgentSessionLiveRead } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
-import {
-  type AgentSessionTextAppendCapabilities,
-  agentSessionTextAppendRequest
-} from '../../../../../src/shared/agent-session/view/live-read/agent-session-text-append'
 import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
@@ -22,17 +18,8 @@ import {
   type StructuredAgentSessionState
 } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { subscribeConnectionRevival } from '../../../diagnostics/connection/connection-revival-signal'
-import {
-  readRuntimeStatusProbe,
-  recordRuntimeStatusProbe
-} from '../../../transport/connection/runtime-status-probe'
-import { decodeHostStatusReply, readHostStatusReply } from '../../../query/host-status-query'
-import { hostStatusSchema } from '../../../transport/hosts/host-status-reply-schema'
-import {
-  AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
-  AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { hostSubscribeCapabilities } from './mobile-structured-subscribe-capabilities'
 import {
   agentSessionReadFailureRefusal,
   agentSessionReadRefusalText,
@@ -58,40 +45,14 @@ const MAX_RETAINED_SESSION_STATES = 32
 /** Match desktop's 48ms coalesce window; mobile text reveal already interpolates smoothly at 30fps over 180ms. */
 const STREAMED_TEXT_COALESCE_MS = 48
 
-// Read alongside the hold, so the stream's first open knows whether to ask for appends: this
-// connection's probe, else the status the shell proved (direct hosts only), else the connection's status read.
-async function hostTextAppends(
-  client: RpcClient
-): Promise<AgentSessionTextAppendCapabilities | null> {
-  let status = readRuntimeStatusProbe(client)
-  const shell =
-    status === undefined ? hostStatusSchema.safeParse(client.getShellHostStatus?.()) : null
-  if (shell?.success) {
-    status = shell.data
-  } else if (status === undefined) {
-    const reply = await readHostStatusReply(client, {
-      timeoutMs: 15_000,
-      failWhenDisconnected: true
-    }).catch(() => null)
-    const landed = reply ? decodeHostStatusReply(reply) : null
-    if (landed) {
-      recordRuntimeStatusProbe(client, landed.status)
-    }
-    status = landed?.status
-  }
-  const advertised = status?.capabilities ?? []
-  return agentSessionTextAppendRequest({
-    textAppend: advertised.includes(AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY),
-    toolOutputAppend: advertised.includes(AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY)
-  })
-}
-
 export function useMobileStructuredAgentState(args: {
   onCommandsChanged?: () => void
   client: RpcClient | null
   sessionId: string | null
   sessionKey: string | null
   enabled: boolean
+  /** This reader shows next-message suggestions, so the host keeps generating them while it reads. */
+  showsPromptSuggestions?: boolean
   // Reacquire holds after transport loss while keeping the transcript visible through the outage.
   connected: boolean
 }): {
@@ -105,7 +66,7 @@ export function useMobileStructuredAgentState(args: {
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
 } {
-  const { client, connected, enabled, sessionId, sessionKey } = args
+  const { client, connected, enabled, sessionId, sessionKey, showsPromptSuggestions = false } = args
   const commandsChanged = useRef(args.onCommandsChanged)
   useLayoutEffect(() => {
     commandsChanged.current = args.onCommandsChanged
@@ -181,6 +142,7 @@ export function useMobileStructuredAgentState(args: {
       holderId
     })
     let ended = false
+    const capabilities = hostSubscribeCapabilities(client)
     const read = startStructuredAgentSessionLiveRead({
       applyRequests: apply,
       applyEvent: (event, options) => {
@@ -207,7 +169,10 @@ export function useMobileStructuredAgentState(args: {
       sessionId,
       subscribe: subscribeTranscriptAfterHold(client, held, () => ended),
       coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
-      textAppend: hostTextAppends(client),
+      textAppend: capabilities.then((caps) => caps.textAppend),
+      ...(showsPromptSuggestions
+        ? { promptSuggestions: capabilities.then((caps) => caps.promptSuggestions) }
+        : {}),
       subscribeRetryNow: subscribeConnectionRevival
     })
     return () => {
@@ -228,7 +193,17 @@ export function useMobileStructuredAgentState(args: {
         )
         .catch(() => undefined)
     }
-  }, [apply, client, connected, enabled, readingStore, sessionId, sessionKey, supersede])
+  }, [
+    apply,
+    client,
+    connected,
+    enabled,
+    readingStore,
+    sessionId,
+    sessionKey,
+    showsPromptSuggestions,
+    supersede
+  ])
 
   const loadEarlier = useCallback(() => {
     const start = oldestStructuredAgentSessionCursor(stateRef.current)

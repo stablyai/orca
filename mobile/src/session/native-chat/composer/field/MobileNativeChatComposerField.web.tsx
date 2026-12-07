@@ -49,8 +49,10 @@ export function MobileNativeChatComposerField({
   placeholder,
   ref,
   onKeyboardSubmit,
+  onAcceptSuggestion,
   onKeyPress,
   onWebPaste,
+  minHeight,
   maxHeight,
   ...props
 }: MobileNativeChatComposerFieldProps) {
@@ -84,13 +86,18 @@ export function MobileNativeChatComposerField({
   // RN Web already shrinks browser dimensions; shell WebViews report the keyboard separately.
   const visibleHeight = Math.min(windowHeight, window.innerHeight - keyboardHeight)
   const shareMaxHeight = Math.max(MESSAGE_MIN_HEIGHT, Math.round(visibleHeight * MAX_HEIGHT_SHARE))
+  const resolvedMaxHeight = Math.min(
+    shareMaxHeight,
+    allocation?.fieldMaxHeight ?? shareMaxHeight,
+    maxHeight ?? shareMaxHeight
+  )
   const sizing = {
-    height: Math.max(contentHeight ?? 0, placeholderHeight ?? 0) || undefined,
-    maxHeight: Math.min(
-      shareMaxHeight,
-      allocation?.fieldMaxHeight ?? shareMaxHeight,
-      maxHeight ?? shareMaxHeight
-    )
+    height:
+      Math.min(
+        resolvedMaxHeight,
+        Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
+      ) || undefined,
+    maxHeight: resolvedMaxHeight
   }
   const copied = Boolean(skillToken || dictationPreview)
   // Keep one tree so adding/removing a skill or dictation cannot remount the field and drop focus.
@@ -120,11 +127,30 @@ export function MobileNativeChatComposerField({
           const key = event.nativeEvent
           if (
             event.defaultPrevented ||
-            !onKeyboardSubmit ||
             !(key instanceof KeyboardEvent) ||
-            key.key !== 'Enter' ||
             key.isComposing ||
-            key.keyCode === 229 ||
+            key.keyCode === 229
+          ) {
+            return
+          }
+          if (
+            onAcceptSuggestion &&
+            value === '' &&
+            !key.shiftKey &&
+            !key.altKey &&
+            !key.metaKey &&
+            !key.ctrlKey &&
+            (key.key === 'Tab' || key.key === 'ArrowRight')
+          ) {
+            event.preventDefault()
+            if (!key.repeat) {
+              onAcceptSuggestion()
+            }
+            return
+          }
+          if (
+            !onKeyboardSubmit ||
+            key.key !== 'Enter' ||
             key.shiftKey ||
             key.altKey ||
             !(primaryModifierKey() === 'Meta'

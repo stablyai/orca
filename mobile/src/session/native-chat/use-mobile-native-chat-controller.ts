@@ -40,20 +40,9 @@ export function useMobileNativeChatController(args: {
   onQueuedEditNotice?: (message: string) => void
   onSendResolved: () => void
 }): MobileNativeChatController {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    activeSessionTab,
-    activeSessionTabId,
-    activeHandleRef,
-    deviceTokenRef,
-    nativeChatInputLeaseReady,
-    connState,
-    agentSessionHostSupport = null,
-    onSendError,
-    onSendResolved
-  } = args
+  const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
+  const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
+  const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
   const {
     activeChatAgent,
     activeChatAgentConfirmed,
@@ -87,8 +76,10 @@ export function useMobileNativeChatController(args: {
   })
   const { structuredSession: structuredNativeChat, session: nativeChatSession } = nativeChatLane
   // CI result lines come only from structured sessions' journals, so a terminal chat reads nothing.
-  const readsCiLines = showNativeChat && activeChatStructured
-  const showsCiResultLines = useMobileNativeChatCiResultLines(args.pairedHostClient, readsCiLines)
+  const showsCiResultLines = useMobileNativeChatCiResultLines(
+    args.pairedHostClient,
+    showNativeChat && activeChatStructured
+  )
   const {
     draftKey: chatDraftKey,
     setComposerText: setChatComposerText,
@@ -315,6 +306,7 @@ export function useMobileNativeChatController(args: {
     nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatForkSupport: activeChatStructured ? structuredNativeChat.forkSupport : undefined,
     nativeChatUsageLimit: activeChatStructured ? structuredNativeChat.usageLimit : null,
-    nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows
+    nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows,
+    nativeChatPromptSuggestion: activeChatStructured ? structuredNativeChat.promptSuggestion : null
   }
 }

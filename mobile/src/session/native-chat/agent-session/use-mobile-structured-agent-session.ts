@@ -49,22 +49,13 @@ import { useMobileStructuredTranscript } from '../transcript/ingestion/use-mobil
 import { useMobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
 import { useMobileStructuredAgentRewind } from './use-mobile-structured-agent-rewind'
 import { useMobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
+import { liveStructuredPromptSuggestion } from './mobile-structured-subscribe-capabilities'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
 ): StructuredMobileSession {
-  const {
-    agent,
-    client,
-    pairedHostClient: paired,
-    connected,
-    sessionId,
-    sourceIdentity = '',
-    enabled,
-    onSendError,
-    hostSupport,
-    onCommandsChanged
-  } = args
+  const { agent, client, connected, sessionId, enabled, onSendError, hostSupport } = args
+  const { pairedHostClient: paired, sourceIdentity = '', onCommandsChanged } = args
   // Gate queueing by capability while accepting published cards from every host.
   const queueCapable = hostSupport?.queuedMessages === true
   const queueFollowUps = useQueueFollowUps(client, connected && enabled, sessionId, paired, enabled)
@@ -72,7 +63,10 @@ export function useMobileStructuredAgentSession(
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
   const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, savedAt } =
-    useMobileStructuredAgentState(stateArgs)
+    useMobileStructuredAgentState({
+      ...stateArgs,
+      showsPromptSuggestions: args.showsPromptSuggestions
+    })
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -305,6 +299,10 @@ export function useMobileStructuredAgentSession(
     accountUsage: useMobileStructuredAccountUsage(args, accountUsageReported),
     rewind,
     usageLimit,
-    unresolvedFailureRows
+    unresolvedFailureRows,
+    promptSuggestion: liveStructuredPromptSuggestion(
+      state.promptSuggestion,
+      enabled && savedAt === null && !isWorking && !queueSendsNext && !queuedMessages?.length
+    )
   }
 }
