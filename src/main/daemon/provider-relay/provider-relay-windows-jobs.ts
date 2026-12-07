@@ -11,6 +11,8 @@ import { windowsProcessDescendants } from '../../windows/windows-process-tree-id
 type HeldJob = {
   job: WindowsKillOnCloseJob
   exited: Promise<void>
+  /** Positive pre-assignment ownership: root joined suspended, or catch-up verified every child. */
+  owned: boolean
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
 }
@@ -20,7 +22,11 @@ type RelayView = {
   readonly live: boolean
   readonly attachedClientId: string | null
   readonly closeRequested: boolean
-  readonly closeState?: { readonly closing: boolean; waitForClose(): Promise<void> }
+  readonly closeState?: {
+    readonly closing: boolean
+    waitForClose(): Promise<void>
+    endOwnedTree?: () => boolean
+  }
   close(grace?: 'brief'): Promise<unknown>
 }
 
@@ -34,6 +40,8 @@ export class ProviderRelayWindowsJobs {
   private jobsRefused = false
   /** Jobs whose release failed: kept referenced, since dropping one would end its members. */
   private readonly unreleased = new Set<WindowsKillOnCloseJob>()
+  /** Relays whose job held the whole tree and was ended; forgotten with the relay. */
+  private readonly ended = new Set<string>()
 
   constructor(
     private readonly platform: NodeJS.Platform,
@@ -85,7 +93,12 @@ export class ProviderRelayWindowsJobs {
       log('relay-unowned', { relayId, pid: managed.child.pid })
       return
     }
-    const held: HeldJob = { job, exited: managed.exitPromise, relay: this.relays.get(relayId) }
+    const held: HeldJob = {
+      job,
+      exited: managed.exitPromise,
+      owned: job.assignedBeforeRun,
+      relay: this.relays.get(relayId)
+    }
     this.held.set(relayId, held)
     if (!held.relay) {
       queueMicrotask(() => {
@@ -94,7 +107,8 @@ export class ProviderRelayWindowsJobs {
     }
     // Read while libuv still holds the root's handle, so this is its own creation time.
     const rootPid = managed.child.pid
-    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    const rootBorn =
+      held.owned || rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
     if (rootPid !== undefined && rootBorn !== null) {
       void this.catchUp(relayId, job, rootPid, rootBorn, log)
     }
@@ -108,6 +122,9 @@ export class ProviderRelayWindowsJobs {
     const held = this.held.get(relayId)
     if (held) {
       held.relay = relay
+      if (relay.closeState) {
+        relay.closeState.endOwnedTree = () => this.endExited(relayId)
+      }
     }
   }
 
@@ -123,10 +140,30 @@ export class ProviderRelayWindowsJobs {
     }
     this.held.delete(relayId)
     if (relay?.closeRequested !== false) {
-      held.job.terminate()
+      this.end(relayId, held)
     } else if (!held.job.release()) {
       this.unreleased.add(held.job)
     }
+  }
+
+  private end(relayId: string, held: HeldJob): void {
+    if (held.job.terminate() && held.owned) {
+      this.ended.add(relayId)
+    }
+  }
+
+  /**
+   * After the root's exit, ends now what an agent Orca stopped left in its job. True once the job
+   * that held its whole tree is ended: no process the agent started inside it still runs.
+   */
+  endExited(relayId: string): boolean {
+    const held = this.held.get(relayId)
+    const relay = held?.relay ?? this.relays.get(relayId)
+    if (held && relay && !relay.live && relay.closeRequested) {
+      this.held.delete(relayId)
+      this.end(relayId, held)
+    }
+    return this.ended.has(relayId)
   }
 
   /**
@@ -143,23 +180,40 @@ export class ProviderRelayWindowsJobs {
     log: (event: string, details?: Record<string, unknown>) => void
   ): Promise<void> {
     const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
-    if (!rows || this.held.get(relayId)?.job !== job) {
+    const held = this.held.get(relayId)
+    if (!rows || held?.job !== job) {
       return
     }
+    const strictTree = windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, true)
     // A child of unknown age is never taken: it may be a stranger's.
-    const tree = windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, false)
-    const outside = (tree ?? [])
-      .filter(
-        ({ pid, born }) =>
-          job.holds(pid) === false &&
-          readWindowsProcessCreationTime(pid) === born &&
-          !job.assign(pid) &&
-          job.holds(pid) === false
-      )
-      .map(({ pid }) => pid)
+    const tree =
+      strictTree ?? windowsProcessDescendants(rows, { pid: rootPid, born: rootBorn }, false)
+    if (!tree) {
+      return
+    }
+    const rootPresent = rows.some((row) => row.pid === rootPid && row.creationTimeMs === rootBorn)
+    const outside: number[] = []
+    let allInJob = strictTree !== null && rootPresent && job.holds(rootPid) === true
+    for (const { pid, born } of tree) {
+      const heldNow = job.holds(pid)
+      if (heldNow === true) {
+        continue
+      }
+      allInJob = false
+      if (
+        heldNow === false &&
+        readWindowsProcessCreationTime(pid) === born &&
+        !job.assign(pid) &&
+        job.holds(pid) === false
+      ) {
+        outside.push(pid)
+      }
+    }
     if (outside.length > 0) {
       this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })
+    } else if (allInJob) {
+      held.owned = true
     }
   }
 
@@ -206,6 +260,7 @@ export class ProviderRelayWindowsJobs {
    * purpose (a browser, a dev server) keeps running, as on macOS and Linux.
    */
   retire(relayId: string): void {
+    this.ended.delete(relayId)
     const held = this.held.get(relayId)
     if (!held) {
       return
@@ -232,6 +287,7 @@ export class ProviderRelayWindowsJobs {
       }
     })
     this.held.clear()
+    this.ended.clear()
     await waitAtMost(Promise.all([closing, ...jobs.map(({ held }) => held.exited)]), waitMs)
     for (const { held, naturalExit } of jobs) {
       if (naturalExit) {
