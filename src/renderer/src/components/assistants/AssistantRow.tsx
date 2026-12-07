@@ -28,9 +28,10 @@ export function AssistantRow({ assistant }: { assistant: AssistantRecord }): Rea
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(assistant.folderWorkspaceId)
   const status = useAppStore((s) => selectWorktreeActivityStatus(s, workspaceId))
-  // Tab titles follow chat names, so a rename or a new tab refreshes the list.
+  // Chat tabs live in the unified tabs, and their labels follow chat names, so a new tab or a
+  // rename refreshes the list.
   const tabTitles = useAppStore((s) =>
-    (s.tabsByWorktree[workspaceId] ?? []).map((tab) => tab.title).join('\n')
+    (s.unifiedTabsByWorktree[workspaceId] ?? []).map((tab) => tab.label).join('\n')
   )
   const [open, setOpen] = useState(false)
   const [chats, setChats] = useState<AssistantChatRow[] | 'failed'>([])
