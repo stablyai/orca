@@ -73,9 +73,10 @@ function folderGroup(names: string[]): WorkspaceCleanupWorkspace[] {
 
 async function runCleanup(
   workspaces: WorkspaceCleanupWorkspace[],
-  onRemove: (call: number) => void = () => {}
+  onRemove: (call: number) => void = () => {},
+  freshGroup: WorkspaceCleanupWorkspace[] = workspaces
 ): Promise<{ outcomes: Record<string, unknown>; removed: number }> {
-  collectWorkspacesMock.mockResolvedValue(workspaces)
+  collectWorkspacesMock.mockResolvedValue(freshGroup)
   let calls = 0
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removeWorkspacesForCleanup only calls removeManagedWorktree and getExistingOrchestrationDb here.
   const runtime = {
@@ -135,4 +136,21 @@ it('keeps the remaining members once one is kept at its own final check', async 
   expect(outcomes.a).toMatchObject({ outcome: 'removed' })
   expect(outcomes.b).toMatchObject({ outcome: 'kept', keepCause: 'jujutsu-workspace' })
   expect(outcomes.c).toMatchObject({ outcome: 'kept', keepCause: 'folder-workspace-sibling' })
+})
+
+it('holds the planned members when a member that joined the folder later gains a jj marker', async () => {
+  const [a, b, c] = folderGroup(['a', 'b', 'c'])
+  // C joined after cleanup planned, so it is in the fresh group but not among the removals.
+  terminalActivityMock.mockImplementation(async (_runtime, worktreeId) => {
+    if (worktreeId === 'c') {
+      mkdirSync(join(c.ref.path, '.jj'))
+    }
+    return 'idle'
+  })
+
+  const { outcomes, removed } = await runCleanup([a, b], () => {}, [a, b, c])
+
+  expect(removed).toBe(0)
+  expect(outcomes.a).toMatchObject({ outcome: 'kept', keepCause: 'folder-workspace-sibling' })
+  expect(outcomes.b).toMatchObject({ outcome: 'kept', keepCause: 'folder-workspace-sibling' })
 })

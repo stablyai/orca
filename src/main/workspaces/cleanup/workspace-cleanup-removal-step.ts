@@ -259,9 +259,9 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
           // after the decision still keeps every sibling, whichever one would be removed first.
           const jjHeld = new Set<string>()
           if (folderKey && allGoing) {
-            for (const id of expectedIds) {
-              const member = byId.get(id)?.workspace
-              if (member && (await mayBeJjWorkspace(member.ref.path, signal))) {
+            // Every current member, including one that joined the folder after cleanup planned.
+            for (const [id, { workspace: member }] of byId) {
+              if (await mayBeJjWorkspace(member.ref.path, signal)) {
                 jjHeld.add(id)
               }
             }
