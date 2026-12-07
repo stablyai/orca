@@ -50,7 +50,7 @@
   "defs": {
     "IdentityBlock": {
       "el": "Stack",
-      "props": { "fill": true, "gap": "md", "hoverGroup": true, "marker": "hover-trigger" },
+      "props": { "fill": true, "gap": "xs", "hoverGroup": true, "marker": "hover-trigger" },
       "children": [
         {
           "el": "Row",
