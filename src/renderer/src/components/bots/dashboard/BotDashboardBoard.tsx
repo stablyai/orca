@@ -30,7 +30,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { getBotPurpose } from '../bot-purpose-cache'
+import { useBotPurposeReader } from '../bot-purpose-cache'
 import { botSidebarEntryKey } from '../bot-sidebar-entry-keys'
 import { useBotHostLabels } from '../use-bot-host-label'
 import { BotDashboardCard } from './BotDashboardCard'
@@ -71,6 +71,8 @@ export function BotDashboardBoard({
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<BotDashboardFilters>(NO_FILTERS)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  // Subscribed, so a purpose a row publishes later re-runs the search.
+  const readPurpose = useBotPurposeReader()
   useDashboardSearchShortcut(searchInputRef)
 
   const hostIds = useMemo(() => [...new Set(facts.map((fact) => fact.bot.hostId))], [facts])
@@ -99,7 +101,7 @@ export function BotDashboardBoard({
       matchesBotDashboardQuery(query, [
         fact.bot.name,
         hostLabel(fact.bot.hostId),
-        getBotPurpose(fact.key) ?? '',
+        readPurpose(fact.key) ?? '',
         ...fact.groupKeys.map((key) => groupNames.get(key) ?? '')
       ])
   )
