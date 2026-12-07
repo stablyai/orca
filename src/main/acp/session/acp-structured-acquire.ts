@@ -154,8 +154,10 @@ export async function acquireAcpStructuredSession(input: {
       agent: spec.agent,
       agentName,
       generation,
-      ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
-      onAgentTurnEnded: relayed?.turns.agentTurnEnded,
+      ...((relayed?.child.relayId ?? connection.relayId)
+        ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
+        : {}),
+      onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
       providerSessionId,
       dialect: spec.dialect,
       now,

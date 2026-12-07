@@ -131,7 +131,7 @@ export function isAgentSessionPendingProviderSwitch(
     (pending.forSubmission === undefined ||
       (typeof pending.forSubmission === 'string' &&
         pending.forSubmission.length > 0 &&
-        pending.forSubmission.length <= MAX_DIVIDER_ID_LENGTH))
+        pending.forSubmission.length <= MAX_OPTION_KEY_OR_VALUE))
   )
 }
 

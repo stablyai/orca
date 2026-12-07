@@ -36,8 +36,8 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:fetchInactiveClaudeAccounts', (_event, nativeChatPreview?: boolean) =>
     rateLimits.fetchInactiveClaudeAccountsOnOpen(nativeChatPreview === true, 'manual')
   )
-  ipc.handle('rateLimits:fetchInactiveCodexAccounts', () =>
-    rateLimits.fetchInactiveCodexAccountsOnOpen()
+  ipc.handle('rateLimits:fetchInactiveCodexAccounts', (_event, force?: boolean) =>
+    rateLimits.fetchInactiveCodexAccountsOnOpen(force === true)
   )
   ipc.handle('rateLimits:refreshGrok', () => rateLimits.refreshGrok())
   ipc.handle('rateLimits:refreshCursor', () => rateLimits.refreshCursor())

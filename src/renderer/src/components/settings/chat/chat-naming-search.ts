@@ -8,7 +8,7 @@ export const getChatNamingSearchEntry = createLocalizedCatalog((): SettingsSearc
   title: translate('settings.chat.names.title', 'Chat names'),
   description: translate(
     'settings.chat.names.description',
-    'Use each chat’s agent to name it from its first message. Choose another naming agent in Advanced. Until a name is generated, a chat shows its first message.'
+    'New chats use their first message as a title. Set a custom naming recipe in Advanced to generate names automatically.'
   ),
   keywords: [
     ...translateSearchKeyword('settings.chat.names.enable', 'Name chats automatically'),

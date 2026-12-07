@@ -3,13 +3,8 @@
  * it, so a one-off registry miss can't make the act and a gate disagree on which distro it is.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { runProcess } from '@orca/process-host'
 import { getCachedWslDistros, listWslDistrosAsync } from './distro-catalog'
-import {
-  lxssRegQuerySpec,
-  parseDefaultWslDistroId,
-  parseWslDistroRegistrations
-} from './wsl-distro-registry-id'
+import { readLxssRegistry } from './wsl-distro-registry-id'
 
 /** WSL couldn't say which distro is the default (registry and `wsl --list` both failed). */
 export const UNRESOLVED_WSL_DEFAULT = Symbol('unresolved WSL default distro')
@@ -24,16 +19,15 @@ const pinned = new AsyncLocalStorage<{ value: WslDefaultDistro; active: boolean 
 
 async function readRegistryDefault(): Promise<{ distro: string | null } | 'unreadable'> {
   try {
-    const result = await runProcess(lxssRegQuerySpec())
-    if (result.code !== 0) {
+    const lxss = await readLxssRegistry()
+    if (!lxss) {
       return 'unreadable'
     }
-    const registrations = parseWslDistroRegistrations(result.stdout)
+    const { registrations, defaultId } = lxss
     if (registrations.length === 0) {
       // No distro registered: wsl.exe has nothing to start.
       return { distro: null }
     }
-    const defaultId = parseDefaultWslDistroId(result.stdout)
     const match = registrations.find(({ id }) => id === defaultId)
     return match ? { distro: match.distro } : 'unreadable'
   } catch {

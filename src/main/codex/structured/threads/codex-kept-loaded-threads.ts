@@ -152,3 +152,37 @@ export async function loadedChildren(input: {
   const children = [...active, ...unknown, ...idle].slice(0, Math.max(0, input.room))
   return { children, skipped }
 }
+
+/** Order spawned helpers so active/followed helpers (and their ancestors) stay within MAX_SNAPSHOT_THREADS ahead of older completed spawns. */
+export function selectPrioritizedCodexSpawns<TSpawn extends { threadId: string }>(input: {
+  primary: string
+  spawned: ReadonlyMap<string, TSpawn>
+  working: ReadonlyMap<string, string | null | undefined>
+  followedChildren: readonly string[]
+}): [string, TSpawn][] {
+  const active = new Set<string>([...input.working.keys(), ...input.followedChildren])
+  active.delete(input.primary)
+  for (const child of active) {
+    const parent = input.spawned.get(child)?.threadId ?? input.working.get(child)
+    if (parent && parent !== input.primary) {
+      active.add(parent)
+    }
+  }
+  const activeSpawns: [string, TSpawn][] = []
+  const historicalSpawns: [string, TSpawn][] = []
+  for (const entry of input.spawned) {
+    ;(active.has(entry[0]) ? activeSpawns : historicalSpawns).push(entry)
+  }
+  let unspawnedActive = 0
+  for (const child of active) {
+    if (!input.spawned.has(child)) {
+      unspawnedActive += 1
+    }
+  }
+  const room = Math.max(0, MAX_SNAPSHOT_THREADS - 1 - activeSpawns.length - unspawnedActive)
+  const keptHistorical =
+    historicalSpawns.length > room
+      ? historicalSpawns.slice(historicalSpawns.length - room)
+      : historicalSpawns
+  return [...activeSpawns, ...keptHistorical]
+}

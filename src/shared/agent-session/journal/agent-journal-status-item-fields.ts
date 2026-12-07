@@ -36,4 +36,6 @@ export type AgentJournalStatusItemFields = {
   harnessSwitch?: AgentSessionHarnessSwitchRow
   /** On a compaction divider: the context sizes the provider reported around it. */
   compaction?: AgentSessionCompactionTokens
+  /** Set on a root `providerRetrying` row when the host also published live retry activity; clients hide it. */
+  liveRetryShown?: true
 }
