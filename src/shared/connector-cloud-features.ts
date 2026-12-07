@@ -76,6 +76,9 @@ export const CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE = 'reply.choices'
  *  contract keeps it. */
 export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
 
+/** The cloud takes a proactive Slack post's `card`. */
+export const CONNECTOR_CLOUD_POST_CARD_FEATURE = 'post.card'
+
 /** The cloud takes the `activity` event and shows what a running turn is doing. Its own constant,
  *  as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
@@ -84,6 +87,11 @@ export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
  *  (cloud/packages/connector-contract/src/share-messages.ts); this Orca lists it once it takes them.
  *  Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
+
+/** Listed by this Orca, which names an existing teammate share from a repeat share_resolved's `name`;
+ *  the cloud backfills names only to a machine that lists it. Its own constant, as the cloud's
+ *  contract keeps it. */
+export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
 
 /** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events
  *  (design item 125). Its own constant, as the cloud's contract keeps it. */

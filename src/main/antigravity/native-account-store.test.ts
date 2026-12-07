@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -46,6 +46,139 @@ afterEach(() => {
 })
 
 describe('protected Antigravity account snapshots', () => {
+  it('persists a complete reorder without changing the selected login or another vault', async () => {
+    const native = harness(credential('alpha', 1))
+    const path = join(dir, 'host')
+    const reopen = () =>
+      new AntigravityAccountService(
+        createEncryptedAntigravityAccountStore(path),
+        native.backend,
+        undefined,
+        undefined,
+        undefined,
+        () => true
+      )
+    const service = reopen()
+    const alpha = (await service.addCurrentAccount()).activeAccountId!
+    native.setNative(credential('bravo', 2))
+    const bravo = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(alpha)
+    const otherStore = createEncryptedAntigravityAccountStore(join(dir, 'distro'))
+    await otherStore.write(await createEncryptedAntigravityAccountStore(path).read())
+    await service.reorderAccounts([bravo, alpha])
+    expect(await reopen().readSelection()).toEqual({
+      selectedAccountId: alpha,
+      accountIds: [bravo, alpha]
+    })
+    expect((await otherStore.read()).accounts.map(({ id }) => id)).toEqual([alpha, bravo])
+    expect(native.getNative()).toBe(credential('alpha', 1))
+
+    native.setNative(credential('charlie', 3))
+    const adding = service.addCurrentAccount()
+    const staleOrder = service.reorderAccounts([alpha, bravo])
+    const charlie = (await adding).activeAccountId!
+    await expect(staleOrder).rejects.toThrow('accounts changed')
+    await expect(service.reorderAccounts([alpha, alpha, charlie])).rejects.toThrow(
+      'accounts changed'
+    )
+    expect((await reopen().readSelection()).accountIds).toEqual([bravo, alpha, charlie])
+    await service.removeAccount(bravo)
+    expect((await reopen().listAccounts()).accounts.map(({ id }) => id)).toEqual([alpha, charlie])
+  })
+
+  it('persists custom display names across restarts, switches, refreshes, and merges without prompting keychain', async () => {
+    const h = harness(credential('alpha', 1), { keychain: true })
+    const path = join(dir, 'rename-vault')
+    const store = () => createEncryptedAntigravityAccountStore(path)
+    const reopen = () =>
+      new AntigravityAccountService(store(), h.backend, Date.now, h.lookupIdentity)
+    const service = reopen()
+    const alpha = (await service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('bravo', 2))
+    const bravo = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(alpha)
+    vi.mocked(h.backend.read).mockClear()
+
+    // Rename trims whitespace, persists without prompting keychain, and leaves native login untouched.
+    const renamed = await service.renameAccount(alpha, '  Work Pro  ')
+    expect(h.backend.read).not.toHaveBeenCalled()
+    expect(renamed).toEqual({ accountId: alpha, displayName: 'Work Pro' })
+    expect(h.getNative()).toBe(credential('alpha', 1))
+
+    // Concurrent renames while a keychain prompt is waiting both persist atomically without lost writes.
+    let releasePrompt!: () => void
+    vi.mocked(h.backend.read).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releasePrompt = () => resolve(null)
+        })
+    )
+    const promptingRead = service.readCurrentAccount()
+    await expect(
+      Promise.all([
+        service.renameAccount(alpha, 'Primary Pro'),
+        service.renameAccount(bravo, 'Secondary')
+      ])
+    ).resolves.toEqual([
+      { accountId: alpha, displayName: 'Primary Pro' },
+      { accountId: bravo, displayName: 'Secondary' }
+    ])
+    releasePrompt()
+    await promptingRead
+    expect(
+      (await store().read()).accounts.map(({ id, displayName }) => ({ id, displayName }))
+    ).toEqual([
+      { id: alpha, displayName: 'Primary Pro' },
+      { id: bravo, displayName: 'Secondary' }
+    ])
+    await service.renameAccount(alpha, 'Work Pro')
+
+    // Survives restart, account switch, and token refresh.
+    const restarted = reopen()
+    expect((await restarted.listAccounts()).accounts.find((a) => a.id === alpha)?.displayName).toBe(
+      'Work Pro'
+    )
+    await restarted.selectAccount(bravo)
+    await restarted.selectAccount(alpha)
+    h.setNative(refreshedWithoutIdToken(3, 'refresh-1'))
+    await restarted.readCurrentAccount()
+    expect((await store().read()).accounts.find((a) => a.id === alpha)?.displayName).toBe(
+      'Work Pro'
+    )
+
+    // Blank clears the name; overlong name rejects without altering saved bytes.
+    const cleared = await restarted.renameAccount(alpha, '   ')
+    expect(cleared).toEqual({ accountId: alpha, displayName: null })
+    const bytesBeforeReject = readFileSync(path)
+    await expect(restarted.renameAccount(alpha, 'x'.repeat(121))).rejects.toThrow('at most 120')
+    expect(readFileSync(path).equals(bytesBeforeReject)).toBe(true)
+
+    // Malformed displayName metadata in vault JSON is sanitized instead of failing decryption.
+    const rawVault = await store().read()
+    await store().write({
+      ...rawVault,
+      accounts: rawVault.accounts.map((account) =>
+        account.id === alpha
+          ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulating corrupt optional metadata in vault JSON.
+            ({ ...account, displayName: 'x'.repeat(200) } as typeof account)
+          : account
+      )
+    })
+    expect((await store().read()).accounts.find((a) => a.id === alpha)?.displayName).toBeUndefined()
+
+    // Renaming an unnamed login before Google identifies it preserves the alias through merge.
+    const mergeHarness = harness(refreshedWithoutIdToken(1))
+    const unnamedId = (await mergeHarness.service.addCurrentAccount({ keepUnidentified: true }))
+      .activeAccountId!
+    await mergeHarness.service.renameAccount(unnamedId, 'Primary Alias')
+    mergeHarness.setNative(credential('a', 2))
+    const namedId = (await mergeHarness.service.addCurrentAccount()).activeAccountId!
+    await mergeHarness.service.selectAccount(unnamedId)
+    mergeHarness.setNative(credential('a', 1))
+    const merged = await mergeHarness.service.listAccounts()
+    expect(merged.accounts).toMatchObject([{ id: namedId, displayName: 'Primary Alias' }])
+  })
+
   it.skipIf(process.platform === 'win32').each([
     [
       '{"auth_method":"consumer","access_token":"fixture-access","refresh_token":"typed-grant"}',
@@ -215,6 +348,31 @@ describe('protected Antigravity account snapshots', () => {
       })
       const before = readFileSync(path)
       await expect(typedStore.read()).rejects.toThrow('preserved')
+      expect(readFileSync(path)).toEqual(before)
+    }
+  })
+
+  it('reports only the failing vault-read stage while preserving saved bytes', async () => {
+    const path = join(dir, 'vault')
+    const store = createEncryptedAntigravityAccountStore(path)
+    await store.write({ accounts: [], selectedAccountId: null })
+    const secret = 'secret-account@example.invalid'
+    const encrypted = (value: string) => getSecretStore().encryptString(value)
+    const cases = [
+      ['file access', Buffer.alloc(4 * 1024 * 1024 + 1, secret)],
+      ['decryption', Buffer.from(secret)],
+      ['JSON parsing', encrypted(`{"secret":"${secret}"`)],
+      ['account validation', encrypted(JSON.stringify({ accounts: secret }))]
+    ] as const
+
+    for (const [stage, bytes] of cases) {
+      writeFileSync(path, bytes)
+      const before = readFileSync(path)
+      await expect(store.read()).rejects.toThrow(
+        new Error(
+          `Antigravity account snapshots could not be read (failed stage: ${stage}); the existing vault was preserved.`
+        )
+      )
       expect(readFileSync(path)).toEqual(before)
     }
   })

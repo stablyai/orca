@@ -115,74 +115,30 @@ function readFileForEchoVerification(args: {
   return slot.next
 }
 
-function markTabsChangedOnDisk(fileIds: string[], connectionId: string | undefined): void {
-  const state = useAppStore.getState()
-  for (const fileId of fileIds) {
-    const file = state.openFiles.find((candidate) => candidate.id === fileId)
-    // Async echo verification may outlive tab close; mark only still-open files.
-    if (file) {
-      markFileChangedOnDisk(state, file, { connectionId, origin: 'live' })
-    }
-  }
-}
+// Per-file generation so a newer disk-verification read supersedes an older one across live updates and self-move checks.
+const liveDiskVerifyGeneration = new Map<string, number>()
+let liveDiskVerifyCounter = 0
 
-export function scheduleEditorChangedOnDiskMark(
-  target: EditorExternalWatchTarget,
-  notification: EditorExternalWatchNotification,
-  fileIds: string[]
-): void {
-  if (fileIds.length === 0) {
-    return
-  }
-  const absolutePath = joinPath(notification.worktreePath, notification.relativePath)
-  const recentSelfWrite = getRecentSelfWrite(absolutePath, target.runtimeEnvironmentId)
-  // Verify disk differs from the last save before labeling its watcher echo an external change.
-  if (!recentSelfWrite || recentSelfWrite.content === null) {
-    markTabsChangedOnDisk(fileIds, target.connectionId)
-    return
-  }
-  void readFileForEchoVerification({
-    runtimeEnvironmentId: target.runtimeEnvironmentId,
-    filePath: absolutePath,
-    relativePath: notification.relativePath,
-    worktreeId: notification.worktreeId,
-    connectionId: target.connectionId
-  })
-    .then((result) => {
-      if (result.isBinary || result.content !== recentSelfWrite.content) {
-        markTabsChangedOnDisk(fileIds, target.connectionId)
-      }
-    })
-    .catch(() => {
-      // Unreadable disk cannot disprove conflict; keep it visible instead of risking silent overwrite.
-      markTabsChangedOnDisk(fileIds, target.connectionId)
-    })
-}
-
-// Per-file generation so a newer echo-verify read supersedes an older one — an overlapping read can't apply a stale verdict.
-const liveMoveVerifyGeneration = new Map<string, number>()
-let liveMoveVerifyCounter = 0
-
-type LiveMoveVerifyCandidate = {
+type LiveDiskVerifyCandidate = {
   fileId: string
   baseline: string | undefined
   generation: number
-  /** The move that installed the provenance; a newer move re-homing the tab supersedes this verification, even across a rekey. */
+  /** Present for self-move verification; a newer move re-homing the tab supersedes this verification, even across a rekey. */
   operationId?: string
 }
 
 // Fails closed: `false` (anything but a proven match) surfaces the conflict; `null` (unread, on a resync) proves nothing.
-function resolveLiveMoveVerification(
-  candidate: LiveMoveVerifyCandidate,
+function resolveLiveDiskVerification(
+  candidate: LiveDiskVerifyCandidate,
   matchesDisk: boolean | null,
   connectionId: string | undefined,
   consumeProvenance: boolean
 ): void {
   const { fileId, baseline, generation, operationId } = candidate
-  if (liveMoveVerifyGeneration.get(fileId) !== generation) {
+  if (liveDiskVerifyGeneration.get(fileId) !== generation) {
     return
   }
-  liveMoveVerifyGeneration.delete(fileId)
+  liveDiskVerifyGeneration.delete(fileId)
   const state = useAppStore.getState()
   const file = state.openFiles.find((candidateFile) => candidateFile.id === fileId)
   if (
@@ -203,6 +159,92 @@ function resolveLiveMoveVerification(
   }
 }
 
+function scheduleDirtyTabDiskVerification(
+  target: EditorExternalWatchTarget,
+  file: OpenFile,
+  opts: {
+    expectedSelfWriteContent?: string | null
+    operationId?: string
+    consumeProvenance?: boolean
+    resync?: boolean
+  } = {}
+): void {
+  const {
+    expectedSelfWriteContent = null,
+    operationId,
+    consumeProvenance = false,
+    resync = false
+  } = opts
+  const generation = ++liveDiskVerifyCounter
+  liveDiskVerifyGeneration.set(file.id, generation)
+  const candidate: LiveDiskVerifyCandidate = {
+    fileId: file.id,
+    baseline: file.lastKnownDiskSignature,
+    generation,
+    operationId
+  }
+  const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
+  // Cross-worktree tabs must read their own absolute paths, not paths joined under the initiating workspace.
+  void readFileForEchoVerification({
+    runtimeEnvironmentId,
+    filePath: file.filePath,
+    relativePath: file.relativePath,
+    worktreeId: file.worktreeId,
+    connectionId: target.connectionId,
+    expectedExternalSshTargetId: file.externalSshTargetId
+  })
+    .then((result) => {
+      const matchesDisk =
+        !result.isBinary &&
+        ((expectedSelfWriteContent !== null && result.content === expectedSelfWriteContent) ||
+          (candidate.baseline !== undefined &&
+            getDiskBaselineSignature(result.content) === candidate.baseline) ||
+          // Why: the tab's own save can land before it rebaselines; that is not an external change.
+          getRecentSelfWrite(file.filePath, runtimeEnvironmentId)?.content === result.content)
+      resolveLiveDiskVerification(candidate, matchesDisk, target.connectionId, consumeProvenance)
+    })
+    .catch(() =>
+      resolveLiveDiskVerification(
+        candidate,
+        resync ? null : false,
+        target.connectionId,
+        consumeProvenance
+      )
+    )
+}
+
+export function scheduleEditorChangedOnDiskMark(
+  target: EditorExternalWatchTarget,
+  notification: EditorExternalWatchNotification,
+  fileIds: string[]
+): void {
+  if (fileIds.length === 0) {
+    return
+  }
+  const state = useAppStore.getState()
+  const notificationSelfWrite = getRecentSelfWrite(
+    joinPath(notification.worktreePath, notification.relativePath),
+    target.runtimeEnvironmentId
+  )
+  for (const fileId of fileIds) {
+    const file = state.openFiles.find((candidate) => candidate.id === fileId)
+    if (!file || !file.isDirty || file.externalMutation === 'changed') {
+      continue
+    }
+    const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
+    const expectedSelfWriteContent =
+      (getRecentSelfWrite(file.filePath, runtimeEnvironmentId) ?? notificationSelfWrite)?.content ??
+      null
+    // Verify disk differs from baseline or last save before labeling a metadata/xattr echo an external conflict.
+    if (file.lastKnownDiskSignature === undefined && expectedSelfWriteContent === null) {
+      liveDiskVerifyGeneration.delete(file.id)
+      markFileChangedOnDisk(state, file, { connectionId: target.connectionId, origin: 'live' })
+      continue
+    }
+    scheduleDirtyTabDiskVerification(target, file, { expectedSelfWriteContent })
+  }
+}
+
 /** Verifies destination echoes latched before a completed editor path rekey. */
 export function verifyLatchedEditorMoveDestinations(
   worktreePath: string,
@@ -213,14 +255,13 @@ export function verifyLatchedEditorMoveDestinations(
   const gated = fileIds.filter(
     (id) => state.openFiles.find((file) => file.id === id)?.pendingSelfMoveEcho
   )
-  if (gated.length === 0) {
-    return
+  if (gated.length > 0) {
+    scheduleEditorSelfMoveEchoVerification(
+      { worktreeId: '', worktreePath, connectionId, runtimeEnvironmentId: null },
+      gated,
+      false
+    )
   }
-  scheduleEditorSelfMoveEchoVerification(
-    { worktreeId: '', worktreePath, connectionId, runtimeEnvironmentId: null },
-    gated,
-    false
-  )
 }
 
 /** `resync`: a watch reconnect check, where a failed read leaves the tab to its guarded save. */
@@ -230,50 +271,17 @@ export function scheduleEditorSelfMoveEchoVerification(
   consumeProvenance: boolean,
   resync = false
 ): void {
-  if (fileIds.length === 0) {
-    return
-  }
   const state = useAppStore.getState()
   for (const fileId of fileIds) {
     const file = state.openFiles.find((candidate) => candidate.id === fileId)
     if (!file || !file.isDirty || file.externalMutation === 'changed') {
       continue
     }
-    const generation = ++liveMoveVerifyCounter
-    liveMoveVerifyGeneration.set(fileId, generation)
-    const candidate: LiveMoveVerifyCandidate = {
-      fileId,
-      baseline: file.lastKnownDiskSignature,
-      generation,
-      operationId: file.pendingSelfMoveEcho?.operationId
-    }
-    // Cross-worktree tabs must read their own absolute paths, not paths joined under the initiating workspace.
-    void readFileForEchoVerification({
-      runtimeEnvironmentId: file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId,
-      filePath: file.filePath,
-      relativePath: file.relativePath,
-      worktreeId: file.worktreeId,
-      connectionId: target.connectionId,
-      expectedExternalSshTargetId: file.externalSshTargetId
+    scheduleDirtyTabDiskVerification(target, file, {
+      operationId: file.pendingSelfMoveEcho?.operationId,
+      consumeProvenance,
+      resync
     })
-      .then((result) => {
-        const matchesDisk =
-          !result.isBinary &&
-          ((candidate.baseline !== undefined &&
-            getDiskBaselineSignature(result.content) === candidate.baseline) ||
-            // Why: the tab's own save can land before it rebaselines; that is not an external change.
-            getRecentSelfWrite(file.filePath, file.runtimeEnvironmentId)?.content ===
-              result.content)
-        resolveLiveMoveVerification(candidate, matchesDisk, target.connectionId, consumeProvenance)
-      })
-      .catch(() =>
-        resolveLiveMoveVerification(
-          candidate,
-          resync ? null : false,
-          target.connectionId,
-          consumeProvenance
-        )
-      )
   }
 }
 

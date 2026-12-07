@@ -22,13 +22,14 @@ import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
 import type { OwnerUsageState } from './owner-usage-rate-limits'
+import { useWslAntigravityOwnerUsage } from './use-wsl-antigravity-owner-usage'
 import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
 const EXPIRY_SLACK_MS = 50
 
-function isDistroTarget(target: RateLimitRuntimeTarget, distro: string): boolean {
-  return target.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
+function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
+  return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
 }
 
 function selectedAccount(
@@ -84,10 +85,14 @@ function providerState(
 export function useWslOwnerUsage(
   distro: string | null,
   local: RateLimitState,
-  ownerLabel: string
+  ownerLabel: string,
+  options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
-  refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>
+  refresh: (
+    displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+    refreshProvider?: ProviderRateLimits['provider']
+  ) => Promise<void>
 } {
   const t = useTranslate()
   // Why: a switch changes these, so the distro re-reads without any switcher calling in.
@@ -105,6 +110,11 @@ export function useWslOwnerUsage(
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
   const claudeEntry = useEntry(claudeKey)
   const codexEntry = useEntry(codexKey)
+  const antigravity = useWslAntigravityOwnerUsage(
+    distro,
+    local,
+    options?.includeAntigravity ?? true
+  )
   const selection = useMemo<WslProviderSelection>(
     () => ({
       ...(claudeKey ? { claude: claudeAccount } : {}),
@@ -163,7 +173,8 @@ export function useWslOwnerUsage(
     }
     const providers = {
       claude: providerState(claudeLive, local.claude, claudeEntry),
-      codex: providerState(codexLive, local.codex, codexEntry)
+      codex: providerState(codexLive, local.codex, codexEntry),
+      antigravity: antigravity.provider
     }
     const notShown = t(
       'auto.components.status.bar.UsageRosterPanel.wslUsageNotShown',
@@ -173,35 +184,59 @@ export function useWslOwnerUsage(
     return {
       kind: 'remote',
       ownerLabel,
-      rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t)
+      rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
     }
-  }, [distro, local, claudeLive, codexLive, claudeEntry, codexEntry, ownerLabel, t])
+  }, [
+    distro,
+    local,
+    claudeLive,
+    codexLive,
+    claudeEntry,
+    codexEntry,
+    antigravity.provider,
+    antigravity.accounts,
+    ownerLabel,
+    t
+  ])
 
   const { claudeTarget, codexTarget } = local
   // Why: the GLM chip shows this desktop's saved-plan reading; a disabled one stays unfetched.
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
+  const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
-    async (displayedAccounts: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']) => {
+    async (
+      displayedAccounts: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex'],
+      refreshProvider?: ProviderRateLimits['provider']
+    ) => {
       if (!distro) {
         return
       }
+      const all = refreshProvider === undefined
       // Why: a live provider refreshes through the desktop's own poller; the rest re-read the distro.
-      const showClaude = displayedAccounts.includes('claude')
-      const showCodex = displayedAccounts.includes('codex')
+      const showClaude = all ? displayedAccounts.includes('claude') : refreshProvider === 'claude'
+      const showCodex = all ? displayedAccounts.includes('codex') : refreshProvider === 'codex'
+      // Antigravity runs on its own slow CLI lane; never block Claude/Codex/GLM refresh behind it.
+      if (all || refreshProvider === 'antigravity') {
+        refreshAntigravity()
+      }
       await Promise.all([
-        requestWslOwnerUsage(
-          distro,
-          {
-            ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
-            ...(showCodex && codexKey ? { codex: codexAccount } : {})
-          },
-          true
-        ),
+        (showClaude && claudeKey) || (showCodex && codexKey)
+          ? requestWslOwnerUsage(
+              distro,
+              {
+                ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
+                ...(showCodex && codexKey ? { codex: codexAccount } : {})
+              },
+              true
+            )
+          : null,
         claudeLive && showClaude
           ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget)
           : null,
         codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
-        refreshGlm ? window.api.rateLimits.refreshZcode() : null
+        (all || refreshProvider === 'zcode') && refreshGlm
+          ? window.api.rateLimits.refreshZcode()
+          : null
       ])
     },
     [
@@ -214,6 +249,7 @@ export function useWslOwnerUsage(
       codexLive,
       claudeTarget,
       codexTarget,
+      refreshAntigravity,
       refreshGlm
     ]
   )

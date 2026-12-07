@@ -1,8 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { sortNativeChatSessionOptions } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-snapshot'
 import {
@@ -18,7 +17,6 @@ import {
   nativeChatOptionsPillTitle,
   nativeChatSessionOptionActionLabel,
   nativeChatSessionChoiceLabel,
-  nativeChatSessionChoiceShortLabel,
   selectedNativeChatChoice,
   nativeChatSessionOptionDisabledReason
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -32,6 +30,11 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
+import { HarnessSwitcherWarmUp, requestHarnessWarmUp } from './HarnessSwitcherWarmUp'
+import {
+  harnessSwitchOptionsLabel,
+  sessionOptionTriggerCopy
+} from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
@@ -77,16 +80,6 @@ function withPendingValue(
     }
   }
   return descriptor
-}
-
-// Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).
-function pillAccessibleName(title: string, value: string, t: Translate = translate): string {
-  return value === title
-    ? title
-    : t('components.native-chat.composer.pillAccessibleName', '{{value0}} {{value1}}', {
-        value0: title,
-        value1: value
-      })
 }
 
 function SessionOptionPopover(props: {
@@ -143,63 +136,58 @@ function SessionOptionPopover(props: {
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
+  const targetSelection = harnessSwitch?.pickedTargetSelection
   const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
-  const modelLabel = pendingSwitch
-    ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel)
-    : liveModelLabel
+  const modelLabel =
+    harnessSwitch?.targetModelLabel ??
+    targetSelection?.options?.model ??
+    (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
-  const optionsLabel = pendingSwitch
-    ? pendingSwitch.effort
-      ? nativeChatSessionChoiceShortLabel(
-          { value: pendingSwitch.effort, label: pendingSwitch.effort },
-          say,
-          'effort'
-        )
-      : ''
+  const optionsLabel = harnessSwitch
+    ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
     : liveOptionsLabel
-  const baseTooltipLabel = pendingSwitch
-    ? [modelLabel, shownAgentLabel !== modelLabel ? shownAgentLabel : null, optionsLabel || null]
-        .filter(Boolean)
-        .join(' · ')
-    : knownModel
-      ? [
-          modelLabel,
-          shownAgentLabel && shownAgentLabel !== modelLabel ? shownAgentLabel : null,
-          effortChoice ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort') : null
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : (shownAgentLabel ?? t('components.native-chat.composer.modelAndEffort', 'Model and effort'))
-  const pendingSwitchHint = pendingSwitch
-    ? t(
-        'components.native-chat.harnessSwitch.pendingNextTurn',
-        'Switches to {{agent}} for your next message',
-        { agent: structuredAgentLabel(pendingSwitch.agent) }
-      )
+  const effortLabel = effortChoice
+    ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort')
     : null
-  const modelName =
-    knownModel || pendingSwitch
-      ? pillAccessibleName(modelTitle, baseTooltipLabel, t)
-      : baseTooltipLabel
-  const optionsTitle = nativeChatOptionsPillTitle(options, say)
+  // A steer stays with the running agent, so the hint waits until a send would switch.
+  const pendingSwitchHint =
+    pendingSwitch && !harnessSwitch?.nextSendSteers
+      ? t(
+          'components.native-chat.harnessSwitch.pendingNextTurn',
+          'Switches to {{agent}} for your next message',
+          { agent: structuredAgentLabel(pendingSwitch.agent) }
+        )
+      : null
+  const {
+    accessibleName,
+    tooltipLabel: baseTooltipLabel,
+    ariaDescription
+  } = sessionOptionTriggerCopy(
+    Boolean(harnessSwitch),
+    modelLabel,
+    optionsLabel,
+    shownAgentLabel,
+    Boolean(knownModel),
+    pendingSwitch,
+    pendingSwitchHint,
+    effortLabel,
+    modelTitle,
+    nativeChatOptionsPillTitle(options, say),
+    t,
+    say
+  )
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
     options.length > 0 && options.every((descriptor) => !descriptor.settable)
       ? nativeChatSessionOptionDisabledReason(options[0]?.disabledReason, say)
       : null
 
-  // Different descriptors can save together; hold only a repeat of the same pick.
   const set = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
     if (pendingIds.has(descriptor.id)) {
       return
     }
     focusReturn.notePick()
-    // Why: effort is the last thing set before typing, so its level closes the picker.
-    if (descriptor.id === 'effort') {
-      setOpen(false)
-    }
-    // During a provider fallback, picking the saved model is a real change.
     if (
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||
@@ -212,7 +200,6 @@ function SessionOptionPopover(props: {
     if (pendingIds.has(descriptor.id)) {
       return
     }
-    // Why: agent-picker opens the TUI, and that picker owns focus.
     if (descriptor.action?.type !== 'agent-picker') {
       focusReturn.notePick()
     }
@@ -222,18 +209,17 @@ function SessionOptionPopover(props: {
 
   return (
     <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
+      {harnessSwitch && !harnessSwitch.entries ? (
+        <HarnessSwitcherWarmUp harnessSwitch={harnessSwitch} />
+      ) : null}
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
-        agentLabel={shownAgentLabel}
         modelLabel={modelLabel}
         optionsLabel={optionsLabel}
         tooltipLabel={baseTooltipLabel}
         pendingSwitchHint={pendingSwitchHint}
-        accessibleName={
-          optionsLabel && !pendingSwitch
-            ? `${modelName}, ${pillAccessibleName(optionsTitle, optionsLabel, t)}`
-            : modelName
-        }
+        accessibleName={accessibleName}
+        ariaDescription={ariaDescription}
         disabled={!canOpen}
         disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
         dispatched={
@@ -242,6 +228,7 @@ function SessionOptionPopover(props: {
             options.some(sessionOptionDispatchUnconfirmed))
         }
         triggerRef={focusReturn.triggerRef}
+        onWarm={harnessSwitch ? requestHarnessWarmUp : undefined}
         // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' && canOpen) {
@@ -270,6 +257,7 @@ function SessionOptionPopover(props: {
           if (optionId) {
             const row = content.querySelector(`[data-option-id="${CSS.escape(optionId)}"]`)
             const control =
+              row?.querySelector<HTMLElement>('[role="slider"]:not([aria-disabled])') ??
               row?.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ??
               row?.querySelector<HTMLElement>('button:not(:disabled)')
             if (control) {
@@ -306,12 +294,10 @@ function SessionOptionPopover(props: {
             <NativeChatHarnessSwitcherPopover
               harnessSwitch={harnessSwitch}
               model={model}
-              modelReason={modelReason}
               options={options}
               pendingIds={pendingIds}
               cliUpdate={props.cliUpdate}
               onSetOption={set}
-              onAction={act}
               onClose={() => setOpen(false)}
               onNotePick={focusReturn.notePick}
             />
@@ -385,7 +371,7 @@ function NativeChatSessionOptionPickersInner({
     .filter((descriptor) => descriptor.id !== 'interactionMode')
     .map((descriptor) => withPendingValue(descriptor, pending.get(descriptor.id) ?? null))
 
-  const markPending = (id: string) => (pick: PendingPick | null) => {
+  const markPending = (id: string) => (pick: PendingPick | null) =>
     setPending((current) => {
       const next = new Map(current)
       if (pick === null) {
@@ -393,10 +379,8 @@ function NativeChatSessionOptionPickersInner({
       } else {
         next.set(id, pick)
       }
-      // Back at the empty default, the kept entry is deleted.
       return next.size === 0 ? NO_PENDING_PICKS : next
     })
-  }
 
   return (
     <div className="flex min-w-0 items-center text-chat-foreground-faint">

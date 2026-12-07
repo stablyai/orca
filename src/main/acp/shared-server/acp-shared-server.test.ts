@@ -22,6 +22,7 @@ import { deliverAntigravityInstructions } from '../launch/acp-instructions'
 import { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agent.test-support'
 import { acpSharedServerSpec } from './acp-shared-server-key'
+import { MAX_PAUSED_QUEUE_BYTES } from './acp-shared-server-lease-state'
 import { AcpSharedServerPool } from './acp-shared-server-pool'
 import type { AcpSharedServerProcess } from './acp-shared-server-types'
 
@@ -693,15 +694,13 @@ describe('AcpSharedServerPool', () => {
       }
     })
     l1Over.pauseReading()
-    const big = 'x'.repeat(2_200_000)
-    spawned[0]!.agent.notify('session/update', {
-      sessionId: sOver.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
-    })
-    spawned[0]!.agent.notify('session/update', {
-      sessionId: sOver.sessionId,
-      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
-    })
+    const big = 'x'.repeat(Math.floor(MAX_PAUSED_QUEUE_BYTES / 4))
+    for (let i = 0; i < 5; i += 1) {
+      spawned[0]!.agent.notify('session/update', {
+        sessionId: sOver.sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: big } }
+      })
+    }
     await vi.waitFor(() => expect(l1OverflowErr?.message).toMatch(/paused notification buffer/))
     spawned[0]!.agent.notify('session/update', {
       sessionId: s2.sessionId,

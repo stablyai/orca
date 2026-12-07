@@ -5,6 +5,7 @@ import type { PtySubprocessOptions } from './pty-subprocess'
 
 afterEach(() => {
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 it('drops the inherited Chromium crashpad pipe but keeps an explicit one (#19792)', () => {
@@ -78,4 +79,13 @@ it('suppresses the Oh-My-Zsh update prompt only for startup commands, keeping ca
   expect(
     launchEnv({ command: 'codex', env: { DISABLE_AUTO_UPDATE: 'false' } }).DISABLE_AUTO_UPDATE
   ).toBe('false')
+})
+
+it('strips the compatibility layer Windows applied to Orca.exe before spawning a pane (#58145)', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  vi.stubEnv('__COMPAT_LAYER', 'DetectorsAppHealth')
+
+  const env = createDaemonPtyEnvironment({ sessionId: 'pane', cols: 80, rows: 24 })
+
+  expect(env.__COMPAT_LAYER).toBeUndefined()
 })

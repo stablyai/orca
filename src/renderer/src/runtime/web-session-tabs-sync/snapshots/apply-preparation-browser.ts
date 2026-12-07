@@ -7,6 +7,9 @@ import {
   browserWorkspaceHasRemoteEnvironmentPage,
   browserWorkspaceHasClientHostedEnvironmentPage
 } from '../tab-projection/mirrored-browser-tabs'
+import { browserWorkspaceOwnedByRemovedEnvironment } from '../tab-projection/removed-environment-browser-retirement'
+import { findMergedMirroredBrowserEntry } from '../tab-projection/mirrored-browser-tab-dedupe'
+import type { MirroredBrowserTab } from '../state'
 import { buildMirroredEditorTabs } from '../tab-projection/tab-builders'
 import {
   buildMirroredAgentTabs,
@@ -89,14 +92,45 @@ export function prepareWebSessionTabsSnapshotBrowser(
   const mirroredBrowserWorkspaceIds = new Set(
     mirroredBrowserTabs.map((entry) => entry.workspace.id)
   )
+  const mirroredEntryByPageId = new Map<string, MirroredBrowserTab>()
+  for (const entry of mirroredBrowserTabs) {
+    mirroredEntryByPageId.set(entry.page.id, entry)
+    mirroredEntryByPageId.set(entry.remotePageId, entry)
+  }
   const currentBrowserTabs = state.browserTabsByWorktree[worktreeId] ?? []
+  const mergedBrowserWorkspaceToMirrored = new Map<string, MirroredBrowserTab>()
+  if (reconcilesBrowserTabs && mirroredEntryByPageId.size > 0) {
+    for (const workspace of currentBrowserTabs) {
+      if (mirroredBrowserWorkspaceIds.has(workspace.id)) {
+        continue
+      }
+      const matched = findMergedMirroredBrowserEntry(
+        state,
+        workspace,
+        environmentId,
+        mirroredEntryByPageId
+      )
+      if (matched) {
+        mergedBrowserWorkspaceToMirrored.set(workspace.id, matched)
+      }
+    }
+  }
   const removedBrowserWorkspaceIds = new Set(
     (reconcilesBrowserTabs ? currentBrowserTabs : [])
       .filter((tab) => {
-        if (mirroredBrowserWorkspaceIds.has(tab.id)) {
+        if (
+          mirroredBrowserWorkspaceIds.has(tab.id) ||
+          mergedBrowserWorkspaceToMirrored.has(tab.id) ||
+          browserWorkspaceOwnedByRemovedEnvironment(state, tab, environmentId)
+        ) {
           return true
         }
-        if (!browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId)) {
+        if (
+          !browserWorkspaceHasRemoteEnvironmentPage(state, tab, environmentId) ||
+          // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
+          (!hostSnapshotAffirmsClientHostedPages(snapshot) &&
+            browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId))
+        ) {
           return false
         }
         // Staged/restored handles predate host proof; absence cannot cull optimistic creates or recovering pages before publication.
@@ -105,13 +139,6 @@ export function prepareWebSessionTabsSnapshotBrowser(
             const handle = state.remoteBrowserPageHandlesByPageId[page.id]
             return handle?.staged === true || handle?.restoredFromSession === true
           })
-        ) {
-          return false
-        }
-        // Desktop guests survive runtime restart. Hold client-hosted rows until worktree publication or the bounded unreconciled flag clears; unpublished empty frames prove no close.
-        if (
-          !hostSnapshotAffirmsClientHostedPages(snapshot) &&
-          browserWorkspaceHasClientHostedEnvironmentPage(state, tab, environmentId)
         ) {
           return false
         }
@@ -260,6 +287,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
     nextRemoteBrowserPageIds,
     mirroredBrowserTabs,
     mirroredBrowserWorkspaceIds,
+    mergedBrowserWorkspaceToMirrored,
     currentBrowserTabs,
     removedBrowserWorkspaceIds,
     retainedBrowserTabs,

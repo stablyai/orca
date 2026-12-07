@@ -20,6 +20,7 @@ import {
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
 
 type CardMenuItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -66,14 +67,14 @@ export function WorktreeCardDisplayMenuItem({
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
   const worktreeCardProperties = useAppStore((s) => s.worktreeCardProperties)
-  const hasProjectGroups = useAppStore((s) => s.projectGroups.length > 0)
+  const identityScope = useAppStore(selectWorktreeCardIdentityScope)
   const toggleProperty = useToggleCardProperty()
   const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
   // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
   const options = useMemo(
     () =>
-      getWorktreeCardDisplayOptions(hasProjectGroups).filter((opt) => !isV1Card || opt.id !== 'pr'),
-    [hasProjectGroups, isV1Card]
+      getWorktreeCardDisplayOptions(identityScope).filter((opt) => !isV1Card || opt.id !== 'pr'),
+    [identityScope, isV1Card]
   )
   const detailsRow = useAppStore((s) => s.settings?.worktreeCardDetailsRow !== false)
   return (

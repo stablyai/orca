@@ -7,8 +7,13 @@ import { reportCodexServerLaunch } from '../../app-server/codex-server-launch-te
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
-import { takeProviderRelayHandedBack } from '../../../provider-relay/app-provider-relays'
+import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
+import {
+  providerRelayRouteInstalled,
+  takeProviderRelayHandedBack
+} from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { refuseUnprovenUnroutedRun } from '../../../provider-relay/provider-relay-unrouted-gate'
 import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunOf } from '../../app-server/shared-servers/codex-shared-server-kept-runs'
@@ -35,7 +40,10 @@ export function opensSharedCodexServer(open: CodexConnectionOpen): boolean {
  *  processes from another's under a shared server, so its Stop couldn't prove the chat's commands
  *  ended. */
 export function codexConnectionOpener(
-  deps: Pick<CodexStructuredSessionAdapterDeps, 'openConnection' | 'sharedServers'>,
+  deps: Pick<
+    CodexStructuredSessionAdapterDeps,
+    'openConnection' | 'sharedServers' | 'systemDefaultHomeSelected'
+  >,
   sessionId: string,
   launch: Pick<
     CodexStructuredLaunch,
@@ -44,6 +52,7 @@ export function codexConnectionOpener(
     | 'codexVersion'
     | 'customCommand'
     | 'appBoundGrants'
+    | 'ephemeral'
     | 'threadConfig'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
@@ -54,15 +63,18 @@ export function codexConnectionOpener(
   if (deps.openConnection) {
     return deps.openConnection
   }
-  // One whose tool grants end with this app starts its own too, but first reattaches the chat's
-  // kept agent, so no second one ever runs beside it.
+  // One whose tool grants or ephemeral thread end with this app starts its own too, but first
+  // reattaches the chat's kept agent, so no second one ever runs beside it.
   if (launch.appBoundGrants) {
     traceRelayFallback('its tools are bound to this app')
+  } else if (launch.ephemeral) {
+    traceRelayFallback('its thread is ephemeral')
   }
+  const appBound = launch.appBoundGrants === true || launch.ephemeral === true
   const wantsShared = deps.sharedServers?.() === true
   const launchOwn = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
-    ...(launch.appBoundGrants ? { only: 'reattach' as const } : {}),
+    ...(appBound ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
   const own: CodexConnectionOpen = async (connectionLaunch, handlers) => {
@@ -76,19 +88,42 @@ export function codexConnectionOpener(
   // Windows never shares one (a shared server's Stop can't be attributed to one chat there), and
   // neither does a chat whose tools were given the daemon's front (a bot's): a shared server has
   // none, so its tools would end with this app.
-  const pooled =
-    !launch.customCommand &&
-    platform !== 'win32' &&
-    wantsShared &&
-    !providerRelayFrontPinned(sessionId)
+  const canShare = (): boolean =>
+    !launch.customCommand && platform !== 'win32' && !providerRelayFrontPinned(sessionId)
+  const pooled = wantsShared && canShare()
   if (!pooledRun && !pooled) {
     return own
   }
+  const systemDefaultHomeSelected = deps.systemDefaultHomeSelected
+  // Only a sharing chat's fresh server may refuse a missing ~/.codex, and only while this start and
+  // System Default are still current.
+  const freshStart =
+    pooled && systemDefaultHomeSelected && startup.attempt
+      ? codexSystemHomeMissingCheck({
+          platform,
+          codexVersion: launch.codexVersion,
+          current: () =>
+            startup.attempt?.cancelled !== true &&
+            startup.signal?.aborted !== true &&
+            deps.sharedServers?.() === true &&
+            canShare() &&
+            systemDefaultHomeSelected()
+        })
+      : undefined
   const skillRoots = codexSkillRoots({
     ...(launch.visuals ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   const open: CodexConnectionOpen = async (connectionLaunch, handlers) => {
+    if (!providerRelayRouteInstalled()) {
+      // No daemon to ask: the setting alone picks the path, and the last run's proof runs once in it.
+      if (!pooled) {
+        sharedOpeners.delete(open)
+        return own(connectionLaunch, handlers)
+      }
+      await refuseUnprovenUnroutedRun(sessionId)
+      return viaPool(connectionLaunch, handlers)
+    }
     // A chat's own agent kept from its last run is reattached as its own, never beside a pooled one;
     // a pooled run that ended lets a chat no longer pooled start its own.
     const ownNext = pooledRun
@@ -98,6 +133,9 @@ export function codexConnectionOpener(
       sharedOpeners.delete(open)
       return own(connectionLaunch, handlers)
     }
+    return viaPool(connectionLaunch, handlers)
+  }
+  const viaPool: CodexConnectionOpen = async (connectionLaunch, handlers) => {
     // A pooled thread isn't kept by a daemon start, so its tools may not name one's front.
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
@@ -107,8 +145,10 @@ export function codexConnectionOpener(
         sessionId,
         skillRoots,
         codexVersion: launch.codexVersion ?? null,
-        // A shared server runs no daemon tool front: a bot's tools here end with this app, so its run does.
-        keepable: !launch.appBoundGrants
+        ...(freshStart ? { freshStart } : {}),
+        // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
+        // history to rebuild after a restart, so either ends with this app.
+        keepable: !appBound
       })
       .then((connection) => {
         reportCodexServerLaunch('shared')

@@ -78,6 +78,8 @@ export type AzureDevOpsRequestOptions = {
   onResponse?: (response: Response) => void
   /** Credentials the caller already resolved, so the token command never runs twice per call. */
   auth?: AzureDevOpsAuthConfig
+  // Why: only a single-resource fetch may read 404 as absent; list 404s mean repo/access failure.
+  allowNotFound?: boolean
 }
 
 function envValue(name: string): string | null {
@@ -194,6 +196,9 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       }
       const body = response.status === 400 ? await response.text().catch(() => '') : ''
       await cancelUnreadResponseBody(response)
+      if (response.status === 404 && options.allowNotFound) {
+        return null
+      }
       if (
         attempt >= AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS ||
         !recordAzureDevOpsApiVersionRejection(url, response.status, body)

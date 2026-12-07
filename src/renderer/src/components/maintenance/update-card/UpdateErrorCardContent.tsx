@@ -7,7 +7,8 @@ import {
   Minus,
   Network,
   RotateCw,
-  ShieldAlert
+  ShieldAlert,
+  X
 } from 'lucide-react'
 import type { UpdateInstallBlocker } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
@@ -25,6 +26,8 @@ export type UpdateErrorCardModel = {
   variant?: 'default' | 'http1Compatibility' | 'security' | 'waiting'
   blockers?: UpdateInstallBlocker[]
   deferLabel?: string
+  /** 'dismiss' for cards with no status-bar entry to minimize to. */
+  closeKind?: 'minimize' | 'dismiss'
   /** Label-width actions aligned to the end, with the defer action before the primary. */
   compactActions?: boolean
   title: string
@@ -74,6 +77,7 @@ export function UpdateErrorCardContent({
   variant = 'default',
   blockers,
   deferLabel,
+  closeKind = 'minimize',
   compactActions = false,
   title,
   summary,
@@ -126,9 +130,13 @@ export function UpdateErrorCardContent({
           size="icon"
           className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
           onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+          aria-label={
+            closeKind === 'dismiss'
+              ? t('auto.components.UpdateCard.a726967bd3', 'Dismiss')
+              : t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')
+          }
         >
-          <Minus className="size-3.5" />
+          {closeKind === 'dismiss' ? <X className="size-3.5" /> : <Minus className="size-3.5" />}
         </Button>
       </div>
 

@@ -3,6 +3,7 @@ import {
   isOrcaForgeCredentialEnvKey,
   stripOrcaForgeCredentialEnv
 } from './orca-forge-credential-env'
+import { stripAutoAppliedWindowsCompatLayers } from './windows-compat-layer-env'
 
 // A launching Claude or Codex task's identity, messaging access and runtime selection do not belong to independent processes.
 export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
@@ -74,6 +75,7 @@ export function stripInheritedAgentSessionEnv(
       delete env[canonical]
     }
   }
+  stripAutoAppliedWindowsCompatLayers(env, platform)
 }
 
 /** Orca's own environment as an independent child's base, without the agent session that launched Orca. */
