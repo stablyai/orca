@@ -2,7 +2,7 @@ import type { WebSocket } from 'ws'
 import { encrypt } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { MobileE2EEDesktopOutboundOwner } from './mobile-e2ee-desktop-outbound-owner'
 import {
-  isMobileE2EEBinaryPayloadWithinLimit,
+  isLegacyMobileE2EEBinaryPayloadWithinLimit,
   isMobileE2EETextPayloadWithinLimit,
   mobileE2EEReplyMethod,
   resolveMobileE2EEReplyMethod,
@@ -40,7 +40,7 @@ export function createLegacyReplySenders(args: {
         return false
       }
       const method = resolveMobileE2EEReplyMethod(options?.method, defaultMethod)
-      if (!isMobileE2EEBinaryPayloadWithinLimit(response)) {
+      if (!isLegacyMobileE2EEBinaryPayloadWithinLimit(response)) {
         args.onOversize({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
         return false
       }

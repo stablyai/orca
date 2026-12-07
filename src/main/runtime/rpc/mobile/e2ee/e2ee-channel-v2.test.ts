@@ -12,7 +12,10 @@ import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
-import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+import {
+  deriveSharedKey,
+  encrypt
+} from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { RpcBinarySender, RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
@@ -466,5 +469,21 @@ describe('E2EEChannel v2', () => {
     expect(openServerFrame(ctx.ws.sent[6]!.data, 'binary', schedule, 5n)).toEqual(
       new Uint8Array([9])
     )
+  })
+
+  it('preserves the 8 MiB legacy binary admission limit separately from the v2 envelope cap', () => {
+    const ctx = setup('direct')
+    const key = deriveSharedKey(client.secretKey, server.publicKey)
+    const publicKeyB64 = Buffer.from(client.publicKey).toString('base64')
+    ctx.channel.handleRawMessage(JSON.stringify({ type: 'e2ee_hello', publicKeyB64 }))
+    ctx.channel.handleRawMessage(encrypt('{"type":"e2ee_auth","deviceToken":"valid-token"}', key))
+    const accepted: RpcBinarySendResult[] = []
+    ctx.channel.onMessage((_req, _text, binary) => {
+      accepted.push(binary(new Uint8Array(8_388_608 - 60)), binary(new Uint8Array(8_388_608 + 1)))
+    })
+    ctx.channel.handleRawMessage(encrypt('{"id":"req-1","method":"browser.screencast"}', key))
+    expect(accepted).toEqual([true, false])
+    expect(ctx.ws.sent).toHaveLength(3)
+    expect(ctx.onError).toHaveBeenCalledWith(1013, 'Outbound reply buffer overflow')
   })
 })

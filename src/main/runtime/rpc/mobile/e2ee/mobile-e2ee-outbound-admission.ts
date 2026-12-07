@@ -5,6 +5,7 @@ import {
   type WsOutboundOverflowEvidence
 } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import {
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_PAYLOAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
 } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
@@ -66,6 +67,12 @@ export function mobileE2EEBinaryPayloadAdmissionBytes(
 
 export function isMobileE2EEBinaryPayloadWithinLimit(value: Uint8Array<ArrayBufferLike>): boolean {
   return Number.isFinite(mobileE2EEBinaryPayloadAdmissionBytes(value))
+}
+
+export function isLegacyMobileE2EEBinaryPayloadWithinLimit(
+  value: Uint8Array<ArrayBufferLike>
+): boolean {
+  return value.byteLength <= REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES
 }
 
 export function isMobileE2EEOutboundItemWithinLimit(
