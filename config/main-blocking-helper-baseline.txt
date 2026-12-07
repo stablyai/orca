@@ -147,14 +147,9 @@
 7 src/main/browser/identity/mode/browser-identity-mode-store.ts
 1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
-1 src/main/browser/routing/local-host-partitions/local-ssh-browser-partition-bindings.ts # moved with the jar binding code from local-ssh-browser-partitions.ts
-1 src/main/browser/routing/local-host-partitions/local-ssh-browser-partitions.ts
-1 src/main/browser/routing/local-host-partitions/wsl-host-browser-route-partition.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
 5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
-2 src/main/browser/routing/partitions/browser-route-partition-storage-dependencies.ts
-3 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
-1 src/main/browser/routing/sessions/browser-route-session-runtime.ts
+1 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
 1 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 1 src/main/browser/sessions/profiles/browser-session-profile-retirement.ts

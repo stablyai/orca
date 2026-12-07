@@ -170,4 +170,43 @@ describe('provider handle chain at its cap', () => {
       appendAgentSessionProviderHandleLink(full, resumed(fence, null, `conversation-${fence - 1}`))
     ).toThrow('agent_session_provider_handle_chain_overflow')
   })
+
+  it('elides a trailing resume at the cap when the incoming link is another resume', () => {
+    const links: AgentSessionProviderHandleLink[] = [created(0)]
+    for (let fence = 1; fence < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1; fence += 1) {
+      links.push(forked(fence, `conversation-${fence}`, links.at(-1)!))
+    }
+    const lastConversation = `conversation-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 2}`
+    links.push(resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1, 'leaf-a', lastConversation))
+    const full = chainOf(links)
+    expect(full).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    const next = appendAgentSessionProviderHandleLink(
+      full,
+      resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS, 'leaf-b', lastConversation)
+    )
+    expect(next).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
+    expect(next.at(-1)?.linkId).toBe(`resumed-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS}`)
+    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
+  })
+
+  it('accepts a legacy Claude fork key whose serialized sessionId and leafUuid exceed 512 chars', () => {
+    const longOrigin: AgentSessionProviderHandleLink = {
+      linkId: 'created-long',
+      handle: claudeProviderHandle('s'.repeat(300), 'l'.repeat(300)),
+      origin: 'created',
+      mintedAtFence: 0,
+      observedAt: 0
+    }
+    const longKey = agentSessionProviderHandleKey(longOrigin.handle)
+    expect(longKey.length).toBeGreaterThan(512)
+    const chain = appendAgentSessionProviderHandleLink([longOrigin], {
+      linkId: 'forked-long',
+      handle: claudeProviderHandle('next-conversation', null),
+      origin: 'forked',
+      mintedAtFence: 1,
+      observedAt: 1,
+      forkedFromKey: longKey
+    })
+    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
+  })
 })
