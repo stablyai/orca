@@ -13,10 +13,11 @@ import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chro
 
 /** The Bots board's settings: where it opens, as the Agent Dashboard's "Open as". */
 export function BotDashboardSettingsMenu({
-  onSwitchToPopout,
+  onModeChanged,
   onOpenChange
 }: {
-  onSwitchToPopout: () => void
+  /** The host moves the board: the sheet hands off to the pop-out, the pop-out closes for the sheet. */
+  onModeChanged: (mode: AgentDashboardMode) => void
   onOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -26,10 +27,8 @@ export function BotDashboardSettingsMenu({
     if (next === mode) {
       return
     }
-    updateSettings({ botDashboardMode: next })
-    if (next === 'popout') {
-      onSwitchToPopout()
-    }
+    // Saved first: the pop-out closes right after, and the next open reads the setting.
+    void updateSettings({ botDashboardMode: next }).then(() => onModeChanged(next))
   }
   return (
     <DropdownMenu modal={false} onOpenChange={onOpenChange}>
