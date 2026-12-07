@@ -40,7 +40,9 @@ export function serverHostHealthLabels(
 /** Why the desktop's own WSL host lists no rows on this phone right now. */
 export type DesktopWslHostGap = {
   hostId: ExecutionHostId
-  distro: string
+  /** Absent from desktops that predate `wsl` in the list: the notice names the label as is. */
+  distro?: string
+  label: string
   reason: ServerHostDesktopReach | 'update-needed'
 }
 
@@ -51,6 +53,10 @@ export function desktopWslHostGaps(hosts: readonly MobileRelayHost[]): DesktopWs
     const reach = serverHostDesktopReach(host)
     const reason =
       reach ?? (host.wsl && host.relay === 'update-needed' ? 'update-needed' : undefined)
-    return reason ? [{ hostId: host.hostId, distro: host.wsl?.distro ?? host.label, reason }] : []
+    if (!reason) {
+      return []
+    }
+    const distro = host.wsl?.distro
+    return [{ hostId: host.hostId, label: host.label, ...(distro ? { distro } : {}), reason }]
   })
 }

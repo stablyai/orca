@@ -23,24 +23,28 @@ export function desktopWslHostNotice(
 
 // Why: a phone never starts or connects the desktop's WSL host, so each line says where to.
 function gapLine(gap: DesktopWslHostGap, computer: string, t: Translate): string {
-  const options = { distro: gap.distro, computer }
+  // An older desktop sends no distro, and its label already says the host is WSL.
+  const host = gap.distro
+    ? t('worktree.desktopWslHostNotice.distroHost', 'WSL distro {{distro}}', { distro: gap.distro })
+    : gap.label
+  const options = { host, computer }
   if (gap.reason === 'stopped') {
     return t(
       'worktree.desktopWslHostNotice.stopped',
-      'Projects on WSL distro {{distro}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.',
+      'Projects on {{host}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.',
       options
     )
   }
   if (gap.reason === 'update-needed') {
     return t(
       'worktree.desktopWslHostNotice.updateNeeded',
-      'Projects on WSL distro {{distro}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.',
+      'Projects on {{host}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.',
       options
     )
   }
   return t(
     'worktree.desktopWslHostNotice.notConnected',
-    'Projects on WSL distro {{distro}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it.',
+    'Projects on {{host}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it.',
     options
   )
 }

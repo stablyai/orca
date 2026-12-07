@@ -1312,9 +1312,10 @@
     },
     "desktopWslHostNotice": {
       "yourComputer": "your computer",
-      "stopped": "Projects on WSL distro {{distro}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.",
-      "updateNeeded": "Projects on WSL distro {{distro}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.",
-      "notConnected": "Projects on WSL distro {{distro}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it."
+      "distroHost": "WSL distro {{distro}}",
+      "stopped": "Projects on {{host}} aren’t available: the distro is stopped. Open Orca on {{computer}} to start it.",
+      "updateNeeded": "Projects on {{host}} aren’t available: its Orca server needs an update. Open Orca on {{computer}} to update it.",
+      "notConnected": "Projects on {{host}} aren’t available: {{computer}} isn’t connected to it. Open Orca on {{computer}} to connect it."
     },
     "workspaceListSections": {
       "pinned": "Pinned",

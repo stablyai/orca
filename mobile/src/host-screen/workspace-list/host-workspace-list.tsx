@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, type ReactElement } from 'reac
 import { AccessibilityInfo, Animated, Platform, RefreshControl, View } from 'react-native'
 import { isBotsListRow, useMobileBotsListParts } from '../../bots/use-mobile-bots-list-parts'
 import { TransientToast } from '../../components/feedback/TransientToast'
-import { DesktopLinkPairingBanner } from '../../components/host-connection/DesktopLinkPairingBanner'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { isConnectionOutage } from '../../transport/connection/connection-health'
 import type { CollapsingTitle } from '../../components/nav-bar/PageTitle'
@@ -15,10 +14,6 @@ import {
   HostWorkspaceListReopen,
   HostWorkspaceListStates
 } from '../../worktree/execution-hosts/host-workspace-list-states'
-import {
-  DesktopWslHostNoticeLine,
-  useDesktopWslHostNotice
-} from '../../worktree/execution-hosts/desktop-wsl-host-notice'
 import {
   getWorktreeDotStatus,
   hasWorktreeAgentState
@@ -33,6 +28,7 @@ import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-disp
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostSectionHeader } from './host-section-header'
+import { HostListHeader } from './host-list-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldRow, useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -169,7 +165,6 @@ export function HostWorkspaceList({
   )
   const toggleRowPin = useCallback((row: Worktree) => rowWrites.current.togglePin(row), [])
   const statusLive = connState === 'connected'
-  const wslHostNotice = useDesktopWslHostNotice(state.serverWorkspaces.hosts, state.hostName)
 
   const renderSectionHeader = useCallback(
     ({ section }: { section: Section }) => {
@@ -300,28 +295,18 @@ export function HostWorkspaceList({
         onClearFilters={settings.clearFilters}
         onRetryLoad={() => void catalog.onRefresh()}
         onRepair={() => router.push('/pair-scan')}
-        serverHostsNotice={wslHostNotice}
       />
     )
 
-  // A per-connection fact, not a transient notice: mounted under the title only when shown, with no animation owners.
-  const desktopLinkBanner =
-    chatsHidden && connState === 'connected' ? (
-      <DesktopLinkPairingBanner onRepair={() => router.push('/pair-scan')} />
-    ) : null
-  // With rows the notice sits under the title; an empty list says it in its own state instead.
-  const wslNoticeLine =
-    hasRows && wslHostNotice ? <DesktopWslHostNoticeLine notice={wslHostNotice} /> : null
-  const listHeader =
-    desktopLinkBanner || wslNoticeLine ? (
-      <>
-        {pageTitle?.element}
-        {desktopLinkBanner}
-        {wslNoticeLine}
-      </>
-    ) : (
-      pageTitle?.element
-    )
+  const listHeader = (
+    <HostListHeader
+      title={pageTitle?.element}
+      linkBanner={chatsHidden && connState === 'connected'}
+      onRepair={() => router.push('/pair-scan')}
+      serverHosts={state.serverWorkspaces.hosts}
+      hostName={state.hostName}
+    />
+  )
 
   return (
     <>
