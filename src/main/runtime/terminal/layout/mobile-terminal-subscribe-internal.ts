@@ -25,7 +25,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
       this.pendingRestoreTimers.delete(ptyId)
     }
 
-    // Same-client soft-leave returns retain their prior record; unified below so mode/baseline/fit flags stay in sync.
+    // Same-client soft-leave returns retain their prior baseline and fit state.
     const softLeaver = this.pendingSoftLeavers.get(ptyId)
     let softLeaverRecord: NonNullable<typeof softLeaver>['record'] | undefined
     if (softLeaver && softLeaver.clientId === clientId) {
@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithHandleMobileSubscribeInternal extends OrcaR
       inner.set(clientId, {
         clientId,
         viewport: null,
-        wasResizedToPhone: false,
+        wasResizedToPhone: softLeaverRecord?.wasResizedToPhone ?? false,
         previousCols,
         previousRows,
         subscribedAt,

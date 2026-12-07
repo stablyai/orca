@@ -12,6 +12,7 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     terminalRefs,
     terminalUnsubsRef,
     subscribingHandlesRef,
+    explicitOpenHandlesRef,
     leaseOnlyHandlesRef,
     initializedHandlesRef,
     terminalDiagnosticsRef,
@@ -24,8 +25,6 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     clearNativeChatInputLease
   } = scope
   const [terminalResume] = useState(() => new TerminalResumeState())
-  // Track explicit user terminal opens across deferred WebView-ready/layout retries until subscribe sends.
-  const explicitOpenHandlesRef = useRef<Set<string>>(new Set())
   // True once per workspace route open until the first active tab snapshot lands.
   const awaitingInitialRouteOpenRef = useRef(true)
   const getTerminalRef = useCallback((handle: string | null) => {
@@ -98,7 +97,6 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }, [clearNativeChatInputLease, terminalResume])
   return {
     terminalResume,
-    explicitOpenHandlesRef,
     awaitingInitialRouteOpenRef,
     getTerminalRef,
     unsubscribeTerminal,

@@ -4,10 +4,17 @@ import {
   withoutPendingHandle,
   type PendingSessionSelection
 } from '../../../session/tabs/pending-session-selection'
+import { keepsTerminalPaneVisible } from '../pane-layout/mobile-terminal-pane-layout'
 import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
 
 export type MobileTerminalSubscribeOptions = {
   intent?: 'user'
+}
+
+export type ExplicitOpenIntentTracker = {
+  userOpenIntent: boolean
+  markSent: () => void
+  restoreIfUnsent: () => void
 }
 
 export function noteExplicitTerminalOpen(
@@ -22,12 +29,25 @@ export function noteExplicitTerminalOpen(
 ): void {
   if (
     options?.intent === 'user' &&
-    (!scope.terminalUnsubsRef.current.has(handle) ||
-      scope.leaseOnlyHandlesRef.current.has(handle)) &&
-    !scope.subscribingHandlesRef.current.has(handle)
+    (scope.leaseOnlyHandlesRef.current.has(handle) ||
+      (!scope.terminalUnsubsRef.current.has(handle) &&
+        !scope.subscribingHandlesRef.current.has(handle)))
   ) {
     scope.explicitOpenHandlesRef?.current.add(handle)
   }
+}
+
+export function findSubscribedTerminalSkipReason(
+  scope: {
+    terminalUnsubsRef: { current: ReadonlyMap<string, unknown> }
+    subscribingHandlesRef: { current: ReadonlySet<string> }
+  },
+  handle: string
+): string | null {
+  if (scope.terminalUnsubsRef.current.has(handle)) {
+    return 'already-subscribed'
+  }
+  return scope.subscribingHandlesRef.current.has(handle) ? 'subscribe-in-flight' : null
 }
 
 export function clearPendingTerminalSelection(
@@ -51,40 +71,44 @@ export function clearPendingTerminalSelection(
   }
 }
 
-export function reconcileVisibleTerminalSubscriptions(args: {
-  visible: readonly string[]
-  connState: string
-  previousConnState: string
-  returnedToRoute: boolean
-  subscribedHandles: ReadonlyMap<string, unknown>
-  explicitOpenHandles: Set<string>
-  isPendingSelected?: (handle: string) => boolean
-  canResume: (handle: string) => boolean
+export function applyActiveTabTerminalSelection(args: {
+  scope: {
+    activeHandleRef: { current: string | null }
+    visibleTerminalHandlesRef?: { current: readonly string[] }
+    awaitingInitialRouteOpenRef?: { current: boolean }
+    setActiveHandle: (handle: string | null) => void
+  }
+  active: { id: string; type: string; terminal?: string | null }
+  followsHost: boolean
+  pendingHandle: string | null
+  pendingTabId: string | null
   unsubscribeTerminal: (handle: string) => void
   subscribeToTerminal: (handle: string, options?: MobileTerminalSubscribeOptions) => void
 }): void {
-  const lostConnection = args.previousConnState === 'connected' && args.connState !== 'connected'
-  for (const handle of args.subscribedHandles.keys()) {
-    if (!args.visible.includes(handle) || (lostConnection && args.canResume(handle))) {
-      args.unsubscribeTerminal(handle)
-    }
+  const { scope, active, followsHost, pendingHandle, pendingTabId } = args
+  const isInitialRouteOpen = scope.awaitingInitialRouteOpenRef?.current ?? false
+  if (scope.awaitingInitialRouteOpenRef) {
+    scope.awaitingInitialRouteOpenRef.current = false
   }
-  for (const handle of args.explicitOpenHandles) {
-    if (!args.visible.includes(handle) && !args.isPendingSelected?.(handle)) {
-      args.explicitOpenHandles.delete(handle)
-    }
+  const nextHandle =
+    active.type === 'terminal' && typeof active.terminal === 'string' ? active.terminal : null
+  const previous = scope.activeHandleRef.current
+  if (
+    previous &&
+    previous !== nextHandle &&
+    !keepsTerminalPaneVisible(previous, scope.visibleTerminalHandlesRef?.current)
+  ) {
+    args.unsubscribeTerminal(previous)
   }
-  if (args.returnedToRoute) {
-    for (const handle of args.visible) {
-      if (!args.subscribedHandles.has(handle)) {
-        args.explicitOpenHandles.add(handle)
-      }
-    }
-  }
-  if (args.connState === 'connected') {
-    for (const handle of args.visible) {
-      args.subscribeToTerminal(handle)
-    }
+  scope.activeHandleRef.current = nextHandle
+  scope.setActiveHandle(nextHandle)
+  if (nextHandle) {
+    const isExplicit =
+      !followsHost &&
+      (isInitialRouteOpen ||
+        pendingHandle === nextHandle ||
+        (pendingTabId !== null && active.id === pendingTabId))
+    args.subscribeToTerminal(nextHandle, isExplicit ? { intent: 'user' } : undefined)
   }
 }
 
@@ -92,11 +116,7 @@ export function createExplicitOpenIntentTracker(
   explicitOpenHandles: Set<string>,
   handle: string,
   covered: boolean
-): {
-  userOpenIntent: boolean
-  markSent: () => void
-  restoreIfUnsent: () => void
-} {
+): ExplicitOpenIntentTracker {
   const userOpenIntent = !covered && explicitOpenHandles.has(handle)
   let sent = false
   return {
@@ -113,6 +133,44 @@ export function createExplicitOpenIntentTracker(
       }
     }
   }
+}
+
+export function armMobileTerminalSubscription(
+  scope: {
+    subscribingHandlesRef: { current: Set<string> }
+    leaseOnlyHandlesRef: { current: Set<string> }
+    subscribeSeqRef: { current: Map<string, number> }
+    explicitOpenHandlesRef: { current: Set<string> }
+    getTerminalRef: (handle: string | null) => TerminalWebViewHandle | undefined
+    scheduleDelayedAction: (fn: () => void, ms: number) => void
+  },
+  handle: string,
+  covered: boolean,
+  onEnd: () => void
+) {
+  scope.subscribingHandlesRef.current.add(handle)
+  if (covered) {
+    scope.leaseOnlyHandlesRef.current.add(handle)
+  } else {
+    scope.leaseOnlyHandlesRef.current.delete(handle)
+  }
+  const seq = (scope.subscribeSeqRef.current.get(handle) ?? 0) + 1
+  scope.subscribeSeqRef.current.set(handle, seq)
+  const explicitOpenIntent = createExplicitOpenIntentTracker(
+    scope.explicitOpenHandlesRef.current,
+    handle,
+    covered
+  )
+  const lifetime = createMobileTerminalStreamLifetime({
+    isSubscriptionCurrent: () => scope.subscribeSeqRef.current.get(handle) === seq,
+    currentTerminal: () => scope.getTerminalRef(handle),
+    scheduleDelayedAction: scope.scheduleDelayedAction,
+    onEnd: () => {
+      onEnd()
+      explicitOpenIntent.restoreIfUnsent()
+    }
+  })
+  return { seq, explicitOpenIntent, lifetime }
 }
 
 /** A retired stream stays retired even when a cache clear reuses its numeric sequence. */
@@ -156,13 +214,32 @@ export function createMobileTerminalStreamLifetime(args: {
 
 export function subscribeMobileTerminalSafely(
   client: Pick<RpcClient, 'subscribe'>,
-  params: unknown,
+  params: Record<string, unknown>,
   onData: Parameters<RpcClient['subscribe']>[2],
   onSynchronousError: () => void,
-  options?: Parameters<RpcClient['subscribe']>[3]
+  intent?: ExplicitOpenIntentTracker
 ): () => void {
+  const requestParams = intent?.userOpenIntent ? { ...params, intent: 'user' as const } : params
+  const handleData: Parameters<RpcClient['subscribe']>[2] = intent
+    ? (result) => {
+        if (
+          typeof result === 'object' &&
+          result !== null &&
+          'type' in result &&
+          result.type === 'subscribed'
+        ) {
+          intent.markSent()
+        }
+        onData(result)
+      }
+    : onData
   try {
-    return client.subscribe('terminal.subscribe', params, onData, options)
+    return client.subscribe(
+      'terminal.subscribe',
+      requestParams,
+      handleData,
+      intent ? { onSent: intent.markSent } : undefined
+    )
   } catch {
     // Synchronous subscribe failures still need to release the subscribing marker.
     onSynchronousError()

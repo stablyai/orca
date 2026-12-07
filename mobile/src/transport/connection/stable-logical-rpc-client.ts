@@ -15,7 +15,7 @@ import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import { isRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
-import * as terminalSub from '../rpc/rpc-client-terminal-subscription'
+import { attachLogicalSubscription } from '../rpc/rpc-client-terminal-subscription'
 
 export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
 
@@ -138,7 +138,16 @@ export function createStableLogicalRpcClient(
     },
 
     updateTerminalSubscriptionViewport(terminal, viewport) {
-      terminalSub.updateTerminalSubscriptionViewport(subscriptions.values(), terminal, viewport)
+      for (const record of subscriptions.values()) {
+        if (
+          record.params &&
+          typeof record.params === 'object' &&
+          'terminal' in record.params &&
+          record.params.terminal === terminal
+        ) {
+          record.params = { ...record.params, viewport }
+        }
+      }
       if (!suspended) {
         activeSession.updateTerminalSubscriptionViewport(terminal, viewport)
       }
@@ -242,23 +251,21 @@ export function createStableLogicalRpcClient(
       const previous = activeSession
       const previousSessionUnsubscribe = activeSessionUnsubscribe
       const nextGeneration = generation + 1
+
+      // Replay before closing the old session; fence callbacks until this generation becomes current.
+      for (const record of subscriptions.values()) {
+        const disposePrevious = record.disposePhysical
+        record.disposePhysical = null
+        if (!record.options?.holdReplay?.(() => resumeHeld(record))) {
+          attachSubscription(record, nextSession, nextGeneration)
+        }
+        disposePrevious?.()
+      }
       generation = nextGeneration
       activeSession = nextSession
       activePath = path
       suspended = false
       previousSessionUnsubscribe?.()
-
-      // Replay before closing the old session; old-session callbacks are fenced by generation.
-      for (const record of Array.from(subscriptions.values())) {
-        if (!record.cancelled) {
-          const disposePrevious = record.disposePhysical
-          record.disposePhysical = null
-          if (!record.options?.holdReplay?.(() => resumeHeld(record))) {
-            attachSubscription(record, nextSession, nextGeneration)
-          }
-          disposePrevious?.()
-        }
-      }
       bindActiveState(nextSession, nextGeneration)
       state = nextSession.getState()
       connectionPath.clearAfterConnected()
@@ -290,21 +297,10 @@ export function createStableLogicalRpcClient(
     session: RpcClient,
     subscriptionGeneration: number
   ): void {
-    record.disposePhysical = session.subscribe(
-      record.method,
-      record.params,
-      (result) => {
-        if (!closed && !record.cancelled && generation === subscriptionGeneration) {
-          record.listener(result)
-        }
-      },
-      {
-        ...record.options,
-        onSent: () => {
-          terminalSub.stripTerminalSubscribeIntentForReplay(record)
-          record.options?.onSent?.()
-        }
-      }
+    record.disposePhysical = attachLogicalSubscription(
+      session,
+      record,
+      () => !closed && !record.cancelled && generation === subscriptionGeneration
     )
   }
 

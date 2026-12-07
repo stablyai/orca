@@ -1,4 +1,6 @@
 import { buildStreamUnsubscribe } from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
+import type { RpcClient } from './rpc-client-contract'
+import type { RpcStreamSubscribeOptions } from './rpc-client-stream-request'
 
 type TerminalStreamParams = {
   terminal?: unknown
@@ -51,6 +53,31 @@ export function stripTerminalSubscribeIntentForReplay(stream: MutableStreamReque
     }
   }
   stream.params = next
+}
+
+/** Attach a logical subscription record to a physical session and strip one-shot open intent once written. */
+export function attachLogicalSubscription<
+  T extends MutableStreamRequest & {
+    listener: (result: unknown) => void
+    options?: RpcStreamSubscribeOptions
+  }
+>(session: RpcClient, record: T, isCurrent: () => boolean): () => void {
+  return session.subscribe(
+    record.method,
+    record.params,
+    (result) => {
+      if (isCurrent()) {
+        record.listener(result)
+      }
+    },
+    {
+      ...record.options,
+      onSent: () => {
+        stripTerminalSubscribeIntentForReplay(record)
+        record.options?.onSent?.()
+      }
+    }
+  )
 }
 
 /** Direct-connection unsubscribe for the stream opened by `requestId`, or null when none is required. */

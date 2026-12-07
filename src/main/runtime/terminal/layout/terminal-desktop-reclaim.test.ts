@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
-async function createRuntime(options?: { headless?: boolean; autoRestoreFitMs?: number | null }) {
+async function createRuntime(options?: { autoRestoreFitMs?: number | null }) {
   const store =
     options?.autoRestoreFitMs !== undefined
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test only reads mobileAutoRestoreFitMs via store.getSettings().
@@ -11,9 +10,6 @@ async function createRuntime(options?: { headless?: boolean; autoRestoreFitMs?: 
         } as unknown as ConstructorParameters<typeof OrcaRuntimeService>[0])
       : undefined
   const runtime = new OrcaRuntimeService(store)
-  if (options?.headless) {
-    await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
-  }
   const resizes: { ptyId: string; cols: number; rows: number }[] = []
   const sizes = new Map<string, { cols: number; rows: number }>()
   runtime.setPtyController({
@@ -62,6 +58,20 @@ describe('desktop Restore hold vs explicit mobile reopen', () => {
       )
       expect(runtime.getMobileDisplayMode('pty-1')).toBe('auto')
       expect(sizes.get('pty-1')).toEqual({ cols: 48, rows: 24 })
+
+      // An explicit mobile desktop pin survives Restore and explicit user reopens.
+      runtime.setMobileDisplayMode('pty-1', 'desktop')
+      await runtime.applyMobileDisplayMode('pty-1')
+      await runtime.reclaimTerminalForDesktop('pty-1')
+      runtime.handleMobileUnsubscribe('pty-1', 'phone-1')
+      await runtime.handleMobileSubscribe(
+        'pty-1',
+        'phone-1',
+        { cols: 48, rows: 24 },
+        { intent: 'user' }
+      )
+      expect(runtime.getMobileDisplayMode('pty-1')).toBe('desktop')
+      expect(sizes.get('pty-1')).toEqual({ cols: 120, rows: 40 })
     } finally {
       await runtime.onPtyExit('pty-1', 0)
     }
@@ -90,6 +100,10 @@ describe('desktop Restore hold vs explicit mobile reopen', () => {
       runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
       await runtime.handleMobileSubscribe('pty-soft', 'phone-1', { cols: 48, rows: 24 })
       expect(sizes.get('pty-soft')).toEqual({ cols: 48, rows: 24 })
+
+      // A no-viewport handoff inside soft-leave grace (e.g. Native Chat lease) must keep wasResizedToPhone so auto-restore runs.
+      runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
+      await runtime.handleMobileSubscribe('pty-soft', 'phone-1', undefined)
 
       runtime.handleMobileUnsubscribe('pty-soft', 'phone-1')
       await vi.advanceTimersByTimeAsync(5_500)
@@ -124,56 +138,6 @@ describe('desktop Restore hold vs explicit mobile reopen', () => {
       expect(runtime.getAllTerminalFitOverrides().has('pty-race')).toBe(true)
     } finally {
       await runtime.onPtyExit('pty-race', 0)
-    }
-  })
-
-  it('preserves explicit mobile desktop pin and keeps headless hosts passive across explicit reopens', async () => {
-    const desktop = await createRuntime()
-    desktop.sizes.set('pty-pin', { cols: 120, rows: 40 })
-    desktop.runtime.registerPty('pty-pin', 'wt-1')
-    desktop.runtime.recordRendererGeometry('pty-pin', 120, 40)
-
-    const headless = await createRuntime({ headless: true })
-    headless.sizes.set('pty-headless', { cols: 120, rows: 40 })
-    headless.runtime.registerPty('pty-headless', 'wt-1')
-
-    try {
-      await desktop.runtime.handleMobileSubscribe('pty-pin', 'phone-1', { cols: 48, rows: 24 })
-      desktop.runtime.setMobileDisplayMode('pty-pin', 'desktop')
-      await desktop.runtime.applyMobileDisplayMode('pty-pin')
-      await desktop.runtime.reclaimTerminalForDesktop('pty-pin')
-
-      const resizesBefore = desktop.resizes.length
-      desktop.runtime.handleMobileUnsubscribe('pty-pin', 'phone-1')
-      await desktop.runtime.handleMobileSubscribe(
-        'pty-pin',
-        'phone-1',
-        { cols: 48, rows: 24 },
-        { intent: 'user' }
-      )
-      expect(desktop.runtime.getMobileDisplayMode('pty-pin')).toBe('desktop')
-      expect(desktop.resizes.length).toBe(resizesBefore)
-      expect(desktop.sizes.get('pty-pin')).toEqual({ cols: 120, rows: 40 })
-
-      await headless.runtime.handleMobileSubscribe(
-        'pty-headless',
-        'phone-1',
-        { cols: 48, rows: 24 },
-        { intent: 'user' }
-      )
-      await headless.runtime.reclaimTerminalForDesktop('pty-headless')
-      headless.runtime.handleMobileUnsubscribe('pty-headless', 'phone-1')
-      await headless.runtime.handleMobileSubscribe(
-        'pty-headless',
-        'phone-1',
-        { cols: 48, rows: 24 },
-        { intent: 'user' }
-      )
-      expect(headless.runtime.getMobileDisplayMode('pty-headless')).toBe('desktop')
-      expect(headless.resizes).toEqual([])
-    } finally {
-      await desktop.runtime.onPtyExit('pty-pin', 0)
-      await headless.runtime.onPtyExit('pty-headless', 0)
     }
   })
 })

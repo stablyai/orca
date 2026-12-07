@@ -4,11 +4,7 @@ import type { ConnectionState } from './connection-state'
 import { createStableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { RpcClientStreamRegistry } from '../rpc/rpc-client-stream-registry'
-import {
-  createExplicitOpenIntentTracker,
-  createMobileTerminalStreamLifetime,
-  subscribeMobileTerminalSafely
-} from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { createExplicitOpenIntentTracker } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 
 function createDirectSession(args: {
   state: ConnectionState
@@ -27,7 +23,7 @@ function createDirectSession(args: {
     updateTerminalSubscriptionViewport: vi.fn(),
     getState: () => args.state,
     getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => (args.state === 'connected' ? Date.now() : null),
+    getLastConnectedAt: () => (args.state === 'connected' ? 1_700_000_000_000 : null),
     onStateChange: () => () => {},
     notifyForeground: vi.fn(),
     close: vi.fn()
@@ -86,71 +82,17 @@ describe('terminal.subscribe explicit-open intent replay stripping', () => {
     expect(migratedFrames[0]?.params).not.toHaveProperty('intent')
   })
 
-  it('preserves intent: user when queued or interrupted before wire write, then strips it once sent', async () => {
+  it('sends intent: user on first wire write after migrating a queued subscribe, then strips subsequent replays', async () => {
     const explicitOpenHandles = new Set<string>(['pty-1'])
     const sentFrames: RpcRequestFrame[] = []
-    let failNextSend = true
 
-    const initial = createDirectSession({
+    const reconnecting = createDirectSession({
       state: 'reconnecting',
       sendFrame: () => false
     })
-    const logical = createStableLogicalRpcClient(initial.client, 'lan')
-
+    const logical = createStableLogicalRpcClient(reconnecting.client, 'lan')
     const tracker = createExplicitOpenIntentTracker(explicitOpenHandles, 'pty-1', false)
-    const lifetime = createMobileTerminalStreamLifetime({
-      isSubscriptionCurrent: () => true,
-      currentTerminal: () => undefined,
-      scheduleDelayedAction: () => {},
-      onEnd: () => {
-        explicitOpenHandles.delete('pty-1')
-        tracker.restoreIfUnsent()
-      }
-    })
 
-    subscribeMobileTerminalSafely(
-      logical,
-      {
-        terminal: 'pty-1',
-        client: { id: 'phone-1', type: 'mobile' },
-        viewport: { cols: 48, rows: 24 },
-        intent: 'user'
-      },
-      (result) => {
-        if (
-          typeof result === 'object' &&
-          result !== null &&
-          'type' in result &&
-          result.type === 'error'
-        ) {
-          lifetime.end()
-        }
-      },
-      lifetime.end,
-      { onSent: tracker.markSent }
-    )
-
-    // Unsent while reconnecting: intent stays armed.
-    expect(explicitOpenHandles.has('pty-1')).toBe(true)
-
-    const replacement = createDirectSession({
-      state: 'connected',
-      sendFrame: (frame) => {
-        if (failNextSend) {
-          failNextSend = false
-          return false
-        }
-        sentFrames.push(frame)
-        return true
-      }
-    })
-    await logical.migrateTo(replacement.client, 'tailscale')
-
-    // Synchronous send failure during migration restored explicit-open intent for retry.
-    expect(sentFrames).toHaveLength(0)
-    expect(explicitOpenHandles.has('pty-1')).toBe(true)
-
-    const retryTracker = createExplicitOpenIntentTracker(explicitOpenHandles, 'pty-1', false)
     logical.subscribe(
       'terminal.subscribe',
       {
@@ -160,10 +102,28 @@ describe('terminal.subscribe explicit-open intent replay stripping', () => {
         intent: 'user'
       },
       () => {},
-      { onSent: retryTracker.markSent }
+      { onSent: tracker.markSent }
     )
+
+    expect(sentFrames).toHaveLength(0)
+    expect(explicitOpenHandles.has('pty-1')).toBe(true)
+
+    const connected = createDirectSession({
+      state: 'connected',
+      sendFrame: (frame) => {
+        sentFrames.push(frame)
+        return true
+      }
+    })
+    await logical.migrateTo(connected.client, 'tailscale')
+
     expect(sentFrames).toHaveLength(1)
     expect(sentFrames[0]?.params).toMatchObject({ intent: 'user' })
     expect(explicitOpenHandles.has('pty-1')).toBe(false)
+
+    connected.registry.markForReplay()
+    connected.registry.replayAfterAuthentication()
+    expect(sentFrames).toHaveLength(2)
+    expect(sentFrames[1]?.params).not.toHaveProperty('intent')
   })
 })

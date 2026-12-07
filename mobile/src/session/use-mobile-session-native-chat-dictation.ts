@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
 import { useMobileScreenDictation } from './use-mobile-screen-dictation'
 import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
@@ -31,14 +32,47 @@ export function useMobileSessionNativeChatDictation(
     agentSessionHostSupport,
     activeHandle,
     activeSessionTabId,
+    activeSessionTabIdRef,
+    sessionTabsRef,
     diffComments,
     diffCommentsRef,
     deviceTokenRef,
     activeHandleRef,
     activeSessionTab,
+    explicitOpenHandlesRef,
+    terminalUnsubsRef,
+    subscribingHandlesRef,
+    leaseOnlyHandlesRef,
     showToast,
     resetLiveInputFocus
   } = scope
+  const handleSelectTerminalView = useCallback(
+    (tabId: string) => {
+      const tab = sessionTabsRef.current.find((entry) => entry.id === tabId)
+      const handle =
+        tab?.type === 'terminal' && typeof tab.terminal === 'string'
+          ? tab.terminal
+          : tabId === activeSessionTabIdRef.current
+            ? activeHandleRef.current
+            : null
+      if (handle) {
+        noteExplicitTerminalOpen(
+          { explicitOpenHandlesRef, terminalUnsubsRef, subscribingHandlesRef, leaseOnlyHandlesRef },
+          handle,
+          { intent: 'user' }
+        )
+      }
+    },
+    [
+      activeHandleRef,
+      activeSessionTabIdRef,
+      explicitOpenHandlesRef,
+      leaseOnlyHandlesRef,
+      sessionTabsRef,
+      subscribingHandlesRef,
+      terminalUnsubsRef
+    ]
+  )
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
@@ -69,6 +103,7 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
+    onSelectTerminalView: handleSelectTerminalView,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear

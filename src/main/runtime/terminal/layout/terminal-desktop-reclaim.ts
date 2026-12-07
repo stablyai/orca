@@ -7,8 +7,11 @@ const MOBILE_AUTO_RESTORE_FIT_MAX_MS = 60 * 60 * 1000
 
 export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRuntimeWithMobileTookFloor {
   abstract isMobileSubscriberActive(ptyId: string): boolean
-  protected abstract holdMobileDisplayModeForDesktopRestore(ptyId: string): number
-  protected abstract isDesktopRestoreReclaimCurrent(ptyId: string, epoch: number): boolean
+  protected abstract holdMobileDisplayModeForDesktopRestore(
+    ptyId: string,
+    trackEpoch?: boolean
+  ): number
+  protected abstract completeDesktopRestoreReclaim(ptyId: string, epoch: number): boolean
 
   // Explicit take-back always releases locks/banners, even if resize fails; desktop refits later.
   // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
@@ -17,7 +20,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     if (this.isMobileSubscriberActive(ptyId)) {
       const reclaimEpoch = this.holdMobileDisplayModeForDesktopRestore(ptyId)
       await this.applyMobileDisplayMode(ptyId)
-      if (!this.isDesktopRestoreReclaimCurrent(ptyId, reclaimEpoch)) {
+      if (!this.completeDesktopRestoreReclaim(ptyId, reclaimEpoch)) {
         return false
       }
       this.releaseDesktopTakeBack(ptyId)
@@ -41,7 +44,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       this.setDriver(ptyId, { kind: 'idle' })
       const reclaimEpoch = this.holdMobileDisplayModeForDesktopRestore(ptyId)
       const converged = await this.applyRemoteDesktopLayout(ptyId)
-      if (!this.isDesktopRestoreReclaimCurrent(ptyId, reclaimEpoch)) {
+      if (!this.completeDesktopRestoreReclaim(ptyId, reclaimEpoch)) {
         return false
       }
       if (!converged) {
@@ -62,7 +65,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       // Why: set before the await so a resubscribe landing mid-resize reads 'desktop' and stays passive.
       const reclaimEpoch = this.holdMobileDisplayModeForDesktopRestore(ptyId)
       await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
-      if (!this.isDesktopRestoreReclaimCurrent(ptyId, reclaimEpoch)) {
+      if (!this.completeDesktopRestoreReclaim(ptyId, reclaimEpoch)) {
         return false
       }
       this.releaseDesktopTakeBack(ptyId)
@@ -71,7 +74,7 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     // A mobile driver without subscribers or override is a stale lock; release without resizing.
     if (this.getDriver(ptyId).kind === 'mobile') {
       this.releaseDesktopTakeBack(ptyId)
-      this.holdMobileDisplayModeForDesktopRestore(ptyId)
+      this.holdMobileDisplayModeForDesktopRestore(ptyId, false)
       return true
     }
     return false

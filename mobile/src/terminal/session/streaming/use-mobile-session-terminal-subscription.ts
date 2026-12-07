@@ -1,9 +1,18 @@
 import { useCallback } from 'react'
 import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
-import * as streamSub from './mobile-terminal-stream-subscribe'
+import {
+  armMobileTerminalSubscription,
+  findSubscribedTerminalSkipReason,
+  noteExplicitTerminalOpen,
+  subscribeMobileTerminalSafely,
+  type MobileTerminalSubscribeOptions
+} from './mobile-terminal-stream-subscribe'
 import { mobileTerminalSnapshotByteBudget } from './terminal-snapshot-byte-budget'
-import * as viewportResub from './mobile-terminal-viewport-resubscribe'
+import {
+  readTerminalViewportDims,
+  runTerminalViewportFitPass
+} from './mobile-terminal-viewport-resubscribe'
 import { updateTerminalCwdFromStreamEvent } from './terminal-stream-cwd'
 import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq, terminalDisplayModeAdopter } from './terminal-stream-layout'
@@ -18,12 +27,16 @@ export function useMobileSessionTerminalSubscription(
   const {
     client,
     clientId,
+    setTerminalModes,
     terminalCwdRef,
     getTerminalPaneViewport,
     terminalUnsubsRef,
     subscribingHandlesRef,
-    leaseOnlyHandlesRef,
     initializedHandlesRef,
+    terminalResume,
+    terminalDiagnosticsRef,
+    viewportResubscribeBudgetRef,
+    webReadyHandlesRef,
     activeHandleRef,
     subscribeSeqRef,
     layoutSeqRef,
@@ -33,30 +46,24 @@ export function useMobileSessionTerminalSubscription(
     showNativeChatRef,
     getTerminalRef,
     unsubscribeTerminal,
+    unsubscribeTerminalRef,
     signalTerminalInventoryRecovery
   } = scope
   const subscribeToTerminal = useCallback(
-    (handle: string, options?: streamSub.MobileTerminalSubscribeOptions): boolean => {
-      streamSub.noteExplicitTerminalOpen(scope, handle, options)
+    (handle: string, options?: MobileTerminalSubscribeOptions): boolean => {
+      noteExplicitTerminalOpen(scope, handle, options)
       const { viewportRef, viewportMeasuredRef, terminalFrameRef } =
         getTerminalPaneViewport?.(handle) ?? scope
-      const diagnostics = scope.terminalDiagnosticsRef.current
+      const diagnostics = terminalDiagnosticsRef.current
       const logSkippedGate = (reason: string) =>
         diagnostics.streamSkipped(handle, reason, handle === activeHandleRef.current)
-      if (!client) {
-        logSkippedGate('no-client')
+      if (!client || clientId === null) {
+        logSkippedGate(!client ? 'no-client' : 'no-client-identity')
         return false
       }
-      if (clientId === null) {
-        logSkippedGate('no-client-identity')
-        return false
-      }
-      if (terminalUnsubsRef.current.has(handle)) {
-        logSkippedGate('already-subscribed')
-        return false
-      }
-      if (subscribingHandlesRef.current.has(handle)) {
-        logSkippedGate('subscribe-in-flight')
+      const skipReason = findSubscribedTerminalSkipReason(scope, handle)
+      if (skipReason) {
+        logSkippedGate(skipReason)
         return false
       }
       const covered = nativeChatTerminalStream.isTerminalCoveredByNativeChat(
@@ -72,7 +79,7 @@ export function useMobileSessionTerminalSubscription(
           logSkippedGate(ref ? 'route-covered' : 'no-webview-ref')
           return false
         }
-        if (!scope.webReadyHandlesRef.current.has(handle)) {
+        if (!webReadyHandlesRef.current.has(handle)) {
           logSkippedGate('webview-not-ready')
           return false
         }
@@ -93,35 +100,20 @@ export function useMobileSessionTerminalSubscription(
         }
       }
 
-      subscribingHandlesRef.current.add(handle)
-      if (covered) {
-        leaseOnlyHandlesRef.current.add(handle)
-      } else {
-        leaseOnlyHandlesRef.current.delete(handle)
-      }
-      const seq = (subscribeSeqRef.current.get(handle) ?? 0) + 1
-      subscribeSeqRef.current.set(handle, seq)
+      const { seq, explicitOpenIntent, lifetime } = armMobileTerminalSubscription(
+        scope,
+        handle,
+        covered,
+        () => {
+          unsubscribeTerminalRef.current(handle)
+          signalTerminalInventoryRecovery()
+        }
+      )
       diagnostics.streamArmed(handle, seq, viewportRef.current)
       const sentViewport = nativeChatTerminalStream.mobileNativeChatSubscribeViewport(
         covered,
         viewportRef.current
       )
-
-      const explicitOpenIntent = streamSub.createExplicitOpenIntentTracker(
-        scope.explicitOpenHandlesRef.current,
-        handle,
-        covered
-      )
-      const lifetime = streamSub.createMobileTerminalStreamLifetime({
-        isSubscriptionCurrent: () => subscribeSeqRef.current.get(handle) === seq,
-        currentTerminal: () => getTerminalRef(handle),
-        scheduleDelayedAction,
-        onEnd: () => {
-          scope.unsubscribeTerminalRef.current(handle)
-          explicitOpenIntent.restoreIfUnsent()
-          signalTerminalInventoryRecovery()
-        }
-      })
 
       // Lease-only streams carry no output, so only a rendered terminal asks for credit.
       const outputAck = terminalOutput.createTerminalOutputAck({
@@ -131,15 +123,15 @@ export function useMobileSessionTerminalSubscription(
         isCurrent: lifetime.isCurrent
       })
       const canResume = outputAck.capabilities.outputAck === 1
-      const resume = createTerminalStreamResumeCursor(scope.terminalResume, handle, canResume)
+      const resume = createTerminalStreamResumeCursor(terminalResume, handle, canResume)
 
       // A path switch replays this listener on a new stream whose snapshot covers output the old one never delivered.
       let snapshotStreamId: unknown
 
-      const adoptDisplayMode = terminalDisplayModeAdopter(scope.setTerminalModes, handle)
+      const adoptDisplayMode = terminalDisplayModeAdopter(setTerminalModes, handle)
 
       // Send viewport in subscribe so host fitting precedes snapshot serialization without a focus/fit race.
-      const stopStream = streamSub.subscribeMobileTerminalSafely(
+      const stopStream = subscribeMobileTerminalSafely(
         client,
         {
           terminal: handle,
@@ -148,8 +140,7 @@ export function useMobileSessionTerminalSubscription(
           capabilities: outputAck.capabilities,
           ...resume.params,
           // Omit absent native budgets to preserve older hosts’ subscribe shape.
-          ...(snapshotByteBudget === undefined ? {} : { snapshotByteBudget }),
-          ...(explicitOpenIntent.userOpenIntent ? { intent: 'user' as const } : {})
+          ...(snapshotByteBudget === undefined ? {} : { snapshotByteBudget })
         },
         (result) => {
           if (!lifetime.isCurrent()) {
@@ -163,7 +154,6 @@ export function useMobileSessionTerminalSubscription(
             return
           }
           if (data.type === 'subscribed') {
-            explicitOpenIntent.markSent()
             acceptTerminalLayoutSeq(layoutSeqRef.current, handle, data)
             outputAck.start(data)
             if (resume.subscribed(data)) {
@@ -197,7 +187,7 @@ export function useMobileSessionTerminalSubscription(
               return
             }
             updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
-            const { hostCols, hostRows } = viewportResub.readTerminalViewportDims(data)
+            const { hostCols, hostRows } = readTerminalViewportDims(data)
             // Keep absent dimensions unknown; invented 80x24 can never match phone size and causes a refit loop.
             const cols = hostCols ?? viewportRef.current?.cols ?? 80
             const rows = hostRows ?? viewportRef.current?.rows ?? 24
@@ -223,14 +213,14 @@ export function useMobileSessionTerminalSubscription(
             // Refit after DOM settles because init can see transient scrollWidth.
             lifetime.scheduleSettledFit(ref)
             // Measure viewport-less subscriptions after init, then retry within the bounded per-handle budget.
-            viewportResub.runTerminalViewportFitPass({
+            runTerminalViewportFitPass({
               handle,
               seq,
               hostCols,
               hostRows,
               displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
               sentViewport: sentViewport ?? null,
-              budget: scope.viewportResubscribeBudgetRef.current,
+              budget: viewportResubscribeBudgetRef.current,
               diagnostics,
               viewportRef,
               viewportMeasuredRef,
@@ -259,7 +249,7 @@ export function useMobileSessionTerminalSubscription(
             updateTerminalCwdFromStreamEvent(handle, data, terminalCwdRef.current)
             // Width reflow needs full-buffer reinit; geometry-only events just resize.
             const viewport = viewportMeasuredRef.current ? viewportRef.current : null
-            const [cols, rows] = scope.viewportResubscribeBudgetRef.current.observeResize(
+            const [cols, rows] = viewportResubscribeBudgetRef.current.observeResize(
               handle,
               data,
               viewport
@@ -286,7 +276,7 @@ export function useMobileSessionTerminalSubscription(
           }
         },
         lifetime.end,
-        { onSent: explicitOpenIntent.markSent }
+        explicitOpenIntent
       )
 
       const unsub = lifetime.wrapUnsubscribe(() => {
