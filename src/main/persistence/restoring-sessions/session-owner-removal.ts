@@ -14,8 +14,10 @@ import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/quiescen
 import {
   cloneWorkspaceSessionState,
   deleteOwnerKeyedSessionFields,
-  type RemovedOwnerFileIds
+  type RemovedOwnerFileIds,
+  type WorkspaceSessionOwnerRemovalOptions
 } from './session-owner-fields'
+export type { WorkspaceSessionOwnerRemovalOptions }
 import { sessionFieldsRemovedWithWorkspace } from '../../orca-profiles/project-transfer/profile-project-session-field-disposition'
 import { markdownFileIdCandidates } from '../../orca-profiles/project-transfer/profile-session-markdown-transfer'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
@@ -150,7 +152,8 @@ export function removeWorkspaceSessionOwner(
 // Clone once and scan each collection once for all owners, avoiding per-owner work across host partitions.
 export function removeWorkspaceSessionOwners(
   session: WorkspaceSessionState | undefined,
-  ownerKeys: ReadonlySet<string>
+  ownerKeys: ReadonlySet<string>,
+  options: WorkspaceSessionOwnerRemovalOptions = {}
 ): WorkspaceSessionState | undefined {
   if (!session || ownerKeys.size === 0) {
     return session
@@ -159,7 +162,7 @@ export function removeWorkspaceSessionOwners(
   const removedTabIds = new Set<string>()
   const removedFileIds: RemovedOwnerFileIds = new Set()
   for (const ownerKey of ownerKeys) {
-    deleteOwnerKeyedSessionFields(next, ownerKey, removedTabIds, {}, removedFileIds)
+    deleteOwnerKeyedSessionFields(next, ownerKey, removedTabIds, options, removedFileIds)
   }
   deleteScannedSessionFieldsForOwners(
     next,

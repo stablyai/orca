@@ -8,11 +8,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import {
-  composeWorktreeHostIdentity,
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
@@ -26,27 +22,14 @@ import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 import { WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
+export {
+  pruneUnreferencedWorktreeIdentityMeta,
+  removeWorktreeMetadataForHost,
+  removeWorktreeMetadataForTargets
+} from './worktree-identity-metadata-removal'
 
 type MetadataRuntime = Pick<StoreRuntimeState, 'state'> &
   Partial<Pick<StoreRuntimeState, 'worktreeMetaWriteListeners'>>
-export function pruneUnreferencedWorktreeIdentityMeta(
-  state: PersistedState,
-  candidates?: ReadonlySet<string>
-): boolean {
-  const referenced = new Set(Object.values(state.worktreeIdentityAliases ?? {}).flat())
-  let changed = false
-  const identityKeys = candidates ?? Object.keys(state.worktreeMetaByIdentity ?? {})
-  for (const identityKey of identityKeys) {
-    if (
-      Object.hasOwn(state.worktreeMetaByIdentity ?? {}, identityKey) &&
-      !referenced.has(identityKey)
-    ) {
-      delete state.worktreeMetaByIdentity?.[identityKey]
-      changed = true
-    }
-  }
-  return changed
-}
 
 function findMigratedIdentityMeta(
   state: PersistedState,
@@ -122,28 +105,6 @@ function migrateLegacyWorktreeMetadata(
     changed = true
   }
   return changed
-}
-
-export function removeWorktreeMetadataForHost(
-  state: PersistedState,
-  worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
-): boolean {
-  let changed = false
-  for (const alias of Object.keys(state.worktreeIdentityAliases ?? {})) {
-    if (getWorktreeIdFromHostIdentity(alias) !== worktreeId) {
-      continue
-    }
-    if (
-      executionHostId !== undefined &&
-      getExecutionHostIdFromWorktreeHostIdentity(alias) !== executionHostId
-    ) {
-      continue
-    }
-    delete state.worktreeIdentityAliases?.[alias]
-    changed = true
-  }
-  return pruneUnreferencedWorktreeIdentityMeta(state) || changed
 }
 
 /** Migrate only this host's locator alias; local moves cannot rewrite another host's paths. */
