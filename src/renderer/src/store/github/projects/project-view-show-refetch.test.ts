@@ -4,11 +4,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { projectViewCacheKey, projectViewRequestKey } from '../cache/cache-identity'
-import { inflightProjectViewRequests } from '../requests/request-coordination'
+import {
+  acquireProviderRequestSlot,
+  inflightProjectViewRequests,
+  releaseProviderRequestSlot
+} from '../requests/request-coordination'
 import { createProjectActions } from './project-actions'
 import {
   noteProjectViewProviderRead,
   projectViewBackgroundRefetchBlocked,
+  projectViewProviderReadAt,
   projectViewRefetchCacheTime
 } from './project-view-show-refetch'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -607,4 +612,90 @@ it('still applies a manual refresh that joins a background read after the field 
   await background
   expect(statusName(store.getState().projectViewCache, key)).toBe('Done')
   expect(reads).toBe(1)
+})
+
+it('cools down from the provider call, and stays blocked while that read waits for a slot', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(NOW)
+  const store = createHarness()
+  const key = cacheKey(52, 'view-a')
+  const view = requestKey(52, 'view-a')
+  const seeded = { data: board(52, 'view-a', 'todo', 'Todo'), fetchedAt: NOW - 120_000 }
+  store.setState({
+    projectViewCache: {
+      [key]: seeded
+    }
+  })
+  const providerSlots = 8
+  for (let slot = 0; slot < providerSlots; slot += 1) {
+    await acquireProviderRequestSlot()
+  }
+  let markStarted: () => void = () => {}
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve
+  })
+  let releaseRead: (result: GetProjectViewTableResult) => void = () => {}
+  const readGate = new Promise<GetProjectViewTableResult>((resolve) => {
+    releaseRead = resolve
+  })
+  const offline: GetProjectViewTableResult = {
+    ok: false,
+    error: { type: 'network_error', message: 'offline' }
+  }
+  installGh({
+    getProjectViewTable: async () => {
+      markStarted()
+      return readGate
+    },
+    updateProjectItemField: async () => ({ ok: true })
+  })
+  let pending: Promise<GetProjectViewTableResult> | undefined
+  let handedOff = false
+  try {
+    pending = store.getState().fetchProjectViewTable(
+      LOCAL,
+      {
+        owner: 'acme',
+        ownerType: 'organization',
+        projectNumber: 52,
+        host: 'github.com',
+        viewId: 'view-a'
+      },
+      { force: true, background: true }
+    )
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(projectViewProviderReadAt(view)).toBeUndefined()
+    vi.setSystemTime(NOW + 50_000)
+    expect(
+      projectViewBackgroundRefetchBlocked(view, NOW + 50_000, projectViewRefetchCacheTime(seeded))
+    ).toBe(true)
+    releaseProviderRequestSlot()
+    handedOff = true
+    await started
+    expect(projectViewProviderReadAt(view)).toBe(NOW + 50_000)
+    vi.setSystemTime(NOW + 51_000)
+    releaseRead(offline)
+    await pending
+    const failed = store.getState().projectViewCache[key]
+    if (!failed?.error) {
+      throw new Error('missing project view error')
+    }
+    expect(inflightProjectViewRequests.has(view)).toBe(false)
+    expect(
+      projectViewBackgroundRefetchBlocked(view, NOW + 51_000, projectViewRefetchCacheTime(failed))
+    ).toBe(true)
+    expect(
+      projectViewBackgroundRefetchBlocked(view, NOW + 95_000, projectViewRefetchCacheTime(failed))
+    ).toBe(false)
+  } finally {
+    if (pending && !handedOff) {
+      releaseProviderRequestSlot()
+    }
+    releaseRead(offline)
+    await pending?.catch(() => undefined)
+    for (let slot = 0; slot < providerSlots - 1; slot += 1) {
+      releaseProviderRequestSlot()
+    }
+  }
 })

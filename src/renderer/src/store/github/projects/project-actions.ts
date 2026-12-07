@@ -91,6 +91,8 @@ export const createProjectActions = (
         await acquireWorkItemSlot()
         slotHeld = true
         try {
+          // The in-flight map already covers the wait for a slot. Cooldown starts when the provider call does.
+          noteProjectViewProviderRead(requestKey)
           const envelope =
             target.kind === 'environment'
               ? await callRuntimeRpc<GetProjectViewTableResult>(
@@ -172,7 +174,6 @@ export const createProjectActions = (
         }
       })
 
-      noteProjectViewProviderRead(requestKey)
       inflightProjectViewRequests.set(requestKey, {
         promise: request,
         requestId,
