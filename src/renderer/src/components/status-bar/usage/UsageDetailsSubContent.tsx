@@ -297,6 +297,14 @@ export function UsageDetailsSubContentView({
                                     setOpenRowTipKey((prev) => (prev === rowKey ? null : prev))
                                     setSuppressedResetKey((prev) => (prev === rowKey ? null : prev))
                                   }}
+                                  onBlur={(event) => {
+                                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                                      setOpenRowTipKey((prev) => (prev === rowKey ? null : prev))
+                                      setSuppressedResetKey((prev) =>
+                                        prev === rowKey ? null : prev
+                                      )
+                                    }
+                                  }}
                                 >
                                   <span className="flex w-3.5 shrink-0 justify-center">
                                     {account.active ? <Check className="size-3.5" /> : null}
