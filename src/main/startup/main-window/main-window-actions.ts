@@ -25,6 +25,7 @@ import {
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
+import { closeDashboardPopout } from '../../window/dashboard-popout-window'
 import { quitTeardownStartGate } from '../quit/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -145,6 +146,8 @@ export function openSettingsFromSystemMenu(): void {
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
+    // Board pop-outs close as their owner's, so a Quit keeps the board's open-as choice.
+    closeDashboardPopout()
     const main = mainWindow()
     for (const { window } of appWindows()) {
       if (window === main) {
