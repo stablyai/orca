@@ -2,28 +2,29 @@
 export function installBrowserGuestSharedWorkerGuard(): void {
   type PolicyDoc = Document & { featurePolicy?: { allowsFeature?: (feature: string) => boolean } }
   type GuardedWindow = Window & typeof globalThis
-  type EmbeddedFrameProto = HTMLIFrameElement | HTMLFrameElement | HTMLObjectElement
-  const GUARD_MARKER = Symbol.for('orca.browserGuestSharedWorkerGuard')
-  const isWindowObject = (value: unknown): value is GuardedWindow =>
-    typeof value === 'object' && value !== null && 'frames' in value
-  const hasFeaturePolicy = (doc: Document | null | undefined): doc is PolicyDoc =>
-    Boolean(doc && 'featurePolicy' in doc)
-  const hasDefaultView = (value: unknown): value is { defaultView: Window | null } =>
-    typeof value === 'object' && value !== null && 'defaultView' in value
-  const isPossiblyIsolated = (target: Window): boolean => {
-    if (target.crossOriginIsolated) {
+  type FrameProto = HTMLIFrameElement | HTMLFrameElement | HTMLObjectElement
+  type DefineTarget = GuardedWindow | FrameProto | SharedWorker
+  const MARKER = Symbol.for('orca.browserGuestSharedWorkerGuard')
+  const isWin = (v: unknown): v is GuardedWindow =>
+    typeof v === 'object' && v !== null && 'frames' in v
+  const hasPolicy = (d: Document | null | undefined): d is PolicyDoc =>
+    Boolean(d && 'featurePolicy' in d)
+  const define = (target: DefineTarget, prop: PropertyKey, desc: PropertyDescriptor): boolean => {
+    try {
+      Object.defineProperty(target, prop, desc)
       return true
+    } catch {
+      return false
     }
-    const policy = hasFeaturePolicy(target.document) ? target.document.featurePolicy : undefined
-    return (
-      typeof policy?.allowsFeature === 'function' &&
-      policy.allowsFeature('cross-origin-isolated') === false
-    )
   }
-  let mayBeIsolated = isPossiblyIsolated(window)
+  const isIsolated = (t: Window): boolean =>
+    t.crossOriginIsolated ||
+    (hasPolicy(t.document) &&
+      t.document.featurePolicy?.allowsFeature?.('cross-origin-isolated') === false)
+  let mayBeIsolated = isIsolated(window)
   if (!mayBeIsolated && window.top && window.top !== window) {
     try {
-      mayBeIsolated = isPossiblyIsolated(window.top)
+      mayBeIsolated = isIsolated(window.top)
     } catch {
       mayBeIsolated = true
     }
@@ -34,18 +35,15 @@ export function installBrowserGuestSharedWorkerGuard(): void {
 
   const guardWindow = (candidate: unknown): void => {
     try {
-      if (
-        !isWindowObject(candidate) ||
-        Object.getOwnPropertyDescriptor(candidate, GUARD_MARKER)?.value === true
-      ) {
+      if (!isWin(candidate) || Object.getOwnPropertyDescriptor(candidate, MARKER)?.value === true) {
         return
       }
-      const NativeSharedWorker = candidate.SharedWorker
-      if (typeof NativeSharedWorker !== 'function') {
+      const NativeSW = candidate.SharedWorker
+      if (typeof NativeSW !== 'function') {
         return
       }
       const ErrorCtor = candidate.DOMException ?? DOMException
-      const guarded = new Proxy(NativeSharedWorker, {
+      const guarded = new Proxy(NativeSW, {
         construct() {
           throw new ErrorCtor(
             'SharedWorker is unavailable in this cross-origin isolated page after a noopener popup in this browser session.',
@@ -53,67 +51,54 @@ export function installBrowserGuestSharedWorkerGuard(): void {
           )
         }
       })
-      try {
-        if (NativeSharedWorker.prototype) {
-          Object.defineProperty(NativeSharedWorker.prototype, 'constructor', {
-            configurable: true,
-            writable: true,
-            value: guarded
-          })
-        }
-      } catch {}
-      try {
-        Object.defineProperty(candidate, 'SharedWorker', {
-          configurable: true,
-          writable: true,
-          value: guarded
-        })
-      } catch {
+      const propDesc = { configurable: true, writable: true, value: guarded }
+      if (NativeSW.prototype) {
+        define(NativeSW.prototype, 'constructor', propDesc)
+      }
+      if (!define(candidate, 'SharedWorker', propDesc)) {
         try {
           candidate.SharedWorker = guarded
         } catch {}
       }
-      try {
-        Object.defineProperty(candidate, GUARD_MARKER, { value: true })
-      } catch {}
+      define(candidate, MARKER, { value: true })
       // Guard same-origin child windows synchronously (e.g. about:blank iframes) before async frame-created injection runs.
-      const wrapGetter = (
-        proto: EmbeddedFrameProto | undefined,
-        prop: 'contentWindow' | 'contentDocument',
-        pickWindow: (value: unknown) => unknown
+      const wrap = (
+        proto: FrameProto | undefined,
+        prop: 'contentWindow' | 'contentDocument'
       ): void => {
         const desc = proto ? Object.getOwnPropertyDescriptor(proto, prop) : undefined
         const originalGet = desc?.get
         if (!proto || !desc?.configurable || !originalGet) {
           return
         }
-        try {
-          Object.defineProperty(proto, prop, {
-            configurable: true,
-            enumerable: desc.enumerable ?? true,
-            get() {
-              const value: unknown = originalGet.call(this)
-              guardWindow(pickWindow(value))
-              return value
-            }
-          })
-        } catch {}
+        define(proto, prop, {
+          configurable: true,
+          enumerable: desc.enumerable ?? true,
+          get() {
+            const v: unknown = originalGet.call(this)
+            const win =
+              prop === 'contentWindow'
+                ? v
+                : typeof v === 'object' && v !== null && 'defaultView' in v
+                  ? v.defaultView
+                  : null
+            guardWindow(win)
+            return v
+          }
+        })
       }
       for (const proto of [
         candidate.HTMLIFrameElement?.prototype,
         candidate.HTMLFrameElement?.prototype,
         candidate.HTMLObjectElement?.prototype
       ]) {
-        wrapGetter(proto, 'contentWindow', (value) => value)
-        wrapGetter(proto, 'contentDocument', (value) =>
-          hasDefaultView(value) ? value.defaultView : null
-        )
+        wrap(proto, 'contentWindow')
+        wrap(proto, 'contentDocument')
       }
       for (let i = 0; i < candidate.frames.length; i++) {
         guardWindow(candidate.frames[i])
       }
     } catch {}
   }
-
   guardWindow(window)
 }

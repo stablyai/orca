@@ -26,42 +26,20 @@ export function resolveGuestNoOpenerPopup(input: {
   source: WebContents
   gesture: BrowserGuestInputGesture
   url: string
+  frameName?: string
   features?: string
   postBody?: Electron.PostBody | null
 }): GuestNoOpenerPopupResolution {
-  const noOpenerNavigation = input.gesture.consumeNoOpenerNavigation({
-    url: input.url,
-    postBody: input.postBody
-  })
+  const nav = input.gesture.consumeNoOpenerNavigation(input)
   const parsedFeatures = parseBrowserPopupWindowFeatures(input.features)
   return {
     // Never re-issue POST popups via loadURL: browser-initiated loads drop initiator identity and SameSite checks.
     isGuestNoOpener:
       !input.postBody &&
       isWebviewGuestWebContents(input.source) &&
-      (parsedFeatures.noopener || noOpenerNavigation !== null),
-    suppressReferrer: parsedFeatures.noreferrer || noOpenerNavigation?.suppressReferrer === true,
+      (parsedFeatures.noopener || nav !== null),
+    suppressReferrer: parsedFeatures.noreferrer || nav?.suppressReferrer === true,
     parsedFeatures
-  }
-}
-
-function buildDirectNoOpenerPopupOptions(input: {
-  baseOptions: Electron.BrowserWindowConstructorOptions
-  resolution: GuestNoOpenerPopupResolution
-  referrer?: Electron.Referrer
-  showWhenAppActive: boolean
-}): PopupChildWindowOptions {
-  const { parsedFeatures, suppressReferrer } = input.resolution
-  return {
-    ...input.baseOptions,
-    ...(parsedFeatures.width !== undefined ? { width: parsedFeatures.width } : {}),
-    ...(parsedFeatures.height !== undefined ? { height: parsedFeatures.height } : {}),
-    ...(parsedFeatures.x !== undefined ? { x: parsedFeatures.x } : {}),
-    ...(parsedFeatures.y !== undefined ? { y: parsedFeatures.y } : {}),
-    showWhenAppActive: input.showWhenAppActive,
-    loadInitialUrl: true,
-    initialLoadOptions:
-      !suppressReferrer && input.referrer?.url ? { httpReferrer: input.referrer } : undefined
   }
 }
 
@@ -75,7 +53,18 @@ export function scheduleDirectNoOpenerPopup(input: {
   open: (options: PopupChildWindowOptions) => void
   onSettled?: () => void
 }): void {
-  const directOptions = buildDirectNoOpenerPopupOptions(input)
+  const { parsedFeatures: f, suppressReferrer } = input.resolution
+  const directOptions: PopupChildWindowOptions = {
+    ...input.baseOptions,
+    ...(f.width !== undefined && { width: f.width }),
+    ...(f.height !== undefined && { height: f.height }),
+    ...(f.x !== undefined && { x: f.x }),
+    ...(f.y !== undefined && { y: f.y }),
+    showWhenAppActive: input.showWhenAppActive,
+    loadInitialUrl: true,
+    initialLoadOptions:
+      !suppressReferrer && input.referrer?.url ? { httpReferrer: input.referrer } : undefined
+  }
   setImmediate(() => {
     try {
       if (!input.source.isDestroyed()) {
@@ -102,22 +91,23 @@ export function buildManagedGuestChildPopupResponse(input: {
   tryOpenAsTabWithoutOpener: (childOpener: Electron.WebFrameMain | null) => boolean
   createChildWindow: (options: PopupChildWindowOptions) => WebContents
 }): Electron.WindowOpenHandlerResponse {
+  const safeOptions = input.shownToViewers
+    ? { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
+    : SAFE_POPUP_WINDOW_OPTIONS
   if (input.noOpener.isGuestNoOpener) {
+    const webPreferences = {
+      ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences,
+      session: input.guest.session
+    }
     scheduleDirectNoOpenerPopup({
       source: input.guest,
-      baseOptions: {
-        ...SAFE_POPUP_WINDOW_OPTIONS,
-        webPreferences: {
-          ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences,
-          session: input.guest.session
-        }
-      },
+      baseOptions: { ...safeOptions, webPreferences },
       resolution: input.noOpener,
       referrer: input.referrer,
       showWhenAppActive: input.showWhenAppActive,
-      open: (directOptions) => {
+      open: (opts) => {
         if (input.hasOwner()) {
-          input.createChildWindow(directOptions)
+          input.createChildWindow(opts)
         }
       }
     })
@@ -129,18 +119,10 @@ export function buildManagedGuestChildPopupResponse(input: {
       ? discardPopupChildWindow(options, input.url)
       : null
   }
-  if (
-    isNativeBrowserPopupRequest({
-      disposition: input.disposition,
-      features: input.features,
-      frameName: input.frameName
-    })
-  ) {
+  if (isNativeBrowserPopupRequest(input)) {
     return allowNativeBrowserPopup({
       opener: input.guest,
-      options: input.shownToViewers
-        ? { ...SAFE_POPUP_WINDOW_OPTIONS, show: false }
-        : SAFE_POPUP_WINDOW_OPTIONS,
+      options: safeOptions,
       background: input.disposition === 'background-tab',
       showWhenAppActive: input.showWhenAppActive,
       canPresent: input.hasOwner,
@@ -157,7 +139,6 @@ export function buildManagedGuestChildPopupResponse(input: {
         ...options,
         ...(input.shownToViewers ? { show: false } : {}),
         showWhenAppActive: input.showWhenAppActive,
-        // Bind link-created contents to the opener's session.
         webPreferences: { ...options.webPreferences, session: input.guest.session }
       })
   }
@@ -168,11 +149,7 @@ export function noteGuestNoOpenerPopupChild(
   source: WebContents,
   options: PopupChildWindowOptions
 ): void {
-  if (
-    isWebviewGuestWebContents(source) &&
-    options.webContents &&
-    options.webContents.opener === null
-  ) {
+  if (isWebviewGuestWebContents(source) && options.webContents?.opener === null) {
     markBrowserSessionGuestPartitionPoisoned(source.session)
   }
 }

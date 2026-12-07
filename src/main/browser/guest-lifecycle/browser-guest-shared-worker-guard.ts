@@ -14,7 +14,7 @@ export function isWebviewGuestWebContents(contents: Pick<WebContents, 'getType'>
   return typeof contents.getType === 'function' && contents.getType() === 'webview'
 }
 
-function injectGuardIntoFrame(frame: WebFrameMain): void {
+const injectGuardIntoFrame = (frame: WebFrameMain): void => {
   try {
     if (!frame.isDestroyed()) {
       void frame.executeJavaScript(INSTALL_GUARD_SCRIPT).catch(() => {})
@@ -29,15 +29,20 @@ function attachGuardToWebContents(contents: WebContents): void {
     }
     guardedWebContents.add(contents)
     // Preloads do not run in about:blank subframes; inject on frame-created for frames not reached synchronously.
-    contents.on('frame-created', (_event, { frame }) => {
-      if (!frame) {
-        return
+    contents.on('frame-created', (_e, { frame }) => {
+      if (frame) {
+        injectGuardIntoFrame(frame)
+        frame.once('dom-ready', () => injectGuardIntoFrame(frame))
       }
-      injectGuardIntoFrame(frame)
-      frame.once('dom-ready', () => injectGuardIntoFrame(frame))
     })
-    for (const frame of contents.mainFrame?.framesInSubtree ?? []) {
-      injectGuardIntoFrame(frame)
+    contents.mainFrame?.framesInSubtree.forEach(injectGuardIntoFrame)
+  } catch {}
+}
+
+const guardIfSession = (contents: WebContents, match: (s: Session) => boolean): void => {
+  try {
+    if (!contents.isDestroyed() && match(contents.session)) {
+      attachGuardToWebContents(contents)
     }
   } catch {}
 }
@@ -50,23 +55,12 @@ export function markBrowserSessionGuestPartitionPoisoned(browserSession: Session
   poisonedSessions.add(browserSession)
   if (!webContentsCreatedHooked) {
     webContentsCreatedHooked = true
-    app.on('web-contents-created', (_event, contents) => {
-      try {
-        if (!contents.isDestroyed() && poisonedSessions.has(contents.session)) {
-          attachGuardToWebContents(contents)
-        }
-      } catch {}
-    })
+    app.on('web-contents-created', (_e, c) => guardIfSession(c, (s) => poisonedSessions.has(s)))
   }
-  // Resolve without existsSync so runtime popup handling never blocks the main thread.
-  const filePath = join(resolveMainBundleDir(__dirname), BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE)
   // Frame-only: a service-worker preload crashes the renderer during GC (electron#52310).
+  const filePath = join(resolveMainBundleDir(__dirname), BROWSER_SHARED_WORKER_GUARD_PRELOAD_FILE)
   browserSession.registerPreloadScript({ id: PRELOAD_ID, type: 'frame', filePath })
-  for (const contents of webContents.getAllWebContents()) {
-    try {
-      if (!contents.isDestroyed() && contents.session === browserSession) {
-        attachGuardToWebContents(contents)
-      }
-    } catch {}
+  for (const c of webContents.getAllWebContents()) {
+    guardIfSession(c, (s) => s === browserSession)
   }
 }

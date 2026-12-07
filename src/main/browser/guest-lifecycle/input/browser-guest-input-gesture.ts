@@ -6,7 +6,10 @@ import {
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import {
   BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL,
-  type BrowserGuestNoOpenerNavigation
+  matchesNoOpenerNavigationRequest,
+  parseBrowserGuestNoOpenerNavigation,
+  type BrowserGuestNoOpenerNavigation,
+  type BrowserGuestNoOpenerNavigationRequest
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 
 // Window-open details lack user activation; track browser-process input instead of page events.
@@ -218,62 +221,13 @@ export function forgetBrowserGuestInputGestures(guest: WebContents): void {
   domActivationsByGuest.set(guest, (domActivationsByGuest.get(guest) ?? 0) + 1)
 }
 
-function parseBrowserGuestNoOpenerNavigation(
-  payload: unknown
-): BrowserGuestNoOpenerNavigation | null {
-  if (typeof payload !== 'object' || payload === null) {
-    return null
-  }
-  if (
-    !Object.hasOwn(payload, 'kind') ||
-    !Object.hasOwn(payload, 'url') ||
-    !Object.hasOwn(payload, 'suppressReferrer')
-  ) {
-    return null
-  }
-  const kind = 'kind' in payload ? payload.kind : undefined
-  const url = 'url' in payload ? payload.url : undefined
-  const suppressReferrer = 'suppressReferrer' in payload ? payload.suppressReferrer : undefined
-  if (
-    (kind !== 'link' && kind !== 'form') ||
-    typeof url !== 'string' ||
-    typeof suppressReferrer !== 'boolean'
-  ) {
-    return null
-  }
-  return { kind, url, suppressReferrer }
-}
-
-function matchesNoOpenerNavigationRequest(
-  report: BrowserGuestNoOpenerNavigation,
-  request: { url: string; postBody?: Electron.PostBody | null }
-): boolean {
-  if (request.postBody) {
-    return false
-  }
-  if (report.kind === 'link') {
-    return report.url === request.url
-  }
-  if (report.url === request.url) {
-    return true
-  }
-  try {
-    const reported = new URL(report.url)
-    const requested = new URL(request.url)
-    return reported.origin === requested.origin && reported.pathname === requested.pathname
-  } catch {
-    return false
-  }
-}
-
 export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
   consume: () => ObservedBrowserGuestGesture | null
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
-  consumeNoOpenerNavigation: (request: {
-    url: string
-    postBody?: Electron.PostBody | null
-  }) => { suppressReferrer: boolean } | null
+  consumeNoOpenerNavigation: (
+    request: BrowserGuestNoOpenerNavigationRequest
+  ) => { suppressReferrer: boolean } | null
   dispose: () => void
 }
 

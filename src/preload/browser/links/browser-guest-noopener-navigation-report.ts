@@ -2,31 +2,22 @@ import type { BrowserGuestNoOpenerNavigation } from '../../../shared/browser/gue
 
 const SAME_FRAME_TARGETS = new Set(['_self', '_parent', '_top'])
 
-const hasRelToken = (relValue: string | null | undefined, token: string): boolean =>
-  Boolean(
-    relValue
-      ?.toLowerCase()
-      .split(/[\t\n\f\r ]+/)
-      .includes(token)
-  )
+const hasRelToken = (rel: string | null | undefined, token: string): boolean =>
+  rel
+    ? rel
+        .toLowerCase()
+        .split(/[\t\n\f\r ]+/)
+        .includes(token)
+    : false
 
-function resolveTarget(explicitTarget: string | null | undefined, doc: Document): string {
-  return (
-    explicitTarget?.trim() ||
-    doc.querySelector('base[target]')?.getAttribute('target')?.trim() ||
-    ''
-  )
-}
+const resolveTarget = (explicit: string | null | undefined, doc: Document): string =>
+  explicit?.trim() || doc.querySelector('base[target]')?.getAttribute('target')?.trim() || ''
 
-function suppressesOpener(target: string, rel: string | null | undefined): boolean {
-  if (!target || SAME_FRAME_TARGETS.has(target.toLowerCase())) {
-    return false
-  }
-  if (hasRelToken(rel, 'noopener') || hasRelToken(rel, 'noreferrer')) {
-    return true
-  }
-  return target.toLowerCase() === '_blank' && !hasRelToken(rel, 'opener')
-}
+const suppressesOpener = (target: string, rel: string | null | undefined): boolean =>
+  Boolean(target && !SAME_FRAME_TARGETS.has(target.toLowerCase())) &&
+  (hasRelToken(rel, 'noopener') ||
+    hasRelToken(rel, 'noreferrer') ||
+    (target.toLowerCase() === '_blank' && !hasRelToken(rel, 'opener')))
 
 function resolveActionUrl(rawAction: string | null | undefined, doc: Document): string {
   const trimmed = rawAction?.trim()
@@ -41,18 +32,11 @@ function resolveActionUrl(rawAction: string | null | undefined, doc: Document): 
 export function installBrowserGuestNoOpenerNavigationReport(
   send: (report: BrowserGuestNoOpenerNavigation) => void
 ): void {
-  const onClick = (event: MouseEvent): void => {
-    if (
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
+  const onClick = (e: MouseEvent): void => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return
     }
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target]
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target]
     for (const node of path) {
       if (node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement) {
         if (!node.href || node.hasAttribute('download')) {
@@ -60,40 +44,59 @@ export function installBrowserGuestNoOpenerNavigationReport(
         }
         const target = resolveTarget(node.target, node.ownerDocument ?? document)
         if (suppressesOpener(target, node.rel)) {
-          send({
-            kind: 'link',
-            url: node.href,
-            suppressReferrer: hasRelToken(node.rel, 'noreferrer')
-          })
+          const suppressReferrer = hasRelToken(node.rel, 'noreferrer')
+          send({ kind: 'link', url: node.href, target, suppressReferrer })
         }
         return
       }
     }
   }
 
-  const onSubmit = (event: SubmitEvent): void => {
-    if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) {
+  const onSubmit = (e: SubmitEvent): void => {
+    if (e.defaultPrevented || !(e.target instanceof HTMLFormElement)) {
       return
     }
-    const form = event.target
+    const form = e.target
     const doc = form.ownerDocument ?? document
-    const submitter = event.submitter instanceof HTMLElement ? event.submitter : null
-    const target = resolveTarget(submitter?.getAttribute('formtarget') || form.target, doc)
+    const sub = e.submitter instanceof HTMLElement ? e.submitter : null
+    const rawMethod = sub?.getAttribute('formmethod') || form.getAttribute('method') || form.method
+    const method = (rawMethod || '').trim().toLowerCase()
+    if (method === 'dialog' || method === 'post') {
+      return
+    }
+    const target = resolveTarget(sub?.getAttribute('formtarget') || form.target, doc)
     const rel = form.getAttribute('rel')
     if (!suppressesOpener(target, rel)) {
       return
     }
-    send({
-      kind: 'form',
-      url: resolveActionUrl(
-        submitter?.getAttribute('formaction') || form.getAttribute('action'),
-        doc
-      ),
-      suppressReferrer: hasRelToken(rel, 'noreferrer')
-    })
+    const url = resolveActionUrl(
+      sub?.getAttribute('formaction') || form.getAttribute('action'),
+      doc
+    )
+    send({ kind: 'form', url, target, suppressReferrer: hasRelToken(rel, 'noreferrer') })
   }
 
-  // Bubble phase runs after page listeners so event.preventDefault() + window.open() keeps its opener.
-  window.addEventListener('click', onClick, false)
-  window.addEventListener('submit', onSubmit, false)
+  // Arm bubble listener during capture so it runs after page window bubble listeners, before CreateNewWindow.
+  const defer = <K extends 'click' | 'submit'>(t: K, fn: (e: WindowEventMap[K]) => void): void => {
+    window.addEventListener(
+      t,
+      (captured) => {
+        if (!captured.bubbles) {
+          return
+        }
+        const onBubble = (e: WindowEventMap[K]): void => {
+          if (e === captured) {
+            clearTimeout(cleanup)
+            window.removeEventListener(t, onBubble, false)
+            fn(e)
+          }
+        }
+        const cleanup = setTimeout(() => window.removeEventListener(t, onBubble, false), 0)
+        window.addEventListener(t, onBubble, false)
+      },
+      true
+    )
+  }
+  defer('click', onClick)
+  defer('submit', onSubmit)
 }

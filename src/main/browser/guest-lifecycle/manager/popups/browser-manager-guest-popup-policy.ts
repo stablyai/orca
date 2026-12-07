@@ -69,6 +69,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
         source: guest,
         gesture,
         url,
+        frameName,
         features,
         postBody
       })

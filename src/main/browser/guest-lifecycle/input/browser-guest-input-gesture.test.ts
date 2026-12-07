@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { describe, expect, it } from 'vitest'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import {
   BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS,
@@ -188,5 +189,33 @@ describe('isSystemBrowserChordPopupRequest', () => {
       )
     ).toBe(false)
     expect(isSystemBrowserChordPopupRequest({ disposition: 'foreground-tab' }, null)).toBe(false)
+  })
+})
+
+describe('trackBrowserGuestInputGesture noopener navigation matching', () => {
+  it('requires empty features, matching frameName/target, and non-POST requests', () => {
+    const { guest, emitter } = createFakeGuest()
+    const gesture = trackBrowserGuestInputGesture(guest, { now: () => 1_000 })
+    const url = 'https://auth.example.com/authorize'
+    const check = (
+      report: Record<string, unknown>,
+      req: { frameName?: string; features?: string; postBody?: unknown } = {}
+    ) => {
+      emitter.emit('ipc-message', {}, BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL, report)
+      return gesture.consumeNoOpenerNavigation({ url, ...req })
+    }
+    const blank = { kind: 'link', url, target: '_blank', suppressReferrer: true }
+    const named = { kind: 'link', url, target: 'help', suppressReferrer: false }
+    const form = { kind: 'form', url, target: '_blank', suppressReferrer: false }
+    expect(check(blank, { frameName: 'oauth', features: 'width=500' })).toBeNull()
+    expect(check(blank, { frameName: 'oauth' })).toBeNull()
+    expect(check(blank, { features: 'width=500' })).toBeNull()
+    expect(check(blank, { frameName: '' })).toEqual({ suppressReferrer: true })
+    expect(check(blank, { frameName: '_blank' })).toEqual({ suppressReferrer: true })
+    expect(check(named, { frameName: '' })).toBeNull()
+    expect(check(named, { frameName: 'help' })).toEqual({ suppressReferrer: false })
+    expect(check(form, { postBody: { data: [] } })).toBeNull()
+    expect(check({ ...blank, target: '  ' })).toBeNull()
+    gesture.dispose()
   })
 })

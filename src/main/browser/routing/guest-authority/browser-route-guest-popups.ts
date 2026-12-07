@@ -201,6 +201,7 @@ export function createBrowserRouteGuestPopupController(input: {
         source,
         gesture,
         url: request.url,
+        frameName: request.frameName,
         features: details?.features,
         postBody: details?.postBody
       })
