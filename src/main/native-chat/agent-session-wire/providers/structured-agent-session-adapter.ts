@@ -310,8 +310,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   retireStartup?(sessionId: string, acquisitionGeneration: string): void
   /** Undefined preserves the client catalog when the provider reports none. */
   readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
-  /** A menu is about to show the live list: look again for rows the adapter adds itself (MCP
-   *  skills); a change is published like any other. Never rejects. */
+  /** A menu is about to show the list: re-read adapter-added rows (MCP skills). Never rejects. */
   refreshCommands?(sessionId: string): Promise<void>
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Claim the live callback, build reply, commit journal CAS, then answer; reject unbuildable replies before commit. */
