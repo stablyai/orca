@@ -11,8 +11,8 @@ export const COMPOSER_COMPACT_CONTROL_HIT_SLOP = (44 - COMPOSER_COMPACT_CONTROL_
 // Every input uses the composer's size, which also keeps the page above iOS's 16px focus-zoom floor.
 export const COMPOSER_TEXT_SIZE = 16
 export const COMPOSER_LINE_HEIGHT = 22
-const MESSAGE_PADDING_VERTICAL = 2
-const MESSAGE_PADDING_HORIZONTAL = 6
+export const MESSAGE_PADDING_VERTICAL = 2
+export const MESSAGE_PADDING_HORIZONTAL = 6
 /** The message text's side inset, which lines composer rows up with the text. */
 export const MESSAGE_TEXT_INSET = MESSAGE_PADDING_HORIZONTAL
 export const MESSAGE_MIN_HEIGHT = 30
