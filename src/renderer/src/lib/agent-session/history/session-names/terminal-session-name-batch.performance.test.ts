@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Perf contract for #58847 (STA-16413): a pass that names a restored fleet of tabs rewrites the
 // stored names once, not once per tab.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -77,7 +77,13 @@ function storageWrites(spy: ReturnType<typeof vi.spyOn>): number {
 }
 
 describe('terminal session name writes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+  })
+
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     localStorage.clear()
     useAppStore.setState(useAppStore.getInitialState(), true)

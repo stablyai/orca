@@ -185,11 +185,12 @@ function notify(): void {
   }
 }
 
-/** Re-read before writing so another window's saves and forgets are kept; apply only these changes. */
-function commit(mutations: readonly Mutation[]): void {
+/** Re-read before writing so another window's saves and forgets are kept; apply only these changes.
+ *  `held`: the changes were made earlier, so a name another window saved since then stands. */
+function commit(mutations: readonly Mutation[], held = false): void {
   const current = readCurrent()
   const resolved: Mutation[] = []
-  if (!applyMutations(current, mutations, false, resolved)) {
+  if (!applyMutations(current, mutations, held, resolved)) {
     entries = current
     return
   }
@@ -213,8 +214,8 @@ function commit(mutations: readonly Mutation[]): void {
   notify()
 }
 
-// Changes held while a batch runs: a pass that names a whole restored fleet reads, parses and
-// rewrites the stored blob once instead of once per name.
+// Changes held while a batch runs: a pass that names a whole restored fleet rewrites the stored
+// blob once instead of once per name, reading it at its first change and again to commit.
 let batched: Mutation[] | null = null
 
 function record(mutations: readonly Mutation[]): void {
@@ -243,7 +244,7 @@ export function batchTerminalSessionNameWrites<T>(run: () => T): T {
     const mutations = batched
     batched = null
     if (mutations.length > 0) {
-      commit(mutations)
+      commit(mutations, true)
     }
   }
 }
