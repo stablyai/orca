@@ -164,7 +164,13 @@ export class BotController {
   private readonly specialties = new Map<string, BotSpecialty>()
 
   async roster() {
-    return readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
+    return readBotRoster(
+      this.list(),
+      this.deps.filesystem,
+      this.deps.botsRoot(),
+      this.specialties,
+      this.deps.getStore()?.getSettings()
+    )
   }
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs

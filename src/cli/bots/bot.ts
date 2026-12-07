@@ -27,6 +27,7 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
+import { resolveClaudeAccountId } from '../accounts/account-selection'
 
 export function callBots<TResult>(
   client: HandlerContext['client'],
@@ -119,6 +120,28 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     printResult(result, json, () => 'Forgot it.')
+  },
+  'bot set': async ({ flags, client, json }) => {
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const query = getOptionalStringFlag(flags, 'claude-account')
+    if (!selector) {
+      throw new RuntimeClientError('invalid_argument', 'Missing --bot <name>')
+    }
+    if (!query) {
+      throw new RuntimeClientError('invalid_argument', 'Missing --claude-account <id|email|none>')
+    }
+    const bot = await findBot(client, selector)
+    const claudeAccountId =
+      query.toLowerCase() === 'none' ? null : await resolveClaudeAccountId(client, query)
+    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+      botId: bot.id,
+      updates: { claudeAccountId }
+    })
+    printResult(result, json, () =>
+      claudeAccountId
+        ? `${bot.name}'s chats now run on Claude account ${query}, whatever this computer selects. Running chats move to it on their next message.`
+        : `${bot.name}'s chats follow this computer's Claude account selection again.`
+    )
   },
   'bot chats': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')

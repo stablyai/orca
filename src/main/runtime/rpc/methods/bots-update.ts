@@ -26,6 +26,7 @@ import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-se
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
+import { findClaudeAccount } from '../../../claude-accounts/selection/runtime-selection'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -70,6 +71,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (u.claudeAccountId !== undefined) {
+    // It decides which subscription the bot's runs bill, so a bot never moves itself.
+    ownerOnly(context, 'Only your owner changes which Claude account you run on, in Orca.')
+    const accounts = context.runtime.requireStore().getSettings().claudeManagedAccounts ?? []
+    const account = u.claudeAccountId
+      ? findClaudeAccount({ claudeManagedAccounts: accounts }, u.claudeAccountId)
+      : null
+    if (u.claudeAccountId && (!account || account.managedAuthRuntime === 'wsl')) {
+      throw new InvalidArgumentError(
+        'No saved Claude account on this computer has that id. Run `orca account list --agent claude`.'
+      )
+    }
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
