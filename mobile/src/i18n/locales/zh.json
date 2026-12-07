@@ -6458,6 +6458,7 @@
       "memberCount_one": "{{count}} 个 bot",
       "memberCount_other": "{{count}} 个 bot",
       "memberCount": "{{count}} 个 bot",
+      "memberAgents_other": "{{count}} 个智能体",
       "moreCount_one": "还有 {{count}} 个",
       "moreCount_other": "还有 {{count}} 个",
       "moreCount": "还有 {{count}} 个",

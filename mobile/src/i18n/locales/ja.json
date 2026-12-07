@@ -6511,6 +6511,7 @@
       "workingCount": "{{count}} 個が作業中",
       "memberCount_other": "{{count}} 個のボット",
       "memberCount": "{{count}} 個のボット",
+      "memberAgents_other": "{{count}} 個の Agent",
       "moreCount_other": "他 {{count}} 個",
       "moreCount": "他 {{count}} 個",
       "andNames": "{{names}} と {{last}}",
