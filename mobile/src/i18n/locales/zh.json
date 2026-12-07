@@ -486,7 +486,10 @@
       "triedList": "尝试列出",
       "triedRead": "尝试读取",
       "triedSearch": "尝试搜索",
-      "triedSearchWeb": "尝试搜索网页"
+      "triedSearchWeb": "尝试搜索网页",
+      "task": "任务",
+      "scheduling": "正在安排",
+      "scheduled": "已安排"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
