@@ -11,7 +11,8 @@ export const BOT_WORK_CLOSE_REASONS = [
   'owner_reset',
   'superseded',
   'bot_gone',
-  'start_failed'
+  'start_failed',
+  'owner_archived'
 ] as const
 export type BotWorkCloseReason = (typeof BOT_WORK_CLOSE_REASONS)[number]
 
@@ -30,6 +31,7 @@ CREATE TABLE IF NOT EXISTS bot_work (
   created_at INTEGER NOT NULL,
   closed_at INTEGER,
   close_reason TEXT,
+  archived_dispatch_id TEXT,
   UNIQUE (bot_id, source, external_id, generation)
 );
 DROP INDEX IF EXISTS bot_work_live_address;
@@ -37,6 +39,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS bot_work_current_address
   ON bot_work (bot_id, source, external_id) WHERE closed_at IS NULL AND current = 1;
 CREATE INDEX IF NOT EXISTS idx_bot_work_live_bot
   ON bot_work (bot_id) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_bot_work_archived_bot
+  ON bot_work (bot_id) WHERE archived_dispatch_id IS NOT NULL;
 -- From builds that tracked each row's pull request and woke the bot on it.
 DROP INDEX IF EXISTS bot_work_live_pr;
 DROP TABLE IF EXISTS bot_pr_wakes;
@@ -85,5 +89,6 @@ export function rowOf(row: SqliteRow): BotWorkRow | null {
 
 export const ADDED_COLUMNS = [
   ['current', 'INTEGER NOT NULL DEFAULT 1'],
-  ['asked_in_app', 'INTEGER NOT NULL DEFAULT 0']
+  ['asked_in_app', 'INTEGER NOT NULL DEFAULT 0'],
+  ['archived_dispatch_id', 'TEXT']
 ] as const

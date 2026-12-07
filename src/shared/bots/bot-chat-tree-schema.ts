@@ -66,6 +66,7 @@ const workerSchema = lazyZodSchema(() =>
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     idle: salvagedOptional('idle', z.literal(true)),
     dispatchId: salvagedOptional('dispatchId', z.string()),
+    workRowArchivable: salvagedOptional('workRowArchivable', z.literal(true)),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
     summary: salvagedOptional('summary', z.string()),
@@ -110,7 +111,8 @@ const chatSchema = lazyZodSchema(() =>
 
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
-  workspaceChats: salvagingRecord(z.string(), z.string())
+  workspaceChats: salvagingRecord(z.string(), z.string()),
+  archivedDispatchIds: salvagedOptional('archivedDispatchIds', z.array(z.string()))
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

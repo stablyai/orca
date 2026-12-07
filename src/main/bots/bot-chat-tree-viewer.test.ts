@@ -94,6 +94,21 @@ function trees(aliceHomeMade: boolean, page = false) {
   }
 }
 
+it('exposes archived dispatch IDs only to the bot owner', () => {
+  const { host } = trees(true)
+  host.archivedDispatchIds = ['archived-dispatch']
+  expect(botChatTreeForViewer(host, owner, { page: false }).archivedDispatchIds).toEqual([
+    'archived-dispatch'
+  ])
+  expect(
+    botChatTreeForViewer(host, viewerAlice, { page: false }).archivedDispatchIds
+  ).toBeUndefined()
+  expect(
+    botChatTreeForViewer(host, { ...owner, teammateReads: true }, { page: false })
+      .archivedDispatchIds
+  ).toBeUndefined()
+})
+
 const homes = (tree: BotChatTreeRead) => tree.chats.filter((entry) => entry.origin === 'home')
 const workerKeys = (tree: BotChatTreeRead, chatId: string) =>
   tree.chats.find((entry) => entry.chatId === chatId)?.running.map((worker) => worker.key) ?? []

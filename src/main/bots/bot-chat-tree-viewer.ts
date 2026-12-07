@@ -73,7 +73,11 @@ function wireChat(
     return chat
   }
   const { tab: _hostTab, unseen: _ownerSeen, ...theirs } = chat
-  return { ...theirs, unread: false }
+  return {
+    ...theirs,
+    unread: false,
+    finished: theirs.finished.map(({ workRowArchivable: _archive, ...worker }) => worker)
+  }
 }
 
 /** A Home not made yet, the owner's or a teammate's, by its host id. */
@@ -136,6 +140,9 @@ export function botChatTreeForViewer(
   const shown = new Set(withHome.map((chat) => chat.chatId))
   return {
     chats: withHome,
+    ...(viewer.person === 'owner' && !viewer.teammateReads && tree.archivedDispatchIds
+      ? { archivedDispatchIds: tree.archivedDispatchIds }
+      : {}),
     workspaceChats: Object.fromEntries(
       Object.entries(tree.workspaceChats).flatMap(([workspace, chatId]) => {
         const id = viewerChatId(chatId, viewer.person)

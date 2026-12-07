@@ -297,7 +297,7 @@ import {
   BotToolsList,
   BotToolsSetHostMcpServers
 } from './bots-tools-params'
-import { BotWorkForget, BotWorkList } from './bots-work-params'
+import { BotWorkArchive, BotWorkForget, BotWorkList } from './bots-work-params'
 import {
   AudioMuted,
   CertificateProceed,
@@ -1546,6 +1546,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.work.archive': BotWorkArchive,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,

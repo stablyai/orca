@@ -238,6 +238,28 @@ export class BotWorkRecord {
     return [...found]
   }
 
+  async archive(botId: string, rowId: string, expectedDispatchId?: string): Promise<boolean> {
+    const store = this.deps.store()
+    const row = (await store.liveRows(botId)).find((entry) => entry.rowId === rowId)
+    if (!row) {
+      return false
+    }
+    const worker = (await this.deps.workers([row.dispatchId])).get(row.dispatchId)
+    if (
+      !worker ||
+      worker.host !== row.host ||
+      (expectedDispatchId !== undefined && worker.dispatchId !== expectedDispatchId) ||
+      (worker.state !== 'failed' && worker.state !== 'stopped')
+    ) {
+      return false
+    }
+    return store.archive(botId, row, worker.dispatchId)
+  }
+
+  archivedDispatchIds(botId: string): Promise<string[]> {
+    return this.deps.store().archivedDispatchIds(botId)
+  }
+
   /** The owner said to forget this conversation's work, superseded rows too: its next request
    *  starts fresh. */
   async forget(sessionId: string): Promise<boolean> {

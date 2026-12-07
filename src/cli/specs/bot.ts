@@ -238,6 +238,15 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: ['Run from a bot’s chat it lists that bot’s work.']
   },
   {
+    path: ['bot', 'work', 'archive'],
+    hidden: true,
+    summary: 'Archive one failed or stopped bot work row',
+    usage: 'orca bot work archive <id> [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'id'],
+    positionalArgs: ['id'],
+    notes: ['Use the exact row ID from `orca bot work list`.']
+  },
+  {
     path: ['bot', 'work', 'forget'],
     hidden: true,
     summary: "Forget this conversation's work, so its next request starts a new worker",

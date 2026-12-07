@@ -64,6 +64,8 @@ export type WorkerActivityRowProps = {
   /** The host that owns the worker's Dispatch, where Stop is sent. */
   target: RuntimeClientTarget
   onStopped?: () => void
+  onArchive?: () => void
+  archiving?: boolean
 }
 
 function Elapsed({
@@ -215,6 +217,21 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               {t('bots.activity.stop', 'Stop')}
             </Button>
           </span>
+        ) : null}
+        {props.onArchive ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="mr-1 self-center opacity-0 group-hover/worker:opacity-100 focus-visible:opacity-100"
+            aria-label={t('bots.activity.archiveWorker', 'Archive {{title}}', {
+              title: props.title
+            })}
+            onClick={props.onArchive}
+            disabled={props.archiving}
+          >
+            {t('bots.activity.archive', 'Archive')}
+          </Button>
         ) : null}
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">

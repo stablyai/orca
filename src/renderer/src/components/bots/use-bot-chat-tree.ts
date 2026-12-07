@@ -220,6 +220,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     const runningKeys = Object.keys(byChat).length
       ? new Set(entries.flatMap((chat) => chat.running.map((worker) => worker.key)))
       : undefined
+    const archived = new Set(read?.archivedDispatchIds)
     return orderBotChats(
       entries.map((chat) => {
         const loaded = byChat[chat.chatId]
@@ -230,7 +231,9 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
           unread: turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread,
           ...(loaded
             ? {
-                finished: mergeShownFinished(chat.finished, loaded, runningKeys)
+                finished: mergeShownFinished(chat.finished, loaded, runningKeys).filter(
+                  (worker) => !worker.dispatchId || !archived.has(worker.dispatchId)
+                )
               }
             : {})
         }

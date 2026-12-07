@@ -27,6 +27,7 @@ export type BotChatTreeWorker = {
   idle?: true
   /** Stop and open go through it; absent for a handed-over agent. */
   dispatchId?: string
+  workRowArchivable?: true
   /** `runtime:<id>` when the workspace runs on another paired computer. */
   hostId?: string
   /** Where its record places it, relative to the host that answered; absent from older hosts. */
@@ -96,6 +97,7 @@ export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
+  archivedDispatchIds?: string[]
 }
 
 export const CHAT_TREE_CAPS = {

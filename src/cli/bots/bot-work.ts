@@ -1,6 +1,6 @@
 import { formatBotWorkList, type BotWorkListResult } from '../../shared/bots/bot-work-list'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
@@ -40,6 +40,21 @@ export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
     const workspaces = await workspacesUnder(client, result.result.botName)
     printResult({ ...result, result: { ...result.result, workspaces } }, json, (value) =>
       formatBotWorkList(value, Date.now())
+    )
+  },
+  'bot work archive': async ({ flags, client, json }) => {
+    const rowId = getRequiredStringFlag(flags, 'id')
+    const selector = getOptionalStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const result = await callBots<{ archived: boolean }>(client, 'bots.work.archive', {
+      ...callerChat(),
+      rowId,
+      ...(botId ? { botId } : {})
+    })
+    printResult(result, json, (value) =>
+      value.archived
+        ? 'Archived the work row.'
+        : 'The row is gone or is no longer failed or stopped.'
     )
   },
   'bot work forget': async ({ client, json }) => {

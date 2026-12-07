@@ -257,6 +257,9 @@ export function botChatTreeDispatchWorker(
     ...(worker.paneKey ? { paneKey: worker.paneKey } : {}),
     ...(note ? { note } : {}),
     dispatchId: worker.dispatchId,
+    ...(worker.state === 'failed' || worker.state === 'stopped'
+      ? { workRowArchivable: true as const }
+      : {}),
     ...(worker.hostEnvironmentId
       ? { hostId: toRuntimeExecutionHostId(worker.hostEnvironmentId) }
       : {}),

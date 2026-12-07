@@ -61,6 +61,21 @@ describe('BotWorkStore', () => {
     expect(store.live('bot-1', THREAD)?.rowId).toBe(second.rowId)
   })
 
+  it('archives only the named bot and generation and retains the exact displayed dispatch', () => {
+    const store = openStore(':memory:')
+    const old = store.bind(bind())!
+    const current = store.makeCurrent(bind({ dispatchId: 'new-attempt' }))!
+    expect(store.archive('other-bot', old, 'displayed-attempt')).toBe(false)
+    expect(
+      store.archive('bot-1', { ...old, generation: current.generation }, 'displayed-attempt')
+    ).toBe(false)
+    expect(store.archive('bot-1', old, 'displayed-attempt')).toBe(true)
+    expect(store.archive('bot-1', old, 'other-attempt')).toBe(false)
+    expect(store.live('bot-1', THREAD)?.rowId).toBe(current.rowId)
+    expect(store.archivedDispatchIds('bot-1')).toEqual(['displayed-attempt'])
+    expect(store.archivedDispatchIds('other-bot')).toEqual([])
+  })
+
   it('replaces the current row without closing it, and refuses a stale replacement', () => {
     const store = BotWorkStore.open(':memory:')
     const first = store.bind(bind())!

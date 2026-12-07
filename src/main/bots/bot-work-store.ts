@@ -117,6 +117,26 @@ export class BotWorkStore {
       : this.rows('closed_at IS NULL')
   }
 
+  archive(botId: string, ref: BotWorkRef, dispatchId: string, now = Date.now()): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE bot_work SET closed_at = ?, close_reason = 'owner_archived', archived_dispatch_id = ?
+            WHERE bot_id = ? AND id = ? AND generation = ? AND closed_at IS NULL`
+        )
+        .run(now, dispatchId, botId, ref.rowId, ref.generation).changes > 0
+    )
+  }
+
+  archivedDispatchIds(botId: string): string[] {
+    return this.db
+      .prepare(
+        'SELECT archived_dispatch_id FROM bot_work WHERE bot_id = ? AND archived_dispatch_id IS NOT NULL'
+      )
+      .all(botId)
+      .map((row) => text(row, 'archived_dispatch_id'))
+  }
+
   /** Still live, as this generation. */
   isOpen(ref: BotWorkRef): boolean {
     return (

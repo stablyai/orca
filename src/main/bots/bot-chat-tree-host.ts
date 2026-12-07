@@ -1,5 +1,4 @@
 // `bots.chatTree`: a bot's chats with the workers each started, built on the bot's host from its own records.
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
 import type { BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
@@ -24,7 +23,7 @@ import { buildBotChatBase, orderedBaseChats, readBotChatInputs } from './bot-cha
 import { workerRecordDispatchIds } from './bot-chat-dispatches'
 import { createBotChatTreeIndex, type BotChatTreeIndex } from './bot-chat-tree-index'
 import { overlayBotChats } from './bot-chat-tree-overlay'
-import type { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
+import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
 import { createSharedBotBuilds } from './shared-bot-builds'
 import {
   botStatusRowsByPaneKey,
@@ -54,6 +53,7 @@ export type BotChatTreeHost = BotActivityHost & {
   pairedServerCards?: (botId: string) => boolean
   /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
+  archivedDispatchIds?: (botId: string) => Promise<string[]>
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
 }
@@ -72,27 +72,6 @@ function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatT
     note: 'handed-over',
     ...(row.hostId ? { hostId: row.hostId } : {})
   }
-}
-
-/** The status row a worker's agent and host are read from, as a key that changes when that row does. */
-function workerStatusEvidence(
-  rows: readonly AgentStatusIpcPayload[]
-): (worker: OrchestrationSessionWorker) => string {
-  const byPane = new Map<string, AgentStatusIpcPayload>()
-  const byHandle = new Map<string, AgentStatusIpcPayload>()
-  for (const row of rows) {
-    byPane.set(row.paneKey, row)
-    if (row.terminalHandle) {
-      byHandle.set(row.terminalHandle, row)
-    }
-  }
-  const key = (row: AgentStatusIpcPayload | undefined): string =>
-    row ? `${row.agentType ?? ''}|${row.connectionId ?? ''}` : ''
-  // A worker's row is matched by its pane, else by its terminal handle.
-  return (worker) =>
-    `${key(worker.paneKey ? byPane.get(worker.paneKey) : undefined)}/${key(
-      worker.address ? byHandle.get(worker.address) : undefined
-    )}`
 }
 
 async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
@@ -188,8 +167,11 @@ export async function readBotChatTreeParts(
     homeOfChat && ((chatId) => homeOfChat(bot, chatId))
   )
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
+  const archived = new Set(await host.archivedDispatchIds?.(bot.id).catch(() => []))
   const placed = everyPlaced.filter(
-    ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
+    ({ dispatch }) =>
+      !archived.has(dispatch.id) &&
+      !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
   const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, rootOf)
   const page =
@@ -247,11 +229,14 @@ export async function readBotChatTreeParts(
     workers: new Map(
       workers.map((worker): [string, OrchestrationSessionWorker] => [worker.dispatchId, worker])
     ),
-    workspacePlaced: everyPlaced,
+    workspacePlaced: everyPlaced.filter(({ dispatch }) => !archived.has(dispatch.id)),
     extras,
     homeWorkspaceIds: [...handedWorkspaces],
     page
   })
+  if (archived.size) {
+    built.archivedDispatchIds = [...archived]
+  }
   const tree = host.pairedServerCards?.(bot.id)
     ? {
         ...built,
@@ -321,6 +306,7 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     workerCache: runtime.botChatTreeWorkers,
     pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
+    archivedDispatchIds: (botId) => runtime.botWork.archivedDispatchIds(botId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
   }

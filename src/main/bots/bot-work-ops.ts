@@ -12,6 +12,8 @@ export const BOT_WORK_OPS = [
   'bind',
   'close',
   'closeBatch',
+  'archive',
+  'archivedDispatchIds',
   'makeCurrent'
 ] as const satisfies readonly (keyof BotWorkStore)[]
 

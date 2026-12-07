@@ -1,12 +1,15 @@
 // One worker under its chat in the Chats tab, one line; or a search's worker hit, its chat on line 2.
 import { CircleX } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { botTarget } from '@/lib/bot-hosts'
+import { botTarget, callBotRpc } from '@/lib/bot-hosts'
+import type { BotWorkListResult } from '../../../../shared/bots/bot-work-list'
 import { openOrchestrationWorker, revealWorkerPane } from '@/lib/open-orchestration-worker'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
@@ -186,6 +189,32 @@ export function BotChatTreeWorkerRow({
   const stop = found && worker.state !== 'needs-you' ? found : null
   const onOpen = botChatTreeWorkerOpen(bot, worker)
   const running = botChatTreeWorkerRunning(worker)
+  const [archiving, setArchiving] = useState(false)
+  const archive = async (): Promise<void> => {
+    setArchiving(true)
+    try {
+      const work = await callBotRpc<BotWorkListResult>(bot, 'bots.work.list', { botId: bot.id })
+      const matches = work.items.filter(
+        (row) =>
+          row.dispatchId === dispatchId && (row.state === 'failed' || row.state === 'stopped')
+      )
+      if (matches.length !== 1) {
+        throw new Error('work row changed')
+      }
+      const result = await callBotRpc<{ archived: boolean }>(bot, 'bots.work.archive', {
+        botId: bot.id,
+        rowId: matches[0]!.id,
+        expectedDispatchId: dispatchId
+      })
+      if (!result.archived) {
+        throw new Error('work row changed')
+      }
+    } catch {
+      toast.error(t('bots.activity.archiveWorkerFailed', 'Could not archive this work row'))
+    } finally {
+      setArchiving(false)
+    }
+  }
   return (
     <WorkerActivityRow
       dispatchId={dispatchId ?? ''}
@@ -197,6 +226,8 @@ export function BotChatTreeWorkerRow({
       workspaceId={worktreeId ?? null}
       worker={null}
       canStop={running && Boolean(dispatchId)}
+      onArchive={dispatchId && worker.workRowArchivable ? () => void archive() : undefined}
+      archiving={archiving}
       target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}
