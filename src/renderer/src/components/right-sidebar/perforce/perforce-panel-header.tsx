@@ -1,7 +1,7 @@
 import { ArchiveRestore, ArrowDownToLine, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PerforceWorkspaceInfo } from '../../../../../shared/perforce/perforce-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export function PerforcePanelHeader({
   info,
@@ -16,6 +16,7 @@ export function PerforcePanelHeader({
   onSync: () => void
   onUnshelve: () => void
 }) {
+  const t = useTranslate()
   const subtitle = [info.stream, info.haveChange ? `synced to @${info.haveChange}` : null]
     .filter(Boolean)
     .join(' · ')
@@ -30,7 +31,7 @@ export function PerforcePanelHeader({
       <Button
         variant="ghost"
         size="icon-xs"
-        title={translate('perforce.ui.unshelveAChangelist', 'Unshelve a changelist…')}
+        title={t('perforce.ui.unshelveAChangelist', 'Unshelve a changelist…')}
         disabled={busy}
         onClick={onUnshelve}
       >
@@ -39,7 +40,7 @@ export function PerforcePanelHeader({
       <Button
         variant="ghost"
         size="icon-xs"
-        title={translate('perforce.ui.refresh', 'Refresh')}
+        title={t('perforce.ui.refresh', 'Refresh')}
         disabled={busy}
         onClick={onRefresh}
       >
@@ -48,7 +49,7 @@ export function PerforcePanelHeader({
       <Button
         variant="ghost"
         size="icon-xs"
-        title={translate('perforce.ui.getLatestRevisionsP4Sync', 'Get latest revisions (p4 sync)')}
+        title={t('perforce.ui.getLatestRevisionsP4Sync', 'Get latest revisions (p4 sync)')}
         disabled={busy}
         onClick={onSync}
       >

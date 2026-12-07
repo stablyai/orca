@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCopyHolder } from '../../../../shared/perforce/workspace-copy/workspace-copy-types'
 import {
   countedProgramNames,
@@ -46,6 +47,7 @@ export function OptInWarning({
 }
 
 export function FileSample({ files, total }: { files: string[]; total: number }) {
+  const t = useTranslate()
   return (
     <ul className="mt-1 list-disc pl-5 font-mono text-xs text-muted-foreground">
       {files.map((file) => (
@@ -55,7 +57,7 @@ export function FileSample({ files, total }: { files: string[]; total: number })
       ))}
       {total > files.length ? (
         <li>
-          {translate('perforce.copies.andMore', 'and {{more}} more', {
+          {t('perforce.copies.andMore', 'and {{more}} more', {
             more: total - files.length
           })}
         </li>
@@ -108,6 +110,7 @@ export function HoldersWarning({
   onCheckAgain: () => void
   checking: boolean
 }) {
+  const t = useTranslate()
   const endable = holders.some((holder) => holder.canEnd !== false)
   return (
     <OptInWarning
@@ -116,14 +119,14 @@ export function HoldersWarning({
       onChange={onChange}
       label={
         endable
-          ? translate(
+          ? t(
               'perforce.copies.endHoldersOptIn',
               'End these programs (anything unsaved in them is lost)'
             )
           : null
       }
     >
-      {translate(
+      {t(
         'perforce.copies.holdersWarning',
         'These programs have this copy open, and Windows will not delete a folder in use. Close them yourself and check again, or end them here.'
       )}
@@ -134,7 +137,7 @@ export function HoldersWarning({
           return (
             <li key={holder.pid} className="min-w-0">
               <div className="font-medium">
-                {translate('perforce.copies.programPid', '{{name}} (pid {{pid}})', {
+                {t('perforce.copies.programPid', '{{name}} (pid {{pid}})', {
                   name: holder.name,
                   pid: holder.pid
                 })}
@@ -145,7 +148,7 @@ export function HoldersWarning({
               </div>
               {started.length > 0 ? (
                 <div className="text-xs text-muted-foreground">
-                  {translate('perforce.copies.holderStarted', 'Started from it: {{programs}}', {
+                  {t('perforce.copies.holderStarted', 'Started from it: {{programs}}', {
                     programs: countedProgramNames(started)
                   })}
                 </div>
@@ -160,7 +163,7 @@ export function HoldersWarning({
       <div className="mt-2">
         <Button variant="outline" size="xs" onClick={onCheckAgain} disabled={checking}>
           {checking ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-          {translate('perforce.copies.checkAgain', 'Check again')}
+          {t('perforce.copies.checkAgain', 'Check again')}
         </Button>
       </div>
     </OptInWarning>

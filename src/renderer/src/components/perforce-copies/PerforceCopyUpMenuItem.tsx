@@ -1,6 +1,6 @@
 import { ArrowUpFromLine } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { streamShortName } from '../../../../shared/perforce/workspace-copy/workspace-copy-name-rules'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -14,6 +14,7 @@ export function PerforceCopyUpMenuItem({
   worktree: Pick<Worktree, 'id' | 'repoId' | 'path' | 'hostId' | 'perforceStream'>
   disabled?: boolean
 }) {
+  const t = useTranslate()
   const openModal = useAppStore((s) => s.openModal)
   const repos = useAppStore((s) => s.repos)
   const target = getPerforceCopyUpTarget(repos, worktree)
@@ -26,7 +27,7 @@ export function PerforceCopyUpMenuItem({
       disabled={disabled}
     >
       <ArrowUpFromLine className="size-3.5" />
-      {translate('perforce.copies.copyUpTo', 'Copy Up to {{parent}}…', {
+      {t('perforce.copies.copyUpTo', 'Copy Up to {{parent}}…', {
         parent: streamShortName(target.parent)
       })}
     </DropdownMenuItem>

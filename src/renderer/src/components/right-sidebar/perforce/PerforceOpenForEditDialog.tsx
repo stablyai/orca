@@ -8,12 +8,13 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { alwaysOpenForEdit, answerOpenForEditPrompt } from '@/lib/perforce-open-for-edit-prompt'
 import { useAppStore } from '@/store'
 
 /** The `perforce-open-for-edit` modal: saving a read-only Perforce file first opens it for edit. */
 export default function PerforceOpenForEditDialog() {
+  const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
   const path = typeof modalData.path === 'string' ? modalData.path : ''
@@ -27,10 +28,10 @@ export default function PerforceOpenForEditDialog() {
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {translate('perforce.ui.openForEditBeforeSaveTitle', 'Open for edit in Perforce?')}
+            {t('perforce.ui.openForEditBeforeSaveTitle', 'Open for edit in Perforce?')}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'perforce.ui.saveNeedsOpenForEdit',
               '{{path}} is not opened for edit in Perforce. Open it for edit and save? Settings › Perforce can open files automatically instead of asking.',
               { path }
@@ -39,7 +40,7 @@ export default function PerforceOpenForEditDialog() {
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" onClick={() => decide(false)}>
-            {translate('perforce.ui.cancel', 'Cancel')}
+            {t('perforce.ui.cancel', 'Cancel')}
           </Button>
           <Button
             variant="outline"
@@ -50,10 +51,10 @@ export default function PerforceOpenForEditDialog() {
               closeModal()
             }}
           >
-            {translate('perforce.ui.alwaysOpenForEdit', 'Always open for edit')}
+            {t('perforce.ui.alwaysOpenForEdit', 'Always open for edit')}
           </Button>
           <Button autoFocus onClick={() => decide(true)}>
-            {translate('perforce.ui.openForEdit', 'Open for edit')}
+            {t('perforce.ui.openForEdit', 'Open for edit')}
           </Button>
         </DialogFooter>
       </DialogContent>

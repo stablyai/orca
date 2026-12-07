@@ -1,6 +1,6 @@
 import { Layers } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isPerforceRepo } from '../../../../shared/repository/repo-kind'
@@ -8,6 +8,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 
 /** Project-menu entry for a Perforce project; its copies are made with Create workspace. */
 export function PerforceCopyMenuItems({ repo }: { repo: Repo }) {
+  const t = useTranslate()
   const openModal = useAppStore((s) => s.openModal)
   if (!isPerforceRepo(repo)) {
     return null
@@ -21,7 +22,7 @@ export function PerforceCopyMenuItems({ repo }: { repo: Repo }) {
         }
       >
         <Layers className="size-3.5" />
-        {translate('perforce.copies.manage', 'Manage Perforce copies…')}
+        {t('perforce.copies.manage', 'Manage Perforce copies…')}
       </DropdownMenuItem>
     </>
   )

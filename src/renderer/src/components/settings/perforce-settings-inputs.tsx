@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export const P4_PATH_PLACEHOLDER = '/usr/local/bin/p4'
 
@@ -86,6 +86,7 @@ export function TemplateField({
   ariaLabel?: string
   placeholder?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
   if (value !== seen) {
@@ -96,13 +97,10 @@ export function TemplateField({
     <Textarea
       value={draft}
       rows={3}
-      aria-label={ariaLabel ?? translate('perforce.settings.new.template', 'Description template')}
+      aria-label={ariaLabel ?? t('perforce.settings.new.template', 'Description template')}
       placeholder={
         placeholder ??
-        translate(
-          'perforce.settings.new.templatePlaceholder',
-          'Description template, e.g. [{user}] '
-        )
+        t('perforce.settings.new.templatePlaceholder', 'Description template, e.g. [{user}] ')
       }
       className="min-h-0"
       onChange={(event) => setDraft(event.target.value)}
@@ -118,6 +116,7 @@ export function InstructionsField({
   value: string
   onCommit: (value: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const [draft, setDraft] = useState(value)
   const [seen, setSeen] = useState(value)
   if (value !== seen) {
@@ -128,8 +127,8 @@ export function InstructionsField({
     <Textarea
       value={draft}
       rows={4}
-      aria-label={translate('perforce.settings.ai.instructions', 'Instructions')}
-      placeholder={translate(
+      aria-label={t('perforce.settings.ai.instructions', 'Instructions')}
+      placeholder={t(
         'perforce.settings.ai.instructionsPlaceholder',
         'Extra instructions for the description, e.g. "Start with the ticket id."'
       )}

@@ -14,7 +14,7 @@ import type {
   PerforceChangelist,
   PerforceEntry
 } from '../../../../../shared/perforce/perforce-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** Right-click menu for checked-out files: move them between changelists or revert them. */
 export function PerforceFileContextMenu({
@@ -37,6 +37,7 @@ export function PerforceFileContextMenu({
   onShelveChanges: () => void
   children: ReactNode
 }) {
+  const t = useTranslate()
   const everyTargetIn = (changelist: 'default' | number): boolean =>
     targets.every((entry) => entry.changelist === changelist)
   const destinations = [
@@ -45,7 +46,7 @@ export function PerforceFileContextMenu({
       : [
           {
             id: 'default' as const,
-            label: translate('perforce.ui.defaultChangelist', 'Default changelist')
+            label: t('perforce.ui.defaultChangelist', 'Default changelist')
           }
         ]),
     ...changelists
@@ -57,15 +58,15 @@ export function PerforceFileContextMenu({
   ]
   const noun =
     targets.length === 1
-      ? translate('perforce.ui.oneFile', 'file')
-      : translate('perforce.ui.manyFiles', '{{total}} files', { total: targets.length })
+      ? t('perforce.ui.oneFile', 'file')
+      : t('perforce.ui.manyFiles', '{{total}} files', { total: targets.length })
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-64">
         <ContextMenuSub>
           <ContextMenuSubTrigger disabled={destinations.length === 0}>
-            {translate('perforce.ui.moveToExistingChangelist', 'Move to existing changelist')}
+            {t('perforce.ui.moveToExistingChangelist', 'Move to existing changelist')}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent className="max-w-80">
             {destinations.map((destination) => (
@@ -80,23 +81,23 @@ export function PerforceFileContextMenu({
         </ContextMenuSub>
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={onMoveToNewChangelist}>
-          {translate('perforce.ui.moveFilesToNewChangelist', 'Move {{noun}} to new changelist…', {
+          {t('perforce.ui.moveFilesToNewChangelist', 'Move {{noun}} to new changelist…', {
             noun
           })}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={onOpen}>
-          {translate('perforce.ui.openFile', 'Open file')}
+          {t('perforce.ui.openFile', 'Open file')}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
           disabled={targets.some((entry) => entry.changelist === 'default')}
           onSelect={onShelveChanges}
         >
-          {translate('perforce.ui.shelveChanges', 'Shelve changes')}
+          {t('perforce.ui.shelveChanges', 'Shelve changes')}
         </ContextMenuItem>
         <ContextMenuItem onSelect={onRevert}>
-          {translate('perforce.ui.revertChanges', 'Revert changes')}
+          {t('perforce.ui.revertChanges', 'Revert changes')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

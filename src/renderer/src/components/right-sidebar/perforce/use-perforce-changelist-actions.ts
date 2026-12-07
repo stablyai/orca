@@ -12,7 +12,7 @@ import {
   perforceOperationsFor,
   type PerforceWorkspaceTarget
 } from '../../../runtime/runtime-perforce-client'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { perforceActionMessages as actionMessages } from './perforce-action-messages'
 
 type Run = (
@@ -36,6 +36,7 @@ export function usePerforceChangelistActions({
   settings: PerforceSettings
   openShelvedFile: (file: PerforceShelvedFile, changelist: number, viewOnly: boolean) => void
 }) {
+  const t = useTranslate()
   const p4 = perforceOperationsFor(target)
   const ask = (question: string, enabled: boolean): boolean => !enabled || window.confirm(question)
 
@@ -45,10 +46,7 @@ export function usePerforceChangelistActions({
   ): Promise<string | null> => {
     if (filePaths.length === 0) {
       toast.error(
-        translate(
-          'perforce.ui.openFilesInThisChangelistFirst',
-          'Open files in this changelist first.'
-        )
+        t('perforce.ui.openFilesInThisChangelistFirst', 'Open files in this changelist first.')
       )
       return null
     }
@@ -73,13 +71,9 @@ export function usePerforceChangelistActions({
     const id = changelist.id
     if (settings.shelfAfterSubmit === 'keep-copy') {
       const created = await p4('createChangelist', {
-        description: translate(
-          'perforce.ui.shelfBackupDescription',
-          'Shelf backup of changelist {{id}}',
-          {
-            id
-          }
-        ),
+        description: t('perforce.ui.shelfBackupDescription', 'Shelf backup of changelist {{id}}', {
+          id
+        }),
         filePaths: []
       })
       if (!created.success || !created.changelist) {

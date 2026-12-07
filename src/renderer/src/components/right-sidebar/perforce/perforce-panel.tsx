@@ -26,7 +26,7 @@ import { usePerforceChangelistActions } from './use-perforce-changelist-actions'
 import { usePerforceSettings } from './use-perforce-settings'
 import { usePerforceStatus } from './use-perforce-status'
 import { usePerforceDiffTabs } from './use-perforce-diff-tabs'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { perforceActionMessages as actionMessages } from './perforce-action-messages'
 import {
   perforceOperationsFor,
@@ -40,6 +40,7 @@ export function PerforcePanel({
   worktreeId: string
   target: PerforceWorkspaceTarget
 }) {
+  const t = useTranslate()
   const { worktreePath } = target
   const p4 = perforceOperationsFor(target)
   const settings = usePerforceSettings()
@@ -172,7 +173,7 @@ export function PerforcePanel({
   if (!status) {
     return (
       <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
-        {error ?? translate('perforce.ui.loadingPerforceWorkspace', 'Loading Perforce workspace…')}
+        {error ?? t('perforce.ui.loadingPerforceWorkspace', 'Loading Perforce workspace…')}
       </div>
     )
   }
@@ -193,7 +194,7 @@ export function PerforcePanel({
       defaultCount > 0 ? (
         <>
           <SectionHeader
-            title={translate('perforce.ui.defaultChangelist', 'Default changelist')}
+            title={t('perforce.ui.defaultChangelist', 'Default changelist')}
             count={defaultCount}
           >
             <Button
@@ -201,11 +202,11 @@ export function PerforcePanel({
               size="icon-xs"
               title={
                 settings.newChangelistMode === 'empty'
-                  ? translate(
+                  ? t(
                       'perforce.ui.createAnEmptyChangelistUsesThe',
                       'Create an empty changelist (uses the description above)'
                     )
-                  : translate(
+                  : t(
                       'perforce.ui.moveToANewChangelistUses',
                       'Move to a new changelist (uses the description above)'
                     )
@@ -267,7 +268,7 @@ export function PerforcePanel({
       groups.modified.length > 0 ? (
         <>
           <SectionHeader
-            title={translate('perforce.ui.modifiedNotOpened', 'Modified, not opened')}
+            title={t('perforce.ui.modifiedNotOpened', 'Modified, not opened')}
             count={groups.modified.length}
           >
             <Button
@@ -282,7 +283,7 @@ export function PerforcePanel({
                 )
               }
             >
-              {translate('perforce.ui.openAll', 'Open all')}
+              {t('perforce.ui.openAll', 'Open all')}
             </Button>
           </SectionHeader>
           {renderRows(groups.modified)}
@@ -291,10 +292,7 @@ export function PerforcePanel({
     new:
       groups.fresh.length > 0 ? (
         <>
-          <SectionHeader
-            title={translate('perforce.ui.newFiles', 'New files')}
-            count={groups.fresh.length}
-          >
+          <SectionHeader title={t('perforce.ui.newFiles', 'New files')} count={groups.fresh.length}>
             <Button
               variant="ghost"
               size="xs"
@@ -307,7 +305,7 @@ export function PerforcePanel({
                 )
               }
             >
-              {translate('perforce.ui.addAll', 'Add all')}
+              {t('perforce.ui.addAll', 'Add all')}
             </Button>
           </SectionHeader>
           {renderRows(groups.fresh)}
@@ -329,7 +327,7 @@ export function PerforcePanel({
         <Textarea
           value={message}
           onChange={(event) => setMessage(event.target.value)}
-          placeholder={translate('perforce.ui.changelistDescription', 'Changelist description')}
+          placeholder={t('perforce.ui.changelistDescription', 'Changelist description')}
           rows={3}
           className="min-h-0"
         />
@@ -344,16 +342,13 @@ export function PerforcePanel({
               }
             }}
           >
-            {translate('perforce.ui.submitChange2', 'Submit Change')}
+            {t('perforce.ui.submitChange2', 'Submit Change')}
           </Button>
           {settings.aiDescriptionEnabled ? (
             <Button
               size="icon-sm"
               variant="outline"
-              title={translate(
-                'perforce.ui.generateDescriptionWithAi',
-                'Generate description with AI'
-              )}
+              title={t('perforce.ui.generateDescriptionWithAi', 'Generate description with AI')}
               disabled={busy || groups.defaultList.length === 0}
               onClick={() =>
                 void generateDescription('default', paths(groups.defaultList)).then(
@@ -369,7 +364,7 @@ export function PerforcePanel({
       <div className="min-h-0 flex-1 overflow-y-auto pb-2 scrollbar-sleek">
         {nothingPending ? (
           <div className="px-4 py-6 text-center text-xs text-muted-foreground">
-            {translate('perforce.ui.noPendingChanges', 'No pending changes')}
+            {t('perforce.ui.noPendingChanges', 'No pending changes')}
           </div>
         ) : null}
         {perforceSectionOrder(settings.groupOrder).map((id) => (

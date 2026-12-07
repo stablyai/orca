@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   WorkspaceCopyRemovalPreview,
   WorkspaceCopyRemovalResult
@@ -38,6 +38,7 @@ type Props = {
  * the user confirms.
  */
 export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) {
+  const t = useTranslate()
   const [preview, setPreview] = useState<WorkspaceCopyRemovalPreview | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [revertOpenFiles, setRevertOpenFiles] = useState(false)
@@ -139,12 +140,12 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {translate('perforce.copies.deleteTitle', 'Delete Perforce copy “{{name}}”?', {
+            {t('perforce.copies.deleteTitle', 'Delete Perforce copy “{{name}}”?', {
               name: target?.copyName ?? ''
             })}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'perforce.copies.deleteDescription',
               'This deletes the copy on this computer, its client on the Perforce server and its own stream if nothing was submitted to it. It cannot be undone.'
             )}
@@ -154,7 +155,7 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
         {!preview && !loadError ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
-            {translate(
+            {t(
               'perforce.copies.checkingCopy',
               'Checking the copy for checked-out files, changelists and shelves…'
             )}
@@ -166,7 +167,7 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
           <div className="flex max-h-[55vh] min-w-0 flex-col gap-3 overflow-x-hidden overflow-y-auto scrollbar-sleek text-sm">
             {!preview.clientExists ? (
               <p className="text-muted-foreground">
-                {translate(
+                {t(
                   'perforce.copies.clientGone',
                   'The client {{client}} is no longer on the server; only files on this computer are left to delete.',
                   { client: preview.client }
@@ -178,12 +179,9 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
                 id="perforce-copy-revert"
                 checked={revertOpenFiles}
                 onChange={setRevertOpenFiles}
-                label={translate(
-                  'perforce.copies.revertOptIn',
-                  'Revert them and lose their changes'
-                )}
+                label={t('perforce.copies.revertOptIn', 'Revert them and lose their changes')}
               >
-                {translate(
+                {t(
                   'perforce.copies.openFilesWarning',
                   '{{files}} file(s) are checked out in this copy. Submit or shelve anything you want to keep first.',
                   { files: preview.openFiles.count }
@@ -196,22 +194,18 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
                 id="perforce-copy-shelves"
                 checked={deleteShelves}
                 onChange={setDeleteShelves}
-                label={translate('perforce.copies.shelvesOptIn', 'Delete the shelved files too')}
+                label={t('perforce.copies.shelvesOptIn', 'Delete the shelved files too')}
               >
-                {translate(
+                {t(
                   'perforce.copies.shelvesWarning',
                   '{{changes}} shelved file(s). Anyone who has not unshelved them yet loses them.',
                   {
                     changes: shelved
                       .map((change) =>
-                        translate(
-                          'perforce.copies.changelistHas',
-                          'Changelist {{change}} has {{files}}',
-                          {
-                            change: change.change,
-                            files: change.shelvedFiles
-                          }
-                        )
+                        t('perforce.copies.changelistHas', 'Changelist {{change}} has {{files}}', {
+                          change: change.change,
+                          files: change.shelvedFiles
+                        })
                       )
                       .join('; ')
                   }
@@ -232,7 +226,7 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
             {!preview.holders && preview.processesHoldingFolder.length > 0 ? (
               <p className="flex gap-2 text-muted-foreground">
                 <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-                {translate(
+                {t(
                   'perforce.copies.closePrograms',
                   'Close these programs first; Windows will not delete a folder they have open: {{programs}}.',
                   { programs: preview.processesHoldingFolder.join(', ') }
@@ -240,13 +234,10 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
               </p>
             ) : null}
             <SummaryList
-              title={translate('perforce.copies.deletedHeading', 'Deleted')}
+              title={t('perforce.copies.deletedHeading', 'Deleted')}
               items={summary.deletes}
             />
-            <SummaryList
-              title={translate('perforce.copies.keptHeading', 'Kept')}
-              items={summary.keeps}
-            />
+            <SummaryList title={t('perforce.copies.keptHeading', 'Kept')} items={summary.keeps} />
           </div>
         ) : null}
 
@@ -254,7 +245,7 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
 
         <DialogFooter>
           <Button variant="ghost" onClick={onClose} disabled={pending}>
-            {translate('perforce.copies.cancel', 'Cancel')}
+            {t('perforce.copies.cancel', 'Cancel')}
           </Button>
           <Button
             variant="destructive"
@@ -265,7 +256,7 @@ export function PerforceCopyDeleteDialog({ target, onClose, onDeleted }: Props) 
             {pending ? (
               <LoaderCircle className="size-4 animate-spin" />
             ) : (
-              translate('perforce.copies.deleteCopy', 'Delete copy')
+              t('perforce.copies.deleteCopy', 'Delete copy')
             )}
           </Button>
         </DialogFooter>

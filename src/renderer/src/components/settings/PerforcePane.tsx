@@ -4,7 +4,7 @@ import {
   normalizePerforceSettings
 } from '../../../../shared/perforce/perforce-settings'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from './section-layout/SearchableSetting'
 import {
   NumberField,
@@ -30,6 +30,7 @@ type PerforcePaneProps = {
 }
 
 export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): React.JSX.Element {
+  const t = useTranslate()
   const perforce = normalizePerforceSettings(settings.perforce)
   const update = usePerforceSettingsUpdate(settings.perforce, updateSettings)
   const catalog = new Map(getPerforceSettingsCatalog().map((item) => [item.id, item]))
@@ -133,18 +134,15 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
             perforce.commandTimeoutSeconds,
             'commandTimeoutSeconds',
             5,
-            translate('perforce.settings.timeouts.command', 'Command timeout'),
-            translate(
-              'perforce.settings.timeouts.commandDescription',
-              'Applies to ordinary p4 commands.'
-            )
+            t('perforce.settings.timeouts.command', 'Command timeout'),
+            t('perforce.settings.timeouts.commandDescription', 'Applies to ordinary p4 commands.')
           )}
           {secondsControl(
             perforce.statusScanTimeoutSeconds,
             'statusScanTimeoutSeconds',
             10,
-            translate('perforce.settings.timeouts.scan', 'Workspace scan timeout'),
-            translate(
+            t('perforce.settings.timeouts.scan', 'Workspace scan timeout'),
+            t(
               'perforce.settings.timeouts.scanDescription',
               'Applies to the reconcile scan that finds unopened changes.'
             )
@@ -175,15 +173,15 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
               options={[
                 {
                   value: 'default-first',
-                  label: translate('perforce.settings.group-order.defaultFirst', 'Default first')
+                  label: t('perforce.settings.group-order.defaultFirst', 'Default first')
                 },
                 {
                   value: 'numbered-first',
-                  label: translate('perforce.settings.group-order.numberedFirst', 'Numbered first')
+                  label: t('perforce.settings.group-order.numberedFirst', 'Numbered first')
                 },
                 {
                   value: 'unopened-first',
-                  label: translate('perforce.settings.group-order.unopenedFirst', 'Unopened first')
+                  label: t('perforce.settings.group-order.unopenedFirst', 'Unopened first')
                 }
               ]}
             />
@@ -194,8 +192,8 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
         'unopened-sections',
         <div>
           <SettingsSwitchRow
-            label={translate('perforce.settings.unopened.modified', 'Show "Modified, not opened"')}
-            description={translate(
+            label={t('perforce.settings.unopened.modified', 'Show "Modified, not opened"')}
+            description={t(
               'perforce.settings.unopened.modifiedDescription',
               'Files changed or deleted on disk that are not opened for edit.'
             )}
@@ -203,8 +201,8 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
             onChange={() => update({ showModifiedNotOpened: !perforce.showModifiedNotOpened })}
           />
           <SettingsSwitchRow
-            label={translate('perforce.settings.unopened.new', 'Show "New files"')}
-            description={translate(
+            label={t('perforce.settings.unopened.new', 'Show "New files"')}
+            description={t(
               'perforce.settings.unopened.newDescription',
               'Files on disk that are not in the depot.'
             )}
@@ -242,11 +240,11 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
               options={[
                 {
                   value: 'have',
-                  label: translate('perforce.settings.compare.have', 'Synced (#have)')
+                  label: t('perforce.settings.compare.have', 'Synced (#have)')
                 },
                 {
                   value: 'head',
-                  label: translate('perforce.settings.compare.head', 'Depot head (#head)')
+                  label: t('perforce.settings.compare.head', 'Depot head (#head)')
                 }
               ]}
             />
@@ -266,12 +264,12 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
               size="sm"
               onChange={(saveReadOnlyBehavior) => update({ saveReadOnlyBehavior })}
               options={[
-                { value: 'ask', label: translate('perforce.settings.save.ask', 'Ask') },
+                { value: 'ask', label: t('perforce.settings.save.ask', 'Ask') },
                 {
                   value: 'auto',
-                  label: translate('perforce.settings.save.auto', 'Open automatically')
+                  label: t('perforce.settings.save.auto', 'Open automatically')
                 },
-                { value: 'never', label: translate('perforce.settings.save.never', 'Never') }
+                { value: 'never', label: t('perforce.settings.save.never', 'Never') }
               ]}
             />
           }
@@ -302,9 +300,9 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
                 options={[
                   {
                     value: 'move-selected',
-                    label: translate('perforce.settings.new.moveSelected', 'Move selected files')
+                    label: t('perforce.settings.new.moveSelected', 'Move selected files')
                   },
-                  { value: 'empty', label: translate('perforce.settings.new.empty', 'Start empty') }
+                  { value: 'empty', label: t('perforce.settings.new.empty', 'Start empty') }
                 ]}
               />
             }
@@ -321,13 +319,13 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
         'submit-confirmation',
         <div>
           <SettingsSwitchRow
-            label={translate('perforce.settings.submit.confirm', 'Confirm before submitting')}
+            label={t('perforce.settings.submit.confirm', 'Confirm before submitting')}
             description={text('submit-confirmation').description}
             checked={perforce.confirmSubmit}
             onChange={() => update({ confirmSubmit: !perforce.confirmSubmit })}
           />
           <SettingsSwitchRow
-            label={translate(
+            label={t(
               'perforce.settings.submit.confirmShelved',
               'Confirm before submitting shelved files'
             )}
@@ -364,11 +362,11 @@ export function PerforcePane({ settings, updateSettings }: PerforcePaneProps): R
               options={[
                 {
                   value: 'delete',
-                  label: translate('perforce.settings.shelf.delete', 'Delete shelf')
+                  label: t('perforce.settings.shelf.delete', 'Delete shelf')
                 },
                 {
                   value: 'keep-copy',
-                  label: translate('perforce.settings.shelf.keepCopy', 'Keep a copy')
+                  label: t('perforce.settings.shelf.keepCopy', 'Keep a copy')
                 }
               ]}
             />

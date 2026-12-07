@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { COMBOBOX_FIELD_SHELL } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
 import type {
@@ -68,6 +68,7 @@ export function PerforceStreamPicker({
   value: WorkspaceCopyStreamChoice
   onChange: (choice: WorkspaceCopyStreamChoice) => void
 }) {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const listId = useId()
   const [list, setList] = useState<PerforceStreamList | null>(null)
@@ -123,10 +124,10 @@ export function PerforceStreamPicker({
         className="w-full"
       >
         <ToggleGroupItem value="new" className="flex-1">
-          {translate('perforce.copies.modeNew', 'New stream')}
+          {t('perforce.copies.modeNew', 'New stream')}
         </ToggleGroupItem>
         <ToggleGroupItem value="existing" className="flex-1">
-          {translate('perforce.copies.modeExisting', 'Existing stream')}
+          {t('perforce.copies.modeExisting', 'Existing stream')}
         </ToggleGroupItem>
       </ToggleGroup>
 
@@ -137,7 +138,7 @@ export function PerforceStreamPicker({
             role="combobox"
             aria-expanded={open}
             aria-controls={listId}
-            aria-label={translate('perforce.copies.streamField', 'Stream')}
+            aria-label={t('perforce.copies.streamField', 'Stream')}
             className={cn(
               COMBOBOX_FIELD_SHELL,
               'cursor-pointer justify-between text-left text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50'
@@ -150,12 +151,12 @@ export function PerforceStreamPicker({
                   {selected === sourceStream ? (
                     <span className="text-muted-foreground">
                       {' · '}
-                      {translate('perforce.copies.thisWorkspace', 'this workspace')}
+                      {t('perforce.copies.thisWorkspace', 'this workspace')}
                     </span>
                   ) : null}
                 </>
               ) : (
-                translate('perforce.copies.chooseStream', 'Choose a stream…')
+                t('perforce.copies.chooseStream', 'Choose a stream…')
               )}
             </span>
             <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
@@ -166,17 +167,15 @@ export function PerforceStreamPicker({
           className="flex w-[var(--radix-popover-trigger-width)] min-w-[17rem] flex-col"
         >
           <Command>
-            <CommandInput
-              placeholder={translate('perforce.copies.searchStreams', 'Search streams…')}
-            />
+            <CommandInput placeholder={t('perforce.copies.searchStreams', 'Search streams…')} />
             <CommandList id={listId}>
               <CommandEmpty>
-                {translate('perforce.copies.noMatchingStream', 'No matching stream.')}
+                {t('perforce.copies.noMatchingStream', 'No matching stream.')}
               </CommandEmpty>
               {!list && !error ? (
                 <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
                   <LoaderCircle className="size-3.5 animate-spin" />
-                  {translate('perforce.copies.loadingStreams', 'Loading streams…')}
+                  {t('perforce.copies.loadingStreams', 'Loading streams…')}
                 </div>
               ) : null}
               {error ? <p className="px-3 py-2 text-xs text-destructive">{error}</p> : null}
@@ -197,7 +196,7 @@ export function PerforceStreamPicker({
                       <span className="min-w-0 flex-1 truncate">{streamShortName(stream)}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {stream === sourceStream
-                          ? translate('perforce.copies.thisWorkspace', 'this workspace')
+                          ? t('perforce.copies.thisWorkspace', 'this workspace')
                           : typeOf.get(stream)}
                       </span>
                     </CommandItem>
@@ -211,11 +210,11 @@ export function PerforceStreamPicker({
 
       <p className="text-xs text-muted-foreground">
         {mode === 'new'
-          ? translate(
+          ? t(
               'perforce.copies.modeNewHint',
               'A new stream of its own, branched from the stream above.'
             )
-          : translate(
+          : t(
               'perforce.copies.modeExistingHint',
               'Works directly on the stream above — no new stream is created.'
             )}

@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import type { PerforceChangelist } from '../../../../../shared/perforce/perforce-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** Asks for a changelist description; nothing is created until it is confirmed and accepted. */
 export function NewChangelistDialog({
@@ -38,6 +38,7 @@ export function NewChangelistDialog({
   onCancel: () => void
   onCreate: (description: string) => Promise<boolean>
 }) {
+  const t = useTranslate()
   const [description, setDescription] = useState(initialDescription)
   const [pending, setPending] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -74,20 +75,20 @@ export function NewChangelistDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {translate('perforce.ui.moveToNewChangelist', 'Move to new changelist')}
+            {t('perforce.ui.moveToNewChangelist', 'Move to new changelist')}
           </DialogTitle>
           <DialogDescription>
             {fileCount === 0
-              ? translate(
+              ? t(
                   'perforce.ui.newChangelistEmptyDescription',
                   'An empty changelist will be created with this description.'
                 )
               : fileCount === 1
-                ? translate(
+                ? t(
                     'perforce.ui.newChangelistMoveOneDescription',
                     '1 file will be moved into a new changelist with this description.'
                   )
-                : translate(
+                : t(
                     'perforce.ui.newChangelistMoveManyDescription',
                     '{{total}} files will be moved into a new changelist with this description.',
                     { total: fileCount }
@@ -98,7 +99,7 @@ export function NewChangelistDialog({
           ref={textareaRef}
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          placeholder={translate('perforce.ui.changelistDescription', 'Changelist description')}
+          placeholder={t('perforce.ui.changelistDescription', 'Changelist description')}
           rows={4}
         />
         <DialogFooter>
@@ -111,18 +112,18 @@ export function NewChangelistDialog({
             >
               <Sparkles />{' '}
               {generating
-                ? translate('perforce.ui.generating', 'Generating…')
-                : translate('perforce.ui.generateWithAi', 'Generate with AI')}
+                ? t('perforce.ui.generating', 'Generating…')
+                : t('perforce.ui.generateWithAi', 'Generate with AI')}
             </Button>
           ) : null}
           <Button variant="ghost" onClick={onCancel}>
-            {translate('perforce.ui.cancel', 'Cancel')}
+            {t('perforce.ui.cancel', 'Cancel')}
           </Button>
           <Button
             disabled={pending || generating || description.trim().length === 0}
             onClick={() => void submit()}
           >
-            {translate('perforce.ui.createChangelist', 'Create changelist')}
+            {t('perforce.ui.createChangelist', 'Create changelist')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -142,6 +143,7 @@ export function UnshelveDialog({
   onUnshelve: (source: number, target: 'default' | number) => Promise<boolean>
   onUnshelveIntoNew: (source: number, description: string) => Promise<boolean>
 }) {
+  const t = useTranslate()
   const [source, setSource] = useState('')
   const [target, setTarget] = useState('new')
   const [pending, setPending] = useState(false)
@@ -167,11 +169,9 @@ export function UnshelveDialog({
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>
-            {translate('perforce.ui.unshelveChangelist', 'Unshelve changelist')}
-          </DialogTitle>
+          <DialogTitle>{t('perforce.ui.unshelveChangelist', 'Unshelve changelist')}</DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'perforce.ui.restoreTheShelvedFilesOfAny',
               'Restore the shelved files of any changelist, including one shelved by another user.'
             )}
@@ -179,7 +179,7 @@ export function UnshelveDialog({
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="p4-unshelve-source">
-            {translate('perforce.ui.shelvedChangelistNumber', 'Shelved changelist number')}
+            {t('perforce.ui.shelvedChangelistNumber', 'Shelved changelist number')}
           </Label>
           <Input
             id="p4-unshelve-source"
@@ -187,21 +187,21 @@ export function UnshelveDialog({
             inputMode="numeric"
             value={source}
             onChange={(event) => setSource(event.target.value.trim())}
-            placeholder={translate('perforce.ui.eG12345', 'e.g. 12345')}
+            placeholder={t('perforce.ui.eG12345', 'e.g. 12345')}
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="p4-unshelve-target">{translate('perforce.ui.into', 'Into')}</Label>
+          <Label htmlFor="p4-unshelve-target">{t('perforce.ui.into', 'Into')}</Label>
           <Select value={target} onValueChange={setTarget}>
             <SelectTrigger id="p4-unshelve-target" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="new">
-                {translate('perforce.ui.newChangelist', 'New changelist')}
+                {t('perforce.ui.newChangelist', 'New changelist')}
               </SelectItem>
               <SelectItem value="default">
-                {translate('perforce.ui.defaultChangelist', 'Default changelist')}
+                {t('perforce.ui.defaultChangelist', 'Default changelist')}
               </SelectItem>
               {changelists.map((changelist) => (
                 <SelectItem key={changelist.id} value={String(changelist.id)}>
@@ -213,10 +213,10 @@ export function UnshelveDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>
-            {translate('perforce.ui.cancel', 'Cancel')}
+            {t('perforce.ui.cancel', 'Cancel')}
           </Button>
           <Button disabled={pending || !valid} onClick={() => void submit()}>
-            {translate('perforce.ui.unshelve', 'Unshelve')}
+            {t('perforce.ui.unshelve', 'Unshelve')}
           </Button>
         </DialogFooter>
       </DialogContent>

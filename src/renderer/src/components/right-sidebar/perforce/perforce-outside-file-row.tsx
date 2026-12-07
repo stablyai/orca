@@ -1,9 +1,10 @@
 import type { PerforceOutsideFile } from '../../../../../shared/perforce/perforce-types'
 import { perforceActionBadge } from './perforce-file-row'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** A file opened outside this folder: listed so a submit never sends files the panel did not show. */
 export function PerforceOutsideFileRow({ file }: { file: PerforceOutsideFile }) {
+  const t = useTranslate()
   const source = file.clientPath ?? file.depotPath
   const slash = source.lastIndexOf('/')
   const name = source.slice(slash + 1)
@@ -12,7 +13,7 @@ export function PerforceOutsideFileRow({ file }: { file: PerforceOutsideFile }) 
   return (
     <div
       className="flex min-w-0 items-center gap-2 px-2 py-0.5 text-[13px] text-muted-foreground"
-      title={translate('perforce.ui.openedOutsideFolder', 'Opened outside this folder: {{path}}', {
+      title={t('perforce.ui.openedOutsideFolder', 'Opened outside this folder: {{path}}', {
         path: file.depotPath
       })}
     >

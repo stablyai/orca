@@ -5,7 +5,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import type { PerforceShelvedFile } from '../../../../../shared/perforce/perforce-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** Shelved file row: click diffs it against the workspace; right-click opens it without a diff. */
 export function PerforceShelvedFileRow({
@@ -19,6 +19,7 @@ export function PerforceShelvedFileRow({
   onOpen: () => void
   onUnshelve: () => void
 }) {
+  const t = useTranslate()
   const source = file.path ?? file.depotPath
   const slash = source.lastIndexOf('/')
   const name = source.slice(slash + 1)
@@ -43,10 +44,10 @@ export function PerforceShelvedFileRow({
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem disabled={!mapped} onSelect={onOpen}>
-          {translate('perforce.ui.openShelvedFile', 'Open shelved file')}
+          {t('perforce.ui.openShelvedFile', 'Open shelved file')}
         </ContextMenuItem>
         <ContextMenuItem onSelect={onUnshelve}>
-          {translate('perforce.ui.unshelveFile', 'Unshelve file')}
+          {t('perforce.ui.unshelveFile', 'Unshelve file')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { perforceProjectTarget } from '@/lib/perforce-workspace-target'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -39,6 +39,7 @@ function readTarget(data: Record<string, unknown>): PerforceCopyUpTarget | null 
  * only on confirm. The work runs in a throwaway client, so the user's workspace is never touched.
  */
 export default function PerforceCopyUpModal() {
+  const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
   const [target] = useState(() => readTarget(modalData))
@@ -89,14 +90,14 @@ export default function PerforceCopyUpModal() {
       return
     }
     toast.success(
-      translate('perforce.copies.copiedUp', 'Submitted change {{change}} to {{parent}}', {
+      t('perforce.copies.copiedUp', 'Submitted change {{change}} to {{parent}}', {
         change: result.value.submittedChange,
         parent: result.value.parent
       }),
       {
         description: [
           ...result.value.warnings,
-          translate(
+          t(
             'perforce.copies.copiedUpNext',
             'Delete the copy once you no longer need it; its stream goes with it.'
           )
@@ -112,13 +113,13 @@ export default function PerforceCopyUpModal() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {translate('perforce.copies.copyUpTitle', 'Copy “{{name}}” up to {{parent}}?', {
+            {t('perforce.copies.copyUpTitle', 'Copy “{{name}}” up to {{parent}}?', {
               name: target?.copyName ?? '',
               parent
             })}
           </DialogTitle>
           <DialogDescription>
-            {translate(
+            {t(
               'perforce.copies.copyUpDescription',
               'Submits the work submitted on {{stream}} to {{parent}} in one changelist. It runs in a temporary client, so your workspace and its checked-out files are not touched.',
               { stream: target?.stream ?? '', parent }
@@ -129,13 +130,13 @@ export default function PerforceCopyUpModal() {
         {!preview && !loadError ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
-            {translate('perforce.copies.copyUpChecking', 'Checking what would be copied up…')}
+            {t('perforce.copies.copyUpChecking', 'Checking what would be copied up…')}
           </div>
         ) : null}
         {loadError ? <p className="text-sm text-destructive">{loadError}</p> : null}
         {preview?.upToDate ? (
           <p className="text-sm text-muted-foreground">
-            {translate(
+            {t(
               'perforce.copies.copyUpNothing',
               '{{parent}} already has everything on {{stream}}; there is nothing to copy up.',
               { parent: preview.parent, stream: preview.stream }
@@ -145,14 +146,14 @@ export default function PerforceCopyUpModal() {
         {preview && !preview.upToDate ? (
           <div className="flex max-h-[55vh] min-w-0 flex-col gap-3 overflow-x-hidden overflow-y-auto scrollbar-sleek text-sm">
             <SummaryList
-              title={translate('perforce.copies.copyUpChanges', 'Changes on the copy’s stream')}
+              title={t('perforce.copies.copyUpChanges', 'Changes on the copy’s stream')}
               items={preview.changes.map(
                 (change) => `${change.change}: ${change.description.split(/\r?\n/)[0] ?? ''}`
               )}
             />
             <div>
               <div className="font-medium">
-                {translate('perforce.copies.copyUpFiles', '{{files}} file(s) to submit', {
+                {t('perforce.copies.copyUpFiles', '{{files}} file(s) to submit', {
                   files: preview.files.length
                 })}
               </div>
@@ -170,7 +171,7 @@ export default function PerforceCopyUpModal() {
 
         <DialogFooter>
           <Button variant="ghost" onClick={closeModal} disabled={pending}>
-            {translate('perforce.copies.cancel', 'Cancel')}
+            {t('perforce.copies.cancel', 'Cancel')}
           </Button>
           <Button
             className="w-40"
@@ -180,7 +181,7 @@ export default function PerforceCopyUpModal() {
             {pending ? (
               <LoaderCircle className="size-4 animate-spin" />
             ) : (
-              translate('perforce.copies.copyUpSubmit', 'Copy up and submit')
+              t('perforce.copies.copyUpSubmit', 'Copy up and submit')
             )}
           </Button>
         </DialogFooter>

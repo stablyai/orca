@@ -25,7 +25,7 @@ import type {
   PerforceChangelist,
   PerforceShelvedFile
 } from '../../../../../shared/perforce/perforce-types'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 export type ChangelistActions = {
   busy: boolean
@@ -59,6 +59,7 @@ export function PerforceChangelistHeader({
   onToggle: () => void
   actions: ChangelistActions
 }) {
+  const t = useTranslate()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(changelist.description)
   const shelved = changelist.shelvedFiles.length
@@ -99,7 +100,7 @@ export function PerforceChangelistHeader({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  title={translate('perforce.ui.editDescription', 'Edit description')}
+                  title={t('perforce.ui.editDescription', 'Edit description')}
                   disabled={busy}
                   onClick={() => {
                     setDraft(changelist.description)
@@ -111,7 +112,7 @@ export function PerforceChangelistHeader({
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  title={translate('perforce.ui.shelveFiles', 'Shelve files')}
+                  title={t('perforce.ui.shelveFiles', 'Shelve files')}
                   disabled={busy || fileCount === 0}
                   onClick={actions.onShelve}
                 >
@@ -122,7 +123,7 @@ export function PerforceChangelistHeader({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      title={translate('perforce.ui.unshelveFiles', 'Unshelve files')}
+                      title={t('perforce.ui.unshelveFiles', 'Unshelve files')}
                       disabled={busy}
                       onClick={actions.onUnshelve}
                     >
@@ -131,7 +132,7 @@ export function PerforceChangelistHeader({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      title={translate('perforce.ui.revertShelvedFiles', 'Revert shelved files')}
+                      title={t('perforce.ui.revertShelvedFiles', 'Revert shelved files')}
                       disabled={busy}
                       onClick={actions.onDeleteShelf}
                     >
@@ -143,10 +144,7 @@ export function PerforceChangelistHeader({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    title={translate(
-                      'perforce.ui.deleteEmptyChangelist',
-                      'Delete empty changelist'
-                    )}
+                    title={t('perforce.ui.deleteEmptyChangelist', 'Delete empty changelist')}
                     disabled={busy}
                     onClick={actions.onDelete}
                   >
@@ -158,13 +156,13 @@ export function PerforceChangelistHeader({
                   size="icon-xs"
                   title={
                     fileCount > 0 && shelved > 0
-                      ? translate(
+                      ? t(
                           'perforce.ui.revertTheShelvedFilesFirstPerforce',
                           'Revert the shelved files first: Perforce cannot submit a changelist with both opened and shelved files'
                         )
                       : shelved > 0
-                        ? translate('perforce.ui.submitTheShelvedFiles', 'Submit the shelved files')
-                        : translate('perforce.ui.submitChange', 'Submit change')
+                        ? t('perforce.ui.submitTheShelvedFiles', 'Submit the shelved files')
+                        : t('perforce.ui.submitChange', 'Submit change')
                   }
                   disabled={
                     busy || (fileCount === 0 && shelved === 0) || (fileCount > 0 && shelved > 0)
@@ -180,10 +178,10 @@ export function PerforceChangelistHeader({
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem onSelect={actions.onCopyNumber}>
-            {translate('perforce.ui.copyChangelistNumber', 'Copy changelist number')}
+            {t('perforce.ui.copyChangelistNumber', 'Copy changelist number')}
           </ContextMenuItem>
           <ContextMenuItem disabled={busy} onSelect={actions.onDeleteWithFiles}>
-            {translate('perforce.ui.deleteChangelist', 'Delete changelist')}
+            {t('perforce.ui.deleteChangelist', 'Delete changelist')}
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
@@ -204,35 +202,31 @@ export function PerforceChangelistHeader({
                     size="xs"
                     disabled={busy || fileCount === 0}
                     onClick={() =>
-                      void actions.onGenerateDescription().then((t) => t && setDraft(t))
+                      void actions.onGenerateDescription().then((text) => text && setDraft(text))
                     }
                   >
-                    <Sparkles /> {translate('perforce.ui.generate', 'Generate')}
+                    <Sparkles /> {t('perforce.ui.generate', 'Generate')}
                   </Button>
                 ) : null}
                 <Button variant="ghost" size="xs" onClick={() => setEditing(false)}>
-                  <X /> {translate('perforce.ui.cancel', 'Cancel')}
+                  <X /> {t('perforce.ui.cancel', 'Cancel')}
                 </Button>
                 <Button
                   size="xs"
                   disabled={busy || draft.trim().length === 0}
                   onClick={() => void save()}
                 >
-                  <Check /> {translate('perforce.ui.save', 'Save')}
+                  <Check /> {t('perforce.ui.save', 'Save')}
                 </Button>
               </div>
             </div>
           ) : null}
           <div className="mt-1 text-xs text-muted-foreground">
             <div>
-              {translate(
-                'perforce.ui.shelvedOpenedCounts',
-                'Shelved: {{shelved}} · Opened: {{opened}}',
-                {
-                  shelved,
-                  opened: fileCount
-                }
-              )}
+              {t('perforce.ui.shelvedOpenedCounts', 'Shelved: {{shelved}} · Opened: {{opened}}', {
+                shelved,
+                opened: fileCount
+              })}
             </div>
             {shelved > 0 ? (
               <div className="-mx-2 mt-0.5 max-h-32 overflow-y-auto scrollbar-sleek text-foreground">

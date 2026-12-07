@@ -3,7 +3,7 @@ import {
   listCommitMessageAgentCapabilities
 } from '../../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { PerforceSettings } from '../../../../shared/perforce/perforce-settings'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { SettingsRow } from './form-controls/SettingsFormControls'
 import { CommitInput, InstructionsField } from './perforce-settings-inputs'
@@ -17,6 +17,7 @@ export function PerforceAiAgentFields({
   perforce: PerforceSettings
   update: (patch: Partial<PerforceSettings>) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const agents = listCommitMessageAgentCapabilities('commitMessage')
   const agent = agents.find((candidate) => candidate.id === perforce.aiAgentId)
   const isCustom = perforce.aiAgentId === CUSTOM_AGENT_ID
@@ -26,8 +27,8 @@ export function PerforceAiAgentFields({
   return (
     <div className="space-y-1 border-l border-border/50 pl-4">
       <SettingsRow
-        label={translate('perforce.settings.ai.agent', 'Agent')}
-        description={translate(
+        label={t('perforce.settings.ai.agent', 'Agent')}
+        description={t(
           'perforce.settings.ai.agentDescription',
           'Runs independently of the Git commit-message agent.'
         )}
@@ -38,15 +39,12 @@ export function PerforceAiAgentFields({
               update({ aiAgentId: choose(value), aiModel: '', aiThinkingLevel: '' })
             }
           >
-            <SelectTrigger
-              aria-label={translate('perforce.settings.ai.agent', 'Agent')}
-              className="w-56"
-            >
+            <SelectTrigger aria-label={t('perforce.settings.ai.agent', 'Agent')} className="w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={DEFAULT_CHOICE}>
-                {translate('perforce.settings.ai.defaultAgent', 'App default agent')}
+                {t('perforce.settings.ai.defaultAgent', 'App default agent')}
               </SelectItem>
               {agents.map((candidate) => (
                 <SelectItem key={candidate.id} value={candidate.id}>
@@ -54,7 +52,7 @@ export function PerforceAiAgentFields({
                 </SelectItem>
               ))}
               <SelectItem value={CUSTOM_AGENT_ID}>
-                {translate('perforce.settings.ai.customCommand', 'Custom command')}
+                {t('perforce.settings.ai.customCommand', 'Custom command')}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -62,21 +60,18 @@ export function PerforceAiAgentFields({
       />
       {agent && agent.modelSource === 'static' && agent.models.length > 0 ? (
         <SettingsRow
-          label={translate('perforce.settings.ai.model', 'Model')}
+          label={t('perforce.settings.ai.model', 'Model')}
           control={
             <Select
               value={perforce.aiModel || DEFAULT_CHOICE}
               onValueChange={(value) => update({ aiModel: choose(value), aiThinkingLevel: '' })}
             >
-              <SelectTrigger
-                aria-label={translate('perforce.settings.ai.model', 'Model')}
-                className="w-56"
-              >
+              <SelectTrigger aria-label={t('perforce.settings.ai.model', 'Model')} className="w-56">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={DEFAULT_CHOICE}>
-                  {translate('perforce.settings.ai.defaultModel', 'Default model')}
+                  {t('perforce.settings.ai.defaultModel', 'Default model')}
                 </SelectItem>
                 {agent.models.map((candidate) => (
                   <SelectItem key={candidate.id} value={candidate.id}>
@@ -90,15 +85,15 @@ export function PerforceAiAgentFields({
       ) : null}
       {agent && agent.modelSource === 'dynamic' ? (
         <SettingsRow
-          label={translate('perforce.settings.ai.model', 'Model')}
-          description={translate(
+          label={t('perforce.settings.ai.model', 'Model')}
+          description={t(
             'perforce.settings.ai.modelDescription',
             'Model id passed to the agent. Leave empty for its default.'
           )}
           control={
             <CommitInput
               value={perforce.aiModel}
-              ariaLabel={translate('perforce.settings.ai.model', 'Model')}
+              ariaLabel={t('perforce.settings.ai.model', 'Model')}
               placeholder={agent.defaultModelId}
               className="w-56"
               onCommit={(aiModel) => update({ aiModel, aiThinkingLevel: '' })}
@@ -108,21 +103,21 @@ export function PerforceAiAgentFields({
       ) : null}
       {model?.thinkingLevels?.length ? (
         <SettingsRow
-          label={translate('perforce.settings.ai.thinking', 'Thinking level')}
+          label={t('perforce.settings.ai.thinking', 'Thinking level')}
           control={
             <Select
               value={perforce.aiThinkingLevel || DEFAULT_CHOICE}
               onValueChange={(value) => update({ aiThinkingLevel: choose(value) })}
             >
               <SelectTrigger
-                aria-label={translate('perforce.settings.ai.thinking', 'Thinking level')}
+                aria-label={t('perforce.settings.ai.thinking', 'Thinking level')}
                 className="w-56"
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={DEFAULT_CHOICE}>
-                  {translate('perforce.settings.ai.defaultThinking', 'Default')}
+                  {t('perforce.settings.ai.defaultThinking', 'Default')}
                 </SelectItem>
                 {model.thinkingLevels.map((level) => (
                   <SelectItem key={level.id} value={level.id}>
@@ -136,15 +131,15 @@ export function PerforceAiAgentFields({
       ) : null}
       {isCustom ? (
         <SettingsRow
-          label={translate('perforce.settings.ai.command', 'Command')}
-          description={translate(
+          label={t('perforce.settings.ai.command', 'Command')}
+          description={t(
             'perforce.settings.ai.commandDescription',
             'Shell command that reads the prompt and prints the description.'
           )}
           control={
             <CommitInput
               value={perforce.aiCustomCommand}
-              ariaLabel={translate('perforce.settings.ai.command', 'Command')}
+              ariaLabel={t('perforce.settings.ai.command', 'Command')}
               className="w-72"
               onCommit={(aiCustomCommand) => update({ aiCustomCommand })}
             />
@@ -152,11 +147,11 @@ export function PerforceAiAgentFields({
         />
       ) : null}
       <SettingsRow
-        label={translate('perforce.settings.ai.args', 'Extra CLI arguments')}
+        label={t('perforce.settings.ai.args', 'Extra CLI arguments')}
         control={
           <CommitInput
             value={perforce.aiAgentArgs}
-            ariaLabel={translate('perforce.settings.ai.args', 'Extra CLI arguments')}
+            ariaLabel={t('perforce.settings.ai.args', 'Extra CLI arguments')}
             className="w-72"
             onCommit={(aiAgentArgs) => update({ aiAgentArgs })}
           />

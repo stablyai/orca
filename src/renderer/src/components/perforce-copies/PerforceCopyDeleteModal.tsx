@@ -4,7 +4,7 @@ import { useAppStore } from '@/store'
 import { PerforceCopyDeleteDialog } from './PerforceCopyDeleteDialog'
 import type { PerforceCopyDeleteTarget } from './perforce-copy-target'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 
 function readTarget(data: Record<string, unknown>): PerforceCopyDeleteTarget | null {
   const { repoId, sourcePath, copyName } = data
@@ -19,6 +19,7 @@ function readTarget(data: Record<string, unknown>): PerforceCopyDeleteTarget | n
 
 /** The `delete-perforce-copy` modal, opened from any sidebar delete of a Perforce copy. */
 export default function PerforceCopyDeleteModal() {
+  const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
   // Why memo: the dialog starts over for a new target object, so a sidebar re-render must not make one.
@@ -29,7 +30,7 @@ export default function PerforceCopyDeleteModal() {
       onClose={closeModal}
       onDeleted={(result) => {
         toast.success(
-          translate('perforce.copies.deleted', 'Deleted Perforce copy {{name}}', {
+          t('perforce.copies.deleted', 'Deleted Perforce copy {{name}}', {
             name: result.name
           }),
           {

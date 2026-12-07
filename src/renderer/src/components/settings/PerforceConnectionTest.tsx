@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../ui/button'
 import { useAppStore } from '../../store'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { runPerforceOperation } from '../../runtime/runtime-perforce-client'
 import {
   usePerforceRepoConnectionId,
@@ -9,6 +9,7 @@ import {
 } from '@/lib/perforce-workspace-target'
 
 export function PerforceConnectionTest(): React.JSX.Element {
+  const t = useTranslate()
   const worktree = useAppStore((s) =>
     s.activeWorktreeId ? (s.getKnownWorktreeById(s.activeWorktreeId) ?? null) : null
   )
@@ -52,12 +53,12 @@ export function PerforceConnectionTest(): React.JSX.Element {
   return (
     <div className="flex max-w-md flex-col items-end gap-1">
       <Button size="sm" variant="outline" disabled={!target || pending} onClick={() => void run()}>
-        {translate('perforce.settings.test-connection.button', 'Test connection')}
+        {t('perforce.settings.test-connection.button', 'Test connection')}
       </Button>
       <p className={failed ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
         {target
           ? (result ?? '')
-          : translate(
+          : t(
               'perforce.settings.test-connection.noWorkspace',
               'Open a workspace to test its connection.'
             )}
