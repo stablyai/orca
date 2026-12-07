@@ -10,6 +10,7 @@ import { MAX_FILE_RANGE_READ_BYTES } from '../file-content/file-range-read'
 
 // A multiple of 3, so every full chunk's base64 joins the next one without padding.
 const CHUNK_BYTES = Math.floor(MAX_FILE_RANGE_READ_BYTES / 3) * 3
+const ATTACHMENT_RANGE_READ_CONCURRENCY = 4
 /** Base64 characters in one full range: a stride at which joined ranges split back into decodable parts. */
 export const ATTACHMENT_RANGE_BASE64_CHARS = (CHUNK_BYTES / 3) * 4
 
@@ -28,23 +29,41 @@ export async function* attachmentBase64Ranges(
   if (size > maxBytes) {
     throw new AttachmentOverSizeLimitError()
   }
-  let offset = 0
-  while (offset < size) {
-    const chunk = attachmentTextChunkSchema.parse(
-      await read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
-    )
-    // The host refuses a changed file per range; these guard a host that never reaches the end.
-    if (
-      chunk.snapshot !== snapshot ||
-      chunk.contentBase64.length !== Math.ceil(chunk.bytesRead / 3) * 4 ||
-      offset + chunk.bytesRead > size ||
-      chunk.eof !== (offset + chunk.bytesRead === size) ||
-      (!chunk.eof && chunk.bytesRead !== CHUNK_BYTES)
-    ) {
-      throw new Error('Attachment changed while it was loading.')
+  const pending: { offset: number; promise: Promise<unknown> }[] = []
+  let nextOffset = 0
+  const fillWindow = (): void => {
+    while (nextOffset < size && pending.length < ATTACHMENT_RANGE_READ_CONCURRENCY) {
+      const offset = nextOffset
+      nextOffset += CHUNK_BYTES
+      pending.push({
+        offset,
+        promise: read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
+      })
     }
-    offset += chunk.bytesRead
-    yield { base64: chunk.contentBase64, offset, size }
+  }
+  try {
+    fillWindow()
+    while (pending.length > 0) {
+      const current = pending.shift()!
+      const chunk = attachmentTextChunkSchema.parse(await current.promise)
+      // The host refuses a changed file per range; these guard a host that never reaches the end.
+      if (
+        chunk.snapshot !== snapshot ||
+        chunk.contentBase64.length !== Math.ceil(chunk.bytesRead / 3) * 4 ||
+        current.offset + chunk.bytesRead > size ||
+        chunk.eof !== (current.offset + chunk.bytesRead === size) ||
+        (!chunk.eof && chunk.bytesRead !== CHUNK_BYTES)
+      ) {
+        throw new Error('Attachment changed while it was loading.')
+      }
+      fillWindow()
+      yield { base64: chunk.contentBase64, offset: current.offset + chunk.bytesRead, size }
+    }
+  } finally {
+    // Suppress unhandled rejections from prefetched ranges if the caller stops early or throws.
+    for (const item of pending) {
+      void item.promise.catch(() => {})
+    }
   }
 }
 

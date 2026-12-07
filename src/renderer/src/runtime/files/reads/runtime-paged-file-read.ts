@@ -207,7 +207,7 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean }
+  options: { pageOversized: boolean; preferBinaryBytes?: boolean }
 ): Promise<RuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
@@ -228,17 +228,23 @@ export async function readRemoteFilePreview(
     if (paged.kind !== 'ok') {
       throw error
     }
-    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes)
+    return pagedFilePreviewResult(remoteFilePath(remote), paged.bytes, {
+      omitBase64: options.preferBinaryBytes === true
+    })
   }
 }
 
 /** The `files.readPreview` result for bytes the host was too large to send in one reply. */
 export function pagedFilePreviewResult(
   relativePath: string,
-  bytes: Uint8Array
+  bytes: Uint8Array<ArrayBuffer>,
+  options?: { omitBase64?: boolean }
 ): RuntimeFilePreviewResult {
   const mimeType = previewableBinaryMimeType(relativePath)
   if (mimeType) {
+    if (options?.omitBase64) {
+      return { content: '', binaryBytes: bytes, isBinary: true, isImage: true, mimeType }
+    }
     return { content: bytesToBase64(bytes), isBinary: true, isImage: true, mimeType }
   }
   return pagedTextFileResult(bytes)

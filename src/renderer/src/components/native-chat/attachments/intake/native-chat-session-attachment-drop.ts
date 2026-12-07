@@ -1,6 +1,9 @@
 import { basename } from '@/lib/path'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
+import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
+import { chatImageAccess } from '@/lib/files/access/local-file-access'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type { NativeChatAttachmentFocusOptions } from '../uploads/native-chat-resolved-path-ownership'
 import {
@@ -76,9 +79,32 @@ export function attachNativeChatSessionAttachmentPaths(args: {
     ...rest,
     upload: async (paths) => {
       const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
-      return prepared.ok
-        ? { ok: true, ...(await uploadNativeChatSessionAttachmentPaths(paths, prepared.target)) }
-        : prepared
+      if (!prepared.ok) {
+        return prepared
+      }
+      const uploadedResult = await uploadNativeChatSessionAttachmentPaths(paths, prepared.target)
+      const runtimeContext = {
+        target: { kind: 'environment' as const, environmentId: owner.environmentId },
+        worktreeId: null,
+        worktreePath: null,
+        expectedEnvironmentPairingRevision: owner.pairingRevision
+      }
+      const access = chatImageAccess()
+      for (const { sourcePath, path: storedPath } of uploadedResult.uploaded) {
+        if (!isAgentInlineImagePath(storedPath)) {
+          continue
+        }
+        const localFile = readBrowserAttachmentFile(sourcePath)
+        if (localFile) {
+          seedCommittedAttachmentImageBlob({
+            storedPath,
+            blob: localFile,
+            runtimeContext,
+            access
+          })
+        }
+      }
+      return { ok: true, ...uploadedResult }
     }
   })
 }

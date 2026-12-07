@@ -1,5 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
+import { chatImageAccess } from '@/lib/files/access/local-file-access'
+import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
 import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
@@ -104,6 +106,24 @@ export async function saveNativeChatClipboardImage(
       })
     }
     if (tempPath) {
+      if (owner.kind === 'runtime-session') {
+        const localBlob = report.png
+          ? new Blob([new Uint8Array(report.png)], { type: 'image/png' })
+          : eventImage
+        if (localBlob) {
+          seedCommittedAttachmentImageBlob({
+            storedPath: tempPath,
+            blob: localBlob,
+            runtimeContext: {
+              target: { kind: 'environment', environmentId: owner.environmentId },
+              worktreeId: null,
+              worktreePath: null,
+              expectedEnvironmentPairingRevision: owner.pairingRevision
+            },
+            access: chatImageAccess()
+          })
+        }
+      }
       return { status: 'saved', tempPath }
     }
     // Its chip is dropped, so say why instead of losing the picture silently.

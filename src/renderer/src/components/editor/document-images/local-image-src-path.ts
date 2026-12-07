@@ -1,5 +1,7 @@
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
@@ -46,6 +48,26 @@ export function getLocalImageCacheKey(
   const runtimeEnvironmentId = runtimeContext
     ? (runtimeTargetEnvironmentId(runtimeContext.target) ?? 'client')
     : 'client'
+  // Committed chat attachments are immutable per-upload paths served directly by their owning host,
+  // independent of worktree or SSH routing; canonicalize so composer chips and transcript tiles share one cache entry.
+  if (isCommittedAgentSessionAttachmentPath(absolutePath)) {
+    const pairingRevision =
+      runtimeContext?.target.kind === 'environment'
+        ? captureRuntimeEnvironmentRequestRevision(
+            runtimeContext.target.environmentId,
+            runtimeContext.expectedEnvironmentPairingRevision
+          )
+        : runtimeContext?.expectedEnvironmentPairingRevision
+    return [
+      runtimeEnvironmentId,
+      pairingRevision?.toString() ?? '',
+      'committed-attachment',
+      // Why: an image read under one access kind must never answer a request made under another.
+      access?.kind ?? 'roots',
+      access?.kind === 'document-resource' ? access.documentPath : '',
+      absolutePath
+    ].join('\0')
+  }
   return [
     runtimeEnvironmentId,
     runtimeContext?.expectedEnvironmentPairingRevision?.toString() ?? '',

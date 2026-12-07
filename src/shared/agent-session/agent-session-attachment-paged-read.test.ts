@@ -51,3 +51,60 @@ it('stops at the cap and refuses a file that changes mid-read', async () => {
   const changed = host([bytes, Buffer.alloc(600_000, 2)], false)
   await expect(readAttachmentBase64InRanges(changed.read, '/p.png', 1_000_000)).rejects.toThrow()
 })
+
+it('pipelines up to 4 range reads concurrently while reassembling exact bytes in order', async () => {
+  const bytes = Buffer.from(Array.from({ length: 1_500_000 }, (_, index) => (index * 13) % 256))
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  let active = 0
+  let peak = 0
+  let rangeRequests = 0
+  const pending: (() => void)[] = []
+
+  const read = async (request: AttachmentTextRequest) => {
+    const slice = bytes.subarray(request.offset, request.offset + request.length)
+    if (request.length === 1 && !request.expectedSnapshot) {
+      return {
+        snapshot: digest,
+        size: bytes.length,
+        contentBase64: slice.toString('base64'),
+        bytesRead: slice.length,
+        eof: false
+      }
+    }
+    rangeRequests += 1
+    active += 1
+    peak = Math.max(peak, active)
+    const isLastRange = request.offset + slice.length === bytes.length
+    await new Promise<void>((resolve) => {
+      pending.push(() => {
+        active -= 1
+        resolve()
+      })
+      if (isLastRange) {
+        while (pending.length > 0) {
+          const next = pending.shift()
+          if (next) {
+            queueMicrotask(next)
+          }
+        }
+      } else if (pending.length >= 4) {
+        const next = pending.shift()
+        if (next) {
+          queueMicrotask(next)
+        }
+      }
+    })
+    return {
+      snapshot: digest,
+      size: bytes.length,
+      contentBase64: slice.toString('base64'),
+      bytesRead: slice.length,
+      eof: isLastRange
+    }
+  }
+
+  const base64 = await readAttachmentBase64InRanges(read, '/store/id/large.png', 2_000_000)
+  expect(rangeRequests).toBeGreaterThanOrEqual(5)
+  expect(peak).toBe(4)
+  expect(Buffer.from(base64!, 'base64').equals(bytes)).toBe(true)
+})

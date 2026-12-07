@@ -21,7 +21,8 @@ export function readLocalImagePreview(
     return readRuntimeFilePreview(
       { ...runtimeContext, connectionId: runtimeContext.connectionId ?? connectionId ?? undefined },
       absolutePath,
-      access
+      access,
+      { preferBinaryBytes: true }
     )
   } catch (error) {
     return Promise.reject(error)

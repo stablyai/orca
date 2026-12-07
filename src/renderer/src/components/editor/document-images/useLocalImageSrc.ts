@@ -9,6 +9,7 @@ import {
   inFlightBlobUrlLoads,
   isImmutableLocalImageCacheKey,
   isPendingLocalImageRevocation,
+  localImageBlobFits,
   unpinLocalImageCache,
   subscribeToLocalImageCacheInvalidation as onImageCacheInvalidated,
   subscribeToLocalImageCacheKey
@@ -264,11 +265,15 @@ export function loadLocalImageAbsolutePath(
       if (superseded()) {
         return null
       }
-      if (!result.isBinary || !result.content) {
+      if (!result.isBinary || (!result.content && !result.binaryBytes)) {
         logLocalImageReadFailure(cacheKey, absolutePath, 'not-an-image')
         return null
       }
-      const blob = await decodeLocalImageForCache(cacheKey, result, superseded)
+      const blob = result.binaryBytes
+        ? localImageBlobFits(cacheKey, result.binaryBytes.byteLength)
+          ? new Blob([result.binaryBytes], { type: result.mimeType ?? 'image/png' })
+          : null
+        : await decodeLocalImageForCache(cacheKey, result, superseded)
       if (!blob) {
         return null
       }
