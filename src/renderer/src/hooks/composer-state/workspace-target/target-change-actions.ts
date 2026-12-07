@@ -1,4 +1,5 @@
 import type { ComposerModel } from '../composer-model'
+import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 
 type TargetChangeActionsInput = Pick<
   ComposerModel,
@@ -247,7 +248,8 @@ export function useTargetChangeActions(input: TargetChangeActionsInput) {
               projectId: selectedRepoProjectId,
               projectHostSetups: useAppStore.getState().projectHostSetups,
               eligibleRepos: getNewWorkspaceDialogEligibleRepos(useAppStore.getState().repos),
-              hosts: hostOptions
+              hosts: hostOptions,
+              groupingSettings: getProjectGroupingSettings(useAppStore.getState().settings)
             }).find(
               (candidate): candidate is ReadyProjectHostSetupOption =>
                 matchesSelection(candidate) && candidate.kind === 'ready'

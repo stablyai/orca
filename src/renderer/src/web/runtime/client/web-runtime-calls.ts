@@ -99,11 +99,13 @@ async function probeRuntimeStatus(
   client: RuntimeClient,
   params: unknown,
   timeoutMs: number | undefined,
-  force?: true
+  force?: true,
+  signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<unknown>> {
   const epoch = client.connectionEpoch
   const response = await client.call('status.get', params, {
     timeoutMs,
+    signal,
     ...(force ? { force } : {})
   })
   const runtimeId = responseRuntimeId(response)
@@ -120,22 +122,32 @@ async function callPinnedToRuntime(
   params: unknown,
   timeoutMs: number | undefined,
   expectedEnvironmentRuntimeId: string | undefined,
-  forceStatusProbe?: true
+  forceStatusProbe?: true,
+  callOptions?: { signal?: AbortSignal; onDispatched?: () => void }
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (method === 'status.get') {
-    return probeRuntimeStatus(client, params, timeoutMs, forceStatusProbe)
+    return probeRuntimeStatus(client, params, timeoutMs, forceStatusProbe, callOptions?.signal)
   }
   if (expectedEnvironmentRuntimeId === undefined) {
-    return client.call(method, params, { timeoutMs })
+    return client.call(method, params, {
+      timeoutMs,
+      signal: callOptions?.signal,
+      onDispatched: callOptions?.onDispatched
+    })
   }
   if (probedConnections.get(client)?.epoch !== client.connectionEpoch) {
-    await probeRuntimeStatus(client, undefined, timeoutMs)
+    await probeRuntimeStatus(client, undefined, timeoutMs, undefined, callOptions?.signal)
   }
   const probed = probedConnections.get(client)
   if (probed?.runtimeId !== expectedEnvironmentRuntimeId) {
     throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
   }
-  return client.call(method, params, { timeoutMs, expectedConnectionEpoch: probed.epoch })
+  return client.call(method, params, {
+    timeoutMs,
+    signal: callOptions?.signal,
+    expectedConnectionEpoch: probed.epoch,
+    onDispatched: callOptions?.onDispatched
+  })
 }
 
 export async function callEnvironmentEnvelope<TResult = unknown>(
@@ -145,7 +157,8 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   timeoutMs?: number,
   expectedEnvironmentPairingRevision?: number,
   expectedEnvironmentRuntimeId?: string,
-  forceStatusProbe?: true
+  forceStatusProbe?: true,
+  callOptions?: { signal?: AbortSignal; onDispatched?: () => void }
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = resolveEnvironment(selector)
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
@@ -167,11 +180,12 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
         params,
         timeoutMs,
         expectedEnvironmentRuntimeId,
-        forceStatusProbe
+        forceStatusProbe,
+        callOptions
       )
     },
     0,
-    undefined,
+    callOptions?.signal,
     params
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {

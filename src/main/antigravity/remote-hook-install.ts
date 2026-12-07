@@ -8,6 +8,7 @@ import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/ma
 import type { AntigravityEvent } from './hook-events'
 import { getManagedScript } from './hook-script'
 import { buildInstalledConfig, createAntigravityManagedCommandMatcher } from './hooks-json-bundle'
+import { installRemoteAntigravityTuiStateSettings } from './tui-state-settings'
 
 const MAX_REMOTE_INSTALL_CAS_ATTEMPTS = 3
 
@@ -50,6 +51,7 @@ export async function installAntigravityHooksRemote(
         computedFrom: snapshot.raw
       })
       if (wrote) {
+        await installRemoteAntigravityTuiStateSettings(sftp, remoteHome)
         return {
           agent: 'antigravity',
           state: 'installed',

@@ -69,6 +69,7 @@ import {
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
@@ -190,6 +191,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
+  ownMcpServers: readAntigravityOwnHttpMcpServers,
+  directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
   reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,

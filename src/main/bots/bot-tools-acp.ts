@@ -25,7 +25,7 @@ export async function acpLaunchServers(
      *  command is resolved from. */
     absoluteCommandsIn?: { env: Readonly<Record<string, string>>; cwd: string }
   }
-): Promise<{ mcpServers: McpServer[]; toolsKey?: string }> {
+): Promise<{ mcpServers: McpServer[]; orcaMcpServerNames: string[]; toolsKey?: string }> {
   const rawOrca = toolsOff ? [] : acpBotMcpServers(tools)
   const orca = launchContext
     ? await wrapAntigravityAcpMcpServers(
@@ -38,11 +38,19 @@ export async function acpLaunchServers(
       )
     : rawOrca
   const orcaNames = new Set(rawOrca.map((bot) => bot.name))
-  const servers = [...orca, ...own.filter((one) => !orcaNames.has(one.name))]
+  const ownKept = own.filter((one) => !orcaNames.has(one.name))
   const absolute = launchContext?.absoluteCommandsIn
-  const mcpServers = absolute
-    ? await withAbsoluteMcpCommands(servers, absolute.env, absolute.cwd)
-    : servers
+  const deliveredOrca = absolute
+    ? await withAbsoluteMcpCommands(orca, absolute.env, absolute.cwd)
+    : orca
+  const deliveredOwn = absolute
+    ? await withAbsoluteMcpCommands(ownKept, absolute.env, absolute.cwd)
+    : ownKept
+  const mcpServers = [...deliveredOrca, ...deliveredOwn]
   // The names as stored, so a PATH change alone never reads as different tools.
-  return { mcpServers, ...(ownRead ? { toolsKey: await mcpServerSetKey(orca) } : {}) }
+  return {
+    mcpServers,
+    orcaMcpServerNames: deliveredOrca.map((server) => server.name),
+    ...(ownRead ? { toolsKey: await mcpServerSetKey(orca) } : {})
+  }
 }

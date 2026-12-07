@@ -8,6 +8,7 @@ import {
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import { AcpIdleWork } from './acp-idle-work'
 import { AcpAgentTurns } from './acp-agent-turns'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
@@ -51,6 +52,7 @@ export class AcpTimelineTranslator {
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */
   readonly subagents = new AcpSubagents()
+  readonly idleWork = new AcpIdleWork()
   readonly children: AcpChildSessions
   readonly ownership: AcpTimelineOwnership
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
@@ -86,6 +88,7 @@ export class AcpTimelineTranslator {
       dialect: this.dialect,
       backgroundTasks: this.backgroundTasks,
       subagents: this.subagents,
+      idleWork: this.idleWork,
       threadGoal: new AcpThreadGoalTimeline(),
       failures: this.failures
     }
@@ -95,6 +98,7 @@ export class AcpTimelineTranslator {
     this.failures.provisional.dispose()
     this.ownership.dispose()
     this.subagents.dispose()
+    this.idleWork.clear()
   }
 
   publication = (): (() => void) | undefined => this.ownership.publication()

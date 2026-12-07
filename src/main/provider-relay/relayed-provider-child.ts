@@ -204,15 +204,13 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   /** Lets held output through, in order, once the consumer can route it. */
-  releaseOutput(): void {
-    void this.output.release().then(() => {
+  releaseOutput = (): void => void this.drainOutput()
+  drainOutput = (): Promise<void> =>
+    this.output.release().then(() => {
       const parked = this.parkedEnd
       this.parkedEnd = null
-      if (parked) {
-        this.end(parked.exit, parked.lost)
-      }
+      void (parked && this.end(parked.exit, parked.lost))
     })
-  }
 
   kill(signal?: NodeJS.Signals | number): boolean {
     // A chat that gives up before it was ready still hears the agent's end, after its output.

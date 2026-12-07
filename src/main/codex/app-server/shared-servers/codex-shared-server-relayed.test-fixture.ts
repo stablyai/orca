@@ -50,7 +50,9 @@ export type ScriptedRelay = {
   /** Methods the responder was asked, in order. */
   requests: string[]
   /** A promise here delays the reply to that request until it settles. */
-  replyAfter: ((method: string) => Promise<void> | undefined) | null
+  replyAfter:
+    | ((method: string) => Promise<void | { code: number; message: string }> | undefined)
+    | null
   /** Set: the daemon refuses the hand-off request (the stream drop detaches it anyway). */
   detachFails: Error | null
 }
@@ -82,8 +84,10 @@ function answer(relay: ScriptedRelay, line: string): void {
   relay.requests.push(request.method)
   const after = relay.replyAfter?.(request.method)
   const reply = (result: unknown) => {
-    const send = () =>
-      relay.channel.emit(JSON.stringify({ jsonrpc: '2.0', id: request.id, result }))
+    const send = (error?: void | { code: number; message: string }) =>
+      relay.channel.emit(
+        JSON.stringify({ jsonrpc: '2.0', id: request.id, ...(error ? { error } : { result }) })
+      )
     if (after) {
       void after.then(send)
     } else {

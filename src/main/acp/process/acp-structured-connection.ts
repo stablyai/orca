@@ -23,6 +23,7 @@ export type AcpKeptSessionLike = Pick<
   | 'promptReplayedWhole'
   | 'earlierPrompt'
   | 'openWork'
+  | 'openWorkUntracked'
   | 'releaseOutput'
 > & {
   earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
