@@ -180,6 +180,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
     // A malformed value reads as unset rather than losing the whole bot.
     launch: BotLaunchSchema.optional().catch(undefined),
+    /** The saved Claude account (its id) every chat of the bot runs on, whatever the host selects;
+     *  absent follows the host selection. Older hosts drop it. */
+    claudeAccountId: z.string().min(1).max(256).optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only

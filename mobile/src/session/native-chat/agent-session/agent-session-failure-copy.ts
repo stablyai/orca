@@ -14,6 +14,11 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
       ...startFailureCopy(t),
       mcpServerFailed: (values) =>
         t('session.failure.mcpServerFailed', AGENT_SESSION_FAILURE_COPY.mcpServerFailed, values),
+      claudeBotAccountUnavailable: () =>
+        t(
+          'session.failure.claudeBotAccountUnavailable',
+          AGENT_SESSION_FAILURE_COPY.claudeBotAccountUnavailable
+        ),
       forkOriginalMissing: (values) =>
         t(
           'session.failure.forkOriginalMissing',

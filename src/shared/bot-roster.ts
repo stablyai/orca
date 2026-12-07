@@ -9,6 +9,7 @@ import {
   type BotAgent
 } from './bot-types'
 import { soulDescription } from './bot-soul'
+import { botClaudeAccountLabel, type BotClaudeAccountSettings } from './bots/bot-claude-account'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
 export const BOT_ADDRESS_PREFIX = 'bot:'
@@ -30,6 +31,8 @@ export type BotRosterEntry = {
   chats?: { count: number; home: boolean; current?: { home: boolean; title: string | null } }
   /** The paired server it runs on, for a bot on another computer: its name, and what `--on` takes. */
   server?: BotRosterServer
+  /** The Claude account every chat of the bot runs on; absent follows the host's selection. */
+  claudeAccount?: string
 }
 
 /** A paired server as a roster names it; `on` is its name, or its id where two share the name. */
@@ -100,14 +103,19 @@ export function botRosterFields(
     | 'linearWorkspaces'
     | 'github'
     | 'discordServers'
-  >
+  > &
+    Partial<Pick<Bot, 'claudeAccountId'>>,
+  /** The host's accounts, to name the bot's pinned Claude account; absent names none. */
+  accounts?: BotClaudeAccountSettings
 ): Omit<BotRosterEntry, 'specialty'> {
+  const claudeAccount = accounts ? botClaudeAccountLabel(bot, accounts) : null
   return {
     id: bot.id,
     name: bot.name,
     agent: bot.agent,
     paused: bot.paused,
-    linked: botLinkedPlaces(bot)
+    linked: botLinkedPlaces(bot),
+    ...(claudeAccount ? { claudeAccount } : {})
   }
 }
 
@@ -159,6 +167,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
+    ...(entry.claudeAccount ? [`  Claude account: ${entry.claudeAccount}`] : []),
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')
 }

@@ -83,6 +83,19 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS]
   },
   {
+    path: ['bot', 'set'],
+    summary: 'Pin a bot to one of your saved Claude accounts, whatever `orca account select` picks',
+    usage: 'orca bot set --bot <name> --claude-account <id|email|label|none> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'claude-account'],
+    notes: [
+      ...BOT_NOTES,
+      "Its Home Chat, its other chats and its automation runs then always run and bill on that account; `none` makes them follow this computer's selection again.",
+      'If that account is signed out or removed, its chats refuse to start rather than run on another account. `orca account list --agent claude` shows the saved accounts.',
+      "Only its owner can change it: a bot's own chat is refused."
+    ],
+    examples: ['orca bot set --bot ranger --claude-account work@example.com']
+  },
+  {
     path: ['bot', 'chats', 'open'],
     summary: "Open one of a bot's chats in its tab bar, by the id `orca bot chats` prints",
     usage: 'orca bot chats open <chat-id> [--bot <name>] [--focus] [--json]',

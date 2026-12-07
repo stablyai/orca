@@ -4,7 +4,8 @@ import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/bot-chat-
 import { botAddressArgument } from '../../shared/bot-roster'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
-export type BotChatsResult = { bot: string; chats: BotChatRow[] }
+/** `claudeAccount`: the account every chat runs on; absent follows the host selection. */
+export type BotChatsResult = { bot: string; claudeAccount?: string; chats: BotChatRow[] }
 
 function formatChat(chat: BotChatRow, address: string, now: number): string {
   const active = ago(chat.lastActivityAt, now)
@@ -39,6 +40,7 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
   }
   const address = botAddressArgument(result.bot)
   return [
+    ...(result.claudeAccount ? [`Every chat runs on Claude account: ${result.claudeAccount}`] : []),
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",

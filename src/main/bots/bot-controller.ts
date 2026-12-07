@@ -142,7 +142,7 @@ export class BotController {
       this.deps.filesystem.readText(join(botHomeFolder(bot, this.deps.botsRoot()), 'SOUL.md'))
     return Promise.all(
       this.list().map(async (bot) => ({
-        ...botRosterFields(bot),
+        ...botRosterFields(bot, this.deps.getStore()?.getSettings()),
         specialty: soulSpecialty(await soul(bot))
       }))
     )

@@ -5,17 +5,32 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
-import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { claudeBotAccountUnavailable, claudeProfileMissing } from './claude-profile-launch-errors'
+import { pinnedClaudeAccountProfile } from './claude-profile-pinned-launch'
 
-/** `routedHome` without blocking main: chat reads run once per options read and send. */
+/** `routedHome` without blocking main: chat reads run once per options read and send.
+ *  `pinnedAccountId` (a bot's own account) replaces the selection and is refused, never swapped
+ *  for another, once it is removed or signed out; `identity` still names it, so a sweep that only
+ *  compares accounts never fails on it. */
 export async function claudeRoutedHomeAsync(
   router: Pick<
     ClaudeProfileRouter,
-    'selectedProfile' | 'savedAccount' | 'userConfigDir' | 'userHome'
+    'selectedProfile' | 'describe' | 'accountHome' | 'savedAccount' | 'userConfigDir' | 'userHome'
   >,
-  availability: 'checked' | 'identity' = 'checked'
+  availability: 'checked' | 'identity' = 'checked',
+  pinnedAccountId?: string | null
 ): Promise<string | null> {
-  const profile = router.selectedProfile()
+  const pinnedSaved = pinnedAccountId ? router.savedAccount(pinnedAccountId) : undefined
+  if (
+    pinnedAccountId &&
+    availability === 'identity' &&
+    (!pinnedSaved || pinnedSaved.managedAuthRuntime === 'wsl')
+  ) {
+    return router.accountHome(pinnedAccountId)
+  }
+  const profile = pinnedAccountId
+    ? pinnedClaudeAccountProfile(router, pinnedAccountId)
+    : router.selectedProfile()
   if (!profile) {
     return null
   }
@@ -27,6 +42,9 @@ export async function claudeRoutedHomeAsync(
     const systemDefault = await login(router.userConfigDir())
     if (saved && systemDefault && isSameClaudeLogin(saved, systemDefault)) {
       return null
+    }
+    if (pinnedAccountId && availability === 'checked') {
+      throw claudeBotAccountUnavailable()
     }
   }
   if (availability === 'checked' && !(await lstat(profile.home).catch(() => null))?.isDirectory()) {
