@@ -27,7 +27,13 @@ function localOrcaVaultDirs(userDataPath: string | undefined): string[] {
   if (!userDataPath) {
     return []
   }
-  return [path.join(userDataPath, 'cli-vault'), path.join(userDataPath, 'api-keys'), userDataPath]
+  return [
+    path.join(userDataPath, 'cli-vault'),
+    path.join(userDataPath, 'api-keys'),
+    path.join(userDataPath, 'browser-passwords'),
+    path.join(userDataPath, 'global-secrets-config.json'),
+    path.join(userDataPath, 'project-secret-bindings.json')
+  ]
 }
 
 function assertLocalRuntime({ client }: HandlerContext): void {
@@ -233,9 +239,16 @@ export const CLI_VAULT_HANDLERS: Record<string, CommandHandler> = {
         'Put the command after `--`: orca sandbox run -- <command> [args...].'
       )
     }
+    const shield = await context.client.call<AgentSecretSandboxStatus>('cliVault.shieldStatus', {})
+    const extraHomeSubpaths = (shield.result.homePathOptions ?? []).map((opt) => opt.subpath)
     const wrapped = await wrapCommandInAgentSecretSandbox(
       command,
-      localOrcaVaultDirs(context.client.userDataPath)
+      localOrcaVaultDirs(context.client.userDataPath),
+      {
+        config: shield.result.config,
+        cwd: context.cwd,
+        extraHomeSubpaths
+      }
     )
     if (!wrapped.ok) {
       process.stderr.write(`orca sandbox run: ${wrapped.detail}\n`)

@@ -29,14 +29,9 @@ function runSerializedGlobal<T>(task: (snapshot: GlobalSecretsSnapshot) => Promi
 export async function toggleGlobalSecretRow(row: SecretScopeRow): Promise<void> {
   await runSerializedGlobal(async (snapshot) => {
     if (row.kind === 'secret') {
+      const targetExposure = row.sealed ? ('direct' as const) : ('sealed' as const)
       const next = snapshot.secretDeclarations.map((d) =>
-        d.name === row.name
-          ? {
-              ...d,
-              agentExposure:
-                d.agentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
-            }
-          : d
+        d.name === row.name ? { ...d, agentExposure: targetExposure } : d
       )
       await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: next })
       return
@@ -140,8 +135,12 @@ export async function applyGlobalBulkAction(
 
 export async function deleteAllGlobalSecrets(): Promise<void> {
   await runSerializedGlobal(async (snapshot) => {
-    for (const d of snapshot.secretDeclarations) {
-      await window.api.cliVault.deleteGlobalSecretBinding({ name: d.name })
+    const names = new Set([
+      ...snapshot.secretDeclarations.map((d) => d.name),
+      ...snapshot.bindings.map((b) => b.name)
+    ])
+    for (const name of names) {
+      await window.api.cliVault.deleteGlobalSecretBinding({ name })
     }
     await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: [] })
     await window.api.cliVault.saveGlobalEnvVars({ envVars: {} })

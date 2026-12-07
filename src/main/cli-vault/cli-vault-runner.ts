@@ -195,6 +195,24 @@ export async function runCliProfileForAgent(
     enforceLimit = false
   }
 
+  const admissionProjects = deps.listProjects ? deps.listProjects() : []
+  const admissionScope = checkCliVaultScope(entry.scope, input.cwd, admissionProjects)
+  if (!admissionScope.allowed) {
+    await deps.audit.append({
+      at: deps.now(),
+      entryId: entry.id,
+      profileName: entry.name,
+      provider: entry.provider,
+      caller: audited,
+      action: 'cli-run',
+      classification: classification.kind,
+      commandSummary: classification.summary,
+      approval,
+      result: 'scope_denied'
+    })
+    return { status: 'denied', detail: admissionScope.reason }
+  }
+
   const useId = newSealedAuditUseId()
   const baseAudit: Omit<CliVaultAuditRecord, 'result'> = {
     at: deps.now(),
@@ -221,7 +239,7 @@ export async function runCliProfileForAgent(
         fullArgs,
         classification: classification.kind,
         enforceLimit,
-        cwd: input.cwd,
+        cwd: admissionScope.resolvedCwd ?? input.cwd,
         timeoutMs: input.timeoutMs
       })
   )

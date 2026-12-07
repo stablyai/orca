@@ -90,7 +90,8 @@ export function normalizeMatchPath(p: string): string {
 export function matchSecretPathScopeSpecificity(
   cwd: string | undefined,
   pathScope: string | undefined,
-  projectRoots: readonly string[] = []
+  projectRoots: readonly string[] = [],
+  options?: { caseInsensitive?: boolean }
 ): number {
   const normalizedScope = normalizeSecretPathScope(pathScope)
   if (!normalizedScope) {
@@ -99,8 +100,12 @@ export function matchSecretPathScopeSpecificity(
   if (!cwd?.trim()) {
     return -1
   }
+  const caseInsensitive =
+    options?.caseInsensitive ??
+    (typeof process !== 'undefined' &&
+      (process.platform === 'win32' || process.platform === 'darwin'))
   const cwdNorm = normalizeMatchPath(cwd)
-  const cwdLower = cwdNorm.toLowerCase()
+  const cwdCompare = caseInsensitive ? cwdNorm.toLowerCase() : cwdNorm
   const scopeSegs = normalizedScope.split('/')
 
   // Direct anchored containment check against each known project/worktree root.
@@ -112,13 +117,8 @@ export function matchSecretPathScopeSpecificity(
     const prefix = rootNorm.endsWith('/')
       ? `${rootNorm}${normalizedScope}`
       : `${rootNorm}/${normalizedScope}`
-    const prefixLower = prefix.toLowerCase()
-    if (
-      cwdNorm === prefix ||
-      cwdNorm.startsWith(`${prefix}/`) ||
-      cwdLower === prefixLower ||
-      cwdLower.startsWith(`${prefixLower}/`)
-    ) {
+    const prefixCompare = caseInsensitive ? prefix.toLowerCase() : prefix
+    if (cwdCompare === prefixCompare || cwdCompare.startsWith(`${prefixCompare}/`)) {
       return scopeSegs.length
     }
   }

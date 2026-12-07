@@ -57,11 +57,7 @@ async function fetchGitHubKeyringToken(
   return token.length > 0 ? token : null
 }
 
-/**
- * Human-only operation (called from Settings IPC, never RPC): imports an existing native CLI
- * login from the user's home directory, seals all credential files into Orca's encrypted vault,
- * and optionally shreds the plaintext originals from `$HOME`.
- */
+/** Human-only host import: seals native CLI credentials from `$HOME` into the vault. */
 export async function importHostCliProfile(
   deps: Pick<CliVaultRunnerDeps, 'store' | 'audit' | 'now'>,
   input: CliVaultImportInput
@@ -117,7 +113,7 @@ export async function importHostCliProfile(
     provider: input.provider,
     accountLabel: input.accountLabel?.trim() || `${spec.displayName} (${input.name})`,
     defaultArgs: input.defaultArgs,
-    accessMode: input.accessMode ?? 'allow-readonly',
+    accessMode: input.accessMode,
     dailyLimit: input.dailyLimit,
     scope: input.scope,
     customConfig,
@@ -177,11 +173,7 @@ export async function resyncHostCliProfile(
   })
 }
 
-/**
- * Human-only OAuth sign-in (called from Settings IPC, never RPC): launches the CLI's browser
- * OAuth login inside an isolated ephemeral directory, seals the resulting credentials directly
- * into the encrypted vault, and shreds the ephemeral directory on completion.
- */
+/** Human-only OAuth sign-in inside an isolated ephemeral directory, then seals into the vault. */
 export async function signInCliProfile(
   deps: Pick<CliVaultRunnerDeps, 'store' | 'audit' | 'now'>,
   input: {
@@ -282,7 +274,7 @@ export async function signInCliProfile(
     provider: input.provider,
     accountLabel: input.accountLabel?.trim() || `${spec.displayName} (${input.name})`,
     defaultArgs: input.defaultArgs,
-    accessMode: input.accessMode ?? 'allow-readonly',
+    accessMode: input.accessMode,
     dailyLimit: input.dailyLimit,
     scope: input.scope,
     files: capturedFiles

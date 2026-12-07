@@ -1,42 +1,14 @@
-/**
- * Runtime state for Hybrid Agent File Protection & OS-level Agent Secret Shield:
- * - Mode 1 (`soft-scrub`): blocks direct AI tool access via PreToolUse hooks and primes Orca's
- *   output scrubber (`rememberKnownSecretValue`) with values from protected `.env` files.
- * - Mode 2 (`hard`): surgically hides selected `$HOME` credential paths, custom CLI native paths,
- *   and `hard`-matched workspace files via `bwrap` (Linux) or `sandbox-exec` (macOS).
- *
- * Settings persist to `<userData>/cli-vault/shield-settings.json` and are synchronized from disk
- * on demand so early desktop launches and daemon-hosted spawns always observe live Shield policy.
- */
+/** Runtime state for Hybrid Agent File Protection & OS-level Agent Secret Shield. */
 import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import {
-  buildBubblewrapSandboxCommand,
-  buildSeatbeltSandboxCommand,
-  collectSensitiveCredentialEntries,
-  collectSensitiveCredentialEntriesSync,
-  isSafeRelativeHomeSubpath,
-  probeAgentSecretSandbox,
-  probeAgentSecretSandboxBackendSync,
-  scanWorkspaceProtectedFilesSync,
-  type AgentSecretSandboxBackend,
-  type AgentSecretSandboxStatus,
-  type SandboxHiddenEntry
-} from '../../shared/agent-secrets/agent-secret-sandbox'
-import {
-  createDefaultAgentSecretShieldConfig,
-  extractDotenvSecretValues,
-  normalizeAgentSecretShieldConfig,
-  type AgentSecretShieldConfig
-} from '../../shared/agent-secrets/file-protection-rules'
-import {
-  evaluateAgentToolFileAccess,
-  type ToolFileProtectionDecision
-} from '../../shared/agent-secrets/file-protection-tool-guard'
+import * as sandbox from '../../shared/agent-secrets/agent-secret-sandbox'
+import * as fileRules from '../../shared/agent-secrets/file-protection-rules'
+import * as toolGuard from '../../shared/agent-secrets/file-protection-tool-guard'
 import { rememberKnownSecretValue } from '../../shared/observability/known-secret-values'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { writePrivateSecretStoreFile } from '../credentials/project-secrets/project-secret-sealing'
+import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { cliVaultStore } from './cli-vault-store'
 import { syncFileProtectionHooks } from './file-protection-hook-installer'
 
@@ -46,9 +18,9 @@ const MAX_SCRUB_FILE_BYTES = 256 * 1024
 const SCRUB_PRIME_TTL_MS = 30_000
 
 const snapshot = {
-  config: createDefaultAgentSecretShieldConfig(),
-  backend: 'none' as AgentSecretSandboxBackend,
-  hiddenEntries: [] as SandboxHiddenEntry[],
+  config: fileRules.createDefaultAgentSecretShieldConfig(),
+  backend: 'none' as sandbox.AgentSecretSandboxBackend,
+  hiddenEntries: [] as sandbox.SandboxHiddenEntry[],
   orcaVaultDirs: [] as string[],
   customHomeSubpaths: [] as string[],
   settingsMtimeMs: null as number | null,
@@ -58,6 +30,17 @@ const snapshot = {
 }
 
 const lastScrubPrimeByCwd = new Map<string, number>()
+let refreshGeneration = 0
+let configUpdateQueue: Promise<unknown> = Promise.resolve()
+let hookSyncQueue: Promise<unknown> = Promise.resolve()
+
+const enqueueHookSync = (settingsFile: string): Promise<void> => {
+  const run = hookSyncQueue.then(() =>
+    syncFileProtectionHooks(settingsFile, snapshot.config.softScrubEnabled)
+  )
+  hookSyncQueue = run.catch(() => undefined)
+  return run
+}
 
 function shieldFilePath(relativePath: string): string | null {
   try {
@@ -69,15 +52,21 @@ function shieldFilePath(relativePath: string): string | null {
 }
 
 function effectiveVaultDirs(explicitDirs: readonly string[] = []): string[] {
-  if (explicitDirs.length > 0) {
-    return [...explicitDirs]
+  if (explicitDirs.length > 0 || snapshot.orcaVaultDirs.length > 0) {
+    return explicitDirs.length > 0 ? [...explicitDirs] : snapshot.orcaVaultDirs
   }
-  if (snapshot.orcaVaultDirs.length > 0) {
-    return snapshot.orcaVaultDirs
-  }
-  const cliDir = shieldFilePath('cli-vault')
-  const apiDir = shieldFilePath('api-keys')
+  const [cliDir, apiDir] = [shieldFilePath('cli-vault'), shieldFilePath('api-keys')]
   return cliDir && apiDir ? [cliDir, apiDir] : []
+}
+
+function normalizeCustomSubpaths(values: readonly unknown[]): string[] {
+  const out = new Set<string>()
+  for (const v of values) {
+    if (typeof v === 'string' && sandbox.isSafeRelativeHomeSubpath(v.trim())) {
+      out.add(v.trim())
+    }
+  }
+  return [...out].sort()
 }
 
 function readRuntimePathsFromDiskSync(): void {
@@ -95,15 +84,7 @@ function readRuntimePathsFromDiskSync(): void {
         )
       }
       if (Array.isArray(rec.customHomeSubpaths)) {
-        snapshot.customHomeSubpaths = [
-          ...new Set(
-            rec.customHomeSubpaths
-              .filter(
-                (v): v is string => typeof v === 'string' && isSafeRelativeHomeSubpath(v.trim())
-              )
-              .map((v) => v.trim())
-          )
-        ].sort()
+        snapshot.customHomeSubpaths = normalizeCustomSubpaths(rec.customHomeSubpaths)
       }
     }
     snapshot.runtimePathsMtimeMs = mtimeMs
@@ -118,7 +99,7 @@ export function syncAgentSecretShieldRuntimeSync(options: { probeBackend?: boole
     try {
       const st = fsSync.statSync(filePath)
       if (!snapshot.initialized || snapshot.settingsMtimeMs !== st.mtimeMs) {
-        snapshot.config = normalizeAgentSecretShieldConfig(
+        snapshot.config = fileRules.normalizeAgentSecretShieldConfig(
           JSON.parse(fsSync.readFileSync(filePath, 'utf8'))
         )
         snapshot.settingsMtimeMs = st.mtimeMs
@@ -127,7 +108,7 @@ export function syncAgentSecretShieldRuntimeSync(options: { probeBackend?: boole
     } catch (error) {
       const isMissing = (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
       if (!snapshot.initialized || (isMissing && snapshot.settingsMtimeMs !== null)) {
-        snapshot.config = createDefaultAgentSecretShieldConfig()
+        snapshot.config = fileRules.createDefaultAgentSecretShieldConfig()
         snapshot.settingsMtimeMs = isMissing ? null : snapshot.settingsMtimeMs
         snapshot.initialized = true
       }
@@ -135,13 +116,13 @@ export function syncAgentSecretShieldRuntimeSync(options: { probeBackend?: boole
   }
   readRuntimePathsFromDiskSync()
   if (options.probeBackend && snapshot.config.enabled && snapshot.backend === 'none') {
-    snapshot.backend = probeAgentSecretSandboxBackendSync()
+    snapshot.backend = sandbox.probeAgentSecretSandboxBackendSync()
   }
 }
 
-function readMtimeSync(filePath: string): number | null {
+const readMtimeSync = (filePath: string): number | null => {
   try {
-    return fsSync.statSync(filePath).mtimeMs
+    return fsSync.statSync(filePath, { throwIfNoEntry: false })?.mtimeMs ?? null
   } catch {
     return null
   }
@@ -150,16 +131,13 @@ function readMtimeSync(filePath: string): number | null {
 async function collectRegisteredCustomHomeSubpaths(): Promise<string[]> {
   try {
     const listed = await cliVaultStore().list()
-    if (!listed.ok) {
-      return snapshot.customHomeSubpaths
-    }
-    return [
-      ...new Set(
-        listed.value
-          .map((e) => (e.provider === 'custom' ? e.customConfig?.nativePath.trim() : undefined))
-          .filter((p): p is string => Boolean(p) && isSafeRelativeHomeSubpath(p!))
-      )
-    ].sort()
+    return listed.ok
+      ? normalizeCustomSubpaths(
+          listed.value.map((e) =>
+            e.provider === 'custom' ? e.customConfig?.nativePath : undefined
+          )
+        )
+      : snapshot.customHomeSubpaths
   } catch {
     return snapshot.customHomeSubpaths
   }
@@ -167,46 +145,54 @@ async function collectRegisteredCustomHomeSubpaths(): Promise<string[]> {
 
 async function persistRuntimePathsBestEffort(
   orcaVaultDirs: readonly string[],
-  customHomeSubpaths: readonly string[]
+  customHomeSubpaths: readonly string[],
+  generation: number
 ): Promise<void> {
   const filePath = shieldFilePath(SHIELD_RUNTIME_PATHS_FILE)
-  const serialized = JSON.stringify({ orcaVaultDirs, customHomeSubpaths }, null, 2)
-  if (!filePath || serialized === snapshot.lastPersistedRuntimePathsJson) {
+  if (!filePath) {
     return
   }
+  const serialized = JSON.stringify({ orcaVaultDirs, customHomeSubpaths }, null, 2)
   try {
-    await writePrivateSecretStoreFile(filePath, serialized)
-    snapshot.lastPersistedRuntimePathsJson = serialized
-    snapshot.runtimePathsMtimeMs = readMtimeSync(filePath)
+    await inCredentialFileOrder(filePath, async () => {
+      const unchanged = serialized === snapshot.lastPersistedRuntimePathsJson
+      if (generation !== refreshGeneration || unchanged) {
+        return
+      }
+      await writePrivateSecretStoreFile(filePath, serialized)
+      snapshot.lastPersistedRuntimePathsJson = serialized
+      snapshot.runtimePathsMtimeMs = readMtimeSync(filePath)
+    })
   } catch {
     // Best-effort cross-process cache; never fail status checks.
   }
 }
 
-export function getAgentSecretShieldConfigSnapshot(): AgentSecretShieldConfig {
+export function getAgentSecretShieldConfigSnapshot(): fileRules.AgentSecretShieldConfig {
   if (!snapshot.initialized) {
     syncAgentSecretShieldRuntimeSync()
   }
   return snapshot.config
 }
 
-export function isSoftFileProtectionActive(): boolean {
-  const { softScrubEnabled, fileRules } = getAgentSecretShieldConfigSnapshot()
-  return softScrubEnabled && fileRules.some((r) => r.enabled && r.mode !== 'allow')
+export const isSoftFileProtectionActive = (): boolean => {
+  const { softScrubEnabled, fileRules: rules } = getAgentSecretShieldConfigSnapshot()
+  return softScrubEnabled && rules.some((r) => r.enabled && r.mode !== 'allow')
 }
 
-export function evaluateAgentToolFileProtection(
+export const evaluateAgentToolFileProtection = (
   toolName: string,
   input: unknown
-): ToolFileProtectionDecision {
-  const { softScrubEnabled, fileRules } = getAgentSecretShieldConfigSnapshot()
-  return softScrubEnabled
-    ? evaluateAgentToolFileAccess(toolName, input, fileRules)
+): toolGuard.ToolFileProtectionDecision => {
+  const cfg = getAgentSecretShieldConfigSnapshot()
+  return cfg.softScrubEnabled
+    ? toolGuard.evaluateAgentToolFileAccess(toolName, input, cfg.fileRules)
     : { allowed: true }
 }
 
 export async function primeSoftScrubSecretsForWorkspace(cwd: string | undefined): Promise<void> {
-  if (!cwd || !snapshot.config.softScrubEnabled) {
+  const cfg = snapshot.config
+  if (!cwd || !cfg.softScrubEnabled) {
     return
   }
   const normalizedCwd = path.resolve(cwd)
@@ -215,18 +201,14 @@ export async function primeSoftScrubSecretsForWorkspace(cwd: string | undefined)
     return
   }
   lastScrubPrimeByCwd.set(normalizedCwd, now)
-  const { softScrubFiles } = scanWorkspaceProtectedFilesSync(
-    normalizedCwd,
-    snapshot.config.fileRules
-  )
+  const { softScrubFiles } = sandbox.scanWorkspaceProtectedFilesSync(normalizedCwd, cfg.fileRules)
   await Promise.all(
     softScrubFiles.map(async (filePath) => {
       try {
         const st = await fs.stat(filePath)
         if (st.isFile() && st.size > 0 && st.size <= MAX_SCRUB_FILE_BYTES) {
-          extractDotenvSecretValues(await fs.readFile(filePath, 'utf8')).forEach(
-            rememberKnownSecretValue
-          )
+          const vals = fileRules.extractDotenvSecretValues(await fs.readFile(filePath, 'utf8'))
+          vals.forEach(rememberKnownSecretValue)
         }
       } catch {
         // Ignore unreadable or transient files.
@@ -236,29 +218,35 @@ export async function primeSoftScrubSecretsForWorkspace(cwd: string | undefined)
 }
 
 export async function refreshAgentSecretShieldRuntime(
-  orcaVaultDirs: readonly string[] = []
-): Promise<AgentSecretSandboxStatus> {
+  orcaVaultDirs: readonly string[] = [],
+  options: { skipHookSync?: boolean } = {}
+): Promise<sandbox.AgentSecretSandboxStatus> {
+  const generation = ++refreshGeneration
   syncAgentSecretShieldRuntimeSync()
   const settingsFile = shieldFilePath(SHIELD_SETTINGS_FILE)
-  if (settingsFile) {
-    void syncFileProtectionHooks(settingsFile, snapshot.config.softScrubEnabled)
+  if (settingsFile && !options.skipHookSync) {
+    void enqueueHookSync(settingsFile)
   }
   const resolvedVaultDirs = effectiveVaultDirs(orcaVaultDirs)
   const customHomeSubpaths = await collectRegisteredCustomHomeSubpaths()
-  snapshot.orcaVaultDirs = resolvedVaultDirs
-  snapshot.customHomeSubpaths = customHomeSubpaths
-  void persistRuntimePathsBestEffort(resolvedVaultDirs, customHomeSubpaths)
-
+  if (generation === refreshGeneration) {
+    snapshot.orcaVaultDirs = resolvedVaultDirs
+    snapshot.customHomeSubpaths = customHomeSubpaths
+    void persistRuntimePathsBestEffort(resolvedVaultDirs, customHomeSubpaths, generation)
+  }
+  const cfg = snapshot.config
   const [status, entries] = await Promise.all([
-    probeAgentSecretSandbox(resolvedVaultDirs, snapshot.config, customHomeSubpaths),
-    collectSensitiveCredentialEntries({
+    sandbox.probeAgentSecretSandbox(resolvedVaultDirs, cfg, customHomeSubpaths),
+    sandbox.collectSensitiveCredentialEntries({
       orcaVaultDirs: resolvedVaultDirs,
-      disabledHomeSubpaths: snapshot.config.disabledHomeSubpaths,
+      disabledHomeSubpaths: cfg.disabledHomeSubpaths,
       extraHomeSubpaths: customHomeSubpaths
     })
   ])
-  snapshot.backend = status.available ? status.backend : 'none'
-  snapshot.hiddenEntries = entries
+  if (generation === refreshGeneration) {
+    snapshot.backend = status.available ? status.backend : 'none'
+    snapshot.hiddenEntries = entries
+  }
   return {
     ...status,
     enabled: status.available && snapshot.config.enabled,
@@ -266,31 +254,36 @@ export async function refreshAgentSecretShieldRuntime(
   }
 }
 
-export async function updateAgentSecretShieldConfig(
-  patch: Partial<AgentSecretShieldConfig>,
+export function updateAgentSecretShieldConfig(
+  patch: Partial<fileRules.AgentSecretShieldConfig>,
   orcaVaultDirs: readonly string[] = []
-): Promise<AgentSecretSandboxStatus> {
-  syncAgentSecretShieldRuntimeSync()
-  const settingsFile = shieldFilePath(SHIELD_SETTINGS_FILE)
-  if (!settingsFile) {
-    throw new Error('Unable to resolve Orca userData directory for Secret Shield settings.')
-  }
-  const nextConfig = normalizeAgentSecretShieldConfig({ ...snapshot.config, ...patch })
-  await writePrivateSecretStoreFile(
-    settingsFile,
-    JSON.stringify({ version: 2, ...nextConfig }, null, 2)
-  )
-  snapshot.config = nextConfig
-  snapshot.settingsMtimeMs = readMtimeSync(settingsFile)
-  lastScrubPrimeByCwd.clear()
-  await syncFileProtectionHooks(settingsFile, nextConfig.softScrubEnabled)
-  return refreshAgentSecretShieldRuntime(orcaVaultDirs)
+): Promise<sandbox.AgentSecretSandboxStatus> {
+  const run = configUpdateQueue.then(async () => {
+    syncAgentSecretShieldRuntimeSync()
+    const settingsFile = shieldFilePath(SHIELD_SETTINGS_FILE)
+    if (!settingsFile) {
+      throw new Error('Unable to resolve Orca userData directory for Secret Shield settings.')
+    }
+    const nextConfig = fileRules.normalizeAgentSecretShieldConfig({ ...snapshot.config, ...patch })
+    await writePrivateSecretStoreFile(
+      settingsFile,
+      JSON.stringify({ version: 2, ...nextConfig }, null, 2)
+    )
+    snapshot.config = nextConfig
+    snapshot.settingsMtimeMs = readMtimeSync(settingsFile)
+    lastScrubPrimeByCwd.clear()
+    await enqueueHookSync(settingsFile)
+    return refreshAgentSecretShieldRuntime(orcaVaultDirs, { skipHookSync: true })
+  })
+  configUpdateQueue = run.catch(() => undefined)
+  return run
 }
 
 export const setAgentSecretShieldEnabled = (
   enabled: boolean,
   orcaVaultDirs: readonly string[] = []
-): Promise<AgentSecretSandboxStatus> => updateAgentSecretShieldConfig({ enabled }, orcaVaultDirs)
+): Promise<sandbox.AgentSecretSandboxStatus> =>
+  updateAgentSecretShieldConfig({ enabled }, orcaVaultDirs)
 
 export function wrapLaunchWithAgentSecretShield<
   T extends { command: string; args: string[]; cwd?: string }
@@ -300,33 +293,30 @@ export function wrapLaunchWithAgentSecretShield<
   if (snapshot.config.softScrubEnabled && launch.cwd) {
     void primeSoftScrubSecretsForWorkspace(launch.cwd)
   }
-  if (!osSandboxEnabled || !snapshot.config.enabled || snapshot.backend === 'none') {
+  const cfg = snapshot.config
+  if (!osSandboxEnabled || !cfg.enabled || snapshot.backend === 'none') {
     return launch
   }
-  const liveHomeEntries = collectSensitiveCredentialEntriesSync({
+  const liveHomeEntries = sandbox.collectSensitiveCredentialEntriesSync({
     orcaVaultDirs: effectiveVaultDirs(),
-    disabledHomeSubpaths: snapshot.config.disabledHomeSubpaths,
+    disabledHomeSubpaths: cfg.disabledHomeSubpaths,
     extraHomeSubpaths: snapshot.customHomeSubpaths
   })
   snapshot.hiddenEntries = liveHomeEntries
-  const workspaceHard = launch.cwd
-    ? scanWorkspaceProtectedFilesSync(launch.cwd, snapshot.config.fileRules).hardEntries
+  const hardEntries = launch.cwd
+    ? sandbox.scanWorkspaceProtectedFilesSync(launch.cwd, cfg.fileRules).hardEntries
     : []
-  const allEntries = [...liveHomeEntries, ...workspaceHard]
+  const allEntries = [...liveHomeEntries, ...hardEntries]
   if (allEntries.length === 0) {
     return launch
   }
-  const fullCommand = [launch.command, ...launch.args]
+  const fullCmd = [launch.command, ...launch.args]
   const wrapped =
     snapshot.backend === 'bubblewrap'
-      ? buildBubblewrapSandboxCommand(fullCommand, allEntries, {
-          isolatePid: snapshot.config.isolatePid
-        })
-      : snapshot.backend === 'seatbelt'
-        ? buildSeatbeltSandboxCommand(
-            fullCommand,
-            allEntries.map((e) => e.path)
-          )
-        : null
-  return wrapped ? { ...launch, command: wrapped.program, args: wrapped.args } : launch
+      ? sandbox.buildBubblewrapSandboxCommand(fullCmd, allEntries, { isolatePid: cfg.isolatePid })
+      : sandbox.buildSeatbeltSandboxCommand(
+          fullCmd,
+          allEntries.map((e) => e.path)
+        )
+  return { ...launch, command: wrapped.program, args: wrapped.args }
 }

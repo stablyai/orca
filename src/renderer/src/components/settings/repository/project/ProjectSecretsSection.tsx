@@ -6,6 +6,7 @@ import type {
   ProjectConfig,
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
+import type { ProjectSecretAgentExposure } from '../../../../../../shared/project/project-config-types'
 import { scopedSecretBindingKey } from '../../../../../../shared/project/secrets/secret-scope-matching'
 import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { useAppStore } from '@/store/index'
@@ -20,6 +21,7 @@ import {
   SettingsGroupScrollRows
 } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { runSerializedScope } from '../../secrets-vault/global-secrets-mutations'
 import { ImportDotenvSecretsDialog, type DotenvImportBatch } from './ImportDotenvSecretsDialog'
 import { applyDotenvImportBatch } from './import-dotenv-secrets-action'
 import {
@@ -91,58 +93,58 @@ export function ProjectSecretsSection({
   const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
   const hasChecked = checkedEntries.length > 0
 
-  const handleToggleAgentExposure = async (name: string, pathScope?: string): Promise<void> => {
+  const getLatestConfig = (): ProjectConfig | undefined =>
+    useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
+    project.config
+
+  const handleToggleAgentExposure = async (
+    name: string,
+    pathScope?: string,
+    currentExposure?: ProjectSecretAgentExposure
+  ): Promise<void> => {
+    const targetExposure = currentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
     try {
-      const latestConfig =
-        useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
-        project.config
-      const existing = latestConfig?.secretDeclarations ?? []
-      const matches = (d: { name: string; pathScope?: string }) =>
-        d.name === name && (d.pathScope ?? '') === (pathScope ?? '')
-      const hasEntry = existing.some(matches)
-      const nextDeclarations = hasEntry
-        ? existing.map((d) =>
-            matches(d)
-              ? {
-                  ...d,
-                  agentExposure:
-                    d.agentExposure === 'sealed' ? ('direct' as const) : ('sealed' as const)
-                }
-              : d
+      await runSerializedScope(`project:${project.id}`, async () => {
+        const latestConfig = getLatestConfig()
+        const existing = latestConfig?.secretDeclarations ?? []
+        const matches = (d: { name: string; pathScope?: string }) =>
+          d.name === name && (d.pathScope ?? '') === (pathScope ?? '')
+        const nextDeclarations = existing.some(matches)
+          ? existing.map((d) => (matches(d) ? { ...d, agentExposure: targetExposure } : d))
+          : [
+              ...existing,
+              { name, ...(pathScope ? { pathScope } : {}), agentExposure: targetExposure }
+            ]
+        const updated = await updateProject(project.id, {
+          config: { ...latestConfig, secretDeclarations: nextDeclarations }
+        })
+        if (updated === false) {
+          toast.error(
+            t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
+              name
+            })
           )
-        : [
-            ...existing,
-            { name, ...(pathScope ? { pathScope } : {}), agentExposure: 'sealed' as const }
-          ]
-      const updated = await updateProject(project.id, {
-        config: {
-          ...latestConfig,
-          secretDeclarations: nextDeclarations
         }
       })
-      if (updated === false) {
-        toast.error(
-          t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
-            name
-          })
-        )
-      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
     }
   }
 
   const handleImportDotenv = async (batch: DotenvImportBatch): Promise<void> => {
-    const latestConfig =
-      useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
-      project.config
-    await applyDotenvImportBatch({
-      batch,
-      project,
-      latestConfig,
-      updateProject,
-      saveBinding: state.saveBinding
-    })
+    const runImport = (): Promise<void> =>
+      applyDotenvImportBatch({
+        batch,
+        project,
+        latestConfig: getLatestConfig(),
+        updateProject,
+        saveBinding: state.saveBinding,
+        existingBindingKeys: new Set(state.bindings.map((b) => b.name)),
+        deleteBinding: state.clearValueOnActiveHost
+      })
+    await (batch.scope === 'global'
+      ? runImport()
+      : runSerializedScope(`project:${project.id}`, runImport))
     toast.success(
       batch.scope === 'global'
         ? t(
@@ -163,9 +165,7 @@ export function ProjectSecretsSection({
       return
     }
     try {
-      const latestConfig =
-        useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
-        project.config
+      const latestConfig = getLatestConfig()
       const existing = latestConfig?.secretDeclarations ?? []
       const updated = await updateProject(project.id, {
         config: {
@@ -176,12 +176,13 @@ export function ProjectSecretsSection({
         }
       })
       if (updated === false) {
-        const msg = t(
-          'settings.project.secrets.removeFailed',
-          'Could not remove secret {{name}}. Try again.',
-          { name }
+        toast.error(
+          t(
+            'settings.project.secrets.removeFailed',
+            'Could not remove secret {{name}}. Try again.',
+            { name }
+          )
         )
-        toast.error(msg)
         return
       }
       const failedHosts = await state.clearValueOnAllHosts(scopedSecretBindingKey(name, pathScope))
@@ -208,9 +209,7 @@ export function ProjectSecretsSection({
   }): Promise<void> => {
     let syncedConfig: ProjectConfig | undefined
     if (dialogState?.mode === 'create') {
-      const latestConfig =
-        useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config ??
-        project.config
+      const latestConfig = getLatestConfig()
       const existing = latestConfig?.secretDeclarations ?? []
       if (!existing.some((d) => d.name === name)) {
         const nextConfig: ProjectConfig = {
@@ -349,7 +348,7 @@ export function ProjectSecretsSection({
                     connectors={project.config?.secretConnectors}
                     onEdit={() => openEditDialog(bindingKey)}
                     onToggleAgentExposure={() =>
-                      void handleToggleAgentExposure(decl.name, decl.pathScope)
+                      void handleToggleAgentExposure(decl.name, decl.pathScope, decl.agentExposure)
                     }
                     onClearValue={() => void state.clearValueOnActiveHost(bindingKey)}
                     onRemoveSecret={() => void handleRemoveSecret(decl.name, decl.pathScope)}

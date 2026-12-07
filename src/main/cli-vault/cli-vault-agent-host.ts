@@ -19,7 +19,8 @@ export type CliVaultAgentHost = {
   listProfiles: (caller: Pick<CliVaultHostCaller, 'pairedDeviceId'>) => Promise<CliVaultListResult>
   runProfile: (
     caller: CliVaultHostCaller,
-    input: { profile: string; args: string[]; cwd?: string; timeoutMs?: number }
+    input: { profile: string; args: string[]; cwd?: string; timeoutMs?: number },
+    projects?: readonly Project[]
   ) => Promise<CliVaultRunResult>
   shieldStatus: () => Promise<AgentSecretSandboxStatus>
   listProjectSecrets: (

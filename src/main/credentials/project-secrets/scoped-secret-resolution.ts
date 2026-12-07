@@ -79,6 +79,16 @@ export function resolveLayeredPlainEnvVars(args: {
   return resolveLayeredPlainEnvVarsWithSpecificity(args).env
 }
 
+export function isSecretDeclarationActiveForStage(
+  decl: ProjectSecretDeclaration,
+  stage: 'build' | 'runtime'
+): boolean {
+  const declStage = decl.stage ?? 'runtime'
+  return stage === 'build'
+    ? declStage === 'build' || declStage === 'both'
+    : declStage === 'runtime' || declStage === 'both'
+}
+
 /**
  * Merges layered plain env vars and layered secrets honoring Folder > Project > Global across both.
  * Within the same scope specificity, secret values override plain env vars.
@@ -88,9 +98,18 @@ export function mergeLayeredPlainAndSecretEnv(
   secrets: {
     resolvedEnv: Record<string, string>
     resolvedSpecificity: Record<string, number>
+    suppressedSpecificity?: Record<string, number>
   }
 ): { env: Record<string, string>; injectedSecretNames: string[] } {
   const env: Record<string, string> = { ...plain.env }
+  if (secrets.suppressedSpecificity) {
+    for (const [key, suppressedRank] of Object.entries(secrets.suppressedSpecificity)) {
+      const plainRank = Object.hasOwn(plain.specificity, key) ? plain.specificity[key]! : -Infinity
+      if (suppressedRank >= plainRank) {
+        delete env[key]
+      }
+    }
+  }
   const injectedSecretNames: string[] = []
   for (const [key, value] of Object.entries(secrets.resolvedEnv)) {
     if (!isAllowedProjectSecretEnvName(key)) {
@@ -108,7 +127,7 @@ export function mergeLayeredPlainAndSecretEnv(
   return { env, injectedSecretNames }
 }
 
-function selectMatchingScopedDeclarationsWithSpecificity(
+export function selectMatchingScopedDeclarationsWithSpecificity(
   declarations: readonly ProjectSecretDeclaration[],
   cwd: string | undefined,
   projectRoots: readonly string[] = []
@@ -120,6 +139,70 @@ function selectMatchingScopedDeclarationsWithSpecificity(
     }))
     .filter((item) => item.specificity >= 0)
     .toSorted((a, b) => a.specificity - b.specificity)
+}
+
+export type SecretPrincipalFilter =
+  | { kind: 'user-terminal' }
+  | { kind: 'agent' }
+  | { kind: 'bot'; isOwnerTurn: boolean; secretGrants?: readonly string[] }
+
+/** Selects the winning active declaration per name across Global/Project/Folder, then applies principal filtering. */
+export function selectWinningLayeredDeclarationsForPrincipal(args: {
+  globalDeclarations?: readonly ProjectSecretDeclaration[]
+  projectDeclarations: readonly ProjectSecretDeclaration[]
+  cwd?: string
+  projectRoots?: readonly string[]
+  stage: 'build' | 'runtime'
+  principal: SecretPrincipalFilter
+}): {
+  effectiveGlobalDeclarations: ProjectSecretDeclaration[]
+  effectiveProjectDeclarations: ProjectSecretDeclaration[]
+  suppressedSpecificity: Record<string, number>
+} {
+  const winners = new Map<
+    string,
+    { source: 'global' | 'project'; decl: ProjectSecretDeclaration; specificity: number }
+  >()
+  for (const decl of args.globalDeclarations ?? []) {
+    if (isSecretDeclarationActiveForStage(decl, args.stage)) {
+      winners.set(decl.name, { source: 'global', decl, specificity: -1 })
+    }
+  }
+  for (const item of selectMatchingScopedDeclarationsWithSpecificity(
+    args.projectDeclarations,
+    args.cwd,
+    args.projectRoots
+  )) {
+    if (isSecretDeclarationActiveForStage(item.decl, args.stage)) {
+      winners.set(item.decl.name, { source: 'project', ...item })
+    }
+  }
+
+  const effectiveGlobalDeclarations: ProjectSecretDeclaration[] = []
+  const effectiveProjectDeclarations: ProjectSecretDeclaration[] = []
+  const suppressedSpecificity: Record<string, number> = {}
+  const grants =
+    args.principal.kind === 'bot' && args.principal.isOwnerTurn
+      ? new Set((args.principal.secretGrants ?? []).map((n) => n.trim()).filter(Boolean))
+      : null
+  for (const [name, { source, decl, specificity }] of winners) {
+    if (args.principal.kind === 'agent' && decl.agentExposure === 'sealed') {
+      suppressedSpecificity[name] = specificity
+      continue
+    }
+    const selected =
+      args.principal.kind === 'bot'
+        ? grants?.has(name)
+          ? { ...decl, required: true }
+          : null
+        : decl
+    if (selected) {
+      ;(source === 'global' ? effectiveGlobalDeclarations : effectiveProjectDeclarations).push(
+        selected
+      )
+    }
+  }
+  return { effectiveGlobalDeclarations, effectiveProjectDeclarations, suppressedSpecificity }
 }
 
 /**
@@ -153,12 +236,14 @@ export async function resolveLayeredSecrets(args: {
 }): Promise<{
   resolvedEnv: Record<string, string>
   resolvedSpecificity: Record<string, number>
+  suppressedSpecificity: Record<string, number>
   entries: ProjectSecretReadinessResult['entries']
 }> {
   const resolveFn: ResolveBindingsFn =
     args.resolveFn ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
   const resolvedEnv: Record<string, string> = {}
   const resolvedSpecificity: Record<string, number> = {}
+  const suppressedSpecificity: Record<string, number> = {}
   const entriesByName = new Map<string, ProjectSecretReadinessResult['entries'][number]>()
 
   // 1. Global secrets (lowest precedence)
@@ -186,7 +271,12 @@ export async function resolveLayeredSecrets(args: {
     args.projectRoots
   )
   if (matching.length === 0) {
-    return { resolvedEnv, resolvedSpecificity, entries: [...entriesByName.values()] }
+    return {
+      resolvedEnv,
+      resolvedSpecificity,
+      suppressedSpecificity,
+      entries: [...entriesByName.values()]
+    }
   }
 
   // Map each declaration to its storage binding key while preserving original env var name.
@@ -214,17 +304,28 @@ export async function resolveLayeredSecrets(args: {
       continue
     }
     const val = projectRes.resolvedEnv[lookupDecl.name]
+    const entry = projectEntryByKey.get(lookupDecl.name)
     if (val !== undefined && isAllowedProjectSecretEnvName(meta.envName)) {
       resolvedEnv[meta.envName] = val
       resolvedSpecificity[meta.envName] = meta.specificity
+      delete suppressedSpecificity[meta.envName]
+    } else if (entry || isSecretDeclarationActiveForStage(lookupDecl, args.stage)) {
+      // An active higher-scope override shadows any inherited value even when it fails to resolve.
+      delete resolvedEnv[meta.envName]
+      delete resolvedSpecificity[meta.envName]
+      suppressedSpecificity[meta.envName] = meta.specificity
     }
-    const entry = projectEntryByKey.get(lookupDecl.name)
     if (entry) {
       entriesByName.set(meta.envName, { ...entry, name: meta.envName })
     }
   }
 
-  return { resolvedEnv, resolvedSpecificity, entries: [...entriesByName.values()] }
+  return {
+    resolvedEnv,
+    resolvedSpecificity,
+    suppressedSpecificity,
+    entries: [...entriesByName.values()]
+  }
 }
 
 /** Reads global secrets config safely (never throws if storage is not yet initialized). */

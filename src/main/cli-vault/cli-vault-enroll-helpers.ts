@@ -1,3 +1,4 @@
+import { isMap, isScalar, parseDocument, stringify } from 'yaml'
 import type { CliVaultProviderId } from '../../shared/cli-vault/cli-vault-types'
 import type { CliVaultBundleFiles } from './cli-vault-file'
 
@@ -75,57 +76,11 @@ export function buildSanitizedChildEnv(
   return { ...next, ...explicitEnv }
 }
 
-type HostBlock = {
-  host: string
-  startLine: number
-  endLine: number
-  hasOAuthToken: boolean
-  indent: string
-}
-
-function parseGitHubHostsYaml(text: string): HostBlock[] {
-  const lines = text.split(/\r?\n/)
-  const blocks: HostBlock[] = []
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = /^([A-Za-z0-9._-]+):\s*$/.exec(lines[i] ?? '')
-    if (match) {
-      const prev = blocks.at(-1)
-      if (prev) {
-        prev.endLine = i
-      }
-      blocks.push({
-        host: match[1]!,
-        startLine: i,
-        endLine: lines.length,
-        hasOAuthToken: false,
-        indent: '    '
-      })
-    }
-  }
-  for (const block of blocks) {
-    for (let i = block.startLine + 1; i < block.endLine; i += 1) {
-      const line = lines[i] ?? ''
-      const indentMatch = /^(\s+)\S/.exec(line)
-      if (indentMatch && block.indent === '    ') {
-        block.indent = indentMatch[1]!
-      }
-      if (/^\s+oauth_token\s*:\s*\S/.test(line)) {
-        block.hasOAuthToken = true
-      }
-    }
-  }
-  return blocks
-}
-
-function yamlScalar(value: string): string {
-  return /[:#\s"'\\]/.test(value) ? JSON.stringify(value) : value
-}
-
 export type FetchGitHubTokenFn = (hostname: string) => Promise<string | null>
 
 /**
  * Ensures keyring-backed GitHub CLI logins have their `oauth_token` captured into `hosts.yml`
- * before sealing, so the vaulted profile does not silently depend on the external OS keyring.
+ * before sealing, preserving existing hosts, users, comments, and other settings.
  */
 export async function ensureGitHubTokensCaptured(
   files: CliVaultBundleFiles,
@@ -134,9 +89,8 @@ export async function ensureGitHubTokensCaptured(
   const hostsKey =
     'hosts.yml' in files ? 'hosts.yml' : 'hosts.yaml' in files ? 'hosts.yaml' : 'hosts.yml'
   const rawYaml = files[hostsKey]?.toString('utf8') ?? ''
-  const blocks = rawYaml ? parseGitHubHostsYaml(rawYaml) : []
 
-  if (blocks.length === 0) {
+  if (!rawYaml.trim()) {
     const token = await fetchToken('github.com')
     if (!token) {
       return {
@@ -149,25 +103,76 @@ export async function ensureGitHubTokensCaptured(
       ok: true,
       files: {
         ...files,
-        [hostsKey]: Buffer.from(`github.com:\n    oauth_token: ${yamlScalar(token)}\n`, 'utf8')
+        [hostsKey]: Buffer.from(stringify({ 'github.com': { oauth_token: token } }), 'utf8')
       }
     }
   }
 
-  const missingBlocks = blocks.filter((b) => !b.hasOAuthToken)
-  if (missingBlocks.length === 0) {
-    return { ok: true, files }
+  const doc = parseDocument(rawYaml)
+  if (doc.errors.length > 0) {
+    return {
+      ok: false,
+      message: `Could not parse GitHub CLI ${hostsKey}: ${doc.errors[0]!.message}`
+    }
   }
 
-  const lines = rawYaml.split(/\r?\n/)
-  let capturedAny = blocks.some((b) => b.hasOAuthToken)
-  // Insert from bottom to top so earlier line indices stay valid.
-  for (let i = missingBlocks.length - 1; i >= 0; i -= 1) {
-    const block = missingBlocks[i]!
-    const token = await fetchToken(block.host)
-    if (token) {
-      lines.splice(block.startLine + 1, 0, `${block.indent}oauth_token: ${yamlScalar(token)}`)
+  if (!doc.contents) {
+    const token = await fetchToken('github.com')
+    if (!token) {
+      return {
+        ok: false,
+        message:
+          'GitHub CLI credentials could not be captured from hosts.yml or the OS keyring. Sign in with `gh auth login` first.'
+      }
+    }
+    return {
+      ok: true,
+      files: {
+        ...files,
+        [hostsKey]: Buffer.from(stringify({ 'github.com': { oauth_token: token } }), 'utf8')
+      }
+    }
+  }
+
+  if (!isMap(doc.contents)) {
+    return {
+      ok: false,
+      message: `GitHub CLI ${hostsKey} must be a YAML mapping of hostnames.`
+    }
+  }
+
+  let capturedAny = false
+  let mutated = false
+  for (const pair of doc.contents.items) {
+    if (!isScalar(pair.key) || typeof pair.key.value !== 'string') {
+      continue
+    }
+    const host = pair.key.value.trim()
+    if (!host) {
+      continue
+    }
+    if (!isMap(pair.value)) {
+      if (pair.value !== null && (!isScalar(pair.value) || pair.value.value !== null)) {
+        continue
+      }
+      const token = await fetchToken(host)
+      if (token) {
+        doc.setIn([host, 'oauth_token'], token)
+        capturedAny = true
+        mutated = true
+      }
+      continue
+    }
+    const existing: unknown = doc.getIn([host, 'oauth_token'])
+    if (typeof existing === 'string' && existing.trim().length > 0) {
       capturedAny = true
+      continue
+    }
+    const token = await fetchToken(host)
+    if (token) {
+      doc.setIn([host, 'oauth_token'], token)
+      capturedAny = true
+      mutated = true
     }
   }
 
@@ -179,7 +184,12 @@ export async function ensureGitHubTokensCaptured(
     }
   }
 
-  const updated = lines.join('\n').endsWith('\n') ? lines.join('\n') : `${lines.join('\n')}\n`
+  if (!mutated) {
+    return { ok: true, files }
+  }
+
+  const serialized = doc.toString()
+  const updated = serialized.endsWith('\n') ? serialized : `${serialized}\n`
   return {
     ok: true,
     files: { ...files, [hostsKey]: Buffer.from(updated, 'utf8') }

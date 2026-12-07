@@ -12,14 +12,7 @@ const FILE_TOOL_NAMES = new Set(
   )
 )
 
-const SHELL_TOOL_NAMES = new Set([
-  'bash',
-  'shell',
-  'run_command',
-  'execute_command',
-  'terminal',
-  'exec'
-])
+const SHELL_TOOL_NAMES = new Set('bash shell run_command execute_command terminal exec'.split(' '))
 
 const FILE_INPUT_KEYS =
   'file_path filePath path Path AbsolutePath absolutePath DirectoryPath SearchPath target_file TargetFile filename notebook_path source src from destination dest to old_path new_path target'.split(
@@ -28,12 +21,70 @@ const FILE_INPUT_KEYS =
 
 const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
 const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
+const MAX_SHELL_SEGMENTS = 32
+const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  env: new Set(['-u', '--unset', '-C', '--chdir']),
+  sudo: new Set(
+    '-u --user -g --group -h --host -p --prompt -r --role -t --type -C --close-from -D --chdir -R --chroot -T --command-timeout -U --other-user'.split(
+      ' '
+    )
+  ),
+  xargs: new Set(
+    '-a --arg-file -d --delimiter -E -e -I -i -L -l --max-lines -n --max-args -P --max-procs -s --max-chars --process-slot-var'.split(
+      ' '
+    )
+  ),
+  time: new Set(['-f', '--format', '-o', '--output'])
+}
 
 const SHELL_PROTECTED_COMMANDS = new Set(
   'cat head tail less more bat nl tac rev grep egrep fgrep rg ag ack sed awk gawk cut sort uniq wc strings xxd od hexdump base64 source . cp mv ln install rsync tar zip unzip gzip bzip2 xz dd scp sftp curl wget rm unlink shred truncate chmod chown touch tee git code vi vim nano python python3 node perl ruby php'.split(
     ' '
   )
 )
+
+function splitShellSegments(commandStr: string): string[] {
+  const segments: string[] = []
+  let current = ''
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < commandStr.length; i += 1) {
+    const ch = commandStr[i]!
+    if (quote) {
+      if (ch === quote) {
+        quote = null
+      } else if (ch === '\\' && quote === '"' && i + 1 < commandStr.length) {
+        current += ch + commandStr[++i]!
+        continue
+      }
+      current += ch
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch
+      current += ch
+      continue
+    }
+    if (ch === '\\' && i + 1 < commandStr.length) {
+      current += ch + commandStr[++i]!
+      continue
+    }
+    const next = commandStr[i + 1]
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
+      segments.push(current)
+      current = ''
+      i += 1
+      continue
+    }
+    if (ch === ';' || ch === '|' || ch === '\n') {
+      segments.push(current)
+      current = ''
+      continue
+    }
+    current += ch
+  }
+  segments.push(current)
+  return segments
+}
 
 function tokenizeShellSegment(segment: string): string[] {
   const tokens: string[] = []
@@ -45,8 +96,7 @@ function tokenizeShellSegment(segment: string): string[] {
       if (ch === quote) {
         quote = null
       } else if (ch === '\\' && quote === '"' && i + 1 < segment.length) {
-        i += 1
-        current += segment[i]!
+        current += segment[++i]!
       } else {
         current += ch
       }
@@ -64,8 +114,7 @@ function tokenizeShellSegment(segment: string): string[] {
       continue
     }
     if (ch === '\\' && i + 1 < segment.length) {
-      i += 1
-      current += segment[i]!
+      current += segment[++i]!
       continue
     }
     current += ch
@@ -131,7 +180,8 @@ export function evaluateAgentToolFileAccess(
 ): ToolFileProtectionDecision {
   const normalizedTool = toolName.trim().toLowerCase()
   const activeRules = rules.filter((r) => r.enabled)
-  if (activeRules.length === 0) {
+  const protectiveRule = activeRules.find((r) => r.mode !== 'allow')
+  if (!protectiveRule) {
     return { allowed: true }
   }
 
@@ -156,8 +206,8 @@ export function evaluateAgentToolFileAccess(
     if (!commandStr) {
       return { allowed: true }
     }
-    const segments = commandStr.split(/&&|\|\||;|\||\n/)
-    for (let segIdx = 0; segIdx < segments.length && segIdx < 32; segIdx += 1) {
+    const segments = splitShellSegments(commandStr)
+    for (let segIdx = 0; segIdx < segments.length && segIdx < MAX_SHELL_SEGMENTS; segIdx += 1) {
       const rawSegment = segments[segIdx]!
       const tokens = tokenizeShellSegment(rawSegment.trim())
       if (tokens.length === 0) {
@@ -171,9 +221,17 @@ export function evaluateAgentToolFileAccess(
         }
         const wrapper = (tokens[cmdIdx]!.split('/').pop() ?? tokens[cmdIdx]!).toLowerCase()
         if (SHELL_WRAPPERS.has(wrapper)) {
+          const valueOpts = WRAPPER_VALUE_OPTIONS[wrapper]
           cmdIdx += 1
           while (cmdIdx < tokens.length && tokens[cmdIdx]!.startsWith('-')) {
+            const flag = tokens[cmdIdx]!
             cmdIdx += 1
+            if (flag === '--') {
+              break
+            }
+            if (!flag.includes('=') && valueOpts?.has(flag) && cmdIdx < tokens.length) {
+              cmdIdx += 1
+            }
           }
           continue
         }
@@ -184,18 +242,25 @@ export function evaluateAgentToolFileAccess(
         continue
       }
       const cmdBase = (cmdToken.split('/').pop() ?? cmdToken).toLowerCase()
+      let nestedBodyIdx = -1
       if (NESTED_SHELLS.has(cmdBase)) {
         const cFlagIdx = tokens.findIndex((t, i) => i > cmdIdx && /^-[a-zA-Z]*c$/.test(t))
         if (cFlagIdx !== -1 && tokens[cFlagIdx + 1]) {
-          segments.push(...tokens[cFlagIdx + 1]!.split(/&&|\|\||;|\||\n/))
-          continue
+          segments.push(...splitShellSegments(tokens[cFlagIdx + 1]!))
+          nestedBodyIdx = cFlagIdx + 1
         }
       }
       const hasRedirect = rawSegment.includes('<') || rawSegment.includes('>')
+      if (nestedBodyIdx !== -1 && !hasRedirect) {
+        continue
+      }
       if (!SHELL_PROTECTED_COMMANDS.has(cmdBase) && !hasRedirect) {
         continue
       }
       for (let i = cmdIdx + 1; i < tokens.length; i += 1) {
+        if (i === nestedBodyIdx) {
+          continue
+        }
         const rawArg = tokens[i]!
         if (rawArg.startsWith('-') && !rawArg.includes('=')) {
           continue
@@ -224,6 +289,15 @@ export function evaluateAgentToolFileAccess(
             }
           }
         }
+      }
+    }
+    if (segments.length > MAX_SHELL_SEGMENTS) {
+      return {
+        allowed: false,
+        mode: protectiveRule.mode === 'hard' ? 'hard' : 'soft-scrub',
+        rule: protectiveRule,
+        target: commandStr.slice(0, 80),
+        reason: `Blocked by Orca File Protection: command exceeds the ${MAX_SHELL_SEGMENTS}-segment inspection limit.`
       }
     }
   }

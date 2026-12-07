@@ -6,10 +6,12 @@
  */
 import crypto from 'node:crypto'
 import {
+  app,
   BrowserWindow,
   Notification,
   dialog,
   systemPreferences,
+  type Event,
   type MessageBoxOptions
 } from 'electron'
 import type { AgentSecretApprovalRequest } from '../../shared/agent-secrets/agent-secret-approval-types'
@@ -117,22 +119,35 @@ async function askWithInAppModal(options: MessageBoxOptions): Promise<AgentSecre
       }
       resolve(decision)
     }
+    const onClosed = (): void => {
+      const remaining = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
+      if (remaining.length === 0 && pendingApprovals.has(request.id)) {
+        pendingApprovals.delete(request.id)
+        settle({ allowed: false, reason: 'unavailable' })
+      }
+    }
+    const trackWindowClose = (win: BrowserWindow): void => {
+      if (win.isDestroyed()) {
+        return
+      }
+      win.once('closed', onClosed)
+      cleanupClosedListeners.push(() => {
+        if (!win.isDestroyed()) {
+          win.removeListener('closed', onClosed)
+        }
+      })
+    }
     pendingApprovals.set(request.id, { request, resolve: settle })
+    const onWindowCreated = (_event: Event, win: BrowserWindow): void => {
+      trackWindowClose(win)
+    }
+    app.on('browser-window-created', onWindowCreated)
+    cleanupClosedListeners.push(() => {
+      app.removeListener('browser-window-created', onWindowCreated)
+    })
     for (const win of windows) {
       if (!win.isDestroyed()) {
-        const onClosed = (): void => {
-          const remaining = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed())
-          if (remaining.length === 0 && pendingApprovals.has(request.id)) {
-            pendingApprovals.delete(request.id)
-            settle({ allowed: false, reason: 'unavailable' })
-          }
-        }
-        win.once('closed', onClosed)
-        cleanupClosedListeners.push(() => {
-          if (!win.isDestroyed()) {
-            win.removeListener('closed', onClosed)
-          }
-        })
+        trackWindowClose(win)
         win.webContents.send(SECRET_APPROVAL_REQUEST_EVENT, request)
       }
     }

@@ -162,12 +162,11 @@ export type CliVaultRunResult =
       stderr: string
       truncated: boolean
       classification: 'readonly' | 'mutating'
+      outputWithheld?: boolean
+      outputWithheldReason?: string
       warning?: string
     }
-  | {
-      status: CliVaultRunFailureStatus
-      detail: string
-    }
+  | { status: CliVaultRunFailureStatus; detail: string }
 
 export type CliVaultAuditApproval =
   | 'none'

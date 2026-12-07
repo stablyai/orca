@@ -27,32 +27,19 @@ const SETTINGS_PATH = ${settingsPathJson}
 const DEFAULT_RULES = ${defaultRulesJson}
 const AGENT = process.argv[2] || 'antigravity'
 
-const FILE_TOOLS = new Set([
-  'read', 'read_file', 'view_file', 'edit', 'edit_file', 'multiedit',
-  'write', 'write_file', 'create_file', 'delete_file', 'remove_file',
-  'move_file', 'rename_file', 'copy_file', 'patch_file', 'apply_patch',
-  'notebookedit', 'grep', 'grep_search', 'glob', 'find_by_name',
-  'replace_file_content', 'multi_replace_file_content'
-])
+const FILE_TOOLS = new Set('read read_file view_file edit edit_file multiedit write write_file create_file delete_file remove_file move_file rename_file copy_file patch_file apply_patch notebookedit grep grep_search glob find_by_name replace_file_content multi_replace_file_content'.split(' '))
 const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'execute_command', 'terminal', 'exec'])
-const FILE_KEYS = [
-  'file_path', 'filePath', 'path', 'Path', 'AbsolutePath', 'absolutePath',
-  'DirectoryPath', 'SearchPath', 'target_file', 'TargetFile',
-  'filename', 'notebook_path', 'source', 'src', 'from', 'destination',
-  'dest', 'to', 'old_path', 'new_path', 'target'
-]
+const FILE_KEYS = 'file_path filePath path Path AbsolutePath absolutePath DirectoryPath SearchPath target_file TargetFile filename notebook_path source src from destination dest to old_path new_path target'.split(' ')
 const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
+const WRAPPER_VALUE_OPTS = {
+  env: new Set(['-u', '--unset', '-C', '--chdir']),
+  sudo: new Set('-u --user -g --group -h --host -p --prompt -r --role -t --type -C --close-from -D --chdir -R --chroot -T --command-timeout -U --other-user'.split(' ')),
+  xargs: new Set('-a --arg-file -d --delimiter -E -e -I -i -L -l --max-lines -n --max-args -P --max-procs -s --max-chars --process-slot-var'.split(' ')),
+  time: new Set(['-f', '--format', '-o', '--output'])
+}
 const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
-const SHELL_PROTECTED_CMDS = new Set([
-  'cat', 'head', 'tail', 'less', 'more', 'bat', 'nl', 'tac', 'rev',
-  'grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'sed', 'awk', 'gawk',
-  'cut', 'sort', 'uniq', 'wc', 'strings', 'xxd', 'od', 'hexdump',
-  'base64', 'source', '.', 'cp', 'mv', 'ln', 'install', 'rsync',
-  'tar', 'zip', 'unzip', 'gzip', 'bzip2', 'xz', 'dd', 'scp', 'sftp',
-  'curl', 'wget', 'rm', 'unlink', 'shred', 'truncate', 'chmod',
-  'chown', 'touch', 'tee', 'git', 'code', 'vi', 'vim', 'nano',
-  'python', 'python3', 'node', 'perl', 'ruby', 'php'
-])
+const MAX_SEGMENTS = 32
+const SHELL_PROTECTED_CMDS = new Set('cat head tail less more bat nl tac rev grep egrep fgrep rg ag ack sed awk gawk cut sort uniq wc strings xxd od hexdump base64 source . cp mv ln install rsync tar zip unzip gzip bzip2 xz dd scp sftp curl wget rm unlink shred truncate chmod chown touch tee git code vi vim nano python python3 node perl ruby php'.split(' '))
 const REGEX_META = /[.+^$\{}()|[\\]\\\\]/g
 
 function loadConfig() {
@@ -62,11 +49,8 @@ function loadConfig() {
       softScrubEnabled: typeof parsed.softScrubEnabled === 'boolean' ? parsed.softScrubEnabled : true,
       fileRules: Array.isArray(parsed.fileRules) ? parsed.fileRules : DEFAULT_RULES
     }
-  } catch {
-    return { softScrubEnabled: true, fileRules: DEFAULT_RULES }
-  }
+  } catch { return { softScrubEnabled: true, fileRules: DEFAULT_RULES } }
 }
-
 function globToRegExp(pattern) {
   const norm = String(pattern).replace(/\\\\/g, '/').replace(/\\/+/g, '/').trim().replace(/^!\\s*/, '')
   let out = '^'
@@ -84,28 +68,43 @@ function globToRegExp(pattern) {
   }
   return new RegExp(out + '$', 'i')
 }
-
 function matchGlob(pattern, candidate) {
   const p = String(pattern || '').trim()
   if (!p) return false
   const norm = String(candidate || '').replace(/\\\\/g, '/').replace(/\\/+/g, '/').replace(/^\\.\\//, '')
   const re = globToRegExp(p)
-  if (re.test(norm)) return true
-  if (!p.includes('/')) return re.test(norm.split('/').pop() || norm)
-  return false
+  return re.test(norm) || (!p.includes('/') && re.test(norm.split('/').pop() || norm))
 }
-
 function evalPath(candidate, rules) {
-  let hard = null
-  let soft = null
+  let hard = null, soft = null
   for (const r of rules) {
     if (!r || r.enabled === false || !matchGlob(r.pattern, candidate)) continue
     if (r.mode === 'allow') return { mode: 'allow', rule: r }
     if (r.mode === 'hard' && !hard) hard = r
     else if (r.mode === 'soft-scrub' && !soft) soft = r
   }
-  if (hard) return { mode: 'hard', rule: hard }
-  return soft ? { mode: 'soft-scrub', rule: soft } : null
+  return hard ? { mode: 'hard', rule: hard } : soft ? { mode: 'soft-scrub', rule: soft } : null
+}
+
+function splitSegments(str) {
+  const out = []
+  let cur = '', q = null
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i]
+    if (q) {
+      if (ch === q) q = null
+      else if (ch === '\\\\' && q === '"' && i + 1 < str.length) { cur += ch + str[++i]; continue }
+      cur += ch; continue
+    }
+    if (ch === '"' || ch === "'") { q = ch; cur += ch; continue }
+    if (ch === '\\\\' && i + 1 < str.length) { cur += ch + str[++i]; continue }
+    const next = str[i + 1]
+    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) { out.push(cur); cur = ''; i += 1; continue }
+    if (ch === ';' || ch === '|' || ch === '\\n') { out.push(cur); cur = ''; continue }
+    cur += ch
+  }
+  out.push(cur)
+  return out
 }
 
 function tokenize(seg) {
@@ -131,7 +130,7 @@ function tokenize(seg) {
 function evaluate(toolName, input, rules) {
   const tool = String(toolName || '').trim().toLowerCase()
   const active = rules.filter((r) => r && r.enabled !== false)
-  if (!tool || active.length === 0) return null
+  if (!tool || !active.some((r) => r.mode !== 'allow')) return null
   if (FILE_TOOLS.has(tool) && input && typeof input === 'object') {
     const cands = []
     for (const k of FILE_KEYS) if (typeof input[k] === 'string' && input[k].trim()) cands.push(input[k].trim())
@@ -151,8 +150,8 @@ function evaluate(toolName, input, rules) {
         ? input.command || input.CommandLine || input.cmd || input.script || ''
         : ''
     if (!cmd) return null
-    const queue = String(cmd).split(/&&|\\|\\||;|\\||\\n/)
-    for (let qi = 0; qi < queue.length && qi < 32; qi += 1) {
+    const queue = splitSegments(String(cmd))
+    for (let qi = 0; qi < queue.length && qi < MAX_SEGMENTS; qi += 1) {
       const seg = queue[qi]
       const toks = tokenize(seg.trim())
       let idx = 0
@@ -160,8 +159,13 @@ function evaluate(toolName, input, rules) {
         if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[idx])) { idx += 1; continue }
         const w = (toks[idx].split('/').pop() || toks[idx]).toLowerCase()
         if (SHELL_WRAPPERS.has(w)) {
+          const valOpts = WRAPPER_VALUE_OPTS[w]
           idx += 1
-          while (idx < toks.length && toks[idx].startsWith('-')) idx += 1
+          while (idx < toks.length && toks[idx].startsWith('-')) {
+            const flag = toks[idx]; idx += 1
+            if (flag === '--') break
+            if (!flag.includes('=') && valOpts && valOpts.has(flag) && idx < toks.length) idx += 1
+          }
           continue
         }
         break
@@ -169,15 +173,19 @@ function evaluate(toolName, input, rules) {
       const cmdTok = toks[idx]
       if (!cmdTok) continue
       const base = (cmdTok.split('/').pop() || cmdTok).toLowerCase()
+      let nestedBodyIdx = -1
       if (NESTED_SHELLS.has(base)) {
         const cIdx = toks.findIndex((t, i) => i > idx && /^-[a-zA-Z]*c$/.test(t))
         if (cIdx !== -1 && toks[cIdx + 1]) {
-          queue.push(...toks[cIdx + 1].split(/&&|\\|\\||;|\\||\\n/))
-          continue
+          queue.push(...splitSegments(toks[cIdx + 1]))
+          nestedBodyIdx = cIdx + 1
         }
       }
-      if (!SHELL_PROTECTED_CMDS.has(base) && !seg.includes('<') && !seg.includes('>')) continue
+      const hasRedirect = seg.includes('<') || seg.includes('>')
+      if (nestedBodyIdx !== -1 && !hasRedirect) continue
+      if (!SHELL_PROTECTED_CMDS.has(base) && !hasRedirect) continue
       for (let i = idx + 1; i < toks.length; i += 1) {
+        if (i === nestedBodyIdx) continue
         const arg = toks[i]
         if (arg.startsWith('-') && !arg.includes('=')) continue
         const clean = arg.replace(/^[0-9]*>>?/, '').replace(/^</, '').replace(/^--?[A-Za-z0-9_-]+=/, '')
@@ -193,37 +201,27 @@ function evaluate(toolName, input, rules) {
         }
       }
     }
+    if (queue.length > MAX_SEGMENTS) {
+      return \`Blocked by Orca File Protection: command exceeds the \${MAX_SEGMENTS}-segment inspection limit.\`
+    }
   }
   return null
 }
 
-let raw = ''
+let raw = '', payload
 try { raw = fs.readFileSync(0, 'utf8') } catch { process.exit(0) }
 if (!raw.trim()) process.exit(0)
-
-let payload
 try { payload = JSON.parse(raw) } catch { process.exit(0) }
-
 const cfg = loadConfig()
 if (!cfg.softScrubEnabled) process.exit(0)
-
 const toolName = payload?.toolCall?.name ?? payload?.tool_name ?? payload?.toolName ?? payload?.tool ?? ''
 const toolInput = payload?.toolCall?.args ?? payload?.tool_input ?? payload?.toolInput ?? payload?.input ?? null
 const reason = evaluate(toolName, toolInput, cfg.fileRules)
 if (!reason) process.exit(0)
-
-if (AGENT === 'claude') {
-  process.stdout.write(JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'deny',
-      permissionDecisionReason: reason
-    }
-  }) + '\\n')
-} else {
-  process.stdout.write(JSON.stringify({ decision: 'deny', reason }) + '\\n')
-}
-`
+const out = AGENT === 'claude'
+  ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }
+  : { decision: 'deny', reason }
+process.stdout.write(JSON.stringify(out) + '\\n')`
 }
 
 function buildAntigravityGuardCommand(scriptPath: string): string {

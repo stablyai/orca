@@ -1,19 +1,44 @@
 import { app } from 'electron'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { VaultScope } from '../../shared/agent-secrets/vault-scope'
 import type { CliVaultEntry } from '../../shared/cli-vault/cli-vault-types'
 import type { Project } from '../../shared/project/project-types'
 import {
-  matchSecretPathScopeSpecificity,
-  normalizeMatchPath
+  normalizeMatchPath,
+  normalizeSecretPathScope
 } from '../../shared/project/secrets/secret-scope-matching'
 import { getBrowserPasswordVaultProfileDirectory } from '../browser-passwords/browser-password-vault-directory'
+import { hasProfileStateAuthorityMarker } from '../persistence/profile-state/database/profile-state-authority-marker'
+import { hasProfileStateDatabaseFiles } from '../persistence/profile-state/database/profile-state-storage-classification'
+import { readProfileStateParsedSnapshot } from '../persistence/profile-state/documents/profile-state-documents'
+import Database from '../sqlite/sync-database'
 import { projectRootsOf } from './project-secrets-project-match'
 
-export function loadLocalProjectsFallback(): Project[] {
+let liveProjectsProvider: (() => readonly Project[]) | null = null
+
+export function setCliVaultLiveProjectsProvider(provider: (() => readonly Project[]) | null): void {
+  liveProjectsProvider = provider
+}
+
+export function loadLocalProjectsFallback(): readonly Project[] {
+  if (liveProjectsProvider) {
+    return liveProjectsProvider()
+  }
   try {
     const dir = getBrowserPasswordVaultProfileDirectory() ?? app.getPath('userData')
+    const dbPath = join(dir, 'profile-state.db')
+    // Never fall back to stale orca-data.json when SQLite is authoritative for this profile.
+    if (hasProfileStateDatabaseFiles(dbPath) || hasProfileStateAuthorityMarker(dbPath)) {
+      const db = new Database(dbPath, { readonly: true, fileMustExist: true, timeout: 1000 })
+      try {
+        const snapshot = readProfileStateParsedSnapshot(db)
+        const projects = snapshot.state.projects
+        return Array.isArray(projects) ? (projects as Project[]) : []
+      } finally {
+        db.close()
+      }
+    }
     const raw = readFileSync(join(dir, 'orca-data.json'), 'utf8')
     const parsed: unknown = JSON.parse(raw)
     if (
@@ -29,33 +54,101 @@ export function loadLocalProjectsFallback(): Project[] {
   return []
 }
 
-function findProjectByCwd(projects: readonly Project[], cwd: string): Project | null {
-  const normalizedCwd = normalizeMatchPath(cwd).toLowerCase()
+function isCaseInsensitivePlatform(platform: NodeJS.Platform = process.platform): boolean {
+  return platform === 'win32' || platform === 'darwin'
+}
+
+function resolveCanonicalPath(targetPath: string): string | null {
+  try {
+    return realpathSync(targetPath)
+  } catch {
+    return null
+  }
+}
+
+function normalizeComparablePath(p: string, caseInsensitive: boolean): string {
+  const norm = normalizeMatchPath(p)
+  return caseInsensitive ? norm.toLowerCase() : norm
+}
+
+function isPathEqualOrDescendant(
+  candidate: string,
+  root: string,
+  caseInsensitive: boolean
+): boolean {
+  const c = normalizeComparablePath(candidate, caseInsensitive)
+  const r = normalizeComparablePath(root, caseInsensitive)
+  const prefix = r.endsWith('/') ? r : `${r}/`
+  return c === r || c.startsWith(prefix)
+}
+
+function resolveProjectRealRoots(project: Project): string[] {
+  const out: string[] = []
+  for (const root of projectRootsOf(project)) {
+    const resolved = resolveCanonicalPath(root)
+    if (resolved) {
+      out.push(resolved)
+    }
+  }
+  return out
+}
+
+function findProjectByCwd(
+  projects: readonly Project[],
+  resolvedCwd: string,
+  caseInsensitive: boolean
+): Project | null {
   let best: { project: Project; len: number } | null = null
   for (const project of projects) {
-    for (const root of projectRootsOf(project)) {
-      const lowerRoot = root.toLowerCase()
-      const prefix = lowerRoot.endsWith('/') ? lowerRoot : `${lowerRoot}/`
+    for (const root of resolveProjectRealRoots(project)) {
+      const comparableRoot = normalizeComparablePath(root, caseInsensitive)
       if (
-        (normalizedCwd === lowerRoot || normalizedCwd.startsWith(prefix)) &&
-        (!best || lowerRoot.length > best.len)
+        isPathEqualOrDescendant(resolvedCwd, root, caseInsensitive) &&
+        (!best || comparableRoot.length > best.len)
       ) {
-        best = { project, len: lowerRoot.length }
+        best = { project, len: comparableRoot.length }
       }
     }
   }
   return best?.project ?? null
 }
 
+function matchResolvedFolderScope(
+  resolvedCwd: string,
+  pathScope: string,
+  resolvedRoots: readonly string[],
+  caseInsensitive: boolean
+): boolean {
+  const normalizedScope = normalizeSecretPathScope(pathScope)
+  if (!normalizedScope) {
+    return false
+  }
+  for (const root of resolvedRoots) {
+    const rootNorm = normalizeMatchPath(root)
+    const target = rootNorm.endsWith('/')
+      ? `${rootNorm}${normalizedScope}`
+      : `${rootNorm}/${normalizedScope}`
+    if (isPathEqualOrDescendant(resolvedCwd, target, caseInsensitive)) {
+      return true
+    }
+  }
+  return false
+}
+
+export type CliVaultScopeCheckResult =
+  | { allowed: true; resolvedCwd?: string }
+  | { allowed: false; reason: string }
+
 /**
- * Validates that the caller's working directory satisfies a vaulted CLI profile's scope.
- * Global profiles always pass; project and folder scopes fail closed without a matching workspace.
+ * Validates that the caller's real working directory satisfies a vaulted CLI profile's scope.
+ * Global profiles always pass; project and folder scopes resolve symlinks and fail closed.
  */
 export function checkCliVaultScope(
   scope: VaultScope | undefined,
   cwd: string | undefined,
-  projects: readonly Project[]
-): { allowed: true } | { allowed: false; reason: string } {
+  projects: readonly Project[],
+  platform: NodeJS.Platform = process.platform
+): CliVaultScopeCheckResult {
   if (!scope || scope.kind === 'global') {
     return { allowed: true }
   }
@@ -65,10 +158,19 @@ export function checkCliVaultScope(
       reason: `Profile is restricted to ${scope.kind} scope and requires a matching workspace cwd.`
     }
   }
+  const resolvedCwd = resolveCanonicalPath(cwd)
+  if (!resolvedCwd) {
+    return {
+      allowed: false,
+      reason: `Could not verify workspace directory for ${scope.kind}-scoped profile.`
+    }
+  }
+  const caseInsensitive = isCaseInsensitivePlatform(platform)
+
   if (scope.kind === 'project') {
-    const matched = findProjectByCwd(projects, cwd)
+    const matched = findProjectByCwd(projects, resolvedCwd, caseInsensitive)
     if (matched && matched.id === scope.projectId) {
-      return { allowed: true }
+      return { allowed: true, resolvedCwd }
     }
     const label = scope.projectName || scope.projectId
     return {
@@ -80,9 +182,14 @@ export function checkCliVaultScope(
     const project = projects.find((p) => p.id === scope.projectId)
     if (
       project &&
-      matchSecretPathScopeSpecificity(cwd, scope.pathScope, projectRootsOf(project)) >= 0
+      matchResolvedFolderScope(
+        resolvedCwd,
+        scope.pathScope,
+        resolveProjectRealRoots(project),
+        caseInsensitive
+      )
     ) {
-      return { allowed: true }
+      return { allowed: true, resolvedCwd }
     }
     const label = scope.projectName || scope.projectId
     return {
@@ -90,9 +197,9 @@ export function checkCliVaultScope(
       reason: `Profile is restricted to folder "${scope.pathScope}" in project "${label}".`
     }
   }
-  const allRoots = projects.flatMap(projectRootsOf)
-  if (matchSecretPathScopeSpecificity(cwd, scope.pathScope, allRoots) >= 0) {
-    return { allowed: true }
+  const allRoots = projects.flatMap(resolveProjectRealRoots)
+  if (matchResolvedFolderScope(resolvedCwd, scope.pathScope, allRoots, caseInsensitive)) {
+    return { allowed: true, resolvedCwd }
   }
   return {
     allowed: false,

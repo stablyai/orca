@@ -1,7 +1,56 @@
+import { statSync } from 'node:fs'
+import path from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { ApiKeyStreamScrubber } from '../../shared/api-keys/api-key-scrub'
 import { CLI_VAULT_MAX_OUTPUT_BYTES } from '../../shared/cli-vault/cli-vault-types'
 import { buildSanitizedChildEnv } from './cli-vault-enroll-helpers'
+
+const TIMEOUT_SIGKILL_GRACE_MS = 3_000
+const TIMEOUT_FINAL_FALLBACK_MS = 5_000
+const ALLOWED_WINDOWS_SHIM_EXTS = new Set(['.com', '.exe', '.cmd', '.bat'])
+
+/** Resolves bare Windows CLI names on PATH including `.cmd`/`.bat` shims before spawnProcess. */
+export function resolveWindowsCliBinary(
+  binary: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (platform !== 'win32' || /[\\/]/.test(binary) || /\.[a-z0-9]+$/i.test(binary)) {
+    return binary
+  }
+  const pathKey = Object.keys(env).find((k) => k.toLowerCase() === 'path')
+  const rawPath = pathKey ? env[pathKey] : undefined
+  if (!rawPath) {
+    return binary
+  }
+  const pathextKey = Object.keys(env).find((k) => k.toLowerCase() === 'pathext')
+  const rawPathext = pathextKey ? env[pathextKey] : undefined
+  const parsedExts = rawPathext
+    ? rawPathext
+        .split(';')
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => ALLOWED_WINDOWS_SHIM_EXTS.has(e))
+    : []
+  const exts = parsedExts.length > 0 ? parsedExts : ['.com', '.exe', '.cmd', '.bat']
+
+  for (const rawDir of rawPath.split(';')) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1')
+    if (!dir) {
+      continue
+    }
+    for (const ext of exts) {
+      const candidate = path.win32.join(dir, `${binary}${ext}`)
+      try {
+        if (statSync(candidate).isFile()) {
+          return candidate
+        }
+      } catch {
+        // Keep probing remaining PATH entries.
+      }
+    }
+  }
+  return binary
+}
 
 export type IsolatedExecOptions = {
   /** Secret values scrubbed chunk-by-chunk BEFORE output truncation so no prefix leaks at the cap. */
@@ -34,11 +83,17 @@ export async function execIsolatedCli(
     const stdoutScrubber = secretValues.length > 0 ? new ApiKeyStreamScrubber(secretValues) : null
     const stderrScrubber = secretValues.length > 0 ? new ApiKeyStreamScrubber(secretValues) : null
 
+    const childEnv = buildSanitizedChildEnv(env, options?.stripEnvKeys)
+    const program = resolveWindowsCliBinary(binary, childEnv)
+    let timedOut = false
+    let killEscalationTimer: NodeJS.Timeout | null = null
+    let finalWaitTimer: NodeJS.Timeout | null = null
+
     const child = spawnProcess({
-      program: binary,
+      program,
       args: [...args],
       cwd,
-      env: buildSanitizedChildEnv(env, options?.stripEnvKeys),
+      env: childEnv,
       stdio: ['ignore', 'pipe', 'pipe']
     })
 
@@ -48,20 +103,42 @@ export async function execIsolatedCli(
       }
       settled = true
       clearTimeout(timer)
+      if (killEscalationTimer) {
+        clearTimeout(killEscalationTimer)
+      }
+      if (finalWaitTimer) {
+        clearTimeout(finalWaitTimer)
+      }
       resolve(outcome)
     }
 
+    const timeoutOutcome = (): IsolatedExecResult => ({
+      ok: false,
+      status: 'timeout',
+      detail: `CLI command timed out after ${Math.round(timeoutMs / 1000)}s.`
+    })
+
     const timer = setTimeout(() => {
+      timedOut = true
       try {
         child.kill('SIGTERM')
       } catch {
-        // Ignore kill failures on already-exited processes.
+        finish(timeoutOutcome())
+        return
       }
-      finish({
-        ok: false,
-        status: 'timeout',
-        detail: `CLI command timed out after ${Math.round(timeoutMs / 1000)}s.`
-      })
+      killEscalationTimer = setTimeout(() => {
+        if (settled) {
+          return
+        }
+        try {
+          child.kill('SIGKILL')
+        } catch {
+          // Process already exited.
+        }
+      }, TIMEOUT_SIGKILL_GRACE_MS)
+      finalWaitTimer = setTimeout(() => {
+        finish(timeoutOutcome())
+      }, TIMEOUT_FINAL_FALLBACK_MS)
     }, timeoutMs)
 
     const collect = (target: Buffer[], chunk: Buffer): void => {
@@ -105,6 +182,10 @@ export async function execIsolatedCli(
       })
     })
     child.on('close', (code) => {
+      if (timedOut) {
+        finish(timeoutOutcome())
+        return
+      }
       if (stdoutScrubber) {
         collect(stdoutChunks, stdoutScrubber.finish())
       }

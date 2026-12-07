@@ -1,29 +1,28 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import { join } from 'node:path'
-import { apiKeyLocalDay, apiKeyUsesToday } from '../../shared/api-keys/api-key-use-limits'
-import {
-  validateCliVaultCustomConfig,
-  validateCliVaultProfileName,
-  type CliVaultEntry,
-  type CliVaultSaveResult,
-  type CliVaultStatus,
-  type CliVaultStoreFailure,
-  type CliVaultStoreResult,
-  type CliVaultUpdateInput,
-  type CliVaultUpsertBundleInput
+import type {
+  CliVaultEntry,
+  CliVaultSaveResult,
+  CliVaultStatus,
+  CliVaultStoreResult,
+  CliVaultUpdateInput,
+  CliVaultUpsertBundleInput
 } from '../../shared/cli-vault/cli-vault-types'
 import { getBrowserPasswordVaultProfileDirectory } from '../browser-passwords/browser-password-vault-directory'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import {
   buildUpdatedCliVaultEntry,
   buildUpsertedCliVaultEntry,
-  sealCliVaultBundle
+  prepareAdmittedCliUse,
+  sealCliVaultBundle,
+  unsealCliVaultBundle,
+  validateCliVaultMutationBase,
+  type CliVaultAdmitResult
 } from './cli-vault-bundle-seal'
 import {
   cliVaultFailureMessage,
   cliVaultFile,
-  unsealCliVaultFileBytes,
   type CliVaultBundleFiles,
   type CliVaultFileHandle
 } from './cli-vault-file'
@@ -31,12 +30,7 @@ import {
 export const CLI_VAULT_DIRECTORY = 'cli-vault'
 export const CLI_VAULT_FILE = 'cli-vault.json'
 
-export type CliVaultUseCount =
-  | { ok: true; count: number }
-  | { ok: false; reason: 'over-limit'; count: number; limit: number }
-  | CliVaultStoreFailure
-
-export type { CliVaultUpsertBundleInput }
+export type { CliVaultAdmitResult, CliVaultUpsertBundleInput }
 
 export function cliVaultDirectory(): string {
   return join(
@@ -95,37 +89,36 @@ export class CliVaultStore {
     if (!entry || !sealedFiles) {
       return { ok: false, reason: 'not-found' }
     }
-    const files: CliVaultBundleFiles = {}
-    for (const [relPath, sealed] of Object.entries(sealedFiles)) {
-      const plain = unsealCliVaultFileBytes(id, relPath, sealed)
-      if (!plain.ok) {
-        return plain
-      }
-      files[relPath] = plain.value
+    const unsealed = unsealCliVaultBundle(id, sealedFiles)
+    if (!unsealed.ok) {
+      return unsealed
     }
     return {
       ok: true,
-      value: { entry, files, bundleRevision: entry.bundleRevision ?? entry.updatedAt }
+      value: {
+        entry,
+        files: unsealed.value,
+        bundleRevision: entry.bundleRevision ?? entry.updatedAt
+      }
     }
   }
 
   upsertBundle(input: CliVaultUpsertBundleInput): Promise<CliVaultSaveResult> {
     return this.inOrder(async (file) => {
-      const nameError = validateCliVaultProfileName(input.name)
-      if (nameError) {
-        return { ok: false, reason: 'invalid', message: nameError }
-      }
-      if (input.provider === 'custom') {
-        const customError = validateCliVaultCustomConfig(input.customConfig)
-        if (customError) {
-          return { ok: false, reason: 'invalid', message: customError }
-        }
+      const checked = validateCliVaultMutationBase({
+        name: input.name,
+        scope: input.scope,
+        customConfig: input.customConfig,
+        validateCustom: input.provider === 'custom'
+      })
+      if (!checked.ok) {
+        return checked
       }
       const read = await file.read()
       if (!read.ok) {
         return read
       }
-      const normalizedName = input.name.trim()
+      const { normalizedName, scope } = checked.value
       const existing = read.value.entries.find((entry) => entry.name === normalizedName)
       if (existing && existing.provider !== input.provider) {
         return {
@@ -145,7 +138,8 @@ export class CliVaultStore {
         input,
         existing,
         sealed.value.fileNames,
-        this.now()
+        this.now(),
+        scope
       )
       const entries = existing
         ? read.value.entries.map((c) => (c.id === id ? entry : c))
@@ -205,10 +199,6 @@ export class CliVaultStore {
 
   update(input: CliVaultUpdateInput): Promise<CliVaultSaveResult> {
     return this.inOrder(async (file) => {
-      const nameError = validateCliVaultProfileName(input.name)
-      if (nameError) {
-        return { ok: false, reason: 'invalid', message: nameError }
-      }
       const read = await file.read()
       if (!read.ok) {
         return read
@@ -217,7 +207,16 @@ export class CliVaultStore {
       if (!current) {
         return { ok: false, reason: 'not-found' }
       }
-      const normalizedName = input.name.trim()
+      const checked = validateCliVaultMutationBase({
+        name: input.name,
+        scope: input.scope,
+        customConfig: input.customConfig,
+        validateCustom: current.provider === 'custom' && input.customConfig !== undefined
+      })
+      if (!checked.ok) {
+        return checked
+      }
+      const { normalizedName, scope } = checked.value
       if (
         read.value.entries.some(
           (candidate) => candidate.id !== input.id && candidate.name === normalizedName
@@ -229,13 +228,7 @@ export class CliVaultStore {
           message: `A CLI profile named ${normalizedName} already exists.`
         }
       }
-      if (current.provider === 'custom' && input.customConfig !== undefined) {
-        const customError = validateCliVaultCustomConfig(input.customConfig)
-        if (customError) {
-          return { ok: false, reason: 'invalid', message: customError }
-        }
-      }
-      const entry = buildUpdatedCliVaultEntry(current, normalizedName, input, this.now())
+      const entry = buildUpdatedCliVaultEntry(current, normalizedName, input, this.now(), scope)
       const written = await file.write({
         entries: read.value.entries.map((c) => (c.id === current.id ? entry : c)),
         bundles: read.value.bundles
@@ -261,29 +254,33 @@ export class CliVaultStore {
     })
   }
 
-  countUse(id: string, enforceLimit: boolean): Promise<CliVaultUseCount> {
+  /** Atomically verifies approved policy/revision, charges usage, and unseals the bundle. */
+  admitAndCountUse(
+    approvedEntry: CliVaultEntry,
+    enforceLimit: boolean,
+    isSamePolicy: (before: CliVaultEntry, after: CliVaultEntry) => boolean
+  ): Promise<CliVaultAdmitResult> {
     return this.inOrder(async (file) => {
       const read = await file.read()
       if (!read.ok) {
         return read
       }
-      const current = read.value.entries.find((entry) => entry.id === id)
-      if (!current) {
-        return { ok: false, reason: 'not-found' }
+      const prepared = prepareAdmittedCliUse(
+        read.value.entries,
+        read.value.bundles,
+        approvedEntry,
+        enforceLimit,
+        isSamePolicy,
+        this.now()
+      )
+      if (!prepared.ok) {
+        return prepared
       }
-      const at = this.now()
-      const used = apiKeyUsesToday(current.usage, at)
-      if (enforceLimit && current.dailyLimit !== null && used >= current.dailyLimit) {
-        return { ok: false, reason: 'over-limit', count: used, limit: current.dailyLimit }
-      }
-      const usage = { day: apiKeyLocalDay(at), count: used + 1 }
       const written = await file.write({
-        entries: read.value.entries.map((entry) =>
-          entry.id === id ? { ...entry, lastUsedAt: at, usage } : entry
-        ),
+        entries: prepared.nextEntries,
         bundles: read.value.bundles
       })
-      return written.ok ? { ok: true, count: usage.count } : written
+      return written.ok ? { ok: true, value: prepared.payload } : written
     })
   }
 

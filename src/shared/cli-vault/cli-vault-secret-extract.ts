@@ -24,7 +24,7 @@ function addCandidate(out: Set<string>, value: unknown, minLength = 1): void {
   }
 }
 
-function parseDoubleQuotedValue(raw: string): string | null {
+function parseDoubleQuotedValue(raw: string): { decoded: string; literal: string } | null {
   let out = ''
   for (let i = 1; i < raw.length; i += 1) {
     const ch = raw[i]!
@@ -43,7 +43,7 @@ function parseDoubleQuotedValue(raw: string): string | null {
       continue
     }
     if (ch === '"') {
-      return out
+      return { decoded: out, literal: raw.slice(1, i) }
     }
     out += ch
   }
@@ -74,7 +74,10 @@ function extractKeyValueSecrets(rawValue: string): string[] {
   }
   if (trimmed.startsWith('"')) {
     const parsed = parseDoubleQuotedValue(trimmed)
-    return parsed ? [parsed] : []
+    if (!parsed) {
+      return []
+    }
+    return [...new Set([parsed.decoded, parsed.literal].filter(Boolean))]
   }
   if (trimmed.startsWith("'")) {
     const parsed = parseSingleQuotedValue(trimmed)

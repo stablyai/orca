@@ -16,24 +16,46 @@ export async function applyDotenvImportBatch(args: {
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
   saveBinding: (binding: SecretBindingSaveInput, syncedConfig?: ProjectConfig) => Promise<void>
+  existingBindingKeys?: ReadonlySet<string>
+  deleteBinding?: (bindingKey: string) => Promise<void>
 }): Promise<void> {
-  const { batch, project, latestConfig, updateProject, saveBinding } = args
+  const {
+    batch,
+    project,
+    latestConfig,
+    updateProject,
+    saveBinding,
+    existingBindingKeys,
+    deleteBinding
+  } = args
 
   if (batch.scope === 'global') {
     const current = await window.api.cliVault.getGlobalSecrets()
     const sealedNames = new Set(batch.secrets.map((s) => s.name))
     if (batch.secrets.length > 0) {
       const declMap = new Map(current.secretDeclarations.map((d) => [d.name, d]))
-      for (const s of batch.secrets) {
-        declMap.set(s.name, {
-          ...(declMap.get(s.name) ?? { name: s.name, required: false }),
-          agentExposure: s.agentExposure
+      const existingGlobalBindings = new Set(current.bindings.map((b) => b.name))
+      const createdGlobalBindings: string[] = []
+      try {
+        for (const s of batch.secrets) {
+          declMap.set(s.name, {
+            ...(declMap.get(s.name) ?? { name: s.name, required: false }),
+            agentExposure: s.agentExposure
+          })
+          await window.api.cliVault.setGlobalSecretBinding({ name: s.name, literalValue: s.value })
+          if (!existingGlobalBindings.has(s.name)) {
+            createdGlobalBindings.push(s.name)
+          }
+        }
+        await window.api.cliVault.saveGlobalSecretDeclarations({
+          declarations: [...declMap.values()]
         })
-        await window.api.cliVault.setGlobalSecretBinding({ name: s.name, literalValue: s.value })
+      } catch (error) {
+        for (const name of createdGlobalBindings) {
+          await window.api.cliVault.deleteGlobalSecretBinding({ name }).catch(() => {})
+        }
+        throw error
       }
-      await window.api.cliVault.saveGlobalSecretDeclarations({
-        declarations: [...declMap.values()]
-      })
     }
     const hasOverlappingPlain = batch.secrets.some((s) => Object.hasOwn(current.envVars, s.name))
     if (Object.keys(batch.envVars).length > 0 || hasOverlappingPlain) {
@@ -93,19 +115,33 @@ export async function applyDotenvImportBatch(args: {
     secretDeclarations: existingDecls,
     ...envPatch
   }
-  const updated = await updateProject(project.id, { config: nextConfig })
-  if (updated === false) {
-    throw new Error('Could not save imported items.')
-  }
-  for (const s of batch.secrets) {
-    await saveBinding(
-      {
-        projectId: project.id,
-        name: scopedSecretBindingKey(s.name, pathScope),
-        kind: 'host-vault',
-        literalValue: s.value
-      },
-      nextConfig
-    )
+  const createdBindings: string[] = []
+  try {
+    for (const s of batch.secrets) {
+      const bindingKey = scopedSecretBindingKey(s.name, pathScope)
+      await saveBinding(
+        {
+          projectId: project.id,
+          name: bindingKey,
+          kind: 'host-vault',
+          literalValue: s.value
+        },
+        nextConfig
+      )
+      if (existingBindingKeys && !existingBindingKeys.has(bindingKey)) {
+        createdBindings.push(bindingKey)
+      }
+    }
+    const updated = await updateProject(project.id, { config: nextConfig })
+    if (updated === false) {
+      throw new Error('Could not save imported items.')
+    }
+  } catch (error) {
+    if (deleteBinding) {
+      for (const bindingKey of createdBindings) {
+        await deleteBinding(bindingKey).catch(() => {})
+      }
+    }
+    throw error
   }
 }

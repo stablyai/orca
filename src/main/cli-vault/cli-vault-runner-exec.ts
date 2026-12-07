@@ -42,48 +42,43 @@ export async function executeAdmittedCliRun(
   const { store, rememberSecret, approvedEntry, binary, fullArgs, classification, enforceLimit } =
     params
   try {
-    const bundle = await store.readBundleWithEntry(approvedEntry.id)
-    if (!bundle.ok) {
-      return {
-        result: {
-          status: 'failed',
-          detail: `Could not unseal CLI profile "${approvedEntry.name}".`
-        }
+    const admitted = await store.admitAndCountUse(
+      approvedEntry,
+      enforceLimit,
+      isSameProfilePolicyAndBundle
+    )
+    if (!admitted.ok) {
+      if (admitted.reason === 'policy-changed') {
+        return { result: { status: 'denied', detail: admitted.message } }
       }
-    }
-    const admittedEntry = bundle.value.entry
-    if (!isSameProfilePolicyAndBundle(approvedEntry, admittedEntry)) {
-      return {
-        result: {
-          status: 'denied',
-          detail: `Profile "${approvedEntry.name}" changed while authorization was pending. Please retry.`
-        }
-      }
-    }
-    const counted = await store.countUse(admittedEntry.id, enforceLimit)
-    if (!counted.ok) {
-      if (counted.reason === 'over-limit') {
+      if (admitted.reason === 'over-limit') {
         return {
           result: {
             status: 'daily_limit_reached',
-            detail: `Profile "${admittedEntry.name}" reached its daily limit (${counted.limit}).`
+            detail: `Profile "${approvedEntry.name}" reached its daily limit (${admitted.limit}).`
           }
         }
       }
-      return { result: { status: 'failed', detail: 'Orca could not update CLI usage count.' } }
+      return {
+        result: {
+          status: 'failed',
+          detail: `Could not unseal or admit CLI profile "${approvedEntry.name}".`
+        }
+      }
     }
+    const admittedEntry = admitted.value.entry
 
     const timeoutMs = Math.min(
       Math.max(params.timeoutMs ?? CLI_VAULT_DEFAULT_TIMEOUT_MS, 5_000),
       CLI_VAULT_MAX_TIMEOUT_MS
     )
     const cwd = params.cwd || os.homedir()
-    let refreshWarning: string | undefined
+    const warnings: string[] = []
     let auditResult: string | undefined
 
     const runOutcome = await withMaterializedCliBundle(
       admittedEntry.provider,
-      bundle.value.files,
+      admitted.value.files,
       async (ctx) => {
         for (const secret of ctx.secretValues) {
           rememberSecret(secret)
@@ -107,8 +102,15 @@ export async function executeAdmittedCliRun(
         if (!postCollected.ok) {
           auditResult = `post_capture_failed:exit:${execResult.exitCode}`
           return {
-            status: 'failed' as const,
-            detail: `CLI command completed (exit ${execResult.exitCode}), but post-run credential capture failed so output was withheld for safety: ${postCollected.message}`
+            status: 'ok' as const,
+            exitCode: execResult.exitCode,
+            stdout: '',
+            stderr: '',
+            truncated: execResult.truncated,
+            classification,
+            outputWithheld: true,
+            outputWithheldReason: postCollected.message,
+            warning: `CLI command completed (exit ${execResult.exitCode}), but post-run credential capture failed so output was withheld for safety: ${postCollected.message}`
           }
         }
         for (const secret of extractAllSecretsFromBundle(postCollected.files)) {
@@ -129,22 +131,28 @@ export async function executeAdmittedCliRun(
         const refreshed = await store.refreshBundle(
           admittedEntry.id,
           updatedFiles,
-          bundle.value.bundleRevision
+          admitted.value.bundleRevision
         )
         if (!refreshed.ok && refreshed.reason !== 'stale') {
-          refreshWarning = REFRESH_PERSIST_WARNING
+          warnings.push(REFRESH_PERSIST_WARNING)
         }
       },
       admittedEntry.customConfig,
       () => {
-        refreshWarning = REFRESH_PERSIST_WARNING
+        warnings.push(REFRESH_PERSIST_WARNING)
+      },
+      (cleanup) => {
+        warnings.push(
+          `Temporary credential directory (${cleanup.dirPath}) could not be fully removed and was queued for retry: ${cleanup.error ?? 'unknown error'}`
+        )
       }
     )
 
-    const result: CliVaultRunResult =
-      runOutcome.status === 'ok' && refreshWarning
-        ? { ...runOutcome, warning: refreshWarning }
-        : runOutcome
+    let result: CliVaultRunResult = runOutcome
+    if (runOutcome.status === 'ok' && warnings.length > 0) {
+      const combined = [runOutcome.warning, ...warnings].filter(Boolean).join(' ')
+      result = { ...runOutcome, warning: combined }
+    }
     return { result, auditResult }
   } catch (error) {
     return {

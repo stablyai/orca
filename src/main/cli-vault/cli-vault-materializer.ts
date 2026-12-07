@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdir, mkdtemp, readdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   CLI_VAULT_MAX_BUNDLE_FILES,
@@ -17,19 +17,20 @@ import {
   chooseEphemeralBaseDir,
   isErrnoCode,
   isPathWithinBase,
+  openVerifiedSubdirectory,
   readFileBounded,
   shredDirectory,
-  zeroAndRemoveFile
+  type ShredDirectoryResult
 } from './cli-vault-materializer-io'
+
+export {
+  secureDeleteHostCredentialFiles,
+  type SecureDeleteResult
+} from './cli-vault-materializer-shred'
 
 export type CollectCredentialBundleResult =
   | { ok: true; files: CliVaultBundleFiles; sourceKind: 'file' | 'directory' }
   | { ok: false; reason: 'not-found' | 'too-large' | 'read-error'; message: string }
-
-export type SecureDeleteResult = {
-  removedAll: boolean
-  remainingPaths: string[]
-}
 
 export async function collectCredentialFilesFromDir(
   rootDir: string,
@@ -70,102 +71,114 @@ export async function collectCredentialFilesFromDir(
     return { ok: true, files, sourceKind: 'file' }
   }
 
+  let rootReal: string
+  try {
+    rootReal = await realpath(rootDir)
+  } catch (error) {
+    return {
+      ok: false,
+      reason: 'read-error',
+      message: `Could not resolve ${rootDir}: ${String(error)}`
+    }
+  }
+
   async function walk(
     currentDir: string,
     prefixPosix: string
   ): Promise<Extract<CollectCredentialBundleResult, { ok: false }> | null> {
-    let entries
+    const opened = await openVerifiedSubdirectory(currentDir, rootReal)
+    if (!opened.ok) {
+      return { ok: false, reason: 'read-error', message: opened.message }
+    }
     try {
-      entries = await readdir(currentDir, { withFileTypes: true })
-    } catch (error) {
-      return {
-        ok: false,
-        reason: 'read-error',
-        message: `Could not read credential directory ${prefixPosix || '.'}: ${String(error)}`
-      }
-    }
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) {
-        continue
-      }
-      const relPosix = prefixPosix ? `${prefixPosix}/${entry.name}` : entry.name
-      if (!isSafeVaultRelativePath(relPosix)) {
-        continue
-      }
-      const fullPath = path.join(currentDir, entry.name)
-      if (!isPathWithinBase(fullPath, rootDir)) {
-        continue
-      }
-      if (entry.isDirectory()) {
-        const subErr = await walk(fullPath, relPosix)
-        if (subErr) {
-          return subErr
-        }
-        continue
-      }
-      if (!entry.isFile() || !spec.shouldSealRelativePath(relPosix)) {
-        continue
-      }
-      if (Object.keys(files).length >= CLI_VAULT_MAX_BUNDLE_FILES) {
+      let entries
+      try {
+        entries = await readdir(opened.realDir, { withFileTypes: true })
+      } catch (error) {
         return {
           ok: false,
-          reason: 'too-large',
-          message: `Credential bundle exceeds maximum of ${CLI_VAULT_MAX_BUNDLE_FILES} files.`
+          reason: 'read-error',
+          message: `Could not read ${prefixPosix || '.'}: ${String(error)}`
         }
       }
-      const read = await readFileBounded(fullPath, CLI_VAULT_MAX_FILE_BYTES)
-      if (!read.ok) {
-        return read
-      }
-      if (totalBytes + read.bytes.byteLength > CLI_VAULT_MAX_TOTAL_BYTES) {
-        return {
-          ok: false,
-          reason: 'too-large',
-          message: `Credential bundle exceeds maximum total size of ${CLI_VAULT_MAX_TOTAL_BYTES} bytes.`
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) {
+          continue
         }
+        const relPosix = prefixPosix ? `${prefixPosix}/${entry.name}` : entry.name
+        if (!isSafeVaultRelativePath(relPosix)) {
+          continue
+        }
+        const fullPath = path.join(opened.realDir, entry.name)
+        if (!isPathWithinBase(fullPath, rootReal)) {
+          return {
+            ok: false,
+            reason: 'read-error',
+            message: `Refused redirected path: ${relPosix}`
+          }
+        }
+        let childInfo
+        try {
+          childInfo = await lstat(fullPath)
+        } catch (error) {
+          if (isErrnoCode(error, 'ENOENT')) {
+            continue
+          }
+          return {
+            ok: false,
+            reason: 'read-error',
+            message: `Could not inspect ${relPosix}: ${String(error)}`
+          }
+        }
+        if (childInfo.isSymbolicLink()) {
+          return {
+            ok: false,
+            reason: 'read-error',
+            message: `Refused symlinked entry: ${relPosix}`
+          }
+        }
+        if (childInfo.isDirectory()) {
+          const subErr = await walk(fullPath, relPosix)
+          if (subErr) {
+            return subErr
+          }
+          continue
+        }
+        if (!childInfo.isFile() || !spec.shouldSealRelativePath(relPosix)) {
+          continue
+        }
+        if (Object.keys(files).length >= CLI_VAULT_MAX_BUNDLE_FILES) {
+          return {
+            ok: false,
+            reason: 'too-large',
+            message: `Credential bundle exceeds ${CLI_VAULT_MAX_BUNDLE_FILES} files.`
+          }
+        }
+        const read = await readFileBounded(fullPath, CLI_VAULT_MAX_FILE_BYTES, rootReal)
+        if (!read.ok) {
+          return read
+        }
+        if (totalBytes + read.bytes.byteLength > CLI_VAULT_MAX_TOTAL_BYTES) {
+          return {
+            ok: false,
+            reason: 'too-large',
+            message: `Credential bundle exceeds ${CLI_VAULT_MAX_TOTAL_BYTES} bytes.`
+          }
+        }
+        totalBytes += read.bytes.byteLength
+        files[relPosix] = read.bytes
       }
-      totalBytes += read.bytes.byteLength
-      files[relPosix] = read.bytes
+      return null
+    } finally {
+      await opened.close()
     }
-    return null
   }
 
-  const walkErr = await walk(rootDir, '')
+  const walkErr = await walk(rootReal, '')
   if (walkErr) {
     return walkErr
   }
   return { ok: true, files, sourceKind: 'directory' }
-}
-
-export async function secureDeleteHostCredentialFiles(
-  rootDir: string,
-  relPaths: readonly string[]
-): Promise<SecureDeleteResult> {
-  let info
-  try {
-    info = await lstat(rootDir)
-  } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
-      return { removedAll: true, remainingPaths: [] }
-    }
-    return { removedAll: false, remainingPaths: [rootDir] }
-  }
-  if (info.isFile() || info.isSymbolicLink()) {
-    const removed = await zeroAndRemoveFile(rootDir, path.dirname(rootDir))
-    return { removedAll: removed, remainingPaths: removed ? [] : [rootDir] }
-  }
-  const remainingPaths: string[] = []
-  for (const rel of relPaths) {
-    if (!isSafeVaultRelativePath(rel)) {
-      continue
-    }
-    const target = path.join(rootDir, ...rel.split('/'))
-    const removed = await zeroAndRemoveFile(target, rootDir)
-    if (!removed) {
-      remainingPaths.push(rel)
-    }
-  }
-  return { removedAll: remainingPaths.length === 0, remainingPaths }
 }
 
 export function extractAllSecretsFromBundle(files: CliVaultBundleFiles): string[] {
@@ -197,30 +210,32 @@ export function bundlesDiffer(before: CliVaultBundleFiles, after: CliVaultBundle
 }
 
 export type MaterializedCliContext = {
-  /** Root ephemeral directory passed to `provider.buildIsolatedEnv`. */
   rootDir: string
-  /** Directory or file path inside `rootDir` where the provider's sealed files live. */
   configDir: string
-  /** Isolated environment variables for the CLI process. */
   env: Record<string, string>
-  /** Extracted raw secret strings for registration & output scrubbing. */
   secretValues: string[]
+  ramBacked: boolean
 }
 
-/**
- * Unseals a CLI credential bundle into a private `0700` ephemeral directory (in `/dev/shm` on Linux),
- * invokes `run`, captures any refreshed OAuth/session files written by the CLI, and securely shreds
- * the ephemeral directory in `finally`.
- */
+let warnedDiskBackedStorage = false
+
+/** Unseals a CLI credential bundle into a private `0700` ephemeral dir, runs `run`, and shreds it. */
 export async function withMaterializedCliBundle<T>(
   provider: CliVaultProviderId,
   files: CliVaultBundleFiles,
   run: (ctx: MaterializedCliContext) => Promise<T>,
   onRefreshed?: (updatedFiles: CliVaultBundleFiles) => Promise<void>,
   customConfig?: CliVaultCustomConfig,
-  onRefreshError?: (message: string) => void
+  onRefreshError?: (message: string) => void,
+  onCleanupError?: (result: ShredDirectoryResult) => void
 ): Promise<T> {
-  const baseDir = await chooseEphemeralBaseDir()
+  const { dir: baseDir, ramBacked } = await chooseEphemeralBaseDir()
+  if (!ramBacked && !warnedDiskBackedStorage) {
+    warnedDiskBackedStorage = true
+    console.warn(
+      `[cli-vault] RAM-backed /dev/shm is unavailable; materializing ephemeral CLI credentials in disk-backed temp dir (${baseDir}) with post-run shredding.`
+    )
+  }
   const rootDir = await mkdtemp(path.join(baseDir, 'orca-clivault-'))
   try {
     if (process.platform !== 'win32') {
@@ -260,7 +275,7 @@ export async function withMaterializedCliBundle<T>(
     const env = spec.buildIsolatedEnv(rootDir, process.platform)
     const secretValues = extractAllSecretsFromBundle(files)
     const refreshTarget = isSingleHomeFile ? path.join(configDir, fileKeys[0]!) : configDir
-    const result = await run({ rootDir, configDir: refreshTarget, env, secretValues })
+    const result = await run({ rootDir, configDir: refreshTarget, env, secretValues, ramBacked })
     if (onRefreshed) {
       const updated = await collectCredentialFilesFromDir(refreshTarget, provider, customConfig)
       if (!updated.ok) {
@@ -271,6 +286,15 @@ export async function withMaterializedCliBundle<T>(
     }
     return result
   } finally {
-    await shredDirectory(rootDir, rootDir)
+    const cleanup = await shredDirectory(rootDir, rootDir)
+    if (!cleanup.removed) {
+      if (onCleanupError) {
+        onCleanupError(cleanup)
+      } else {
+        console.warn(
+          `[cli-vault] Ephemeral credential directory could not be fully removed (${cleanup.dirPath}): ${cleanup.error ?? 'unknown error'}`
+        )
+      }
+    }
   }
 }
