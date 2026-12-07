@@ -83,23 +83,21 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   // Esc would answer a prompt that ordinary mail can skip.
   private refusesTurnStop(ptyId: string, requireCaughtUpScreen = true): boolean {
     const pty = this.ptysById.get(ptyId)
-    const refusal = pty ? super.deliveryRefusal(ptyId) : 'no-terminal'
-    const caughtUp =
-      pty && this.getPaneTerminalAgent(ptyId) === 'antigravity'
-        ? this.readCurrentTrustedScreen(ptyId)
-        : undefined
+    if (!pty) {
+      return true
+    }
+    const refusal = super.deliveryRefusal(ptyId)
     const blocked =
-      !pty ||
-      (caughtUp !== undefined
+      this.getPaneTerminalAgent(ptyId) === 'antigravity'
         ? refusesAntigravityTurnStopScreen({
             refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
-            caughtUpLines: caughtUp?.lines ?? null,
-            ruledLines: caughtUp ? null : (this.readRuledScreen(ptyId)?.lines ?? null),
+            caughtUpLines: this.readCurrentTrustedScreen(ptyId)?.lines ?? null,
+            readRuledLines: () => this.readRuledScreen(ptyId)?.lines ?? null,
             isSynchronizedOutput: !!this.readWholeScreenModel(ptyId)?.emulator.isSynchronizedOutput,
             hookOnly: this.isHookOnlyAntigravity(ptyId),
             requireCaughtUpScreen
           })
-        : refusal !== null)
+        : refusal !== null
     return (
       blocked ||
       ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>

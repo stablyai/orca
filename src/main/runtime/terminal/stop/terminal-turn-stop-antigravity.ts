@@ -4,11 +4,7 @@ import {
   selectFreshExplicitAgentStatus,
   selectFreshExplicitAgentStatusRow
 } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import {
-  hasAntigravityWorkingComposerBox,
-  isAntigravityScreenInputVeto
-} from '../wait/antigravity-readiness-screen'
+import { hasAntigravityWorkingComposerBox } from '../wait/antigravity-readiness-screen'
 
 /** The main agent's turn start from its fresh hook row: null with no row about this turn, false when
  *  a row since the turn began says it is not working, or when hook-only Antigravity has no turn start. */
@@ -28,7 +24,7 @@ export function selectTurnStopHookStart(args: {
       hookRows
     })
     return row &&
-      mapExplicitAgentStateToRuntimeTerminalStatus(row.state) === 'working' &&
+      row.state === 'working' &&
       mainAgentState(row) === 'working' &&
       typeof row.turnStartedAt === 'number' &&
       Number.isFinite(row.turnStartedAt) &&
@@ -51,11 +47,11 @@ export function selectTurnStopHookStart(args: {
 }
 
 /** Screen gate for Antigravity turn stops: allows 1-chunk lag while arming (never mid DEC 2026 frame)
- *  and hook-only pending/unsettled verdicts, while requiring a working composer and clear veto check. */
+ *  and hook-only unsettled verdicts, while requiring a working composer. */
 export function refusesAntigravityTurnStopScreen(args: {
   refusalKind: string | null
   caughtUpLines: readonly string[] | null
-  ruledLines: readonly string[] | null
+  readRuledLines: () => readonly string[] | null
   isSynchronizedOutput: boolean
   hookOnly: boolean
   requireCaughtUpScreen: boolean
@@ -70,10 +66,6 @@ export function refusesAntigravityTurnStopScreen(args: {
   if (args.refusalKind !== null && !lagBypass && !hookOnlyUnsettled) {
     return true
   }
-  const lines = args.caughtUpLines ?? (lagBypass ? args.ruledLines : null)
-  return (
-    !lines ||
-    !hasAntigravityWorkingComposerBox(lines) ||
-    (hookOnlyUnsettled && isAntigravityScreenInputVeto({ lines, alternateScreen: false }))
-  )
+  const lines = args.caughtUpLines ?? (lagBypass ? args.readRuledLines() : null)
+  return !lines || !hasAntigravityWorkingComposerBox(lines)
 }
