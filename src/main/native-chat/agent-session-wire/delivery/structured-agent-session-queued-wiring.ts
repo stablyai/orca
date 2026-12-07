@@ -45,7 +45,7 @@ export function wireStructuredAgentSessionQueuedMessages(
     return (
       !!record &&
       providerRelayMayKeepChat(record.provider, local) &&
-      (await providerRelayRunLiveness(record, { restart: true })) !== 'gone'
+      (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
   const drain = new StructuredAgentSessionQueuedMessageDrain({

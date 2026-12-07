@@ -515,6 +515,7 @@
       "autoReviewDenied": "{{agent}} 的自动审查已拒绝：{{action}}",
       "truncatedResponse": "提供方响应已截断（原始大小：{{bytes}} 字节）",
       "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
+      "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。请在“账户”中重新选择账户，再启动 agy。",
       "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
       "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
       "signIn": "登录",
@@ -646,6 +647,7 @@
       "speed": "速度",
       "standard": "标准",
       "thinking": "思考",
+      "noEffortLevels": "没有可用的推理强度选项",
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "xhigh": "Extra high",
@@ -789,6 +791,7 @@
       "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
       "interruptedAfter": "{{value0}} 后中断",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+      "waitingFor": "正在等待 {{agent}}…",
       "queueAfterStop": "将消息加入队列，在停止后运行",
       "responding": "智能体正在回复",
       "seconds_one": "{{count}} 秒",
@@ -3811,7 +3814,9 @@
     "useCloseActions": {
       "closeFailed": "无法关闭标签页。请重试",
       "closeFailedDesktopNotReady": "无法关闭标签页。电脑上的 Orca 仍在加载，请稍后重试",
-      "chatNameEmpty": "聊天名称不能为空"
+      "chatNameEmpty": "聊天名称不能为空",
+      "chatRenameChangedElsewhere": "该聊天已在其他位置重命名。",
+      "chatRenameNotConfirmed": "请重试。"
     },
     "useContentCreateActions": {
       "browserCommandFailed": "浏览器命令执行失败",

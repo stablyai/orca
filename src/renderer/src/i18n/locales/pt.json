@@ -1206,7 +1206,9 @@
     "taskCreate": "Criar espaço de trabalho",
     "taskSearchLoading": "Buscando tarefas…",
     "taskSearchFailed": "Não foi possível buscar em algumas fontes de tarefas",
-    "taskSearchRetry": "Tentar novamente"
+    "taskSearchRetry": "Tentar novamente",
+    "noMatches": "Nenhum resultado",
+    "loadingResults": "Carregando resultados da pesquisa"
   },
   "dashboardPopout": {
     "recoverableError": {
@@ -3078,6 +3080,9 @@
     "browserUse": {
       "teamDisabled": "O Uso do Navegador por Agente foi desativado pela sua equipe."
     },
+    "keepAwake": {
+      "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
+    },
     "artifacts": {
       "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe."
     },
@@ -3296,7 +3301,7 @@
         "hideDetails": "Ocultar detalhes",
         "showDetails": "Mostrar detalhes",
         "hide": "Ocultar",
-        "details": "Detalhes",
+        "details": "Info",
         "copyDetails": "Copiar detalhes",
         "copied": "Copiado",
         "copyFailed": "Não foi possível copiar os detalhes.",
@@ -3317,6 +3322,12 @@
         "title": "Canal",
         "switch": "Alternar",
         "unvetted": "Versões não verificadas podem falhar; é possível voltar a uma versão anterior."
+      }
+    },
+    "integrations": {
+      "gitea": {
+        "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está definido. Insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que o Orca envie seu token apenas ao seu host do Gitea.",
+        "configureServerUrlMessage": "Os repositórios públicos são detectados pelo remoto Git. Para repositórios privados, defina <tokenEnv>{{tokenEnv}}</tokenEnv> e insira abaixo a URL do seu servidor Gitea (ou defina <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
       }
     }
   },
@@ -3676,6 +3687,7 @@
           "removeProjectFailed": "Falha ao remover o projeto",
           "wslFilesystemBoundaryTitle": "Este projeto está armazenado em uma unidade Windows",
           "wslFilesystemBoundaryDescription": "O Git deste projeto é executado em {{distro}}, que acessa unidades Windows pela ponte de sistema de arquivos do WSL. Espere que o git seja cerca de 20x mais lento do que seria em uma cópia armazenada dentro de {{distro}}.",
+          "moveProjectFailed": "Não foi possível mover o projeto",
           "moveToGroupOtherHost": "Não foi possível mover o projeto para o grupo",
           "moveToGroupOtherHostDesc": "O computador em que este projeto é executado não tem este grupo. Um projeto só pode entrar em grupos salvos no seu próprio computador.",
           "pendingRemovalRefused": "O servidor manteve um projeto que você removeu enquanto ele estava offline",
@@ -4015,6 +4027,9 @@
             "creation": {
               "f3785eddc2": "Nova Aba do Navegador"
             }
+          },
+          "availability": {
+            "desktopOnly": "Somente no app para desktop."
           }
         }
       },
@@ -5269,6 +5284,10 @@
             "active": "Ativo",
             "inactive": "Inativo",
             "ariaLabel": "{{title}}, {{status}}",
+            "tooltipOn": "Manter o computador ativo: Ativado",
+            "tooltipAutoActive": "Manter o computador ativo: Ativo",
+            "tooltipAutoIdle": "Manter o computador ativo: Inativo",
+            "tooltipOff": "Manter o computador ativo: Desativado",
             "onDescription": "Manter este computador ativo continuamente",
             "autoDescription": "Permanecer ativo enquanto um agente está trabalhando",
             "offDescription": "Permitir o comportamento normal de suspensão do sistema"
@@ -7003,6 +7022,16 @@
               "codex": "codex",
               "memory": "memória"
             },
+            "activityCenter": {
+              "title": "Central de atividades",
+              "description": "Caixa de entrada unificada na barra de apps para agentes e bots que precisam da sua atenção.",
+              "activity": "atividade",
+              "activityCenter": "central de atividades",
+              "inbox": "caixa de entrada",
+              "notifications": "notificações",
+              "agents": "agentes",
+              "bots": "bots"
+            },
             "worktreeCardStyle": {
               "title": "Estilo dos cartões",
               "description": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral."
@@ -7495,6 +7524,15 @@
             "description": "Chats do Codex com a mesma configuração compartilham um processo em segundo plano em vez de iniciar um por chat.",
             "copy": "Usa menos memória e inicia novos chats mais rápido. Se um processo compartilhado falhar, todos os seus chats se reconectam. Vale para chats neste computador iniciados depois da mudança; hosts remotos e WSL mantêm um processo por chat.",
             "toggleLabel": "Alternar servidores Codex compartilhados"
+          },
+          "activityCenter": {
+            "title": "Central de atividades",
+            "description": "Caixa de entrada unificada na barra de apps para agentes e bots que precisam da sua atenção.",
+            "toggleLabel": "Alternar Central de atividades",
+            "confirmAppRailTitle": "Ativar a Barra de apps para a Central de atividades?",
+            "confirmAppRailDescription": "A Central de atividades fica na barra de apps. Ao ativar a central, o recurso experimental Barra de apps também será ativado.",
+            "confirmAppRailCancel": "Cancelar",
+            "confirmAppRailConfirm": "Ativar ambas"
           },
           "appRail": {
             "title": "Barra de apps",
@@ -9594,7 +9632,8 @@
           "c5a273a809": "De {{value0}}",
           "80bffd32bf": "Importar Cookies",
           "bd7d68f138": "De um Arquivo…",
-          "removeProfile": "Remover perfil"
+          "removeProfile": "Remover perfil",
+          "removeFailed": "Não foi possível remover o perfil \"{{value0}}\"."
         },
         "GhosttyImportModal": {
           "f96688b6bc": "Cancelar",
@@ -10571,6 +10610,9 @@
           "description": "Outros dispositivos e hosts veem “{{name}}”. Deixe em branco para usar o nome do próprio computador.",
           "pending": "Outros dispositivos e hosts veem este nome. Deixe em branco para usar o nome detectado do computador.",
           "placeholder": "Detectado automaticamente"
+        },
+        "CopilotAccountsSection": {
+          "statusLoadFailed": "Não foi possível ler as informações de login do Copilot CLI"
         },
         "CursorAccountsSection": {
           "source": {
@@ -13841,6 +13883,8 @@
               "lockedReason": "Este espaço de trabalho está bloqueado pelo Git. O Git relatou: {{value0}}. Execute git worktree unlock <worktree-path> a partir do repositório e tente excluir novamente.",
               "unstoppedPty": "O Orca não conseguiu confirmar que todos os terminais neste espaço de trabalho foram encerrados, então parou antes de excluir qualquer arquivo. Use Forçar Exclusão para removê-lo mesmo assim.",
               "unstoppedPtyLive": "Este espaço de trabalho ainda tem terminais em execução, então o Orca parou antes de excluir qualquer arquivo. Forçar Exclusão vai encerrá-los e descartar qualquer trabalho não commitado que eles mantenham.",
+              "runningAgentSession": "O Orca não conseguiu confirmar que todas as sessões de agente neste espaço de trabalho foram encerradas. Use Forçar Exclusão para removê-lo mesmo assim.",
+              "runningAgentSessionLive": "Este espaço de trabalho ainda tem sessões de agente em execução que o Orca não conseguiu encerrar. Forçar Exclusão vai descartar qualquer trabalho que elas mantenham.",
               "submodules": "Este espaço de trabalho contém submódulos, então o Git só o exclui com Excluir à força. Excluir à força também remove permanentemente tudo nesses submódulos que nunca foi enviado: commits, branches locais e stashes."
             },
             "failure": {
@@ -16880,7 +16924,7 @@
         "93c57f15e5": "Nenhum projeto encontrado.",
         "cfb56a7868": "Buscar projetos...",
         "00022ec0ba": "Projeto",
-        "0c11ca0b6d": "Nova issue do Jira",
+        "0c11ca0b6d": "Criar issue do Jira",
         "d0ca4aa1d0": "Rótulos",
         "1742eafc14": "Sem Projeto",
         "69591944e7": "Baixa",
@@ -16912,9 +16956,9 @@
         "a98cbe7664": "Equipe",
         "02f67c0d09": "Novo Projeto",
         "bdebffcbfe": "Crie um projeto do Linear para a equipe selecionada.",
-        "1361275ec3": "Novo projeto do Linear",
+        "1361275ec3": "Criar projeto do Linear",
         "7f3f7b4c18": "Descrição (opcional, markdown)",
-        "d3d0998b7d": "Nova issue do GitHub",
+        "d3d0998b7d": "Criar issue do GitHub",
         "6244a02f46": "Abrir no Linear",
         "606a85c774": "Abrir",
         "592a55611b": "Tente selecionar mais equipes ou atualizar; os filtros de equipe se aplicam ao conjunto de issues já buscado.",
@@ -16976,7 +17020,7 @@
         "0b65d3fb2c": "Buscar projetos do Linear...",
         "eec0c5c079": "Buscar...",
         "8964184a8b": "Atualizar Linear",
-        "3feb524d42": "Nova issue do Linear",
+        "3feb524d42": "Criar issue do Linear",
         "0cbf7e5cf3": "Modo de tarefa do Linear",
         "ff53631e6f": "Atualizar trabalho do GitHub",
         "6ffa6be99f": "Atualizando trabalho do GitHub",
@@ -19149,8 +19193,27 @@
           "participant": "Participante",
           "teamMember": "Membro da equipe"
         },
+        "statusMergedInto": "Mergeado em {{base}}",
+        "statusChecksFailing_one": "{{count}} verificação falhando",
+        "statusChecksFailing_other": "{{count}} verificações falhando",
+        "statusNeedsLocalRepo": "Precisa de um repositório local",
+        "statusChecksFailing_many": "{{count}} verificações falhando",
+        "mergeOptions": "Opções de merge",
+        "moreActions": "Mais ações",
+        "markedReady": "Pull request marcado como pronto",
+        "markReadyFailed": "Falha ao marcar como pronto",
+        "filesTab": "Arquivos",
+        "hideWhitespace": "Ocultar espaços em branco",
+        "diffUnified": "Unificado",
+        "diffSplit": "Lado a lado",
+        "filesViewedShort": "{{viewed}}/{{count}} visualizados",
+        "diffOptions": "Opções de diff",
+        "wrapLines": "Quebrar linhas",
         "eb722a5a8c": "Expandir Tudo",
-        "dd94111c18": "Recolher Tudo"
+        "dd94111c18": "Recolher Tudo",
+        "openFileOnGitHub": "Abrir arquivo no GitHub",
+        "review": "Revisar",
+        "reviewOnGitHub": "Revisar no GitHub"
       },
       "tab": {
         "bar": {
@@ -19733,6 +19796,9 @@
           "deleteNamedFailed": "Não foi possível excluir \"{{name}}\".",
           "deleteBatchStopped_one": "Não foi possível excluir \"{{name}}\". {{count}} outro não foi excluído.",
           "deleteBatchStopped_other": "Não foi possível excluir \"{{name}}\". {{count}} outros não foram excluídos.",
+          "deleted_one": "{{count}} artefato excluído",
+          "deleted_other": "{{count}} artefatos excluídos",
+          "deleted_many": "{{count}} artefatos excluídos",
           "deleteBatchStopped_many": "Não foi possível excluir \"{{name}}\". {{count}} outros não foram excluídos."
         },
         "copySuccess": "Link do artefato copiado",
@@ -20619,8 +20685,7 @@
         "workspaceSection": "Espaço de Trabalho",
         "noWorkspaceYet": "Nenhum ainda",
         "issueDescriptionLabel": "Descrição da issue",
-        "namedUserUpdatedIssue": "{{name}} atualizou a issue · {{time}}",
-        "someoneUpdatedIssue": "Alguém atualizou a issue · {{time}}"
+        "issueUpdated": "Atualizado {{time}}"
       },
       "WorktreeJumpPalette": {
         "ac037cfac2": "Mover",
@@ -22423,6 +22488,7 @@
         "autoReviewApproveHint": "{{agent}} pode tentar esta mesma ação mais uma vez. A revisão dele ainda verifica a nova tentativa.",
         "truncatedResponse": "Resposta do provedor truncada (tamanho original: {{bytes}} bytes).",
         "accountSwitch": "Este turno termina em {{from}}. Sua próxima mensagem usará {{to}}.",
+        "antigravityNativeAccountChanged": "A conta nativa do Antigravity mudou. Selecione a conta novamente em “Contas de Provedores de IA” antes de iniciar o agy.",
         "accountNotMoved": "Não foi possível mover este chat para {{to}}: {{reason}}",
         "forkedFrom": "Ramificado de",
         "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
@@ -22480,6 +22546,8 @@
         "thinking": "Pensando",
         "sessionOptions": "Opções da sessão",
         "chooseInAgentPicker": "Escolha no seletor de agente…",
+        "noEffortLevels": "Nenhum nível de esforço disponível",
+        "notSet": "Não definido",
         "toggleOption": "Alternar {{value0}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado ao agente — não confirmado",
@@ -22723,6 +22791,7 @@
         "workedFor": "Trabalhou por {{value0}}",
         "toggleDetails": "Alternar detalhes do turno",
         "stopping": "Parando…",
+        "waitingFor": "Aguardando {{agent}}…",
         "queueAfterStop": "Colocar uma mensagem na fila para executar após a parada",
         "sendAfterStop": "Enviar uma mensagem para executar após a parada",
         "interruptedAfter": "Interrompido após {{value0}}",
@@ -23203,6 +23272,7 @@
         "shortenMessage": "Encurte ou divida a mensagem e envie novamente.",
         "optionRejected": "O agente não aceitou esta configuração.",
         "goalsUnsupported": "Este agente não aceita objetivos.",
+        "goalsDisabled": "Os objetivos estão desativados na configuração deste agente, por isso o objetivo não foi alterado.",
         "agentRefused": "O agente recusou esta ação.",
         "ownerUnproven": "O agente anterior deste chat pode ainda estar em execução.",
         "reopenChat": "Reabra o chat para verificar novamente.",
@@ -23349,6 +23419,7 @@
       },
       "contextUsage": {
         "label": "Contexto: {{used}} de {{window}} tokens, {{percent}}% usado",
+        "percentLabel": "Contexto: {{percent}}% usado",
         "title": "Contexto",
         "estimated": "Estimado a partir da última resposta.",
         "deferredNote": "Carregado sob demanda. Não conta no total usado."
@@ -23375,6 +23446,9 @@
       "visualShareImagesLeftOut": "Algumas imagens não cabem na cópia compartilhada e aparecerão como espaços reservados: {{names}}",
       "visualLoading": "Carregando visualização",
       "visualOpenInNewTab": "Abrir em nova aba",
+      "promptSuggestion": {
+        "accept": "Aceitar sugestão"
+      },
       "queuedMessages": {
         "steer": "Orientar",
         "send": "Enviar",
@@ -24057,7 +24131,8 @@
         "unavailable": "Nenhuma visualização para esta página."
       },
       "workers": {
-        "stopUnconfirmed": "O Orca não conseguiu confirmar se o worker parou."
+        "stopUnconfirmed": "O Orca não conseguiu confirmar se o worker parou.",
+        "stopHelperUnconfirmed": "O Orca não conseguiu confirmar se um auxiliar que {{agent}} usava parou."
       },
       "connectorAsker": {
         "anApp": "Um app",
@@ -24423,9 +24498,7 @@
         "stepBlocked": "Feche ou limpe as notas para trocar de imagem",
         "title": "Notas",
         "undo": "Desfazer",
-        "zoom": "Zoom",
         "zoomIn": "Aumentar zoom",
-        "zoomOut": "Diminuir zoom",
         "annotateTooLarge": "Esta imagem é grande demais para desenhar notas (mais de 33 megapixels).",
         "imageNotReady": "A imagem não está pronta.",
         "closeNoMessageBox": "Sem caixa de mensagem.",
@@ -25795,6 +25868,7 @@
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
+      "undoCreateKeptContent": "Ao desfazer, o item '{{name}}' foi mantido porque recebeu conteúdo após a criação.",
       "fileMoveFailed": "Falha ao mover '{{name}}'.",
       "fileRenameFailed": "Falha ao renomear '{{name}}'.",
       "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
@@ -26472,6 +26546,16 @@
       "save": "Salvar",
       "unsupportedHost": "Atualize o Orca em {{host}} para alterar esta configuração lá."
     },
+    "lastSignedInTooltip": "Último login: {{value0}}",
+    "search": {
+      "placeholder": "Buscar contas…",
+      "ariaLabel": "Buscar contas",
+      "noMatches": "Nenhuma conta corresponde a “{{value0}}”",
+      "resultsStatus": "{{value0}} de {{value1}} contas",
+      "matchCount": "{{value0}} de {{value1}}",
+      "clear": "Limpar busca",
+      "clearButton": "Limpar"
+    },
     "order": {
       "handle": "Reordenar {{account}}",
       "moveDown": "Mover para baixo",
@@ -26566,14 +26650,15 @@
       "detachFailed": "Não foi possível desvincular todos os espaços de trabalho filhos. O pai não foi excluído. {{error}}",
       "workspacesToReview": "Espaços de trabalho para revisar",
       "showDetails": "Mostrar detalhes",
-      "workspaceCount_one": "{{count}} workspace",
-      "workspaceCount_other": "{{count}} workspaces",
-      "workspaceCount_many": "{{count}} workspaces",
+      "workspaceCount_one": "{{count}} espaço de trabalho",
+      "workspaceCount_other": "{{count}} espaços de trabalho",
+      "workspaceCount_many": "{{count}} espaços de trabalho",
       "keptShort": "Mantido",
       "childrenPreservedShort": "Tornar-se-á um workspace de nível superior.",
       "keepChildren": "Manter filhos",
       "forceReason": {
         "runningAgentSession": "Não foi possível excluir porque uma sessão de agente ainda está em execução.",
+        "runningAgentSessionUnconfirmed": "Não foi possível confirmar se todas as sessões de agente foram encerradas.",
         "unstoppedPty": "Não foi possível excluir porque um processo de terminal ainda está em execução.",
         "submodules": "Contém submódulos. A exclusão forçada remove permanentemente seus commits não enviados, branches locais e stashes.",
         "orphanDirectory": "A pasta do workspace permanece no disco sem registro no Git.",
@@ -26854,6 +26939,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Ainda sem atualização"
+    },
     "installOnQuit": {
       "title": "Atualização pronta para instalar",
       "summary": "Saia do Orca. Reabra após a instalação.",
@@ -27746,6 +27834,7 @@
     "noModels": "Nenhum modelo corresponde à pesquisa.",
     "argumentsTerminalHint": "Aplica-se apenas a inicializações no terminal (CLI)",
     "searchAgentModels": "Pesquisar modelos de {{agent}}…",
+    "searchAllModelsAndAgents": "Pesquisar todos os modelos e agentes",
     "moreModelsWithCount": "Mais modelos ({{total}})",
     "select": "Selecionar agente",
     "promptPlaceholder": "Adicione um prompt (opcional): / para skills, @ para arquivos",
@@ -28109,7 +28198,16 @@
         "slackChannel": "{{count}} canais do Slack",
         "githubRepo": "{{count}} repositórios",
         "linearTeam": "{{count}} equipes do Linear",
-        "people": "{{count}} pessoas"
+        "people": "{{count}} pessoas",
+        "githubAccount_one": "uma conta do GitHub",
+        "githubAccount_many": "{{count}} contas do GitHub",
+        "githubAccount_other": "{{count}} contas do GitHub",
+        "slackWorkspace_one": "um workspace do Slack",
+        "slackWorkspace_many": "{{count}} workspaces do Slack",
+        "slackWorkspace_other": "{{count}} workspaces do Slack",
+        "linearWorkspace_one": "um espaço de trabalho do Linear",
+        "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
@@ -29732,7 +29830,15 @@
         "heldSkillsLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} habilidades. Envie primeiro as respostas guardadas até agora ou remova algumas.",
         "heldTextLimit": "Suas respostas vão como um único comentário, que aceita até {{max}} caracteres. Encurte uma resposta e tente novamente.",
         "recommended": "Recomendado",
-        "suggested": "Sugerida"
+        "suggested": "Sugerida",
+        "other": "Outra…",
+        "yourAnswer": "Sua resposta…",
+        "otherLabel": "Outra resposta",
+        "otherToBox": "Pressione Shift+Enter para responder no campo de comentários, onde você pode anexar arquivos",
+        "sendOther": "Enviar resposta",
+        "answered": "Respondida",
+        "answeredCount": "{{count}} de {{total}} respondidas",
+        "change": "Alterar"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",
@@ -32271,5 +32377,10 @@
     "stopping": "Aguarde o agente parar para enviar as mensagens da fila.",
     "unavailable": "Aguarde a conversa ficar pronta para enviar as mensagens da fila.",
     "working": "Aguarde o agente terminar para enviar as mensagens da fila."
+  },
+  "workspaceCleanup": {
+    "removal": {
+      "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
+    }
   }
 }
