@@ -769,6 +769,28 @@ describe('worktree removal against the real Git binary', () => {
       expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe('keep\n')
     }
   )
+
+  it('does not offer to delete a branch when HEAD is a non-branch ref', async () => {
+    const customPath = join(workspaceRoot, 'repo', 'custom-ref')
+    await git(['update-ref', 'refs/custom/head', 'HEAD'], repoPath)
+    const customRef = (await git(['rev-parse', 'refs/custom/head'], repoPath)).trim()
+    await git(['worktree', 'add', '--detach', '-q', customPath], repoPath)
+    await git(['symbolic-ref', 'HEAD', 'refs/custom/head'], customPath)
+    const listed = (await listWorktreesStrict(repoPath)).find((row) =>
+      areWorktreePathsEqual(row.path, customPath)
+    )
+    expect(listed?.branch).toBe('refs/custom/head')
+
+    const result = await removeWorktree(repoPath, customPath)
+
+    expect(result).toEqual({})
+    expect(await isRegistered(customPath)).toBe(false)
+    expect(existsSync(customPath)).toBe(false)
+    expect((await git(['rev-parse', 'refs/custom/head'], repoPath)).trim()).toBe(customRef)
+    expect(
+      await git(['for-each-ref', '--format=%(refname)', 'refs/heads'], repoPath)
+    ).not.toContain('refs/custom/head')
+  })
 })
 
 describe('localBranchExists against the real Git binary', () => {

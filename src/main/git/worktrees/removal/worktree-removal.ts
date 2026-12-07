@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/worktree/removal/removal'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { localBranchName } from '../../../../shared/git/refs/local-branch-name'
 import { removeUnregisteredHostCheckout } from '../../../filesystem/host-tree-removal'
 import { withSpan } from '../../../observability/tracer'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
@@ -19,8 +20,7 @@ import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host
 import {
   type RemoveWorktreeOptions,
   getErrorCode,
-  gitExecOptions,
-  normalizeLocalBranchRef
+  gitExecOptions
 } from '../worktree-operation-options'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
@@ -103,7 +103,7 @@ async function performRemoveWorktree(
       : ((await listWorktreeGraph(repoPath, options)).find((worktree) =>
           areWorktreePathsEqual(worktree.path, worktreePath)
         ) ?? null)
-  const branchName = normalizeLocalBranchRef(removedWorktree?.branch ?? '')
+  const branchName = localBranchName(removedWorktree?.branch ?? '')
   const branchHead = removedWorktree?.head ?? ''
 
   // Enforce locks even for callers that bypass IPC/runtime preflight.

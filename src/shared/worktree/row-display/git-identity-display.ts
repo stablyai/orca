@@ -1,3 +1,5 @@
+import { localBranchName } from '../../git/refs/local-branch-name'
+
 export type WorktreeGitIdentityDisplay =
   | {
       kind: 'branch'
@@ -23,7 +25,7 @@ export function getWorktreeGitIdentityDisplay(input: {
   branch?: string | null
   head?: string | null
 }): WorktreeGitIdentityDisplay | null {
-  const branchName = (input.branch ?? '').replace(/^refs\/heads\//, '').trim()
+  const branchName = localBranchName((input.branch ?? '').trim())
   if (branchName) {
     return { kind: 'branch', branchName }
   }

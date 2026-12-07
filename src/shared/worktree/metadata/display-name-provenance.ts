@@ -1,4 +1,5 @@
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
+import { localBranchName } from '../../git/refs/local-branch-name'
 
 /** A rename with text pins the label; empty text returns it to automatic (branch-derived). */
 export function displayNameUpdatePinsLabel(displayName: string | undefined): boolean {
@@ -11,9 +12,5 @@ export function automaticWorktreeDisplayName(args: {
   projectName: string | undefined
   path: string
 }): string {
-  return (
-    args.branch.replace(/^refs\/heads\//, '') ||
-    args.projectName ||
-    getRuntimePathBasename(args.path)
-  )
+  return localBranchName(args.branch) || args.projectName || getRuntimePathBasename(args.path)
 }
