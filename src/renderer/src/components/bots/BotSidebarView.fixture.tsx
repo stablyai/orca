@@ -5,7 +5,10 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from '../sidebar/SidebarBotsSplit'
 import SidebarHeader from '../sidebar/chrome/SidebarHeader'
@@ -96,9 +99,9 @@ export const chatsAndWorkspaces = defineFixture({
     workspaceLineageByChildKey: {
       [workerKey]: {
         childWorkspaceKey: workerKey,
-        parentWorkspaceKey: 'folder:fw-helper-0',
-        origin: 'orchestration',
-        capture: { source: 'orchestration-context', confidence: 'explicit' },
+        parentWorkspaceKey: folderWorkspaceKey('fw-helper-0'),
+        origin: 'orchestration' as const,
+        capture: { source: 'orchestration-context' as const, confidence: 'explicit' as const },
         createdAt: 1
       }
     }
