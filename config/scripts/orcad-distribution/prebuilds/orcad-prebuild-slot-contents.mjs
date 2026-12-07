@@ -5,7 +5,8 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
   ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_FILENAME
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const require = createRequire(import.meta.url)
@@ -28,11 +29,16 @@ export const COMPAT_SLOT_ADDONS = Object.freeze({
   'parcel-watcher/watcher.node': 'node_modules/@parcel/watcher/watcher.node'
 })
 
+export const POSIX_SLOT_EXECUTABLES = Object.freeze({
+  [ORCAD_PROVIDER_EXEC_SLOT_FILE]: ORCAD_PROVIDER_EXEC_FILENAME,
+  [ORCAD_TERMINAL_HOST_FILENAME]: ORCAD_TERMINAL_HOST_FILENAME
+})
+
 // Find native files missing compat replacements: base-target binaries require newer glibc/libstdc++ than the compat host.
 export function findCompatAddonGaps(targetFilenames, compatSources) {
+  const executables = Object.values(POSIX_SLOT_EXECUTABLES)
   return targetFilenames.filter(
-    (file) =>
-      (file.endsWith('.node') || file === ORCAD_PROVIDER_EXEC_FILENAME) && !compatSources.has(file)
+    (file) => (file.endsWith('.node') || executables.includes(file)) && !compatSources.has(file)
   )
 }
 
@@ -118,6 +124,7 @@ export function slotSourceFiles({ platform, arch, buildDir, nodePtyDir }) {
   // macOS posix_spawns spawn-helper and builds it only there; Linux forks directly.
   return [
     ['journal-file-lock', join(buildDir, 'journal-file-lock')],
+    [ORCAD_TERMINAL_HOST_FILENAME, join(buildDir, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))],
     ['pty.node', join(buildDir, 'pty.node')],
     ...(platform === 'darwin' ? [['spawn-helper', join(buildDir, 'spawn-helper')]] : [])
   ]
@@ -210,7 +217,7 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
-      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : [])
+      ...(slotNeedsProviderExec(slot) ? Object.keys(POSIX_SLOT_EXECUTABLES) : [])
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

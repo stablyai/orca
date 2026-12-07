@@ -13,6 +13,7 @@ export const ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/orca.exe'
 export const ORCAD_PROVIDER_EXEC_FILENAME = 'bin/orca-provider-exec'
 /** Its path in a POSIX prebuild slot, compiled by the slot's own toolchain at its libc floor. */
 export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
+export const ORCAD_TERMINAL_HOST_FILENAME = 'bin/orca-terminal-host'
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export function isOrcadExecutableArtifact(filename: string): boolean {
@@ -366,7 +367,7 @@ export function orcadArtifactFilenames(
       ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
     )
   } else {
-    filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
+    filenames.push(ORCAD_PROVIDER_EXEC_FILENAME, ORCAD_TERMINAL_HOST_FILENAME)
   }
   filenames.push(...mobileWebAssets)
   return filenames

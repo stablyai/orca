@@ -646,6 +646,7 @@ jobs:
         if: steps.orcad-smoke-scope.outputs.run == 'true'
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
+          ORCA_USE_RUST_PTY_HOST: '1'
         run: pnpm run smoke:orcad-terminal
 
   xterm_patch_sync:

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { buildJournalFileLock } from '../../native-build/build-journal-file-lock.mjs'
+import { buildOrcaTerminalHost } from '../../native-build/build-orca-terminal-host.mjs'
 // Build patched node-pty for current platform/arch/libc so deployment needs no compiler; compat slots also build COMPAT_SLOT_ADDONS.
 // Require repo patch: GLIBC symbol pins plus no-as-needed retain libutil/libpthread and prevent #9902.
 // Use pinned, hash-verified Node headers at N-API 8; glibc slots target 2.28, optional compat 2.17, musl stays separate.
@@ -17,7 +18,10 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
-import { ORCAD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_FILENAME
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
 import {
   assertCompatSlotHost,
@@ -273,6 +277,13 @@ async function build() {
   buildJournalFileLock(
     join(buildDir, process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock')
   )
+  if (process.platform !== 'win32') {
+    buildOrcaTerminalHost(
+      join(buildDir, ...ORCAD_TERMINAL_HOST_FILENAME.split('/')),
+      process.arch,
+      { glibcFloor: isCompatSlot(slot) ? 'compat' : 'server' }
+    )
+  }
   rmSync(slotDir, { recursive: true, force: true })
   const files = {}
   for (const [relative, source] of [
