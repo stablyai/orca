@@ -7,6 +7,7 @@ import {
   type SqliteSchemaAccess
 } from '../sqlite/sqlite-schema-write-floor'
 import { ensureActiveItemLinksTable } from './bot-items-cleanup-holds-read'
+import { BOT_ITEM_CONTEXT_BINDINGS_STEP } from './bot-item-context-bindings'
 import {
   BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
@@ -158,13 +159,14 @@ const BOT_ITEMS_STEPS_THROUGH_4: readonly SqliteMigration[] = [
 ]
 
 /** Steps 5-6 match main (#56247, #56615); step 7 catches up older sharing-numbered v5/v6 files;
- *  step 8 rebuilds the Needs you covering indexes to include acts_for_accounts. */
+ *  step 8 rebuilds the Needs you covering indexes; step 9 adds item_context_bindings (CCO-62). */
 export const BOT_ITEMS_MIGRATIONS: readonly SqliteMigration[] = [
   ...BOT_ITEMS_STEPS_THROUGH_4,
   BOT_ITEMS_REASSIGN_STEP,
   BOT_ITEMS_PR_WATCH_STEP,
   SHARING_PREVIEW_CATCHUP_STEP,
-  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEM_CONTEXT_BINDINGS_STEP
 ]
 
 // Indexes only, applied on every open rather than as a step: a step would make this file read-only
