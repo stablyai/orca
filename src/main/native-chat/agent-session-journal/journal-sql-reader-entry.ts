@@ -39,19 +39,19 @@ const replyCredit = creditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
 const snapshotTimer = new SlowSnapshotTimer()
 function reply(message: JournalSqlReaderReply): void {
-  const timed = snapshotTimer.attach(message)
   // No getter crosses to main: anything still lazy is restored before it is measured.
-  settleJournalLazyOutputs(timed)
+  settleJournalLazyOutputs(message)
   // An oversized reply fails its request instead of the receiving thread running out of memory.
-  const { reply: limited, bytes } = measureJournalReaderReply(timed)
+  const { reply: limited, bytes } = measureJournalReaderReply(message)
+  const timed = snapshotTimer.attach(limited)
   // Releases free other readers' state, so they never wait behind credit.
-  if (bytes === undefined || !replyCredit || limited.type === 'released') {
-    port.postMessage(limited)
+  if (bytes === undefined || !replyCredit || timed.type === 'released') {
+    port.postMessage(timed)
     return
   }
   const granted = takeJournalReaderReplyCredit(replyCredit, bytes)
   try {
-    port.postMessage({ ...limited, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
+    port.postMessage({ ...timed, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
   } catch (error) {
     // Main will never see this reply, so it can never return the credit.
     ReplyCredit.returnJournalReaderReplyCredit(replyCredit, bytes)
@@ -134,7 +134,7 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
 port.on('close', () => idleShrink.clear())
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
-  snapshotTimer.start(!operation.kind.startsWith('fork-'))
+  snapshotTimer.start(operation.kind)
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')

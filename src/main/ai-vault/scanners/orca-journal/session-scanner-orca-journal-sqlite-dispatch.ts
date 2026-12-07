@@ -70,7 +70,7 @@ export function readOrcaJournalDiscoveryRows(args: {
             c.last_activity_at AS last_activity_at
           FROM agent_session_records AS r
           JOIN journal_chat_state AS c ON c.session_id = r.session_id
-          WHERE r.session_id > ?
+          WHERE c.session_id > ?
             AND c.epoch IS NOT NULL
             AND c.last_sequence > 0
             AND json_valid(r.record_json)
@@ -94,15 +94,19 @@ export function readOrcaJournalDiscoveryRows(args: {
                   -1
                 )
             )
-          ORDER BY r.session_id
+          ORDER BY c.session_id
           LIMIT ?
         `)
         const found: OrcaJournalDiscoveryRow[] = []
         let afterSessionId = ''
         for (;;) {
           const startedAt = performance.now()
-          const page = statement.all(afterSessionId, pageSize)
-          args.onSnapshot?.(performance.now() - startedAt)
+          let page: unknown[]
+          try {
+            page = statement.all(afterSessionId, pageSize)
+          } finally {
+            args.onSnapshot?.(performance.now() - startedAt)
+          }
           for (const raw of page) {
             const row = asRecord(raw)
             const sessionId = row ? extractString(row.session_id) : null
@@ -145,7 +149,10 @@ export function readOrcaJournalDiscoveryRows(args: {
           }
           const lastRaw = asRecord(page.at(-1))
           const nextAfter = typeof lastRaw?.session_id === 'string' ? lastRaw.session_id : null
-          if (nextAfter === null || nextAfter <= afterSessionId) {
+          if (
+            nextAfter === null ||
+            Buffer.compare(Buffer.from(nextAfter), Buffer.from(afterSessionId)) <= 0
+          ) {
             break
           }
           afterSessionId = nextAfter

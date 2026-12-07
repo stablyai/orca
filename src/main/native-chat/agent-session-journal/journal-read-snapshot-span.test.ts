@@ -1,15 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setActiveSink } from '../../observability/tracer'
 import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
 import type { OrcaJournalSqliteRequest } from '../../ai-vault/scanners/orca-journal/orca-journal-sqlite-protocol'
 import { OrcaJournalSqliteWorkerClient } from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker'
+import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import {
   JOURNAL_READ_SNAPSHOT_SLOW_MS,
-  recordLongJournalReadSnapshot
+  recordLongJournalReadSnapshot,
+  reportSlowReaderReply,
+  SlowSnapshotTimer
 } from './journal-read-snapshot-span'
 
 afterEach(() => {
   setActiveSink(null)
+  vi.restoreAllMocks()
 })
 
 function collectSpans(): { name: string; attributes: Record<string, unknown> }[] {
@@ -98,5 +102,78 @@ describe('journal read snapshot slow span', () => {
     } finally {
       client.dispose()
     }
+  })
+
+  it('tracks full fork capture lifetime from fork-prepare through sourceReleased and failure', () => {
+    const spans = collectSpans()
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+
+    const timer = new SlowSnapshotTimer()
+    timer.start('fork-prepare')
+    now += 4_000
+    expect(timer.attach({ type: 'fork-prepared', id: 1 }).snapshotMs).toBeUndefined()
+
+    timer.start('fork-next')
+    now += 2_000
+    const released = timer.attach({
+      type: 'fork-next',
+      id: 2,
+      result: { kind: 'progress', sourceReleased: true }
+    })
+    expect(released.snapshotMs).toBe(6_000)
+    expect(released.snapshotOwner).toBe('fork-capture')
+    reportSlowReaderReply(released, 'fork-next')
+
+    // Releasing after sourceReleased must not emit a duplicate span.
+    timer.start('fork-release')
+    now += 1_000
+    expect(timer.attach({ type: 'released', id: 3 }).snapshotMs).toBeUndefined()
+
+    // A slow fork-prepare failure (no reply id / operationKind) still reports fork-capture.
+    timer.start('fork-prepare')
+    now += 5_500
+    const failed = timer.attach({ type: 'failed' })
+    expect(failed.snapshotMs).toBe(5_500)
+    expect(failed.snapshotOwner).toBe('fork-capture')
+    reportSlowReaderReply(failed)
+
+    expect(spans).toHaveLength(2)
+    expect(spans[0].attributes).toMatchObject({
+      'journal_read.owner': 'fork-capture',
+      'journal_read.duration_ms': 6_000
+    })
+    expect(spans[1].attributes).toMatchObject({
+      'journal_read.owner': 'fork-capture',
+      'journal_read.duration_ms': 5_500
+    })
+  })
+
+  it('preserves slow-snapshot telemetry when measureJournalReaderReply rejects an oversized reply', () => {
+    const spans = collectSpans()
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+
+    const timer = new SlowSnapshotTimer()
+    timer.start('point')
+    now += 6_100
+    const { reply: limited } = measureJournalReaderReply(
+      {
+        type: 'point',
+        id: 7,
+        result: { kind: 'outline', outline: 'x'.repeat(2_048) as never }
+      },
+      128
+    )
+    expect(limited.type).toBe('failed')
+    const timed = timer.attach(limited)
+    expect(timed.snapshotMs).toBe(6_100)
+    reportSlowReaderReply(timed, 'point')
+    expect(spans).toHaveLength(1)
+    expect(spans[0].attributes).toMatchObject({
+      'journal_read.owner': 'reader-pool',
+      'journal_read.duration_ms': 6_100,
+      'journal_read.operation': 'point'
+    })
   })
 })

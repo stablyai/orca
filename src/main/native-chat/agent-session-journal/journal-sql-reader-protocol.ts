@@ -46,6 +46,7 @@ type JournalSqlReaderReplyCharge = {
   bytes?: number
   creditWaitExpired?: true
   snapshotMs?: number
+  snapshotOwner?: 'fork-capture'
 }
 export type JournalSqlReaderReply = (
   | { type: 'legacy-proof'; id: number; page: LegacyProofPage }

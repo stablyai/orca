@@ -28,32 +28,62 @@ export function recordLongJournalReadSnapshot(
   }).end()
 }
 
-export function withSlowSnapshot<T extends object>(
-  message: T,
-  durationMs: number | undefined
-): T & { snapshotMs?: number } {
-  return durationMs !== undefined && durationMs >= JOURNAL_READ_SNAPSHOT_SLOW_MS
-    ? { ...message, snapshotMs: durationMs }
-    : message
-}
-
 export class SlowSnapshotTimer {
-  private startedAt: number | undefined
-  start(enabled: boolean): void {
-    this.startedAt = enabled ? performance.now() : undefined
+  private opStartedAt: number | undefined
+  private forkStartedAt: number | undefined
+
+  start(kind: string): void {
+    if (kind === 'fork-prepare') {
+      this.opStartedAt = undefined
+      this.forkStartedAt = performance.now()
+    } else if (kind.startsWith('fork-')) {
+      this.opStartedAt = undefined
+    } else {
+      this.opStartedAt = performance.now()
+    }
   }
-  attach<T extends object>(message: T): T & { snapshotMs?: number } {
-    const started = this.startedAt
-    this.startedAt = undefined
-    return started === undefined ? message : withSlowSnapshot(message, performance.now() - started)
+
+  attach<T extends { type: string; result?: unknown }>(
+    message: T
+  ): T & { snapshotMs?: number; snapshotOwner?: 'fork-capture' } {
+    if (this.opStartedAt !== undefined) {
+      const durationMs = performance.now() - this.opStartedAt
+      this.opStartedAt = undefined
+      return durationMs >= JOURNAL_READ_SNAPSHOT_SLOW_MS
+        ? { ...message, snapshotMs: durationMs }
+        : message
+    }
+    if (this.forkStartedAt !== undefined && this.endsForkSnapshot(message)) {
+      const durationMs = performance.now() - this.forkStartedAt
+      this.forkStartedAt = undefined
+      return durationMs >= JOURNAL_READ_SNAPSHOT_SLOW_MS
+        ? { ...message, snapshotMs: durationMs, snapshotOwner: 'fork-capture' }
+        : message
+    }
+    return message
+  }
+
+  private endsForkSnapshot(message: { type: string; result?: unknown }): boolean {
+    if (message.type === 'failed' || message.type === 'released') {
+      return true
+    }
+    if (message.type === 'fork-next' && typeof message.result === 'object' && message.result) {
+      const step = message.result as { kind?: string; sourceReleased?: boolean }
+      return step.kind === 'progress' && step.sourceReleased === true
+    }
+    return false
   }
 }
 
 export function reportSlowReaderReply(
-  reply: { snapshotMs?: number },
+  reply: { snapshotMs?: number; snapshotOwner?: 'fork-capture' },
   operationKind?: string
 ): void {
   if (reply.snapshotMs !== undefined) {
-    recordLongJournalReadSnapshot('reader-pool', reply.snapshotMs, operationKind)
+    const owner: JournalReadSnapshotOwner =
+      reply.snapshotOwner === 'fork-capture' || operationKind?.startsWith('fork-')
+        ? 'fork-capture'
+        : 'reader-pool'
+    recordLongJournalReadSnapshot(owner, reply.snapshotMs, operationKind)
   }
 }
