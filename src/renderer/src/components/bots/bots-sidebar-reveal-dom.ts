@@ -96,3 +96,16 @@ export function findRevealedGroupTurnRow(
     `[data-native-chat-assistant-message-id="${escapeAttribute(syntheticId)}"]`
   )
 }
+
+/** Finds a group remote-ask row inside its post by messageId and requestId. */
+export function findRevealedGroupMailRow(
+  root: HTMLElement | null,
+  messageId: string,
+  requestId: string
+): HTMLElement | null {
+  return (
+    root?.querySelector<HTMLElement>(
+      `[data-group-post="${escapeAttribute(messageId)}"] [data-group-remote-ask="${escapeAttribute(requestId)}"]`
+    ) ?? null
+  )
+}

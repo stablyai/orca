@@ -1,139 +1,29 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
-import { callBotGroupRpc } from '@/lib/bot-group-rpc'
-import {
-  botGroupCompletedReply,
-  type BotGroup,
-  type BotGroupMessage,
-  type BotGroupReplyPreview
-} from '../../../../shared/bots/bot-group'
-import type { BotGroupTranscript } from '../../../../shared/bots/bot-group-transcript'
+import { botGroupCompletedReply } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { openNativeChatSubagent } from '../native-chat/subagents/native-chat-open-subagent'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import {
-  escapeAttribute,
+  botGroupReplyRoomKey,
+  findBotGroupMailReply,
+  finishBotGroupReplyReveal,
+  isPendingBotGroupReplyReveal,
+  type BotGroupReplyReveal
+} from './bot-group-reply-reveal-store'
+import {
+  findRevealedGroupMailRow,
   findRevealedGroupTurnRow,
   flashRevealedRow
 } from './bots-sidebar-reveal-dom'
 import type { useBotGroupTranscript } from './use-bot-group-transcript'
 import type { useBotTranscriptFollow } from './use-bot-transcript-follow'
 
-export type BotGroupReplyReveal =
-  | { kind: 'reply'; reply: BotGroupReplyPreview }
-  | { kind: 'missing' }
-
-const pending = new Map<string, BotGroupReplyReveal>()
-const listeners = new Set<() => void>()
-let press = 0
-
-function roomKey(hostId: ExecutionHostId, roomId: string): string {
-  return `${hostId}\0${roomId}`
-}
-
-function publish(): void {
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-export function useBotGroupReplyReveal(
-  hostId: ExecutionHostId | undefined,
-  roomId: string,
-  threadId: string | undefined
-): BotGroupReplyReveal | null {
-  const key = hostId && !threadId ? roomKey(hostId, roomId) : null
-  return useSyncExternalStore(
-    subscribe,
-    () => (key ? (pending.get(key) ?? null) : null),
-    () => null
-  )
-}
-
-function finishBotGroupReplyReveal(key: string, request: BotGroupReplyReveal): void {
-  if (pending.get(key) === request) {
-    pending.delete(key)
-    publish()
-  }
-}
-
-function findMailReply(
-  post: BotGroupMessage | undefined,
-  reply: Extract<BotGroupReplyPreview, { source: 'mail' }>
-) {
-  return post?.remoteAsks?.find(
-    (ask) =>
-      ask.requestId === reply.requestId &&
-      ask.environmentId === reply.environmentId &&
-      ask.botId === reply.botId &&
-      ask.reply?.kind === 'answer' &&
-      (!reply.replyMessageId ||
-        !ask.reply.messageId ||
-        ask.reply.messageId === reply.replyMessageId)
-  )
-}
-
-/** Opens the group's main room and queues a reveal for the exact reply shown in the sidebar row. */
-export async function revealBotGroupReply(
-  group: BotGroup,
-  reply: BotGroupReplyPreview,
-  onOpen: () => void
-): Promise<void> {
-  const selected = ++press
-  pending.clear()
-  publish()
-  try {
-    const page = await callBotGroupRpc<BotGroupTranscript>(group, 'bots.groups.read', {
-      groupId: group.id,
-      beforeSequence: reply.sequence + 1
-    })
-    if (selected !== press) {
-      return
-    }
-    const post = page.messages.find((message) => message.id === reply.messageId)
-    const found =
-      reply.source === 'mail'
-        ? Boolean(findMailReply(post, reply))
-        : Boolean(
-            post?.turns.some(
-              (turn) => turn.operationId === reply.operationId && turn.botId === reply.botId
-            )
-          )
-    const opened = await openBotGroupRoom(
-      page.group,
-      group.id,
-      page.group.name,
-      () => selected === press
-    )
-    if (opened && selected === press) {
-      pending.set(
-        roomKey(page.group.hostId, group.id),
-        found ? { kind: 'reply', reply } : { kind: 'missing' }
-      )
-      publish()
-      onOpen()
-    }
-  } catch (error) {
-    if (
-      selected === press &&
-      !(error instanceof BotGroupRoomUnavailableError && error.userNotified)
-    ) {
-      toast.error(
-        translate('bots.groups.openUnavailable', 'Could not open “{{name}}”.', {
-          name: group.name
-        })
-      )
-    }
-  }
-}
+export {
+  revealBotGroupReply,
+  useBotGroupReplyReveal,
+  type BotGroupReplyReveal
+} from './bot-group-reply-reveal-store'
 
 export function useBotGroupReplyJump(
   room: { hostId: ExecutionHostId | undefined; roomId: string; threadId: string | undefined },
@@ -149,13 +39,20 @@ export function useBotGroupReplyJump(
   const [missingReply, setMissingReply] = useState(false)
   const clearMissingReply = useCallback(() => setMissingReply(false), [])
   const pagingRef = useRef<{ reveal: BotGroupReplyReveal; inFlight: boolean } | null>(null)
-  const key = hostId && !threadId ? roomKey(hostId, roomId) : null
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+  const key = hostId && !threadId ? botGroupReplyRoomKey(hostId, roomId) : null
   const selectedReply = replyReveal?.kind === 'reply' ? replyReveal.reply : null
   const post = selectedReply
     ? transcript.data?.messages.find((message) => message.id === selectedReply.messageId)
     : undefined
   const targetMail =
-    selectedReply?.source === 'mail' ? findMailReply(post, selectedReply) : undefined
+    selectedReply?.source === 'mail' ? findBotGroupMailReply(post, selectedReply) : undefined
   const targetTurn =
     selectedReply && selectedReply.source !== 'mail'
       ? post?.turns.find(
@@ -175,14 +72,19 @@ export function useBotGroupReplyJump(
     : undefined
 
   useEffect(() => {
-    if (!key || !replyReveal || !visible || pending.get(key) !== replyReveal) {
+    if (!key || !replyReveal || !visible || !isPendingBotGroupReplyReveal(key, replyReveal)) {
       return
     }
     let cancelled = false
-    const finish = (missing: boolean) => {
-      if (!cancelled && pending.get(key) === replyReveal) {
+    const settle = (missing: boolean) => {
+      if (mountedRef.current && isPendingBotGroupReplyReveal(key, replyReveal)) {
         setMissingReply(missing)
         finishBotGroupReplyReveal(key, replyReveal)
+      }
+    }
+    const finish = (missing: boolean) => {
+      if (!cancelled) {
+        settle(missing)
       }
     }
     if (!selectedReply) {
@@ -201,7 +103,7 @@ export function useBotGroupReplyJump(
         transcript.earlierSequence !== undefined &&
         selectedReply.sequence < transcript.earlierSequence
       ) {
-        void transcript.loadEarlierPage().catch(() => finish(true))
+        void transcript.loadEarlierPage().catch(() => settle(true))
       } else {
         finish(true)
       }
@@ -209,8 +111,10 @@ export function useBotGroupReplyJump(
     }
     if (targetMail) {
       const frame = requestAnimationFrame(() => {
-        const row = follow.contentRef.current?.querySelector<HTMLElement>(
-          `[data-group-post="${escapeAttribute(selectedReply.messageId)}"] [data-group-remote-ask="${escapeAttribute(targetMail.requestId)}"]`
+        const row = findRevealedGroupMailRow(
+          follow.contentRef.current,
+          selectedReply.messageId,
+          targetMail.requestId
         )
         if (row) {
           follow.revealRow(row)
@@ -259,10 +163,15 @@ export function useBotGroupReplyJump(
                 pagingRef.current.inFlight = false
               }
               if (result === 'failed' || result === 'unchanged' || result === 'exhausted') {
-                finish(true)
+                settle(true)
               }
             },
-            () => finish(true)
+            () => {
+              if (pagingRef.current?.reveal === replyReveal) {
+                pagingRef.current.inFlight = false
+              }
+              settle(true)
+            }
           )
         }
       })
