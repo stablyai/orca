@@ -22,7 +22,12 @@ const EXIT_LINE = /^\[Command exited with code (-?\d+)\](?:\n|$)/u
 function batchEntries(output: unknown): z.infer<typeof batchSchema> | undefined {
   try {
     const items =
-      typeof output === 'string' ? output.split('\n').map((line) => JSON.parse(line)) : output
+      typeof output === 'string'
+        ? output
+            .split(/\r?\n/)
+            .filter((line) => line.trim().length > 0)
+            .map((line) => JSON.parse(line))
+        : output
     return batchSchema.safeParse(Array.isArray(items) ? items : [items]).data
   } catch {
     return undefined
