@@ -2,9 +2,20 @@ import { useContext, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { chatShellCommand } from './chat-shell-command'
-import { NativeChatCommandSourceContext } from './native-chat-command-source'
+import { chatShellCommand, type ChatShellCommand } from './chat-shell-command'
+import {
+  NativeChatCommandSourceContext,
+  type NativeChatCommandSource
+} from './native-chat-command-source'
 import { Button } from '@/components/ui/button'
+
+async function runChatCommand(
+  source: NativeChatCommandSource,
+  startup: ChatShellCommand
+): Promise<void> {
+  const { openChatCommandToRight } = await import('./open-chat-command-to-right')
+  await openChatCommandToRight(source, startup)
+}
 
 export function NativeChatRunCommandButton({
   language,
@@ -33,21 +44,20 @@ export function NativeChatRunCommandButton({
       title={label}
       aria-label={label}
       disabled={opening}
-      onClick={async (event) => {
+      onClick={(event) => {
         if (pending.current || event.detail > 1) {
           return
         }
         pending.current = true
         setOpening(true)
-        try {
-          const { openChatCommandToRight } = await import('./open-chat-command-to-right')
-          await openChatCommandToRight(source, startup)
-        } catch (error) {
-          toast.error(error instanceof Error ? error.message : String(error))
-        } finally {
-          pending.current = false
-          setOpening(false)
-        }
+        void runChatCommand(source, startup)
+          .catch((error: unknown) =>
+            toast.error(error instanceof Error ? error.message : String(error))
+          )
+          .finally(() => {
+            pending.current = false
+            setOpening(false)
+          })
       }}
     >
       <Play className="size-3.5" />
