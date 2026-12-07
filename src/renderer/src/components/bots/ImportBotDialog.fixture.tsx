@@ -25,6 +25,25 @@ const SEVERAL: BotImportSource[] = [
     bots: [{ agent: 'main', name: 'main', path: '~/.openclaw', absolutePath: '/home/me/.openclaw' }]
   }
 ]
+const MANY: BotImportSource[] = [
+  {
+    app: 'hermes',
+    home: '~/.hermes',
+    bots: ['Aster', 'Bracken', 'Cedar', 'Dune', 'Ember'].map((name) =>
+      hermes(name.toLowerCase(), name)
+    )
+  },
+  {
+    app: 'openclaw',
+    home: '~/.openclaw',
+    bots: ['Fern', 'Grove'].map((name) => ({
+      agent: name.toLowerCase(),
+      name,
+      path: `~/.openclaw/${name}`,
+      absolutePath: `/home/me/.openclaw/${name}`
+    }))
+  }
+]
 const LONG: BotImportSource[] = [
   {
     app: 'hermes',
@@ -119,15 +138,21 @@ const buttonNamed = (text: string) => () =>
     (button) => button.textContent === text
   )
 
-export const severalOpen = defineFixture({
-  ...fixture(420, SEVERAL),
+export const many = defineFixture(fixture(420, MANY, undefined, 760))
+export const manySearch = defineFixture({
+  ...fixture(420, MANY, undefined, 760),
   interact: async () => {
-    const trigger = await waitFor(
-      () => document.querySelector<HTMLElement>('[role="dialog"] h2 button'),
-      'the source switcher'
+    const input = await waitFor(
+      () => document.querySelector<HTMLInputElement>('[role="dialog"] [role="combobox"]'),
+      'the bot search'
     )
-    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-    await waitFor(() => document.querySelector('[role="menuitemradio"]'), 'the source menu')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      input,
+      'openclaw'
+    )
+    input.focus()
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await waitFor(() => document.querySelector('[role="option"] mark'), 'a highlighted match')
   }
 })
 export const longNames = defineFixture(fixture(300, LONG, LONG_FIXTURE_COMPUTER))
