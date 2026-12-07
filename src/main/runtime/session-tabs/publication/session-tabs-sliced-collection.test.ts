@@ -54,6 +54,11 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     this.notifyMobileSessionTabsChangedNow(worktreeId, ++this.mobileSessionTabsChangeSequence)
   }
 
+  oweStatusBump(worktreeId: string): void {
+    this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
+    this.scheduleMobileSessionTabsChanged(worktreeId)
+  }
+
   removeWorktree(worktreeId: string): void {
     this.mobileSessionTabsByWorktree.delete(worktreeId)
     this.notifyMobileSessionTabsRemoved(worktreeId)
@@ -124,10 +129,12 @@ afterEach(() => {
 })
 
 describe('sliced session-tabs frame collection', () => {
-  it('redoes listAll when a worktree changes or is removed mid-slice', async () => {
+  it('redoes only changed worktrees on listAll including already-projected, later-index, and owed-status updates', async () => {
     const runtime = await createRuntime()
+    runtime.seedWorktree('repo::/wt-4', 'Unchanged 4', 1)
     forceYieldAfterEveryFrame(() => {
-      runtime.updateWorktreeNow('repo::/wt-1', 'Updated mid-slice', 2)
+      runtime.updateWorktreeNow('repo::/wt-1', 'Updated earlier', 2)
+      runtime.updateWorktreeNow('repo::/wt-2', 'Updated later', 2)
       runtime.removeWorktree('repo::/wt-3')
     })
 
@@ -138,10 +145,35 @@ describe('sliced session-tabs frame collection', () => {
       requestId: 'req-list-all'
     })
 
-    expect(reply.snapshots.map((frame) => frame.worktree)).toEqual(['repo::/wt-1', 'repo::/wt-2'])
-    expect(reply.snapshots[0]?.tabs[0]?.title).toBe('Updated mid-slice')
+    expect(reply.snapshots.map((frame) => frame.worktree)).toEqual([
+      'repo::/wt-1',
+      'repo::/wt-2',
+      'repo::/wt-4'
+    ])
+    expect(reply.snapshots[0]?.tabs[0]?.title).toBe('Updated earlier')
     expect(reply.snapshots[0]?.snapshotVersion).toBe(2)
-    // Only the 1 changed worktree is re-projected; unchanged wt-2 is reused (3 initial + 1 redo).
+    expect(reply.snapshots[1]?.tabs[0]?.title).toBe('Updated later')
+    expect(reply.snapshots[1]?.snapshotVersion).toBe(2)
+    expect(reply.snapshots[2]?.tabs[0]?.title).toBe('Unchanged 4')
+    // 4 initial + 2 changed (wt-1, wt-2); unchanged wt-4 is reused without re-projection.
+    expect(runtime.projectedCount).toBe(6)
+  })
+
+  it('re-projects a worktree when a deferred status bump is owed mid-slice without replacing the snapshot object', async () => {
+    const runtime = await createRuntime()
+    forceYieldAfterEveryFrame(() => {
+      runtime.oweStatusBump('repo::/wt-1')
+    })
+
+    const reply = await listSessionTabsInventory({
+      runtime,
+      clientId: 'desktop-renderer',
+      caller: { kind: 'desktop' },
+      requestId: 'req-owed-status'
+    })
+
+    expect(reply.snapshots[0]?.snapshotVersion).toBe(2)
+    // 3 initial + 1 owed worktree (wt-1); unchanged wt-2 and wt-3 are reused.
     expect(runtime.projectedCount).toBe(4)
   })
 

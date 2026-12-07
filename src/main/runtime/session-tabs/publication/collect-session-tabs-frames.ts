@@ -9,6 +9,7 @@ const FRAME_SLICE_BUDGET_MS = 8
 export type SlicedFrameCollectionDeps = {
   readSnapshots: () => Iterable<RuntimeMobileSessionTabsSnapshot>
   readCurrentSnapshot: (worktreeId: string) => RuntimeMobileSessionTabsSnapshot | undefined
+  readFreshnessToken: (worktreeId: string) => unknown
   readChangeSequence: () => number
   projectFrame: (snapshot: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsResult
   finalize: (frames: RuntimeMobileSessionTabsResult[]) => RuntimeMobileSessionTabsResult[]
@@ -57,18 +58,20 @@ export async function collectSlicedMobileSessionTabsFrames(
   const projected: RuntimeMobileSessionTabsResult[] = []
   const projectedByWorktree = new Map<
     string,
-    { snapshot: RuntimeMobileSessionTabsSnapshot; frame: RuntimeMobileSessionTabsResult }
+    { token: unknown; frame: RuntimeMobileSessionTabsResult }
   >()
   let sliceStart = performance.now()
   for (let index = 0; index < snapshotList.length; index += 1) {
     const snapshot = snapshotList[index]
+    const wasCurrent =
+      Boolean(deps.redoOnChange) && deps.readCurrentSnapshot(snapshot.worktree) === snapshot
     const frame = deps.projectFrame(snapshot)
     projected.push(frame)
-    if (deps.redoOnChange) {
-      projectedByWorktree.set(snapshot.worktree, {
-        snapshot: deps.readCurrentSnapshot(snapshot.worktree) ?? snapshot,
-        frame
-      })
+    if (wasCurrent) {
+      const token = deps.readFreshnessToken(snapshot.worktree)
+      if (token !== undefined) {
+        projectedByWorktree.set(snapshot.worktree, { token, frame })
+      }
     }
     if (
       index + 1 < snapshotList.length &&
@@ -92,7 +95,8 @@ export async function collectSlicedMobileSessionTabsFrames(
       const baseFrames = didRedo
         ? [...deps.readSnapshots()].map((snapshot) => {
             const cached = projectedByWorktree.get(snapshot.worktree)
-            return cached && cached.snapshot === snapshot
+            const token = deps.readFreshnessToken(snapshot.worktree)
+            return cached && token !== undefined && cached.token === token
               ? cached.frame
               : deps.projectFrame(snapshot)
           })
@@ -104,6 +108,6 @@ export async function collectSlicedMobileSessionTabsFrames(
     })
   } finally {
     deps.signal?.removeEventListener('abort', releaseProjected)
-    releaseProjected()
+    projectedByWorktree.clear()
   }
 }

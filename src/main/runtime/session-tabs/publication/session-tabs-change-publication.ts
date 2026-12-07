@@ -130,6 +130,10 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     return await collectSlicedMobileSessionTabsFrames({
       readSnapshots,
       readCurrentSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+      readFreshnessToken: (worktreeId) =>
+        this.mobileSessionTabsByWorktree.hasOwedVersion(worktreeId)
+          ? undefined
+          : this.mobileSessionTabsByWorktree.deliverySource(worktreeId),
       readChangeSequence: () => this.mobileSessionTabsChangeSequence,
       projectFrame: (snapshot) => this.toMobileSessionTabsResult(snapshot),
       finalize: (baseFrames) => {
