@@ -14,7 +14,7 @@ import { publishWorkspaceViewChanges } from './client/settings/runtime-workspace
 import { publishBotViewChanges } from '../bots/bot-view-change-publication'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithClosedTabReopen } from './session-tabs/reopen/closed-tab-reopen-runtime'
+import { OrcaRuntimeWithChatAgentWatchdog } from './session-lifecycle/chat-agent-watchdog/chat-agent-watchdog-runtime'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -68,7 +68,7 @@ import { watchPairedServerAskListening } from './orchestration/federation/paired
 import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
+class OrcaRuntimeService extends OrcaRuntimeWithChatAgentWatchdog {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -199,7 +199,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithClosedTabReopen>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithChatAgentWatchdog>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()

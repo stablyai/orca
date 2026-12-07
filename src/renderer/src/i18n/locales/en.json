@@ -24129,6 +24129,27 @@
       "dock": {
         "label": "Message box and prompts"
       },
+      "agentPresence": {
+        "exited": "{{agent}} is no longer running in this terminal. Sending is paused so nothing is typed into the shell.",
+        "exitedWithCode": "{{agent}} exited (exit {{code}}). Sending is paused so nothing is typed into the shell.",
+        "stoppedBySignal": "{{agent}} was stopped by {{signal}} (exit {{code}}). Sending is paused so nothing is typed into the shell.",
+        "killed": "{{agent}} was killed (exit {{code}}, often out of memory). Sending is paused so nothing is typed into the shell.",
+        "restartedNewSession": "{{agent}} restarted in a new session. Earlier messages are not part of its context.",
+        "runningAgain": "{{agent}} is running again.",
+        "resumeSession": "Resume session",
+        "noSessionToResume": "Orca has no session id for this chat, so it can't be resumed.",
+        "resumePreviousSession": "Resume previous session",
+        "resuming": "Resuming {{agent}}…",
+        "starting": "Starting a new {{agent}} session…",
+        "failed": {
+          "noResume": "Orca has no {{agent}} session to resume in this terminal. Start a new session instead.",
+          "heldElsewhere": "Another terminal is already running this {{agent}} session.",
+          "paneUnavailable": "This terminal is not open in an Orca window, so {{agent}} cannot be restarted in it.",
+          "noLaunchCommand": "Orca could not build a command to start {{agent}} here.",
+          "didNotStart": "{{agent}} did not start. Check the terminal, then try again.",
+          "suspended": "{{agent}} is suspended in this terminal. Bring it back with fg instead of resuming it again."
+        }
+      },
       "googleOffer": {
         "useAccount": "Use {{email}} for Google.",
         "reconnect": "Reconnect {{email}}",
@@ -24227,6 +24248,24 @@
         "sampleCall": "Sample call",
         "sampleNote": "Starts a real run",
         "send": "Send"
+      },
+      "agentWatchdog": {
+        "killedOom": "{{agent}} was killed because the system ran out of memory.",
+        "killed": "{{agent}} was killed (exit {{code}}).",
+        "crashed": "{{agent}} stopped unexpectedly (exit {{code}}).",
+        "clean": "{{agent}} exited.",
+        "interrupted": "{{agent}} was stopped with Ctrl+C.",
+        "gone": "{{agent}} is no longer running.",
+        "restarting": "{{cause}} Resuming it in the same session (try {{attempt}} of {{max}})…",
+        "cannotResume": "{{cause}} Its session can't be resumed: the history file is gone or belongs to another account.",
+        "gaveUp": "{{cause}} It stopped {{count}} times in {{minutes}} minutes, so Orca stopped restarting it.",
+        "exited": "{{cause}} Sending is paused so nothing is typed into the shell.",
+        "held": "Your waiting messages are sent once {{agent}} is running again.",
+        "stopRetrying": "Stop retrying",
+        "restartWithHistory": "Restart with history",
+        "startFresh": "Start fresh",
+        "discardHeld": "Discard waiting messages",
+        "closeChat": "Close chat"
       },
       "reply": {
         "showOriginal": "Show the original message",
@@ -24911,6 +24950,11 @@
         "promptSuggestionsCopy": "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage.",
         "promptSuggestionsSearchNext": "next prompt",
         "promptSuggestionsSearchGhost": "ghost text",
+        "agentAutoRestartTitle": "Restart stopped chat agents",
+        "agentAutoRestartCopy": "When a chat's agent is killed or crashes, Orca resumes it in the same session with the same settings, up to 3 times in 10 minutes. Never after /exit or Ctrl+C.",
+        "agentAutoRestartToggle": "Toggle automatic restart of chat agents",
+        "agentAutoRestartSearchCrash": "crash",
+        "agentAutoRestartSearchMemory": "out of memory",
         "displayFolderAndBranchDetailsTitle": "Display folder and branch details",
         "composerDetailsSearchComposer": "composer",
         "composerDetailsSearchRow": "bottom row",

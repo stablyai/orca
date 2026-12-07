@@ -22988,6 +22988,45 @@
         },
         "stillFailing": "重新連線後仍然失敗。"
       },
+      "agentPresence": {
+        "exited": "{{agent}} 已不在此終端機中執行。已暫停傳送，以免內容輸入到 shell 中。",
+        "exitedWithCode": "{{agent}} 已結束（結束代碼 {{code}}）。已暫停傳送，以免內容輸入到 shell 中。",
+        "stoppedBySignal": "{{agent}} 被 {{signal}} 停止（結束代碼 {{code}}）。已暫停傳送，以免內容輸入到 shell 中。",
+        "killed": "{{agent}} 被終止（結束代碼 {{code}}，通常是記憶體不足）。已暫停傳送，以免內容輸入到 shell 中。",
+        "restartedNewSession": "{{agent}} 已在新的工作階段中重新啟動。先前的訊息不在其上下文中。",
+        "runningAgain": "{{agent}} 已重新執行。",
+        "resumeSession": "繼續工作階段",
+        "noSessionToResume": "Orca 沒有這個聊天的工作階段 ID，因此無法繼續。",
+        "resumePreviousSession": "繼續上一個工作階段",
+        "resuming": "正在繼續 {{agent}}…",
+        "starting": "正在啟動新的 {{agent}} 工作階段…",
+        "failed": {
+          "noResume": "Orca 沒有可在此終端機中繼續的 {{agent}} 工作階段。請改為開始新的工作階段。",
+          "heldElsewhere": "另一個終端機已在執行此 {{agent}} 工作階段。",
+          "paneUnavailable": "此終端機未在 Orca 視窗中開啟，因此無法在其中重新啟動 {{agent}}。",
+          "noLaunchCommand": "Orca 無法在此處產生啟動 {{agent}} 的指令。",
+          "didNotStart": "{{agent}} 未啟動。請檢查終端機，然後再試一次。",
+          "suspended": "{{agent}} 在此終端機中已暫停。請用 fg 將其帶回，而不是再次繼續工作階段。"
+        }
+      },
+      "agentWatchdog": {
+        "killedOom": "系統記憶體不足，{{agent}} 已被終止。",
+        "killed": "{{agent}} 已被終止（結束代碼 {{code}}）。",
+        "crashed": "{{agent}} 意外停止（結束代碼 {{code}}）。",
+        "clean": "{{agent}} 已結束。",
+        "interrupted": "{{agent}} 已被 Ctrl+C 停止。",
+        "gone": "{{agent}} 已不在執行。",
+        "restarting": "{{cause}} 正在同一工作階段中恢復（第 {{attempt}} 次，共 {{max}} 次）…",
+        "cannotResume": "{{cause}} 無法恢復此工作階段：記錄檔已不存在或屬於其他帳號。",
+        "gaveUp": "{{cause}} 它在 {{minutes}} 分鐘內停止了 {{count}} 次，因此 Orca 不再重新啟動它。",
+        "exited": "{{cause}} 已暫停傳送，避免任何內容輸入到 shell。",
+        "held": "等待中的訊息會在 {{agent}} 再次執行後送出。",
+        "stopRetrying": "停止重試",
+        "restartWithHistory": "帶記錄重新啟動",
+        "startFresh": "重新開始",
+        "discardHeld": "捨棄等待中的訊息",
+        "closeChat": "關閉聊天"
+      },
       "reply": {
         "action": "回覆",
         "showOriginal": "顯示原始訊息",
@@ -23597,7 +23636,12 @@
         "promptSuggestionsTitle": "建議的提示詞",
         "promptSuggestionsCopy": "Claude 或 Codex 回覆後，它對你下一則訊息的猜測會顯示在空白的訊息框中。按 Tab 即可使用。每次猜測都是一次額外請求，會計入該代理程式的用量。",
         "promptSuggestionsSearchNext": "下一個提示詞",
-        "promptSuggestionsSearchGhost": "幽靈文字"
+        "promptSuggestionsSearchGhost": "幽靈文字",
+        "agentAutoRestartTitle": "重新啟動已停止的聊天代理",
+        "agentAutoRestartCopy": "聊天的代理被終止或當機時，Orca 會以相同設定在同一工作階段中恢復它，10 分鐘內最多 3 次。/exit 或 Ctrl+C 之後不會。",
+        "agentAutoRestartToggle": "切換聊天代理自動重新啟動",
+        "agentAutoRestartSearchCrash": "當機",
+        "agentAutoRestartSearchMemory": "記憶體不足"
       },
       "voice": {
         "dictationLanguage": {

@@ -265,6 +265,8 @@ export function createWebUiApi(): WebUiApi {
     replyAgentLaunchTabPublish: () => {},
     onRevealTerminalPane: () => noopUnsubscribe,
     replyTerminalPaneReveal: () => {},
+    onRequestPaneAgentRestart: () => noopUnsubscribe,
+    replyPaneAgentRestart: () => {},
     onApplyAgentPaneActivity: () => noopUnsubscribe,
     replyAgentPaneActivity: () => {},
     onSplitTerminal: () => noopUnsubscribe,

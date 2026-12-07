@@ -591,7 +591,8 @@
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
       "behind": "等待中 — 前面的消息需要处理",
-      "closed": "Orca 关闭前未发送"
+      "closed": "Orca 关闭前未发送",
+      "waitingForAgent": "代理再次运行后发送"
     },
     "receipt": {
       "cancelled": "取消",
@@ -1365,6 +1366,24 @@
       "today": "今天 {{time}}",
       "yesterday": "昨天 {{time}}"
     },
+    "agentPresence": {
+      "exited": "{{agent}} 已不在此终端中运行。已暂停发送，以免内容被输入到 Shell 中。",
+      "restartedNewSession": "{{agent}} 已在新会话中重新启动。之前的消息不在其上下文中。",
+      "runningAgain": "{{agent}} 已重新运行。",
+      "resumeSession": "恢复会话",
+      "noSessionToResume": "Orca 没有此聊天的会话 ID，因此无法恢复。",
+      "resumePreviousSession": "恢复之前的会话",
+      "resuming": "正在恢复 {{agent}}…",
+      "starting": "正在启动新的 {{agent}} 会话…",
+      "failed": {
+        "noResume": "Orca 在此终端中没有可恢复的 {{agent}} 会话。请改为开始新会话。",
+        "heldElsewhere": "另一个终端已在运行此 {{agent}} 会话。",
+        "paneUnavailable": "此终端未在你电脑上的 Orca 窗口中打开，因此无法在其中重启 {{agent}}。",
+        "noLaunchCommand": "Orca 无法在此处生成启动 {{agent}} 的命令。",
+        "didNotStart": "{{agent}} 未能启动。请检查终端后重试。",
+        "suspended": "{{agent}} 在此终端中已挂起。请用 fg 将其恢复，而不是再次恢复会话。"
+      }
+    },
     "pairedServerAsk": {
       "title": "{{from}} 想给这台电脑上的 {{to}} 发消息",
       "once": "允许一次",
@@ -1375,6 +1394,22 @@
       "serverAccess": "允许 {{server}} 上的代理向这里的机器人发送消息吗？",
       "allow": "允许",
       "notNow": "暂不"
+    },
+    "agentWatchdog": {
+      "killedOom": "系统内存不足，{{agent}} 已被终止。",
+      "killed": "{{agent}} 已被终止（退出码 {{code}}）。",
+      "crashed": "{{agent}} 意外停止（退出码 {{code}}）。",
+      "clean": "{{agent}} 已退出。",
+      "interrupted": "{{agent}} 已被 Ctrl+C 停止。",
+      "gone": "{{agent}} 已不在运行。",
+      "restarting": "{{cause}} 正在同一会话中恢复（第 {{attempt}} 次，共 {{max}} 次）…",
+      "cannotResume": "{{cause}} 无法恢复此会话：历史文件已不存在或属于其他账号。",
+      "gaveUp": "{{cause}} 它在 {{minutes}} 分钟内停止了 {{count}} 次，因此 Orca 不再重新启动它。",
+      "exited": "{{cause}} 已暂停发送，避免任何内容输入到 shell。",
+      "stopRetrying": "停止重试",
+      "restartWithHistory": "带历史重新启动",
+      "startFresh": "重新开始",
+      "closeChat": "关闭聊天"
     }
   },
   "common": {

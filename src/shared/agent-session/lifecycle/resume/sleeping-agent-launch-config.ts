@@ -3,6 +3,8 @@ export type SleepingAgentLaunchConfig = {
   agentArgs: string
   agentEnv: Record<string, string>
   ompResumeFilePath?: string
+  /** The launch's chosen model flags, which a plain resume leaves out; a pane's own restart puts them back. */
+  launchModelArgs?: string
 }
 
 export function buildSleepingAgentLaunchConfig(args: {
@@ -10,12 +12,32 @@ export function buildSleepingAgentLaunchConfig(args: {
   agentArgs?: string | null
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
+  launchModelArgs?: string | null
 }): SleepingAgentLaunchConfig {
   return {
     ...(args.agentCommand?.trim() ? { agentCommand: args.agentCommand } : {}),
     agentArgs: args.agentArgs ?? '',
     // Startup env may contain prompt/pane transport; persist only Orca-managed launch inputs.
     agentEnv: args.agentEnv ? { ...args.agentEnv } : {},
-    ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {})
+    ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {}),
+    ...(args.launchModelArgs?.trim() ? { launchModelArgs: args.launchModelArgs.trim() } : {})
+  }
+}
+
+const MODEL_FLAG = /(?:^|\s)['"]?(?:--model|-m)(?:[='"\s]|$)/
+
+/** The recipe a pane's own restart resumes with: the launch's model is put back unless the recorded command
+ *  already names one. Plain resumes (sleep, account moves) keep their recipe as recorded. */
+export function withLaunchModelArgs(
+  config: SleepingAgentLaunchConfig | undefined
+): SleepingAgentLaunchConfig | undefined {
+  const model = config?.launchModelArgs
+  if (!config || !model || MODEL_FLAG.test(config.agentCommand ?? config.agentArgs)) {
+    return config
+  }
+  return {
+    ...config,
+    ...(config.agentCommand ? { agentCommand: `${config.agentCommand} ${model}` } : {}),
+    agentArgs: config.agentArgs ? `${config.agentArgs} ${model}` : model
   }
 }
