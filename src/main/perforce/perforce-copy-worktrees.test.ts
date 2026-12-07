@@ -158,7 +158,11 @@ describe('adoptCopyAtPath', () => {
       synced.push(repo.id)
       return listing(copies)
     })
-    return { synced, syncCopies, host: { folderExists: () => true, syncCopies, ...overrides } }
+    return {
+      synced,
+      syncCopies,
+      host: { folderExists: async () => true, syncCopies, ...overrides }
+    }
   }
 
   it('syncs only the folder project the copy mirrors and adopts the copy it lists', async () => {
@@ -177,7 +181,7 @@ describe('adoptCopyAtPath', () => {
   })
 
   it('runs no p4 for a missing folder, a path outside the copy layout or another host', async () => {
-    const missing = host([], { folderExists: () => false })
+    const missing = host([], { folderExists: async () => false })
     await expect(adoptCopyAtPath(COPY, [GAME], missing.host)).resolves.toBe(false)
     const outside = host([])
     await expect(adoptCopyAtPath(join(ROOT, 'Game'), [GAME], outside.host)).resolves.toBe(false)

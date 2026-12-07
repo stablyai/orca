@@ -130,7 +130,7 @@ export async function adoptCopyAtPath(
   host: {
     requiredHostId?: ExecutionHostId
     /** Whether `path` exists on `repo`'s host. */
-    folderExists: (path: string, repo: Repo) => boolean
+    folderExists: (path: string, repo: Repo) => Promise<boolean>
     syncCopies: (repo: Repo) => Promise<WorkspaceCopyListResult>
   }
 ): Promise<boolean> {
@@ -145,7 +145,7 @@ export async function adoptCopyAtPath(
       !onHost ||
       !isFolderRepo(repo) ||
       !sources.has(key(repo.path)) ||
-      !host.folderExists(path, repo)
+      !(await host.folderExists(path, repo))
     ) {
       continue
     }

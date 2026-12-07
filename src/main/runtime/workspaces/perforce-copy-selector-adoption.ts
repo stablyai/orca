@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import {
   getRepoSshConnectionId,
   type ExecutionHostId
@@ -25,7 +25,12 @@ export abstract class RuntimeWorkspaceSelectorsWithCopyAdoption extends RuntimeW
         const adopted = await adoptCopyAtPath(path, this.store?.getRepos() ?? [], {
           requiredHostId,
           // Why: an SSH project's copy is on that host, so its listing decides instead.
-          folderExists: (path, repo) => Boolean(getRepoSshConnectionId(repo)) || existsSync(path),
+          folderExists: async (path, repo) =>
+            Boolean(getRepoSshConnectionId(repo)) ||
+            access(path).then(
+              () => true,
+              () => false
+            ),
           syncCopies: async (repo) =>
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: syncCopies answers with the copy listing it adopted from.
             (await this.runPerforceCopyOperationOnRepo(
