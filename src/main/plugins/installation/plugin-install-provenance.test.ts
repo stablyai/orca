@@ -65,7 +65,9 @@ describe('official listing attestation', () => {
   it('survives the lockfile and the immutable provenance record', async () => {
     const lock = parsePluginLockfile(
       JSON.parse(
-        JSON.stringify(serializePluginLockfile({ version: 1, plugins: { [ENTRY.pluginKey]: ENTRY } }))
+        JSON.stringify(
+          serializePluginLockfile({ version: 1, plugins: { [ENTRY.pluginKey]: ENTRY } })
+        )
       )
     )
     expect(lock.plugins[ENTRY.pluginKey]?.officialListing).toBe(true)

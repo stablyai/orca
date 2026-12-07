@@ -81,7 +81,10 @@ describe('keptSourceInfo', () => {
   it('never marks an external repository listed by the official catalog official', () => {
     for (const officialListing of [undefined, true, false]) {
       const kept = keptSourceInfo(
-        catalogRecord(EXTERNAL_PLUGIN_URL, officialListing === undefined ? {} : { officialListing }),
+        catalogRecord(
+          EXTERNAL_PLUGIN_URL,
+          officialListing === undefined ? {} : { officialListing }
+        ),
         OFFICIAL_REQUEST
       )
       expect(kept.official).toBe(false)
