@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import {
   reconcileUncertainSync,
   syncLocalBaseBranchToRemote,
@@ -73,15 +73,18 @@ function pruneReceipts(now: number): void {
   }
 }
 
-/** The repository's identity: a linked checkout prints an absolute (under WSL, Linux) path, the main one a relative one. */
+/** The repository's identity: a linked checkout prints an absolute (under WSL, Linux) path, the main one a relative one.
+ *  Byte-exact on Linux, where names that differ only in Unicode form are different repositories. */
 export async function localBaseBranchCommonDir(
   git: Pick<LocalBaseBranchGit, 'exec'>,
   repoPath: string,
-  options: Pick<GitWorktreeExecOptions, 'wslDistro'>
+  options: Pick<GitWorktreeExecOptions, 'wslDistro'>,
+  platform: NodeJS.Platform = process.platform
 ): Promise<string> {
   const { stdout } = await git.exec(['rev-parse', '--git-common-dir'], repoPath)
-  return normalizeRuntimePathForComparison(
-    gitCommonDirPath(stdout.replace(/\r?\n$/, ''), repoPath, options)
+  return normalizeRuntimePathForLocalPlatform(
+    gitCommonDirPath(stdout.replace(/\r?\n$/, ''), repoPath, options),
+    platform
   )
 }
 

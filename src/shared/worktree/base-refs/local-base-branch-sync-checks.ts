@@ -34,8 +34,8 @@ export async function checkEligible(
   // A fetch since the card was shown must not let Sync move the branch to a tip the remote left.
   if (
     remoteTrackingRef !== undefined &&
-    (!remoteTrackingRef.startsWith('refs/remotes/') ||
-      (await readTip(git, repoPath, remoteTrackingRef)) !== remoteOid)
+    (!(await isRemoteTrackingRef(git, repoPath, remoteTrackingRef)) ||
+      (await remoteTrackingMoved(git, repoPath, request)))
   ) {
     return { status: 'failed', reason: 'not_eligible' }
   }
@@ -90,6 +90,59 @@ export async function checkBranchFreeAt(
   }
   const use = await git.readBranchUse(repoPath, fullRef, true)
   return use.reserved || use.ownerPath ? { status: 'failed', reason: 'checked_out' } : undefined
+}
+
+async function isRemoteTrackingRef(
+  git: LocalBaseBranchGit,
+  repoPath: string,
+  ref: string
+): Promise<boolean> {
+  if (!ref.startsWith('refs/remotes/')) {
+    return false
+  }
+  try {
+    await git.exec(['check-ref-format', ref], repoPath)
+    return true
+  } catch (error) {
+    if (isGitExit(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** Whether the remote-tracking branch no longer points at `remoteOid`, read by its exact name; a failed read throws. */
+export async function remoteTrackingMoved(
+  git: LocalBaseBranchGit,
+  repoPath: string,
+  { remoteTrackingRef, remoteOid }: LocalBaseBranchSyncRequest
+): Promise<boolean> {
+  if (remoteTrackingRef === undefined) {
+    return false
+  }
+  try {
+    const { stdout } = await git.exec(
+      ['show-ref', '--verify', '--hash', '--', remoteTrackingRef],
+      repoPath
+    )
+    return stdout.trim() !== remoteOid
+  } catch (error) {
+    if (await isRefProvenAbsent(git, repoPath, remoteTrackingRef)) {
+      return true
+    }
+    throw error
+  }
+}
+
+/** A numeric exit code means the Git process ran to its end; a transport or abandoned-worker error does not. */
+export function isGitExit(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'number' &&
+    error.code > 0
+  )
 }
 
 export async function readTip(

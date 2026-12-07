@@ -299,16 +299,31 @@ describe('local base branch Sync on the host', () => {
   })
 })
 
-// WSL Git names a linked checkout's common dir by its Linux path; status and Undo from another
-// checkout of the same Windows-drive repo must still find their receipt.
-it('names one repository from its main and linked checkouts under WSL Git', async () => {
+describe('repository identity', () => {
   const printing = (stdout: string) => ({ exec: async () => ({ stdout }) })
-  const options = { wslDistro: 'Ubuntu' }
-  expect(
-    await localBaseBranchCommonDir(
-      printing('/mnt/c/Users/dev/repo/.git\n'),
-      'C:\\Users\\dev\\repo-task',
-      options
+
+  // WSL Git names a linked checkout's common dir by its Linux path; status and Undo from another
+  // checkout of the same Windows-drive repo must still find their receipt.
+  it('names one repository from its main and linked checkouts under WSL Git', async () => {
+    const options = { wslDistro: 'Ubuntu' }
+    expect(
+      await localBaseBranchCommonDir(
+        printing('/mnt/c/Users/dev/repo/.git\n'),
+        'C:\\Users\\dev\\repo-task',
+        options,
+        'win32'
+      )
+    ).toBe(
+      await localBaseBranchCommonDir(printing('.git\n'), 'C:\\Users\\dev\\repo', options, 'win32')
     )
-  ).toBe(await localBaseBranchCommonDir(printing('.git\n'), 'C:\\Users\\dev\\repo', options))
+  })
+
+  it('keeps Linux repositories whose names differ only in Unicode form apart', async () => {
+    const composed = '/tmp/caf\u00e9/.git\n'
+    const decomposed = '/tmp/cafe\u0301/.git\n'
+    const key = (stdout: string, platform: NodeJS.Platform) =>
+      localBaseBranchCommonDir(printing(stdout), '/tmp', {}, platform)
+    expect(await key(composed, 'linux')).not.toBe(await key(decomposed, 'linux'))
+    expect(await key(composed, 'darwin')).toBe(await key(decomposed, 'darwin'))
+  })
 })
