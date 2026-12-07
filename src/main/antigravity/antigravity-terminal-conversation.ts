@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
+import { restoreManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { HOOK_PARENT_CAPTURE } from '../agent-hooks/installation/scripts/hook-process-capture'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
@@ -88,7 +88,7 @@ export async function withAntigravityTerminalConversation(
     return command
   }
   try {
-    writeManagedScript(script, antigravityTerminalConversationScript())
+    await restoreManagedScript(script, antigravityTerminalConversationScript())
     return launch
   } catch {
     return command
