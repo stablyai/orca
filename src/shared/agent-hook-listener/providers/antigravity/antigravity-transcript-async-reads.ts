@@ -11,11 +11,13 @@ import {
 } from './antigravity-transcript-read-slots'
 
 export {
+  areAllAntigravityReadSlotsAbandoned,
   isAntigravityTranscriptPathStalled,
   readAntigravityUserPromptWithStatCache,
   registerAntigravityPrefetchController,
   retireAntigravityPaneTranscripts,
   settleRetiredAntigravityTranscriptReads,
+  withAntigravityTranscriptReadSlot,
   type AntigravityReadSlotOptions
 }
 
@@ -103,8 +105,10 @@ export function createCoalescedAntigravityReader<T>() {
       return false
     }
     const entryController = new AbortController()
+    // Shared reads stay ownerless when callers pass AbortSignals so one pane retiring cannot drop another live pane's joiner.
+    const slotOwner = signal ? undefined : owner
     const promise = withAntigravityTranscriptReadSlot(
-      owner,
+      slotOwner,
       anyWanted,
       () => run(anyWanted),
       fallback,
@@ -194,6 +198,7 @@ export function createSerializedAntigravityReader<T>() {
       const controller = new AbortController()
       const active = { abandoned: false, controller }
       state.active = active
+      let startedRun = false
       const settle = (fn: () => void): void => {
         if (!next.settled) {
           next.settled = true
@@ -201,10 +206,12 @@ export function createSerializedAntigravityReader<T>() {
         }
       }
       const onActiveAbort = (): void => {
-        active.abandoned = true
         controller.abort()
-        for (const queued of state.queue) {
-          settleQueued(key, state, queued)
+        if (startedRun) {
+          active.abandoned = true
+          for (const queued of state.queue) {
+            settleQueued(key, state, queued)
+          }
         }
         settle(() => next.resolve(next.fallback))
       }
@@ -212,7 +219,10 @@ export function createSerializedAntigravityReader<T>() {
       withAntigravityTranscriptReadSlot(
         next.owner,
         next.wanted,
-        () => next.run(next.wanted),
+        () => {
+          startedRun = true
+          return next.run(next.wanted)
+        },
         next.fallback,
         { ...next.options, path: next.path, signal: controller.signal }
       )
@@ -281,7 +291,11 @@ export function createSerializedAntigravityReader<T>() {
       }
       const cancelQueued = (): void => settleQueued(key, targetState, entry)
       signal?.addEventListener('abort', cancelQueued, { once: true })
-      const unregisterOwner = registerAntigravityQueuedAbortable(owner, cancelQueued)
+      const unregisterOwner = registerAntigravityQueuedAbortable(
+        options?.state,
+        owner,
+        cancelQueued
+      )
       entry.cleanup = () => {
         signal?.removeEventListener('abort', cancelQueued)
         unregisterOwner()

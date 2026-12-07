@@ -18,7 +18,12 @@ import {
   hasPendingAgentResultText,
   parseHookBodyPayloadRecord
 } from '../../../shared/agent-hook-listener/grok-result-discovery'
-import { isAntigravityTranscriptPathStalled } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
+import {
+  areAllAntigravityReadSlotsAbandoned,
+  isAntigravityTranscriptPathStalled,
+  registerAntigravityPrefetchController,
+  withAntigravityTranscriptReadSlot
+} from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-async-reads'
 import { readLastAssistantFromTranscriptAsync } from '../../../shared/agent-hook-listener/transcript-reader'
 import type { AgentHookResultRetryHost } from './agent-hook-result-retry-scheduler'
 
@@ -35,7 +40,11 @@ type StopTranscriptRead<T> = {
     original: AgentHookEventPayload
   ) => AgentHookEventPayload | undefined
   /** undefined: not written yet, read again; null: nothing to add. */
-  read: (transcriptPath: string, owns: () => boolean) => Promise<T | null | undefined>
+  read: (
+    transcriptPath: string,
+    owns: () => boolean,
+    paneKey: string
+  ) => Promise<T | null | undefined>
   retryDelayMs: (attempt: number) => number | undefined
   /** The Stop's row with the find, dated at the Stop; undefined adds nothing. */
   restate: (
@@ -77,57 +86,90 @@ function claudeReplyModelRead(host: AgentHookResultRetryHost): StopTranscriptRea
 
 const ANTIGRAVITY_REPLY_RETRY_ATTEMPTS = 5
 const ANTIGRAVITY_REPLY_RETRY_MS = 50
+const ANTIGRAVITY_REPLY_READ_MAX_MS = 20_000
 
 /** Antigravity Stop reply text read off the relay event loop so transcript_full.jsonl never blocks it (#55044). */
-const antigravityReplyRead: StopTranscriptRead<string> = {
-  transcriptPath: (source, original, body) => {
-    if (
-      source !== 'antigravity' ||
-      original.payload.lastAssistantMessage ||
-      !hasPendingAgentResultText(source, body, original.payload.state)
-    ) {
-      return undefined
-    }
-    const record = parseHookBodyPayloadRecord(body)
-    const transcriptPath = record?.transcriptPath ?? record?.transcript_path
-    return typeof transcriptPath === 'string' && transcriptPath.trim().length > 0
-      ? transcriptPath.trim()
-      : undefined
-  },
-  // Allow same-Stop restatements (e.g. late root-evidence/presence updates) while still stopping on new turns.
-  currentRow: (current, original) =>
-    current &&
-    !current.providerSessionOnly &&
-    current.payload.agentType === original.payload.agentType &&
-    current.payload.state === original.payload.state &&
-    current.payload.prompt === original.payload.prompt &&
-    !current.payload.lastAssistantMessage &&
-    current.providerSession?.id === original.providerSession?.id &&
-    current.turnEndedAt === original.turnEndedAt &&
-    current.hostTurn?.completed?.turnKey === original.hostTurn?.completed?.turnKey
-      ? current
-      : undefined,
-  read: (transcriptPath, owns) =>
-    isAntigravityTranscriptPathStalled(transcriptPath)
-      ? Promise.resolve(null)
-      : readLastAssistantFromTranscriptAsync(transcriptPath, owns),
-  retryDelayMs: (attempt) =>
-    attempt < ANTIGRAVITY_REPLY_RETRY_ATTEMPTS ? ANTIGRAVITY_REPLY_RETRY_MS : undefined,
-  restate: (current, text) => {
-    const payload = normalizeAgentStatusPayload({
-      ...current.payload,
-      lastAssistantMessage: text,
-      lastAssistantMessageIsToolOutput: undefined
-    })
-    if (!payload) {
-      return undefined
-    }
-    return {
-      ...current,
-      replyCandidate: text,
-      hookEventName: undefined,
-      hasExplicitPrompt: undefined,
-      payload
+function antigravityReplyRead(host: AgentHookResultRetryHost): StopTranscriptRead<string> {
+  return {
+    transcriptPath: (source, original, body) => {
+      if (
+        source !== 'antigravity' ||
+        original.payload.lastAssistantMessage ||
+        !hasPendingAgentResultText(source, body, original.payload.state)
+      ) {
+        return undefined
+      }
+      const record = parseHookBodyPayloadRecord(body)
+      const transcriptPath = record?.transcriptPath ?? record?.transcript_path
+      return typeof transcriptPath === 'string' && transcriptPath.trim().length > 0
+        ? transcriptPath.trim()
+        : undefined
+    },
+    // Allow restatements of this exact Stop (hookEventName cleared) while rejecting any later Stop or new turn.
+    currentRow: (current, original) => {
+      if (!current) {
+        return undefined
+      }
+      if (current === original) {
+        return current
+      }
+      return !current.providerSessionOnly &&
+        current.hookEventName === undefined &&
+        current.turnEndDisposition === original.turnEndDisposition &&
+        current.payload.agentType === original.payload.agentType &&
+        current.payload.state === original.payload.state &&
+        current.payload.prompt === original.payload.prompt &&
+        !current.payload.lastAssistantMessage &&
+        current.providerSession?.id === original.providerSession?.id &&
+        current.turnEndedAt === original.turnEndedAt &&
+        current.hostTurn?.completed?.turnKey === original.hostTurn?.completed?.turnKey
+        ? current
+        : undefined
+    },
+    read: async (transcriptPath, owns, paneKey) => {
+      if (
+        isAntigravityTranscriptPathStalled(transcriptPath) ||
+        areAllAntigravityReadSlotsAbandoned()
+      ) {
+        return null
+      }
+      const controller = new AbortController()
+      const unregister = registerAntigravityPrefetchController(host.state, paneKey, controller)
+      const timer = setTimeout(() => controller.abort(), ANTIGRAVITY_REPLY_READ_MAX_MS)
+      timer.unref?.()
+      const keepReading = () => owns() && !controller.signal.aborted
+      try {
+        // Keep fallback Stop reads within the same 2-slot cap so abandoned opens cannot spill extra libuv opens.
+        return await withAntigravityTranscriptReadSlot(
+          paneKey,
+          keepReading,
+          () => readLastAssistantFromTranscriptAsync(transcriptPath, keepReading),
+          undefined,
+          { path: transcriptPath, signal: controller.signal, state: host.state }
+        )
+      } finally {
+        clearTimeout(timer)
+        unregister()
+      }
+    },
+    retryDelayMs: (attempt) =>
+      attempt < ANTIGRAVITY_REPLY_RETRY_ATTEMPTS ? ANTIGRAVITY_REPLY_RETRY_MS : undefined,
+    restate: (current, text) => {
+      const payload = normalizeAgentStatusPayload({
+        ...current.payload,
+        lastAssistantMessage: text,
+        lastAssistantMessageIsToolOutput: undefined
+      })
+      if (!payload) {
+        return undefined
+      }
+      return {
+        ...current,
+        replyCandidate: text,
+        hookEventName: undefined,
+        hasExplicitPrompt: undefined,
+        payload
+      }
     }
   }
 }
@@ -178,7 +220,7 @@ class StopTranscriptReader<T> {
       clearTimeout(this.timers.get(paneKey))
       const timer = setTimeout(() => {
         this.timers.delete(paneKey)
-        void this.spec.read(transcriptPath, owns).then((found) => {
+        void this.spec.read(transcriptPath, owns, paneKey).then((found) => {
           const current = target()
           if (!current) {
             return
@@ -219,7 +261,7 @@ export class AgentHookStopTranscriptReads {
     this.readers = [
       new StopTranscriptReader(host, droidVerdictRead, sharedTimers),
       new StopTranscriptReader(host, claudeReplyModelRead(host)),
-      new StopTranscriptReader(host, antigravityReplyRead, sharedTimers)
+      new StopTranscriptReader(host, antigravityReplyRead(host), sharedTimers)
     ]
   }
 

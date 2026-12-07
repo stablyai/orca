@@ -10,11 +10,13 @@ const MAX_CONCURRENT_TRANSCRIPT_READS = 2
 export type AntigravityReadSlotOptions = {
   path?: string
   signal?: AbortSignal
+  state?: HookListenerState
 }
 
 type ActiveSlot = {
   path: string
   owner: string | undefined
+  state: HookListenerState | undefined
   wanted: () => boolean
   abandoned: boolean
 }
@@ -22,7 +24,6 @@ type ActiveSlot = {
 type SlotWaiter = {
   slot: ActiveSlot
   path: string
-  owner: string | undefined
   wanted: () => boolean
   signal?: AbortSignal
   grant: (granted: boolean) => void
@@ -30,36 +31,69 @@ type SlotWaiter = {
   settled: boolean
 }
 
+type ScopeKey = HookListenerState | null
+type OwnerKey = string | null
+
 const activeSlots = new Set<ActiveSlot>()
 const slotQueue = new Set<SlotWaiter>()
-const queuedByOwner = new Map<string, Set<SlotWaiter>>()
-const activeControllersByOwner = new Map<string, Set<AbortController>>()
-const ownerlessControllers = new Set<AbortController>()
-const queuedAbortablesByOwner = new Map<string, Set<() => void>>()
+const cancelablesByScope = new Map<ScopeKey, Map<OwnerKey, Set<() => void>>>()
 
-function addOwnerEntry<T>(map: Map<string, Set<T>>, owner: string, entry: T): void {
-  const owned = map.get(owner) ?? new Set<T>()
-  owned.add(entry)
-  map.set(owner, owned)
+function registerCancelable(
+  state: HookListenerState | undefined,
+  owner: string | undefined,
+  cancel: () => void
+): () => void {
+  const scope: ScopeKey = state ?? null
+  const key: OwnerKey = owner ?? null
+  const byOwner = cancelablesByScope.get(scope) ?? new Map<OwnerKey, Set<() => void>>()
+  const owned = byOwner.get(key) ?? new Set<() => void>()
+  owned.add(cancel)
+  byOwner.set(key, owned)
+  cancelablesByScope.set(scope, byOwner)
+  return () => {
+    owned.delete(cancel)
+    if (owned.size === 0) {
+      byOwner.delete(key)
+    }
+    if (byOwner.size === 0) {
+      cancelablesByScope.delete(scope)
+    }
+  }
 }
 
-function deleteOwnerEntry<T>(map: Map<string, Set<T>>, owner: string, entry: T): void {
-  const owned = map.get(owner)
-  owned?.delete(entry)
-  if (owned?.size === 0) {
-    map.delete(owner)
+function runScopedCancelables(
+  state: HookListenerState | undefined,
+  owner: string | undefined
+): void {
+  const scopes = state !== undefined ? [cancelablesByScope.get(state)] : cancelablesByScope.values()
+  for (const byOwner of scopes) {
+    if (!byOwner) {
+      continue
+    }
+    const sets = owner !== undefined ? [byOwner.get(owner)] : byOwner.values()
+    for (const owned of sets) {
+      for (const cancel of owned ?? []) {
+        cancel()
+      }
+    }
   }
 }
 
 export function registerAntigravityQueuedAbortable(
+  state: HookListenerState | undefined,
   owner: string | undefined,
   cancel: () => void
 ): () => void {
-  if (owner === undefined) {
-    return () => {}
-  }
-  addOwnerEntry(queuedAbortablesByOwner, owner, cancel)
-  return () => deleteOwnerEntry(queuedAbortablesByOwner, owner, cancel)
+  return owner === undefined ? () => {} : registerCancelable(state, owner, cancel)
+}
+
+/** Tracks an active prefetch controller scoped to its listener state so pane retirement or server stop cancels it at once. */
+export function registerAntigravityPrefetchController(
+  state: HookListenerState | undefined,
+  owner: string | undefined,
+  controller: AbortController
+): () => void {
+  return registerCancelable(state, owner, () => controller.abort())
 }
 
 /** True when an abandoned/timed-out read still holds a slot on `path`, so later reads fail fast instead of piling up. */
@@ -87,37 +121,12 @@ export function areAllAntigravityReadSlotsAbandoned(): boolean {
   return true
 }
 
-/** Tracks an active prefetch controller so pane retirement or server stop cancels its timeout and FIFO wait at once. */
-export function registerAntigravityPrefetchController(
-  owner: string | undefined,
-  controller: AbortController
-): () => void {
-  if (owner !== undefined) {
-    addOwnerEntry(activeControllersByOwner, owner, controller)
-    return () => deleteOwnerEntry(activeControllersByOwner, owner, controller)
-  }
-  ownerlessControllers.add(controller)
-  return () => {
-    ownerlessControllers.delete(controller)
-  }
-}
-
-function enqueueWaiter(waiter: SlotWaiter): void {
-  slotQueue.add(waiter)
-  if (waiter.owner !== undefined) {
-    addOwnerEntry(queuedByOwner, waiter.owner, waiter)
-  }
-}
-
 function settleWaiter(waiter: SlotWaiter, granted: boolean): void {
   if (waiter.settled) {
     return
   }
   waiter.settled = true
   slotQueue.delete(waiter)
-  if (waiter.owner !== undefined) {
-    deleteOwnerEntry(queuedByOwner, waiter.owner, waiter)
-  }
   waiter.cleanup()
   waiter.grant(granted)
 }
@@ -137,43 +146,23 @@ function settlePathSlotWaiters(path: string): void {
 }
 
 /** Settles queued Antigravity transcript reads whose pane retired, or every queued read on server stop. */
-export function settleRetiredAntigravityTranscriptReads(owner?: string): void {
-  if (owner !== undefined) {
-    for (const controller of activeControllersByOwner.get(owner) ?? []) {
-      controller.abort()
-    }
-    for (const waiter of queuedByOwner.get(owner) ?? []) {
-      settleWaiter(waiter, false)
-    }
-    for (const cancel of queuedAbortablesByOwner.get(owner) ?? []) {
-      cancel()
-    }
-    for (const slot of activeSlots) {
-      if (slot.owner === owner && !slot.wanted()) {
-        slot.abandoned = true
-      }
-    }
-    if (areAllAntigravityReadSlotsAbandoned()) {
-      settleAllSlotWaiters()
-    }
-    return
-  }
-  for (const controllers of activeControllersByOwner.values()) {
-    for (const controller of controllers) {
-      controller.abort()
-    }
-  }
-  for (const controller of ownerlessControllers) {
-    controller.abort()
-  }
-  settleAllSlotWaiters()
-  for (const cancels of queuedAbortablesByOwner.values()) {
-    for (const cancel of cancels) {
-      cancel()
-    }
+export function settleRetiredAntigravityTranscriptReads(
+  owner?: string,
+  state?: HookListenerState
+): void {
+  runScopedCancelables(state, owner)
+  if (owner === undefined && state === undefined) {
+    settleAllSlotWaiters()
   }
   for (const slot of activeSlots) {
-    slot.abandoned = true
+    const matchesState = state === undefined || slot.state === state
+    const matchesOwner = owner === undefined || slot.owner === owner
+    if (matchesState && matchesOwner && (owner === undefined || !slot.wanted())) {
+      slot.abandoned = true
+    }
+  }
+  if (areAllAntigravityReadSlotsAbandoned()) {
+    settleAllSlotWaiters()
   }
 }
 
@@ -186,7 +175,7 @@ export function retireAntigravityPaneTranscripts(
   if (paneKey !== undefined && movedTo !== undefined) {
     movePaneScopedMapEntries(state.antigravityCompletedTranscriptByPaneKey, paneKey, movedTo)
     movePaneScopedMapEntries(state.antigravityChildWorkByPaneKey, paneKey, movedTo)
-    settleRetiredAntigravityTranscriptReads(movedTo)
+    settleRetiredAntigravityTranscriptReads(movedTo, state)
   } else if (paneKey === undefined) {
     state.antigravityCompletedTranscriptByPaneKey.clear()
     state.antigravityChildWorkByPaneKey.clear()
@@ -196,7 +185,7 @@ export function retireAntigravityPaneTranscripts(
     deletePaneScopedCacheEntry(state.antigravityCompletedTranscriptByPaneKey, paneKey)
     deletePaneScopedCacheEntry(state.antigravityChildWorkByPaneKey, paneKey)
   }
-  settleRetiredAntigravityTranscriptReads(paneKey)
+  settleRetiredAntigravityTranscriptReads(paneKey, state)
 }
 
 function releaseSlot(released: ActiveSlot): void {
@@ -227,10 +216,11 @@ export async function withAntigravityTranscriptReadSlot<T>(
 ): Promise<T> {
   const path = options?.path ?? ''
   const signal = options?.signal
+  const state = options?.state
   if (!wanted() || signal?.aborted || isAntigravityTranscriptPathStalled(path)) {
     return fallback
   }
-  const slot: ActiveSlot = { path, owner, wanted, abandoned: false }
+  const slot: ActiveSlot = { path, owner, state, wanted, abandoned: false }
   if (activeSlots.size < MAX_CONCURRENT_TRANSCRIPT_READS) {
     activeSlots.add(slot)
   } else {
@@ -238,21 +228,25 @@ export async function withAntigravityTranscriptReadSlot<T>(
       return fallback
     }
     const granted = await new Promise<boolean>((grant) => {
+      const onWaitAbort = (): void => settleWaiter(waiter, false)
+      const unregister =
+        owner !== undefined || state !== undefined
+          ? registerCancelable(state, owner, onWaitAbort)
+          : () => {}
       const waiter: SlotWaiter = {
         slot,
         path,
-        owner,
         wanted,
         signal,
         grant,
         cleanup: () => {
+          unregister()
           signal?.removeEventListener('abort', onWaitAbort)
         },
         settled: false
       }
-      const onWaitAbort = (): void => settleWaiter(waiter, false)
       signal?.addEventListener('abort', onWaitAbort, { once: true })
-      enqueueWaiter(waiter)
+      slotQueue.add(waiter)
     })
     if (!granted) {
       return fallback
@@ -273,7 +267,9 @@ export async function withAntigravityTranscriptReadSlot<T>(
     signal?.addEventListener('abort', onActiveAbort, { once: true })
   }
   try {
-    return wanted() && !signal?.aborted ? await run() : fallback
+    return wanted() && !signal?.aborted && !isAntigravityTranscriptPathStalled(path)
+      ? await run()
+      : fallback
   } finally {
     signal?.removeEventListener('abort', onActiveAbort)
     releaseSlot(slot)

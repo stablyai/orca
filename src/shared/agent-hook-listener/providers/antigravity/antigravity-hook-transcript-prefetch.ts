@@ -85,7 +85,7 @@ export async function prefetchAntigravityHookTranscriptReads(
     return reads
   }
   const wanted = () => !reads.closed && !signal?.aborted
-  const slotOptions = { path: transcriptPath, signal }
+  const slotOptions = { path: transcriptPath, signal, state }
   let origin: AntigravityTranscriptOrigin | undefined =
     state.antigravityTranscriptCache.origins.get(transcriptPath)
   if (origin === undefined && wanted()) {
@@ -175,17 +175,20 @@ export async function prefetchAntigravityHookTranscriptReads(
 export async function prefetchAntigravityHookTranscriptReadsWithin(
   state: HookListenerState,
   body: unknown,
-  options?: AntigravityPrefetchOptions
+  options?: AntigravityPrefetchOptions,
+  externalController?: AbortController
 ): Promise<PrefetchedAntigravityTranscriptReads> {
   const reads = createPrefetchedAntigravityTranscriptReads(options)
   const maxWaitMs = options?.maxWaitMs ?? HOOK_PREFETCH_MAX_MS
-  if (maxWaitMs <= 0) {
+  if (maxWaitMs <= 0 || externalController?.signal.aborted) {
     reads.closed = true
     return reads
   }
   const paneKey = hookPaneKeyOf(body)
-  const controller = new AbortController()
-  const unregister = registerAntigravityPrefetchController(paneKey, controller)
+  const controller = externalController ?? new AbortController()
+  const unregister = externalController
+    ? undefined
+    : registerAntigravityPrefetchController(state, paneKey, controller)
   try {
     await new Promise<void>((resolve) => {
       let settled = false
@@ -216,7 +219,7 @@ export async function prefetchAntigravityHookTranscriptReadsWithin(
     })
   } finally {
     reads.closed = true
-    unregister()
+    unregister?.()
   }
   return reads
 }
@@ -241,6 +244,9 @@ export class AntigravityHookTranscriptPrefetcher {
     }
     const maxWaitMs = options?.maxWaitMs ?? this.defaults?.maxWaitMs ?? HOOK_PREFETCH_MAX_MS
     const deadline = Date.now() + maxWaitMs
+    // Register before waiting in FIFO so pane retirement or server stop cancels queued hooks before they open any file.
+    const controller = new AbortController()
+    const unregister = registerAntigravityPrefetchController(state, key, controller)
     const previous = this.tails.get(key)
     let release!: () => void
     const turn = new Promise<void>((resolve) => {
@@ -252,17 +258,26 @@ export class AntigravityHookTranscriptPrefetcher {
       }
     })
     this.tails.set(key, turn)
-    await previous
     try {
+      await previous
+      if (controller.signal.aborted) {
+        const reads = createPrefetchedAntigravityTranscriptReads(options)
+        reads.closed = true
+        return { reads, release }
+      }
       const remainingMs = Math.max(0, deadline - Date.now())
-      const reads = await prefetchAntigravityHookTranscriptReadsWithin(state, body, {
-        ...options,
-        maxWaitMs: remainingMs
-      })
+      const reads = await prefetchAntigravityHookTranscriptReadsWithin(
+        state,
+        body,
+        { ...options, maxWaitMs: remainingMs },
+        controller
+      )
       return { reads, release }
     } catch (error) {
       release()
       throw error
+    } finally {
+      unregister()
     }
   }
 }
