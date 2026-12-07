@@ -48,8 +48,9 @@ function hasLaunchedTab(
 }
 
 // A pre-existing status entry can only become a terminal match when `tabsByWorktree` gains a new tab id.
-// Why previous buckets, not the owner index: asking the shared index about `previous` rewinds it, and the
-// next read of current state re-indexes every workspace. A tab can only move between addressed buckets.
+// Why previous buckets, not the owner index: the shared index follows the map it is asked about, so a query
+// with `previous` re-diffs every workspace bucket and rewinds it for other readers. A tab can only move
+// between addressed buckets.
 function hasNewTerminalTabId(
   state: AppState,
   previous: AppState,
