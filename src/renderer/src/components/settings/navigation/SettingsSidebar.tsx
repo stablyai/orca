@@ -1,5 +1,5 @@
 import type { KeyboardEvent, RefObject, UIEvent } from 'react'
-import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { useDeferredValue, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, PanelLeftClose } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -121,13 +121,18 @@ export function SettingsSidebar({
   // The first result is highlighted until the user moves or picks, so Enter opens it.
   const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
   const [isListScrolled, setIsListScrolled] = useState(false)
-  const [previousLayout, setPreviousLayout] = useState({ isSearching, compact })
-  if (previousLayout.isSearching !== isSearching || previousLayout.compact !== compact) {
-    setPreviousLayout({ isSearching, compact })
-    if (isListScrolled) {
-      setIsListScrolled(false)
+  const navRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) {
+      return
     }
-  }
+    if (compact && searchQuery.trim() !== '') {
+      nav.scrollTop = 0
+    }
+    const scroller = compact ? nav : nav.querySelector('[data-settings-drawer-list]')
+    setIsListScrolled((scroller?.scrollTop ?? 0) > 0)
+  }, [compact, searchQuery])
   const handleListScroll = (event: UIEvent<HTMLElement>): void => {
     const scrolled = event.currentTarget.scrollTop > 0
     if (scrolled !== isListScrolled) {
@@ -211,6 +216,7 @@ export function SettingsSidebar({
       inert={(compact && !drawer.open) || undefined}
     >
       <nav
+        ref={navRef}
         id={drawer.drawerId || undefined}
         onScroll={handleListScroll}
         aria-label={t('settings.navigation.sections', 'Settings sections')}

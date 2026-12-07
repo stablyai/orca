@@ -80,10 +80,10 @@ export function SettingsSidebarNavList({
   // wide, the drawer compact), whose offset was left by an earlier selection. The list isn't rendered while
   // searching, so a search never runs this.
   useEffect(() => {
-    scrollActiveSettingsNavItemIntoView(listRef.current)
-    const frameId = requestAnimationFrame(() =>
-      scrollActiveSettingsNavItemIntoView(listRef.current)
-    )
+    const list = listRef.current
+    const container = compact ? (list?.closest('nav') ?? list) : list
+    scrollActiveSettingsNavItemIntoView(container)
+    const frameId = requestAnimationFrame(() => scrollActiveSettingsNavItemIntoView(container))
     return () => cancelAnimationFrame(frameId)
   }, [
     activeSectionId,

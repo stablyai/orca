@@ -258,7 +258,13 @@ export function ProjectSettingsSubpageView(
   return (
     <div className="space-y-6">
       <div className="group-data-[compact]/settings-shell:hidden">
-        <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-settings-parent-action="internal"
+          onClick={props.onBack}
+        >
           <ChevronLeft className="size-4" />
           {projectName}
         </Button>
