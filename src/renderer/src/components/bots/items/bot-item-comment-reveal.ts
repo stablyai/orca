@@ -116,14 +116,15 @@ export function useScrollToInitialBotItemQuestion(
     const moved = (): void => {
       readerMoved.current = true
     }
-    const kinds = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-    for (const kind of kinds) {
-      scroller.addEventListener(kind, moved, { passive: true })
-    }
+    scroller.addEventListener('wheel', moved, { passive: true })
+    scroller.addEventListener('touchstart', moved, { passive: true })
+    scroller.addEventListener('pointerdown', moved)
+    scroller.addEventListener('keydown', moved)
     return () => {
-      for (const kind of kinds) {
-        scroller.removeEventListener(kind, moved)
-      }
+      scroller.removeEventListener('wheel', moved)
+      scroller.removeEventListener('touchstart', moved)
+      scroller.removeEventListener('pointerdown', moved)
+      scroller.removeEventListener('keydown', moved)
     }
   }, [scrollRef])
   useLayoutEffect(() => {
