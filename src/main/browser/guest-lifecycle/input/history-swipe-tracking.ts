@@ -40,6 +40,10 @@ export function canHistorySwipeNavigate(
   direction: HistorySwipeDirection,
   page?: { guest: Electron.WebContents; browserPageId: string }
 ): boolean {
+  // Why: without a live renderer nothing can show the arrow or navigate, so don't freeze scrolling.
+  if (!renderer || renderer.isDestroyed()) {
+    return false
+  }
   if (page) {
     if (page.guest.isDestroyed()) {
       return false
