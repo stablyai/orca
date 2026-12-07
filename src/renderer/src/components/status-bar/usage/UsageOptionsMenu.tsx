@@ -174,6 +174,7 @@ export function UsageOptionsMenu({
                   {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
                   data-usage-options-menu=""
                   collisionPadding={COLLISION_PADDING}
+                  scrollable
                   className="w-48"
                 >
                   {agentItems.map((item) => (

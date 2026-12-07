@@ -1,4 +1,4 @@
-import React, { useId } from 'react'
+import React, { useEffect, useId } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -77,16 +77,23 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
-  const agentItems = getAvailableStatusBarUsageItems({
-    detectedAgentIds,
-    rateLimits: ownerUsage.rateLimits,
-    statusBarItems,
-    t
-  })
+  const agentItems = usageMenuOpen
+    ? getAvailableStatusBarUsageItems({
+        detectedAgentIds,
+        rateLimits: ownerUsage.rateLimits,
+        statusBarItems,
+        t
+      })
+    : undefined
   const handleToggleAgent = (id: StatusBarUsageAgentId): void => {
     recordFeatureInteraction('usage-tracking')
     toggleStatusBarItem(id)
   }
+  useEffect(() => {
+    if (usageMenuOpen && !hasVisibleUsageMeters) {
+      handleUsageMenuOpenChange(false)
+    }
+  }, [usageMenuOpen, hasVisibleUsageMeters, handleUsageMenuOpenChange])
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
