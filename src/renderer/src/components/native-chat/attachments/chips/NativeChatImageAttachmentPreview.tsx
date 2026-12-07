@@ -300,32 +300,36 @@ function NativeChatImageThumbnail({
         ) : uploadProgress !== undefined ? (
           <NativeChatUploadProgressBar
             progress={uploadProgress}
+            label={label}
             className="pointer-events-none absolute inset-x-0.5 bottom-0.5 h-1"
           />
         ) : uploadFailed ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              retryNativeChatStagedUpload(attachment.path)
-            }}
-            title={uploadState.reason}
-            aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
-            className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 rounded-b-md bg-destructive/90 py-0.5 text-3xs font-medium text-destructive-foreground hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RotateCw className="size-2.5 shrink-0" aria-hidden />
-            {t('common.retry', 'Retry')}
-          </button>
+          <>
+            <span role="alert" className="sr-only">
+              {uploadState.reason}
+            </span>
+            <AlertCircle
+              aria-hidden
+              className="pointer-events-none absolute left-0.5 top-0.5 size-3.5 rounded-full bg-background/85 p-0.5 text-destructive"
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                retryNativeChatStagedUpload(attachment.path)
+              }}
+              title={uploadState.reason}
+              aria-label={t('components.native-chat.composer.retryUpload', 'Retry upload')}
+              className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 rounded-b-md bg-destructive/90 py-0.5 text-3xs font-medium text-destructive-foreground hover:bg-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RotateCw className="size-2.5 shrink-0" aria-hidden />
+              {t('common.retry', 'Retry')}
+            </button>
+          </>
         ) : null}
-        {uploadFailed ? (
-          <AlertCircle
-            aria-hidden
-            className="pointer-events-none absolute left-0.5 top-0.5 size-3.5 rounded-full bg-background/85 p-0.5 text-destructive"
-          />
-        ) : null}
-        {!uploadFailed ? (
+        {uploadFailed ? null : (
           <ImageNumberBadge number={number} raised={uploadProgress !== undefined} />
-        ) : null}
+        )}
         {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
       </div>
       <NativeChatMediaViewer

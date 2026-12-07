@@ -14,7 +14,6 @@ import {
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import { ImageLabelChip, useTranscriptImageSrc, type ImageRef } from './transcript-image-source'
 import { NativeChatUploadProgressBar } from '../../files/NativeChatFileCard'
-import { isNativeChatStagedUploadPath } from '../../drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
@@ -107,7 +106,7 @@ function NativeChatImageTileContent({
   }
   const uploadProgress = uploadProgressPercent(useNativeChatStagedUploadState(block.path))
   const effectiveContext =
-    block.path && isNativeChatStagedUploadPath(block.path)
+    block.path && uploadProgress !== undefined
       ? ({ target: { kind: 'local' }, worktreeId: null, worktreePath: null } as const)
       : runtimeContext
   const { source, displaySrc, external } = useTranscriptImageSrc(block, effectiveContext, active)
@@ -130,19 +129,28 @@ function NativeChatImageTileContent({
       </div>
     )
   }
+  const progressBar =
+    uploadProgress !== undefined ? (
+      <NativeChatUploadProgressBar
+        progress={uploadProgress}
+        label={label}
+        className="pointer-events-none absolute inset-x-1 bottom-1 h-1"
+      />
+    ) : null
   // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
   if (!showPreview) {
     return (
       <div
         ref={ref}
         className={cn(
-          'flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
+          'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
           className
         )}
         title={label}
       >
         <ImageIcon className="size-4 shrink-0" />
         <span className="max-w-full truncate">{label}</span>
+        {progressBar}
       </div>
     )
   }
@@ -163,12 +171,7 @@ function NativeChatImageTileContent({
           className={imageClassName}
         />
       </button>
-      {uploadProgress !== undefined ? (
-        <NativeChatUploadProgressBar
-          progress={uploadProgress}
-          className="pointer-events-none absolute inset-x-1 bottom-1 h-1"
-        />
-      ) : null}
+      {progressBar}
     </div>
   )
 }

@@ -1,9 +1,6 @@
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import {
-  isAbsoluteChatPath,
-  nativeChatTextAttachmentParts
-} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -64,27 +61,20 @@ export function abortQueuedStagedUpload(id: string): boolean {
   return false
 }
 
-const pickPaths = (
-  input: { text: string; attachments?: readonly { path: string; connectionId?: string | null }[] },
+const pickImages = (
+  images: readonly { path: string; connectionId?: string | null }[] | undefined,
   ok: (p: string) => boolean
 ): string[] => [
-  ...new Set([
-    ...(input.attachments ?? []).flatMap((i) =>
-      i.path && !i.connectionId && ok(i.path) ? [i.path] : []
-    ),
-    ...nativeChatTextAttachmentParts(input.text, true, ok).flatMap((part) =>
-      part.path ? [part.path] : []
-    )
-  ])
+  ...new Set(
+    (images ?? []).flatMap((i) => (i.path && !i.connectionId && ok(i.path) ? [i.path] : []))
+  )
 ]
 
 export function noteRestoredNativeChatDraft(scope: string, draft?: NativeChatComposerDraft): void {
-  const list = draft
-    ? pickPaths(
-        { text: draft.text, attachments: draft.images },
-        (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
-      )
-    : []
+  const list = pickImages(
+    draft?.images,
+    (p) => isAbsoluteChatPath(p) && !isAgentSessionAttachmentStorePath(p)
+  )
   void (list.length
     ? restoredDraftPaths.set(scope, new Set(list))
     : restoredDraftPaths.delete(scope))
@@ -118,8 +108,8 @@ export async function resolveRestoredRemoteClientFiles(
         .find((w) => w.id === worktreeId)?.path
     : undefined
   const dir = root ? norm(root) : ''
-  const candidates = pickPaths(
-    input,
+  const candidates = pickImages(
+    input.attachments,
     (p) => restored.has(p) && !alreadyStaged.has(p) && !(dir && `${norm(p)}/`.startsWith(`${dir}/`))
   )
   return (

@@ -188,7 +188,7 @@ describe('native-chat staged remote uploads', () => {
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
   })
 
-  it('re-uploads restored draft files alongside newly attached files, ignoring typed paths', async () => {
+  it('re-uploads restored draft images alongside newly attached files, ignoring typed paths', async () => {
     uploadMocks.upload.mockImplementation(async (paths: string[]) => ({
       uploaded: paths.map((sourcePath) => ({
         sourcePath,
@@ -197,23 +197,25 @@ describe('native-chat staged remote uploads', () => {
       skipped: [],
       failed: []
     }))
-    noteRestoredNativeChatDraft(scope, { text: '@/tmp/old.mov', images: [] })
+    noteRestoredNativeChatDraft(scope, {
+      text: '@/etc/hosts',
+      images: [{ id: 'old-1', path: '/tmp/old.png' }]
+    })
     stageNativeChatDraftFile(scope, '/tmp/new.mov')
     expect(isNativeChatStagedUploadPath('/tmp/new.mov')).toBe(true)
 
     const captured = captureNativeChatStagedInput(scope, {
-      text: '@/tmp/old.mov @/tmp/new.mov @/etc/hosts',
-      attachments: []
+      text: '@/tmp/new.mov @/etc/hosts',
+      attachments: [{ path: '/tmp/old.png' }]
     })
     const result = await captured.prepare(
-      { text: '@/tmp/old.mov @/tmp/new.mov @/etc/hosts', attachments: [] },
+      { text: '@/tmp/new.mov @/etc/hosts', attachments: [{ path: '/tmp/old.png' }] },
       { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
     )
-    expect(result.text).toBe(
-      '@/host/agent-session-attachments/u/old.mov @/host/agent-session-attachments/u/new.mov @/etc/hosts'
-    )
+    expect(result.text).toBe('@/host/agent-session-attachments/u/new.mov @/etc/hosts')
+    expect(result.attachments).toEqual([{ path: '/host/agent-session-attachments/u/old.png' }])
     captured.release()
-    expect(isNativeChatStagedUploadPath('/tmp/old.mov')).toBe(false)
+    expect(isNativeChatStagedUploadPath('/tmp/old.png')).toBe(false)
     releaseNativeChatStagedFiles(scope)
     expect(isNativeChatStagedUploadPath('/tmp/new.mov')).toBe(false)
   })

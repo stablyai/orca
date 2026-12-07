@@ -14,6 +14,7 @@ export type NativeChatStagedUploadState =
   | { status: 'failed'; reason: string; scope: string; owner: Owner }
 
 export type StagedUploadStore = {
+  scope: string
   paths: Set<string>
   uploads: Map<string, Map<string, Promise<string>>>
   activeRequests: Map<string, Set<string>>
@@ -99,7 +100,6 @@ export const uploadProgressPercent = (st?: NativeChatStagedUploadState) =>
 
 async function startUploadsForOwner(
   current: () => StagedUploadStore,
-  scope: string,
   owner: NativeChatRuntimeSessionAttachmentOwner,
   paths: readonly string[]
 ): Promise<{ ok: true; uploads: Map<string, Promise<string>> } | { ok: false; notice: string }> {
@@ -162,7 +162,7 @@ async function startUploadsForOwner(
           ? {
               status: 'failed',
               reason: extractIpcErrorMessage(err, 'Upload failed.'),
-              scope,
+              scope: store.scope,
               owner
             }
           : undefined
@@ -174,18 +174,18 @@ async function startUploadsForOwner(
 
 export async function runStagedUploadsForOwner(
   current: () => StagedUploadStore,
-  scope: string,
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
   const fail = (reason: string) =>
     paths.forEach((p) => {
-      if (current().paths.has(p)) {
-        setNativeChatStagedUploadState(p, { status: 'failed', reason, scope, owner })
+      const store = current()
+      if (store.paths.has(p) && uploadStates.get(p)?.status !== 'uploading') {
+        setNativeChatStagedUploadState(p, { status: 'failed', reason, scope: store.scope, owner })
       }
     })
   try {
-    const started = await startUploadsForOwner(current, scope, owner, paths)
+    const started = await startUploadsForOwner(current, owner, paths)
     if (!started.ok) {
       fail(started.notice)
     }
@@ -201,7 +201,6 @@ export async function prepareStagedInputUploads<
   }
 >(
   current: () => StagedUploadStore,
-  scope: string,
   input: T,
   paths: readonly string[],
   session: { sessionId: string; runtimeEnvironmentId: string }
@@ -211,7 +210,7 @@ export async function prepareStagedInputUploads<
   const owner = resolveNativeChatRuntimeSessionAttachmentOwner(session)
   const started =
     owner.kind === 'runtime-session'
-      ? await startUploadsForOwner(current, scope, owner, paths)
+      ? await startUploadsForOwner(current, owner, paths)
       : { ok: false as const, notice: 'The chat attachment host is unavailable.' }
   if (!started.ok) {
     throw new Error(started.notice)

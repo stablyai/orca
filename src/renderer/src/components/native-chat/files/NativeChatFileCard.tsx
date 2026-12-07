@@ -15,13 +15,16 @@ export type NativeChatFileCardAction = {
  */
 export const NativeChatUploadProgressBar = ({
   progress,
-  className
+  className,
+  label
 }: {
   progress: number
   className: string
+  label?: string
 }) => (
   <span
     role="progressbar"
+    aria-label={label}
     aria-valuenow={progress}
     aria-valuemin={0}
     aria-valuemax={100}

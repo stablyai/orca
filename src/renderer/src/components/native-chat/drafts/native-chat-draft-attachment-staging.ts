@@ -27,6 +27,7 @@ export type NativeChatStagedInput = {
 }
 
 type StagedFiles = {
+  scope: string
   paths: Set<string>
   draftPaths: Set<string>
   heldInputs: Set<Set<string>>
@@ -40,9 +41,7 @@ type StagedFiles = {
 }
 const staged = new Map<string, StagedFiles>()
 
-function currentFiles(files: StagedFiles): StagedFiles {
-  return files.movedTo ? currentFiles(files.movedTo) : files
-}
+const currentFiles = (f: StagedFiles): StagedFiles => (f.movedTo ? currentFiles(f.movedTo) : f)
 
 function inputPaths(files: StagedFiles, input: NativeChatStagedInput): string[] {
   const referenced = new Set(
@@ -58,14 +57,13 @@ function inputPaths(files: StagedFiles, input: NativeChatStagedInput): string[] 
 export const isNativeChatStagedUploadPath = (path: string): boolean =>
   getNativeChatStagedUploadState(path) !== undefined || hasTrackedStagedPath(path)
 
-export function hasNativeChatStagedFiles(scope: string): boolean {
-  return (staged.get(scope)?.paths.size ?? 0) > 0
-}
+export const hasNativeChatStagedFiles = (s: string): boolean => (staged.get(s)?.paths.size ?? 0) > 0
 
 export function stageNativeChatDraftFile(scope: string, path: string, inDraft = true): void {
   let files = staged.get(scope)
   if (!files) {
     files = {
+      scope,
       paths: new Set(),
       draftPaths: new Set(),
       heldInputs: new Set(),
@@ -124,6 +122,7 @@ export function moveNativeChatStagedFiles(from: string, to: string): void {
       setNativeChatStagedUploadState(path, { ...state, scope: to })
     }
   })
+  files.scope = to
   staged.set(to, files)
   staged.delete(from)
   files.draft = undefined
@@ -172,12 +171,9 @@ export function reconcileNativeChatStagedDraft(
   const images = new Set(draft?.images.map(({ path }) => path))
   const pasted = new Set(Object.values(draft?.pastedTextFiles ?? {}))
   files.draftPaths = new Set(
-    [...files.paths].filter((path) => {
-      if (images.has(path) || pasted.has(path)) {
-        return true
-      }
-      return files.textReferences.has(path)
-    })
+    [...files.paths].filter(
+      (path) => images.has(path) || pasted.has(path) || files.textReferences.has(path)
+    )
   )
   pruneFiles(files)
 }
@@ -215,7 +211,7 @@ function releaseFiles(files: StagedFiles, paths: string[]): void {
       }
     })
     files.activeRequests.delete(path)
-    if (getNativeChatStagedUploadState(path)) {
+    if (!hasTrackedStagedPath(path) && getNativeChatStagedUploadState(path)) {
       setNativeChatStagedUploadState(path, undefined)
     }
   }
@@ -226,11 +222,11 @@ function releaseFiles(files: StagedFiles, paths: string[]): void {
     )
   }
   if (!files.paths.size) {
-    for (const [scope, held] of staged) {
+    staged.forEach((held, key) => {
       if (held === files) {
-        staged.delete(scope)
+        staged.delete(key)
       }
-    }
+    })
   }
 }
 
@@ -242,24 +238,23 @@ export function releaseNativeChatStagedFiles(scope: string): void {
   }
 }
 
-export async function startNativeChatStagedUploads(
+export function startNativeChatStagedUploads(
   scope: string,
   owner: NativeChatRuntimeSessionAttachmentOwner,
   paths: readonly string[]
 ): Promise<void> {
   const files = paths.length ? staged.get(scope) : undefined
-  if (files) {
-    await runStagedUploadsForOwner(() => currentFiles(files), scope, owner, paths)
-  }
+  return files
+    ? runStagedUploadsForOwner(() => currentFiles(files), owner, paths)
+    : Promise.resolve()
 }
 
-setNativeChatStagedUploadRetryHandler((scope, owner, path) => {
-  void startNativeChatStagedUploads(scope, owner, [path])
-})
+setNativeChatStagedUploadRetryHandler((s, o, p) => void startNativeChatStagedUploads(s, o, [p]))
 
 /** Keep the submitted files across draft moves, and retain successful uploads after a partial failure. */
 export function captureNativeChatStagedInput(scope: string, input?: NativeChatStagedInput) {
   let files = staged.get(scope)
+  let released = false
   const paths = files ? (input ? inputPaths(files, input) : [...files.paths]) : []
   const matching = [...(files?.heldInputs ?? [])].filter(
     (held) => paths.length === held.size && paths.every((path) => held.has(path))
@@ -269,6 +264,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
   files?.leases.add(lease)
   return {
     release: (input?: NativeChatStagedInput): void => {
+      released = true
       if (files) {
         const owner = currentFiles(files)
         const released = input ? inputPaths(owner, input) : [...lease]
@@ -289,25 +285,29 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
       }
       const combined = new Set(files ? inputPaths(currentFiles(files), input) : [])
       const existing = await resolveRestoredRemoteClientFiles(
-        scope,
+        files ? currentFiles(files).scope : scope,
         input,
         combined,
         session.worktreeId
       )
+      if (released) {
+        throw new Error('Upload cancelled.')
+      }
       if (existing.length) {
+        const targetScope = files ? currentFiles(files).scope : scope
         existing.forEach((p) => {
-          stageNativeChatDraftFile(scope, p, false)
+          stageNativeChatDraftFile(targetScope, p, false)
           lease.add(p)
           combined.add(p)
         })
-        files = staged.get(scope)
+        files = files ? currentFiles(files) : staged.get(targetScope)
         files?.leases.add(lease)
       }
       if (!files || !combined.size) {
         return input
       }
       const captured = files
-      return prepareStagedInputUploads(() => currentFiles(captured), scope, input, [...combined], {
+      return prepareStagedInputUploads(() => currentFiles(captured), input, [...combined], {
         sessionId: session.sessionId,
         runtimeEnvironmentId: session.runtimeEnvironmentId
       })
