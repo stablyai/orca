@@ -36,7 +36,7 @@ import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-r
 import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
 import { sharedBotPlaceholder } from './shared-bot-placeholder'
 import {
-  readSharedBotHosts,
+  readKnownSharedBotHosts,
   sharedBotHostsHydrated,
   subscribeSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -96,7 +96,8 @@ export function computeBotHostListing(
     hosts.push({
       hostId: toRuntimeExecutionHostId(shared.environmentId),
       state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline',
-      placeholder: sharedBotPlaceholder(shared)
+      placeholder: sharedBotPlaceholder(shared),
+      ...(shared.hidden ? { hidden: true as const } : {})
     })
   }
   return { hosts, updateNeeded }
@@ -180,7 +181,7 @@ export function installBotHostListing(
       {
         ...pickListingState(state),
         runtimeStatusByEnvironmentId: statuses,
-        sharedBotHosts: readSharedBotHosts(),
+        sharedBotHosts: readKnownSharedBotHosts(),
         sharedBotHostsHydrated: sharedBotHostsHydrated()
       },
       webClient

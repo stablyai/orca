@@ -183,8 +183,12 @@ export type AgentHomeContext = {
 }
 
 /** The shares whose agent's Home is `folderWorkspaceId`, in the share list's order. */
-function homeShares(folderWorkspaceId: string, botId: string | undefined): SharedBotHostView[] {
-  return visibleViews.filter((view) => {
+function homeShares(
+  folderWorkspaceId: string,
+  botId: string | undefined,
+  source: readonly SharedBotHostView[] = visibleViews
+): SharedBotHostView[] {
+  return source.filter((view) => {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
     const bots = readHostBots(hostId)
     return (
@@ -232,7 +236,7 @@ export function agentHomeHostId(
 }
 
 /** The host a Home runs on when nothing names one: its live share's, else the row this window holds,
- *  else this computer, as an owner's own Home is. */
+ *  else a known share for an existing person workspace (`botId`), else this computer. */
 export function agentHomeOwnerHostId(
   worktreeId: string,
   context: Omit<AgentHomeContext, 'current'> = {}
@@ -242,10 +246,22 @@ export function agentHomeOwnerHostId(
     scope?.type === 'folder'
       ? context.rows?.find((candidate) => candidate.id === scope.folderWorkspaceId)
       : undefined
-  return (
-    agentHomeHostId(worktreeId, context) ??
-    (row ? getRepoExecutionHostId(row) : LOCAL_EXECUTION_HOST_ID)
-  )
+  const visible = agentHomeHostId(worktreeId, context)
+  if (visible) {
+    return visible
+  }
+  if (row) {
+    return getRepoExecutionHostId(row)
+  }
+  if (scope?.type === 'folder' && context.botId !== undefined) {
+    const known = homeShares(scope.folderWorkspaceId, context.botId, allViews).find(
+      (view) => view.link === 'live'
+    )
+    if (known) {
+      return toRuntimeExecutionHostId(known.environmentId)
+    }
+  }
+  return LOCAL_EXECUTION_HOST_ID
 }
 
 /** The one gate on every sharing entry: true only once this account's Orca Cloud answered its shares

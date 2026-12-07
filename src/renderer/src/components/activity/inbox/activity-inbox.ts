@@ -248,7 +248,7 @@ export function isLiveAccessRequest(request: HostAccessRequest, now: number = Da
   return (
     readBotHostState(request.hostId) === 'live' &&
     request.expiresAt > now &&
-    readBots().some((bot) => bot.id === request.botId && bot.hostId === request.hostId)
+    readHostBots(request.hostId).some((bot) => bot.id === request.botId)
   )
 }
 

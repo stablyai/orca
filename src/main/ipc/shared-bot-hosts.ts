@@ -105,9 +105,12 @@ export function registerSharedBotHostsHandlers(args: {
         applyKeys(keys)
       })
     : Promise.resolve()
+  // Settles right after `applyKeys` (never after `pairedHostKeysChanged`), so `list` has no cycle.
+  let keysReady: Promise<void> = firstKeys
+  let settleKeysReady: () => void = () => {}
   let keysRead: Promise<void> = firstKeys
   // One read at a time, in order, so an older catalog never lands last.
-  const syncPairedHostKeys = (resetRetries = true): Promise<void> => {
+  const syncPairedHostKeys = (resetRetries = true, gateList = false): Promise<void> => {
     if (!keysActive || !teamSharingOn()) {
       return Promise.resolve()
     }
@@ -115,17 +118,26 @@ export function registerSharedBotHostsHandlers(args: {
       retryAttempt = 0
       cancelRetry()
     }
+    let settleBarrier = (): void => {}
+    if (gateList) {
+      settleKeysReady()
+      keysReady = new Promise<void>((resolve) => {
+        settleBarrier = resolve
+      })
+      settleKeysReady = settleBarrier
+    }
     return (keysRead = keysRead
       .then(async () => {
-        if (
-          keysActive &&
-          teamSharingOn() &&
-          applyKeys(await readPairedHostKeys(args.userDataPath))
-        ) {
+        const applied =
+          keysActive && teamSharingOn() && applyKeys(await readPairedHostKeys(args.userDataPath))
+        settleBarrier()
+        if (applied) {
           await hosts.pairedHostKeysChanged()
         }
       })
-      .catch(() => {}))
+      .catch(() => {
+        settleBarrier()
+      }))
   }
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
@@ -153,6 +165,7 @@ export function registerSharedBotHostsHandlers(args: {
       onStop: () => {
         keysActive = false
         cancelRetry()
+        settleKeysReady()
       }
     },
     teamSharingOn
@@ -167,9 +180,9 @@ export function registerSharedBotHostsHandlers(args: {
   for (const channel of channels) {
     ipcMain.removeHandler(channel)
   }
-  // Answered once the kept shares are loaded, so the window never reads an empty list as "none".
+  // Answered once the kept shares and paired keys are loaded, so the window never flashes a duplicate.
   ipcMain.handle('sharedBotHosts:list', async () => {
-    await hosts.ready()
+    await Promise.all([hosts.ready(), keysReady])
     return hosts.state()
   })
   // Off, the window's asks change nothing: false, as for a share that isn't offered now.
@@ -222,19 +235,20 @@ export function registerSharedBotHostsHandlers(args: {
   const stopSharingWatch = onTeamSharingSwitched((on) => {
     if (on) {
       keysActive = true
-      void syncPairedHostKeys()
+      void syncPairedHostKeys(true, true)
       start()
     } else {
       hosts.stop()
       args.cloud()?.invites.stop()
     }
-    void Promise.all([hosts.ready(), keysRead]).then(() => send(hosts.state()))
+    void Promise.all([hosts.ready(), keysReady]).then(() => send(hosts.state()))
   })
   stopPairedHostKeysWatch = () => {
     stopCatalogWatch()
     stopSharingWatch()
     keysActive = false
     cancelRetry()
+    settleKeysReady()
   }
   return hosts
 }

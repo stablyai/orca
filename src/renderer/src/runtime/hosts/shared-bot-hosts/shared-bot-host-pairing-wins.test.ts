@@ -15,7 +15,22 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { computeBotHostListing } from '@/lib/bot-host-listing'
+import type { Bot } from '../../../../../shared/bot-types'
+import { personWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { isLiveAccessRequest } from '@/components/activity/inbox/activity-inbox'
+import {
+  publishBots,
+  readBotHostListed,
+  readBotHostState,
+  readBots,
+  readHostBots,
+  setBotHostListing,
+  stampBotHost
+} from '@/lib/bot-catalog-snapshot'
+import { readKeptBotHostList } from '@/lib/bot-host-kept-lists'
+import { computeBotHostListing, installBotHostListing } from '@/lib/bot-host-listing'
+import { endSharedBotPendingOpen, rememberSharedBotOpen } from '@/lib/shared-bot-pending-open'
+import { sharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 import { useAppStore } from '@/store'
 import { loadRuntimeHostCatalogs } from '@/store/host-catalog/host-catalog-fence'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -23,8 +38,10 @@ import { planBrowserWorkspaceTabClose } from '@/runtime/browser/closing/browser-
 import { knownRuntimeHostIds } from '../known-runtime-host-ids'
 import { browserWorkspaceOwnedByRemovedEnvironment } from '../../web-session-tabs-sync/tab-projection/removed-environment-browser-retirement'
 import { getReachableRuntimeSessionMirrorTargets } from '../../web-session-tabs-sync/subscriptions/runtime-session-mirror-targets'
+import { installSharedBotHomeCatalog } from './shared-bot-home-catalog'
 import {
   agentHomeHostId,
+  agentHomeOwnerHostId,
   installSharedBotHostCatalog,
   maybeSharedBotHost,
   readKnownSharedBotHosts,
@@ -56,6 +73,7 @@ let publishState: (state: SharedBotHostsState) => void = () => {}
 
 beforeEach(async () => {
   vi.stubGlobal('window', {
+    dispatchEvent: () => true,
     api: {
       sharedBotHosts: {
         list: async () => ({ hosts: [SHARE_VIEW], sharing: true }),
@@ -74,6 +92,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  endSharedBotPendingOpen()
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
   uninstall()
   vi.unstubAllGlobals()
 })
@@ -272,13 +292,17 @@ describe('display-only hide when a shared agent host is also paired', () => {
         runtimeEnvironmentCatalogHydrated: true,
         folderWorkspaces: afterHide.folderWorkspaces,
         runtimeStatusByEnvironmentId: new Map([[PAIRED_ENV_ID, pairedStatus]]),
-        sharedBotHosts: readSharedBotHosts(),
+        sharedBotHosts: readKnownSharedBotHosts(),
         sharedBotHostsHydrated: true
       },
       { state: () => null, updateNeeded: [] },
       { webClient: false }
     )
-    expect(listingWhilePaired.hosts.map((host) => host.hostId)).toEqual(['local', PAIRED_HOST_ID])
+    expect(listingWhilePaired.hosts).toEqual([
+      { hostId: 'local', state: 'live' },
+      { hostId: PAIRED_HOST_ID, state: 'live' },
+      expect.objectContaining({ hostId: SHARE_HOST_ID, state: 'live', hidden: true })
+    ])
 
     const mirrorTargets = getReachableRuntimeSessionMirrorTargets({
       runtimeEnvironments: afterHide.runtimeEnvironments,
@@ -334,5 +358,163 @@ describe('display-only hide when a shared agent host is also paired', () => {
     expect(afterRevoke.folderWorkspaces.map((folder) => folder.id)).not.toContain(HOME_FOLDER_ID)
     expect(afterRevoke.unifiedTabsByWorktree[HOME_WORKTREE_ID] ?? []).toEqual([])
     expect(afterRevoke.tabsByWorktree[HOME_WORKTREE_ID] ?? []).toEqual([])
+  })
+
+  it('keeps a hidden share host entry, kept list, pending open, and activity inbox lookup alive while showing 1 row in readBots()', async () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+      get length() {
+        return storage.size
+      },
+      key: (index: number) => [...storage.keys()][index] ?? null,
+      clear: () => storage.clear()
+    })
+
+    const pairedStatus = runtimeEnvironmentStatusFromSnapshot({
+      environmentId: PAIRED_ENV_ID,
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 1,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: listing reads only capabilities and runtimeId.
+      status: {
+        runtimeId: 'rt-paired',
+        capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY]
+      } as RuntimeStatus,
+      verification: 'verified',
+      transport: 'ready'
+    })
+    useAppStore.setState({
+      runtimeEnvironmentCatalogHydrated: true,
+      runtimeEnvironmentCatalogSettled: true,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: paired server catalog fixture.
+      runtimeEnvironments: [
+        { id: PAIRED_ENV_ID, name: 'team-server', createdAt: 1, pairingRevision: 1 }
+      ] as never,
+      folderWorkspaces: []
+    })
+    useAppStore.getState().setRuntimeEnvironmentStatus(PAIRED_ENV_ID, pairedStatus)
+
+    const stopListing = installBotHostListing(useAppStore, false)
+    try {
+      const baseAgent: Bot = {
+        ...sharedBotPlaceholder({ ...SHARE_VIEW, placedAt: 1 })!,
+        folderWorkspaceId: HOME_FOLDER_ID
+      }
+      const shareAgent = stampBotHost(SHARE_HOST_ID, baseAgent)
+      const pairedAgent = stampBotHost(PAIRED_HOST_ID, baseAgent)
+      const listAnswer = { threadReplies: false, webhooks: undefined }
+
+      // Publish agents for both hosts while share is visible, populating the kept list.
+      publishBots([pairedAgent], listAnswer, PAIRED_HOST_ID)
+      publishBots([shareAgent], listAnswer, SHARE_HOST_ID)
+      expect(readBotHostState(SHARE_HOST_ID)).toBe('live')
+      expect(readBotHostListed(SHARE_HOST_ID)).toBe(true)
+      expect(readKeptBotHostList(SHARE_HOST_ID)?.bots.map((entry) => entry.id)).toEqual([
+        SHARE_VIEW.botId
+      ])
+
+      // Hide the share behind the paired server: host entry, kept list, and inbox lookup survive,
+      // while display readBots() shows only the 1 paired row.
+      publishState({ hosts: [{ ...SHARE_VIEW, hidden: true }], sharing: true })
+
+      expect(readBotHostState(SHARE_HOST_ID)).toBe('live')
+      expect(readBotHostListed(SHARE_HOST_ID)).toBe(true)
+      expect(readHostBots(SHARE_HOST_ID).map((entry) => entry.id)).toEqual([SHARE_VIEW.botId])
+      expect(readKeptBotHostList(SHARE_HOST_ID)?.bots.map((entry) => entry.id)).toEqual([
+        SHARE_VIEW.botId
+      ])
+      expect(
+        isLiveAccessRequest(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isLiveAccessRequest reads only hostId, botId and expiresAt.
+          {
+            id: 'req-1',
+            hostId: SHARE_HOST_ID,
+            botId: SHARE_VIEW.botId,
+            expiresAt: 61_000
+          } as never,
+          1_000
+        )
+      ).toBe(true)
+      expect(readBots().map((entry) => entry.hostId)).toEqual([PAIRED_HOST_ID])
+
+      // Unpairing restores the share in readBots().
+      publishState({ hosts: [SHARE_VIEW], sharing: true })
+      expect(readBots().map((entry) => entry.hostId)).toEqual([PAIRED_HOST_ID, SHARE_HOST_ID])
+
+      // Pending open started while a share is connecting still hands off if the host pairs before its list lands.
+      const connectingShare: SharedBotHostView = {
+        ...SHARE_VIEW,
+        environmentId: 'shared-env-pending',
+        shareId: 'share-pending-open',
+        botId: 'agent-pending',
+        link: 'offline',
+        accepting: true,
+        placedAt: 1
+      }
+      const pendingHostId = toRuntimeExecutionHostId(connectingShare.environmentId)
+      publishState({ hosts: [connectingShare], sharing: true })
+      const placeholder = stampBotHost(pendingHostId, sharedBotPlaceholder(connectingShare)!)
+      const opened = vi.fn(async () => true)
+      expect(rememberSharedBotOpen(placeholder, opened)).toBe(true)
+
+      publishState({
+        hosts: [{ ...connectingShare, link: 'live', accepting: false, hidden: true }],
+        sharing: true
+      })
+      const livePendingAgent = stampBotHost(pendingHostId, {
+        ...baseAgent,
+        id: connectingShare.botId
+      })
+      publishBots([livePendingAgent], listAnswer, pendingHostId)
+      await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1))
+    } finally {
+      stopListing()
+    }
+  })
+
+  it('resolves an existing person Home missing folder row through its hidden share while keeping automatic Home routing visible-only', async () => {
+    publishState({ hosts: [{ ...SHARE_VIEW, hidden: true }], sharing: true })
+
+    // Automatic Home routing stays visible-only, and an existing paired folder row still wins.
+    expect(agentHomeHostId(HOME_WORKTREE_ID, { botId: SHARE_VIEW.botId })).toBeNull()
+    expect(
+      agentHomeOwnerHostId(HOME_WORKTREE_ID, {
+        rows: [{ id: HOME_FOLDER_ID, executionHostId: PAIRED_HOST_ID }],
+        botId: SHARE_VIEW.botId
+      })
+    ).toBe(PAIRED_HOST_ID)
+
+    // With no folder row loaded yet, an existing person workspace resolves its hidden share via botId.
+    expect(agentHomeOwnerHostId(HOME_WORKTREE_ID, { rows: [], botId: SHARE_VIEW.botId })).toBe(
+      SHARE_HOST_ID
+    )
+
+    // Home recovery loop fetches project groups and folders from the hidden share to recover the Home.
+    const personKey = personWorkspaceKey({
+      botId: SHARE_VIEW.botId,
+      accountId: 'acct-teammate-b',
+      folderWorkspaceId: HOME_FOLDER_ID
+    })
+    const fetchProjectGroups = vi.fn(async () => {})
+    const fetchFolderWorkspaces = vi.fn(async () => {})
+    useAppStore.setState({
+      activeWorktreeId: personKey,
+      activeWorkspaceExecutionHostId: null,
+      folderWorkspaces: [],
+      fetchProjectGroups,
+      fetchFolderWorkspaces
+    })
+    const stopHomeCatalog = installSharedBotHomeCatalog(useAppStore)
+    try {
+      await vi.waitFor(() =>
+        expect(fetchFolderWorkspaces).toHaveBeenCalledWith({ runtimeEnvironmentId: SHARE_ENV_ID })
+      )
+      expect(fetchProjectGroups).toHaveBeenCalledWith({ runtimeEnvironmentId: SHARE_ENV_ID })
+    } finally {
+      stopHomeCatalog()
+    }
   })
 })

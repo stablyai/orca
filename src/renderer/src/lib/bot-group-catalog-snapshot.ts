@@ -4,7 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { readBotHostIds } from './bot-catalog-snapshot'
+import { isBotHostHidden, readBotHostIds } from './bot-catalog-snapshot'
 import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
 
 const byHost = new Map<ExecutionHostId, readonly BotGroup[]>()
@@ -30,8 +30,12 @@ function sameHostIds(a: readonly ExecutionHostId[], b: readonly ExecutionHostId[
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
 
+function visibleGroupHostIds(): readonly ExecutionHostId[] {
+  return readBotHostIds().filter((id) => !isBotHostHidden(id))
+}
+
 function reflatten(): void {
-  const hostIds = readBotHostIds()
+  const hostIds = visibleGroupHostIds()
   listedHostIds = hostIds
   // One host hands out its own list, so React sees a stable value.
   groups =
@@ -161,7 +165,7 @@ export function publishBotGroups(
         keepBotHostList(hostId, { groups: next })
       }
     }
-    if (!sameHostIds(readBotHostIds(), listedHostIds)) {
+    if (!sameHostIds(visibleGroupHostIds(), listedHostIds)) {
       reflatten()
     }
     return
@@ -183,7 +187,11 @@ export function retainListedBotGroupHosts(): void {
     const kept = byHost.has(hostId) ? null : readKeptBotHostList(hostId)
     return kept && kept.groups.length > 0 ? [[hostId, kept.groups] as const] : []
   })
-  if (dropped.length === 0 && seeded.length === 0 && sameHostIds(hostIds, listedHostIds)) {
+  if (
+    dropped.length === 0 &&
+    seeded.length === 0 &&
+    sameHostIds(visibleGroupHostIds(), listedHostIds)
+  ) {
     return
   }
   for (const hostId of dropped) {

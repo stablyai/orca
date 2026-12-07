@@ -26,6 +26,10 @@ import {
   removeEnvironment
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../shared/remote-runtime/host-store/runtime-environment-store-records'
+import {
+  initializeActiveTeamProfile,
+  observeActiveTeamProfile
+} from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
 import {
   keptSharedHostEnvironmentIds,
@@ -786,5 +790,81 @@ describe('pairing wins on Mac while phones keep direct shares', () => {
     hostsStop.stop()
     await vi.advanceTimersByTimeAsync(120_000)
     expect(listSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the enabling paired-key read before answering sharedBotHosts:list when team sharing turns on after startup', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pairing-wins-enable-barrier-'))
+    dirs.push(dir)
+    const paired = await pairServer(dir, 'team-server', PAIRED_HOST_KEY)
+    const accepted = await seedAcceptedShare(dir, {
+      shareId: 'share-enable',
+      botId: 'agent-release',
+      botName: 'Release Manager',
+      hostKey: PAIRED_HOST_KEY
+    })
+
+    // Start with team sharing OFF so startup performs no paired-key read.
+    delete process.env.ORCA_TEST_TEAM_SHARING
+    const profile = {
+      id: 'prof-test',
+      name: 'Test',
+      avatar: { kind: 'initials' as const, initials: 'T', color: 'neutral' as const },
+      kind: 'local' as const,
+      createdAt: 1,
+      updatedAt: 1,
+      lastOpenedAt: 1
+    }
+    initializeActiveTeamProfile(dir, profile)
+
+    const hosts = startSharedHosts(dir, () => [accepted.mine])
+    try {
+      await hosts.ready()
+      expect(await listViaIpc()).toEqual({ hosts: [], sharing: false, requests: [] })
+
+      // Hold the enabling paired-key read open while team sharing switches on.
+      let releaseRead: (
+        envs: Awaited<ReturnType<typeof environmentStore.listEnvironments>>
+      ) => void = () => {}
+      const listSpy = vi.spyOn(environmentStore, 'listEnvironments').mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseRead = resolve
+          })
+      )
+
+      process.env.ORCA_TEST_TEAM_SHARING = '1'
+      observeActiveTeamProfile(dir, profile)
+      await vi.waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1))
+
+      // Calling sharedBotHosts:list while the enabling read is pending must wait, not flash unhidden.
+      let settled: SharedBotHostsState | null = null
+      const pendingList = listViaIpc().then((state) => {
+        settled = state
+        return state
+      })
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(settled).toBeNull()
+
+      releaseRead([paired])
+      const afterEnable = await pendingList
+      expect(afterEnable.hosts).toEqual([
+        expect.objectContaining({ shareId: 'share-enable', hidden: true })
+      ])
+
+      // A failing enabling read must still settle sharedBotHosts:list without waiting on retries.
+      delete process.env.ORCA_TEST_TEAM_SHARING
+      observeActiveTeamProfile(dir, profile)
+      await vi.waitFor(() => expect(hosts.state().sharing).toBe(false))
+
+      listSpy.mockRejectedValueOnce(new Error('temporary read failure'))
+      process.env.ORCA_TEST_TEAM_SHARING = '1'
+      observeActiveTeamProfile(dir, profile)
+      await vi.waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2))
+      const afterFailedEnable = await listViaIpc()
+      expect(afterFailedEnable.sharing).toBe(true)
+    } finally {
+      hosts.stop()
+      await hosts.flushed()
+    }
   })
 })

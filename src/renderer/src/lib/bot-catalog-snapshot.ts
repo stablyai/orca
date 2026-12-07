@@ -31,6 +31,7 @@ const hosts = new Map<ExecutionHostId, BotHostEntry>([
 ])
 let hostIds: readonly ExecutionHostId[] = [...hosts.keys()]
 let liveHostIds: readonly ExecutionHostId[] = hostIds
+let hiddenHostIds: ReadonlySet<ExecutionHostId> = new Set()
 let flattened: readonly Bot[] = []
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
@@ -40,11 +41,13 @@ function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
 }
 
 function reflatten(): void {
+  const visibleIds =
+    hiddenHostIds.size === 0 ? hostIds : hostIds.filter((id) => !hiddenHostIds.has(id))
   // One host hands out its own list, so a read never allocates and React sees a stable value.
   flattened =
-    hostIds.length === 1
-      ? (entryOf(hostIds[0])?.bots ?? [])
-      : hostIds.flatMap((id) => entryOf(id)?.bots ?? [])
+    visibleIds.length === 1
+      ? (entryOf(visibleIds[0])?.bots ?? [])
+      : visibleIds.flatMap((id) => entryOf(id)?.bots ?? [])
 }
 
 /** A bot a host answered with, stamped with that host, as its listing would. */
@@ -141,7 +144,12 @@ export function readBotNeedsYouStaleAt(hostId: ExecutionHostId): number | undefi
 
 export type BotHostListing = {
   /** Listed hosts in sidebar order, each live or offline; a shared agent's with its share's row. */
-  hosts: readonly { hostId: ExecutionHostId; state: BotHostState; placeholder?: Bot }[]
+  hosts: readonly {
+    hostId: ExecutionHostId
+    state: BotHostState
+    placeholder?: Bot
+    hidden?: true
+  }[]
   updateNeeded: readonly ExecutionHostId[]
 }
 
@@ -156,9 +164,12 @@ export function setBotHostListing(
   beforePublish?: (becameLive: readonly ExecutionHostId[]) => void
 ): ExecutionHostId[] {
   const nextIds = next.hosts.map((host) => host.hostId)
+  const nextHidden = new Set(next.hosts.filter((host) => host.hidden).map((host) => host.hostId))
   let changed =
     nextIds.length !== hostIds.length ||
     nextIds.some((id, index) => id !== hostIds[index]) ||
+    nextHidden.size !== hiddenHostIds.size ||
+    [...nextHidden].some((id) => !hiddenHostIds.has(id)) ||
     next.updateNeeded.length !== updateNeeded.length ||
     next.updateNeeded.some((id, index) => id !== updateNeeded[index])
   const becameLive: ExecutionHostId[] = []
@@ -186,6 +197,7 @@ export function setBotHostListing(
   for (const [hostId, entry] of nextHosts) {
     hosts.set(hostId, entry)
   }
+  hiddenHostIds = nextHidden
   hostIds = nextIds
   liveHostIds = nextIds.filter((id) => hosts.get(id)?.state === 'live')
   updateNeeded = next.updateNeeded
@@ -233,10 +245,18 @@ export function readUpdateNeededBotHosts(): readonly ExecutionHostId[] {
   return updateNeeded
 }
 
+/** Whether `hostId` is kept live in the catalog while hidden from display lists. */
+export function isBotHostHidden(hostId: ExecutionHostId): boolean {
+  return hiddenHostIds.has(hostId)
+}
+
 /** Whether any host has a bot; null until every host is first read, and true if a read failed. */
 export function readHasBot(): boolean | null {
   let pending = false
   for (const id of hostIds) {
+    if (hiddenHostIds.has(id)) {
+      continue
+    }
     const entry = entryOf(id)
     if (entry?.listed === 'failed' || (entry && entry.bots.length > 0)) {
       return true
@@ -253,6 +273,9 @@ export function readHasBot(): boolean | null {
  */
 export function readKnownNoBot(): boolean {
   return hostIds.every((id) => {
+    if (hiddenHostIds.has(id)) {
+      return true
+    }
     const entry = entryOf(id)
     return entry?.listed === 'read' && entry.bots.length === 0
   })
