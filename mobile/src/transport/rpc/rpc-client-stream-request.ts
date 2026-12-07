@@ -36,20 +36,3 @@ export type StreamRegistryOptions = {
   getState: () => ConnectionState
   sendFrame: (frame: RpcRequestFrame) => boolean
 }
-
-export function createStreamRequest(
-  method: string,
-  params: unknown,
-  listener: RpcStreamingListener,
-  options?: RpcStreamSubscribeOptions
-): StreamRequest {
-  return {
-    method,
-    params,
-    envelope: options?.envelope,
-    listener,
-    onBinaryFrame: options?.onBinaryFrame,
-    holdReplay: options?.holdReplay,
-    onSent: options?.onSent
-  }
-}

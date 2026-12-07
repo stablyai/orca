@@ -2,12 +2,11 @@ import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFrame
 } from '../../browser/screencast/browser-screencast-protocol'
-import {
-  createStreamRequest,
-  type RpcStreamingListener,
-  type RpcStreamSubscribeOptions,
-  type StreamRegistryOptions,
-  type StreamRequest
+import type {
+  RpcStreamingListener,
+  RpcStreamSubscribeOptions,
+  StreamRegistryOptions,
+  StreamRequest
 } from './rpc-client-stream-request'
 import {
   buildRequestStreamUnsubscribe,
@@ -42,7 +41,7 @@ export class RpcClientStreamRegistry {
     subscribeOptions?: RpcStreamSubscribeOptions
   ): () => void {
     const id = this.options.nextId()
-    const stream = createStreamRequest(method, params, listener, subscribeOptions)
+    const stream: StreamRequest = { ...subscribeOptions, method, params, listener }
     this.streams.set(id, stream)
     if (method === 'browser.screencast') {
       this.replaceBrowserStream(id)

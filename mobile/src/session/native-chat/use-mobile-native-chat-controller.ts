@@ -18,23 +18,23 @@ import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-ch
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
-export function useMobileNativeChatController(
-  args: Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
-    itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
-    client: RpcClient | null
-    /** The route's paired host; differs from `client` only when a server executes the workspace. */
-    pairedHostClient: RpcClient | null
-    deviceTokenRef: MutableRefObject<string | null>
-    nativeChatInputLeaseReady: boolean
-    /** Live socket state; the lease collapses on disconnect but one render later. */
-    connState: ConnectionState
-    agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
-    onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
-    // Any accepted chat write clears the held failure banner, including answers and permission replies.
-    onQueuedEditNotice?: (message: string) => void
-    onSendResolved: () => void
-  }
-): MobileNativeChatController {
+type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
+  client: RpcClient | null
+  /** The route's paired host; differs from `client` only when a server executes the workspace. */
+  pairedHostClient: RpcClient | null
+  deviceTokenRef: MutableRefObject<string | null>
+  nativeChatInputLeaseReady: boolean
+  /** Live socket state; the lease collapses on disconnect but one render later. */
+  connState: ConnectionState
+  agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
+  // Any accepted chat write clears the held failure banner, including answers and permission replies.
+  onQueuedEditNotice?: (message: string) => void
+  onSendResolved: () => void
+}
+
+export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
   const {
     client,
     hostId,

@@ -37,19 +37,6 @@ export function noteExplicitTerminalOpen(
   }
 }
 
-export function findSubscribedTerminalSkipReason(
-  scope: {
-    terminalUnsubsRef: { current: ReadonlyMap<string, unknown> }
-    subscribingHandlesRef: { current: ReadonlySet<string> }
-  },
-  handle: string
-): string | null {
-  if (scope.terminalUnsubsRef.current.has(handle)) {
-    return 'already-subscribed'
-  }
-  return scope.subscribingHandlesRef.current.has(handle) ? 'subscribe-in-flight' : null
-}
-
 export function clearPendingTerminalSelection(
   scope: {
     pendingSelectionRef: { current: PendingSessionSelection | null }

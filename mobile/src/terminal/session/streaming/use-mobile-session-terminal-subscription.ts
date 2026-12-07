@@ -3,7 +3,6 @@ import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/link
 import * as nativeChatTerminalStream from '../../../session/native-chat/conversation/mobile-native-chat-terminal-stream'
 import {
   armMobileTerminalSubscription,
-  findSubscribedTerminalSkipReason,
   noteExplicitTerminalOpen,
   subscribeMobileTerminalSafely,
   type MobileTerminalSubscribeOptions
@@ -57,13 +56,20 @@ export function useMobileSessionTerminalSubscription(
       const diagnostics = terminalDiagnosticsRef.current
       const logSkippedGate = (reason: string) =>
         diagnostics.streamSkipped(handle, reason, handle === activeHandleRef.current)
-      if (!client || clientId === null) {
-        logSkippedGate(!client ? 'no-client' : 'no-client-identity')
+      if (!client) {
+        logSkippedGate('no-client')
         return false
       }
-      const skipReason = findSubscribedTerminalSkipReason(scope, handle)
-      if (skipReason) {
-        logSkippedGate(skipReason)
+      if (clientId === null) {
+        logSkippedGate('no-client-identity')
+        return false
+      }
+      if (terminalUnsubsRef.current.has(handle)) {
+        logSkippedGate('already-subscribed')
+        return false
+      }
+      if (subscribingHandlesRef.current.has(handle)) {
+        logSkippedGate('subscribe-in-flight')
         return false
       }
       const covered = nativeChatTerminalStream.isTerminalCoveredByNativeChat(

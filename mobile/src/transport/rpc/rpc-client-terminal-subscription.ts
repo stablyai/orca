@@ -46,13 +46,9 @@ export function stripTerminalSubscribeIntentForReplay(stream: MutableStreamReque
   ) {
     return
   }
-  const next: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(stream.params)) {
-    if (key !== 'intent') {
-      next[key] = value
-    }
-  }
-  stream.params = next
+  stream.params = Object.fromEntries(
+    Object.entries(stream.params).filter(([key]) => key !== 'intent')
+  )
 }
 
 /** Attach a logical subscription record to a physical session and strip one-shot open intent once written. */
