@@ -37,7 +37,7 @@ import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-c
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
-import { ACP_CHAT_COMMAND_IGNORING_TERMINAL_BY_AGENT } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
+import { acpChatCommandIgnoringTerminal } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
 
@@ -118,7 +118,7 @@ export function AgentCatalogRow({
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
   const chatCommand =
-    opensAs?.value === 'chat' ? ACP_CHAT_COMMAND_IGNORING_TERMINAL_BY_AGENT.get(agentId) : undefined
+    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const chatCommandNote = chatCommand
     ? t(
         'settings.agents.chatCommandTerminalOnly',
