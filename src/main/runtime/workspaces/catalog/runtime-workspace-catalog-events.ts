@@ -22,10 +22,10 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }
 
-  /** A background removal started or ended; every client refetches and reads the `removing` marker. */
+  /** A background removal started or ended; callers invalidate Git scans separately when Git mutated. */
   publishWorktreeRemovalChange(repoId: string): void {
     this.invalidateResolvedWorktreeCache()
-    this.notifyWorktreesChanged(repoId)
+    this.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
   }
 
   // Catalog changes need fresh Git scans; metadata-only edits do not.

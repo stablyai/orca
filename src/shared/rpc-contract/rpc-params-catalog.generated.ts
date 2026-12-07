@@ -105,11 +105,13 @@ import {
   SelectAccountParams,
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
-  SelectDataAccountParams
+  SelectDataAccountParams,
+  UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
 import {
   AntigravityAccountMutationParams,
+  AntigravityAccountRenameParams,
   AntigravityAccountReorderParams,
   AntigravityAccountSelectParams,
   AntigravityAccountTargetParams,
@@ -1052,7 +1054,6 @@ import {
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
-  SwitchProviderParams,
   ThreadGoalParams,
   ToolCallerParams,
   UnsubscribeParams
@@ -1234,6 +1235,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityMoveUnheldTerminals': AntigravityUnheldTerminalsParams,
   'accounts.antigravityReadCurrent': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
+  'accounts.antigravityRename': AntigravityAccountRenameParams,
   'accounts.antigravityReorder': AntigravityAccountReorderParams,
   'accounts.antigravitySelect': AntigravityAccountSelectParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
@@ -1266,6 +1268,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
@@ -1345,7 +1348,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
-  'agentSession.switchProvider': SwitchProviderParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,

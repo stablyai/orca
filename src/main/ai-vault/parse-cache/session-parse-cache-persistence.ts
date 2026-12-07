@@ -14,6 +14,7 @@ import {
   scopeCwdStampOf,
   sessionParseCacheTranscriptPath,
   setSessionParseCacheColdTier,
+  trimSessionParseCacheForIdle,
   type PersistedSessionParseCacheEntry,
   type SessionScopeCwdRead,
   type SessionScopeCwdStamp
@@ -80,28 +81,39 @@ export function resetSessionParseCachePersistenceForTests(): void {
   setSessionParseCacheColdTier(null)
 }
 
-/** Flush queued chunks before exit instead of waiting for debounce. */
-export async function flushSessionParseCachePersist(): Promise<void> {
+/** Flush queued chunks before exit or idle trim instead of waiting for debounce. */
+export async function flushSessionParseCachePersist(options?: {
+  canTrim?: () => boolean
+}): Promise<void> {
   clearWriteTimer()
-  if (pendingWrites.size === 0 && pendingScopeCwds.size === 0) {
-    return
+  if (pendingWrites.size > 0 || pendingScopeCwds.size > 0) {
+    await withSessionParseCacheTrace('flush', async () => {
+      while (pendingWrites.size > 0) {
+        const chunk = takeWriteChunk(pendingWrites)
+        openedDatabase()?.write(chunk, Date.now())
+        if (pendingWrites.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+      while (pendingScopeCwds.size > 0) {
+        const chunk = takeWriteChunk(pendingScopeCwds)
+        openedDatabase()?.writeScopeCwds(chunk, Date.now())
+        if (pendingScopeCwds.size > 0) {
+          await yieldToEventLoop()
+        }
+      }
+    })
   }
-  await withSessionParseCacheTrace('flush', async () => {
-    while (pendingWrites.size > 0) {
-      const chunk = takeWriteChunk(pendingWrites)
-      openedDatabase()?.write(chunk, Date.now())
-      if (pendingWrites.size > 0) {
-        await yieldToEventLoop()
-      }
-    }
-    while (pendingScopeCwds.size > 0) {
-      const chunk = takeWriteChunk(pendingScopeCwds)
-      openedDatabase()?.writeScopeCwds(chunk, Date.now())
-      if (pendingScopeCwds.size > 0) {
-        await yieldToEventLoop()
-      }
-    }
-  })
+  // Recheck idle and SQLite availability after yields so a new scan never loses scopeKnowledge or unbacked rows.
+  if (
+    options?.canTrim?.() &&
+    database?.isOpen === true &&
+    pendingWrites.size === 0 &&
+    pendingScopeCwds.size === 0
+  ) {
+    trimSessionParseCacheForIdle()
+    database.shrinkMemory()
+  }
 }
 
 function takeWriteChunk<T>(pending: Map<string, T>): [string, T][] {

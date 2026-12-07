@@ -2,6 +2,9 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -106,12 +109,24 @@ async function createWhileStillInFolder(
     openComposer()
     return
   }
+  const confirmedSetup = await confirmWorkspaceSetupDecision(
+    useAppStore.getState,
+    repo.id,
+    'inherit',
+    hostId,
+    () => !stillInFolder(),
+    undefined,
+    setupHooksCreateSource({})
+  )
+  if (confirmedSetup === 'cancelled' || !stillInFolder()) {
+    return
+  }
   try {
     await store.createWorktree(
       repo.id,
       name,
       undefined,
-      'inherit',
+      confirmedSetup.setupDecision,
       undefined,
       'sidebar',
       undefined,
@@ -133,7 +148,11 @@ async function createWhileStillInFolder(
       undefined,
       undefined,
       undefined,
-      { executionHostId: hostId, branchIntent: 'create-exact' }
+      {
+        executionHostId: hostId,
+        branchIntent: 'create-exact',
+        ...pickApprovedSetupHashes(confirmedSetup)
+      }
     )
     toast.success(
       translate(

@@ -19,3 +19,10 @@ export function getTabRootStateClasses(isActive: boolean): string {
     ? `[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-active-bg text-tab-active-foreground [[data-unfocused-split-group]_&]:bg-pill-active-bg-unfocused-group [[data-unfocused-split-group]_&]:text-pill-active-fg-unfocused-group forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight] ${focusClasses}`
     : `[-webkit-app-region:no-drag] rounded-md border border-transparent bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground ${focusClasses}`
 }
+
+/**
+ * An inactive tab's close button: hidden at rest (keeping its layout slot so activating or hovering never shifts tabs),
+ * shown on tab hover or keyboard focus. While hidden, pointer presses pass through to select the tab.
+ */
+export const INACTIVE_TAB_CLOSE_BUTTON_CLASSES =
+  'pointer-events-none opacity-0 text-muted-foreground group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:bg-muted focus-visible:text-foreground'

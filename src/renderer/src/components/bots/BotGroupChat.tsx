@@ -30,6 +30,7 @@ import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
+import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
@@ -286,104 +287,108 @@ export function BotGroupChat({
               />
             ))
           : null}
-        <NativeChatMentionNamesContext.Provider value={mentionNames}>
-          <NativeChatTranscriptViewport
-            scrollRef={follow.scrollRef}
-            scrollerProps={follow.scrollerProps}
-            toolRunScroll={follow.toolRunScroll}
-            forwardedGesture={follow.forwardedGesture}
-            showJump={follow.showJump}
-            onJump={follow.jumpToLatest}
-            overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
-          >
-            <BotGroupTranscriptOwner
-              context={roomContext}
-              sessionId={null}
-              tabId={tabId}
-              isVisible={isVisible}
+        <NativeChatDockTranscript>
+          <NativeChatMentionNamesContext.Provider value={mentionNames}>
+            <NativeChatTranscriptViewport
+              scrollRef={follow.scrollRef}
+              scrollerProps={follow.scrollerProps}
+              toolRunScroll={follow.toolRunScroll}
+              forwardedGesture={follow.forwardedGesture}
+              showJump={follow.showJump}
+              onJump={follow.jumpToLatest}
+              overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
             >
-              <NativeChatTranscriptColumn
-                ref={follow.contentRef}
-                className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+              <BotGroupTranscriptOwner
+                context={roomContext}
+                sessionId={null}
+                tabId={tabId}
+                isVisible={isVisible}
               >
-                {data?.hasEarlier ? (
-                  <Button variant="ghost" size="sm" onClick={loadEarlier}>
-                    {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-                  </Button>
-                ) : null}
-                {!data ? (
-                  <p className="text-sm text-chat-foreground-faint">
-                    {t('bots.groups.loadingGroup', 'Loading group…')}
-                  </p>
-                ) : messages.length === 0 ? (
-                  <div className="py-12 text-center">
-                    <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
-                    <p className="mt-2 text-sm text-chat-foreground-faint">
-                      {t(
-                        'bots.groups.startAConversationWithThisGroupMentionBots',
-                        'Start a conversation with this group. Mention bots with @Name or @everyone.'
-                      )}
+                <NativeChatTranscriptColumn
+                  ref={follow.contentRef}
+                  className={BOT_GROUP_TRANSCRIPT_COLUMN_CLASS}
+                >
+                  {data?.hasEarlier ? (
+                    <Button variant="ghost" size="sm" onClick={loadEarlier}>
+                      {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
+                    </Button>
+                  ) : null}
+                  {!data ? (
+                    <p className="text-sm text-chat-foreground-faint">
+                      {t('bots.groups.loadingGroup', 'Loading group…')}
                     </p>
-                  </div>
-                ) : (
-                  messages.map((message) => (
-                    <div key={message.id} className="space-y-5 empty:hidden">
-                      {message.detached ? null : ownerRows.has(message.id) ? (
-                        <MessageRow
-                          message={ownerRows.get(message.id)!}
-                          expandSignal={false}
-                          structuredAttachments
-                          runtimeContext={roomContext?.runtimeContext ?? null}
-                          onScrollMessageToTop={follow.scrollMessageToTop}
-                        />
-                      ) : message.fromItems && message.turns.length === 1 ? null : (
-                        <BotGroupPeerRequestLine message={message} />
-                      )}
-                      {message.turns.map((turn) => (
-                        <BotGroupTurn
-                          key={turn.operationId}
-                          hostId={data.group.hostId}
-                          turn={turn}
-                          line={
-                            message.fromItems && message.turns.length === 1 ? message : undefined
-                          }
-                          detached={message.detached}
-                          tabId={tabId}
-                          isVisible={isVisible}
-                          files={fileContexts.get(turn.botId) ?? null}
-                          roomLinks={roomLinks}
-                          roomRows={rows}
-                          session={sessions.get(turn.sessionId)}
-                          onStop={stop}
-                          onReply={reply}
-                          scrollMessageToTop={follow.scrollMessageToTop}
-                        />
-                      ))}
-                      {message.remoteAsks?.map((ask) => (
-                        <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
-                      ))}
+                  ) : messages.length === 0 ? (
+                    <div className="py-12 text-center">
+                      <h2 className="text-sm font-medium text-chat-foreground">{group?.name}</h2>
+                      <p className="mt-2 text-sm text-chat-foreground-faint">
+                        {t(
+                          'bots.groups.startAConversationWithThisGroupMentionBots',
+                          'Start a conversation with this group. Mention bots with @Name or @everyone.'
+                        )}
+                      </p>
                     </div>
-                  ))
-                )}
-              </NativeChatTranscriptColumn>
-            </BotGroupTranscriptOwner>
-          </NativeChatTranscriptViewport>
-        </NativeChatMentionNamesContext.Provider>
-        {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
-        <NativeChatComposer
-          ref={composerRef}
-          terminalTabId={tabId}
-          paneKey={`bot-group:${roomId}`}
-          draftScopeKey={`bot-group:${roomId}`}
-          targetPtyId={null}
-          agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
-          structuredTransport={transport}
-          room={room}
-          isWorking={working}
-          canSend={Boolean(group)}
-          onStop={() => stop()}
-          notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
-        />
+                  ) : (
+                    messages.map((message) => (
+                      <div key={message.id} className="space-y-5 empty:hidden">
+                        {message.detached ? null : ownerRows.has(message.id) ? (
+                          <MessageRow
+                            message={ownerRows.get(message.id)!}
+                            expandSignal={false}
+                            structuredAttachments
+                            runtimeContext={roomContext?.runtimeContext ?? null}
+                            onScrollMessageToTop={follow.scrollMessageToTop}
+                          />
+                        ) : message.fromItems && message.turns.length === 1 ? null : (
+                          <BotGroupPeerRequestLine message={message} />
+                        )}
+                        {message.turns.map((turn) => (
+                          <BotGroupTurn
+                            key={turn.operationId}
+                            hostId={data.group.hostId}
+                            turn={turn}
+                            line={
+                              message.fromItems && message.turns.length === 1 ? message : undefined
+                            }
+                            detached={message.detached}
+                            tabId={tabId}
+                            isVisible={isVisible}
+                            files={fileContexts.get(turn.botId) ?? null}
+                            roomLinks={roomLinks}
+                            roomRows={rows}
+                            session={sessions.get(turn.sessionId)}
+                            onStop={stop}
+                            onReply={reply}
+                            scrollMessageToTop={follow.scrollMessageToTop}
+                          />
+                        ))}
+                        {message.remoteAsks?.map((ask) => (
+                          <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
+                        ))}
+                      </div>
+                    ))
+                  )}
+                </NativeChatTranscriptColumn>
+              </BotGroupTranscriptOwner>
+            </NativeChatTranscriptViewport>
+          </NativeChatMentionNamesContext.Provider>
+        </NativeChatDockTranscript>
+        <NativeChatDock active={isVisible}>
+          {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+          <NativeChatComposer
+            ref={composerRef}
+            terminalTabId={tabId}
+            paneKey={`bot-group:${roomId}`}
+            draftScopeKey={`bot-group:${roomId}`}
+            targetPtyId={null}
+            agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
+            structuredTransport={transport}
+            room={room}
+            isWorking={working}
+            canSend={Boolean(group)}
+            onStop={() => stop()}
+            notices={error ? [{ key: 'bot-group-error', kind: 'error', text: error }] : []}
+          />
+        </NativeChatDock>
       </NativeChatSurface>
     </NativeChatPaneFileDropSurface>
   )

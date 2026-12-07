@@ -108,6 +108,8 @@ function wslGitObjectStorePrefix(env: NodeJS.ProcessEnv | undefined): string {
 
 export type ResolvedCommand = {
   binary: string
+  /** Original logical command name before Windows PATH resolution. */
+  command?: string
   args: string[]
   cwd: string | undefined
   wsl: WslPathInfo | null
@@ -154,7 +156,7 @@ export function resolveCommand(
   } = {}
 ): ResolvedCommand {
   if (process.platform !== 'win32') {
-    return { binary: command, args, cwd, wsl: null, wslMode: null }
+    return { binary: command, command, args, cwd, wsl: null, wslMode: null }
   }
 
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
@@ -164,6 +166,7 @@ export function resolveCommand(
   if (!wsl) {
     return {
       binary: resolveWindowsPathExecutable(command, options.env),
+      command,
       args,
       cwd,
       wsl: null,

@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 
@@ -92,6 +93,8 @@ export type StructuredAgentResumeInvocation = { target: string | null }
 export type StructuredAgentSessionHistory = {
   /** One CLI may own rows under several names; these also identify terminal-resume binaries. */
   rowAgents: readonly AiVaultAgent[]
+  /** Terminal-resume agents when this CLI has no Session History scanner row agent yet. */
+  resumeAgents?: readonly TuiAgent[]
   rowSessionId: (link: AgentSessionProviderHandleLink) => string
   parseResumeArgs: (args: readonly string[]) => StructuredAgentResumeInvocation | null
   /** Defaults to case-insensitive rowSessionId equality. */
@@ -105,7 +108,10 @@ export type StructuredAgentCliConversations = {
 
 /** Match binary basenames case-insensitively, with or without .exe. */
 export function sessionHistoryBinaryNames(history: StructuredAgentSessionHistory): string[] {
-  return history.rowAgents.flatMap((agent) => {
+  const agents: readonly TuiAgent[] = history.resumeAgents?.length
+    ? [...new Set<TuiAgent>([...history.rowAgents, ...history.resumeAgents])]
+    : history.rowAgents
+  return agents.flatMap((agent) => {
     const binary = TUI_AGENT_CONFIG[agent].expectedProcess.toLowerCase()
     return [binary, `${binary}.exe`]
   })

@@ -10,40 +10,32 @@ import {
   computeWorkspaceRoot,
   getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import { finishWorktreeNameSegment } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
 type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
 
-async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await fs.lstat(targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
 function sanitizeWorkspaceSegment(raw: string, fallback: string): string {
-  const cleaned = raw
+  const cleaned = foldLatinAccents(raw)
     .trim()
     .toLowerCase()
     .replaceAll(/[\\/\s]+/g, '-')
     .replaceAll(/[^a-z0-9._-]+/g, '-')
-    .replace(/^\.+/, '')
-    .replace(/^-+|-+$/g, '')
-  return cleaned || fallback
+  return finishWorktreeNameSegment(cleaned, process.platform) || fallback
 }
 
 function sanitizeBranchName(raw: string, fallback: string): string {
-  const cleaned = raw
+  const cleaned = foldLatinAccents(raw)
     .trim()
     .replaceAll(/\s+/g, '-')
     .replaceAll(/[^a-zA-Z0-9._/-]+/g, '-')
-    .replaceAll(/\/{2,}/g, '/')
-    .replace(/^\/+|\/+$/g, '')
-    .replace(/^-+|-+$/g, '')
+    .split('/')
+    .map((segment) => finishWorktreeNameSegment(segment, process.platform))
+    .filter(Boolean)
+    .join('/')
   return cleaned || fallback
 }
 
@@ -64,12 +56,27 @@ export async function resolvePlainFolderTaskRootPath(args: {
   let candidate = path.join(workspaceRoot, baseSegment)
   let branchName = baseBranchName
   let suffix = 2
-  while (await pathExists(candidate)) {
-    candidate = path.join(workspaceRoot, `${baseSegment}-${suffix}`)
-    branchName = `${baseBranchName}-${suffix}`
-    suffix += 1
+  while (true) {
+    try {
+      // Exclusive mkdir atomically claims the directory so concurrent creates cannot share a root.
+      await fs.mkdir(candidate)
+      return { taskRootPath: candidate, branchName }
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'EEXIST' &&
+        suffix < 10_000
+      ) {
+        candidate = path.join(workspaceRoot, `${baseSegment}-${suffix}`)
+        branchName = `${baseBranchName}-${suffix}`
+        suffix += 1
+        continue
+      }
+      throw error
+    }
   }
-  return { taskRootPath: candidate, branchName }
 }
 
 /** Materializes a plain-folder multi-repo TaskFolder when the folder repo belongs to a local multi-repo Project; returns null otherwise. */

@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, assert, expect, it, vi } from 'vitest'
+import { SshEgressIndicator } from '@/components/browser-pane/assemble-chrome/feedback/browser-egress-indicator'
+import {
+  environment,
+  status
+} from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
+import { useAppStore } from '@/store'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import type { Bot } from '../../../shared/bot-types'
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
+import { openWorkspaceBrowserTab } from './browser/workspace/workspace-browser-tab-open'
+import { openConnectorPageIn } from './connector-page-browser-open'
+
+vi.mock('@/runtime/browser/creation/web-runtime-browser-creation', () => ({
+  createWebRuntimeSessionBrowserTab: vi.fn(async () => true)
+}))
+
+afterEach(() => {
+  cleanup()
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+it('keeps a paired bot connector tab on the desktop profile inside its bot workspace', async () => {
+  const hostId = 'runtime:paired'
+  const bot: Bot = {
+    id: 'bot',
+    name: 'Triage',
+    hostId: 'local',
+    folder: '/work/triage',
+    folderWorkspaceId: 'bot-home',
+    agent: 'claude',
+    avatar: null,
+    paused: false,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    chatSessionId: null,
+    createdAt: 1,
+    updatedAt: 1
+  }
+  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const url = 'https://example.com/connect'
+  setBotHostListing({ hosts: [{ hostId, state: 'live' }], updateNeeded: [] })
+  publishBots([bot], undefined, hostId)
+  useAppStore.setState({
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: bot.folderWorkspaceId,
+        folderPath: bot.folder,
+        executionHostId: hostId
+      })
+    ],
+    runtimeEnvironments: [{ ...environment('paired'), name: 'Build Server' }],
+    runtimeStatusByEnvironmentId: new Map([
+      [
+        'paired',
+        {
+          status: { ...status('paired'), capabilities: [BROWSER_SCREENCAST_RUNTIME_CAPABILITY] },
+          checkedAt: 1
+        }
+      ]
+    ]),
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      browserDefaultProfileIdByHostId: { local: 'desktop-profile', [hostId]: 'host-profile' }
+    }
+  })
+
+  const previousWorkspaceId = useAppStore.getState().activeWorktreeId
+  const handoffWorkspaces: (string | null)[] = []
+  await expect(
+    openConnectorPageIn('local', { id: bot.id, hostId }, url, new AbortController().signal, {
+      onBeforeWorkspaceReveal: () => {
+        handoffWorkspaces.push(useAppStore.getState().activeWorktreeId)
+      }
+    })
+  ).resolves.toBe(true)
+  expect(handoffWorkspaces).toEqual([previousWorkspaceId])
+  const state = useAppStore.getState()
+  const tab = state.browserTabsByWorktree[workspaceId]?.[0]
+  assert(tab)
+  expect(tab.sessionProfileId).toBe('desktop-profile')
+  expect(state.browserPagesByWorkspace[tab.id]).toMatchObject([
+    { url, browserRuntimeEnvironmentId: null }
+  ])
+  expect(state.activeWorktreeId).toBe(workspaceId)
+  expect(state.unifiedTabsByWorktree[workspaceId]).toMatchObject([
+    { entityId: tab.id, executionHostId: hostId }
+  ])
+  expect(state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).toHaveLength(0)
+  expect(state.floatingWorkspacePanelOpen).toBe(false)
+
+  render(
+    <TooltipProvider>
+      <SshEgressIndicator worktreeId={workspaceId} />
+    </TooltipProvider>
+  )
+  const indicator = screen.getByRole('button', {
+    name: 'Browsing from this device, not Build Server'
+  })
+  expect(indicator.getAttribute('data-egress')).toBe('local')
+  expect(indicator.querySelector('svg.lucide-monitor')).not.toBeNull()
+
+  await openWorkspaceBrowserTab({ workspaceId, url, intent: { kind: 'url' } })
+  expect(createWebRuntimeSessionBrowserTab).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ worktreeId: workspaceId, environmentId: 'paired', url })
+  )
+  expect(useAppStore.getState().browserTabsByWorktree[workspaceId]).toHaveLength(1)
+})
+
+it('keeps the invoking view in place when falling back to the floating browser', async () => {
+  useAppStore.setState({
+    activeView: 'settings',
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+  const controller = new AbortController()
+  const result = await openConnectorPageIn(
+    'local',
+    { id: 'unlisted-bot', hostId: 'runtime:paired' },
+    'https://example.com/connect',
+    controller.signal,
+    { onBeforeWorkspaceReveal: () => controller.abort() }
+  )
+
+  expect(result).toBe(true)
+  expect(useAppStore.getState()).toMatchObject({
+    activeView: 'settings',
+    floatingWorkspacePanelOpen: true
+  })
+})

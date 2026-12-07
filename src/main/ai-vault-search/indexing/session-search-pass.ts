@@ -194,12 +194,7 @@ export async function runSessionSearchPass(
           discovered,
           // Only unlimited discovery can prove a synthetic session is absent from its container.
           enumeratedContainers: args.full
-            ? sessionSearchEnumeratedContainers(
-                physical,
-                issues,
-                args.roots.orcaJournalDbPath ? [args.roots.orcaJournalDbPath] : undefined,
-                swept.discoveries
-              )
+            ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
             : undefined,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)

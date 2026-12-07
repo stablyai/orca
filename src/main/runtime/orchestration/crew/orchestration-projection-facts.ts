@@ -28,7 +28,7 @@ export class OrchestrationProjectionFacts {
   private readonly dependencies = new Map<string, Set<string>>()
   private readonly owned = new Map<string, Set<string>>()
   private owner: string | undefined
-  private version: unknown
+  private version: string | undefined
   private revision: number | undefined
   private cold = true
   private previousNow = -Infinity

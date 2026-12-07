@@ -13,6 +13,7 @@ import {
   claudeBackgroundTaskPatchChange,
   claudeBackgroundTaskToolUseId,
   canonicalClaudeBackgroundTaskId,
+  claudeMonitorRowOwnedBySelection,
   finalizeClaudeBackgroundTaskRow,
   newClaudeBackgroundTaskRow,
   newClaudeBackgroundTaskRowFromNotification,
@@ -159,7 +160,9 @@ export class ClaudeBackgroundTaskRows {
     }
     const selected = this.taskInvocations.selection(message, id)
     // A Monitor never opens a row, but one an earlier app opened still settles.
-    if (selected?.invocation.excluded || (selected?.invocation.monitor && !this.rows.has(id))) {
+    const dropMonitor =
+      selected?.invocation.monitor && !claudeMonitorRowOwnedBySelection(this.rows.get(id), selected)
+    if (selected?.invocation.excluded || dropMonitor) {
       return true
     }
     if (selected?.current === false) {
@@ -182,10 +185,9 @@ export class ClaudeBackgroundTaskRows {
       this.ledgers.rememberForeign(id, 'roster')
       return true
     }
-    if (message.subtype === 'task_notification') {
-      return this.observeNotification(id, message)
-    }
-    return this.observePatch(id, message)
+    return message.subtype === 'task_notification'
+      ? this.observeNotification(id, message)
+      : this.observePatch(id, message)
   }
 
   private observeStart(id: string, message: Record<string, unknown>, roster = false): boolean {
@@ -317,10 +319,9 @@ export class ClaudeBackgroundTaskRows {
 
   private write(id: string, openOutputTurn = true, lifecycle = false): void {
     const row = this.rows.get(id)
-    if (!row) {
-      return
+    if (row) {
+      this.writeRow(id, row, openOutputTurn, lifecycle)
     }
-    this.writeRow(id, row, openOutputTurn, lifecycle)
   }
 
   private writeRow(

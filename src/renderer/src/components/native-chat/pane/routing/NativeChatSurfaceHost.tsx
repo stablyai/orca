@@ -171,7 +171,11 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
     >
       <PaneCard>
         <NativeChatViewTabContext value={viewTab}>
-          <NativeChatPaneLifetime isVisible={effectsConnected} conversationKey={conversationKey}>
+          <NativeChatPaneLifetime
+            isVisible={effectsConnected}
+            shown={isActive}
+            conversationKey={conversationKey}
+          >
             <NativeChatHostOutageOwner target={target}>
               <NativeChatComposerEditorOwner>
                 <ActivityPortalContainer visible={isActive}>
