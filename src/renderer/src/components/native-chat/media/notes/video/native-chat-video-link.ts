@@ -53,7 +53,7 @@ export function nativeChatVideoNotesUnavailableText(
         'components.native-chat.notes.videoAttached',
         'To add notes on a video’s frames, open it from a link in a reply.'
       )
-    default:
+    case 'not-local':
       return translate(
         'components.native-chat.notes.videoNotLocal',
         'Notes on video frames work for videos in workspaces on this computer, not on SSH hosts or paired servers.'

@@ -84,7 +84,8 @@ const drawnFrom = async (hook: ReturnType<typeof setup>['hook'], time: number): 
   (await hook.result.current.frame(time)).width
 
 it('captures the picture’s whole pixels, and a frame once: asking again keeps the first', async () => {
-  const { video, hook } = setup()
+  // Notes are on both frames, so both are kept.
+  const { video, hook } = setup([1, 1.017])
   video.currentTime = 1
   await act(async () => {
     expect(await hook.result.current.ensure(1)).toBe('held')

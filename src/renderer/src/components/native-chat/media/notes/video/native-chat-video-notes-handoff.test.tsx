@@ -143,7 +143,8 @@ it('writes one head, then each frame with its time and file name, as the files a
     '/demo-0_01.2s-notes.png',
     '/demo-0_01.6s-notes.png'
   ])
-  expect(text).toBe(
+  // After the image references the message box puts in for each chip.
+  expect(text.slice(text.indexOf('Notes on demo.mp4:'))).toBe(
     [
       'Notes on demo.mp4:',
       'At 0:01.2 (demo-0_01.2s-notes.png):',

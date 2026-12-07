@@ -19,7 +19,7 @@ function transport({
   duration = 60,
   noteTimes = [] as number[],
   trackPx = 0,
-  canMove = () => true
+  canMove = (): boolean => true
 } = {}) {
   const seek = vi.fn()
   const togglePlay = vi.fn()
