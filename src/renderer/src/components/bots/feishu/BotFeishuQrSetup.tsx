@@ -7,7 +7,7 @@ import {
   type FeishuQrErrorCode,
   type FeishuQrStatus
 } from '../../../../../shared/bots/feishu-local'
-import type { Bot } from '../../../../../shared/bot-types'
+import { useStableBotRef, type BotRef } from '@/lib/bot-hosts'
 import { feishuCall } from './feishu-local-client'
 import { BotFeishuQrFields, type FeishuQrView } from './BotFeishuQrFields'
 
@@ -16,7 +16,7 @@ const MAX_POLL_INTERVAL_MS = 30_000
 const UNKNOWN_ERROR: FeishuQrErrorCode = 'unknown'
 
 export function BotFeishuQrSetup({
-  bot,
+  bot: listedBot,
   dmAllowlist,
   group,
   autoStart = false,
@@ -25,7 +25,7 @@ export function BotFeishuQrSetup({
   onOpenApp,
   onSuccess
 }: {
-  bot: Bot
+  bot: BotRef
   dmAllowlist: FeishuDmAllowlist | null
   group: FeishuGroupPolicy | null
   /** Starts a session as soon as the dialog opens; the QR is shown without an extra click. */
@@ -35,6 +35,7 @@ export function BotFeishuQrSetup({
   onOpenApp: (appId: string) => void
   onSuccess?: () => void
 }): React.JSX.Element {
+  const bot = useStableBotRef(listedBot)
   const [view, setView] = useState<FeishuQrView>({ kind: 'idle' })
   const [session, setSession] = useState<{ id: string; authUrl: string } | null>(null)
   const attempt = useRef(0)

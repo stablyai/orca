@@ -46,13 +46,17 @@ function qrErrorText(t: Translate, error: FeishuQrErrorCode): string {
 }
 
 function useQrImage(url: string | null): { dataUrl: string | null; failed: boolean } {
-  const [rendered, setRendered] = useState<{ url: string; dataUrl: string | null } | null>(null)
+  const [rendered, setRendered] = useState<{
+    url: string
+    dataUrl: string | null
+    failed: boolean
+  } | null>(null)
   useEffect(() => {
     if (!url) {
       return
     }
     let alive = true
-    setRendered({ url, dataUrl: null })
+    setRendered({ url, dataUrl: null, failed: false })
     void QRCodeBrowser.toDataURL(url, {
       errorCorrectionLevel: 'M',
       margin: 2,
@@ -60,12 +64,12 @@ function useQrImage(url: string | null): { dataUrl: string | null; failed: boole
     })
       .then((dataUrl) => {
         if (alive) {
-          setRendered({ url, dataUrl })
+          setRendered({ url, dataUrl, failed: false })
         }
       })
       .catch(() => {
         if (alive) {
-          setRendered({ url, dataUrl: null })
+          setRendered({ url, dataUrl: null, failed: true })
         }
       })
     return () => {
@@ -75,7 +79,7 @@ function useQrImage(url: string | null): { dataUrl: string | null; failed: boole
   if (rendered?.url !== url) {
     return { dataUrl: null, failed: false }
   }
-  return { dataUrl: rendered.dataUrl, failed: rendered.dataUrl === null }
+  return { dataUrl: rendered.dataUrl, failed: rendered.failed }
 }
 
 export function BotFeishuQrFields({

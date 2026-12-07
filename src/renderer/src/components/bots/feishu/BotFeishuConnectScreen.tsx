@@ -12,7 +12,8 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import { botHostHas } from '@/lib/bot-host-status'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { useStableBotRef } from '@/lib/bot-hosts'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { BOTS_FEISHU_SDK_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
@@ -30,7 +31,7 @@ import { feishuCall, feishuSourceOwner } from './feishu-local-client'
 const APP_SECRET = /^[\x21-\x7e]{1,256}$/
 
 export function BotFeishuConnectScreen({
-  bot,
+  bot: listedBot,
   state,
   onError,
   onSuccess
@@ -41,7 +42,8 @@ export function BotFeishuConnectScreen({
   onSuccess?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const sdkAvailable = botHostHas(bot.hostId, BOTS_FEISHU_SDK_CAPABILITY)
+  const bot = useStableBotRef(listedBot)
+  const sdkAvailable = useBotHostHas(bot.hostId, BOTS_FEISHU_SDK_CAPABILITY)
   const qrAvailable = state.qrAvailable !== false
   const [method, setMethod] = useState<FeishuConnectMethod>(
     sdkAvailable && qrAvailable ? 'qr' : sdkAvailable ? 'sdk' : 'cli'
