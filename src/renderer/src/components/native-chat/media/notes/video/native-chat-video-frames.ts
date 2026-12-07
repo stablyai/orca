@@ -331,10 +331,11 @@ export function nextVideoFrame(video: HTMLVideoElement): Promise<boolean> {
       return
     }
     // A paused video presents no new frames: two animation frames let the seeked one paint.
-    let frame = requestAnimationFrame(() => {
+    let frame = 0
+    cancel = () => cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => resolve(true))
     })
-    cancel = () => cancelAnimationFrame(frame)
   }).finally(() => {
     clearTimeout(timer)
     cancel()

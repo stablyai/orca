@@ -281,7 +281,7 @@ it('in a gap of a variable-rate file, captures the next frame at its own time', 
 
 it('past the end of a file cut short, captures its last picture at that picture’s time', async () => {
   // Says 20 s; its pictures end at 8.8667 s, which the element keeps showing past it.
-  const { video, hook } = setup({ lastPicture: 8.866667, keepTimes: [8.867] })
+  const { video, hook } = setup({ lastPicture: 266 / 30, keepTimes: [8.867] })
   video.currentTime = 15
   expect(await captureAt(hook, video)).toEqual(held(8.867))
   expect(video.currentTime).toBe(8.867)
