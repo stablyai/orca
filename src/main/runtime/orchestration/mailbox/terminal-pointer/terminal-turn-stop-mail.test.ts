@@ -746,4 +746,106 @@ posix('send --interrupt to a terminal worker mid-turn', () => {
       db.close()
     }
   })
+
+  it('antigravity: presses Esc once on a hook-only working turn without OSC 7501 and delivers once the hook finishes', async () => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
+    try {
+      await vi.advanceTimersByTimeAsync(1_000)
+      const startedAt = Date.now()
+      hookRows.push({
+        paneKey: PANE_KEY,
+        terminalHandle: TERMINAL_HANDLE,
+        connectionId: null,
+        agentType: 'antigravity',
+        state: 'working',
+        prompt: '',
+        receivedAt: startedAt,
+        stateStartedAt: startedAt
+      })
+      runtime.onPtyData(PTY_ID, AGY_BUSY_SCREEN, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(typed()).toEqual([ESC])
+
+      const endedAt = Date.now()
+      hookRows.splice(0, hookRows.length, {
+        paneKey: PANE_KEY,
+        terminalHandle: TERMINAL_HANDLE,
+        connectionId: null,
+        agentType: 'antigravity',
+        state: 'done',
+        prompt: '',
+        receivedAt: endedAt,
+        stateStartedAt: endedAt
+      })
+      runtime.onPtyData(PTY_ID, AGY_IDLE_SCREEN, 2)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(stops(typed())).toBe(1)
+      expect(pointers(typed())).toBe(1)
+      expect(typed().at(-1)).toBe('\r')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: unspends the turn when a non-agent foreground abort prevents writing Esc', async () => {
+    const { db, runtime, send, typed } = await setUp('antigravity')
+    vi.spyOn(runtime, 'readLaunchedAgentForeground').mockResolvedValueOnce('unknown')
+    try {
+      runtime.onPtyData(PTY_ID, `\x1b]7501;state=working:app=antigravity\x07${AGY_BUSY_SCREEN}`, 1)
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({ interrupt: 'stop requested' })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(0)
+
+      await expect(send(true, 'Retry after child exits')).resolves.toMatchObject({
+        interrupt: 'stop requested'
+      })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(stops(typed())).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('antigravity: explicit OSC 7501 blocked/idle overrides a stale working hook row', async () => {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const { db, runtime, send, typed } = await setUp('antigravity', { hookRows })
+    try {
+      await vi.advanceTimersByTimeAsync(1_000)
+      const startedAt = Date.now()
+      hookRows.push({
+        paneKey: PANE_KEY,
+        terminalHandle: TERMINAL_HANDLE,
+        connectionId: null,
+        agentType: 'antigravity',
+        state: 'working',
+        prompt: '',
+        receivedAt: startedAt,
+        stateStartedAt: startedAt
+      })
+      runtime.onPtyData(
+        PTY_ID,
+        `\x1b]7501;state=blocked:kind=question:app=antigravity\x07${AGY_BUSY_SCREEN}`,
+        1
+      )
+      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      await expect(send(true)).resolves.toMatchObject({
+        interrupt: 'not available for this agent (delivered as normal mail)'
+      })
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(stops(typed())).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
 })
