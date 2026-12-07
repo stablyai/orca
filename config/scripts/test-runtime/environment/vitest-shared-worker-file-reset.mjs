@@ -105,7 +105,7 @@ function installOnce(mocker) {
     pendingTimers: new Set(),
     clearTimer: () => {},
     globalKeys: new Set(Reflect.ownKeys(globalThis)),
-    // Modules already evaluated by earlier setupFiles; their globals are part of globalKeys.
+    // Setup-file modules: already run for the file being set up, and their globals are in globalKeys.
     setupModuleIds: new Set(
       [...mocker.evaluatedModules.idToModuleMap]
         .filter(([, node]) => node.evaluated)
@@ -137,6 +137,7 @@ if (state) {
   state.pendingTimers.clear()
   // A global added after the previous file's reset (a late import) would join this file's snapshot for good.
   if (dropGlobalsOutside(state.globalKeys).length > 0) {
+    // Whichever cached module installed it now expects a global that is gone.
     resetAllModules(mocker.evaluatedModules, {
       onlyEvaluated: true,
       preserveIds: state.setupModuleIds

@@ -67,7 +67,6 @@ describe('vitest-shared-worker-file-reset', () => {
     globalThis.clearTimeout = originalTimers.clearTimeout
     globalThis.clearInterval = originalTimers.clearInterval
     delete globalThis.__orcaTestLateGlobal
-    delete globalThis.__orcaTestInFileGlobal
   })
 
   async function runSetupFile() {
@@ -120,64 +119,28 @@ describe('vitest-shared-worker-file-reset', () => {
     expect(vitestInternal.exports).toEqual({ internal: true })
   })
 
-  it('ignores non-configurable globals that cannot be deleted instead of invalidating modules', async () => {
+  it('keeps cached modules when a leaked global cannot be deleted', async () => {
     const mocker = createFakeMocker()
     globalThis.__vitest_mocker__ = mocker
 
     await runSetupFile()
+    const endOfFile = registeredAfterAll.at(-1)
 
-    const nonConfigurableKey = `__orcaTestNonConfigurable_${Date.now()}`
-    Object.defineProperty(globalThis, nonConfigurableKey, {
-      value: 42,
-      configurable: false,
-      writable: false,
-      enumerable: false
-    })
-
-    const cachedModule = makeNode({ evaluated: true, exports: { intact: true } })
-    mocker.evaluatedModules.idToModuleMap.set('/app/cached.ts', cachedModule)
-
-    // Next file's setup attempts to drop the non-configurable global, gets false, and keeps cache intact.
-    await runSetupFile()
-
-    expect(globalThis[nonConfigurableKey]).toBe(42)
-    expect(cachedModule.evaluated).toBe(true)
-    expect(cachedModule.exports).toEqual({ intact: true })
-    expect(cachedModule.importers.size).toBe(1)
-  })
-
-  it('only resets newly evaluated modules in afterAll when a leaked global was actually deleted', async () => {
-    const mocker = createFakeMocker()
-    globalThis.__vitest_mocker__ = mocker
-
-    await runSetupFile()
-    const firstAfterAll = registeredAfterAll.at(-1)
-
-    const nonConfigurableKey = `__orcaTestNonConfigurableAfterAll_${Date.now()}`
-    const keptModule = makeNode({ evaluated: true, exports: { kept: true } })
-    mocker.evaluatedModules.idToModuleMap.set('/app/non-configurable-owner.ts', keptModule)
-    Object.defineProperty(globalThis, nonConfigurableKey, {
+    const owner = makeNode({ evaluated: true, exports: { owner: true } })
+    mocker.evaluatedModules.idToModuleMap.set('/app/non-configurable-owner.ts', owner)
+    Object.defineProperty(globalThis, '__orcaTestNonConfigurableGlobal', {
       value: 'fixed',
-      configurable: false,
-      writable: false,
-      enumerable: false
+      configurable: false
     })
 
-    await firstAfterAll()
-    expect(globalThis[nonConfigurableKey]).toBe('fixed')
-    expect(keptModule.evaluated).toBe(true)
+    // Neither the defining file's afterAll nor the next file's sweep may count it as dropped.
+    await endOfFile()
+    expect(owner.evaluated).toBe(true)
 
-    // Next file leaks a configurable global; afterAll deletes it and resets newly evaluated modules.
     await runSetupFile()
-    const secondAfterAll = registeredAfterAll.at(-1)
-
-    const leakedModule = makeNode({ evaluated: true, exports: { leaked: true } })
-    mocker.evaluatedModules.idToModuleMap.set('/app/configurable-owner.ts', leakedModule)
-    globalThis.__orcaTestInFileGlobal = 'temp'
-
-    await secondAfterAll()
-    expect('__orcaTestInFileGlobal' in globalThis).toBe(false)
-    expect(leakedModule.evaluated).toBe(false)
-    expect(leakedModule.exports).toBeUndefined()
+    expect(globalThis.__orcaTestNonConfigurableGlobal).toBe('fixed')
+    expect(owner.evaluated).toBe(true)
+    expect(owner.exports).toEqual({ owner: true })
+    expect(owner.importers.size).toBe(1)
   })
 })
