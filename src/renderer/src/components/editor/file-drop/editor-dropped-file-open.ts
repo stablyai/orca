@@ -1,9 +1,6 @@
 import { toast } from 'sonner'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import {
-  isPathInsideWorktree,
-  toWorktreeRelativePath
-} from '../../../../../shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
 import { basename, joinPath } from '@/lib/path'
 import { importExternalPathsToRuntime } from '@/runtime/files/imports/runtime-file-import-client'
@@ -24,25 +21,24 @@ import {
   type EditorFileDropContext
 } from './editor-file-drop-ownership'
 import type { EditorFileDropDestination, MarkdownPreviewDrop } from './editor-file-drop-destination'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  getPreclassifiedMarkdownPreviewFile,
+  getRelativePathForEditorFileDrop,
+  shouldUploadRemoteEditorFileDrop,
+  type EditorFileDropOpenOptions
+} from './editor-file-drop-routing'
 
 export {
   editorGroupStillExists,
   getEditorFileDropOperationContext
 } from './editor-file-drop-ownership'
 
-export function shouldUploadRemoteEditorFileDrop(
-  target: RuntimeClientTarget,
-  connectionId: string | null | undefined
-): boolean {
-  return target.kind === 'environment' || Boolean(connectionId?.trim())
-}
-
 /** Capture destination ownership at drop time; refuse host changes during preparation instead of rerouting. */
 export function captureEditorFileDropOpen(
   destination: EditorFileDropDestination & { readonly markdownPreview?: MarkdownPreviewDrop },
-  source?: WorkspaceFileDragSource
-): (paths: readonly string[]) => Promise<void> {
+  source?: WorkspaceFileDragSource,
+  sourceContext?: EditorFileDropContext
+): (paths: readonly string[], options?: EditorFileDropOpenOptions) => Promise<void> {
   const { markdownPreview } = destination
   const captured = captureEditorFileDropContext(
     destination.worktreeId,
@@ -92,14 +88,27 @@ export function captureEditorFileDropOpen(
       return Promise.resolve()
     }
   }
+  const isSourceCurrent = (): boolean => {
+    try {
+      sourceContext?.assertCurrent?.()
+      return true
+    } catch {
+      showOwnerChangedError()
+      return false
+    }
+  }
   const isCurrent = () =>
-    (markdownPreview?.isCurrent() ?? true) && canOpenEditorFileDrop(captured, destination)
-  return (paths) =>
+    (markdownPreview?.isCurrent() ?? true) &&
+    canOpenEditorFileDrop(captured, destination) &&
+    isSourceCurrent()
+  return (paths, options) =>
     paths.length > 0 && isCurrent()
-      ? openEditorFileDropPaths(captured, destination, {
+      ? openEditorFileDropPaths(sourceContext ?? captured, destination, {
           paths,
           clientLocalPaths: source === undefined,
-          isCurrent
+          isCurrent,
+          preclassifiedMarkdownFiles: options?.preclassifiedMarkdownFiles,
+          sourceContext
         })
       : Promise.resolve()
 }
@@ -110,11 +119,15 @@ async function openEditorFileDropPaths(
   {
     paths,
     clientLocalPaths,
-    isCurrent
+    isCurrent,
+    preclassifiedMarkdownFiles,
+    sourceContext
   }: {
     readonly paths: readonly string[]
     readonly clientLocalPaths: boolean
     readonly isCurrent: () => boolean
+    readonly preclassifiedMarkdownFiles?: EditorFileDropOpenOptions['preclassifiedMarkdownFiles']
+    readonly sourceContext?: EditorFileDropContext
   }
 ): Promise<void> {
   const { fileContext, worktreePath } = context
@@ -126,8 +139,17 @@ async function openEditorFileDropPaths(
   const openPreview = (filePath: string, relativePath: string): void => {
     setActiveTabType('editor', worktreeId)
     openMarkdownPreview(
-      { filePath, relativePath, worktreeId, runtimeEnvironmentId, language: 'markdown' },
-      groupOptions ?? undefined
+      {
+        filePath,
+        relativePath,
+        worktreeId: fileContext.worktreeId ?? worktreeId,
+        runtimeEnvironmentId,
+        language: 'markdown'
+      },
+      {
+        ...groupOptions,
+        ...(markdownPreview ? { placementWorkspaceId: worktreeId } : {})
+      }
     )
   }
   if (clientLocalPaths && shouldUploadRemoteEditorFileDrop(fileContext.target, connectionId)) {
@@ -199,6 +221,18 @@ async function openEditorFileDropPaths(
     if ((!clientLocalPaths || markdownPreview) && !isCurrent()) {
       return
     }
+    const preclassified =
+      !clientLocalPaths && markdownPreview && sourceContext
+        ? getPreclassifiedMarkdownPreviewFile(
+            filePath,
+            preclassifiedMarkdownFiles,
+            sourceContext.worktreePath
+          )
+        : null
+    if (preclassified) {
+      previews.push(preclassified)
+      continue
+    }
     try {
       const stat = await statUserOpenedPath(fileContext, filePath)
       if (!isCurrent()) {
@@ -207,14 +241,12 @@ async function openEditorFileDropPaths(
       if (stat.isDirectory) {
         continue
       }
-      let relativePath = filePath
       // Escaping project links retain absolute paths so they are treated as user-named files rather than rejected project resources.
-      if (worktreePath && !stat.escapesWorktree && isPathInsideWorktree(filePath, worktreePath)) {
-        const maybeRelative = toWorktreeRelativePath(filePath, worktreePath)
-        if (maybeRelative !== null && maybeRelative.length > 0) {
-          relativePath = maybeRelative
-        }
-      }
+      const relativePath = getRelativePathForEditorFileDrop(
+        filePath,
+        worktreePath,
+        stat.escapesWorktree
+      )
       if (markdownPreview) {
         previews.push({ filePath, relativePath })
         continue

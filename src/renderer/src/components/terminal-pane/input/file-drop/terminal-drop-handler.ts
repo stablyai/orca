@@ -129,7 +129,6 @@ export async function handleInternalTerminalFileDrop({
     try {
       markdown = await captureTerminalMarkdownDrop({
         worktreeId,
-        worktreePath,
         source,
         owner: captureTerminalDropTransportOwner(transport),
         isPaneCurrent: () =>
@@ -146,6 +145,9 @@ export async function handleInternalTerminalFileDrop({
   const terminalPaths = markdown?.terminalPaths ?? paths
   if (!terminalPaths.length && markdown) {
     await markdown.openPreview()
+    if (!markdown.isCurrent()) {
+      return { status: 'cancelled', reason: 'target-stale', pathCount: 0 }
+    }
     return { status: 'preview-handled' }
   }
   let writeResult: Awaited<ReturnType<typeof writeTerminalDropPathsToCapturedTarget>> | undefined
@@ -155,7 +157,8 @@ export async function handleInternalTerminalFileDrop({
       manager,
       paneTransports,
       paths: terminalPaths,
-      targetShell
+      targetShell,
+      isCurrent: markdown?.isCurrent
     })
   } catch (error) {
     toast.error(terminalFileDropErrorMessage(error, 'drop'))
@@ -178,6 +181,13 @@ export async function handleInternalTerminalFileDrop({
     await markdown?.openPreview()
   } catch (error) {
     toast.error(terminalFileDropErrorMessage(error, 'drop'))
+  }
+  if (markdown && !markdown.isCurrent()) {
+    return {
+      status: 'cancelled',
+      reason: 'target-stale',
+      pathCount: writeResult?.pathsWritten ?? 0
+    }
   }
   if (!writeResult) {
     return { status: 'cancelled', reason: 'write-failed', pathCount: 0 }

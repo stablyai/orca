@@ -73,7 +73,7 @@ function captureNativeTerminalFileDropDestination(
     (isPaneCurrent?.() ?? true) &&
     Boolean(getCurrentTerminalDropTransport(manager, paneTransports, dropTarget))
   const prepareMarkdown = altKey
-    ? captureTerminalMarkdownDrop({ worktreeId, worktreePath, owner, isPaneCurrent: isCurrent })
+    ? captureTerminalMarkdownDrop({ worktreeId, owner, isPaneCurrent: isCurrent })
     : undefined
   return async (paths) => {
     if (!paths.length || !isCurrent()) {

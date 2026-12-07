@@ -32,6 +32,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paneTransports,
   paths,
   targetShell,
+  isCurrent,
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS
 }: {
   dropTarget: CapturedTerminalDropTarget
@@ -39,6 +40,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   paneTransports: Map<number, PtyTransport>
   paths: readonly string[]
   targetShell: TerminalTargetShell
+  isCurrent?: () => boolean
   operationTimeoutMs?: number
 }): Promise<TerminalDropPathWriteResult> {
   let sentAnyPath = false
@@ -48,6 +50,9 @@ export async function writeTerminalDropPathsToCapturedTarget({
     const liveTransport = getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
     if (!liveTransport) {
       return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'target-stale' }
+    }
+    if (isCurrent && !isCurrent()) {
+      return { sentAnyPath, targetCurrent: true, pathsWritten, failureReason: 'target-stale' }
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
     // Separate adjacent paths unless both are raw image frames: TUIs self-delimit those, but shells ignore frame boundaries and need a separator for escaped paths.
@@ -69,18 +74,45 @@ export async function writeTerminalDropPathsToCapturedTarget({
             needsSeparatorAfterImage
           )
         : `${shellEscapePath(path, targetShell)} `
-    const writeResult = await runTerminalPasteOperationWithTimeout(
-      (signal) => writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal),
-      operationTimeoutMs
-    )
+    let dispatchSkipped = false
+    const writeResult = await runTerminalPasteOperationWithTimeout((signal) => {
+      if (isCurrent && !isCurrent()) {
+        dispatchSkipped = true
+        return false
+      }
+      return writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal)
+    }, operationTimeoutMs)
+    const writeAccepted = !writeResult.timedOut && writeResult.value
+    if (writeAccepted) {
+      pathsWritten += 1
+      sentAnyPath = true
+    }
+    if (dispatchSkipped) {
+      return {
+        sentAnyPath,
+        targetCurrent: Boolean(
+          getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
+        ),
+        pathsWritten,
+        failureReason: 'target-stale'
+      }
+    }
+    if (isCurrent && !isCurrent()) {
+      return {
+        sentAnyPath,
+        targetCurrent: Boolean(
+          getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
+        ),
+        pathsWritten,
+        failureReason: 'target-stale'
+      }
+    }
     if (writeResult.timedOut) {
       return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'operation-timeout' }
     }
-    if (!writeResult.value) {
+    if (!writeAccepted) {
       return { sentAnyPath, targetCurrent: false, pathsWritten, failureReason: 'write-rejected' }
     }
-    pathsWritten += 1
-    sentAnyPath = true
   }
   return {
     sentAnyPath,
