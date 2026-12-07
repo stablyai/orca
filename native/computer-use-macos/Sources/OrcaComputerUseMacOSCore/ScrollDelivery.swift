@@ -92,6 +92,7 @@ public enum ScrollDelivery {
     public enum PageOutcome: Equatable, Sendable {
         case moved(actionName: String, position: ScrollPositionReport?, verified: Bool, detectedInverted: Bool?)
         case atBoundary(actionName: String, position: ScrollPositionReport)
+        case noNetChange(actionName: String, position: ScrollPositionReport)
         case wrongDirection(actionName: String, position: ScrollPositionReport)
         case noEffect(actionName: String, position: ScrollPositionReport)
         case unsupported
@@ -261,8 +262,8 @@ public enum ScrollDelivery {
         case .opposite:
             return .wrongDirection(actionName: action, position: report)
         case .unchanged:
-            // Why: page actions already moved the view earlier in this request, so report the final position without wheel fallback.
-            return .moved(actionName: action, position: report, verified: false, detectedInverted: nil)
+            // Why: page actions moved the view then returned to start, so report suspected_noop without wheel fallback.
+            return .noNetChange(actionName: action, position: report)
         }
     }
 

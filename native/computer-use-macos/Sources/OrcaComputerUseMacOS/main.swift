@@ -1515,7 +1515,7 @@ final class Provider {
             if ax.unanswered { throw AccessibilityMessaging.unanswered(actionName) }
             if let detectedInverted { invertedScrollAxes[cacheKey] = detectedInverted }
             return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: verified ? verifiedAction(property: "scrollPosition") : nil, scrollPosition: position)
-        case let .atBoundary(actionName, position):
+        case let .atBoundary(actionName, position), let .noNetChange(actionName, position):
             return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: unverifiedAction(reason: "suspected_noop"), scrollPosition: position)
         case let .wrongDirection(actionName, position):
             return actionMetadata(path: "accessibility", actionName: actionName, fallbackReason: fallbackReason, verification: unverifiedAction(reason: "scroll_direction_mismatch"), scrollPosition: position)
