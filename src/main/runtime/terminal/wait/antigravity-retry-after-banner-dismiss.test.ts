@@ -391,4 +391,125 @@ describe('Antigravity worker-start retry after banner dismiss (#59684)', () => {
       await runtime.onPtyExit(ptyId, 0)
     }
   })
+
+  it('allows official Request-review mode placeholder (and soft-wrapped placeholders) on a provider-preferred pane without treating them as drafts', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(FIXED_NOW)
+    const runtime = new TestAntigravityRuntime()
+    const ptyId = 'pty-agy-provider-request-review'
+    const handle = 'term_agy_provider_request_review'
+    const requestReviewLines = [
+      'Antigravity CLI 1.5.25',
+      'user@example.com (Google AI Ultra)',
+      RULE,
+      '> Request-review mode: file edits need approval',
+      '(shift+tab to cycle)',
+      RULE,
+      '? for shortcuts                                      auto · Gemini 4 Neon · high'
+    ]
+    let seq = 1
+    let outputSeq = 0
+
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => false,
+      getForegroundProcess: async () => 'agy',
+      getSize: () => ({ cols: COLS, rows: ROWS }),
+      canProvideAuthoritativeBufferSnapshot: () => true,
+      serializeProviderBuffer: async () => ({
+        data: '',
+        cols: COLS,
+        rows: ROWS,
+        seq: outputSeq,
+        source: 'headless',
+        alternateScreen: false,
+        visibleProjection: { lines: requestReviewLines }
+      })
+    })
+    runtime.registerPty(ptyId, 'workspace')
+    runtime.registerPreAllocatedHandleForPty(ptyId, handle)
+
+    try {
+      outputSeq = runtime.onPtyData(ptyId, `\x1b]0;agy\x07\x1b]133;C\x07${BANNER_SCREEN}`, seq)
+      await runtime.serializeHiddenOutputRecoveryBuffer(ptyId)
+      expect(await runtime.isTerminalRunningSettledPromptAgent(handle)).toBe(true)
+
+      runtime.markProviderSnapshotPreferred(ptyId)
+      outputSeq = runtime.onPtyData(
+        ptyId,
+        '\x1b[3;1H\x1b[2K\x1b[4;1H\x1b[2K\x1b[5;1H\x1b[2K',
+        ++seq
+      )
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      await runtime.readTerminal(handle, { screen: true })
+      expect(runtime.evaluateIdle(ptyId)).toEqual({ kind: 'ready-weak' })
+    } finally {
+      await runtime.onPtyExit(ptyId, 0)
+    }
+  })
+
+  it('re-waits once without sending Esc when the banner disappears during foreground inspection', async () => {
+    const writes: string[] = []
+    let readCount = 0
+    let waitCount = 0
+    const runtime = {
+      waitForTerminal: vi.fn(async () => {
+        waitCount += 1
+        return {
+          handle: 'term-agy-mid-probe',
+          condition: 'tui-idle' as const,
+          satisfied: waitCount > 1,
+          status: 'running' as const,
+          exitCode: null,
+          ...(waitCount === 1 ? { blockedReason: 'agent-startup-menu-prompt' as const } : {})
+        }
+      }),
+      waitForFreshWorkerComposer: vi.fn(),
+      getTerminalPtyIdForHandle: () => 'pty-agy-mid-probe',
+      readLaunchedAgentForeground: vi.fn(async () => 'agent' as const),
+      readTerminal: vi.fn(async () => {
+        readCount += 1
+        return {
+          handle: 'term-agy-mid-probe',
+          status: 'running' as const,
+          nextCursor: '0',
+          source: 'screen' as const,
+          tail:
+            readCount === 1
+              ? [
+                  'Antigravity CLI 1.5.25',
+                  '┃ Auto is now the default agent mode',
+                  '┃ esc to dismiss',
+                  RULE,
+                  '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)',
+                  RULE,
+                  '? for shortcuts'
+                ]
+              : CLEAN_LINES,
+          truncated: false
+        }
+      }),
+      sendTerminal: vi.fn(async (_handle: string, action: { text?: string }) => {
+        if (action.text) {
+          writes.push(action.text)
+        }
+        return {
+          handle: 'term-agy-mid-probe',
+          accepted: true,
+          bytesWritten: action.text?.length ?? 0
+        }
+      })
+    }
+
+    const result = await waitForWorkerAgentReady(runtime, 'term-agy-mid-probe', {
+      agent: 'antigravity',
+      reusesTerminal: true,
+      timeoutMs: 5_000
+    })
+    expect(result).toMatchObject({ satisfied: true, status: 'running' })
+    expect(writes).toEqual([])
+    expect(readCount).toBe(2)
+    expect(waitCount).toBe(2)
+  })
 })

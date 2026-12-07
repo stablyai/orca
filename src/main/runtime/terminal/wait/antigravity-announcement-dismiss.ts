@@ -166,6 +166,27 @@ export async function dismissAntigravityAnnouncementBanners(args: {
   const { runtime, handle, ptyId, deadline, signal } = args
   let result = args.initialResult
   let retriedAfterScreenClear = false
+  // A live screen with no banner or other blocker proves a stale tail copy was already dismissed;
+  // re-wait once (without sending a spurious Esc) now that the fresh screen is cached.
+  const retryOnceIfCleanScreen = async (
+    candidate: Awaited<ReturnType<OrcaRuntimeService['readTerminal']>> | null
+  ): Promise<RuntimeTerminalWait> => {
+    if (
+      !retriedAfterScreenClear &&
+      candidate &&
+      candidate.source !== 'screen-unavailable' &&
+      !candidate.draft &&
+      !hasAntigravityAnnouncementBanner(candidate.tail) &&
+      detectTerminalWaitBlockedReason(candidate.tail.join('\n')) === null
+    ) {
+      retriedAfterScreenClear = true
+      const remainingMs = deadline - Date.now()
+      if (!signal?.aborted && remainingMs > 0) {
+        return args.waitAgain(remainingMs)
+      }
+    }
+    return result
+  }
   for (let attempt = 0; attempt < MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS; attempt += 1) {
     if (signal?.aborted || deadline - Date.now() <= 0) {
       return result
@@ -177,19 +198,7 @@ export async function dismissAntigravityAnnouncementBanners(args: {
       return result
     }
     if (!hasAntigravityAnnouncementBanner(screen.tail)) {
-      // A live screen with no banner or other blocker proves a stale tail copy was already dismissed;
-      // re-wait once (without sending a spurious Esc) now that the fresh screen is cached.
-      if (
-        !retriedAfterScreenClear &&
-        detectTerminalWaitBlockedReason(screen.tail.join('\n')) === null
-      ) {
-        retriedAfterScreenClear = true
-        const remainingMs = deadline - Date.now()
-        if (!signal?.aborted && remainingMs > 0) {
-          result = await args.waitAgain(remainingMs)
-        }
-      }
-      return result
+      return retryOnceIfCleanScreen(screen)
     }
     if (detectTerminalWaitBlockedReason(screen.tail.join('\n')) !== null) {
       return result
@@ -202,12 +211,12 @@ export async function dismissAntigravityAnnouncementBanners(args: {
         return result
       }
       // Re-verify the live screen after the async foreground probe so a newly arrived permission
-      // dialog or draft never receives Esc.
+      // dialog or draft never receives Esc, and a banner dismissed mid-probe re-waits cleanly.
       const recheck = await Promise.resolve()
         .then(() => runtime.readTerminal(handle, { screen: true }))
         .catch(() => null)
       if (!screenShowsDismissibleAnnouncement(recheck)) {
-        return result
+        return retryOnceIfCleanScreen(recheck)
       }
     }
     const waitBudget = Math.min(POST_ESC_OUTPUT_WAIT_MS, Math.max(1, deadline - Date.now()))

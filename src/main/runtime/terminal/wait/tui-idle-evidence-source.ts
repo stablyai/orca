@@ -3,9 +3,9 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   antigravityComposerHoldsDraft,
+  antigravityScreenLinesHoldDraft,
   isAntigravityEmptyIdleComposer
 } from '../../../../shared/terminal/input/antigravity-composer'
-import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
 import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
@@ -238,9 +238,7 @@ export function ptyTuiIdleEvidence(
         antigravityDraft = antigravityComposerHoldsDraft(cursor)
       } else {
         const providerLines = source.readProviderScreenLines?.(pty.ptyId) ?? null
-        antigravityDraft =
-          providerLines !== null &&
-          providerVisibleScreenHasComposerDraft({ lines: [...providerLines] }, true, true)
+        antigravityDraft = providerLines !== null && antigravityScreenLinesHoldDraft(providerLines)
       }
       antigravityDraftRead = true
     }
