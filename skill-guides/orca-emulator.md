@@ -84,8 +84,11 @@ and retry.
 - Prefer `tap` over `gesture` for a single tap. A separate gesture begin/end pair can be
   interpreted as a long press because of WebSocket overhead; `tap` sends the quick sequence.
 - `gesture` takes a JSON array of 2–64 points (or `{"points":[...]}`). Each point is
-  `{"type":"begin"|"move"|"end","x":0..1,"y":0..1}`, with optional `"edge":0..4`; x/y are
-  normalized from the top-left. There is no per-point delay or duration field.
+  `{"type":"begin"|"move"|"end","x":0..1,"y":0..1}`, with optional integer `"edge":0..4`;
+  x/y are normalized from the top-left. There is no per-point delay or duration field.
+- On Windows `cmd.exe`, escape the JSON's double quotes inside a double-quoted argument:
+  `ORCA emulator gesture "[{\"type\":\"begin\",\"x\":0.5,\"y\":0.8},{\"type\":\"end\",\"x\":0.5,\"y\":0.2}]" --json`
+  (PowerShell and POSIX shells accept the single-quoted form used below.)
 - `type` accepts any text. Text that is not US keyboard text, or any text once the simulator's
   hardware keyboard is not U.S., goes through the simulator pasteboard and Cmd+V, so it needs an
   attached session and replaces the simulator's clipboard. Trailing newlines are still Enter.

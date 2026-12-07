@@ -42,7 +42,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'points', 'device', 'emulator', 'worktree'],
     positionalArgs: ['points'],
     notes: [
-      '--points is a JSON array of 2 to 64 points, or {"points":[...]}. Each point is {"type":"begin"|"move"|"end","x":0..1,"y":0..1,"edge"?:0..4}; x/y are normalized 0..1 from the top-left. There is no per-point delay or duration field.'
+      '--points is a JSON array of 2 to 64 points, or {"points":[...]}. Each point is {"type":"begin"|"move"|"end","x":0..1,"y":0..1,"edge"?:0..4}; x/y are normalized 0..1 from the top-left and edge is an integer 0..4. There is no per-point delay or duration field. In Windows cmd.exe, wrap the JSON in double quotes and escape its inner quotes.'
     ],
     examples: [
       `orca emulator gesture '[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]' --json`

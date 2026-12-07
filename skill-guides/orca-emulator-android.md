@@ -100,8 +100,11 @@ commands target it. Pass a selector only to override that or reach a second devi
   the field right before typing non-ASCII text there. Without a stream, `type` falls back to
   `adb shell input text`, which takes US-ASCII on one line only.
 - `gesture` takes a JSON array of 2–64 points (or `{"points":[...]}`). Each point is
-  `{"type":"begin"|"move"|"end","x":0..1,"y":0..1}`, with optional `"edge":0..4`; x/y are
-  normalized from the top-left. There is no per-point delay or duration field.
+  `{"type":"begin"|"move"|"end","x":0..1,"y":0..1}`, with optional integer `"edge":0..4`;
+  x/y are normalized from the top-left. There is no per-point delay or duration field.
+- On Windows `cmd.exe`, escape the JSON's double quotes inside a double-quoted argument:
+  `ORCA emulator gesture "[{\"type\":\"begin\",\"x\":0.5,\"y\":0.8},{\"type\":\"end\",\"x\":0.5,\"y\":0.2}]" --json`
+  (PowerShell and POSIX shells accept the single-quoted form used below.)
 - `gesture` is a straight swipe between the first and last point, so it fits scrolling and
   swiping but not a true multi-touch path.
 - Run `kill` when you are done. A helper left running holds the device until Orca quits.
