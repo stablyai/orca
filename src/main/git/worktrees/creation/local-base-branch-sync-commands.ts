@@ -75,7 +75,7 @@ function pruneReceipts(now: number): void {
 
 /** The repository's identity: a linked checkout prints an absolute (under WSL, Linux) path, the main one a relative one. */
 export async function localBaseBranchCommonDir(
-  git: LocalBaseBranchGit,
+  git: Pick<LocalBaseBranchGit, 'exec'>,
   repoPath: string,
   options: Pick<GitWorktreeExecOptions, 'wslDistro'>
 ): Promise<string> {
