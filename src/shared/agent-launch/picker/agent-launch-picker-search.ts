@@ -1,5 +1,9 @@
 import { agentPickerModels } from './agent-launch-picker-catalog'
 import { resolveAgentChoiceLayers } from '../choices/agent-choice-layers'
+import {
+  interleaveAgentPickerMatches,
+  shareAgentPickerMatches
+} from './agent-launch-picker-search-share'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
 import type { AgentDedicatedChoices } from '../choices/agent-launch-choices'
@@ -197,29 +201,26 @@ function rankEntryMatches(
 }
 
 // Why bounded: only the best `limit` matches are kept while scanning, so a wide catalog builds no extra rows.
-// `fair` ranks each agent apart and takes their equal scores in turn, so one agent's ties can't fill the rows.
+// With no `combine`, one list fills in entry order, so earlier agents keep equal scores; `combine`
+// ranks each agent apart so one agent's equal scores can't fill the rows.
 function rankAgentPickerSetups(
   entries: readonly AgentPickerEntry[],
   words: readonly string[],
   limit: number,
-  fair = false
+  combine?: (
+    perEntry: readonly (readonly Match[])[],
+    limit: number,
+    entries: readonly AgentPickerEntry[]
+  ) => Match[]
 ): RankedSetup[] {
   let best: Match[] = []
-  if (fair) {
+  if (combine) {
     const perEntry = entries.map((entry) => {
       const kept: Match[] = []
       rankEntryMatches(entry, words, kept, limit)
       return kept
     })
-    const turns = Math.max(0, ...perEntry.map((kept) => kept.length))
-    for (let turn = 0; turn < turns; turn += 1) {
-      for (const kept of perEntry) {
-        if (kept[turn]) {
-          best.push(kept[turn])
-        }
-      }
-    }
-    best = best.sort((a, b) => b.score - a.score).slice(0, limit)
+    best = combine(perEntry, limit, entries)
   } else {
     for (const entry of entries) {
       rankEntryMatches(entry, words, best, limit)
@@ -246,6 +247,7 @@ export function searchAgentPickerSetups(
   limit = 8
 ): AgentPickerSetup[] {
   const words = tokens(query)
+  // Why sequential: the launch menu lists agents default first, so their order decides equal scores.
   return words.length ? rankAgentPickerSetups(entries, words, limit).map(({ setup }) => setup) : []
 }
 
@@ -288,13 +290,14 @@ export function searchAgentPickerModels(
   const others = rankAgentPickerSetups(
     entries.filter((entry) => !namedAgents.has(entry.agent)),
     words,
-    Math.min(MATCH_ROWS, limit)
+    Math.min(MATCH_ROWS, limit),
+    shareAgentPickerMatches
   )
   const namedMatches = rankAgentPickerSetups(
     entries.filter((entry) => namedAgents.has(entry.agent)),
     words,
     limit,
-    true
+    interleaveAgentPickerMatches
   )
   const plain = ({ setup }: RankedSetup) => setup.choices.options?.effort === undefined
   // Named agents take rows in turn up to `rows`; each shows the first `taken` of its list.

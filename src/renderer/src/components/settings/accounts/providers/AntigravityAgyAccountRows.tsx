@@ -11,6 +11,7 @@ import { Label } from '../../../ui/label'
 import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
+import type { AccountsPanePaused } from '../account-pause-button'
 import { SavedAccountList } from '../provider-account-list'
 import { AntigravitySavedAccountCard } from './AntigravitySavedAccountCard'
 
@@ -30,6 +31,7 @@ export function AntigravityAgyAccountRows({
   reorder,
   renamingAccountIds,
   onRename,
+  pause,
   signIn
 }: {
   state: AntigravityAccountState | null
@@ -40,6 +42,7 @@ export function AntigravityAgyAccountRows({
   reorder?: (accountIds: string[]) => void
   renamingAccountIds?: ReadonlySet<string>
   onRename?: (account: AntigravityAccountSummary) => void
+  pause?: AccountsPanePaused
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
 }): React.JSX.Element {
@@ -332,6 +335,8 @@ export function AntigravityAgyAccountRows({
               account={account}
               orderHandle={orderHandle}
               active={active}
+              paused={pause?.isPaused('antigravity', account.id) === true}
+              onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
               adc={adc}
               expiredTag={expiredTag}
               expired={expired}
@@ -406,9 +411,9 @@ function DetailLines({ children }: { children: React.ReactNode }): React.JSX.Ele
 
 function ActionError({ message }: { message: string }): React.JSX.Element {
   return (
-    <span role="alert" className="flex min-w-0 items-center gap-1.5 text-destructive">
-      <AlertCircle className="size-3 shrink-0" />
-      {message}
+    <span role="alert" className="flex min-w-0 items-start gap-1.5 text-destructive">
+      <AlertCircle className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 break-words">{message}</span>
     </span>
   )
 }

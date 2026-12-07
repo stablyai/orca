@@ -24,21 +24,18 @@ import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
-import type { MailboxDeliveryHold } from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
+import {
+  classifyTerminalMailboxHold,
+  isPermanentlyUnreadableHold,
+  type ImmediateDeliveryHold,
+  type MailboxDeliveryHold
+} from '../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
-type HoldKind = MailboxDeliveryHold['kind']
-const CORROBORATED_HOLDS: ReadonlySet<HoldKind> = new Set([
-  'prompt',
-  'feedback-survey',
-  'draft',
-  'blocked',
-  'overlay'
-])
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
   private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
@@ -227,36 +224,34 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return this.deliveryRefusal(ptyId) === null
   }
 
-  /** Why delivery would not type a note for this mailbox now, for a send receipt: the gates' own reads,
-   *  through the terminal delivery resolves (a Run's current coordinator, a Dispatch's assignee),
-   *  once that terminal is shown to read the mailbox. */
-  readTerminalMailHold(mailbox: string): MailboxDeliveryHold | null {
-    const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
-    if (!terminal) {
-      return null
-    }
-    const db = this._orchestrationDb
-    const notRead = db ? receiptMailboxOwnershipHold(db, terminal, mailbox) : null
-    if (notRead) {
+  readTerminalMailHold(mailbox: string): MailboxDeliveryHold | null
+  readTerminalMailHold(
+    mailbox: string,
+    options: { immediate?: boolean; ownershipOnly?: boolean }
+  ): ImmediateDeliveryHold | null
+  readTerminalMailHold(
+    mailbox: string,
+    opts?: { immediate?: boolean; ownershipOnly?: boolean }
+  ): ImmediateDeliveryHold | null {
+    const t = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    const raw =
+      t && this._orchestrationDb
+        ? receiptMailboxOwnershipHold(this._orchestrationDb, t, mailbox)
+        : null
+    const notRead = isPermanentlyUnreadableHold(raw) ? raw : null
+    if (opts?.ownershipOnly) {
       return notRead
     }
-    const refusal = this.deliveryRefusal(terminal.ptyId)
-    if (refusal === 'no-terminal') {
-      return null
-    }
-    const pty = this.ptysById.get(terminal.ptyId)
-    if (
-      isMailboxTerminalTakingInput(terminal) ||
-      (pty &&
-        isStatuslessPty(pty) &&
-        hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps()))
-    ) {
-      return refusal
-    }
-    // Without live status, only holds Orca read on screen or from the agent stay true once status arrives.
-    return refusal && CORROBORATED_HOLDS.has(refusal.kind)
-      ? refusal
-      : { kind: 'unverified', terminal: terminal.handle }
+    const pty = t ? this.ptysById.get(t.ptyId) : undefined
+    const takingInput = Boolean(
+      t &&
+      (isMailboxTerminalTakingInput(t) ||
+        (pty &&
+          isStatuslessPty(pty) &&
+          hasQuietAntigravityComposer(pty, this.antigravityMailAdmissionDeps())))
+    )
+    const refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
 
   protected deliveryRefusal(ptyId: string, _deliveryTakesOver = false): DeliveryRefusal {

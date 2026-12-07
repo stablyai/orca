@@ -34,7 +34,7 @@ function getLowlight(): ReturnType<typeof createLowlight> {
   }
   return lowlightInstance
 }
-const MAX_FILE_HIGHLIGHT_CHARS = 48_000
+export const MAX_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
 const MAX_DIFF_HIGHLIGHT_LINES = 500

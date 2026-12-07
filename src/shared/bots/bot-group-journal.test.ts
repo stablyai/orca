@@ -90,3 +90,20 @@ it('stops at the newest opener even when an older one is the room request', () =
     'direct'
   )
 })
+
+it('saves a long reply from a whole character when its 16,000-unit tail starts inside an emoji', () => {
+  const chain = botGroupTurnChain(['room'])
+  chain.items.push({
+    itemId: 'reply',
+    sequence: chain.items.length + 1,
+    revision: 1,
+    observedAt: 1,
+    turnScope: { kind: 'turn', turnItemId: 'turn-0' },
+    body: {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: `🟢${'a'.repeat(15_999)}` }]
+    }
+  })
+  expect(botGroupCompletedText(chain.items)).toBe('a'.repeat(15_999))
+})

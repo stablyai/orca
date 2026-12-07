@@ -50,6 +50,8 @@ export type EndedTurnReplies = {
   live?: true
   /** How a retry of the turn is asked (retryAskerOf): absent when the turn gets none. */
   askedBy?: Pick<AgentJournalMessageItem, 'origin' | 'asker' | 'connectorConversation'>
+  /** Report turn (no outbox rows) cut by a usage limit: check the same pause path with no rows. */
+  reportUsageLimit?: true
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
@@ -102,8 +104,21 @@ export function conversationReplyFill(
   retry?: Pick<EmptyTurnRetry, 'hold' | 'posted'>
 ): ConversationReplyFill {
   return async (turn) => {
+    if (turn.stamps.length === 0) {
+      if (
+        turn.reportUsageLimit &&
+        turn.outcome === 'failure' &&
+        turn.failure?.category === 'usage_limit'
+      ) {
+        const paused = await pause?.(turn, [])
+        return paused
+          ? { covered: new Set(), paused: true, ...paused }
+          : { covered: new Set(), paused: false }
+      }
+      return { covered: new Set(), paused: false }
+    }
     const store = journal()
-    if (!store || turn.stamps.length === 0) {
+    if (!store) {
       return { covered: new Set(), paused: false }
     }
     const order = new Map<string, number>()

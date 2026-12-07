@@ -17,6 +17,7 @@ function makeTempBrain(): string {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   for (const file of lockedFiles.splice(0)) {
     try {
       chmodSync(file, 0o600)
@@ -607,4 +608,88 @@ describe('Swarm members killed outside members.json', () => {
       observer.dispose()
     }
   )
+
+  it('reconciles whole-file swarm roster loss and stops 1s polling without falsely ending on torn JSON', async () => {
+    vi.useFakeTimers()
+    const brainDir = makeTempBrain()
+    const rootId = '11111111-aaaa-4fff-8bbb-000000000008'
+    const workerA = '22222222-aaaa-4fff-8bbb-000000000008'
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    const membersPath = join(swarmDir, 'members.json')
+    const logA = join(brainDir, workerA, '.system_generated', 'logs', 'transcript.jsonl')
+    mkdirSync(swarmDir, { recursive: true })
+    mkdirSync(join(brainDir, workerA, '.system_generated', 'logs'), { recursive: true })
+    writeFileSync(
+      logA,
+      `${JSON.stringify({ step_index: 0, type: 'PLANNER_RESPONSE', content: 'A working' })}\n`
+    )
+    writeFileSync(membersPath, monitorMembers(rootId, workerA, 'working'))
+
+    const translator = new AcpTimelineTranslator({
+      sessionId: rootId,
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    translator.openPrompt('turn-1', 1_000)
+    const events: ReturnType<AcpTimelineTranslator['notification']> = []
+    const evidence: ReturnType<AcpTimelineTranslator['subagents']['drainEvidence']> = []
+    let clock = 1_000
+    const observer = createAntigravityChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: rootId,
+        emit: (method, params) => {
+          events.push(...translator.notification(method, params, clock))
+          evidence.push(...translator.subagents.drainEvidence())
+        },
+        now: () => clock
+      },
+      { brainDir, activePollMs: 1_000, idleSwarmPollMs: 3_000 }
+    )
+
+    try {
+      await observer!.readyForTest
+      await vi.waitFor(() => {
+        expect(translator.subagents.has(workerA)).toBe(true)
+        expect(vi.getTimerCount()).toBe(1)
+      })
+
+      // Move past PENDING_SPAWN_WINDOW_MS so only active child work keeps the 1s timer armed.
+      clock = 30_000
+
+      // A torn/corrupt members.json write must NOT stop the live working worker.
+      writeFileSync(membersPath, '{')
+      await vi.advanceTimersByTimeAsync(1_000)
+      await vi.waitFor(() => {
+        expect(vi.getTimerCount()).toBe(1)
+      })
+      expect(evidence.some((ev) => ev.type === 'ended' && ev.handle.id === workerA)).toBe(false)
+
+      // Whole-file roster loss (members.json removed) must drain final transcript, stop worker, and stop polling.
+      appendFileSync(
+        logA,
+        `${JSON.stringify({ step_index: 1, type: 'PLANNER_RESPONSE', content: 'A final before loss' })}\n`
+      )
+      rmSync(membersPath, { force: true })
+      await vi.advanceTimersByTimeAsync(1_000)
+      await vi.waitFor(() => {
+        expect(
+          evidence.some(
+            (ev) => ev.type === 'ended' && ev.handle.id === workerA && ev.outcome === 'cancelled'
+          )
+        ).toBe(true)
+        expect(vi.getTimerCount()).toBe(0)
+      })
+      expect(
+        events.some(
+          (ev) =>
+            ev.type === 'text.delta' &&
+            ev.producer?.agentId === workerA &&
+            ev.text.includes('A final before loss')
+        )
+      ).toBe(true)
+    } finally {
+      observer!.dispose()
+    }
+  })
 })

@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto'
-import { readFile, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, normalize, resolve } from 'node:path'
+import { access, readFile, realpath, stat } from 'node:fs/promises'
+import { delimiter, dirname, isAbsolute, join, normalize } from 'node:path'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
-import { gitHomeDirectories } from '../../git/source-control/input-stamps/stamped-git-config-parser'
-import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/stamped-git-config'
+import {
+  gitHomeDirectories,
+  hasRelativeConfigEnvOverride
+} from '../../git/source-control/input-stamps/stamped-git-config-parser'
+import { getDiscoveredSystemConfigFiles } from '../../git/source-control/input-stamps/discovered-system-git-config'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../../git/source-control/input-stamps/worktree-diff-stamp'
 
 const MAX_RACY_CONFIG_HASH_BYTES = 64 * 1024
@@ -30,7 +33,8 @@ function isMissingEntryError(error: unknown): boolean {
 }
 
 export function normalizeConfigPathKey(configPath: string): string {
-  return process.platform === 'win32' ? normalize(configPath).toLowerCase() : configPath
+  // Preserve case so Windows per-directory case-sensitive files (remote.conf vs REMOTE.conf) never collide.
+  return process.platform === 'win32' ? normalize(configPath) : configPath
 }
 
 /** Match Git's `git_env_bool("GIT_CONFIG_NOSYSTEM", 0)` semantics. */
@@ -58,35 +62,59 @@ function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
   return false
 }
 
-function windowsGitSystemConfigPaths(): string[] {
-  const paths: string[] = []
+function windowsGitSystemConfigPaths(): string[] | null {
+  let gitExe: string
   try {
-    const gitExe = resolveWindowsPathExecutable('git')
-    if (isAbsolute(gitExe)) {
-      const binDir = dirname(gitExe)
-      const parentDir = dirname(binDir)
-      const grandParentDir = dirname(parentDir)
-      paths.push(
-        join(parentDir, 'etc', 'gitconfig'),
-        join(parentDir, 'mingw64', 'etc', 'gitconfig'),
-        join(grandParentDir, 'etc', 'gitconfig')
-      )
-    }
+    gitExe = resolveWindowsPathExecutable('git')
   } catch {
-    // Fall back to standard ProgramFiles locations.
+    return null
   }
-  const programFiles = process.env.PROGRAMFILES || process.env.ProgramFiles
-  if (programFiles) {
-    paths.push(
-      join(programFiles, 'Git', 'etc', 'gitconfig'),
-      join(programFiles, 'Git', 'mingw64', 'etc', 'gitconfig')
-    )
+  if (!isAbsolute(gitExe)) {
+    return null
   }
-  return paths
+  const binDir = dirname(gitExe)
+  const parentDir = dirname(binDir)
+  const grandParentDir = dirname(parentDir)
+  return [
+    join(parentDir, 'etc', 'gitconfig'),
+    join(parentDir, 'mingw64', 'etc', 'gitconfig'),
+    join(grandParentDir, 'etc', 'gitconfig')
+  ]
+}
+
+async function resolvePosixGitSystemConfigPaths(): Promise<string[]> {
+  const paths = new Set<string>([
+    '/etc/gitconfig',
+    '/usr/local/etc/gitconfig',
+    '/opt/homebrew/etc/gitconfig',
+    ...getDiscoveredSystemConfigFiles()
+  ])
+  if (process.platform === 'darwin') {
+    paths.add('/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig')
+    paths.add('/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig')
+  }
+  const pathEnv = process.env.PATH ?? ''
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) {
+      continue
+    }
+    const candidate = join(dir, 'git')
+    try {
+      await access(candidate)
+      const resolvedBin = await realpath(candidate).catch(() => candidate)
+      const prefix = dirname(dirname(resolvedBin))
+      paths.add(join(prefix, 'etc', 'gitconfig'))
+      paths.add(join(prefix, 'share', 'git-core', 'gitconfig'))
+      break
+    } catch {
+      // Continue scanning PATH.
+    }
+  }
+  return [...paths]
 }
 
 export function hasUnsignableGitConfigEnv(): boolean {
-  if (hasRelocatingGitEnv()) {
+  if (hasRelocatingGitEnv() || hasRelativeConfigEnvOverride()) {
     return true
   }
   const count = process.env.GIT_CONFIG_COUNT
@@ -125,7 +153,7 @@ export async function resolveRepoLocalGitConfigRoots(
   }
 }
 
-/** Resolve global/XDG/system config roots (with relative env overrides resolved against `repoPath` cwd). */
+/** Resolve global/XDG/system config roots (declines signing for relative GIT_CONFIG_GLOBAL/SYSTEM overrides). */
 export async function resolveGlobalAndSystemGitConfigRoots(
   repoPath: string
 ): Promise<LocalGitConfigRoots | null> {
@@ -140,7 +168,7 @@ export async function resolveGlobalAndSystemGitConfigRoots(
   const globalPaths =
     process.env.GIT_CONFIG_GLOBAL !== undefined
       ? process.env.GIT_CONFIG_GLOBAL
-        ? [resolve(repoPath, process.env.GIT_CONFIG_GLOBAL)]
+        ? [process.env.GIT_CONFIG_GLOBAL]
         : []
       : [join(xdgConfigHome, 'git', 'config'), join(home, '.gitconfig')]
 
@@ -152,17 +180,16 @@ export async function resolveGlobalAndSystemGitConfigRoots(
     }
     if (process.env.GIT_CONFIG_SYSTEM !== undefined) {
       if (process.env.GIT_CONFIG_SYSTEM) {
-        systemPaths.push(resolve(repoPath, process.env.GIT_CONFIG_SYSTEM))
+        systemPaths.push(process.env.GIT_CONFIG_SYSTEM)
       }
     } else if (process.platform === 'win32') {
-      systemPaths.push(...windowsGitSystemConfigPaths(), ...getDiscoveredSystemConfigFiles())
+      const winSystem = windowsGitSystemConfigPaths()
+      if (!winSystem) {
+        return null
+      }
+      systemPaths.push(...winSystem, ...getDiscoveredSystemConfigFiles())
     } else {
-      systemPaths.push(
-        '/etc/gitconfig',
-        '/usr/local/etc/gitconfig',
-        '/opt/homebrew/etc/gitconfig',
-        ...getDiscoveredSystemConfigFiles()
-      )
+      systemPaths.push(...(await resolvePosixGitSystemConfigPaths()))
     }
   }
 

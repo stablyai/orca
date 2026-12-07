@@ -3,6 +3,7 @@ import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/
 import { getDraggedSplitRatio, measureSplitRatio, readSplitRatio } from './pane-split-drag-ratio'
 import {
   getThinSeamGrabSegments,
+  rowReachesSeam,
   sameGrabSegments,
   type GrabSegment
 } from './thin-seam-grab-segments'
@@ -22,6 +23,7 @@ function useTabRowGrabSegments(
   layoutKey: unknown
 ): GrabSegment[] | null {
   const [segments, setSegments] = useState<GrabSegment[] | null>(null)
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- cleanup disconnects the one observer that measure() re-targets.
   useLayoutEffect(() => {
     const handle = handleRef.current
     const secondPane = handle?.nextElementSibling
@@ -32,22 +34,56 @@ function useTabRowGrabSegments(
     const reachPx =
       Number.parseFloat(getComputedStyle(handle).getPropertyValue('--divider-grab-reach')) ||
       DEFAULT_GRAB_REACH_PX
+    // Why heights: a row sits at its group's top, so only a height change moves it along the seam;
+    // dragging an inner split beside it changes widths only. The pane's width is watched too: an outer
+    // resize can bring a narrow column's rows into reach without changing any group's height.
+    const observer = new ResizeObserver((entries) => {
+      let moved = false
+      for (const entry of entries) {
+        const size =
+          entry.target === secondPane ? entry.contentRect.width : entry.contentRect.height
+        if (entry.target === handle || sizes.get(entry.target) !== size) {
+          moved = true
+        }
+        sizes.set(entry.target, size)
+      }
+      if (moved) {
+        measure()
+      }
+    })
+    // Why only groups holding a row in reach: an inner split elsewhere in the pane resizes groups
+    // none of this seam's rows sit in. Re-targeted on every measure, as rows come into or leave reach.
+    const observedGroups = new Set<Element>()
+    const sizes = new Map<Element, number>()
     const measure = (): void => {
-      const rows = Array.from(secondPane.querySelectorAll(TAB_ROW_SELECTOR), (row) =>
-        row.getBoundingClientRect()
-      )
-      const next = getThinSeamGrabSegments(handle.getBoundingClientRect(), rows, reachPx)
+      const seam = handle.getBoundingClientRect()
+      const rows = Array.from(secondPane.querySelectorAll(TAB_ROW_SELECTOR))
+      const boxes = rows.map((row) => row.getBoundingClientRect())
+      const next = getThinSeamGrabSegments(seam, boxes, reachPx)
       setSegments((previous) => (previous && sameGrabSegments(previous, next) ? previous : next))
-    }
-    measure()
-    // Why: an inner split moving a row always resizes the groups around it; the handle covers outer resizes.
-    const observer = new ResizeObserver(measure)
-    observer.observe(handle)
-    for (const row of secondPane.querySelectorAll(TAB_ROW_SELECTOR)) {
-      if (row.parentElement) {
-        observer.observe(row.parentElement)
+      const attached = new Set<Element>()
+      for (const [index, row] of rows.entries()) {
+        if (row.parentElement && rowReachesSeam(seam, boxes[index]!, reachPx)) {
+          attached.add(row.parentElement)
+        }
+      }
+      for (const group of observedGroups) {
+        if (!attached.has(group)) {
+          observer.unobserve(group)
+          observedGroups.delete(group)
+          sizes.delete(group)
+        }
+      }
+      for (const group of attached) {
+        if (!observedGroups.has(group)) {
+          observer.observe(group)
+          observedGroups.add(group)
+        }
       }
     }
+    observer.observe(handle)
+    observer.observe(secondPane)
+    measure()
     return () => observer.disconnect()
   }, [enabled, handleRef, layoutKey])
   return segments
