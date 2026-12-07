@@ -83,3 +83,32 @@ export function findReusableEmptyBotChat(
     })?.chatId ?? null
   )
 }
+
+/**
+ * Default model and effort for workers spawned by a bot on its own agent, independent of
+ * `bot.launch`. When `workerLaunch` sets only `options.effort` without `model`, pairs it with the
+ * owner's explicit default model for `bot.agent` on local starts since worker-start requires a
+ * model alongside effort; returns undefined when no applicable default exists.
+ */
+export function botWorkerStartPreferences(
+  settings: () => LaunchSettings,
+  bot: Pick<Bot, 'agent' | 'workerLaunch'>,
+  options: { remote?: boolean } = {}
+): { model: string; effort?: string } | undefined {
+  const own = botLaunchSeedOptions(bot.workerLaunch)
+  if (!own?.model && !own?.effort) {
+    return undefined
+  }
+  const model =
+    own.model ??
+    (!options.remote
+      ? explicitStructuredLaunchSeedOptions(settings(), bot.agent)?.model
+      : undefined)
+  if (!model) {
+    return undefined
+  }
+  return {
+    model,
+    ...(own.effort ? { effort: own.effort } : {})
+  }
+}

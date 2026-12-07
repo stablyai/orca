@@ -20,6 +20,7 @@ import {
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
+import type { WorkerStartInheritedLaunchPreferences } from './worker-start-input'
 
 type RetryLaunchRuntime = Partial<
   Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
@@ -28,9 +29,14 @@ type RetryLaunchRuntime = Partial<
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
+type InheritedRetryFields = {
+  inheritedLaunchPreferences?: WorkerStartInheritedLaunchPreferences
+  inheritedWorktree?: boolean
+}
+
 /** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
-  T extends {
+  T extends InheritedRetryFields & {
     on?: string
     worktree?: string
     retryOf?: string
@@ -38,15 +44,13 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
-    inheritedLaunchPreferences?: boolean
-    inheritedWorktree?: boolean
   }
 >(
   runtime: RetryLaunchRuntime,
   db: OrchestrationDb,
   taskId: string | undefined,
   params: T
-): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
+): Promise<T & InheritedRetryFields> {
   if (!params.retryOf || params.terminal) {
     return params
   }
@@ -123,7 +127,7 @@ export async function prepareRemoteOwnedRetryLaunch<
     model?: string
     effort?: string
     worktree?: string
-    inheritedLaunchPreferences?: boolean
+    inheritedLaunchPreferences?: WorkerStartInheritedLaunchPreferences
   }
 >(
   params: T,
@@ -157,7 +161,7 @@ export async function prepareRemoteOwnedRetryLaunch<
 }
 
 export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
-  inherited?: boolean
+  inherited?: WorkerStartInheritedLaunchPreferences
   retryWorktree?: {
     inheritedWorktree?: boolean
     retryOf?: string
@@ -199,7 +203,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
     if (!args.inherited || (!args.model && !args.effort) || !isRemoteLaunchRefusal(error)) {
       throw error
     }
-    const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
+    const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message, args.inherited)
     const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {
@@ -285,27 +289,23 @@ async function inheritRemoteRetryWorktree(
   if (targetServer?.environmentId !== prior.environmentId) {
     return {}
   }
-  if (!prior.worktreeId) {
-    if (prior.peerResolvesMissing) {
-      return {}
-    }
+  if (prior.worktreeId) {
+    return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
+  }
+  if (!prior.peerResolvesMissing) {
     throw retryWorkspaceGoneError(retryOf)
   }
-  return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
+  return {}
 }
 
-function hasServerResolver(
+const hasServerResolver = (
   runtime: RetryLaunchRuntime
-): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
-  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
-}
+): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> =>
+  typeof runtime.resolveOrchestrationWorkerServer === 'function'
 
 function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
-  if (isTuiAgent(selector)) {
-    return selector
-  }
   try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector)
+    return isTuiAgent(selector) ? selector : runtime.resolveOrchestrationAgentLauncher?.(selector)
   } catch {
     return undefined
   }
