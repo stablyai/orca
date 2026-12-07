@@ -32,6 +32,7 @@ import {
 import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalMessageItem,
+  AgentJournalRenderItem,
   AgentJournalSnapshot
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -148,19 +149,20 @@ function writeClear(sessionId: string, id: string): void {
 }
 
 function latestBoundaryTurn(sessionId: string) {
+  const scope = new JournalSqlScope(journalDb, sessionId, 'epoch')
   const row = journalDb
     .prepare(
       `SELECT item_id, payload_json FROM journal_items
        WHERE session_id = ? AND epoch = 'epoch' AND hidden = 0 AND turn_marker = 1
        ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
     )
-    .get(sessionId) as { item_id: string; payload_json: string } | undefined
+    .get(sessionId)
   if (!row) {
     return null
   }
-  const item = JSON.parse(row.payload_json) as { observedAt: number; body: unknown }
-  const turn = readAgentJournalTurn(item.body as never)
-  return turn ? { itemId: row.item_id, observedAt: item.observedAt, turn } : null
+  const item = scope.decode<AgentJournalRenderItem>(row.payload_json)
+  const turn = readAgentJournalTurn(item.body)
+  return turn ? { itemId: String(row.item_id), observedAt: item.observedAt, turn } : null
 }
 
 function failedTurn(
@@ -286,14 +288,15 @@ function homeMail() {
     .prepare(
       'SELECT id, from_handle, to_handle, type, subject, body FROM messages WHERE to_handle = ? ORDER BY sequence'
     )
-    .all(`orca_session_id:${HOME}`) as {
-    id: string
-    from_handle: string
-    to_handle: string
-    type: string
-    subject: string
-    body: string
-  }[]
+    .all(`orca_session_id:${HOME}`)
+    .map((row) => ({
+      id: String(row.id),
+      from_handle: String(row.from_handle),
+      to_handle: String(row.to_handle),
+      type: String(row.type),
+      subject: String(row.subject),
+      body: String(row.body)
+    }))
 }
 
 beforeEach(() => {

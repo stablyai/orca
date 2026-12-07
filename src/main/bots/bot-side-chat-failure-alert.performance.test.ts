@@ -30,6 +30,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session/failures/ag
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import type {
   AgentJournalMessageItem,
+  AgentJournalRenderItem,
   AgentJournalSnapshot
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -156,18 +157,19 @@ function runAtScale(historicalFailures: number) {
     return scope
   }
   const latest = (() => {
+    const scope = new JournalSqlScope(journalDb, SIDE, 'epoch')
     const row = journalDb
       .prepare(
         `SELECT item_id, payload_json FROM journal_items
          WHERE session_id = ? AND epoch = 'epoch' AND hidden = 0 AND turn_marker = 1
          ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`
       )
-      .get(SIDE) as { item_id: string; payload_json: string }
-    const parsed = JSON.parse(row.payload_json) as { observedAt: number; body: unknown }
+      .get(SIDE)!
+    const parsed = scope.decode<AgentJournalRenderItem>(row.payload_json)
     return {
-      itemId: row.item_id,
+      itemId: String(row.item_id),
       observedAt: parsed.observedAt,
-      turn: readAgentJournalTurn(parsed.body as never)!
+      turn: readAgentJournalTurn(parsed.body)!
     }
   })()
 
@@ -298,11 +300,11 @@ function runAtScale(historicalFailures: number) {
         const firstWorkReads = currentWorkReads
         // Replays after insert hit db.getMessageById and perform zero journal/work reads.
         await settleBotRequestFailure(runtime, failure)
-        const mailCount = (
+        const mailCount = Number(
           db.db
             .prepare('SELECT COUNT(*) AS count FROM messages WHERE to_handle = ?')
-            .get(`orca_session_id:${HOME}`) as { count: number }
-        ).count
+            .get(`orca_session_id:${HOME}`)?.count ?? 0
+        )
         return {
           mailCount,
           notified,
