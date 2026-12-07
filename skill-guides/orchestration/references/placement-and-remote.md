@@ -108,9 +108,12 @@ worker, do not pass `--on`: ask your coordinator to place it.
      substitute another machine or repo.
    - The user's or the project's instructions place this work by load: use
      the machine that instruction picks among those where the project is
-     usable and whose `host load` row is not `unavailable`. If it picks none,
-     do what the instruction says for that case; if it says nothing, go on to
-     the next line.
+     usable and whose `host load` row is not `unavailable`. The load of a
+     usable machine whose row is `unavailable` is unknown, so name it in your
+     report as left out of the comparison. If the instruction picks none, do
+     what it says for that case. If it says nothing, a preference goes on to
+     the next line, and a requirement such as "only where 16 GiB is free"
+     means stop and ask the user, giving each machine's load.
    - Your Run already placed this project, that machine and repo are still
      usable, and this machine has not become usable since: use the same
      machine and repo.
