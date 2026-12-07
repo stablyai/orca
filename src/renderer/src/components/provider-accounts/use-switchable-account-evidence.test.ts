@@ -114,7 +114,7 @@ describe('switchable account evidence', () => {
     ).toBe(false)
   })
 
-  it('caches local Claude list evidence per unchanged roster and refreshes when the roster changes', async () => {
+  it('shares an in-flight local Claude list read without retaining stale sign-in evidence', async () => {
     const managed = (id: string): ClaudeManagedAccount => ({
       id,
       email: `${id}@example.test`,
@@ -145,11 +145,31 @@ describe('switchable account evidence', () => {
       Array.from({ length: 100 }, () => readLocalClaudeSwitchableEvidence(unchangedRoster))
     )
     expect(results.every((value) => value === false)).toBe(true)
-    expect(await readLocalClaudeSwitchableEvidence(unchangedRoster)).toBe(false)
     expect(list).toHaveBeenCalledTimes(1)
 
-    const refreshedRoster = [managed('a'), managed('b')]
-    expect(await readLocalClaudeSwitchableEvidence(refreshedRoster)).toBe(true)
+    expect(await readLocalClaudeSwitchableEvidence(unchangedRoster)).toBe(true)
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not retain a failed local Claude list read as negative evidence', async () => {
+    const managed = (id: string): ClaudeManagedAccount => ({
+      id,
+      email: `${id}@example.test`,
+      managedAuthPath: `/tmp/${id}`,
+      authMethod: 'subscription-oauth',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    })
+    const list = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ accounts: [claudeAccount('a'), claudeAccount('b')], activeAccountId: 'a' })
+    vi.stubGlobal('window', { api: { claudeAccounts: { list } } })
+
+    const roster = [managed('a'), managed('b')]
+    await expect(readLocalClaudeSwitchableEvidence(roster)).rejects.toThrow('offline')
+    await expect(readLocalClaudeSwitchableEvidence(roster)).resolves.toBe(true)
     expect(list).toHaveBeenCalledTimes(2)
   })
 })

@@ -14,9 +14,9 @@ import {
 } from '../../../../shared/settings/host-owned-settings'
 
 const NOOP = (): void => undefined
-const localClaudeCache = new WeakMap<readonly ClaudeManagedAccount[], boolean>()
 let pendingClaude: { roster: readonly ClaudeManagedAccount[]; promise: Promise<boolean> } | null =
   null
+const MAX_CLAUDE_EVIDENCE_ATTEMPTS = 2
 
 export const isAutomaticAccountSwitchProvider = (
   agent: string
@@ -78,24 +78,18 @@ export function hasMultipleSwitchableAntigravityFromRateLimits(
   )
 }
 
-/** Resolves whether a local Claude roster has 2+ signed-in host accounts, cached per roster reference. */
+/** Resolves whether a local Claude roster currently has 2+ signed-in host accounts. */
 export function readLocalClaudeSwitchableEvidence(
   roster: readonly ClaudeManagedAccount[]
 ): Promise<boolean> {
   if (!hasMultipleSwitchableClaudeAccounts(roster)) {
     return Promise.resolve(false)
   }
-  const cached = localClaudeCache.get(roster)
-  if (cached !== undefined) {
-    return Promise.resolve(cached)
-  }
   if (pendingClaude?.roster === roster) {
     return pendingClaude.promise
   }
   const promise = window.api.claudeAccounts.list().then((state) => {
-    const proven = hasMultipleSwitchableClaudeAccounts(state.accounts)
-    localClaudeCache.set(roster, proven)
-    return proven
+    return hasMultipleSwitchableClaudeAccounts(state.accounts)
   })
   const entry = { roster, promise }
   pendingClaude = entry
@@ -161,6 +155,7 @@ export function useSwitchableAccountEvidence({
     roster: readonly ClaudeManagedAccount[]
     proven: boolean
   } | null>(null)
+  const [claudeEvidenceAttempt, setClaudeEvidenceAttempt] = useState(0)
 
   const effectiveLocalRates = rateLimits ?? localRateLimits
   const localAntigravityProven =
@@ -173,17 +168,13 @@ export function useSwitchableAccountEvidence({
     isLocal &&
     (provider === undefined || provider === 'codex') &&
     hasMultipleSwitchableCodexAccounts(localCodexAccounts)
-  const cachedLocalClaude =
-    enabled && isLocal && localClaudeAccounts
-      ? localClaudeCache.get(localClaudeAccounts)
-      : undefined
   const shouldFetchLocalClaude =
     enabled &&
     isLocal &&
     (provider === undefined || provider === 'claude') &&
     !localAntigravityProven &&
     !localCodexProven &&
-    cachedLocalClaude === undefined &&
+    claudeEvidenceAttempt < MAX_CLAUDE_EVIDENCE_ATTEMPTS &&
     localClaudeAccounts !== undefined &&
     hasMultipleSwitchableClaudeAccounts(localClaudeAccounts)
 
@@ -198,11 +189,15 @@ export function useSwitchableAccountEvidence({
           setLoadedClaude({ roster: localClaudeAccounts, proven })
         }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) {
+          setClaudeEvidenceAttempt((attempt) => attempt + 1)
+        }
+      })
     return () => {
       cancelled = true
     }
-  }, [shouldFetchLocalClaude, localClaudeAccounts])
+  }, [shouldFetchLocalClaude, localClaudeAccounts, claudeEvidenceAttempt])
 
   if (!enabled) {
     return false
@@ -223,7 +218,5 @@ export function useSwitchableAccountEvidence({
   if (provider === 'codex' || provider === 'antigravity') {
     return false
   }
-  return cachedLocalClaude !== undefined
-    ? cachedLocalClaude
-    : loadedClaude !== null && loadedClaude.roster === localClaudeAccounts && loadedClaude.proven
+  return loadedClaude !== null && loadedClaude.roster === localClaudeAccounts && loadedClaude.proven
 }
