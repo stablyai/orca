@@ -145,10 +145,12 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     : requested
   const support = agentChatPermissionModes(args.agent)
   const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
+  // Another agent's own settings say nothing about this one's: the new-chat default, only for the owner's turn.
   const inheritedMode =
     parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
-      ? undefined
+      ? parentPermission.ownerTurn
+        ? undefined
+        : 'ask'
       : parentPermission?.mode
   // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
   const options =
