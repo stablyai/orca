@@ -312,6 +312,7 @@ export default function NewWorkspaceComposerCard(
         <NewWorkspaceComposerProjectSection
           {...props}
           disabled={sparseHasUnsavedChanges}
+          projectLocked={props.projectLocked === true}
           projectOptions={projectOptions}
           projectHostSetupOptions={projectHostSetupOptions}
           ephemeralVmRecipes={ephemeralVmRecipes}
@@ -320,7 +321,7 @@ export default function NewWorkspaceComposerCard(
           onAddProjectEntryRequest={handleAddProjectEntryRequest}
           handleOpenRemoteHostDialog={handleRemoteHostModeChange}
           focusNameInput={focusNameInput}
-          shouldShowRunTargetPicker={shouldShowRunTargetPicker}
+          shouldShowRunTargetPicker={shouldShowRunTargetPicker && props.projectLocked !== true}
           handleProjectHostSetupChange={(setupId) => onProjectHostSetupChange?.(setupId)}
           handleAddSshHost={() => handleRemoteHostModeChange('ssh')}
           handleAddRemoteServer={() => handleRemoteHostModeChange('server')}

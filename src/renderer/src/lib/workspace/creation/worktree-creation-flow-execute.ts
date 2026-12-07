@@ -23,6 +23,15 @@ import {
   showWorktreeCreationError
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
+import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
+import {
+  currentWindowKey,
+  isWorkspaceWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -142,10 +151,24 @@ export async function executeWorktreeCreation(
   releaseVmCreateCheckout(creationId)
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
-  const otherOwner = resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
-    repoId: preparedRequest.repoId,
-    hasParentWorktree: Boolean(preparedRequest.parentWorktreeId)
-  })
+  // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
+  let claimedIntoThisWorkspaceWindow = false
+  if (isWorkspaceWindow() && result.ownerWindowKey !== currentWindowKey()) {
+    const resolvedHostId =
+      normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
+    claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({
+      hostId: resolvedHostId,
+      workspaceKey: worktree.id,
+      instanceId: worktree.instanceId
+    })
+  }
+
+  const otherOwner = claimedIntoThisWorkspaceWindow
+    ? null
+    : resolveCreatedWorkspaceOtherOwner(result, creationHostId, {
+        repoId: preparedRequest.repoId,
+        hasParentWorktree: Boolean(preparedRequest.parentWorktreeId)
+      })
   if (otherOwner) {
     const backendSpawned = result.startupTerminal?.spawned === true
     const windowStartup = windowStartupAfterCreate(creationId, preparedRequest, result)

@@ -86,13 +86,15 @@ export function resolveInitialSecondaryWindowBounds(params: {
   }
 }
 
-/** Newly opened secondary windows start with the right sidebar closed unless the window opens wide. */
+/** Newly opened secondary windows start with the right sidebar closed unless the window opens wide,
+ * and start unfolded so a collapsed section or project in main never hides a popped-out window's sidebar. */
 export function resolveInitialSecondaryWindowChromeUI(
   inheritedUI: WindowChromeUIState,
   initialWidth: number
 ): WindowChromeUIState {
   return {
     ...inheritedUI,
+    collapsedGroups: [],
     rightSidebarOpen:
       Boolean(inheritedUI.rightSidebarOpen) &&
       initialWidth >= SECONDARY_WINDOW_WIDE_RIGHT_SIDEBAR_MIN_WIDTH

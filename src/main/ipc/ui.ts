@@ -4,7 +4,7 @@ import {
   hasSharedPersistedUIChange,
   overlayWindowChromeUIState,
   partitionSecondaryUIUpdates,
-  pickWindowChromeUIState
+  snapshotWindowChromeUIState
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import { fullAppWindows, senderIs, windowOfSender } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
@@ -47,7 +47,7 @@ export function registerUIHandlers(
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
       return
     }
-    const fallbackChrome = pickWindowChromeUIState(previousUI)
+    const fallbackChrome = snapshotWindowChromeUIState(previousUI)
     for (const entry of fullAppWindows()) {
       if (entry.windowKey === MAIN_WINDOW_KEY || entry.window.isDestroyed()) {
         continue
@@ -70,7 +70,10 @@ export function registerUIHandlers(
     const sharedUI = store.getUI()
     const senderWindow = windowOfSender(event.sender)
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-      const windowUI = windowUIStore.seed(senderWindow.windowKey, pickWindowChromeUIState(sharedUI))
+      const windowUI = windowUIStore.seed(
+        senderWindow.windowKey,
+        snapshotWindowChromeUIState(sharedUI)
+      )
       return overlayWindowChromeUIState(sharedUI, windowUI)
     }
     return sharedUI
@@ -84,6 +87,9 @@ export function registerUIHandlers(
         const { perWindow, shared } = partitionSecondaryUIUpdates(args)
         // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
         if (Object.keys(perWindow).length > 0) {
+          if (!windowUIStore.get(senderWindow.windowKey)) {
+            windowUIStore.seed(senderWindow.windowKey, snapshotWindowChromeUIState(store.getUI()))
+          }
           windowUIStore.update(senderWindow.windowKey, perWindow)
           if ('statusBarVisible' in perWindow) {
             scheduleRebuildAppMenu()

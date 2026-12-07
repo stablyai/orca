@@ -48,7 +48,8 @@ function focusIsNowhere(): boolean {
 export function useBotSidebarSearch({
   listRef,
   savedEntries,
-  onOpenBot
+  onOpenBot,
+  enabled = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -56,6 +57,7 @@ export function useBotSidebarSearch({
     | { kind: 'group'; id: string }
   )[]
   onOpenBot: () => void
+  enabled?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -80,12 +82,15 @@ export function useBotSidebarSearch({
       setOpen(false)
     }
   }
+  if (!enabled && open) {
+    setOpen(false)
+  }
   // In the same commit, so no result still opening can act once the search has gone.
   useLayoutEffect(() => {
-    if (!hasEntries || !hasBots) {
+    if (!enabled || !hasEntries || !hasBots) {
       endSession()
     }
-  }, [hasEntries, hasBots, endSession])
+  }, [enabled, hasEntries, hasBots, endSession])
 
   const complete = useCallback(
     (entryId: string): void => {
@@ -131,6 +136,15 @@ export function useBotSidebarSearch({
         if (openBotFromSidebar(entry.bot, onOpenBot)) {
           complete(entry.id)
         }
+        return
+      }
+      if (
+        routeWorkspaceSelectionToOwner(
+          folderWorkspaceKey(entry.group.folderWorkspaceId),
+          entry.group.hostId
+        )
+      ) {
+        complete(entry.id)
         return
       }
       void openBotGroup(entry.group).then(

@@ -20,9 +20,16 @@ import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { BotRowWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  getWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -55,6 +62,8 @@ export function BotGroupRow({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(home.id)
+  const ownershipIndex = useWindowOwnershipIndex()
+  const windowMarkerKey = getWorkspaceMarkerWindowKey(workspaceId, group.hostId, ownershipIndex)
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
@@ -74,13 +83,21 @@ export function BotGroupRow({
         />
       }
       name={group.name}
+      windowBadge={
+        windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
+      }
+      windowMarkerKey={windowMarkerKey}
       workspaceId={workspaceId}
-      hostId={LOCAL_EXECUTION_HOST_ID}
+      hostId={group.hostId ?? LOCAL_EXECUTION_HOST_ID}
       status={status}
       isUnread={home.isUnread}
-      isActive={isActive}
+      isActive={isActive && !windowMarkerKey}
       dragHandle={dragHandle}
       onOpen={() => {
+        if (windowMarkerKey) {
+          void focusWindowByKey(windowMarkerKey)
+          return
+        }
         void openBotGroup(group)
           .then(onOpen)
           .catch((error: unknown) => toast.error(String(error)))
@@ -105,6 +122,17 @@ export function BotGroupRow({
           latest={<BotHoverLatestLine line={line} now={now} />}
         />
       )}
+      menuHeader={
+        windowMarkerKey ? (
+          <BotRowWindowMenuItems
+            bot={group}
+            home={home}
+            windowKey={windowMarkerKey}
+            offline={false}
+            allowPopOut={false}
+          />
+        ) : null
+      }
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>
           <Users className="size-3.5" />

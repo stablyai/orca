@@ -19,7 +19,8 @@ import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-str
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
   prunePendingWorktreesForItemGone,
-  watchBotsDisabledForOwnership
+  watchBotsDisabledForOwnership,
+  type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
@@ -59,7 +60,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
   }
 
-  protected wireWindowOwnership(): void {
+  protected wireWindowOwnership(getLocalBotGroups?: () => readonly CatalogBotGroupRef[]): void {
     this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
     this.windowOwnership.setPorts({
       layout: {
@@ -78,7 +79,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         getPendingCreatedWorktrees: () => this.pendingCreatedWorktrees,
         getOwnInstallationId: () => this.ownStoreInstallationId,
         areBotsEnabled: () => this.bots.enabled(),
-        getPairedBotRosters: () => this.pairedBotRosters.lastRead()
+        getPairedBotRosters: () => this.pairedBotRosters.lastRead(),
+        getLocalBotGroups
       })
     })
     for (const pty of this.ptysById.values()) {

@@ -344,10 +344,12 @@ function Sidebar({
                       worktreeScrollAnchorRef={worktreeScrollAnchorRef}
                       workspaceBoardOpen={workspaceBoardOpen}
                       onWorktreeCardClick={closeWorkspaceBoard}
+                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
                       onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
                       onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
                       onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
                       projectsCollapseTarget={projectsCollapseTarget}
+                      onProjectsCollapseTargetChange={setProjectsCollapseTarget}
                     />
                   ) : (
                     <>

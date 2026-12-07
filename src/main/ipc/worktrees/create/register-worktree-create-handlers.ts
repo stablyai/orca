@@ -133,7 +133,23 @@ export function registerWorktreeCreateHandlers(
             result.worktree.id,
             createdHostId
           )
-          const creatorWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
+          const senderWindow = windowOfSender(event.sender)
+          const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
+          if (
+            senderWindow?.kind === 'workspace' &&
+            ownerOf(createdWorkspace) !== creatorWindowKey
+          ) {
+            await runtime.windowOwnership.claim(
+              {
+                kind: 'workspace',
+                hostId: createdHostId,
+                workspaceKey: result.worktree.id,
+                ...(result.worktree.instanceId ? { instanceId: result.worktree.instanceId } : {})
+              },
+              { windowKey: creatorWindowKey },
+              { cause: 'user', select: true }
+            )
+          }
           const ownerWindowKey = ownerOf(createdWorkspace)
           if (creatorWindowKey !== ownerWindowKey) {
             sendToSenderWindow(event.sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {
@@ -212,7 +228,20 @@ export function registerWorktreeCreateHandlers(
         )
         runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
         const createdWorkspace = runtime.resolveWorkspaceIdentity(result.worktree.id, adoptedHostId)
-        const creatorWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
+        const senderWindow = windowOfSender(event.sender)
+        const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
+        if (senderWindow?.kind === 'workspace' && ownerOf(createdWorkspace) !== creatorWindowKey) {
+          await runtime.windowOwnership.claim(
+            {
+              kind: 'workspace',
+              hostId: adoptedHostId,
+              workspaceKey: result.worktree.id,
+              ...(result.worktree.instanceId ? { instanceId: result.worktree.instanceId } : {})
+            },
+            { windowKey: creatorWindowKey },
+            { cause: 'user', select: true }
+          )
+        }
         const ownerWindowKey = ownerOf(createdWorkspace)
         if (creatorWindowKey !== ownerWindowKey) {
           sendToSenderWindow(event.sender, OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, {

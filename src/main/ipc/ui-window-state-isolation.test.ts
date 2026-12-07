@@ -237,26 +237,49 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'sidebarWidth', initialValue: 280, nextValue: 340 },
     { key: 'statusBarVisible', initialValue: true, nextValue: false },
     { key: 'markdownTocPanelWidth', initialValue: 240, nextValue: 310 },
-    { key: 'combinedDiffFileTreeWidth', initialValue: 256, nextValue: 330 }
+    { key: 'combinedDiffFileTreeWidth', initialValue: 256, nextValue: 330 },
+    { key: 'groupBy', initialValue: 'repo', nextValue: 'workspace-status' },
+    { key: 'sortBy', initialValue: 'recent', nextValue: 'name' },
+    { key: 'projectOrderBy', initialValue: 'manual', nextValue: 'recent' },
+    { key: 'collapsedGroups', initialValue: [], nextValue: ['section:projects', 'group-1'] },
+    { key: 'hideSleepingWorkspaces', initialValue: false, nextValue: true },
+    { key: 'alwaysShowDefaultBranchWorkspace', initialValue: true, nextValue: false },
+    { key: 'hideDefaultBranchWorkspace', initialValue: false, nextValue: true },
+    { key: 'hideAutomationGeneratedWorkspaces', initialValue: false, nextValue: true },
+    { key: 'hideCliCreatedWorkspaces', initialValue: false, nextValue: true },
+    { key: 'hideDetachedHeadWorkspaces', initialValue: false, nextValue: true },
+    { key: 'hideWorkspacesFromOtherDevices', initialValue: false, nextValue: true },
+    { key: 'hideBotCreatedWorkspaces', initialValue: true, nextValue: false },
+    {
+      key: 'botSidebarView',
+      initialValue: {
+        sortBy: 'manual',
+        hidePausedBots: false,
+        hideSleepingBots: false,
+        hideSharedBots: false,
+        hideSleepingWorkers: false
+      },
+      nextValue: {
+        sortBy: 'smart',
+        hidePausedBots: true,
+        hideSleepingBots: true,
+        hideSharedBots: false,
+        hideSleepingWorkers: true
+      }
+    },
+    { key: 'botsVisibleHostIds', initialValue: null, nextValue: ['local'] }
   ]
 
-  const APP_WIDE_SIDEBAR_TOGGLES: readonly {
+  const APP_WIDE_CARD_DISPLAY_TOGGLES: readonly {
     readonly key: keyof PersistedUIState
     readonly nextValue: unknown
   }[] = [
-    { key: 'groupBy', nextValue: 'workspace-status' },
-    { key: 'sortBy', nextValue: 'name' },
-    { key: 'collapsedGroups', nextValue: ['group-1', 'group-2'] },
-    { key: 'hideSleepingWorkspaces', nextValue: true },
-    { key: 'alwaysShowDefaultBranchWorkspace', nextValue: false },
-    { key: 'hideDefaultBranchWorkspace', nextValue: true },
-    { key: 'hideAutomationGeneratedWorkspaces', nextValue: true },
-    { key: 'hideCliCreatedWorkspaces', nextValue: true },
-    { key: 'hideDetachedHeadWorkspaces', nextValue: true },
-    { key: 'hideWorkspacesFromOtherDevices', nextValue: true }
+    { key: 'worktreeCardProperties', nextValue: ['status', 'pr'] },
+    { key: 'showAgentModels', nextValue: true },
+    { key: 'agentActivityDisplayMode', nextValue: 'full' }
   ]
 
-  it('isolates all 10 per-window chrome fields across secondary and main windows', async () => {
+  it('isolates all per-window chrome and sidebar filter fields across secondary and main windows', async () => {
     const store = createFakeStore()
     const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
     await coordinator.initialize(profileDir)
@@ -292,47 +315,89 @@ describe('multi-window per-window UI state isolation and restore', () => {
     coordinator.dispose()
   })
 
-  it('keeps sidebar view/filter fields app-wide while preserving each window’s own chrome on broadcast', async () => {
-    const store = createFakeStore()
+  it('seeds a new popped-out window from main filters and keeps card display app-wide without leaking per-window filters', async () => {
+    const store = createFakeStore({
+      groupBy: 'workspace-status',
+      sortBy: 'name',
+      hideSleepingWorkspaces: true,
+      hideBotCreatedWorkspaces: undefined,
+      botSidebarView: {
+        sortBy: 'recent',
+        hidePausedBots: true,
+        hideSleepingBots: false,
+        hideSharedBots: false,
+        hideSleepingWorkers: true
+      }
+    })
     const coordinator = new AppWindowListCoordinator({ saveDebounceMs: 10 })
     await coordinator.initialize(profileDir)
     registerUIHandlers(store, { windowUIStore: coordinator.ui })
 
     const mainWin = openRegisteredWindow('main', MAIN_WINDOW_KEY)
     const winA = openRegisteredWindow('project', 'proj-a')
-    const winB = openRegisteredWindow('workspace', 'ws-b')
+    const winB = openRegisteredWindow('bot', 'bot-b')
 
     invokeGetUI(mainWin)
-    invokeGetUI(winA)
-    invokeGetUI(winB)
+    const initialA = invokeGetUI(winA)
+    const initialB = invokeGetUI(winB)
+
+    // Popped-out windows start from the main window's values when they open.
+    expect(initialA.groupBy).toBe('workspace-status')
+    expect(initialA.sortBy).toBe('name')
+    expect(initialA.hideSleepingWorkspaces).toBe(true)
+    expect(initialA.hideBotCreatedWorkspaces).toBe(true)
+    expect(initialB.botSidebarView).toEqual({
+      sortBy: 'recent',
+      hidePausedBots: true,
+      hideSleepingBots: false,
+      hideSharedBots: false,
+      hideSleepingWorkers: true
+    })
+
+    // Main toggles an initially-absent optional flag; secondary windows must not receive it even after a shared broadcast.
+    invokeSetUI(mainWin, { hideBotCreatedWorkspaces: false, hideSleepingWorkspaces: false })
 
     invokeSetUI(winA, {
       rightSidebarOpen: false,
       rightSidebarWidth: 440,
-      activityBarPosition: 'side'
+      activityBarPosition: 'side',
+      groupBy: 'pr-status',
+      sortBy: 'manual',
+      hideDetachedHeadWorkspaces: true
     })
     invokeSetUI(winB, {
       rightSidebarOpen: true,
       rightSidebarWidth: 290,
-      rightSidebarTab: 'checks'
+      rightSidebarTab: 'checks',
+      botSidebarView: {
+        sortBy: 'name',
+        hidePausedBots: false,
+        hideSleepingBots: true,
+        hideSharedBots: false,
+        hideSleepingWorkers: false
+      },
+      botsVisibleHostIds: ['local']
     })
 
-    // App-wide sidebar view/filter writes from a secondary window update main and broadcast everywhere.
+    // App-wide Card display writes from a secondary window update main and broadcast everywhere while preserving each window's filters.
     const sharedPatch: Partial<PersistedUIState> = Object.fromEntries(
-      APP_WIDE_SIDEBAR_TOGGLES.map(({ key, nextValue }) => [key, nextValue])
+      APP_WIDE_CARD_DISPLAY_TOGGLES.map(({ key, nextValue }) => [key, nextValue])
     )
     invokeSetUI(winA, { ...sharedPatch, rightSidebarTab: 'ports' })
 
-    for (const { key, nextValue } of APP_WIDE_SIDEBAR_TOGGLES) {
+    for (const { key, nextValue } of APP_WIDE_CARD_DISPLAY_TOGGLES) {
       expect(store.getUI()[key], `store shared ${key}`).toEqual(nextValue)
     }
     expect(store.getUI().rightSidebarTab).toBe('explorer')
+    expect(store.getUI().groupBy).toBe('workspace-status')
+    expect(store.getUI().sortBy).toBe('name')
+    expect(store.getUI().hideDetachedHeadWorkspaces).toBe(false)
 
     const mainPush = expectPersistedUIState(mainWin.webContents.sent.at(-1)?.payload)
     const aPush = expectPersistedUIState(winA.webContents.sent.at(-1)?.payload)
     const bPush = expectPersistedUIState(winB.webContents.sent.at(-1)?.payload)
 
-    for (const { key, nextValue } of APP_WIDE_SIDEBAR_TOGGLES) {
+    for (const { key, nextValue } of APP_WIDE_CARD_DISPLAY_TOGGLES) {
       expect(mainPush[key]).toEqual(nextValue)
       expect(aPush[key]).toEqual(nextValue)
       expect(bPush[key]).toEqual(nextValue)
@@ -342,8 +407,25 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(aPush.rightSidebarWidth).toBe(440)
     expect(aPush.rightSidebarTab).toBe('ports')
     expect(aPush.activityBarPosition).toBe('side')
+    expect(aPush.groupBy).toBe('pr-status')
+    expect(aPush.sortBy).toBe('manual')
+    expect(aPush.hideSleepingWorkspaces).toBe(true)
+    expect(aPush.hideBotCreatedWorkspaces).toBe(true)
+    expect(aPush.hideDetachedHeadWorkspaces).toBe(true)
     expect(bPush.rightSidebarWidth).toBe(290)
     expect(bPush.rightSidebarTab).toBe('checks')
+    expect(bPush.botSidebarView).toEqual({
+      sortBy: 'name',
+      hidePausedBots: false,
+      hideSleepingBots: true,
+      hideSharedBots: false,
+      hideSleepingWorkers: false
+    })
+    expect(bPush.botsVisibleHostIds).toEqual(['local'])
+
+    // Resetting botsVisibleHostIds back to null (all hosts) persists cleanly per window.
+    invokeSetUI(winB, { botsVisibleHostIds: null })
+    expect(invokeGetUI(winB).botsVisibleHostIds).toBeNull()
 
     coordinator.dispose()
   })
@@ -444,14 +526,19 @@ describe('multi-window per-window UI state isolation and restore', () => {
       activityBarPosition: 'side',
       statusBarVisible: false,
       markdownTocPanelWidth: 300,
-      combinedDiffFileTreeWidth: 340
+      combinedDiffFileTreeWidth: 340,
+      groupBy: 'pr-status',
+      sortBy: 'name',
+      hideSleepingWorkspaces: true
     })
     invokeSetUI(wsB1, {
       rightSidebarOpen: false,
       rightSidebarWidth: 295,
       rightSidebarTab: 'checks',
       activityBarPosition: 'top',
-      markdownTocPanelWidth: 210
+      markdownTocPanelWidth: 210,
+      groupBy: 'none',
+      hideDetachedHeadWorkspaces: true
     })
 
     session1.freezeAndFlushForQuit()
@@ -493,6 +580,9 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(mainUI.sidebarWidth).toBe(260)
     expect(mainUI.activityBarPosition).toBe('top')
     expect(mainUI.statusBarVisible).toBe(true)
+    expect(mainUI.groupBy).toBe('repo')
+    expect(mainUI.sortBy).toBe('recent')
+    expect(mainUI.hideSleepingWorkspaces).toBe(false)
 
     expect(projAUI.rightSidebarOpen).toBe(true)
     expect(projAUI.rightSidebarWidth).toBe(480)
@@ -503,12 +593,17 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(projAUI.statusBarVisible).toBe(false)
     expect(projAUI.markdownTocPanelWidth).toBe(300)
     expect(projAUI.combinedDiffFileTreeWidth).toBe(340)
+    expect(projAUI.groupBy).toBe('pr-status')
+    expect(projAUI.sortBy).toBe('name')
+    expect(projAUI.hideSleepingWorkspaces).toBe(true)
 
     expect(wsBUI.rightSidebarOpen).toBe(false)
     expect(wsBUI.rightSidebarWidth).toBe(295)
     expect(wsBUI.rightSidebarTab).toBe('checks')
     expect(wsBUI.activityBarPosition).toBe('top')
     expect(wsBUI.markdownTocPanelWidth).toBe(210)
+    expect(wsBUI.groupBy).toBe('none')
+    expect(wsBUI.hideDetachedHeadWorkspaces).toBe(true)
 
     session2.dispose()
   })

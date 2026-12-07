@@ -14,6 +14,7 @@ import type {
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
 import { migrateBotGroupHomes } from './bot-group-home-migration'
 import { settleStoredRoomMail } from './bot-group-remote-answers'
@@ -65,6 +66,15 @@ export function withGroupRoomChats(
 ): BotChatLookup {
   return async (bot, id) =>
     botGroupRoomChat(runtimeBotGroups(runtime), bot, id) ?? homeChat(bot, id)
+}
+
+/** Safe snapshot of local bot groups for ownership checks (empty before orchestration db opens). */
+export function listLocalBotGroupsForOwnership(runtime: OrcaRuntimeService): readonly BotGroup[] {
+  try {
+    return runtimeBotGroups(runtime).store.listing()
+  } catch {
+    return []
+  }
 }
 
 export function runtimeBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime {
@@ -213,6 +223,7 @@ export class BotGroupRuntime {
   untrackHomeFolderId(folderWorkspaceId: string): void {
     if (this.homeFolderIdSet.delete(folderWorkspaceId)) {
       this.homeFolderIdSnapshot = [...this.homeFolderIdSet]
+      notifyLocalBotOwnershipGone(folderWorkspaceId)
     }
   }
 

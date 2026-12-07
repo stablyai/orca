@@ -1,5 +1,8 @@
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { pickWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import {
+  pickWindowChromeLayoutUIState,
+  snapshotWindowChromeUIState
+} from '../../../shared/ui-chrome/window-chrome-ui-state'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import { clearPtyWindowHolder, movePtyToWindow } from '../../ipc/pty/delivery/pty-window-holder'
@@ -113,11 +116,12 @@ export function installDesktopWindowOwnershipAdapter(
           : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
       openWindow: (request) => {
         try {
-          const baseUI = nativeSettings ? pickWindowChromeUIState(nativeSettings.getUI()) : {}
+          const baseUI = nativeSettings ? snapshotWindowChromeUIState(nativeSettings.getUI()) : {}
           const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
-          const sourceUI =
+          // Filter state always starts from main's values; only frame chrome inherits from a secondary source window.
+          const sourceChromeUI =
             sourceWindow && sourceWindow.windowKey !== MAIN_WINDOW_KEY
-              ? appWindowList.ui.get(sourceWindow.windowKey)
+              ? pickWindowChromeLayoutUIState(appWindowList.ui.get(sourceWindow.windowKey))
               : undefined
           const sourceBounds = sourceWindow ? safeWindowBoundsOf(sourceWindow.window) : null
           const resolvedBounds = resolveInitialSecondaryWindowBounds({
@@ -130,7 +134,7 @@ export function installDesktopWindowOwnershipAdapter(
             resolvedBounds?.width ?? DEFAULT_SECONDARY_WINDOW_SIZE[request.kind].width
           appWindowList.ui.seed(
             request.windowKey,
-            resolveInitialSecondaryWindowChromeUI({ ...baseUI, ...sourceUI }, initialWidth)
+            resolveInitialSecondaryWindowChromeUI({ ...baseUI, ...sourceChromeUI }, initialWidth)
           )
           const label = runtime.windowOwnership.describeClaimsTitle(
             request.claims ?? [request.primaryClaim]

@@ -37,8 +37,8 @@ import { describeWindowClaimTitle, describeWindowClaimTitles } from './window-cl
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 import {
   collectLocalBotIdsByHome,
-  hasCatalogBot,
-  isCatalogBotHome
+  createCatalogBotLookup,
+  type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
@@ -51,6 +51,7 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getOwnInstallationId: () => string | undefined
   readonly areBotsEnabled?: () => boolean
   readonly getPairedBotRosters?: () => readonly CachedPairedBotRoster[]
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
 }
 
 const rowHostOf = (hostId?: string | null): ExecutionHostId =>
@@ -141,6 +142,7 @@ export function createRuntimeWindowOwnershipCatalog(
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
     pairedBotRosters: deps.getPairedBotRosters?.(),
+    localBotGroups: deps.getLocalBotGroups?.(),
     collectRows: () => collectUnfilteredRows().rows
   })
 
@@ -232,7 +234,7 @@ export function createRuntimeWindowOwnershipCatalog(
         existingFolderWorkspaces,
         knownInstanceIdByWorkspace,
         archivedWorkspaces,
-        existingBotIdsByHome: collectLocalBotIdsByHome(store),
+        existingBotIdsByHome: collectLocalBotIdsByHome(store, deps.getLocalBotGroups?.()),
         botsDisabled: deps.areBotsEnabled?.() === false
       }
     },
@@ -249,11 +251,7 @@ export function createRuntimeWindowOwnershipCatalog(
       )
     },
 
-    hasBot: (hostId, homeKey, botId) =>
-      hasCatalogBot(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, homeKey, botId),
-
-    isBotHome: (hostId, workspaceKey) =>
-      isCatalogBotHome(deps.getStore(), deps.areBotsEnabled?.() !== false, hostId, workspaceKey),
+    ...createCatalogBotLookup(deps),
 
     findWorkspaceRow(hostId, workspaceKey) {
       if (workspaceKey === FLOATING_TERMINAL_WORKTREE_ID) {

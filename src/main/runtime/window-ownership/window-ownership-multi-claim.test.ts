@@ -545,4 +545,78 @@ describe('multi-claim windows', () => {
     expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(proj.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, WS_2))).toBe(proj.windowKey)
   })
+
+  it('adds a newly created workspace to an existing workspace window and a newly created bot to an existing bot window', async () => {
+    const bot1Row = makeRow(BOT_1_HOME, 'folder-group:bots')
+    const bot2Row = makeRow(BOT_2_HOME, 'folder-group:bots')
+    const groupHome = folderWorkspaceKey('fw-group-1')
+    const groupRow = makeRow(groupHome, 'folder-group:bots')
+    const { service, openedWindows } = makeHarness({
+      rows: [makeRow(WS_1, REPO_A), makeRow(WS_3, REPO_B), bot1Row, bot2Row, groupRow],
+      bots: [
+        { botId: 'bot-1', homeKey: BOT_1_HOME },
+        { botId: 'bot-2', homeKey: BOT_2_HOME },
+        { botId: 'group-1', homeKey: groupHome }
+      ]
+    })
+
+    // 1-workspace window -> claiming a newly created workspace into it turns it into a 2-workspace group.
+    const wsWin = await service.claim(wsClaim(WS_1), 'new-window', { cause: 'user' })
+    expect(wsWin.ok).toBe(true)
+    if (!wsWin.ok) {
+      return
+    }
+    const joinedWs = await service.claim(
+      wsClaim(WS_3),
+      { windowKey: wsWin.windowKey },
+      { cause: 'user' }
+    )
+    expect(joinedWs).toEqual({ ok: true, windowKey: wsWin.windowKey })
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(wsWin.windowKey)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, WS_3))).toBe(wsWin.windowKey)
+
+    // 1-bot window -> claiming a newly created bot and then a newly created group adds both to that bot window.
+    const botWin = await service.claim(
+      { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_1_HOME, botId: 'bot-1' },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(botWin.ok).toBe(true)
+    if (!botWin.ok) {
+      return
+    }
+    const joinedBot = await service.claim(
+      { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_2_HOME, botId: 'bot-2' },
+      { windowKey: botWin.windowKey },
+      { cause: 'user' }
+    )
+    expect(joinedBot).toEqual({ ok: true, windowKey: botWin.windowKey })
+    const joinedGroup = await service.claim(
+      { kind: 'bot', hostId: HOST, homeWorkspaceKey: groupHome, botId: 'group-1' },
+      { windowKey: botWin.windowKey },
+      { cause: 'user' }
+    )
+    expect(joinedGroup).toEqual({ ok: true, windowKey: botWin.windowKey })
+    expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_1_HOME))).toBe(botWin.windowKey)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(botWin.windowKey)
+    expect(service.ownerOf(workspaceIdentityOf(HOST, groupHome))).toBe(botWin.windowKey)
+
+    // Mismatched kinds are still refused.
+    expect(
+      await service.claim(wsClaim(WS_1), { windowKey: botWin.windowKey }, { cause: 'user' })
+    ).toEqual({ ok: false, code: 'invalid_target' })
+    expect(
+      await service.claim(
+        { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_1_HOME, botId: 'bot-1' },
+        { windowKey: wsWin.windowKey },
+        { cause: 'user' }
+      )
+    ).toEqual({ ok: false, code: 'invalid_target' })
+
+    // Only the two initial windows were opened; joining reused them.
+    expect(openedWindows.map((entry) => entry.windowKey)).toEqual([
+      wsWin.windowKey,
+      botWin.windowKey
+    ])
+  })
 })

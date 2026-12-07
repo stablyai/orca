@@ -6,7 +6,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
-import { openProjectWindowCreateComposer } from '@/lib/workspace/creation/project-window-create-target'
+import {
+  openProjectWindowCreateComposer,
+  openWorkspaceWindowCreateComposer
+} from '@/lib/workspace/creation/project-window-create-target'
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
@@ -54,10 +57,12 @@ function AddProjectButton({
 
 function NewWorkspaceButton({
   preserveWorkspaceBoardOpen,
-  projectScoped = false
+  projectScoped = false,
+  windowScoped = false
 }: {
   preserveWorkspaceBoardOpen: boolean
   projectScoped?: boolean
+  windowScoped?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((s) => s.keybindings)
@@ -69,8 +74,11 @@ function NewWorkspaceButton({
     if (projectScoped && openProjectWindowCreateComposer('sidebar')) {
       return
     }
+    if (windowScoped && openWorkspaceWindowCreateComposer('sidebar')) {
+      return
+    }
     openWorkspaceCreationComposerWithTourHandoff()
-  }, [projectScoped])
+  }, [projectScoped, windowScoped])
 
   return (
     <Tooltip>
@@ -101,7 +109,8 @@ export function SidebarHeaderActions({
   agentsViewActive = false,
   inboxShowing = false,
   activityOptionsTarget,
-  projectScoped = false
+  projectScoped = false,
+  windowScoped = false
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
@@ -109,7 +118,9 @@ export function SidebarHeaderActions({
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   projectScoped?: boolean
+  windowScoped?: boolean
 }): React.JSX.Element {
+  const hideAddProject = projectScoped || windowScoped
   const openMenusRef = useRef({ options: false, addProject: false })
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
@@ -141,13 +152,17 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
-          {projectScoped ? null : (
+          {hideAddProject ? null : (
             <AddProjectButton
               preserveWorkspaceBoardOpen
               onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
             />
           )}
-          <NewWorkspaceButton preserveWorkspaceBoardOpen projectScoped={projectScoped} />
+          <NewWorkspaceButton
+            preserveWorkspaceBoardOpen
+            projectScoped={projectScoped}
+            windowScoped={windowScoped}
+          />
         </>
       )}
     </div>

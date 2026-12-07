@@ -18,8 +18,15 @@ import {
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 
+export type CatalogBotGroupRef = {
+  readonly id: string
+  readonly folderWorkspaceId: string
+  readonly name?: string
+}
+
 export function collectLocalBotIdsByHome(
-  store: RuntimeStore | null
+  store: RuntimeStore | null,
+  botGroups: readonly CatalogBotGroupRef[] = []
 ): Map<WorkspaceIdentity, string> {
   const existingBotIdsByHome = new Map<WorkspaceIdentity, string>()
   for (const bot of store?.getBots?.() ?? []) {
@@ -29,6 +36,15 @@ export function collectLocalBotIdsByHome(
     )
     existingBotIdsByHome.set(homeIdentity, bot.id)
   }
+  for (const group of botGroups) {
+    const homeIdentity = workspaceIdentityOf(
+      LOCAL_EXECUTION_HOST_ID,
+      folderWorkspaceKey(group.folderWorkspaceId)
+    )
+    if (!existingBotIdsByHome.has(homeIdentity)) {
+      existingBotIdsByHome.set(homeIdentity, group.id)
+    }
+  }
   return existingBotIdsByHome
 }
 
@@ -37,19 +53,26 @@ export function hasCatalogBot(
   botsEnabled: boolean,
   hostId: ExecutionHostId,
   homeWorkspaceKey: string,
-  botId: string
+  botId: string,
+  botGroups: readonly CatalogBotGroupRef[] = []
 ): boolean {
   if (!botsEnabled) {
     return false
   }
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    return (
+    if (
       store
         ?.getBots?.()
         .some(
           (bot) =>
             bot.id === botId && folderWorkspaceKey(bot.folderWorkspaceId) === homeWorkspaceKey
-        ) ?? false
+        )
+    ) {
+      return true
+    }
+    return botGroups.some(
+      (group) =>
+        group.id === botId && folderWorkspaceKey(group.folderWorkspaceId) === homeWorkspaceKey
     )
   }
   // Paired servers and shared bots live on runtime hosts whose catalog main does not own (§3.1 B3).
@@ -63,15 +86,44 @@ export function isCatalogBotHome(
   store: RuntimeStore | null,
   botsEnabled: boolean,
   hostId: ExecutionHostId,
-  workspaceKey: string
+  workspaceKey: string,
+  botGroups: readonly CatalogBotGroupRef[] = []
 ): boolean {
   if (!botsEnabled || hostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
   }
-  return (
-    store?.getBots?.().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey) ??
-    false
-  )
+  if (
+    store?.getBots?.().some((bot) => folderWorkspaceKey(bot.folderWorkspaceId) === workspaceKey)
+  ) {
+    return true
+  }
+  return botGroups.some((group) => folderWorkspaceKey(group.folderWorkspaceId) === workspaceKey)
+}
+
+export function createCatalogBotLookup(deps: {
+  readonly getStore: () => RuntimeStore | null
+  readonly areBotsEnabled?: () => boolean
+  readonly getLocalBotGroups?: () => readonly CatalogBotGroupRef[]
+}) {
+  return {
+    hasBot: (hostId: ExecutionHostId, homeKey: string, botId: string) =>
+      hasCatalogBot(
+        deps.getStore(),
+        deps.areBotsEnabled?.() !== false,
+        hostId,
+        homeKey,
+        botId,
+        deps.getLocalBotGroups?.()
+      ),
+    isBotHome: (hostId: ExecutionHostId, workspaceKey: string) =>
+      isCatalogBotHome(
+        deps.getStore(),
+        deps.areBotsEnabled?.() !== false,
+        hostId,
+        workspaceKey,
+        deps.getLocalBotGroups?.()
+      )
+  }
 }
 
 export function watchBotsDisabledForOwnership(params: {
