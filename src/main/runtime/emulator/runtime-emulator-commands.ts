@@ -184,7 +184,7 @@ export class RuntimeEmulatorCommands {
 
   async emulatorUnregisterActive(params: { worktree?: string }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
+    const worktreeId = await this.resolveCleanupBindingId(bridge, params)
     if (worktreeId) {
       bridge.unregisterActiveEmulator(worktreeId)
     }
@@ -208,8 +208,12 @@ export class RuntimeEmulatorCommands {
     return worktree ? await this.host.resolveEmulatorWorkspaceId(worktree) : undefined
   }
 
-  private async resolveCleanupWorktreeId(worktree?: string): Promise<string | undefined> {
-    return worktree ? await this.host.resolveEmulatorCleanupWorkspaceId(worktree) : undefined
+  private resolveCleanupBindingId(
+    bridge: EmulatorBridge,
+    params: Parameters<typeof resolveEmulatorCleanupBindingId>[2]
+  ): Promise<string | undefined> {
+    const resolve = (selector: string) => this.host.resolveEmulatorCleanupWorkspaceId(selector)
+    return resolveEmulatorCleanupBindingId(resolve, bridge, params)
   }
 
   private async resolveBindingId(worktree?: string, pane?: string): Promise<string | undefined> {
@@ -277,13 +281,12 @@ export class RuntimeEmulatorCommands {
     )
   }
 
-  async emulatorKill(params: {
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true; deviceUdid: string }> {
+  async emulatorKill(
+    params: EmulatorTargetParams & PaneParam
+  ): Promise<{ ok: true; deviceUdid: string }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
+    // A pane kill stops only that pane's helper; an empty pane binding fails rather than fall back.
+    const worktreeId = await this.resolveCleanupBindingId(bridge, params)
     const killedUdid = await bridge.kill(params.device ?? params.emulator, worktreeId)
     return { ok: true, deviceUdid: killedUdid }
   }
@@ -297,11 +300,7 @@ export class RuntimeEmulatorCommands {
     pane?: string
   }): Promise<{ ok: true; deviceUdid?: string }> {
     const bridge = this.requireEmulatorBridge()
-    const worktreeId = await resolveEmulatorCleanupBindingId(
-      (selector) => this.host.resolveEmulatorCleanupWorkspaceId(selector),
-      bridge,
-      params
-    )
+    const worktreeId = await this.resolveCleanupBindingId(bridge, params)
     if (params.managedOnly && worktreeId && !params.device && !params.emulator) {
       const active = bridge.getActiveForWorktree(worktreeId)
       if (params.activeDevice && active && active.deviceUdid !== params.activeDevice) {

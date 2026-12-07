@@ -154,4 +154,16 @@ describe('emulator panes of one workspace', () => {
     ).resolves.toEqual({ attached: false })
     expect(started).toEqual([])
   })
+
+  it("never hands a reloaded pane another backend's session", async () => {
+    const { attach, stopped } = agentWorkspace(true)
+
+    await expect(
+      attach.attach({ worktree: 'wt', pane: 'tab-2', reuseOnly: true, backend: 'ios' })
+    ).rejects.toMatchObject({ code: 'emulator_backend_unsupported' })
+    await expect(
+      attach.attach({ worktree: 'wt', pane: 'tab-2', reuseOnly: true, backend: 'android' })
+    ).resolves.toMatchObject({ attached: true, info: { deviceUdid: 'emulator-5554' } })
+    expect(stopped).toEqual([])
+  })
 })

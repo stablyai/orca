@@ -29199,7 +29199,9 @@
       "running": "Running",
       "starting": "Starting",
       "stopped": "Stopped",
-      "otherOnServer": "Other devices on {{host}}"
+      "otherOnServer": "Other devices on {{host}}",
+      "noDevices": "No devices found",
+      "refresh": "Look for devices again"
     }
   },
   "ephemeralVm": {

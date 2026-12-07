@@ -118,9 +118,14 @@ export class EmulatorViewers {
   }
 
   async emulatorKill(params: KillParams): ReturnType<Commands['emulatorKill']> {
+    const worktreeId = await resolveEmulatorCleanupBindingId(
+      (selector) => this.host.resolveEmulatorCleanupWorkspaceId(selector),
+      this.host.getEmulatorBridge(),
+      params
+    )
     const result = await (await this.commands()).emulatorKill(params)
-    if (params.worktree) {
-      this.byWorktree.delete(await this.host.resolveEmulatorCleanupWorkspaceId(params.worktree))
+    if (worktreeId) {
+      this.byWorktree.delete(worktreeId)
     }
     return result
   }

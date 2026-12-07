@@ -135,6 +135,11 @@ export class RuntimeEmulatorAttach {
         const active = bindingId
           ? await bridge.getReusableActiveForWorktree(bindingId, params.device)
           : null
+        assertCurrent()
+        // Another backend's session is never handed to a caller that can't show it.
+        if (active && !ofBackend(active)) {
+          throw otherBackendError(active.backend)
+        }
         return active ? { attached: true, info: active } : { attached: false }
       }
       let device = params.device

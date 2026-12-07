@@ -1,13 +1,14 @@
 import { translate } from '@/i18n/i18n'
-import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
+import { useAppStore } from '@/store/index'
+import { isEmulatorPaneOwnedHere } from '@/lib/simulator/runtime/emulator-pane-ownership'
 import {
   shutdownEmulatorPaneBindingIfClosed,
   shutdownManagedSimulatorIfNoPane
 } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
 
 /** Why an extra pane can't stream here, or null. Pane bindings live in this computer's emulator
- *  host; a paired server's or SSH workspace's host keeps one session per workspace, so an extra
- *  pane there would drive the primary pane's device. */
+ *  host; a paired server's or SSH workspace keeps one session per workspace, so an extra pane
+ *  there would drive the primary pane's device. */
 export function emulatorPaneUnsupportedReason(
   worktreeId: string,
   pane: string | undefined
@@ -17,7 +18,7 @@ export function emulatorPaneUnsupportedReason(
   }
   let local = false
   try {
-    local = emulatorRuntimeTarget(worktreeId).kind === 'local'
+    local = isEmulatorPaneOwnedHere(useAppStore.getState(), worktreeId)
   } catch {}
   return local
     ? null

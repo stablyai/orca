@@ -1,3 +1,4 @@
+import { isEmulatorPaneOwnedHere } from '../runtime/emulator-pane-ownership'
 import { useAppStore } from '@/store/index'
 import { findReusableRightSplitGroupId } from './emulator-right-split-target'
 import { cancelPendingSimulatorPaneShutdown } from './simulator-pane-shutdown-scheduler'
@@ -231,7 +232,12 @@ export function openIndependentEmulatorPane(
 ): string | null {
   const store = useAppStore.getState()
   const source = store.getTab(sourceTabId)
-  if (store.settings?.mobileEmulatorEnabled === false || !source || ORCA_LAYOUT_OWNER_IS_MAIN) {
+  if (
+    store.settings?.mobileEmulatorEnabled === false ||
+    !source ||
+    ORCA_LAYOUT_OWNER_IS_MAIN ||
+    !isEmulatorPaneOwnedHere(store, worktreeId)
+  ) {
     return null
   }
   const id = createBrowserUuid()

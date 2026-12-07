@@ -111,8 +111,11 @@ export function useEmulatorPaneSession({
       if (loading) {
         return
       }
-      if (paneBlocked) {
-        setError(paneBlocked)
+      // Ownership can change while the pane stays mounted (local to paired), so check per attach.
+      const blocked = emulatorPaneUnsupportedReason(worktreeId, pane)
+      if (blocked) {
+        suppressAutoAttachRef.current = true
+        setError(blocked)
         return
       }
       // A remounted or reloaded extra pane takes back only what its binding still streams.
@@ -201,6 +204,11 @@ export function useEmulatorPaneSession({
           void refreshDevices(bootedTarget)
         }
       } catch (e: unknown) {
+        if (!mountedRef.current) {
+          // A rejection after unmount (e.g. its workspace was removed) may follow a registration.
+          await cleanupAttachAfterUnmount(worktreeId, tabId, pane)
+          return
+        }
         if (request !== attachRequestRef.current) {
           return
         }
@@ -230,7 +238,6 @@ export function useEmulatorPaneSession({
       devices,
       loading,
       pane,
-      paneBlocked,
       refreshDevices,
       resetVisualOrientation,
       selectedUdid,
