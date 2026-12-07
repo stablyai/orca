@@ -82,8 +82,10 @@ describe('MCP skills manifest & listing invariants', () => {
     const dyn = mcpSkillEntryOf(listedSkill('big'))!
     const tooBig = new Uint8Array(MAX_SKILL_MD_BYTES + 1)
     expect(() => verifiedSkillMarkdown(dyn, tooBig)).toThrow(McpSkillVerificationError)
-    const hugeFm = Buffer.from(`---\nname: big\npad: ${'界'.repeat(12_000)}\n---\nbody`, 'utf8')
-    expect(() => verifiedSkillMarkdown(dyn, hugeFm)).toThrow(McpSkillVerificationError)
+    const fm = `---\nname: big\ndescription: The big skill.\npad: ${'界'.repeat(12_000)}\n---\nbody`
+    expect(() => verifiedSkillMarkdown(dyn, Buffer.from(fm, 'utf8'))).toThrow(
+      new McpSkillVerificationError('its SKILL.md frontmatter exceeds the 32 KiB size limit')
+    )
   })
 
   it('paginates skills/list, keeps same-named distinct URIs, guards cursor loops, and respects TTL', async () => {
@@ -173,9 +175,7 @@ describe('MCP skills manifest & listing invariants', () => {
     await expect(ask('{"jsonrpc":"2.0","id":1,"result":{"ok":1}}')).resolves.toEqual({ ok: 1 })
     const caps = JSON.parse(sentBody).params._meta['io.modelcontextprotocol/clientCapabilities']
     expect(caps).toEqual({ extensions: { 'io.modelcontextprotocol/skills': {} } })
-    await expect(ask('{"jsonrpc":"2.0","id":2,"result":{}}')).rejects.toBeInstanceOf(
-      McpSkillsRequestError
-    )
+    await expect(ask('{"jsonrpc":"2.0","id":2,"result":{}}')).rejects.toThrow(McpSkillsRequestError)
     const err400 = '{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"bad"}}'
     await expect(ask(err400, 400)).rejects.toMatchObject({ code: -32600, httpStatus: 400 })
     await expect(ask('{"error":"bad"}', 503)).rejects.toBeInstanceOf(McpSkillsRequestError)

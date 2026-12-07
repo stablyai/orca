@@ -113,6 +113,7 @@ async function openStdioSkillsConnection(
   }
   child.once('error', end)
   child.once('close', () => {
+    void posixGroup?.stop()
     posixGroup?.close()
     end(new Error('The server’s process has ended.'))
   })
