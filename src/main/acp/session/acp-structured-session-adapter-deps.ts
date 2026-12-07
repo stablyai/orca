@@ -54,7 +54,7 @@ export type AcpStructuredSessionAdapterDeps = {
     sessionId: string,
     name: string,
     options?: { explicitRename?: boolean; expectation?: AgentSessionUserNameExpectation }
-  ) => Promise<void> | void
+  ) => Promise<boolean | void> | boolean | void
   /** Persisted last title per provider session so restarts ignore unchanged snapshots. */
   providerTitle?: {
     read: (sessionId: string, providerSessionId: string) => string | undefined

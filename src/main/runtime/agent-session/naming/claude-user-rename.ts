@@ -44,12 +44,20 @@ export function acpConversationTitleSyncDeps(deps: {
       sessionId: string,
       name: string,
       options?: { explicitRename?: boolean; expectation?: AgentSessionUserNameExpectation }
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const explicit = options?.explicitRename === true
       try {
-        await (explicit
-          ? deps.naming?.setUserName(sessionId, name, 'rename', undefined, options.expectation)
-          : deps.naming?.setProviderName(sessionId, name))
+        return explicit
+          ? (
+              await deps.naming?.setUserName(
+                sessionId,
+                name,
+                'rename',
+                undefined,
+                options.expectation
+              )
+            )?.applied === true
+          : (await deps.naming?.setProviderName(sessionId, name)) === true
       } catch (error: unknown) {
         logger.warn(
           explicit

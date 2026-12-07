@@ -7,21 +7,17 @@ import {
 import {
   AcpSessionTitleTracker,
   acpPromptRequestedRenameTitle,
-  observeAcpSessionTitle,
   type AcpRequestedRename,
   type PersistedAcpProviderTitle
 } from './acp-session-title'
 
-type TitleEvent = {
-  title: string
-  explicitRename: boolean
-  expectation?: AgentSessionUserNameExpectation
-}
+type TitleEvent = { title: string; explicitRename: boolean }
 type PushOpts = { live?: boolean; resumed?: boolean; requestedRename?: AcpRequestedRename | null }
 
-const flush = async () => {
-  await Promise.resolve()
-  await Promise.resolve()
+const flush = () => Promise.resolve().then(() => undefined)
+const step = async (queue: (() => void)[]) => {
+  queue.shift()?.()
+  await flush()
 }
 const rename = (requestId: string, title: string, extra?: Omit<PushOpts, 'requestedRename'>) => ({
   ...extra,
@@ -34,8 +30,9 @@ function harness(
     title: string,
     explicitRename: boolean,
     expectation?: AgentSessionUserNameExpectation
-  ) => Promise<void> | void,
-  readNameExpectation?: () => AgentSessionUserNameExpectation | undefined
+  ) => Promise<boolean | void> | boolean | void,
+  readNameExpectation?: () => AgentSessionUserNameExpectation | undefined,
+  onPersistWrite?: (psid: string, title: string) => Promise<void> | void
 ) {
   let stored = initialStored
   let writes = 0
@@ -43,11 +40,10 @@ function harness(
   const tracker = new AcpSessionTitleTracker()
   const push = (
     providerSessionId: string,
-    update: Parameters<typeof observeAcpSessionTitle>[0]['update'],
+    update: Parameters<AcpSessionTitleTracker['observeUpdate']>[0]['update'],
     opts: PushOpts = {}
   ) =>
-    observeAcpSessionTitle({
-      tracker,
+    tracker.observeUpdate({
       sessionId: 'chat-1',
       providerSessionId,
       update,
@@ -59,7 +55,13 @@ function harness(
         readNameExpectation: () => readNameExpectation?.(),
         write: (_id, psid, title) => {
           writes += 1
+          if (onPersistWrite) {
+            return Promise.resolve(onPersistWrite(psid, title)).then(() => {
+              stored = { providerSessionId: psid, title }
+            })
+          }
           stored = { providerSessionId: psid, title }
+          return undefined
         }
       },
       onTitleChanged: (_id, title, options) => {
@@ -131,20 +133,24 @@ describe('acp-session-title invariants', () => {
       conversationName: 'Initial Auto',
       updatedAt: 100
     } as AgentSessionRecord
+    const readExp = (): AgentSessionUserNameExpectation => ({
+      expectedName: record.conversationName ?? null,
+      expectedNameSource: record.conversationNameSource === 'user' ? 'user' : null
+    })
+    const applyRename = (title: string, exp?: AgentSessionUserNameExpectation) => {
+      const res = setAgentSessionRecordUserName(record, title, 'rename', 200, exp)
+      record = res.record
+      return res.applied
+    }
     const h = harness(
       { providerSessionId: 'p1', title: 'Saved Title' },
       async (title, explicitRename, expectation) => {
         if (shouldFail) {
           throw new Error('store busy')
         }
-        if (explicitRename) {
-          record = setAgentSessionRecordUserName(record, title, 'rename', 200, expectation).record
-        }
+        return explicitRename ? applyRename(title, expectation) : true
       },
-      () => ({
-        expectedName: record.conversationName ?? null,
-        expectedNameSource: record.conversationNameSource === 'user' ? 'user' : null
-      })
+      readExp
     )
 
     h.title('p1', 'Transient Title', { resumed: true })
@@ -161,7 +167,6 @@ describe('acp-session-title invariants', () => {
     await flush()
     expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Transient Title' })
 
-    // Uncontested rejected explicit rename still retries after the turn ends and consumes its request once.
     shouldFail = true
     h.title('p1', 'Retry Ok', rename('req-ok', 'Retry Ok'))
     await flush()
@@ -173,12 +178,10 @@ describe('acp-session-title invariants', () => {
     h.title('p1', 'Retry Ok', rename('req-ok', 'Retry Ok'))
     expect(h.events.length).toBe(eventsAfterConsume)
 
-    // Rejected /rename X retains its pre-rename expectation; if the user renames the tab to Y,
-    // a later retry of X (even after the turn ends) must not replace Y, while a new /rename X does.
     shouldFail = true
     h.title('p1', 'Rename X', rename('req-fail', 'Rename X'))
     await flush()
-    record = setAgentSessionRecordUserName(record, 'User Tab Y', 'rename', 150).record
+    applyRename('User Tab Y')
     shouldFail = false
     h.title('p1', 'Rename X')
     await flush()
@@ -187,6 +190,41 @@ describe('acp-session-title invariants', () => {
     h.title('p1', 'Rename X', rename('req-new', 'Rename X'))
     await flush()
     expect(record.conversationName).toBe('Rename X')
+
+    const holds: (() => void)[] = []
+    const q = harness(
+      null,
+      async (t, explicit, exp) => {
+        await new Promise<void>((r) => holds.push(r))
+        return explicit ? applyRename(t, exp) : true
+      },
+      readExp
+    )
+    q.title('p1', 'ACP A', rename('q-a', 'ACP A'))
+    q.title('p1', 'ACP B', rename('q-b', 'ACP B'))
+    await step(holds)
+    await step(holds)
+    expect(record.conversationName).toBe('ACP B')
+
+    q.title('p1', 'ACP C', rename('q-c', 'ACP C'))
+    q.title('p1', 'ACP D', rename('q-d', 'ACP D'))
+    applyRename('Local Y')
+    await step(holds)
+    await step(holds)
+    expect(record.conversationName).toBe('Local Y')
+
+    const persistHolds: (() => void)[] = []
+    const p = harness(
+      { providerSessionId: 'p1', title: 'A' },
+      undefined,
+      undefined,
+      () => new Promise<void>((r) => persistHolds.push(r))
+    )
+    p.title('p1', 'B')
+    p.title('p1', 'A')
+    await step(persistHolds)
+    await step(persistHolds)
+    expect(p.stored()).toEqual({ providerSessionId: 'p1', title: 'A' })
   })
 
   it('preserves queued explicit renames when automatic titles arrive and when explicit writes fail', async () => {
@@ -208,23 +246,18 @@ describe('acp-session-title invariants', () => {
     h.title('p1', 'Auto C')
     expect(h.events).toEqual([{ title: 'Auto A', explicitRename: false }])
 
-    resolvers.shift()?.()
-    await flush()
+    await step(resolvers)
     expect(h.events.at(-1)).toEqual({ title: 'Explicit X', explicitRename: true })
-    resolvers.shift()?.()
-    await flush()
+    await step(resolvers)
     expect(h.events.at(-1)).toEqual({ title: 'Auto C', explicitRename: false })
-    resolvers.shift()?.()
-    await flush()
+    await step(resolvers)
     expect(h.stored()).toEqual({ providerSessionId: 'p1', title: 'Auto C' })
 
-    // If an explicit rename fails while an auto title is queued, auto drains without dropping the explicit retry.
     failNext = true
     h.title('p1', 'Explicit Z', rename('req-2', 'Explicit Z'))
     h.title('p1', 'Auto D')
     await flush()
-    resolvers.shift()?.()
-    await flush()
+    await step(resolvers)
     h.title('p1', 'Explicit Z')
     expect(h.events.slice(-3)).toEqual([
       { title: 'Explicit Z', explicitRename: true },

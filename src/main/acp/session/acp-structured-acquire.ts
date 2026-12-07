@@ -30,7 +30,7 @@ import {
   reportAcpReadySessionUpdate,
   routeAcpSessionEvent
 } from '../timeline/acp-session-event-routing'
-import { AcpSessionTitleTracker, observeAcpSessionTitle } from '../timeline/acp-session-title'
+import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -134,8 +134,7 @@ export async function acquireAcpStructuredSession(input: {
           slot.observeChildUpdate(event.notification.update, isReplay)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
-            observeAcpSessionTitle({
-              tracker: titleTracker,
+            titleTracker.observeUpdate({
               sessionId,
               providerSessionId,
               update: event.notification.update,
