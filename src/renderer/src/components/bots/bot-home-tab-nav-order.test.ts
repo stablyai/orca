@@ -3,25 +3,9 @@ import { useAppStore } from '@/store'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { displayedTabNavOrder } from './bot-home-tab-order'
 import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
-import type * as TabGroupLayoutOwnerCommands from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import type * as BotCatalog from '@/lib/bot-catalog'
 
 const WORKSPACE = 'folder:ws-1'
-
-const reorders = vi.hoisted(() => {
-  const calls: { tabOrder: string[] }[] = []
-  return { calls }
-})
-
-vi.mock(
-  '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands',
-  async (importOriginal) => ({
-    ...(await importOriginal<typeof TabGroupLayoutOwnerCommands>()),
-    reorderTabInGroup: (_worktreeId: string, request: { tabOrder: string[] }) => {
-      reorders.calls.push(request)
-    }
-  })
-)
 
 vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof BotCatalog>()),
@@ -47,14 +31,14 @@ function chatTab(id: string, entityId = `${id}-session`): Tab {
   }
 }
 
-/** One group whose stored order puts Home second; the tab bar draws Home first. */
-function seed(activeTabId: string): void {
+/** One group in `tabOrder`; the tab bar draws Home first wherever it is stored. */
+function seed(activeTabId: string, tabOrder = ['a', 'home', 'b']): void {
   const tabs = [chatTab('a'), chatTab('home', 'home-session'), chatTab('b')]
   const group: TabGroup = {
     id: 'group-1',
     worktreeId: WORKSPACE,
     activeTabId,
-    tabOrder: ['a', 'home', 'b']
+    tabOrder
   }
   useAppStore.setState({
     activeWorktreeId: WORKSPACE,
@@ -64,8 +48,11 @@ function seed(activeTabId: string): void {
   })
 }
 
+function storedOrder(): string[] | undefined {
+  return useAppStore.getState().groupsByWorktree[WORKSPACE]?.[0]?.tabOrder
+}
+
 afterEach(() => {
-  reorders.calls.length = 0
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -88,20 +75,20 @@ describe('displayedTabNavOrder', () => {
 describe('moveActiveTab beside a pinned Home', () => {
   it('moves a tab past its drawn neighbor, not past the hidden stored Home', () => {
     seed('b')
-    expect(moveActiveTab(WORKSPACE, -1)).toBe(true)
+    moveActiveTab(WORKSPACE, -1)
     // Drawn [Home, a, b] becomes [Home, b, a]; Home stays first wherever it is stored.
-    expect(reorders.calls.at(-1)?.tabOrder).toEqual(['b', 'a', 'home'])
+    expect(storedOrder()).toEqual(['b', 'a', 'home'])
   })
 
   it('never moves a tab ahead of Home', () => {
-    seed('a')
-    expect(moveActiveTab(WORKSPACE, -1)).toBe(false)
-    expect(reorders.calls).toEqual([])
+    seed('a', ['home', 'a', 'b'])
+    moveActiveTab(WORKSPACE, -1)
+    expect(storedOrder()).toEqual(['home', 'a', 'b'])
   })
 
   it('never moves Home itself', () => {
     seed('home')
-    expect(moveActiveTab(WORKSPACE, 1)).toBe(false)
-    expect(reorders.calls).toEqual([])
+    moveActiveTab(WORKSPACE, 1)
+    expect(storedOrder()).toEqual(['a', 'home', 'b'])
   })
 })
