@@ -22,11 +22,7 @@ export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): 
 }
 export const hasTrackedStagedPath = (p: string): boolean => (stagedPathCounts.get(p) ?? 0) > 0
 
-export function runWithUploadSlot<T>(
-  envId: string,
-  id: string,
-  task: () => Promise<T>
-): Promise<T> {
+export const runWithUploadSlot = <T>(envId: string, id: string, task: () => Promise<T>) => {
   const q = envQueues.get(envId) ?? { active: 0, waiting: [] }
   envQueues.set(envId, q)
   const release = (): void => {
@@ -64,7 +60,7 @@ export function abortQueuedStagedUpload(id: string): boolean {
 const pickImages = (
   images: readonly { path: string; connectionId?: string | null }[] | undefined,
   ok: (p: string) => boolean
-): string[] => [
+) => [
   ...new Set(
     (images ?? []).flatMap((i) => (i.path && !i.connectionId && ok(i.path) ? [i.path] : []))
   )

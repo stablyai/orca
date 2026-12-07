@@ -25,9 +25,8 @@ const listenersByPath = new Map<string, Set<() => void>>()
 let progressSubscribed = false
 let retryHandler: ((s: string, o: Owner, p: string) => void) | null = null
 
-export const setNativeChatStagedUploadRetryHandler = (h: NonNullable<typeof retryHandler>) => {
-  retryHandler = h
-}
+export const setNativeChatStagedUploadRetryHandler = (h: NonNullable<typeof retryHandler>) =>
+  void (retryHandler = h)
 export const getNativeChatStagedUploadState = (p: string) => uploadStates.get(p)
 export const retryNativeChatStagedUpload = (p: string): void => {
   const st = uploadStates.get(p)
@@ -80,9 +79,7 @@ export function useNativeChatStagedUploadState(
       set.add(listener)
       return () => {
         set.delete(listener)
-        if (!set.size) {
-          listenersByPath.delete(path)
-        }
+        void (!set.size && listenersByPath.delete(path))
       }
     },
     [path]
@@ -100,9 +97,9 @@ export const uploadProgressPercent = (st?: NativeChatStagedUploadState) =>
 
 async function startUploadsForOwner(
   current: () => StagedUploadStore,
-  owner: NativeChatRuntimeSessionAttachmentOwner,
+  owner: Owner,
   paths: readonly string[]
-): Promise<{ ok: true; uploads: Map<string, Promise<string>> } | { ok: false; notice: string }> {
+) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
   const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
   if (!prepared.ok) {
@@ -128,9 +125,7 @@ async function startUploadsForOwner(
     const clearReq = (): void => {
       const a = current().activeRequests.get(source)
       a?.delete(requestId)
-      if (!a?.size) {
-        current().activeRequests.delete(source)
-      }
+      void (!a?.size && current().activeRequests.delete(source))
     }
     const saved = runWithUploadSlot(target.environmentId, requestId, () =>
       uploader.uploadNativeChatSessionAttachmentPaths([source], target, requestId)
@@ -169,7 +164,7 @@ async function startUploadsForOwner(
       )
     })
   }
-  return { ok: true, uploads }
+  return { ok: true as const, uploads }
 }
 
 export async function runStagedUploadsForOwner(
