@@ -17,9 +17,9 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { AppState } from '@/store/types'
+import { isEmptyDefaultWorkspaceSession } from '../../../../shared/workspace-session/workspace-session-empty'
 import {
   collectMovedInRuntimeWorkspaces,
-  isEmptyDefaultWorkspaceSession,
   type MovedInRuntimeWorkspace
 } from './window-ownership-move-in-detection'
 
