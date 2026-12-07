@@ -9,6 +9,7 @@ import {
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_RUN_SESSION_CLOSE } from '../automations/history/automation-run-session'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -94,19 +95,6 @@ export function readAutomaticAccountSwitchHandledCuts(
   const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
 }
-export function restoreAutomaticAccountSwitchProviderMap<T>(
-  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
-  provider: AutomaticAccountSwitchProvider,
-  previous: T | undefined
-): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const next = { ...current }
-  if (previous === undefined) {
-    delete next[provider]
-  } else {
-    next[provider] = previous
-  }
-  return Object.keys(next).length > 0 ? next : undefined
-}
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
   provider: AutomaticAccountSwitchProvider,
@@ -162,6 +150,9 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoName: z.boolean(),
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
+  // The host that runs an automation closes its run sessions on these; 0 means never.
+  automationRunIdleCloseMinutes: z.number().int().min(0).max(43_200),
+  automationRunWaitingCloseMinutes: z.number().int().min(0).max(43_200),
   nativeChatIdleCompaction: z.boolean(),
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
@@ -204,6 +195,8 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoName: true,
   nativeChatAutoContinueAfterUsageLimit: false,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
+  automationRunIdleCloseMinutes: DEFAULT_RUN_SESSION_CLOSE.idleMinutes,
+  automationRunWaitingCloseMinutes: DEFAULT_RUN_SESSION_CLOSE.waitingMinutes,
   nativeChatIdleCompaction: true,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],

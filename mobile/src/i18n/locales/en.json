@@ -8579,7 +8579,24 @@
       "done": "Done",
       "noMatchingRuns": "No matching runs",
       "needsNewerOrca": "Needed to run automations here",
-      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version.",
+      "runSession": {
+        "never": "Never",
+        "idleTimer": "Idle {{elapsed}} / {{limit}}",
+        "waitingTimer": "Waiting for you {{elapsed}} / {{limit}}",
+        "idleElapsed": "Idle {{elapsed}}",
+        "waitingElapsed": "Waiting for you {{elapsed}}",
+        "interactive": "Kept open: you typed in it",
+        "closedNextRun": "Session closed when the next run started",
+        "closedWaiting": "Session closed after waiting for you",
+        "closedIdle": "Session closed after being idle",
+        "settingsDefault": "Settings default",
+        "idlePolicy": "Idle: {{value}}",
+        "waitingPolicy": "Waiting for you: {{value}}",
+        "keepsPrevious": "keeps the previous run’s terminal or chat",
+        "row": "Session",
+        "policyRow": "Close run session"
+      }
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",

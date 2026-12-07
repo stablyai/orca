@@ -1,6 +1,7 @@
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { botAutomationWhen } from '../../bots/bot-automation-when'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
+import { formatRunSessionPolicy } from '../run-session/run-session-close-format'
 import React from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -192,6 +193,15 @@ export function AutomationDetail({
       label: t('auto.components.automations.AutomationDetail.missedRunGrace', 'Missed-run grace'),
       value: formatGrace(automation.missedRunGraceMinutes, t)
     },
+    ...(automation.bot
+      ? []
+      : [
+          {
+            key: 'runSession',
+            label: t('auto.components.automations.runSession.fieldLabel', 'Close run session'),
+            value: formatRunSessionPolicy(automation.runSessionClose, t, intlLocale)
+          }
+        ]),
     {
       key: 'precheck',
       label: t('auto.components.automations.AutomationDetail.e353ab9516', 'Precheck'),

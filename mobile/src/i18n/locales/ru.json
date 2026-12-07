@@ -6201,7 +6201,24 @@
       "done": "Готово",
       "noMatchingRuns": "Подходящих запусков нет",
       "needsNewerOrca": "Нужно, чтобы запускать здесь автоматизации",
-      "agentVerificationNeedsNewerOrca": "Для проверки агентов этого проекта нужна более новая версия."
+      "agentVerificationNeedsNewerOrca": "Для проверки агентов этого проекта нужна более новая версия.",
+      "runSession": {
+        "never": "Никогда",
+        "idleTimer": "Простой {{elapsed}} / {{limit}}",
+        "waitingTimer": "Ждёт вас {{elapsed}} / {{limit}}",
+        "idleElapsed": "Простой {{elapsed}}",
+        "waitingElapsed": "Ждёт вас {{elapsed}}",
+        "interactive": "Не закрывается: вы в ней печатали",
+        "closedNextRun": "Сессия закрыта при запуске следующего прогона",
+        "closedWaiting": "Сессия закрыта после ожидания вас",
+        "closedIdle": "Сессия закрыта после простоя",
+        "settingsDefault": "Из настроек",
+        "idlePolicy": "Простой: {{value}}",
+        "waitingPolicy": "Ждёт вас: {{value}}",
+        "keepsPrevious": "оставляет терминал или чат предыдущего прогона",
+        "row": "Сессия",
+        "policyRow": "Закрывать сессию прогона"
+      }
     },
     "orphanIssues": {
       "hostReselection": "Прежде чем запускать эту автоматизацию, отредактируйте её и заново выберите хост.",

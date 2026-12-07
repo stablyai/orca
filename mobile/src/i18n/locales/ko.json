@@ -5881,7 +5881,24 @@
       "done": "완료",
       "noMatchingRuns": "일치하는 실행이 없습니다",
       "needsNewerOrca": "여기에서 자동화를 실행하려면 필요합니다",
-      "agentVerificationNeedsNewerOrca": "이 프로젝트의 에이전트를 확인하려면 더 최신 버전이 필요합니다."
+      "agentVerificationNeedsNewerOrca": "이 프로젝트의 에이전트를 확인하려면 더 최신 버전이 필요합니다.",
+      "runSession": {
+        "never": "안 함",
+        "idleTimer": "유휴 {{elapsed}} / {{limit}}",
+        "waitingTimer": "응답 대기 {{elapsed}} / {{limit}}",
+        "idleElapsed": "유휴 {{elapsed}}",
+        "waitingElapsed": "응답 대기 {{elapsed}}",
+        "interactive": "열어 둠: 직접 입력함",
+        "closedNextRun": "다음 실행이 시작될 때 세션을 닫음",
+        "closedWaiting": "응답을 기다린 뒤 세션을 닫음",
+        "closedIdle": "유휴 상태 후 세션을 닫음",
+        "settingsDefault": "설정 기본값",
+        "idlePolicy": "유휴: {{value}}",
+        "waitingPolicy": "응답 대기: {{value}}",
+        "keepsPrevious": "이전 실행의 터미널 또는 채팅 유지",
+        "row": "세션",
+        "policyRow": "실행 세션 닫기"
+      }
     },
     "orphanIssues": {
       "hostReselection": "실행하기 전에 이 자동화를 편집하고 호스트를 다시 선택하세요.",

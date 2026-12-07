@@ -13941,7 +13941,15 @@
           "keywordAgent": "agent",
           "keywordRuns": "exécutions",
           "d92f253d2d": "Afficher le bouton Automatisations",
-          "9cb6e73d53": "Ouvrir Automations"
+          "9cb6e73d53": "Ouvrir Automations",
+          "runSessionsTitle": "Sessions d’exécution",
+          "runSessionsDescription": "Quand le terminal ou le chat d’une exécution terminée se ferme, sauf si l’automatisation fixe ses propres délais. Sauf si l’automatisation le garde, chaque nouvelle exécution ferme aussi d’abord le terminal ou le chat de la précédente : un délai plus long que l’écart entre deux exécutions n’y a alors aucun effet. L’historique conserve la sortie.",
+          "idleCloseTitle": "Fermer après une inactivité de",
+          "idleCloseDescription": "L’agent a fini son tour et rien n’est en attente.",
+          "waitingCloseTitle": "Fermer après vous avoir attendu pendant",
+          "waitingCloseDescription": "L’agent est bloqué par vous : une demande d’autorisation ou une question.",
+          "keywordTimeout": "délai",
+          "keywordTerminal": "terminal"
         },
         "AgentAwakeSetting": {
           "on": "Activé",
@@ -19938,6 +19946,27 @@
           "attention": "Attention requise",
           "active": "Actives",
           "paused": "En pause"
+        },
+        "runSession": {
+          "never": "Jamais",
+          "idleTimer": "Inactive {{elapsed}} / {{limit}}",
+          "waitingTimer": "Vous attend {{elapsed}} / {{limit}}",
+          "idleElapsed": "Inactive {{elapsed}}",
+          "waitingElapsed": "Vous attend {{elapsed}}",
+          "interactive": "Reste ouverte : vous y avez écrit",
+          "closedNextRun": "Session fermée au début de l’exécution suivante",
+          "closedWaiting": "Session fermée après vous avoir attendu",
+          "closedIdle": "Session fermée après inactivité",
+          "settingsDefault": "Valeur par défaut des réglages",
+          "idlePolicy": "Inactive : {{value}}",
+          "waitingPolicy": "Vous attend : {{value}}",
+          "keepsPrevious": "garde le terminal ou le chat de l’exécution précédente",
+          "fieldLabel": "Fermer la session d’exécution",
+          "idleLabel": "Après inactivité",
+          "waitingLabel": "Après vous avoir attendu",
+          "keepPrevious": "Garder le terminal ou le chat de l’exécution précédente au début d’une nouvelle",
+          "keepPreviousHint": "Les sessions des exécutions précédentes restent ouvertes jusqu’à la fin de leur délai d’inactivité ou d’attente.",
+          "closePreviousHint": "Chaque nouvelle exécution ferme d’abord la session de la précédente : un délai plus long que l’écart entre deux exécutions n’a aucun effet."
         }
       },
       "agent": {

@@ -9287,7 +9287,15 @@
           "keywordAgent": "agente",
           "keywordRuns": "execuções",
           "d92f253d2d": "Mostrar Botão de Automações",
-          "9cb6e73d53": "Abrir Automações"
+          "9cb6e73d53": "Abrir Automações",
+          "runSessionsTitle": "Sessões de execução",
+          "runSessionsDescription": "Quando o terminal ou o chat de uma execução concluída fecha, a menos que a automação defina seus próprios tempos. A menos que a automação o mantenha, cada nova execução também fecha antes o terminal ou o chat da anterior, então nesse caso um tempo maior que o intervalo entre execuções não tem efeito. O histórico mantém a saída.",
+          "idleCloseTitle": "Fechar após ociosidade de",
+          "idleCloseDescription": "O agente terminou seu turno e nada está pendente.",
+          "waitingCloseTitle": "Fechar após aguardar você por",
+          "waitingCloseDescription": "O agente depende de você: um pedido de permissão ou uma pergunta.",
+          "keywordTimeout": "tempo limite",
+          "keywordTerminal": "terminal"
         },
         "SshPassphraseDialog": {
           "d5a234456f": "Cancelar",
@@ -16904,6 +16912,27 @@
           "attention": "Precisam de atenção",
           "active": "Ativas",
           "paused": "Pausadas"
+        },
+        "runSession": {
+          "never": "Nunca",
+          "idleTimer": "Ociosa {{elapsed}} / {{limit}}",
+          "waitingTimer": "Aguardando você {{elapsed}} / {{limit}}",
+          "idleElapsed": "Ociosa {{elapsed}}",
+          "waitingElapsed": "Aguardando você {{elapsed}}",
+          "interactive": "Mantida aberta: você digitou nela",
+          "closedNextRun": "Sessão fechada quando a próxima execução começou",
+          "closedWaiting": "Sessão fechada após aguardar você",
+          "closedIdle": "Sessão fechada após ficar ociosa",
+          "settingsDefault": "Padrão das Configurações",
+          "idlePolicy": "Ociosa: {{value}}",
+          "waitingPolicy": "Aguardando você: {{value}}",
+          "keepsPrevious": "mantém o terminal ou o chat da execução anterior",
+          "fieldLabel": "Fechar sessão da execução",
+          "idleLabel": "Após ociosidade",
+          "waitingLabel": "Após aguardar você",
+          "keepPrevious": "Manter o terminal ou o chat da execução anterior quando uma nova começar",
+          "keepPreviousHint": "As sessões de execuções anteriores ficam abertas até acabar o tempo de ociosidade ou de espera.",
+          "closePreviousHint": "Cada nova execução fecha antes a sessão da anterior, então um tempo maior que o intervalo entre execuções não tem efeito."
         }
       },
       "TaskPage": {

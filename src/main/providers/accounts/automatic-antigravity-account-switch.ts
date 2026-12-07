@@ -4,9 +4,9 @@ import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
-  readAutomaticAccountSwitchHandledCuts,
-  restoreAutomaticAccountSwitchProviderMap
+  readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
+import { restoreAutomaticAccountSwitchProviderMap } from '../../../shared/settings/automatic-account-switch-provider-map'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import {
   agyCooldownKey,

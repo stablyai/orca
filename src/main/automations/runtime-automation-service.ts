@@ -5,6 +5,8 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
+import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
+import { closeEarlierRunSessions } from './terminal-retention/close-earlier-run-sessions'
 import {
   getTuiAgentDetectCommands,
   isTuiAgent,
@@ -46,6 +48,7 @@ export function createRuntimeAutomationService(input: {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
   const launchedHandles = new Map<string, string>()
+  let retention: RunTerminalRetention | null = null
   let chatLaunchDeps: ChatLaunchDeps | null = null
   let terminalLaunchDeps: TerminalLaunchDeps | null = null
   const loadChatLaunchDeps = async (): Promise<ChatLaunchDeps> => {
@@ -101,6 +104,7 @@ export function createRuntimeAutomationService(input: {
   const chatDispatcher: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = chatLaunchDeps ?? (await loadChatLaunchDeps())
+      await closeEarlierRunSessions(retention, request)
       const opened = await deps.launchAutomationChatAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
@@ -116,6 +120,7 @@ export function createRuntimeAutomationService(input: {
   const launchTerminal: AutomationLauncher = Object.assign(
     async (request: Parameters<AutomationLauncher>[0]) => {
       const deps = terminalLaunchDeps ?? (await loadTerminalLaunchDeps())
+      await closeEarlierRunSessions(retention, request)
       const opened = await deps.launchAutomationTerminalAgent(runtime, {
         ...request,
         runs: store.listAutomationRuns(request.automation.id)
@@ -289,7 +294,10 @@ export function createRuntimeAutomationService(input: {
       launch: launchTerminal,
       available: () => runtime.canOpenRunTerminals()
     },
-    runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
+    runTerminalRetention: (owner) => {
+      retention = createRuntimeRunTerminalRetention(owner, store, runtime)
+      return retention
+    }
   })
   service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)

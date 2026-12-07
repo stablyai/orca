@@ -5866,7 +5866,24 @@
       "done": "完了",
       "noMatchingRuns": "一致する実行はありません",
       "needsNewerOrca": "ここで自動化を実行するために必要です",
-      "agentVerificationNeedsNewerOrca": "このプロジェクトの Agent を確認するには新しいバージョンが必要です。"
+      "agentVerificationNeedsNewerOrca": "このプロジェクトの Agent を確認するには新しいバージョンが必要です。",
+      "runSession": {
+        "never": "しない",
+        "idleTimer": "アイドル {{elapsed}} / {{limit}}",
+        "waitingTimer": "あなたを待機中 {{elapsed}} / {{limit}}",
+        "idleElapsed": "アイドル {{elapsed}}",
+        "waitingElapsed": "あなたを待機中 {{elapsed}}",
+        "interactive": "開いたまま：入力済み",
+        "closedNextRun": "次の実行の開始時にセッションを閉じました",
+        "closedWaiting": "あなたを待った後にセッションを閉じました",
+        "closedIdle": "アイドル後にセッションを閉じました",
+        "settingsDefault": "設定の既定値",
+        "idlePolicy": "アイドル：{{value}}",
+        "waitingPolicy": "あなたを待機中：{{value}}",
+        "keepsPrevious": "前回の実行のターミナルまたはチャットを残す",
+        "row": "セッション",
+        "policyRow": "実行セッションを閉じる"
+      }
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",
