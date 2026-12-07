@@ -12,6 +12,19 @@ export type BrowserScreencastReemulateScheduler = {
   dispose: () => void
 }
 
+type ActiveViewerRequest = {
+  generation: number
+  deadlineAt: number
+  promise: Promise<void>
+  expire: () => void
+}
+
+type QueuedReemulateBatch = {
+  promise: Promise<void>
+  deadlineAt: number
+  expire: () => void
+}
+
 /** Coalesces viewport re-emulation bursts to latest-wins (1 in-flight + at most 1 queued). */
 export function createBrowserScreencastReemulateScheduler(deps: {
   enqueue: (work: () => Promise<void>) => Promise<void>
@@ -27,16 +40,11 @@ export function createBrowserScreencastReemulateScheduler(deps: {
   }) => Promise<boolean>
   getActiveLanes: () => BrowserScreencastLaneController[]
 }): BrowserScreencastReemulateScheduler {
-  let queuedReemulate: Promise<void> | null = null
-  let queuedDeadlineAt = 0
+  let queuedBatch: QueuedReemulateBatch | null = null
   let resizeCaptureAbort = new AbortController()
   let epoch = 0
   let viewerGeneration = 0
-  let activeViewerRequest: {
-    generation: number
-    deadlineAt: number
-    promise: Promise<void>
-  } | null = null
+  let activeViewerRequest: ActiveViewerRequest | null = null
   const activeBatchDisposers = new Set<() => void>()
   const resetResizeCaptureAbort = (): void => {
     if (resizeCaptureAbort.signal.aborted) {
@@ -50,11 +58,14 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     const now = Date.now()
     if (
       source === 'clamp' &&
-      !queuedReemulate &&
+      !queuedBatch &&
       activeViewerRequest?.generation === viewerGeneration &&
       activeViewerRequest.deadlineAt <= now
     ) {
-      return activeViewerRequest.promise
+      // Expire immediately so an in-flight apply finishing in the same poll phase cannot confirm an unapplied clamp.
+      const expired = activeViewerRequest
+      expired.expire()
+      return expired.promise
     }
     if (source === 'viewer') {
       viewerGeneration += 1
@@ -62,15 +73,16 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     epoch += 1
     // Keep captures aborted until this resize applies metrics so snapshots queued ahead of it drain immediately.
     resizeCaptureAbort.abort()
-    if (queuedReemulate) {
+    if (queuedBatch) {
       if (source === 'viewer') {
         activeViewerRequest = {
           generation: viewerGeneration,
-          deadlineAt: queuedDeadlineAt,
-          promise: queuedReemulate
+          deadlineAt: queuedBatch.deadlineAt,
+          promise: queuedBatch.promise,
+          expire: queuedBatch.expire
         }
       }
-      return queuedReemulate
+      return queuedBatch.promise
     }
     // Carry an unsettled viewer request's deadline across guest-view clamp retries so a clamp cannot outlive a rejected request.
     const inheritingViewerDeadline =
@@ -87,15 +99,6 @@ export function createBrowserScreencastReemulateScheduler(deps: {
     })
     // Avoid unhandled rejection when fire-and-forget callers (e.g. guest view clamp) trigger reemulate.
     metricsApplied.catch(() => {})
-    queuedReemulate = metricsApplied
-    queuedDeadlineAt = batchDeadlineAt
-    if (source === 'viewer') {
-      activeViewerRequest = {
-        generation: viewerGeneration,
-        deadlineAt: batchDeadlineAt,
-        promise: metricsApplied
-      }
-    }
     let settled = false
     let timedOut = false
     let started = false
@@ -129,15 +132,16 @@ export function createBrowserScreencastReemulateScheduler(deps: {
       rejectMetrics(error)
     }
     const disposeBatch = (): void => {
-      if (queuedReemulate === metricsApplied) {
-        queuedReemulate = null
+      if (queuedBatch?.promise === metricsApplied) {
+        queuedBatch = null
       }
       settleResolve()
     }
-    activeBatchDisposers.add(disposeBatch)
-    // Settle on a timer so serialized update/capture queues cannot hold confirmation past the 10s viewer timeout.
-    budgetTimer = setTimeout(() => {
-      budgetTimer = null
+    const expireBatch = (): void => {
+      if (budgetTimer !== null) {
+        clearTimeout(budgetTimer)
+        budgetTimer = null
+      }
       if (settled) {
         return
       }
@@ -147,8 +151,8 @@ export function createBrowserScreencastReemulateScheduler(deps: {
       }
       timedOut = true
       const isCurrentEpoch = !started || runEpoch === epoch
-      if (queuedReemulate === metricsApplied) {
-        queuedReemulate = null
+      if (queuedBatch?.promise === metricsApplied) {
+        queuedBatch = null
       }
       if (isCurrentEpoch) {
         deps.rollbackPendingViewport()
@@ -161,10 +165,26 @@ export function createBrowserScreencastReemulateScheduler(deps: {
           lane.scheduleNavigationFrameCapture()
         }
       }
-    }, budgetMs)
+    }
+    queuedBatch = {
+      promise: metricsApplied,
+      deadlineAt: batchDeadlineAt,
+      expire: expireBatch
+    }
+    if (source === 'viewer') {
+      activeViewerRequest = {
+        generation: viewerGeneration,
+        deadlineAt: batchDeadlineAt,
+        promise: metricsApplied,
+        expire: expireBatch
+      }
+    }
+    activeBatchDisposers.add(disposeBatch)
+    // Settle on a timer so serialized update/capture queues cannot hold confirmation past the 10s viewer timeout.
+    budgetTimer = setTimeout(expireBatch, budgetMs)
     void deps.enqueue(async () => {
-      if (queuedReemulate === metricsApplied) {
-        queuedReemulate = null
+      if (queuedBatch?.promise === metricsApplied) {
+        queuedBatch = null
       }
       if (settled || timedOut) {
         return
@@ -188,10 +208,14 @@ export function createBrowserScreencastReemulateScheduler(deps: {
           return
         }
         if (!applied) {
-          if (!deps.isInactive() && runEpoch !== epoch && queuedReemulate) {
+          if (!deps.isInactive() && runEpoch !== epoch && queuedBatch) {
             // A superseding epoch (e.g. guest view clamp) cancelled this attempt; settle from its outcome instead of confirming early.
             chained = true
-            queuedReemulate.then(settleResolve, settleReject)
+            queuedBatch.promise.then(settleResolve, settleReject)
+            return
+          }
+          if (!deps.isInactive() && Date.now() >= batchDeadlineAt) {
+            expireBatch()
             return
           }
           settleResolve()

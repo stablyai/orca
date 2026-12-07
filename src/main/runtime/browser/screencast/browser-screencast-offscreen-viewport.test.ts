@@ -799,6 +799,28 @@ describe('offscreen screencast capture and metrics commit invariants (STA-21638,
         requestId: 97
       })
 
+      // Poll-phase race: a guest-view clamp arriving after the 8s deadline (before the budget timer runs) must reject instead of falsely confirming.
+      gatePhase = 'first'
+      stalledFirstMetrics = null
+      stalledClampMetrics = null
+      sendUpdateViewport({ viewportWidth: 1280, viewportHeight: 860, mobile: false, requestId: 98 })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(stalledFirstMetrics).not.toBeNull()
+      vi.setSystemTime(Date.now() + 8_000)
+      emitDebuggerMessage('Page.screencastFrame', {
+        data: createJpegBase64(520, 390),
+        sessionId: 403,
+        metadata: { deviceWidth: 520, deviceHeight: 390, pageScaleFactor: 1, offsetTop: 0 }
+      })
+      stalledFirstMetrics!.resolve({})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(emitted).toContainEqual(
+        expect.objectContaining({ type: 'viewportUpdateFailed', requestId: 98 })
+      )
+      expect(
+        emitted.some((event) => event.type === 'viewportUpdated' && event.requestId === 98)
+      ).toBe(false)
+
       leaveScreencastPage(page, 'sub-desktop', session)
       await vi.advanceTimersByTimeAsync(0)
       await session.done
