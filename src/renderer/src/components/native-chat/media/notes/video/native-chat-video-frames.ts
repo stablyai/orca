@@ -26,18 +26,19 @@ export class NativeChatVideoSnapshots {
   }
 
   /** Keeps `snapshot` and drops frames no note uses, except the newest. False, keeping nothing new,
-   *  when the frames notes use would leave no room for it. */
+   *  when the frames notes use would leave no room for it; a frame it would have replaced stays. */
   add(snapshot: NativeChatVideoSnapshot, usedTimes: readonly number[]): boolean {
     const existing = this.frames.findIndex((frame) =>
       nativeChatSameVideoFrame(frame.time, snapshot.time)
     )
-    if (existing !== -1) {
-      this.frames.splice(existing, 1)
-    }
+    const replaced = existing === -1 ? undefined : this.frames.splice(existing, 1)[0]
     this.frames.push(snapshot)
     this.prune(usedTimes)
     if (this.bytes() > NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES) {
       this.frames.splice(this.frames.indexOf(snapshot), 1)
+      if (replaced) {
+        this.frames.splice(Math.min(existing, this.frames.length), 0, replaced)
+      }
       return false
     }
     return true

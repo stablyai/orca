@@ -101,4 +101,24 @@ describe('NativeChatVideoSnapshots', () => {
     expect(frames.find(4)).toBeUndefined()
     expect(frames.bytes()).toBeLessThanOrEqual(NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES)
   })
+
+  it('keeps a used frame when a larger recapture of it is refused', () => {
+    const frames = new NativeChatVideoSnapshots()
+    const sized = (time: number, bytes: number) => ({
+      time,
+      png: new Blob([new Uint8Array(bytes)]),
+      width: 4,
+      height: 3
+    })
+    const quarter = NATIVE_CHAT_VIDEO_SNAPSHOTS_MAX_BYTES / 4
+    const used = [0, 1, 2, 3]
+    for (const time of used) {
+      expect(frames.add(sized(time, quarter), used)).toBe(true)
+    }
+    const kept = frames.find(1)
+    // A recapture of frame 1 that would go past the budget: refused, and the frame stays.
+    expect(frames.add(sized(1, quarter + 1), used)).toBe(false)
+    expect(frames.find(1)).toBe(kept)
+    expect(frames.size).toBe(4)
+  })
 })
