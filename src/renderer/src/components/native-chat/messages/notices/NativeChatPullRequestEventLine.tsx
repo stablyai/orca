@@ -93,7 +93,7 @@ export function NativeChatPullRequestEventLine({
   )
   const saveHide = (mode: 'show' | 'off', message: string): void => {
     queuePrWatchUpdate(
-      useAppStore.getState().settings?.prWatch,
+      useAppStore.getState().settings,
       { mode, upgradeTipDismissed: true },
       (next) =>
         hideNativeChatCardKind(next, NATIVE_CHAT_CI_RESULT_LINES_SETTING_SECTION_ID, message)
@@ -162,7 +162,7 @@ export function NativeChatPullRequestEventLine({
         onTurnOff={() => saveHide('off', hiddenMessage)}
         onDismiss={() => {
           const { settings, updateSettings } = useAppStore.getState()
-          queuePrWatchUpdate(settings?.prWatch, { upgradeTipDismissed: true }, updateSettings)
+          queuePrWatchUpdate(settings, { upgradeTipDismissed: true }, updateSettings)
         }}
       />
     </>

@@ -69,9 +69,8 @@ export function PrWatchUpgradeTip({
   )
 }
 
-let prWatchCount = 0
-let prWatchDraft: PrWatchSettings | undefined
-let prWatchChain = Promise.resolve()
+type PrWatchQueueEntry = { count: number; draft?: PrWatchSettings; chain: Promise<void> }
+const prWatchQueues = new Map<string, PrWatchQueueEntry>()
 const prWatchListeners = new Set<() => void>()
 const notifyPrWatchQueue = (): void => prWatchListeners.forEach((fn) => fn())
 const subscribePrWatchQueue = (fn: () => void): (() => void) => {
@@ -79,23 +78,25 @@ const subscribePrWatchQueue = (fn: () => void): (() => void) => {
   return () => prWatchListeners.delete(fn)
 }
 
-/** Chains PR-watch updates onto the latest in-flight draft across Settings and Chat remounts. */
+/** Chains PR-watch updates per active runtime environment across Settings and Chat remounts. */
 export function queuePrWatchUpdate(
-  current: PrWatchSettings | undefined,
+  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId' | 'prWatch'> | null | undefined,
   patch: PrWatchSettingsPatch,
   persist: (next: ReturnType<typeof buildPrWatchSettingsPatch>) => void | Promise<void>
 ): PrWatchSettings {
-  const next = buildPrWatchSettingsPatch(prWatchCount > 0 ? prWatchDraft : current, patch)
-  prWatchCount += 1
-  prWatchDraft = next.prWatch
+  const key = settings?.activeRuntimeEnvironmentId ?? ''
+  const q = prWatchQueues.get(key) ?? { count: 0, chain: Promise.resolve() }
+  const next = buildPrWatchSettingsPatch(q.count > 0 ? q.draft : settings?.prWatch, patch)
+  q.count += 1
+  q.draft = next.prWatch
+  prWatchQueues.set(key, q)
   notifyPrWatchQueue()
-  prWatchChain = prWatchChain
+  q.chain = q.chain
     .catch(() => undefined)
     .then(() => persist(next))
     .finally(() => {
-      if ((prWatchCount -= 1) <= 0) {
-        prWatchCount = 0
-        prWatchDraft = undefined
+      if ((q.count -= 1) <= 0) {
+        prWatchQueues.delete(key)
         notifyPrWatchQueue()
       }
     })
@@ -115,12 +116,16 @@ function ChatPrWatchSetting({
   forceVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const optimistic = useSyncExternalStore(subscribePrWatchQueue, () => prWatchDraft)
+  const owner = settings.activeRuntimeEnvironmentId ?? ''
+  const optimistic = useSyncExternalStore(
+    subscribePrWatchQueue,
+    () => prWatchQueues.get(owner)?.draft
+  )
   const effective = optimistic ?? settings.prWatch
   const mode = prWatchModeOf({ prWatch: effective })
   const events = effective?.events ?? DEFAULT_PR_WATCH_EVENTS
   const save = (patch: PrWatchSettingsPatch): void => {
-    queuePrWatchUpdate(settings.prWatch, patch, updateSettings)
+    queuePrWatchUpdate(settings, patch, updateSettings)
   }
   const desc =
     mode === 'wake'
