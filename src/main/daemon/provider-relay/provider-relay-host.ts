@@ -144,7 +144,6 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    void (job && this.windowsJobs.adopt(relayId, job, managed, this.options.log))
     const finishSpawn = observeProviderRelaySpawn(managed)
     const relay = new ProviderRelay({
       relayId,
@@ -157,7 +156,8 @@ export class ProviderRelayHost {
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
         windowsRootExit: managed.exitPromise,
-        windowsJob: this.windowsJobs.closeJob(relayId)
+        ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
+        log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,

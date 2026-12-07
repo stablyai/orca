@@ -1,15 +1,23 @@
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { waitForProcessExitUntil } from '../provider-process/provider-process-exit-deadline'
 import {
-  childrenByParent,
-  descendants
-} from '../../shared/process-observation/tables/process-tree-walk'
-import {
   readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh,
   type WindowsProcessIdentityRow
 } from './windows-process-table'
-import { expandWindowsProcessTreeMembers } from './windows-process-tree-expansion'
+import {
+  expandWindowsProcessTreeMembers,
+  windowsProcessDescendants
+} from './windows-process-tree-expansion'
+import {
+  createWindowsLateSnapshotController,
+  evaluateBoundedTreeRows,
+  type WindowsTreeSnapshotFailureReason,
+  type WindowsTreeSnapshotResult
+} from './windows-process-tree-late-snapshot'
+
+export { windowsProcessDescendants }
+export type { WindowsTreeSnapshotFailureReason, WindowsTreeSnapshotResult }
 
 /** A process told apart from later holders of its pid by its creation time. */
 export type WindowsProcessIdentity = { pid: number; born: number }
@@ -21,52 +29,32 @@ export type WindowsProcessTreeSnapshot = {
   observed?: readonly WindowsProcessIdentity[]
 }
 
-/**
- * The root's descendants by parent pid. Windows keeps a dead parent's pid on its children, so a
- * child born before its listed parent belongs to an earlier holder of that pid. Null when the
- * root's pid now names another process. A child whose creation time is unknown is left out, or
- * when `strict` (it may be the root's) makes the whole result null.
- */
-export function windowsProcessDescendants(
-  rows: readonly WindowsProcessIdentityRow[],
-  root: WindowsProcessIdentity,
-  strict: boolean
-): WindowsProcessIdentity[] | null {
-  const born = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
-  if (born.has(root.pid) && born.get(root.pid) !== root.born) {
-    return null
-  }
-  const found: WindowsProcessIdentity[] = []
-  let unknownChild = false
-  const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
-  descendants(children, root.pid, (pid, parent) => {
-    const childBorn = born.get(pid)
-    const parentBorn = parent === root.pid ? root.born : born.get(parent)
-    unknownChild ||= childBorn === undefined
-    if (childBorn === undefined || parentBorn === undefined || childBorn < parentBorn) {
-      return false
-    }
-    found.push({ pid, born: childBorn })
-    return true
-  })
-  return strict && unknownChild ? null : found
-}
-
 const readIdentityTable = (): Promise<WindowsProcessIdentityRow[] | null> =>
   readWindowsProcessIdentityTableFresh().catch(() => null)
+
+const readRootIdentity = (rootPid: number): WindowsProcessIdentity | null => {
+  const born = readWindowsProcessCreationTime(rootPid)
+  return born === null ? null : { pid: rootPid, born }
+}
+
+const snapshotTreeWithBound = async (
+  root: WindowsProcessIdentity,
+  resolveBound?: (rows: readonly WindowsProcessIdentityRow[]) => number | null | undefined
+): Promise<WindowsTreeSnapshotResult> =>
+  evaluateBoundedTreeRows(await readIdentityTable(), root, windowsProcessDescendants, resolveBound)
+
+/** Snapshots descendants of a known `(pid, born)` identity; fails closed on unreadable table, PID reuse, or unknown age. */
+export const snapshotWindowsProcessTreeByIdentity = (
+  root: WindowsProcessIdentity,
+  rootHandleReleasedAtMs?: number
+): Promise<WindowsTreeSnapshotResult> => snapshotTreeWithBound(root, () => rootHandleReleasedAtMs)
 
 /** Call while the root's handle is held, so its pid is still its own. Null when unreadable. */
 export async function snapshotWindowsProcessTree(
   rootPid: number
 ): Promise<WindowsProcessTreeSnapshot | null> {
-  const rootBorn = readWindowsProcessCreationTime(rootPid)
-  if (rootBorn === null) {
-    return null
-  }
-  const root = { pid: rootPid, born: rootBorn }
-  const rows = await readIdentityTable()
-  const members = rows && windowsProcessDescendants(rows, root, true)
-  return members ? { root, members } : null
+  const root = readRootIdentity(rootPid)
+  return root ? (await snapshotWindowsProcessTreeByIdentity(root)).snapshot : null
 }
 
 const isProcessIdentityLive = (pid: number, born: number): boolean =>
@@ -100,16 +88,21 @@ const WINDOWS_TERMINATED_VERIFY_DELAY_MS = 50
 const WINDOWS_PRE_KILL_EXPAND_ATTEMPTS = 2
 
 export function createWindowsProcessTreeJudge(input: {
+  site: string
   rootExit?: Promise<void>
   forcedExitMs: number
   exited: () => boolean
   terminateTree: (rootPid: number) => Promise<boolean>
   terminateRoot: () => void
   job?: WindowsProcessTreeJobControls
+  rootIdentity?: WindowsProcessIdentity | null
+  /** Upper bound recorded while the root process handle still held its PID, before CloseHandle. */
+  rootHandleReleasedAtMs?: () => number | null
+  log?: (event: string, details?: Record<string, unknown>) => void
   onKillDelivered: () => void
 }): {
   judge: (rootPid: number) => Promise<DescendantTreeVerdict>
-  readonly hasTree: boolean
+  isUnobservable: (rootPid: number | undefined) => boolean
 } {
   // undefined until the first forced reap reads it; null when that read could not prove the tree.
   let tree: WindowsProcessTreeSnapshot | null | undefined
@@ -118,16 +111,41 @@ export function createWindowsProcessTreeJudge(input: {
   const isProcessInJob = input.job
     ? (pid: number, born: number) => input.job!.holds(pid) && isProcessIdentityLive(pid, born)
     : undefined
+  const late = createWindowsLateSnapshotController({
+    site: input.site,
+    forcedExitMs: input.forcedExitMs,
+    exited: input.exited,
+    rootIdentity: input.rootIdentity,
+    rootHandleReleasedAtMs: input.rootHandleReleasedAtMs,
+    wasJobTerminated: () => input.job?.wasTerminated() === true,
+    readRootIdentity,
+    snapshotWithBound: snapshotTreeWithBound,
+    log: input.log
+  })
 
-  const verifySnapshot = async (): Promise<DescendantTreeVerdict> => {
+  const verifySnapshot = async (rootPid: number): Promise<DescendantTreeVerdict> => {
     const { rootExit } = input
-    if (!tree || !rootExit) {
+    if (!rootExit) {
       input.job?.terminate()
       return 'unverifiable'
+    }
+    if (!tree) {
+      if (!input.exited()) {
+        input.job?.terminate()
+        return 'unverifiable'
+      }
+      tree = await late.captureLate(rootPid, rootExit)
+      if (!tree) {
+        if (late.isRefused(rootPid)) {
+          input.job?.terminate()
+        }
+        return 'unverifiable'
+      }
     }
     if (input.job?.wasTerminated() === true) {
       expansionLost = true
     }
+    const releaseBound = late.readReleaseBound() ?? undefined
     const preKillDeadline = performance.now() + input.forcedExitMs
     let preKillExpanded = false
     for (let attempt = 0; attempt < WINDOWS_PRE_KILL_EXPAND_ATTEMPTS; attempt += 1) {
@@ -144,7 +162,12 @@ export function createWindowsProcessTreeJudge(input: {
       if (!preKillRows) {
         continue
       }
-      const expanded = expandWindowsProcessTreeMembers(tree, preKillRows, isProcessInJob)
+      const expanded = expandWindowsProcessTreeMembers(
+        tree,
+        preKillRows,
+        isProcessInJob,
+        releaseBound
+      )
       tree = expanded.snapshot
       if (!expanded.incomplete) {
         preKillExpanded = true
@@ -178,11 +201,11 @@ export function createWindowsProcessTreeJudge(input: {
     if (!rows) {
       return 'unverifiable'
     }
-    let verdict = verdictForWindowsProcessTreeRows(tree, rows)
+    let rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
     // TerminateProcess is asynchronous; wait briefly for killed processes to leave and reap later children.
     const verifyDeadline = performance.now() + input.forcedExitMs
-    while (verdict === 'live') {
-      const expanded = expandWindowsProcessTreeMembers(tree, rows, isProcessInJob)
+    while (rawVerdict === 'live') {
+      const expanded = expandWindowsProcessTreeMembers(tree, rows, isProcessInJob, releaseBound)
       tree = expanded.snapshot
       const killedNow = !expanded.incomplete && terminatePendingMembers(tree)
       terminatedAny = killedNow || terminatedAny
@@ -197,34 +220,32 @@ export function createWindowsProcessTreeJudge(input: {
       if (!rows) {
         return 'unverifiable'
       }
-      verdict = verdictForWindowsProcessTreeRows(tree, rows)
+      rawVerdict = verdictForWindowsProcessTreeRows(tree, rows, false, releaseBound)
     }
     if (input.job?.wasTerminated() === true) {
       expansionLost = true
     }
-    if (verdict === 'exited' && !expansionLost) {
-      input.job?.terminate()
-      return 'exited'
-    }
-    return verdict === 'exited' ? 'unverifiable' : verdict
+    return late.finalizeVerdict(rootPid, rawVerdict, tree.members.length, expansionLost, () =>
+      input.job ? input.job.terminate() : false
+    )
   }
 
   return {
-    get hasTree() {
-      return Boolean(tree)
-    },
+    isUnobservable: (rootPid) =>
+      late.isUnobservable(rootPid, Boolean(tree), Boolean(input.rootExit)),
     async judge(rootPid) {
-      // The root's pid left with it, so only a snapshot taken while it lived still reaches its tree.
+      // The root's pid left with it, so only a pre-exit or bounded spawn-identity snapshot reaches its tree.
       if (input.exited()) {
-        return verifySnapshot()
+        return verifySnapshot(rootPid)
       }
       if (input.rootExit && tree === undefined) {
         // Only before any kill: one would orphan a member's children out of a later snapshot.
-        tree = await snapshotWindowsProcessTree(rootPid)
+        tree = await late.snapshotBeforeKill(rootPid)
         if (input.exited()) {
-          return verifySnapshot()
+          return verifySnapshot(rootPid)
         }
       }
+      late.markKillAttempted(Boolean(tree))
       const terminated = await input.terminateTree(rootPid).catch(() => false)
       if (terminated) {
         input.onKillDelivered()
@@ -236,7 +257,7 @@ export function createWindowsProcessTreeJudge(input: {
       }
       // Only taskkill's clean exit reports the whole tree terminated; otherwise a retry after the
       // root's exit checks the snapshot.
-      return terminated ? 'exited' : verifySnapshot()
+      return terminated ? 'exited' : verifySnapshot(rootPid)
     }
   }
 }
@@ -263,7 +284,8 @@ function indexBornsByPid(identities: readonly WindowsProcessIdentity[]): Map<num
 export function verdictForWindowsProcessTreeRows(
   snapshot: WindowsProcessTreeSnapshot,
   rows: readonly WindowsProcessIdentityRow[],
-  withRoot = false
+  withRoot = false,
+  rootHandleReleasedAtMs?: number
 ): DescendantTreeVerdict {
   const observed = snapshot.observed ?? []
   const parentBorns = indexBornsByPid([snapshot.root, ...snapshot.members, ...observed])
@@ -290,7 +312,13 @@ export function verdictForWindowsProcessTreeRows(
       ppidBorns?.some(
         (parentBorn) =>
           born >= parentBorn &&
-          !(holderBorn !== undefined && holderBorn !== parentBorn && born >= holderBorn)
+          !(holderBorn !== undefined && holderBorn !== parentBorn && born >= holderBorn) &&
+          !(
+            ppid === snapshot.root.pid &&
+            parentBorn === snapshot.root.born &&
+            rootHandleReleasedAtMs !== undefined &&
+            born >= rootHandleReleasedAtMs
+          )
       )
     ) {
       return 'live'
@@ -301,8 +329,11 @@ export function verdictForWindowsProcessTreeRows(
 
 export async function verifyWindowsProcessTreeGone(
   snapshot: WindowsProcessTreeSnapshot,
-  withRoot = false
+  withRoot = false,
+  rootHandleReleasedAtMs?: number
 ): Promise<DescendantTreeVerdict> {
   const rows = await readIdentityTable()
-  return rows ? verdictForWindowsProcessTreeRows(snapshot, rows, withRoot) : 'unverifiable'
+  return rows
+    ? verdictForWindowsProcessTreeRows(snapshot, rows, withRoot, rootHandleReleasedAtMs)
+    : 'unverifiable'
 }

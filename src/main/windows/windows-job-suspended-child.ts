@@ -17,7 +17,12 @@ type SuspendedSpawnApi = Required<
   Pick<WindowsJobObjectApi, 'spawnSuspendedInJob' | 'resumeSpawned' | 'terminateSpawned'>
 >
 
-export type SuspendedJobSpawn = { child: ChildProcess; assigned: boolean }
+export type SuspendedJobSpawn = {
+  child: ChildProcess
+  assigned: boolean
+  /** Upper bound recorded while the root process handle still held its PID, before CloseHandle. */
+  handleReleasedAtMs: () => number | null
+}
 
 // Variables libuv copies from Orca's own environment when a child's omits them.
 const REQUIRED_ENV = [
@@ -85,6 +90,7 @@ class SuspendedJobChild extends EventEmitter {
   private process: unknown = null
   private running = false
   private killSignal: NodeJS.Signals | null = null
+  private releasedAtMs: number | null = null
   // The exit, stdout's close and stderr's close.
   private closesNeeded = 3
   private readonly onSocketClose = (): void => this.closed()
@@ -155,11 +161,22 @@ class SuspendedJobChild extends EventEmitter {
     }
   }
 
-  exited(code: number): void {
+  get handleReleasedAtMs(): number | null {
+    return this.releasedAtMs
+  }
+
+  exited(code: number, releasedAtMs?: number): void {
     if (this.exitCode !== null || this.signalCode !== null) {
       return
     }
     this.process = null
+    if (
+      typeof releasedAtMs === 'number' &&
+      Number.isSafeInteger(releasedAtMs) &&
+      releasedAtMs > 0
+    ) {
+      this.releasedAtMs = releasedAtMs
+    }
     if (this.killSignal) {
       this.signalCode = this.killSignal
     } else {
@@ -252,12 +269,16 @@ export function spawnSuspendedChildInJob(
     environment,
     searchPath(env),
     pipePrefix,
-    (code) => child.exited(code)
+    (code, releasedAtMs) => child.exited(code, releasedAtMs)
   )
   if (!result.ok) {
     return null
   }
   child.start(result.pid, result.process, pipePrefix)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SuspendedJobChild carries the ChildProcess members provider launches read (pid, stdio, exit/close/error/spawn, kill).
-  return { child: child as unknown as ChildProcess, assigned: result.assigned }
+  return {
+    child: child as unknown as ChildProcess,
+    assigned: result.assigned,
+    handleReleasedAtMs: () => child.handleReleasedAtMs
+  }
 }

@@ -16,6 +16,7 @@ vi.mock('./windows-process-table', () => ({
 
 import {
   snapshotWindowsProcessTree,
+  snapshotWindowsProcessTreeByIdentity,
   terminateWindowsProcessTreeMembers,
   verdictForWindowsProcessTreeRows,
   windowsProcessDescendants
@@ -58,6 +59,37 @@ describe('windowsProcessDescendants', () => {
     expect(windowsProcessDescendants([row(11, ROOT.pid, 1_001)], ROOT, true)).toEqual([
       { pid: 11, born: 1_001 }
     ])
+  })
+
+  it('bounds direct root children strictly before rootHandleReleasedAtMs while admitting their later grandchildren', async () => {
+    const releaseMs = 2_000
+    const legit = [row(11, ROOT.pid, 1_999), row(12, 11, 2_500)]
+    expect(windowsProcessDescendants(legit, ROOT, true, releaseMs)).toEqual([
+      { pid: 11, born: 1_999 },
+      { pid: 12, born: 2_500 }
+    ])
+    table.rows = legit
+    expect(await snapshotWindowsProcessTreeByIdentity(ROOT, releaseMs)).toEqual({
+      snapshot: {
+        root: ROOT,
+        members: [
+          { pid: 11, born: 1_999 },
+          { pid: 12, born: 2_500 }
+        ]
+      }
+    })
+
+    for (const stranger of [
+      row(20, ROOT.pid, releaseMs),
+      row(21, ROOT.pid, releaseMs + 1),
+      row(22, ROOT.pid)
+    ]) {
+      table.rows = [...legit, stranger]
+      expect(await snapshotWindowsProcessTreeByIdentity(ROOT, releaseMs)).toEqual({
+        snapshot: null,
+        reason: 'root-pid-reused'
+      })
+    }
   })
 })
 

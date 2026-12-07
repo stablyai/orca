@@ -100,7 +100,7 @@ index 7b53aad..10f51c3 100644
 +/** Clears kill-on-close, then closes the job, so its members outlive it; false keeps the job open. */
 +export const releaseJob: ((job: unknown) => boolean) | undefined = native?.releaseJob;
 +/** Starts a child suspended in a job, outside the caller's jobs where they allow it. */
-+export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
++export const spawnSuspendedInJob: ((job: unknown, file: string, commandLine: string, cwd: string, environment: string, searchPath: string, pipePrefix: string, onExit: (code: number, releasedAtMs?: number) => void) => unknown) | undefined = native?.spawnSuspendedInJob;
 +export const resumeSpawned: ((process: unknown) => boolean) | undefined = native?.resumeSpawned;
 +export const terminateSpawned: ((process: unknown) => boolean) | undefined = native?.terminateSpawned;
  import { IProcessInfo, IProcessTreeNode, IProcessCpuInfo } from '@vscode/windows-process-tree';
@@ -604,7 +604,7 @@ new file mode 100644
 index 0000000..77778b2
 --- /dev/null
 +++ b/src/process_job.cc
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,527 @@
 +// Orca: a kill-on-close job object that holds a whole process tree.
 +//
 +// Job membership survives a parent's exit and jobs nest (Windows 8+), so every
@@ -705,11 +705,29 @@ index 0000000..77778b2
 +  delete spawned;
 +}
 +
++// A FILETIME count (100 ns since 1601) in Unix milliseconds; 0 when it predates 1970.
++ULONGLONG UnixMsFromFileTime(const FILETIME& filetime) {
++  ULARGE_INTEGER value{};
++  value.LowPart = filetime.dwLowDateTime;
++  value.HighPart = filetime.dwHighDateTime;
++  constexpr ULONGLONG WINDOWS_EPOCH_OFFSET_100NS = 116444736000000000ULL;
++  constexpr ULONGLONG HUNDRED_NS_PER_MILLISECOND = 10000ULL;
++  if (value.QuadPart < WINDOWS_EPOCH_OFFSET_100NS) {
++    return 0;
++  }
++  return (value.QuadPart - WINDOWS_EPOCH_OFFSET_100NS) / HUNDRED_NS_PER_MILLISECOND;
++}
++
 +// On the JS thread.
 +void DeliverExit(Napi::Env env, Napi::Function callback, SpawnedProcess* spawned) {
 +  DWORD code = 1;
++  ULONGLONG released_at_ms = 0;
 +  if (spawned->process != nullptr) {
 +    GetExitCodeProcess(spawned->process, &code);
++    // Record the upper bound while the process handle still holds its PID.
++    FILETIME now{};
++    GetSystemTimeAsFileTime(&now);
++    released_at_ms = UnixMsFromFileTime(now);
 +  }
 +  if (spawned->wait != nullptr) {
 +    UnregisterWaitEx(spawned->wait, nullptr);
@@ -725,7 +743,12 @@ index 0000000..77778b2
 +  }
 +  if (env != nullptr && callback != nullptr) {
 +    try {
-+      callback.Call({Napi::Number::New(env, static_cast<double>(code))});
++      if (released_at_ms > 0) {
++        callback.Call({Napi::Number::New(env, static_cast<double>(code)),
++                       Napi::Number::New(env, static_cast<double>(released_at_ms))});
++      } else {
++        callback.Call({Napi::Number::New(env, static_cast<double>(code))});
++      }
 +    } catch (const Napi::Error& error) {
 +      error.ThrowAsJavaScriptException();
 +    }
@@ -941,7 +964,7 @@ index 0000000..77778b2
 +// so a job the caller sits in (a kill-on-close host job) never holds what the
 +// child leaves behind. It joins `job` before it runs any code. Its stdio are
 +// three named pipes, `<pipePrefix>-0` (stdin), `-1` (stdout) and `-2` (stderr),
-+// which the caller connects to before resumeSpawned. onExit(code) runs once.
++// which the caller connects to before resumeSpawned. onExit(code, releasedAtMs?) runs once.
 +Napi::Value SpawnSuspendedInJob(const Napi::CallbackInfo& args) {
 +  Napi::Env env(args.Env());
 +  JobHandle* job = JobArg(args);

@@ -9,6 +9,47 @@ import type {
 } from './windows-process-tree-identity'
 
 /**
+ * The root's descendants by parent pid. Windows keeps a dead parent's pid on its children, so a
+ * child born before its listed parent belongs to an earlier holder of that pid. Null when the
+ * root's pid now names another process. When `rootHandleReleasedAtMs` is set, direct root children
+ * must have a known creation time strictly before that handle-release bound. A child whose
+ * creation time is unknown is left out, or when `strict` (it may be the root's) makes the whole
+ * result null.
+ */
+export function windowsProcessDescendants(
+  rows: readonly WindowsProcessIdentityRow[],
+  root: WindowsProcessIdentity,
+  strict: boolean,
+  rootHandleReleasedAtMs?: number
+): WindowsProcessIdentity[] | null {
+  const born = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
+  if (born.has(root.pid) && born.get(root.pid) !== root.born) {
+    return null
+  }
+  const found: WindowsProcessIdentity[] = []
+  let unknownChild = false
+  const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
+  descendants(children, root.pid, (pid, parent) => {
+    const childBorn = born.get(pid)
+    const parentBorn = parent === root.pid ? root.born : born.get(parent)
+    unknownChild ||= childBorn === undefined
+    if (
+      childBorn === undefined ||
+      parentBorn === undefined ||
+      childBorn < parentBorn ||
+      (parent === root.pid &&
+        rootHandleReleasedAtMs !== undefined &&
+        childBorn >= rootHandleReleasedAtMs)
+    ) {
+      return false
+    }
+    found.push({ pid, born: childBorn })
+    return true
+  })
+  return strict && unknownChild ? null : found
+}
+
+/**
  * Records descendants of still-live members and job-confirmed processes (plus their live subtrees)
  * in `members` (safe to terminate), and other descendants of exited tree processes in `observed`
  * (verified for exit, never signalled).
@@ -16,7 +57,8 @@ import type {
 export function expandWindowsProcessTreeMembers(
   snapshot: WindowsProcessTreeSnapshot,
   rows: readonly WindowsProcessIdentityRow[],
-  isProcessInJob?: (pid: number, born: number) => boolean
+  isProcessInJob?: (pid: number, born: number) => boolean,
+  rootHandleReleasedAtMs?: number
 ): { snapshot: WindowsProcessTreeSnapshot; incomplete: boolean } {
   const listed = new Map(rows.map((row) => [row.pid, row.creationTimeMs] as const))
   const children = childrenByParent(rows.map((row) => [row.pid, row.ppid] as const))
@@ -61,7 +103,11 @@ export function expandWindowsProcessTreeMembers(
         (parentPid === parent.pid &&
           holderBorn !== undefined &&
           holderBorn !== parent.born &&
-          childBorn >= holderBorn)
+          childBorn >= holderBorn) ||
+        (parent === snapshot.root &&
+          parentPid === snapshot.root.pid &&
+          rootHandleReleasedAtMs !== undefined &&
+          childBorn >= rootHandleReleasedAtMs)
       ) {
         return false
       }

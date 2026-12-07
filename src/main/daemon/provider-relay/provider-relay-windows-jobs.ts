@@ -6,7 +6,18 @@ import {
   readWindowsProcessCreationTime,
   readWindowsProcessIdentityTableFresh
 } from '../../windows/windows-process-table'
-import { windowsProcessDescendants } from '../../windows/windows-process-tree-identity'
+import {
+  windowsProcessDescendants,
+  type WindowsProcessIdentity,
+  type WindowsProcessTreeJobControls
+} from '../../windows/windows-process-tree-identity'
+
+export type AdoptedWindowsRelay = {
+  windowsRootIdentity?: WindowsProcessIdentity | null
+  /** Upper bound recorded while the root process handle still held its PID, before CloseHandle. */
+  windowsRootHandleReleasedAtMs?: () => number | null
+  windowsJob: WindowsProcessTreeJobControls
+}
 
 type HeldJob = {
   job: WindowsKillOnCloseJob
@@ -81,20 +92,33 @@ export class ProviderRelayWindowsJobs {
    */
   adopt(
     relayId: string,
-    job: WindowsKillOnCloseJob,
+    job: WindowsKillOnCloseJob | null,
     managed: ManagedProviderProcess,
     log: (event: string, details?: Record<string, unknown>) => void
-  ): void {
+  ): AdoptedWindowsRelay {
+    if (!job) {
+      return { windowsJob: this.closeJob(relayId) }
+    }
     // One subscription per agent, however often a refused client asks again.
     void managed.exitPromise.then(() => {
       for (const waiter of this.exitWaiters) {
         waiter(relayId)
       }
     })
+    // Read while libuv still holds the root's handle, so this is its own creation time.
+    const rootPid = managed.child.pid
+    const rootBorn = rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
+    const rootIdentity =
+      rootPid !== undefined && rootBorn !== null ? { pid: rootPid, born: rootBorn } : null
+    const adopted: AdoptedWindowsRelay = {
+      windowsRootIdentity: rootIdentity,
+      windowsRootHandleReleasedAtMs: () => job.rootHandleReleasedAtMs,
+      windowsJob: this.closeJob(relayId, job)
+    }
     if (job.unassigned) {
       this.refuse()
-      log('relay-unowned', { relayId, pid: managed.child.pid })
-      return
+      log('relay-unowned', { relayId, pid: rootPid })
+      return adopted
     }
     const held: HeldJob = {
       job,
@@ -108,28 +132,21 @@ export class ProviderRelayWindowsJobs {
         held.relay ??= this.relays.get(relayId)
       })
     }
-    // Read while libuv still holds the root's handle, so this is its own creation time.
-    const rootPid = managed.child.pid
-    const rootBorn =
-      held.owned || rootPid === undefined ? null : readWindowsProcessCreationTime(rootPid)
-    if (rootPid !== undefined && rootBorn !== null) {
-      void this.catchUp(relayId, job, rootPid, rootBorn, log)
+    if (!held.owned && rootIdentity) {
+      void this.catchUp(relayId, job, rootIdentity.pid, rootIdentity.born, log)
     }
     // Preserve descendants as soon as the root exits naturally, so a later daemon crash or stop
     // cannot end them; an explicit close still terminates the whole job.
     void managed.exitPromise.then(() => this.settleExitedJob(relayId, held))
+    return adopted
   }
 
   /** Job controls for a relay's forced close: check membership, check prior end, and end once verified. */
-  closeJob(relayId: string): {
-    holds: (pid: number) => boolean
-    terminate: () => boolean
-    wasTerminated: () => boolean
-  } {
+  closeJob(relayId: string, job?: WindowsKillOnCloseJob): WindowsProcessTreeJobControls {
     return {
       holds: (pid) => this.held.get(relayId)?.job.holds(pid) === true,
       terminate: () => this.terminateForClose(relayId),
-      wasTerminated: () => this.terminated.has(relayId)
+      wasTerminated: () => Boolean(job?.terminated) || this.terminated.has(relayId)
     }
   }
 
