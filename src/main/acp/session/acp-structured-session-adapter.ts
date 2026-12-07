@@ -1,4 +1,4 @@
-import * as sharedPool from '../shared-server/acp-shared-server-pool-resolve'
+import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'

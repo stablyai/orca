@@ -12,6 +12,7 @@ import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import {
   AttemptSchema,
+  BotToolProblemSchema,
   SignInStatusSchema,
   ToolDetailsSchema,
   type PhoneOwnedSignInOps
@@ -148,13 +149,7 @@ export const mcpServerProblemsRead = operation(
   rpcResultVariant(
     'mcp-server-problems',
     z.looseObject({
-      problems: z.record(
-        z.string(),
-        z.looseObject({
-          kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-          detail: z.string().optional()
-        })
-      )
+      problems: z.record(z.string(), BotToolProblemSchema)
     })
   )
 )

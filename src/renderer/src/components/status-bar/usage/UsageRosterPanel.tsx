@@ -20,7 +20,7 @@ import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/dis
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { providerPrimaryMaxUsed, shortUsageLabel, usedSections } from './usage-headline-sections'
+import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageDisplayToggle } from './usage-meter'
@@ -113,8 +113,24 @@ export function UsageRow({
                 </span>
               </>
             ) : null}
+            {p.provider === 'antigravity' ? (
+              <span
+                data-usage-placeholder=""
+                className={cn(
+                  'ml-auto w-9 shrink-0 text-right text-[12px] font-medium tabular-nums text-muted-foreground',
+                  pulseClass
+                )}
+              >
+                --
+              </span>
+            ) : null}
             {showSignInAction ? (
-              <span className="ml-auto shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground">
+              <span
+                className={cn(
+                  'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-xs text-foreground',
+                  p.provider !== 'antigravity' && 'ml-auto'
+                )}
+              >
                 {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
               </span>
             ) : null}
@@ -219,12 +235,7 @@ export function UsageRosterPanel({
     )
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
-  const maxUsedByProvider = new Map(
-    providers.map((provider) => [provider, providerPrimaryMaxUsed(provider, t)])
-  )
-  const sorted = [...providers].sort(
-    (a, b) => (maxUsedByProvider.get(b) ?? -1) - (maxUsedByProvider.get(a) ?? -1)
-  )
+  const sorted = sortUsageRosterProviders(providers)
 
   const refreshContext = React.useMemo(
     () =>

@@ -1,63 +1,27 @@
 import { ProviderRelayAnsweredRequests } from './provider-relay-answered-requests'
-import {
-  leadingJsonEnvelope,
-  type LeadingProperty
-} from '../../../shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayKeptState } from './provider-relay-kept-state'
+import * as lineGate from './provider-relay-pending-line-gate'
+import { mayHideKey } from './provider-relay-pending-line-gate'
 import {
   isObject,
   parseObject,
   ProviderRelayStartApprovals
 } from './provider-relay-start-approvals'
 
+export { mayHideKey }
+
 type JsonObject = Record<string, unknown>
-
-/**
- * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every
- * supported agent writes before its payload. The scan stops at the first object value and never
- * reads past this many chars, so a notification or a plain Claude frame is never parsed.
- */
-const ENVELOPE_SCAN_CHARS = 4096
-
-const NON_SPACE = /\S/
-/** Envelope fields read before the scan gives up and the substring gate decides. */
-const ENVELOPE_MAX_FIELDS = 32
-
-function rpcId(value: unknown): string | null {
-  return typeof value === 'number' || typeof value === 'string'
-    ? `j:${JSON.stringify(value)}`
-    : null
-}
 
 /** Past these the agent's output pauses until answers come in; a held request is never dropped. */
 const MAX_PENDING_REQUESTS = 256
 const MAX_PENDING_CHARS = 8 * 1024 * 1024
-/** Codex resolves a server request elsewhere (another client, a timeout) and says so with this. */
-const RESOLVED_METHOD = 'serverRequest/resolved'
-const RESOLVED_METHOD_ESCAPED = 'serverRequest\\/resolved'
-/** The envelope keys that decide how a line is handled; a repeat of any other key is irrelevant. */
-const ROUTING_KEYS = new Set(['id', 'method', 'type', 'request_id', 'result', 'error'])
 
 /** A client line longer than this is forwarded but not classified, so it can't grow without bound. */
 const MAX_CLIENT_LINE_CHARS = 256 * 1024 * 1024
-/** JSON may spell a key or method with escapes (`"m\u0065thod"`, `\u002f`); such lines take the slow path. */
-const ESCAPED_LETTER = /\\u00[2-7][0-9a-fA-F]/
-
-export function mayHideKey(line: string): boolean {
-  return line.includes('\\u00') && ESCAPED_LETTER.test(line)
-}
-
-/** A client line without these substrings can't be a request, a cancel or an answer. */
-function mayCarryKey(line: string): boolean {
-  return line.includes('"id"') || line.includes('control_') || mayHideKey(line)
-}
 
 /** A held request and the record it was when its answer was seen. */
 type AnsweredRequest = { key: string; record: ProviderRelayRecord }
-
-const controlId = (value: unknown): string | null =>
-  typeof value === 'string' ? `c:${value}` : null
 
 /**
  * Agent→client requests still unanswered (JSON-RPC server requests, Claude `control_request`s),
@@ -67,6 +31,8 @@ const controlId = (value: unknown): string | null =>
 export class ProviderRelayPendingRequests {
   private readonly pending = new Map<string, ProviderRelayRecord>()
   private pendingChars = 0
+  private readonly extensionUiKeys = new Set<string>()
+  private extensionUiChars = 0
   private initializeKey: string | null = null
   private clientLinePartial = ''
   private skippingClientLine = false
@@ -117,6 +83,8 @@ export class ProviderRelayPendingRequests {
     this.writing.clear()
     this.starts.clear()
     this.pendingChars = 0
+    this.extensionUiKeys.clear()
+    this.extensionUiChars = 0
   }
 
   /** Answers a request the keep spec gives a fixed reply, while no app is attached to. */
@@ -132,6 +100,10 @@ export class ProviderRelayPendingRequests {
     this.release(key)
     this.pending.set(key, record)
     this.pendingChars += record.line.length
+    if (lineGate.isExtensionUiKey(key)) {
+      this.extensionUiKeys.add(key)
+      this.extensionUiChars += record.line.length
+    }
     if (method !== undefined) {
       this.starts.hold(key, method, params)
     }
@@ -139,10 +111,8 @@ export class ProviderRelayPendingRequests {
 
   /** The agent is owed this many answers that it should wait for before saying more. */
   get full(): boolean {
-    return (
-      this.pending.size >= MAX_PENDING_REQUESTS ||
-      this.pendingChars + this.kept.chars >= MAX_PENDING_CHARS
-    )
+    // Kept lines enforce their own cap in ProviderRelayKeptState; counting them here would pause stdout forever on shared servers.
+    return this.pending.size >= MAX_PENDING_REQUESTS || this.pendingChars >= MAX_PENDING_CHARS
   }
 
   private release(key: string): void {
@@ -150,9 +120,39 @@ export class ProviderRelayPendingRequests {
     if (held) {
       this.pending.delete(key)
       this.pendingChars -= held.line.length
+      if (lineGate.isExtensionUiKey(key)) {
+        this.extensionUiKeys.delete(key)
+        this.extensionUiChars -= held.line.length
+      }
       this.answered.add(held.seq)
     }
     this.starts.release(key)
+  }
+
+  private holdExtensionUiDialog(key: string, record: ProviderRelayRecord): void {
+    this.writing.delete(key)
+    this.release(key)
+    if (record.line.length > lineGate.MAX_EXTENSION_UI_CHARS) {
+      return
+    }
+    lineGate.pruneExtensionUiDialogs(
+      this.extensionUiKeys,
+      () =>
+        this.extensionUiKeys.size >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
+        this.extensionUiChars + record.line.length > lineGate.MAX_EXTENSION_UI_CHARS,
+      (oldest) => {
+        this.writing.delete(oldest)
+        this.release(oldest)
+      }
+    )
+    this.hold(key, record)
+  }
+
+  private releaseExtensionUiDialogs(): void {
+    for (const key of this.extensionUiKeys) {
+      this.writing.delete(key)
+      this.release(key)
+    }
   }
 
   /**
@@ -170,13 +170,26 @@ export class ProviderRelayPendingRequests {
       return
     }
     const { method, type } = message
-    if (method === RESOLVED_METHOD) {
-      const key = isObject(message.params) ? rpcId(message.params.requestId) : null
+    if (type === 'extension_ui_request') {
+      if (typeof method === 'string' && !lineGate.EXTENSION_UI_DECORATIONS.has(method)) {
+        const key = lineGate.extensionUiId(message.id)
+        if (key) {
+          this.holdExtensionUiDialog(key, record)
+        }
+      }
+      return
+    }
+    if (type === 'agent_end') {
+      this.releaseExtensionUiDialogs()
+      return
+    }
+    if (method === lineGate.RESOLVED_METHOD) {
+      const key = isObject(message.params) ? lineGate.rpcId(message.params.requestId) : null
       if (key) {
         this.release(key)
       }
     } else if (typeof method === 'string') {
-      const key = rpcId(message.id)
+      const key = lineGate.rpcId(message.id)
       if (key && this.answerItself(method, message.id)) {
         // Answered already, so a replay never asks the app again.
         this.answered.add(record.seq)
@@ -184,7 +197,7 @@ export class ProviderRelayPendingRequests {
         this.hold(key, record, method, message.params)
       }
     } else if (type === 'control_request' || type === 'control_cancel_request') {
-      const key = controlId(message.request_id)
+      const key = lineGate.controlId(message.request_id)
       if (key && type === 'control_request') {
         this.hold(key, record)
       } else if (key) {
@@ -217,51 +230,11 @@ export class ProviderRelayPendingRequests {
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
   private mayClassify(line: string): boolean {
-    const start = line.search(NON_SPACE)
-    if (start === -1 || line[start] !== '{') {
-      return false
-    }
-    const head = line.slice(start, start + ENVELOPE_SCAN_CHARS)
-    const { properties, complete } = leadingJsonEnvelope(head, {
-      stopAtContainer: true,
-      maxFields: ENVELOPE_MAX_FIELDS
+    return lineGate.mayClassifyAgentLine(line, {
+      awaitingAnswer: this.awaitingAnswer,
+      awaitingInitialize: this.awaitingInitialize,
+      hasExtensionUiDialogs: this.extensionUiKeys.size > 0
     })
-    const routing = properties.filter((property) => ROUTING_KEYS.has(property.key))
-    if (new Set(routing.map((property) => property.key)).size !== routing.length) {
-      // JSON.parse keeps a repeated key's last value, which the envelope gate must not second-guess.
-      return this.mayClassifyBySubstring(line)
-    }
-    if (!complete) {
-      // Cut by the window or the field limit: undecided, so gated by the substring test the base
-      // used for every agent line; such lines are never parsed more often than before.
-      return this.mayClassifyBySubstring(line)
-    }
-    const field = (key: string): LeadingProperty | undefined =>
-      properties.find((property) => property.key === key)
-    const method = field('method')?.value
-    const type = field('type')?.value
-    if (typeof method === 'string') {
-      return method === RESOLVED_METHOD || field('id') !== undefined
-    }
-    if (this.awaitingAnswer && (field('result') || field('error'))) {
-      return true
-    }
-    return (
-      type === 'control_request' ||
-      type === 'control_cancel_request' ||
-      (type === 'control_response' && this.awaitingInitialize)
-    )
-  }
-
-  private mayClassifyBySubstring(line: string): boolean {
-    const maybeRequest =
-      line.includes('"method"') &&
-      (line.includes('"id"') ||
-        line.includes(RESOLVED_METHOD) ||
-        line.includes(RESOLVED_METHOD_ESCAPED))
-    const maybeAnswer =
-      this.awaitingAnswer && (line.includes('"result"') || line.includes('"error"'))
-    return maybeRequest || maybeAnswer || line.includes('control_') || mayHideKey(line)
   }
 
   /**
@@ -305,6 +278,9 @@ export class ProviderRelayPendingRequests {
     this.toAgent?.('')
     const methods = this.kept.replyMethods
     for (const [key, record] of methods.length > 0 ? this.pending : []) {
+      if (lineGate.isExtensionUiKey(key)) {
+        continue
+      }
       const named = methods.some(
         (method) =>
           record.line.includes(method) || record.line.includes(method.replaceAll('/', '\\/'))
@@ -333,23 +309,26 @@ export class ProviderRelayPendingRequests {
   }
 
   private observeClientLine(line: string): string | null {
-    if (!mayCarryKey(line)) {
+    if (!lineGate.mayCarryKey(line)) {
       return null
     }
     const message = parseObject(line)
     if (!message) {
       return null
     }
+    if (message.type === 'extension_ui_response') {
+      return lineGate.extensionUiId(message.id)
+    }
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {
         this.maxClientRequestId = Math.max(this.maxClientRequestId ?? message.id, message.id)
       }
-      const id = rpcId(message.id)
+      const id = lineGate.rpcId(message.id)
       if (id && this.workMethods.has(message.method) && this.working.size < MAX_PENDING_REQUESTS) {
         this.working.add(id)
       }
       if (message.method === 'initialize' && this.initializeKey === null) {
-        this.initializeKey = rpcId(message.id)
+        this.initializeKey = lineGate.rpcId(message.id)
       }
       const sid =
         isObject(message.params) && typeof message.params.sessionId === 'string'
@@ -361,7 +340,7 @@ export class ProviderRelayPendingRequests {
     if (message.type === 'control_request') {
       const { request } = message
       if (isObject(request) && request.subtype === 'initialize' && this.initializeKey === null) {
-        this.initializeKey = controlId(message.request_id)
+        this.initializeKey = lineGate.controlId(message.request_id)
       }
       return null
     }
@@ -371,8 +350,8 @@ export class ProviderRelayPendingRequests {
   private responseKey(message: JsonObject): string | null {
     if (message.type === 'control_response') {
       const { response } = message
-      return isObject(response) ? controlId(response.request_id) : null
+      return isObject(response) ? lineGate.controlId(response.request_id) : null
     }
-    return 'result' in message || 'error' in message ? rpcId(message.id) : null
+    return 'result' in message || 'error' in message ? lineGate.rpcId(message.id) : null
   }
 }

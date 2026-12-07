@@ -3345,8 +3345,7 @@
         "workspaceSection": "ワークスペース",
         "noWorkspaceYet": "まだありません",
         "issueDescriptionLabel": "Issue の説明",
-        "namedUserUpdatedIssue": "{{name}} が Issue を更新 · {{time}}",
-        "someoneUpdatedIssue": "誰かが Issue を更新 · {{time}}"
+        "issueUpdated": "{{time}}に更新"
       },
       "LinearItemDrawer": {
         "04008e6c46": "ワークスペースを開始",
@@ -22300,9 +22299,7 @@
         "stepBlocked": "画像を切り替えるには、メモを閉じるか消去してください",
         "title": "メモ",
         "undo": "元に戻す",
-        "zoom": "ズーム",
         "zoomIn": "拡大",
-        "zoomOut": "縮小",
         "annotateTooLarge": "この画像は大きすぎるためメモを描けません（3,300万画素超）。",
         "imageNotReady": "画像の準備がまだできていません。",
         "closeNoMessageBox": "メッセージ欄がありません。",
@@ -26219,6 +26216,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "更新はまだありません"
+    },
     "installOnQuit": {
       "title": "アップデートのインストール準備完了",
       "summary": "Orca を終了し、インストール後に再度開いてください。",
