@@ -303,6 +303,7 @@ export class StructuredAgentSessionClientDelivery {
     this.requestFailures.clear()
     this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
+    this.turnCompletionFeed.clear()
     this.journalObservers.clear()
   }
 

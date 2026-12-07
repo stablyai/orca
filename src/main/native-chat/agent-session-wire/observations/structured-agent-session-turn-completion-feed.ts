@@ -17,6 +17,7 @@ import type { AgentSessionJournal } from '../../agent-session-journal/journal-st
 import type { TurnCompletionAudience } from './structured-agent-session-turn-completion-audience'
 import { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
+import { onlyQuestions, SessionPromptHolds } from './structured-agent-session-prompt-hold'
 import type {
   StructuredAgentSessionStatusState,
   StructuredAgentSessionJournalProjection
@@ -69,6 +70,9 @@ type SessionBaseline = CompletionFeedCursor & {
   // The end running workers hold, and the subscribers already told it.
   held: (RequestMark & { heard: Set<string> }) | null
   prompts: ReadonlySet<string>
+  asksOnlyQuestions: boolean
+  latestState: StructuredAgentSessionStatusState
+  promptHolds: SessionPromptHolds
 }
 
 const sameMark = (a: RequestMark | null, b: RequestMark) => a?.kind === b.kind && a.id === b.id
@@ -105,8 +109,17 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   /** A closed session: its reattachment baselines silently instead of announcing old work. */
   forget(sessionId: string): void {
+    this.baselines.get(sessionId)?.promptHolds.clear()
     this.baselines.delete(sessionId)
     this.subscribers.notifyClosed(sessionId)
+  }
+
+  /** Cancel pending prompt hold timers and drop baselines on host teardown. */
+  clear(): void {
+    for (const baseline of this.baselines.values()) {
+      baseline.promptHolds.clear()
+    }
+    this.baselines.clear()
   }
 
   /** When prompt and clean completion coincide, keep prompt identity; send completion only to legacy clients.
@@ -150,31 +163,58 @@ export class StructuredAgentSessionTurnCompletionFeed {
     }
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
+    const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
     const baseline = this.baselines.get(sessionId)
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
       this.publishState(session, sessionId, state.pendingPromptIds)
     }
     if (!baseline || options?.historical) {
-      this.baselines.set(sessionId, {
+      baseline?.promptHolds.clear()
+      const next: SessionBaseline = {
         ...cursor,
         settled: settledMark(request),
         held: null,
-        prompts
-      })
+        prompts,
+        asksOnlyQuestions,
+        latestState: state,
+        promptHolds: new SessionPromptHolds({
+          isCurrent: () => this.baselines.get(sessionId) === next,
+          readSettled: () => next.settled,
+          readPrompts: () => next.prompts,
+          readAsksOnlyQuestions: () => next.asksOnlyQuestions,
+          readLatestState: () => next.latestState,
+          readTurnHold: (latest) =>
+            latest.latestRequest
+              ? structuredAgentSessionTurnHold(
+                  latest,
+                  latest.latestRequest,
+                  () => this.deps.readChildWork(sessionId),
+                  () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
+                )
+              : null,
+          broadcastPromptAware: (event, heard) => this.broadcast(event, 'prompt-aware', heard)
+        })
+      }
+      this.baselines.set(sessionId, next)
       return
     }
     if (baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
       // Rewind/import changes identity without a provider edge; silently replace the baseline.
+      baseline.promptHolds.clear()
       baseline.epoch = cursor.epoch
       baseline.sequence = cursor.sequence
       baseline.settled = settledMark(request)
       baseline.held = null
       baseline.prompts = prompts
+      baseline.asksOnlyQuestions = asksOnlyQuestions
+      baseline.latestState = state
       return
     }
     baseline.sequence = cursor.sequence
-    const raised = state.pendingPromptIds.find((id) => !baseline.prompts.has(id))
+    const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
     baseline.prompts = prompts
+    baseline.asksOnlyQuestions = asksOnlyQuestions
+    baseline.latestState = state
     const settled = this.settledCompletion(sessionId, session, state, baseline)
     if (settled) {
       const { completion, held, heard } = settled
@@ -184,26 +224,23 @@ export class StructuredAgentSessionTurnCompletionFeed {
       // A held end goes only to those who hear held ends, and not to them again once announced.
       this.broadcast({ type: 'completion', completion }, audience, held ?? heard)
       if (!held && !restatesPrompt) {
+        baseline.promptHolds.clearOwed()
+        baseline.promptHolds.prune(prompts)
         return
       }
     }
-    if (raised === undefined) {
-      return
-    }
-    this.broadcast(
-      {
-        type: 'prompt',
-        prompt: {
-          scope: session.params.location,
-          sessionId,
-          promptId: raised,
-          journalCursor: cursor,
-          raisedAt: this.deps.now(),
-          ...(state.summary.attentionAsksOnlyQuestions ? { asksOnlyQuestions: true as const } : {})
-        }
-      },
-      'prompt-aware'
-    )
+    baseline.promptHolds.observe({
+      sessionId,
+      scope: session.params.location,
+      cursor,
+      raisedAt: this.deps.now(),
+      pendingPromptIds: state.pendingPromptIds,
+      raised,
+      prompts,
+      ...(settled && !settled.held && baseline.settled
+        ? { owed: { ...settled, mark: baseline.settled } }
+        : {})
+    })
   }
 
   private publishState(
@@ -229,9 +266,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
       // Clear on running so each running-to-settled transition can fire, even for a reused ID.
       baseline.settled = null
       baseline.held = null
+      baseline.promptHolds.clearOwed()
       return null
     }
     if (state.owesWork) {
+      baseline.promptHolds.clearOwed()
       return null
     }
     if (
@@ -286,9 +325,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       ...(state.summary.status === 'attention'
         ? {
             awaitingUser: true as const,
-            ...(state.summary.attentionAsksOnlyQuestions
-              ? { asksOnlyQuestions: true as const }
-              : {})
+            ...onlyQuestions(state.summary.attentionAsksOnlyQuestions)
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
