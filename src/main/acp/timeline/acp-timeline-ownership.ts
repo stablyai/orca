@@ -16,6 +16,8 @@ export class AcpTimelineOwnership {
   readonly stepBoundaries: AcpTurnStepBoundaries
   private readonly dialect: AcpDialect
   private lastTurnUpdate: { turn: string; at: number } | null = null
+  /** Notified once a turn's streaming model step reports usage or requests a tool. */
+  onModelStepStreamed?: () => void
   disposed = false
 
   constructor(dialect: AcpDialect) {
@@ -49,6 +51,7 @@ export class AcpTimelineOwnership {
       this.lastTurnUpdate = { turn: input.turn, at: Date.now() }
     }
     const numbered = this.dialect.injectedPromptIdentity === true || input.numbersMessages
+    const streaming = input.turn !== undefined && this.stepBoundaries.streaming(input.turn)
     const events = this.stepBoundaries.events({
       turn: input.turn,
       update: input.update,
@@ -58,6 +61,10 @@ export class AcpTimelineOwnership {
       running: input.running,
       join: input.join
     })
+    if (streaming && input.turn !== undefined && !this.stepBoundaries.streaming(input.turn)) {
+      // After this frame's events reach the lane, so a released prompt follows the finished reply.
+      queueMicrotask(() => this.onModelStepStreamed?.())
+    }
     const messageKey = numbered
       ? this.messages.key(input.turn, input.update, input.running)
       : undefined
@@ -86,6 +93,16 @@ export class AcpTimelineOwnership {
     return 0
   }
 
+  /** Remaining ms to hold a concurrent prompt while the turn's model step still streams: the
+   *  agent splits a reply a prompt overlaps mid-stream. Bounded by `capMs` of silence in case
+   *  the step never reports usage. */
+  streamingStepWaitMs(turn: string, capMs: number, at = Date.now()): number {
+    if (!this.stepBoundaries.streaming(turn) || this.lastTurnUpdate?.turn !== turn) {
+      return 0
+    }
+    return Math.max(0, this.lastTurnUpdate.at + capMs - at)
+  }
+
   end(turn: string): void {
     if (this.lastTurnUpdate?.turn === turn) {
       this.lastTurnUpdate = null
@@ -102,6 +119,7 @@ export class AcpTimelineOwnership {
 
   dispose(): void {
     this.disposed = true
+    this.onModelStepStreamed = undefined
     this.lastTurnUpdate = null
     this.tools.dispose()
     this.messages.dispose()
