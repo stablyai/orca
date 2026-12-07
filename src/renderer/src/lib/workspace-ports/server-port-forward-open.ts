@@ -11,6 +11,10 @@ import {
 import type { PortForwardEntry } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { isLoopbackBrowserUrl } from '../../../../shared/browser/navigation/loopback-browser-url'
+import {
+  requireLoopbackPortForwardDialHost,
+  sshLoopbackPortForwardHost
+} from '../../../../shared/workspace/ports/port-forward-loopback-host'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RestoredPortForwardMove } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import { forwardedTargetForRemoteUrl } from './workspace-port-urls'
@@ -52,10 +56,11 @@ export async function openServerLoopbackInSystemBrowser(
   /** The workspace the link or page belongs to; null for the server's own listeners. */
   worktreeId: string | null | undefined
 ): Promise<void> {
-  const port = remoteUrlPort(rawUrl)
-  if (port === null) {
+  const target = remoteUrlTarget(rawUrl)
+  if (target === null) {
     return
   }
+  const { remoteHost, port } = target
   const state = useAppStore.getState()
   const host = selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environmentId))
   // A workspace on an SSH host or WSL distro the server reaches has another localhost than the server's.
@@ -71,8 +76,17 @@ export async function openServerLoopbackInSystemBrowser(
   }
   const sshTargetId = serverSshForwardTargetId(environmentId)
   if (sshTargetId) {
-    await openSshTargetLoopback(rawUrl, port, sshTargetId, host)
+    await openSshTargetLoopback(rawUrl, remoteHost, port, sshTargetId, host)
     return
+  }
+  // Paired servers dial only localhost/127.0.0.1/::1; fail before probing or creating an unused forward.
+  if (remoteHost !== 'localhost') {
+    try {
+      requireLoopbackPortForwardDialHost(remoteHost)
+    } catch (error) {
+      showPortForwardFailure(port, host, readIpcErrorMessage(error))
+      return
+    }
   }
   const api = window.api.runtimeEnvironments.portForwards
   let supported = false
@@ -111,19 +125,20 @@ export async function openSshLoopbackInSystemBrowser(
   rawUrl: string,
   targetId: string
 ): Promise<void> {
-  const port = remoteUrlPort(rawUrl)
-  if (port === null) {
+  const target = remoteUrlTarget(rawUrl)
+  if (target === null) {
     return
   }
   const host = selectExecutionHostDisplayLabel(
     useAppStore.getState(),
     toSshExecutionHostId(targetId)
   )
-  await openSshTargetLoopback(rawUrl, port, targetId, host)
+  await openSshTargetLoopback(rawUrl, target.remoteHost, target.port, targetId, host)
 }
 
 async function openSshTargetLoopback(
   rawUrl: string,
+  remoteHost: string,
   port: number,
   targetId: string,
   host: string
@@ -132,7 +147,7 @@ async function openSshTargetLoopback(
   if (ensure && sshForwardsPorts(targetId)) {
     // Main reuses a forward only while it still rides the live connection.
     await openThroughEnsuredForward(rawUrl, port, host, 'ssh', () =>
-      ensure({ targetId, remotePort: port })
+      ensure({ targetId, remoteHost, remotePort: port })
     )
     return
   }
@@ -153,10 +168,18 @@ async function openSshTargetLoopback(
   )
 }
 
-function remoteUrlPort(rawUrl: string): number | null {
+function remoteUrlTarget(rawUrl: string): { remoteHost: string; port: number } | null {
+  if (!isLoopbackBrowserUrl(rawUrl)) {
+    return null
+  }
   try {
     const url = new URL(rawUrl)
-    return Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
+    const port = url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port)
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      return null
+    }
+    // Wildcard binds (0.0.0.0, [::]) and *.localhost subdomains dial the remote host's localhost.
+    return { remoteHost: sshLoopbackPortForwardHost(url.hostname) ?? 'localhost', port }
   } catch {
     return null
   }

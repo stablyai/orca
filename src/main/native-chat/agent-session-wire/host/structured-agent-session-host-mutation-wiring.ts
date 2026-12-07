@@ -5,10 +5,6 @@ import {
   setStructuredAgentSessionOption,
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
-import {
-  switchStructuredAgentSessionProvider,
-  type SwitchStructuredAgentSessionProviderParams
-} from '../operations/structured-agent-session-provider-switch'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
@@ -38,6 +34,7 @@ import type { StructuredAgentSessionConversations } from './structured-agent-ses
 import type * as conversation from '../delivery/structured-agent-session-host-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
+import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 type Inputs = {
   deps: StructuredAgentSessionHostDeps
@@ -53,6 +50,7 @@ type Inputs = {
     StructuredAgentSessionMutationContext['trackProviderOperation']
   >
   now: () => number
+  rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
 }
 
 /** What mutation operations read, plus the host-only status removal the delegates expose. */
@@ -105,7 +103,10 @@ export function createStructuredAgentSessionHostMutationContext(
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     acquireAborts: input.runtimeState.acquireAborts,
-    now: input.now
+    now: input.now,
+    ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)
+      ? { rewindCheckpoints: input.rewindCheckpoints ?? input.deps.rewindCheckpoints }
+      : {})
   }
 }
 
@@ -149,10 +150,6 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
-    switchProvider: (
-      caller: StructuredAgentSessionCaller,
-      params: SwitchStructuredAgentSessionProviderParams
-    ) => switchStructuredAgentSessionProvider(context(), caller, params),
     changeThreadGoal: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof changeStructuredAgentSessionThreadGoal>[2]

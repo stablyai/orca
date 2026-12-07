@@ -1,20 +1,15 @@
 import type { Dirent } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import {
-  wslGatedLstat,
-  wslGatedReaddir
-} from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { wslGatedLstat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
+import type { SessionDiscoveryStatCache } from '../../discovery/session-discovery-stat-cache'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import type { FileWithMtime, SessionFileDiscovery } from '../../session-scanner-types'
+import { observeChunkedLogsDir } from './antigravity-chunk-discovery'
 import {
-  ANTIGRAVITY_CHUNK_KINDS,
   antigravityLogsDirFromTranscriptPath,
-  compareAntigravityChunkFileNames,
-  isAntigravityChunkFileName,
   isAntigravityChunkTranscriptPath,
   isAntigravityFullTranscriptPath
 } from './session-scanner-antigravity-paths'
@@ -122,7 +117,8 @@ export async function appendChunkedAntigravityTranscripts(
   limit: number,
   keepScopeFiles: boolean,
   issues: AiVaultScanIssue[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  statCache?: SessionDiscoveryStatCache
 ): Promise<SessionFileDiscovery> {
   if (chunkOnlyLogsDirs.length === 0) {
     return discovery
@@ -130,7 +126,7 @@ export async function appendChunkedAntigravityTranscripts(
   const observed = await mapWithConcurrency(
     chunkOnlyLogsDirs,
     CHUNK_DISCOVERY_CONCURRENCY,
-    (logsDir) => observeChunkedLogsDir(logsDir, issues, signal)
+    (logsDir) => observeChunkedLogsDir(logsDir, issues, statCache, signal)
   )
   const chunkFiles = observed.filter((file): file is FileWithMtime => file !== null)
   if (chunkFiles.length === 0) {
@@ -146,93 +142,6 @@ export async function appendChunkedAntigravityTranscripts(
     ...discovery,
     files: all.slice(0, limit),
     ...(keepScopeFiles ? { scopeFiles: all.slice(limit) } : {})
-  }
-}
-
-async function observeChunkedLogsDir(
-  logsDir: string,
-  issues: AiVaultScanIssue[],
-  signal?: AbortSignal
-): Promise<FileWithMtime | null> {
-  let emptyFallback: FileWithMtime | null = null
-  for (const kind of ANTIGRAVITY_CHUNK_KINDS) {
-    throwIfAiVaultScanCancelled(signal)
-    const dir = join(logsDir, 'chunks', kind)
-    const observed = await observeChunkSeries(dir, issues, signal)
-    if (!observed) {
-      continue
-    }
-    if ((observed.sizeBytes ?? 0) > 0) {
-      return observed
-    }
-    emptyFallback ??= observed
-  }
-  return emptyFallback
-}
-
-async function observeChunkSeries(
-  seriesDir: string,
-  issues: AiVaultScanIssue[],
-  signal?: AbortSignal
-): Promise<FileWithMtime | null> {
-  let entries: Dirent[]
-  try {
-    entries = await wslGatedReaddir(seriesDir, 'scan', signal)
-  } catch (error) {
-    throwIfAiVaultScanCancelled(signal)
-    if (error instanceof WslTranscriptFsError) {
-      recordSessionScanIssue(issues, {
-        agent: 'antigravity',
-        path: seriesDir,
-        ...scanIssueTextFromError(error)
-      })
-    }
-    return null
-  }
-  const names = entries
-    .filter((entry) => entry.isFile() && isAntigravityChunkFileName(entry.name))
-    .map((entry) => entry.name)
-    .sort(compareAntigravityChunkFileNames)
-  if (names.length === 0) {
-    return null
-  }
-  let anchor: { path: string; dev: number; ino: number; nlink: number } | null = null
-  let maxMtimeMs = Number.NEGATIVE_INFINITY
-  let totalBytes = 0
-  for (const name of names) {
-    throwIfAiVaultScanCancelled(signal)
-    const chunkPath = join(seriesDir, name)
-    try {
-      const stat = await wslGatedLstat(chunkPath, 'scan', signal)
-      if (!stat.isFile()) {
-        continue
-      }
-      anchor ??= { path: chunkPath, dev: stat.dev, ino: stat.ino, nlink: stat.nlink }
-      maxMtimeMs = Math.max(maxMtimeMs, stat.mtimeMs)
-      totalBytes += stat.size
-    } catch (error) {
-      throwIfAiVaultScanCancelled(signal)
-      if (error instanceof WslTranscriptFsError) {
-        recordSessionScanIssue(issues, {
-          agent: 'antigravity',
-          path: chunkPath,
-          ...scanIssueTextFromError(error)
-        })
-        return null
-      }
-    }
-  }
-  if (!anchor || !Number.isFinite(maxMtimeMs)) {
-    return null
-  }
-  return {
-    path: anchor.path,
-    mtimeMs: maxMtimeMs,
-    modifiedAt: new Date(maxMtimeMs).toISOString(),
-    sizeBytes: totalBytes,
-    dev: anchor.dev,
-    ino: anchor.ino,
-    nlink: anchor.nlink
   }
 }
 

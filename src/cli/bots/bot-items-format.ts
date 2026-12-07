@@ -133,7 +133,7 @@ function snoozedUntil(item: BotItem, now: number): string | null {
 
 export function formatBotItemRow(item: BotItem, now: number): string {
   const what = [
-    item.title,
+    titleLine(item),
     ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
     ...linkSummary(item.links)
   ].join(' · ')

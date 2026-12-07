@@ -29,11 +29,9 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     >
   ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['isMobileSessionSurfaceMembershipAllowed']>
 
-  abstract touchMobileSessionTabsForWorktree(
-    ...args: Parameters<
-      TouchMobileSessionTabsForWorktreeMethods['touchMobileSessionTabsForWorktree']
-    >
-  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['touchMobileSessionTabsForWorktree']>
+  abstract touchSessionTabList(
+    ...args: Parameters<TouchMobileSessionTabsForWorktreeMethods['touchSessionTabList']>
+  ): ReturnType<TouchMobileSessionTabsForWorktreeMethods['touchSessionTabList']>
 
   /**
    * Publishes a PTY-backed terminal tab snapshot to the synced mobile session,
@@ -109,9 +107,7 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     )?.customTitle
     // A restart has no earlier row, so the name comes from the saved tab.
     const customTitle =
-      rowCustomTitle !== undefined
-        ? rowCustomTitle
-        : this.getPtyManualTitle(pty, false) || undefined
+      rowCustomTitle !== undefined ? rowCustomTitle : this.getPtyManualTitle(pty) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${args.tabId}::${args.leafId}`,
@@ -200,7 +196,10 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
     for (const worktreeId of Array.from(
       this.mobileSessionTabsByWorktree.worktreeIdsForPty(ptyId)
     )) {
-      this.touchMobileSessionTabsForWorktree(worktreeId, { ...options, terminalOnly: true })
+      this.touchSessionTabList(
+        { workspaceId: worktreeId, holder: undefined },
+        { ...options, terminalOnly: true }
+      )
     }
   }
 }

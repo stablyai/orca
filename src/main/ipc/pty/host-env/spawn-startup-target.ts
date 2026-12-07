@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   isWslShellName,
   type LocalWindowsTerminalRuntimeOptions
@@ -27,8 +28,8 @@ import {
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
 import {
-  resolveAvailableWindowsTerminalShell,
-  WINDOWS_GIT_BASH_SHELL
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
 } from '../../../../shared/shell/launch/windows-terminal-shell'
 import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
@@ -56,6 +57,8 @@ export type PtySpawnStartupTarget = {
   terminalRuntimeOptions: LocalWindowsTerminalRuntimeOptions
   expectedWslDistro: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
+  /** Resolved once for local Windows Git Bash spawns so later spawn steps reuse it. */
+  gitBashAvailable?: boolean
   /** Set when this hold read the running list: the provider hold reuses that read, not another spawn's. */
   wslHoldReadAnchor?: number
 }
@@ -65,6 +68,7 @@ type PtySpawnStartupArgs = {
   cwd: string | undefined
   /** Its worktree can imply the WSL distro. */
   sessionId: string | undefined
+  connectionId?: string | null
   shellOverride: string | undefined
   /** The PTY an agent launch's command was quoted for. */
   plannedPty?: LocalWindowsTerminalRuntimeOptions
@@ -95,7 +99,7 @@ export async function resolvePtySpawnStartupTarget(
         ? source.workspace
         : resolvePlainTerminalWorkspace(
             source.store,
-            args.worktreeId,
+            args.worktreeId && physicalWorkspaceOf(args.worktreeId),
             source.connectionId,
             source.workspace
           )
@@ -110,22 +114,11 @@ export async function resolvePtySpawnStartupTarget(
         ) => resolveTerminalStartupCwd(workspace.path, cwd, fallback)
       }
     : args
-  const rawShellCandidate =
-    args.plannedPty?.shellOverride ??
-    args.shellOverride ??
-    args.getSettings?.()?.terminalWindowsShell
-  const gitBashAvailable =
-    process.platform === 'win32' && rawShellCandidate?.trim() === WINDOWS_GIT_BASH_SHELL
-      ? await isGitBashAvailableAsync()
-      : undefined
-  const plannedShellOverride = args.plannedPty
-    ? (resolveAvailableWindowsTerminalShell(args.plannedPty.shellOverride, gitBashAvailable) ??
-      undefined)
-    : undefined
-  const terminalRuntimeOptions = args.plannedPty
-    ? plannedShellOverride === args.plannedPty.shellOverride
-      ? args.plannedPty
-      : { ...args.plannedPty, shellOverride: plannedShellOverride }
+  const isRemoteConnection = Boolean(
+    args.connectionId ?? (source.kind === 'store' ? source.connectionId : undefined)
+  )
+  const rawTerminalRuntimeOptions = args.plannedPty
+    ? args.plannedPty
     : resolveLocalPtyOptions(
         args.getSettings?.(),
         args.preAdopted
@@ -134,22 +127,22 @@ export async function resolvePtySpawnStartupTarget(
             ? source.projectRuntime
             : resolvePlainTerminalProjectRuntime(
                 source.store,
-                args.worktreeId,
+                args.worktreeId && physicalWorkspaceOf(args.worktreeId),
                 workspace,
                 source.tabId,
                 source.connectionId
               ),
         args.shellOverride,
         process.env.COMSPEC || 'powershell.exe',
-        { gitBashAvailable }
+        { deferGitBashFallback: true }
       )
   const heldWslDistro =
     args.wslStartHold && !args.preAdopted
       ? resolveWslSessionContext({
           cwd: args.cwd,
           sessionId: args.sessionId,
-          shellOverride: terminalRuntimeOptions.shellOverride,
-          terminalWindowsWslDistro: terminalRuntimeOptions.terminalWindowsWslDistro
+          shellOverride: rawTerminalRuntimeOptions.shellOverride,
+          terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
         })?.distro
       : undefined
   // The provider hold reuses this read (and only this spawn's) through the anchor.
@@ -162,19 +155,36 @@ export async function resolvePtySpawnStartupTarget(
     )
   }
   const startup = args.preAdopted
-    ? {
-        cwd: args.cwd,
-        startupCwdFallback: undefined,
-        correctStartupCwd: undefined
-      }
-    : await resolveStartupCwdWithFallback(startupArgs, terminalRuntimeOptions)
+    ? { cwd: args.cwd }
+    : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
   const expectedWslDistro =
     resolveWslSessionContext({
       cwd: startup.cwd,
       sessionId: args.sessionId,
-      shellOverride: terminalRuntimeOptions.shellOverride,
-      terminalWindowsWslDistro: terminalRuntimeOptions.terminalWindowsWslDistro
+      shellOverride: rawTerminalRuntimeOptions.shellOverride,
+      terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
     })?.distro ?? null
+  const codexSelectionTarget = getCodexSelectionTargetForPty(
+    rawTerminalRuntimeOptions.shellOverride,
+    startup.cwd,
+    expectedWslDistro
+  )
+  // Check Git Bash only for local Windows host shells after SSH and WSL routing settle.
+  const rawShellOverride = rawTerminalRuntimeOptions.shellOverride
+  const gitBashAvailable =
+    process.platform === 'win32' &&
+    !isRemoteConnection &&
+    expectedWslDistro === null &&
+    codexSelectionTarget.runtime !== 'wsl' &&
+    isWindowsGitBashShell(rawShellOverride)
+      ? await isGitBashAvailableAsync()
+      : undefined
+  const resolvedShellOverride =
+    resolveAvailableWindowsTerminalShell(rawShellOverride, gitBashAvailable) ?? rawShellOverride
+  const terminalRuntimeOptions =
+    resolvedShellOverride === rawShellOverride
+      ? rawTerminalRuntimeOptions
+      : { ...rawTerminalRuntimeOptions, shellOverride: resolvedShellOverride }
   return {
     ...startup,
     requestedCwd: startup.startupCwdFallback
@@ -182,12 +192,9 @@ export async function resolvePtySpawnStartupTarget(
       : startup.cwd,
     terminalRuntimeOptions,
     expectedWslDistro,
+    ...(gitBashAvailable === undefined ? {} : { gitBashAvailable }),
     ...(wslHoldReadAnchor === undefined ? {} : { wslHoldReadAnchor }),
-    codexSelectionTarget: getCodexSelectionTargetForPty(
-      terminalRuntimeOptions.shellOverride,
-      startup.cwd,
-      expectedWslDistro
-    )
+    codexSelectionTarget
   }
 }
 

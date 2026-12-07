@@ -13,7 +13,9 @@ export function refuseClosedPaneSpawn(
   if (!tabId || !leafId || !isClosedPaneFenced(`${tabId}:${leafId}`)) {
     return
   }
-  const held = (store?.getWorkspaceSessionHostIds() ?? []).some((hostId) =>
+  const hostIds =
+    store?.getAllWorkspaceSessionPartitionIds?.() ?? store?.getWorkspaceSessionHostIds?.() ?? []
+  const held = hostIds.some((hostId) =>
     layoutContainsLeafId(
       store?.getWorkspaceSession(hostId)?.terminalLayoutsByTabId?.[tabId]?.root ?? null,
       leafId

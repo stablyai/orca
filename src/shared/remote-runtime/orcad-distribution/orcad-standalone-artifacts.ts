@@ -34,6 +34,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'claude-profile-setup-worker-entry.js',
   'claude-conversation-fork-worker-entry.js',
   'usage-scan-worker-entry.js',
+  'workspace-space-scan-worker-entry.js',
   'stt-worker.js',
   'google-pdf-text-worker-entry.js',
   'computer-sidecar.js',
@@ -76,23 +77,36 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     ripgrepArtifactForTarget(target)
   ]
   if (isWindowsTarget(target)) {
-    files.push('windows-process-tree.node', 'windows-security.node', 'bin/orca.exe')
+    files.push(
+      'windows-process-tree.node',
+      'windows-security.node',
+      'bin/orca.exe',
+      'bin/conpty/conpty.dll',
+      'bin/conpty/OpenConsole.exe'
+    )
   } else {
     files.push('bin/orca-provider-exec')
   }
   return files
 }
 
-/** Standalone Bun slot files in hash order for `<os>-<arch>[-<libc>]`. */
+const STANDALONE_MOBILE_WEB_MANIFEST = 'out/mobile-web/manifest.json'
+
+/** Standalone Bun slot files in hash order for `<os>-<arch>[-<libc>]`. Pass `null` when mobile-web is absent. */
 export function orcadStandaloneArtifactFilenames(
   target: string,
-  mobileWebAssets: readonly string[]
+  mobileWebAssets: readonly string[] | null
 ): string[] {
+  const commonFiles =
+    mobileWebAssets === null
+      ? STANDALONE_COMMON_FILES.filter((file) => file !== STANDALONE_MOBILE_WEB_MANIFEST)
+      : STANDALONE_COMMON_FILES
   return [
-    ...STANDALONE_COMMON_FILES,
+    ...commonFiles,
     '.server-target',
+    '.build-hash',
     ...orcadStandaloneTargetNativeArtifacts(target),
-    ...mobileWebAssets
+    ...(mobileWebAssets ?? [])
   ]
 }
 
@@ -105,5 +119,5 @@ export function orcadStandaloneTemplateCommonFilenames(
 
 /** Files stored under a standalone Bun template's `targets/<target>/`. */
 export function orcadStandaloneTemplateTargetFilenames(target: string): string[] {
-  return ['.server-target', ...orcadStandaloneTargetNativeArtifacts(target)]
+  return ['.server-target', '.build-hash', ...orcadStandaloneTargetNativeArtifacts(target)]
 }

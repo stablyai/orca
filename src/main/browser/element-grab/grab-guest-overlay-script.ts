@@ -30,15 +30,18 @@ export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('d
   var currentEl = null;
 ${GRAB_GUEST_LABEL_PLACEMENT_SCRIPT}
 ${GRAB_GUEST_DOM_NAV_SCRIPT}
-  function updateHighlight(el) {
-    if (!el || el === document.documentElement || el === document.body) {
+  function updateHighlight(el, boundsCache) {
+    var doc = el ? pickerFrameDom.ownerDocument(el) : null;
+    var rect = el && doc && el !== doc.documentElement && el !== doc.body
+      ? pickerFrameDom.rect(el, document, 'visible', boundsCache)
+      : null;
+    if (!rect) {
       highlightBox.style.display = 'none';
       hoverLabel.style.display = 'none';
       currentEl = null;
       return;
     }
     currentEl = el;
-    var rect = el.getBoundingClientRect();
     highlightBox.style.left = rect.x + 'px';
     highlightBox.style.top = rect.y + 'px';
     highlightBox.style.width = rect.width + 'px';
@@ -65,23 +68,16 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
 
   var lastPointer = null;
   var hoverMarked = null;
-  function hitAt(x, y) {
+  var hoverFrame = 0;
+  function hitAt(x, y, boundsCache) {
     // Exclude the overlay from hit testing to find the page element underneath.
+    var previous = host.style.pointerEvents;
     host.style.pointerEvents = 'none';
-    var el = document.elementFromPoint(x, y);
-    // Document hit-testing stops at a shadow host; closed roots stay opaque.
-    // Page code can shadow shadowRoot (e.g. a form control named "shadowRoot"); keep the deepest real hit.
     try {
-      while (el && el.shadowRoot) {
-        var inner = el.shadowRoot.elementFromPoint(x, y);
-        if (!inner || inner === el) break;
-        el = inner;
-      }
-    } catch (err) {
+      return pickerFrameDom.hit(document, x, y, boundsCache);
     } finally {
-      host.style.pointerEvents = 'all';
+      host.style.pointerEvents = previous;
     }
-    return el;
   }
   // The outline follows a frame later; a pick or hover read hit-tests now, like the preload's trusted pointer.
   function settleHover() {
@@ -90,8 +86,8 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       return;
     }
     if (!lastPointer) return;
-    var el = hitAt(lastPointer.x, lastPointer.y);
-    if (el) updateHighlight(el);
+    var boundsCache = new Map();
+    updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
   }
 
   function onPointerMove(e) {
@@ -104,9 +100,13 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
       }
       resetDomNav();
     }
-    var el = hitAt(e.clientX, e.clientY);
-    if (el) {
-      requestAnimationFrame(function() { if (!navActive) updateHighlight(el); });
+    if (!hoverFrame) {
+      hoverFrame = requestAnimationFrame(function() {
+        hoverFrame = 0;
+        if (navActive || !lastPointer) return;
+        var boundsCache = new Map();
+        updateHighlight(hitAt(lastPointer.x, lastPointer.y, boundsCache), boundsCache);
+      });
     }
   }
 
@@ -128,6 +128,10 @@ ${GRAB_GUEST_DOM_NAV_SCRIPT}
   }
 
   function stopPointerInput() {
+    if (hoverFrame) {
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = 0;
+    }
     window.removeEventListener('mousemove', onPointerMove, true);
     window.removeEventListener('keydown', onOverlayKeyDown, true);
     PRESS_EVENTS.forEach(function(type) { window.removeEventListener(type, onPress, true); });
@@ -192,7 +196,9 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
       stopTrackingSelection();
       resetDomNav();
       currentEl = null;
-      if (hoverMarked) hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)});
+      if (hoverMarked) {
+        try { hoverMarked.removeAttribute(${JSON.stringify(BROWSER_GRAB_HOVER_ATTRIBUTE)}); } catch(e) {}
+      }
       hoverMarked = null;
       try { host.remove(); } catch(e) {}
     }

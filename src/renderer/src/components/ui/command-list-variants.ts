@@ -29,7 +29,9 @@ export const commandItemVariants = cva('', {
       default: '',
       workspace: 'px-3 py-2 text-xs',
       flush: 'p-0',
-      menu: 'rounded-md px-2.5 py-[5px] text-[13px] leading-4'
+      menu: 'rounded-md px-2.5 py-[5px] text-[13px] leading-4',
+      // Title + subtitle rows in a field-anchored picker: 40px with the check column 6px in from a p-1 list.
+      picker: 'min-h-10 gap-2 rounded-md py-1 pr-1 pl-1.5'
     },
     // Cmd+J's workspace row box: titles share one column across row kinds.
     shape: {
@@ -55,6 +57,9 @@ export const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1
       default: 'border-b border-border',
       framed: 'rounded-md border border-input',
       menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
+      pill: 'h-7 rounded-md border border-transparent bg-muted/70 px-2 py-0 transition-[background-color,border-color] focus-within:border-border focus-within:bg-background',
+      // 36px search over `picker` rows; px-2.5 puts the icon on the rows' check column.
+      picker: 'h-9 border-b border-border px-2.5 py-0',
       palette:
         'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
     }

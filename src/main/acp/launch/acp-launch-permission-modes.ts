@@ -63,6 +63,40 @@ export function recordAcpLaunchPermission(
   }
 }
 
+/** The arguments a full-access launch adds to the agent's plain ones. */
+export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] {
+  const plain = new Set(spec.args({ fullAccess: false, pluginDirs: [] }))
+  return spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
+}
+
+/** The session modes a live pick reads on a shared server that strips every launch grant: there Orca
+ *  holds full access per chat, so a Full-access launch moves live to any mode. A launch short of Full
+ *  access, whose picks could only loosen it, or a chat off such a server reads its own modes. */
+export function acpSharedLivePermissionModes(
+  session: {
+    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'sharedServer'>
+    connection: { readonly shared?: true }
+    launchArgsGrantFullAccess: boolean
+  },
+  mode: AgentChatPermissionChoice
+): Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined {
+  const { spec } = session
+  if (
+    mode === 'own' ||
+    !session.launchArgsGrantFullAccess ||
+    !session.connection.shared ||
+    !spec.permissionModeConfig?.fullAccessAtLaunch ||
+    typeof spec.sharedServer !== 'object'
+  ) {
+    return undefined
+  }
+  const stripped = spec.sharedServer.stripArgs ?? []
+  if (!acpLaunchGrantArgs(spec).every((arg) => stripped.includes(arg))) {
+    return undefined
+  }
+  return acpLaunchPermissionModes(spec, mode === 'full-access')
+}
+
 /** A launch's permission facts: Orca's session modes, the starting choice, and whether the agent's
  *  own arguments hold full access, which only a restart can take away. */
 export function acpLaunchPermission(
@@ -70,11 +104,10 @@ export function acpLaunchPermission(
   fullAccess: boolean,
   permission: AgentChatPermissionChoice | undefined
 ) {
-  const args = (grant: boolean) => spec.args({ fullAccess: grant, pluginDirs: [] }).join('\0')
   return {
     permissionModes: acpLaunchPermissionModes(spec, fullAccess),
     permission: permission ?? (spec.autonomousTools ? 'own' : 'ask'),
-    launchArgsGrantFullAccess: fullAccess && args(true) !== args(false)
+    launchArgsGrantFullAccess: fullAccess && acpLaunchGrantArgs(spec).length > 0
   }
 }
 

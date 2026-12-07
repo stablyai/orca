@@ -128,9 +128,8 @@ export function createAcpModelCatalogProbe(
         let models: AgentSessionModelOption[], attemptedModels: string[] | undefined
         const authSnapshot = spec.captureAuthSnapshot?.({ antigravityChatAuth, env, envToDelete })
         try {
-          await prepareAcpListingAccount(spec, env, antigravityChatAuth, () =>
-            assertStructuredAgentResolutionCurrent(operation)
-          )
+          const current = () => assertStructuredAgentResolutionCurrent(operation)
+          await prepareAcpListingAccount(spec, env, antigravityChatAuth, current, envToDelete)
           const launch = {
             command,
             args: [...prefixArgs, ...spec.args({ fullAccess: false, pluginDirs: [] })],
@@ -177,10 +176,10 @@ export function createAcpModelCatalogProbe(
               try {
                 assertStructuredAgentResolutionCurrent(operation)
                 const base = spec.args({ fullAccess: false, pluginDirs: [], model })
-                const args = [
-                  ...prefixArgs,
-                  ...(folderArgs && folder ? await folderArgs(folder.path, base, env) : base)
-                ]
+                const auth = { env, antigravityChatAuth }
+                const listed =
+                  folderArgs && folder ? await folderArgs(folder.path, base, env, auth) : base
+                const args = [...prefixArgs, ...listed]
                 assertStructuredAgentResolutionCurrent(operation)
                 return await runAgentModelCatalogSession<
                   AcpModelCatalogSessionConnection,
@@ -202,18 +201,12 @@ export function createAcpModelCatalogProbe(
                       operation,
                       selectedModels,
                       model,
-                      spec.dialect.effortChangesModel ? ready : undefined,
-                      (result) =>
-                        publish?.(
-                          {
-                            ...result,
-                            models: [...result.models],
-                            attemptedModels: [...result.attemptedModels],
-                            origin: 'probe',
-                            complete: false
-                          },
-                          true
-                        ),
+                      spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts
+                        ? ready
+                        : undefined,
+                      publish
+                        ? (result) => publish({ ...result, origin: 'probe', complete: false }, true)
+                        : undefined,
                       publish?.defer && publish.demanded
                         ? {
                             defer: (read, known) =>
@@ -225,7 +218,7 @@ export function createAcpModelCatalogProbe(
                           }
                         : undefined,
                       gate.onSession(started),
-                      { env, antigravityChatAuth }
+                      auth
                     ),
                   run
                 )

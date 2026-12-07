@@ -31,6 +31,7 @@ export const UI_STATE_DISPOSITIONS = {
   acknowledgedAgentsByPaneKey: moveDisposition(38, { note: 'Pane keys are kept.' }),
   activityClearedAtByPaneKey: moveDisposition(38, { note: 'Pane keys are kept.' }),
   manuallyUnreadTurnsByPaneKey: moveDisposition(38, { note: 'Pane keys are kept.' }),
+  teammateActivityMarks: moveDisposition(38, { note: 'Pane keys are kept.' }),
   trustedOrcaHooks: notApplicableDisposition(
     40,
     'Kept by repoId, which the move keeps; wsl-moved-repo-ui-retention.ts stops the trust prune dropping it.'
@@ -96,6 +97,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'markdownTocPanelWidth',
   'combinedDiffFileTreeWidth',
   'groupBy',
+  'groupByHost',
   'sortBy',
   'projectOrderBy',
   'showActiveOnly',
@@ -208,6 +210,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',
   '_grokStatusBarDefaultAdded',
+  '_groupByHostFromHostFilterMigrated',
   '_hostWorktreeCardPropertyDefaulted',
   '_inlineAgentsDefaultedForAllUsers',
   '_inlineAgentsDefaultedForExperiment',

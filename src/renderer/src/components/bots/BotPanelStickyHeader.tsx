@@ -3,12 +3,16 @@
 // keeps as its own, so it never moves as it pins: Chromium pins sticky boxes inside the scroller's
 // padding, so `-top-3` pins it at the very top. Its 10 px bottom pad, taken back out of the list's
 // 14 px gap, balances the pinned band without moving anything. A divider shows only while rows are under it.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 
 /** For the list under the header: anything in it scrolled to (Tab, Back) lands below the pinned band
  *  (12 + 44 + 10 px) with 8 px of air, not under it. A margin on the list rather than the scroller's scroll-padding,
  *  which would scroll the list back to the top whenever a header control takes focus. */
 export const BOT_PANEL_STICKY_HEADER_CLEARANCE = '[&_*]:scroll-mt-[74px]'
+
+/** Clearance when the bound-project ambient chip (~28 px) sits below the header row. */
+export const BOT_PANEL_STICKY_HEADER_WITH_PROJECT_CLEARANCE = '[&_*]:scroll-mt-[102px]'
 
 export function revealFocusBelowBotPanelHeader(control: HTMLElement, row = control): void {
   const header = row
@@ -20,22 +24,7 @@ export function revealFocusBelowBotPanelHeader(control: HTMLElement, row = contr
 }
 
 export function BotPanelStickyHeader({ children }: { children: ReactNode }): React.JSX.Element {
-  const sentinel = useRef<HTMLDivElement | null>(null)
-  const [scrolledUnder, setScrolledUnder] = useState(false)
-  useEffect(() => {
-    const node = sentinel.current
-    const root = node?.parentElement
-    if (!node || !root || typeof IntersectionObserver === 'undefined') {
-      return
-    }
-    // A zero-height sentinel stops intersecting on the first positive scroll offset.
-    const observer = new IntersectionObserver(
-      ([entry]) => setScrolledUnder(entry ? !entry.isIntersecting : false),
-      { root }
-    )
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
+  const [sentinel, scrolledUnder] = useScrolledUnder()
   return (
     <>
       <div

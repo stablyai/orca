@@ -49,6 +49,23 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(harness.currentStatusKind).toBe('live')
   })
 
+  it('drops stale ensureRemotePageWithTab metadata when invalidated before the open tabShow resolves', async () => {
+    const harness = createHarness({ supportsScreencast: () => true })
+    harness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+    const tabShowGate = harness.holdNextTabShow()
+
+    harness.lifecycle.open()
+    await settle()
+
+    // Navigation invalidates older tab reads while open()'s browser.tabShow is still on the wire.
+    harness.lifecycle.session.invalidateTabInfoReads()
+    tabShowGate.release()
+    await settle()
+
+    expect(harness.appliedTitles).toEqual([])
+    expect(harness.streams).toHaveLength(1)
+  })
+
   it("asks once about the streamed page's dialog and answers it on the host", async () => {
     const harness = createHarness()
     await openStreamAndConfirmReady(harness)
@@ -754,5 +771,50 @@ describe('RemoteBrowserStreamLifecycle fast startup and binary control', () => {
     await vi.advanceTimersByTimeAsync(15_000)
     expect(harness.streams).toHaveLength(1)
     expect(harness.syncViewportLog).toEqual(['page-1'])
+  })
+
+  it('surfaces real forbidden refusals without masking them as unreachable or retrying', async () => {
+    const refusalMessage = 'A teammate only uses their own computer.'
+    const callRpc = async (_target: unknown, method: string): Promise<unknown> => {
+      if (method === 'status.get') {
+        return { capabilities: ['browser.screencast.v1'] }
+      }
+      if (method === 'browser.tabShow') {
+        throw rpcError('forbidden', refusalMessage)
+      }
+      return {}
+    }
+    const openHarness = createHarness({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub answers each method with the reply shape its caller reads.
+      callRpc: callRpc as NonNullable<Parameters<typeof createHarness>[0]>['callRpc']
+    })
+    openHarness.seedStoredHandle({ environmentId: 'env-1', remotePageId: 'page-1' })
+
+    openHarness.lifecycle.open()
+    await settle()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(openHarness.currentStatusKind).toBe('stopped')
+    expect(openHarness.currentError).toBe(refusalMessage)
+    expect(openHarness.subscribeAttempts).toBe(0)
+
+    const restartHarness = createHarness()
+    await openStreamAndConfirmReady(restartHarness)
+    restartHarness.failEverySubscribe(rpcError('forbidden', refusalMessage))
+    const attemptsBeforeDrop = restartHarness.subscribeAttempts
+    restartHarness.streams[0]!.emitEnd()
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(restartHarness.currentStatusKind).toBe('stopped')
+    expect(restartHarness.currentError).toBe(refusalMessage)
+    expect(restartHarness.subscribeAttempts - attemptsBeforeDrop).toBe(1)
+
+    const streamErrorHarness = createHarness()
+    await openStreamAndConfirmReady(streamErrorHarness)
+    streamErrorHarness.streams[0]!.emitTransportError('forbidden', refusalMessage)
+    await settle()
+
+    expect(streamErrorHarness.currentStatusKind).toBe('stopped')
+    expect(streamErrorHarness.currentError).toBe(refusalMessage)
   })
 })
