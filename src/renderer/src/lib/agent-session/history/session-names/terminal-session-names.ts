@@ -141,6 +141,8 @@ function applyMutations(
           ? lastUsedAt(stored) > lastUsedAt(mutation.entry)
           : stored.savedAt > mutation.entry.savedAt)
       ) {
+        // Declined, so a refused write must not keep it to replay later.
+        resolved?.pop()
         continue
       }
       if (
@@ -227,9 +229,11 @@ function record(mutations: readonly Mutation[]): void {
     // The first change reads storage as a write would, so checks after it see other windows' names.
     entries = readCurrent()
   }
-  batched.push(...mutations)
-  // Later reads in the batch see these, as they would after a write.
-  applyMutations(loaded(), mutations)
+  // Later reads in the batch see these, as they would after a write. Hold them as decided, so a
+  // handoff commits with the naming time it kept, not as a newer name.
+  const resolved: Mutation[] = []
+  applyMutations(loaded(), mutations, false, resolved)
+  batched.push(...resolved)
 }
 
 /** Runs `run` with every save and forget it makes written to storage together when it ends. */

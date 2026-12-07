@@ -32,6 +32,7 @@ function writeFromOtherWindow(sessionId: string, title: string, savedAt: number)
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   localStorage.clear()
 })
 
@@ -71,5 +72,47 @@ describe('batched terminal session name writes', () => {
     })
 
     expect(getSavedTerminalSessionName('local', 'claude', 's')).toBe('Theirs')
+  })
+
+  it('keeps a newer name another window saves while a held handoff of the older name waits', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100)
+    save('s', 'Old')
+
+    vi.setSystemTime(300)
+    batchTerminalSessionNameWrites(() => {
+      // The same name moves to another tab: not a newer name, so it keeps its naming time.
+      saveTerminalSessionName({
+        executionHostId: 'local',
+        sessionId: 's',
+        agent: 'claude',
+        tabId: 'tab-moved',
+        title: 'Old'
+      })
+      writeFromOtherWindow('s', 'New', 200)
+    })
+
+    expect(getSavedTerminalSessionName('local', 'claude', 's')).toBe('New')
+  })
+
+  it('does not bring back a declined held save after a refused write', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+
+    batchTerminalSessionNameWrites(() => {
+      save('s', 'Mine')
+      save('u', 'Unrelated')
+      writeFromOtherWindow('s', 'Theirs', 2_000)
+      vi.spyOn(localStorage, 'setItem').mockImplementationOnce(() => {
+        throw new Error('quota')
+      })
+    })
+    // The other window then clears the name; this window's next write must not restore it.
+    const stored = JSON.parse(localStorage.getItem(TERMINAL_SESSION_NAMES_STORAGE_KEY) ?? '{}')
+    delete stored[terminalSessionNameKey('local', 's')]
+    localStorage.setItem(TERMINAL_SESSION_NAMES_STORAGE_KEY, JSON.stringify(stored))
+    save('v', 'Later')
+
+    expect(getSavedTerminalSessionName('local', 'claude', 's')).toBeNull()
   })
 })

@@ -72,30 +72,43 @@ function seedNamedClaudeTabs(count: number): void {
   })
 }
 
-function storageWrites(spy: ReturnType<typeof vi.spyOn>): number {
-  return spy.mock.calls.filter(([key]) => key === TERMINAL_SESSION_NAMES_STORAGE_KEY).length
+let nameWrites = 0
+let stopCountingWrites: (() => void) | null = null
+
+/** Counts writes of the name blob while still writing it. */
+function countNameWrites(): void {
+  const setItem = localStorage.setItem.bind(localStorage)
+  const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
+    if (key === TERMINAL_SESSION_NAMES_STORAGE_KEY) {
+      nameWrites += 1
+    }
+    setItem(key, value)
+  })
+  stopCountingWrites = () => spy.mockRestore()
 }
 
 describe('terminal session name writes', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
+    nameWrites = 0
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
+    stopCountingWrites?.()
+    stopCountingWrites = null
     localStorage.clear()
     useAppStore.setState(useAppStore.getInitialState(), true)
   })
 
   it('saves a restored fleet of named tabs in one storage write', () => {
     seedNamedClaudeTabs(40)
-    const setItem = vi.spyOn(localStorage, 'setItem')
+    countNameWrites()
 
     reconcileTerminalSessionNames(useAppStore.getState())
 
-    expect(storageWrites(setItem)).toBe(1)
+    expect(nameWrites).toBe(1)
     expect(getSavedTerminalSessionName('local', 'claude', 's-0')).toBe('Name 0')
     expect(getSavedTerminalSessionName('local', 'claude', 's-39')).toBe('Name 39')
     const stored = JSON.parse(localStorage.getItem(TERMINAL_SESSION_NAMES_STORAGE_KEY) ?? '{}')
@@ -103,9 +116,11 @@ describe('terminal session name writes', () => {
   })
 
   it('shows a batch its own saves before they reach storage, and notifies once', () => {
-    const listener = vi.fn()
-    const unsubscribe = subscribeTerminalSessionNames(listener)
-    const setItem = vi.spyOn(localStorage, 'setItem')
+    let notifications = 0
+    const unsubscribe = subscribeTerminalSessionNames(() => {
+      notifications += 1
+    })
+    countNameWrites()
 
     batchTerminalSessionNameWrites(() => {
       for (const id of ['a', 'b', 'c']) {
@@ -118,11 +133,11 @@ describe('terminal session name writes', () => {
         })
       }
       expect(getSavedTerminalSessionName('local', 'claude', 'b')).toBe('Name b')
-      expect(storageWrites(setItem)).toBe(0)
+      expect(nameWrites).toBe(0)
     })
 
-    expect(storageWrites(setItem)).toBe(1)
-    expect(listener).toHaveBeenCalledTimes(1)
+    expect(nameWrites).toBe(1)
+    expect(notifications).toBe(1)
     unsubscribe()
   })
 })
