@@ -12,13 +12,31 @@ export async function botRequestsTurnAnswered(
   reads: Pick<JournalSqlReads, 'turnAttribution' | 'operationWindow'>,
   turnId: string,
   isBotRequest: (messageId: string) => boolean,
-  { reportFallback }: { reportFallback: boolean }
+  {
+    reportFallback,
+    parentRequestOf
+  }: {
+    reportFallback: boolean
+    /** Parent request answered by a child whose reply or notice woke this turn, so intervening
+     *  request turns never strand it. */
+    parentRequestOf?: (messageId: string) => string | null
+  }
 ): Promise<string[]> {
   const { messages } = await reads.turnAttribution(turnId, Number.MAX_SAFE_INTEGER)
   if (!messages?.length) {
     return []
   }
-  const requests = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
+  const direct = messages.flatMap((item) => botRequestIdsOf(item.body, isBotRequest))
+  const wokenParents =
+    reportFallback && parentRequestOf
+      ? messages.flatMap((item) =>
+          botRequestIdsOf(item.body, (id) => !isBotRequest(id)).flatMap((messageId) => {
+            const parentId = parentRequestOf(messageId)
+            return parentId && isBotRequest(parentId) ? [parentId] : []
+          })
+        )
+      : []
+  const requests = [...new Set([...direct, ...wokenParents])]
   if (requests.length > 0 || !reportFallback || messages.some((item) => !isAgentMail(item.body))) {
     return requests
   }

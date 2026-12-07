@@ -270,7 +270,19 @@ async function settleBotRequests(
     await (await requireStructuredHost(runtime)).journalReads(sessionId),
     turnId,
     (messageId) => db.getBotRequest(messageId) !== undefined,
-    { reportFallback: !refusedSend }
+    {
+      reportFallback: !refusedSend,
+      parentRequestOf: (messageId) => {
+        // Select only reply_to and thread_id by PK — avoids hydrating message bodies.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects nullable TEXT columns from messages by PK.
+        const row = db.db
+          .prepare('SELECT reply_to, thread_id FROM messages WHERE id = ?')
+          .get(messageId) as { reply_to: string | null; thread_id: string | null } | undefined
+        const childId = row?.reply_to ?? row?.thread_id
+        const child = childId ? botRequestRecord(db, childId) : null
+        return child?.fromBotId === bot.id ? (child.answersRequest ?? null) : null
+      }
+    }
   )
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.flatMap((id) => {

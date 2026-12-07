@@ -658,3 +658,54 @@ it('drops a read-but-unanswered handoff addressed through a Run when its coordin
     expect.stringContaining("WorkerBot's chat was deleted before it answered your handoff")
   ])
 })
+
+it('revisits a held parent on its child wake even after an intervening unrelated request turn', async () => {
+  const parent = admitHandoff({
+    subject: 'held parent',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  send('m1', parent, null, { turn: TURN_A, via: 'start' })
+  turn('turn-a', 'm1', 'running')
+  const child = admitHandoff({
+    subject: 'delegated child',
+    from: 'orca_session_id:chat',
+    to: 'orca_session_id:child-chat',
+    fromBotId: 'helper',
+    fromBotName: 'Helper',
+    toBotId: 'worker-bot',
+    toBotName: 'WorkerBot',
+    record: { answersRequest: parent }
+  })
+  turn('turn-a', 'm1', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-a', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(parent)).toBeNull()
+
+  // Intervening unrelated request Q runs and becomes the newest acting turn.
+  const unrelated = admitHandoff({
+    subject: 'intervening request',
+    record: { askedInConversation: 'slack-dm' }
+  })
+  send('m2', unrelated, null, { turn: TURN_B, via: 'start' })
+  turn('turn-b', 'm2', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-b', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(unrelated)).toBe('unanswered')
+  expect(db.getBotRequestOutcome(parent)).toBeNull()
+
+  // Child later answers, waking chat via a reply carrying replyTo = child; turn-r must still revisit parent.
+  expect(db.recordBotAnswer(child)).toEqual({ posted: false })
+  const wakeReply = db.insertMessage({
+    from: 'orca_session_id:child-chat',
+    to: 'orca_session_id:chat',
+    subject: 'Re: delegated child',
+    body: 'done',
+    type: 'status',
+    replyTo: child,
+    threadId: child,
+    runId
+  })
+  send('m3', wakeReply.id, null, { turn: TURN_R, via: 'start' })
+  turn('turn-r', 'm3', 'success')
+  await settleBotRequestTurn(runtime(), 'chat', 'turn-r', { outcome: 'success' })
+  expect(db.getBotRequestOutcome(parent)).toBe('unanswered')
+  expect(notices()).toHaveLength(2)
+})
