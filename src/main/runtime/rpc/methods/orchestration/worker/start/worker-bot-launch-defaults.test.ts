@@ -28,6 +28,7 @@ import {
   type OrchestrationSessionCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { openRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
+import { serverStartOptions } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import {
   recordRemoteStart,
   reserveRemotePlacement
@@ -632,6 +633,37 @@ describe('worker-start bot workerLaunch precedence and cross-agent safety', () =
       model: 'gpt-5.2-codex',
       effort: 'high'
     })
+    expect(serverStartOptions(remoteSameAgentRetry)).toMatchObject({
+      botWorkerLaunchFallback: {
+        agent: 'codex',
+        model: 'gpt-5.2-codex',
+        effort: 'high'
+      }
+    })
+
+    // Surrounding whitespace saved in bot.workerLaunch is trimmed so remote WorkerStartParams validation never rejects it.
+    vi.mocked(runtime.bots.list).mockReturnValue([
+      makeBot({
+        agent: 'codex',
+        workerLaunch: { model: '  gpt-5.2-codex  ', options: { effort: ' high ' } }
+      })
+    ])
+    const trimmedRemoteRetry = withBotWorkerLaunchDefaults(runtime, db, {
+      params: {
+        from: BOT_ADDRESS,
+        task: remoteTask.id,
+        on: 'remote-box',
+        retryOf: 'ctx_remote_1',
+        agent: 'codex'
+      },
+      callerSession: makeBotCaller()
+    })
+    expect(trimmedRemoteRetry.botWorkerLaunchFallback).toEqual({
+      agent: 'codex',
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+    vi.mocked(runtime.bots.list).mockReturnValue([bot])
 
     // Non-peer callers cannot forge botWorkerLaunchFallback.
     await expect(
