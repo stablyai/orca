@@ -148,9 +148,12 @@ function buildWorktreeIdentityAliasesIndex(
         sep = alias.indexOf(WORKTREE_ID_SEPARATOR, sep + WORKTREE_ID_SEPARATOR.length)
       }
     }
-    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const normalizedWorktreeId = isWorktreeHostIdentity(alias)
+      ? getWorktreeIdFromHostIdentity(alias)
+      : alias
+    const repoId = getRepoIdFromWorktreeId(normalizedWorktreeId)
     if (repoId) {
-      pushToMapArray(worktreeIdsByRepoId, repoId, worktreeId)
+      pushToMapArray(worktreeIdsByRepoId, repoId, normalizedWorktreeId)
     }
   }
   return { byHostId, byHostRepoPrefix, byWorktreeId, worktreeIdsByRepoId }

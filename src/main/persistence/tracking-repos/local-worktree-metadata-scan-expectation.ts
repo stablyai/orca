@@ -100,12 +100,12 @@ export function indexMetadataAliasesForWorktreeIds(
       if (repoPrefix !== undefined && !worktreeId.startsWith(repoPrefix)) {
         continue
       }
-      const matchingAliases = aliasIndex.byWorktreeId.get(worktreeId)
-      if (matchingAliases?.length) {
-        indexed.set(
-          worktreeId,
-          matchingAliases.map((alias): MetadataAliasEntry => [alias, aliases[alias]!])
-        )
+      const entries = aliasIndex.byWorktreeId
+        .get(worktreeId)
+        ?.filter((alias) => Object.hasOwn(aliases, alias))
+        .map((alias): MetadataAliasEntry => [alias, aliases[alias]!])
+      if (entries?.length) {
+        indexed.set(worktreeId, entries)
       }
     }
     return indexed
@@ -185,7 +185,9 @@ export function captureNativeLocalWorktreeMetadataScanExpectation(
             alias.startsWith(`${LOCAL_HOST_IDENTITY_PREFIX}${repoPrefix}`)
           )
       for (const alias of localAliases) {
-        candidateIds.add(alias.slice(LOCAL_HOST_IDENTITY_PREFIX.length))
+        if (Object.hasOwn(aliases, alias)) {
+          candidateIds.add(alias.slice(LOCAL_HOST_IDENTITY_PREFIX.length))
+        }
       }
     }
   }
