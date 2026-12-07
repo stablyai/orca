@@ -1,3 +1,7 @@
+import {
+  readWorkerLifecycleMasterFd,
+  hasAsyncForegroundGroupReader
+} from './subprocess-handle-observation'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
@@ -24,15 +28,6 @@ export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOw
 
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
-
-function hasAsyncForegroundGroupReader(
-  proc: pty.IPty
-): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
-  return (
-    'getForegroundProcessGroupAsync' in proc &&
-    typeof proc.getForegroundProcessGroupAsync === 'function'
-  )
-}
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -290,6 +285,7 @@ export function createDaemonPtySubprocessHandle(args: {
     },
     onData: (cb) => events.onData(cb),
     onExit: (cb) => events.onExit(cb),
+    getMasterFd: () => readWorkerLifecycleMasterFd(proc, !dead && !disposed && !masterRetired),
     detachWithoutKilling: () => {
       if (disposed) {
         return

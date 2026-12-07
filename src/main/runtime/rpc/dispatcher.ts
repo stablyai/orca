@@ -1,8 +1,8 @@
+import type { DispatcherOptions, AdmittedUnaryCall } from './dispatch/dispatcher-call-types'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
-  type RpcAnyMethodDeclaration,
   type RpcEnvelopeMeta,
   type RpcMethod,
   type RpcRequest,
@@ -13,7 +13,6 @@ import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
 import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import type { OrchestrationEntryCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationDispatchRouting } from './orchestration/orchestration-dispatch-routing'
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
@@ -23,23 +22,9 @@ import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
-import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { LazyRpcMethodLoader } from './lazy-rpc-method-group'
 
-export type DispatcherOptions = {
-  runtime: OrcaRuntimeService
-  methods: readonly RpcAnyMethodDeclaration[]
-  /** Optional lazy method groups loaded on first dispatch of a matching method name. */
-  lazyGroups?: readonly LazyRpcMethodGroup[]
-  /** Pins every call to this scope, for in-process bridges that relay a non-owner caller. */
-  callerScope?: RpcCallerScope
-}
-
-type AdmittedUnaryCall = {
-  request: RpcRequest
-  method: RpcMethod
-  params: unknown
-  caller: OrchestrationEntryCaller | undefined
-}
+export type { DispatcherOptions } from './dispatch/dispatcher-call-types'
 
 export class RpcDispatcher {
   private readonly runtime: OrcaRuntimeService
@@ -235,7 +220,8 @@ export class RpcDispatcher {
       request,
       params,
       caller,
-      context.signal
+      context.signal,
+      context.callerScope
     )
     if (compatibility.handled) {
       return compatibility.result
@@ -264,6 +250,9 @@ export class RpcDispatcher {
       context,
       legacyCoordinator,
       (callerFingerprint, mutation) => {
+        if (context.callerScope?.kind === 'worker-lifecycle') {
+          context.callerScope.admission.assertActive()
+        }
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
         // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
         // A layout-write method's reply already waits, and names the frame after its writes.
@@ -279,7 +268,14 @@ export class RpcDispatcher {
                 ...context,
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,
-                recordMutationReceipt: mutation?.recordReceipt,
+                recordMutationReceipt: mutation
+                  ? (receipt) => {
+                      if (context.callerScope?.kind === 'worker-lifecycle') {
+                        context.callerScope.admission.validateResponse?.(receipt)
+                      }
+                      mutation.recordReceipt(receipt)
+                    }
+                  : undefined,
                 markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
                 markMutationEffectPossible: mutation?.markEffectPossible,
                 checkpointMutationReceipt: mutation?.checkpointReceipt,

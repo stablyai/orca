@@ -38,6 +38,7 @@ type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSession
 
 /** Claim ready only for proven turn start or unsupported observation; supported-but-unobserved starts remain start_unknown. */
 export async function deliverAndSettleWorkerStartReadiness(args: {
+  lifecycleTransport?: 'worker-done-mcp'
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   run: RunRow
@@ -79,6 +80,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         prompt: args.carriedPromptDelivery
       }
     : await deliverWorkerDispatchPreamble({
+        lifecycleTransport: args.lifecycleTransport,
         runtime,
         db,
         structuredSession,

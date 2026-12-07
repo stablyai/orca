@@ -1,32 +1,22 @@
+import type { LocalWorkerStartInput } from './local-worker-start-input'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
-import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type {
-  DispatchContextRow,
-  RunRow,
-  TaskRow
-} from '../../../../../orchestration/db/orchestration-records'
-import type { OrchestrationEntryCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
 import {
   refuseUnmatchedWorkerSelector,
   workerStartTargetLabel
 } from './worker-start-selector-refusal'
 import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
+import {
+  EXISTING_WORKTREE_SETUP,
+  type placeWorkerAgent
+} from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
-import type { WorkerStartInput } from './worker-start-input'
-import type { CoordinatorChatPermission } from './worker-chat-permission'
 import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
-import { failWorkerStartWithReceipt } from './worker-start-receipt'
 import {
   assertExplicitWorkerUsable,
   explicitWorkerWorkspace
@@ -43,36 +33,15 @@ import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
 import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
-import type { WorkerStartMutation } from './worker-start-mutation'
 import {
   prepareWorkerStartCard,
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
-import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
+import { createWorkerStartLifecycle } from './worker-start-lifecycle'
 
-export async function startLocalWorker(args: {
-  params: WorkerStartInput
-  runtime: OrcaRuntimeService
-  db: OrchestrationDb
-  /** Called only once effect-free validation passes, so a refused start binds no new Run. */
-  bindRun: () => RunRow
-  taskDeps: string[] | undefined
-  coordinator: OrchestrationCallerIdentity | null
-  callerSession?: OrchestrationEntryCaller
-  /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
-  callerScope?: RpcCallerScope
-  existingTask?: TaskRow
-  orchestrationMutation?: WorkerStartMutation
-  /** Settings-driven; the executing host still gets to refuse below. */
-  mode: WorkerStartModeReceipt
-  parentPermission: CoordinatorChatPermission | undefined
-  /** Stamped on the Dispatch so the workers this one starts start as chats too. */
-  chatLineage?: boolean
-  /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
-  helperCreator?: DispatchContextRow
-  followUp?: WorkerFollowUp
-}): Promise<unknown> {
+export async function startLocalWorker(args: LocalWorkerStartInput): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
@@ -151,8 +120,9 @@ export async function startLocalWorker(args: {
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
   let result: unknown
+  const lifecycle = createWorkerStartLifecycle(runtime, run.id, started)
   const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
-    failWorkerStartWithReceipt({
+    lifecycle.fail({
       runtime,
       structuredSession: placed?.structuredSession ?? null,
       db,
@@ -179,7 +149,7 @@ export async function startLocalWorker(args: {
     })
   }
   try {
-    placed = await placeWorkerAgent({
+    placed = await lifecycle.place({
       runtime,
       db,
       dispatchId: started.dispatch.id,
@@ -251,12 +221,14 @@ export async function startLocalWorker(args: {
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
+      const lifecycleTransport = await lifecycle.activate(handle, deliveryDeadline)
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
       return deliverAndSettleWorkerStartReadiness({
         runtime,
         db,
+        ...(lifecycleTransport ? { lifecycleTransport: 'worker-done-mcp' as const } : {}),
         run,
         task: placement.extraSpec
           ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }

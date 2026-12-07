@@ -17,6 +17,10 @@ import { interruptedAcknowledgedCheck } from '../routing'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { currentDispatchAssigneeRun } from './recipient-routing'
 import { asRecoveredAssignee } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
+import {
+  fitWorkerLifecycleMail,
+  selectWorkerLifecycleMail
+} from './worker-lifecycle-mail-selection'
 
 export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   const {
@@ -63,6 +67,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     if (activeDispatch) {
       const current = db.getActiveDispatchForIdentity(handle, paneKey)
       if (current?.id === activeDispatch.id) {
+        args.revalidateCaller?.()
         // Re-attachment during awaits can retain the id while changing the pane, or the process.
         if (holdsDispatch(current)) {
           return
@@ -79,6 +84,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
           processIncarnation: args.processIncarnation()
         })
       ) {
+        args.revalidateCaller?.()
         return
       }
     }
@@ -108,24 +114,26 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   }
 
   if (activeDispatch) {
-    await routeDirectSnapshot(activeDispatch.run_id, handle, (throughSequence) =>
-      db.routeUnreadDirectMessagesToDispatchMailbox(
+    await routeDirectSnapshot(activeDispatch.run_id, handle, (throughSequence) => {
+      args.revalidateCaller?.()
+      return db.routeUnreadDirectMessagesToDispatchMailbox(
         activeDispatch.id,
         activeDispatch.run_id,
         handle,
         throughSequence
       )
-    )
+    })
     const assigneeHandle = activeDispatch.assignee_handle
     if (assigneeHandle && assigneeHandle !== handle) {
-      await routeDirectSnapshot(activeDispatch.run_id, assigneeHandle, (throughSequence) =>
-        db.routeUnreadDirectMessagesToDispatchMailbox(
+      await routeDirectSnapshot(activeDispatch.run_id, assigneeHandle, (throughSequence) => {
+        args.revalidateCaller?.()
+        return db.routeUnreadDirectMessagesToDispatchMailbox(
           activeDispatch.id,
           activeDispatch.run_id,
           assigneeHandle,
           throughSequence
         )
-      )
+      })
     }
   }
   await revalidateWorkerMailbox()
@@ -210,7 +218,19 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
           mailboxHandle: address,
           consumerGeneration: workerMailbox.generation,
           consumerSource: activeDispatch ? 'dispatch' : 'attachment',
-          wakeTypes
+          wakeTypes,
+          ...(args.workerLifecycle
+            ? {
+                filterMessages: fitWorkerLifecycleMail,
+                audienceScope: 'worker-lifecycle',
+                selectMessageIds: (limit: number, types?: MessageType[]) =>
+                  selectWorkerLifecycleMail(
+                    db,
+                    { runId: deliveryRunId, mailboxHandle: address, wakeTypes: types },
+                    limit
+                  )
+              }
+            : {})
         },
         revalidate,
         respond: result,

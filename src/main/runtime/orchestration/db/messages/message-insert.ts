@@ -140,20 +140,20 @@ export function insertMessages(this: OrchestrationDb, messages: MessageInsert[])
   }
 }
 
-export function commitWorkerDoneMessageMutation<T>(this: OrchestrationDb, mutation: () => T): T {
+export function commitLifecycleMessageMutation<T>(this: OrchestrationDb, mutation: () => T): T {
   return runLifecycleWriteTransaction(this.db, WORKER_DONE_MESSAGE_SAVEPOINT, mutation)
 }
 
 export type MessageInsertMethods = {
   insertMessage: typeof insertMessage
   insertMessages: typeof insertMessages
-  commitWorkerDoneMessageMutation: typeof commitWorkerDoneMessageMutation
+  commitLifecycleMessageMutation: typeof commitLifecycleMessageMutation
 }
 
 export function attachMessageInsert(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     insertMessage,
     insertMessages,
-    commitWorkerDoneMessageMutation
+    commitLifecycleMessageMutation
   })
 }

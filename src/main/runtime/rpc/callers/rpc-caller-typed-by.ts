@@ -24,7 +24,7 @@ export function typedByOf(context: {
   if (caller?.kind === 'desktop' || isOwnersView(context.callerScope)) {
     return { by: 'host' }
   }
-  if (caller?.kind === 'local-cli') {
+  if (caller?.kind === 'local-cli' || caller?.kind === 'worker-lifecycle') {
     return { by: 'agent' }
   }
   if (caller?.kind !== 'paired-device') {

@@ -91,6 +91,13 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   if (migrationFence) {
     return reject(migrationFence)
   }
+  if (callerScope.kind === 'worker-lifecycle') {
+    try {
+      callerScope.admission.admit(rawRequest)
+    } catch (error) {
+      return reject(mapDispatcherError(rawRequest, meta, error))
+    }
+  }
 
   let peer: ReturnType<typeof admitOrchestrationPeerCall>
   try {

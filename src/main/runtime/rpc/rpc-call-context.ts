@@ -19,7 +19,18 @@ export function rpcCallContext(
   params: unknown
 ): RpcContext {
   const scoped = pinned ? { ...options, callerScope: pinned } : options
-  const context = rpcContextFromTransport(runtime, request, scoped, caller, params)
+  const scope = scoped?.callerScope
+  const transport =
+    scope?.kind === 'worker-lifecycle'
+      ? {
+          callerScope: scope,
+          caller: { kind: 'worker-lifecycle' as const, fingerprint: scope.admission.fingerprint },
+          authenticatedCallerFingerprint: scope.admission.fingerprint,
+          connectionId: scoped?.connectionId,
+          signal: scoped?.signal
+        }
+      : scoped
+  const context = rpcContextFromTransport(runtime, request, transport, caller, params)
   assertTeamAllowsBrowserRpc(request.method, context.caller)
   return context
 }

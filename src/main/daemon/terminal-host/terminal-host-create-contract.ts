@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { WorkerLifecycleSessionLaunch } from '../server/daemon-worker-lifecycle'
 
 export type CreateOrAttachOptions = {
   sessionId: string
@@ -20,6 +21,7 @@ export type CreateOrAttachOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   command?: string
+  workerLifecycle?: WorkerLifecycleSessionLaunch
   startupNotice?: string
   startupCommandDelivery?: StartupCommandDelivery
   launchAgent?: TuiAgent

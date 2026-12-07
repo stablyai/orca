@@ -3,9 +3,12 @@ import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mail
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { workerLifecyclePreamble } from './worker-lifecycle-preamble'
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
+  /** Set only after the fresh worker's limited native endpoint has been activated. */
+  lifecycleTransport?: 'worker-done-mcp'
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
   dispatchId: string
@@ -119,6 +122,14 @@ export function buildDispatchPreamble(params: PreambleParams): string {
     workerKind: params.workerKind ?? 'prompt-returning-agent',
     chat
   })
+  if (params.lifecycleTransport === 'worker-done-mcp') {
+    return `${workerLifecyclePreamble(params, dispatchIdentityLines(params))}
+${postDoneInstructions}
+${params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''}
+
+=== TASK ===
+${params.taskSpec}`
+  }
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
   const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.

@@ -1,4 +1,5 @@
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
+import * as workerLifecycle from './session-worker-lifecycle'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
@@ -22,11 +23,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
 import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 
-import type {
-  SessionState,
-  ShellReadyState,
-  TakePendingOutputResult
-} from '../protocol/daemon-rpc-contract'
+import type * as sessionProtocol from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
@@ -37,7 +34,7 @@ export class Session extends SessionProcessInspection {
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
   readonly ownerBackend?: SessionOptions['ownerBackend']
-  private _state: SessionState = 'running'
+  private _state: sessionProtocol.SessionState = 'running'
   private _exitCode: number | null = null
   exitCause: TerminalExitCause | undefined
   private readonly initialOutput: ReturnType<typeof createSessionInitialOutput>
@@ -97,10 +94,11 @@ export class Session extends SessionProcessInspection {
     }
   }
 
-  get state(): SessionState {
+  get state(): sessionProtocol.SessionState {
     return this._state
   }
-  get shellState(): ShellReadyState {
+
+  get shellState(): sessionProtocol.ShellReadyState {
     return this.shellReady.state
   }
   get historySeedShellPosition(): string | undefined {
@@ -124,7 +122,8 @@ export class Session extends SessionProcessInspection {
   get isTerminating(): boolean {
     return this.termination.isTerminating
   }
-  beginTermination = (): boolean => this.termination.beginTermination()
+  beginTermination = (): boolean =>
+    workerLifecycle.claimTermination(this, this.termination.beginTermination())
   get pid(): number {
     return this.subprocess.pid
   }
@@ -205,6 +204,7 @@ export class Session extends SessionProcessInspection {
   }
 
   detachAllClients(): void {
+    workerLifecycle.retire(this)
     this.output.clearClients()
     this.producerPause.release({ resume: true, reason: 'released' })
   }
@@ -222,7 +222,7 @@ export class Session extends SessionProcessInspection {
   takePendingOutput = (
     includeSnapshot: boolean,
     opts: { teardownSnapshot?: boolean } = {}
-  ): TakePendingOutputResult | null =>
+  ): sessionProtocol.TakePendingOutputResult | null =>
     this._disposed
       ? null
       : this.output.takePendingOutput(
@@ -238,6 +238,10 @@ export class Session extends SessionProcessInspection {
   }
   clearScrollback = (): void =>
     this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+
+  getMasterFd = (): number | null =>
+    this.isAlive && !this._disposed ? (this.subprocess.getMasterFd?.() ?? null) : null
+
   resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
 
@@ -284,6 +288,7 @@ export class Session extends SessionProcessInspection {
       return
     }
     this._disposed = true
+    workerLifecycle.retire(this)
     this.output.markDisposed()
     this.producerPause.release({ resume: true, reason: 'exited' })
     this.termination.cancelForceKillFallback()
@@ -306,6 +311,7 @@ export class Session extends SessionProcessInspection {
     exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
 
   detachForHandover = (): void => {
+    workerLifecycle.retire(this)
     if (this._disposed) {
       return
     }

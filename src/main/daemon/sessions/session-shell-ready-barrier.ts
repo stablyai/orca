@@ -61,6 +61,8 @@ export class SessionShellReadyBarrier {
   private releaseDeviceAttributesResponder: (() => void) | null = null
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
+  private startupShellPid: number | null = null
+  private identityWaiters = new Set<(pid: number | null) => void>()
   private readonly postReadyFlushGate: PostReadyFlushGate
 
   private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderParser'>
@@ -95,6 +97,35 @@ export class SessionShellReadyBarrier {
     return this._state
   }
 
+  waitForIdentity(signal: AbortSignal): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const finish = (pid: number | null): void => {
+        this.identityWaiters.delete(finish)
+        signal.removeEventListener('abort', aborted)
+        if (pid) {
+          resolve(pid)
+        } else {
+          reject(new Error('worker_lifecycle_shell_identity_unavailable'))
+        }
+      }
+      const aborted = (): void => finish(null)
+      if (signal.aborted || this._state === 'timed_out' || this._state === 'unsupported') {
+        finish(null)
+      } else if (this._state === 'ready') {
+        finish(this.startupShellPid)
+      } else {
+        this.identityWaiters.add(finish)
+        signal.addEventListener('abort', aborted, { once: true })
+      }
+    })
+  }
+
+  private settleIdentity(pid: number | null): void {
+    for (const finish of this.identityWaiters) {
+      finish(pid)
+    }
+  }
+
   /** Keep startup commands queued through the post-marker flush window. */
   get isGatingWrites(): boolean {
     return this._state === 'pending' || this.postReadyFlushGate.isPending
@@ -126,6 +157,9 @@ export class SessionShellReadyBarrier {
     let releaseStartupDeviceAttributes = false
     if (this._state === 'pending' && this.scanState) {
       const scanned = scanShellStartupOutput(this.scanState, data)
+      if (scanned.shellPid) {
+        this.startupShellPid = scanned.shellPid
+      }
       data = scanned.output
       if (scanned.ready) {
         this.transitionToReady(scanned.postMarkerBytesObserved)
@@ -203,6 +237,7 @@ export class SessionShellReadyBarrier {
   }
 
   dispose(): void {
+    this.settleIdentity(null)
     this.clearReadyTimer()
     this.scanState = null
     this.releaseDeviceAttributesResponder?.()
@@ -212,6 +247,7 @@ export class SessionShellReadyBarrier {
 
   private transitionToReady(postMarkerBytesObserved = false): void {
     this._state = 'ready'
+    this.settleIdentity(this.startupShellPid)
     this.scanState = null
     this.clearReadyTimer()
     if (this.preReadyStdinQueue.length === 0) {
@@ -243,6 +279,7 @@ export class SessionShellReadyBarrier {
       timeoutMs: this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
     })
     this._state = 'timed_out'
+    this.settleIdentity(null)
     this.releaseDeviceAttributes()
     this.releaseHeldBytes()
     this.flushPreReadyQueue()

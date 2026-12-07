@@ -65,6 +65,7 @@ export async function waitForQuestionAnswer(args: {
   recordMutationReceipt?: (receipt: unknown) => void
   /** Re-proves a restart-recovered asker before each take; false leaves the answer for its worker. */
   callerCurrent?: () => boolean
+  commitResponse?: (response: unknown, messageId: string | null) => unknown
 }): Promise<unknown> {
   const { questionId, timeoutMs } = args
   const unanswered = { answer: null, messageId: questionId, threadId: questionId, timeoutMs }
@@ -98,37 +99,43 @@ export async function waitForQuestionAnswer(args: {
         `This asker no longer holds the Dispatch of question ${questionId}; its answer stays unread for its worker.`
       )
     }
-    if (current.status === 'answered') {
-      // This caller shows the answer, so its Dispatch mail must not deliver it again.
-      if (current.answer_message_id) {
-        args.runtime
-          .getOrchestrationDb()
-          .markAsReadAndDelivered([current.answer_message_id], { kind: 'orca' })
+    const takeResponse = (response: unknown, messageId: string | null) => {
+      if (args.commitResponse) {
+        return args.commitResponse(response, messageId)
       }
-      return {
-        answer: current.answer_body,
-        messageId: questionId,
-        answerMessageId: current.answer_message_id,
-        threadId: questionId,
-        timedOut: false,
-        cancelled: false,
-        connectionLost: false,
-        timeoutMs
+      if (messageId) {
+        args.runtime.getOrchestrationDb().markAsReadAndDelivered([messageId], { kind: 'orca' })
       }
+      return response
     }
-    // Told and not yet seen: this wait returns the notice. Once seen, a resumed wait keeps waiting
-    // for a late answer.
+    if (current.status === 'answered') {
+      return takeResponse(
+        {
+          answer: current.answer_body,
+          messageId: questionId,
+          answerMessageId: current.answer_message_id,
+          threadId: questionId,
+          timedOut: false,
+          cancelled: false,
+          connectionLost: false,
+          timeoutMs
+        },
+        current.answer_message_id
+      )
+    }
     const notice = current.told ? unreadNotice(args.runtime, current) : undefined
     if (current.told && notice) {
-      args.runtime.getOrchestrationDb().markAsReadAndDelivered([notice.id], { kind: 'orca' })
-      return {
-        ...unanswered,
-        notice: notice.body,
-        told: current.told,
-        timedOut: false,
-        cancelled: false,
-        connectionLost: false
-      }
+      return takeResponse(
+        {
+          ...unanswered,
+          notice: notice.body,
+          told: current.told,
+          timedOut: false,
+          cancelled: false,
+          connectionLost: false
+        },
+        notice.id
+      )
     }
     const remainingMs = deadline - Date.now()
     if (remainingMs <= 0) {

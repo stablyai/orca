@@ -1,4 +1,5 @@
 import type { Session } from './session'
+import * as workerLifecycle from './session-worker-lifecycle'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import { SessionOutputPlane } from './session-output-plane'
 import { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
@@ -53,7 +54,7 @@ export function createSessionOutputPipeline(
 export function createSessionShellReady(
   opts: SessionOptions,
   output: SessionOutputPlane,
-  session: Pick<Session, 'startupIngress' | 'noteInputWritten' | 'startupInputQueued'>
+  session: Session
 ): SessionShellReadyBarrier {
   const acceptStartupIngress = (data: string): void => session.startupIngress.accept(data)
   const observeRoot = opts.onWslGuestRoot && createWslGuestRootObserver(opts.onWslGuestRoot)
@@ -76,5 +77,6 @@ export function createSessionShellReady(
       : acceptStartupIngress
   })
   session.startupInputQueued = () => barrier.hasQueuedInput
+  workerLifecycle.register(session, barrier)
   return barrier
 }

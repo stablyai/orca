@@ -53,9 +53,12 @@ export const ORCHESTRATION_CHECK_METHODS = [
         signal,
         legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
-        recordMutationReceipt
+        recordMutationReceipt,
+        callerScope
       }
     ) => {
+      const workerAdmission =
+        callerScope?.kind === 'worker-lifecycle' ? callerScope.admission : undefined
       const db = runtime.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
@@ -76,6 +79,9 @@ export const ORCHESTRATION_CHECK_METHODS = [
       })
       const paneKey = caller.paneKey ?? undefined
       const boundRun = hasRunBindingKey(caller) ? db.getCurrentRunForCoordinator(caller) : undefined
+      if (workerAdmission && boundRun) {
+        throw new OrchestrationError('forbidden', 'Worker lifecycle cannot consume a Run mailbox.')
+      }
       const consumingCheck = params.peek !== true && params.all !== true && params.unread !== false
       const reader = sessionCallerOf(orchestrationCaller)
       // Mail this check takes may still wait as a card in a chat's queue; that card must not run too.
@@ -115,6 +121,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
       const process = runtime.getTerminalProcessIncarnation(handle)
       // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
+        workerAdmission?.assertActive()
+        if (workerAdmission && db.getCurrentRunForCoordinator(caller)) {
+          throw new OrchestrationError(
+            'forbidden',
+            'Worker lifecycle cannot consume a Run mailbox.'
+          )
+        }
         if (
           runtime.getTerminalPaneKey(handle) !== livePane ||
           runtime.getTerminalProcessIncarnation(handle) !== process ||
@@ -180,6 +193,12 @@ export const ORCHESTRATION_CHECK_METHODS = [
         }
 
         const activeDispatch = db.getActiveDispatchForIdentity(handle, paneKey)
+        if (workerAdmission && !activeDispatch) {
+          throw new OrchestrationError(
+            'forbidden',
+            'Worker lifecycle requires its active Dispatch mailbox.'
+          )
+        }
         // Why: reading another pane's Dispatch mail is wrong in every mode, so peek is fenced too.
         if (activeDispatch && !callerHoldsDispatchPane(activeDispatch, paneKey)) {
           throw dispatchFenced()
@@ -226,6 +245,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
               reconciliation,
               reader,
               revalidateCaller,
+              workerLifecycle: workerAdmission !== undefined,
               acknowledgeOnly: !params.wait
             })
           )

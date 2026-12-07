@@ -31,6 +31,8 @@ import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
 import type { DaemonHandoverRequest } from './daemon-handover-protocol'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
 import type { SetLaunchNoteRequest } from './daemon-launch-note-protocol'
+import type { WorkerLifecycleControlRequest } from './daemon-worker-lifecycle-protocol'
+import type { WorkerLifecyclePtyPlan } from '../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 
 export type SessionState = 'created' | 'spawning' | 'running' | 'exiting' | 'exited'
 
@@ -47,6 +49,7 @@ export type CreateOrAttachRequest = {
     env?: Record<string, string>
     envToDelete?: string[]
     command?: string
+    workerLifecycle?: WorkerLifecyclePtyPlan
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
@@ -253,6 +256,7 @@ export type TakePendingOutputResult = {
 }
 
 export type DaemonRequest =
+  | WorkerLifecycleControlRequest
   | HostedProviderRequest
   | ProviderRelayRequest
   | ToolRelayFrontRequest

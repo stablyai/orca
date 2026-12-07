@@ -36,6 +36,8 @@ export type SubprocessHandle = {
   readonly rustPtyMeta?: RustPtySubprocessMeta
   /** Detach listeners/resources without killing the underlying PTY (used after live handover). */
   detachWithoutKilling?(): void
+  /** Local macOS master descriptor for bounded lifecycle identity; never exported across handover. */
+  getMasterFd?(): number | null
   observeForeground?(): Promise<TerminalForegroundSample>
   pid: number
   processNameIsSpawnFile?: boolean

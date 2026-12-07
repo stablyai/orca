@@ -31,6 +31,19 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     this.syncColorQueryReplyColors()
   }
 
+  async supportsWorkerLifecycle(): Promise<boolean> {
+    if (process.platform !== 'darwin') {
+      return false
+    }
+    await this.ensureConnected()
+    const owner = this.client.getDaemonIdentity()
+    return (
+      this.client.isConnected() &&
+      owner?.workerLifecycle === true &&
+      owner.workerLifecycleNodePty === true
+    )
+  }
+
   protected async ensureConnected(deadlineMs?: number): Promise<void> {
     try {
       // Bound destructive teardown's handshake by its deadline so a wedged connection fails promptly.

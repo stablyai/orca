@@ -21,6 +21,10 @@ export type DaemonEndpointIdentity = {
   appVersion?: string
   spawnerExecPath?: string
   providerSpawn?: true
+  /** Fresh local macOS PTYs only; never inferred from the daemon protocol version. */
+  workerLifecycle?: true
+  /** Explicit macOS Node owner (no Bun), ORCA_USE_RUST_PTY_HOST=0; rechecked at admission. */
+  workerLifecycleNodePty?: true
   /** Serves the relay RPCs (v63+); absent on Windows until agents can be tied to the daemon. */
   providerRelay?: true
   /** Honors `relaySpawn`'s `keep` and sends `relayKept` lines on attach. */

@@ -498,6 +498,14 @@ module.exports = {
     if (context.electronPlatformName === 'linux') {
       ensureWaylandClipboard(context.arch)
     }
+    if (
+      context.electronPlatformName === 'darwin' &&
+      !existsSync(
+        resolve(__dirname, '../native/worker-lifecycle-macos/.build/release/orca-worker-lifecycle')
+      )
+    ) {
+      throw new Error('Missing worker lifecycle helper; run pnpm run build:worker-lifecycle-macos')
+    }
     if (context.electronPlatformName !== 'win32') {
       ensureProviderExec(context.electronPlatformName, context.arch)
     }
@@ -790,6 +798,20 @@ module.exports = {
         'orca-socket-owner',
         context.packager
       )
+      const lifecycleHelper = join(resourcesDir, '..', 'MacOS', 'orca-worker-lifecycle')
+      await signMacStandaloneHelper(
+        lifecycleHelper,
+        'orca-worker-lifecycle',
+        context.packager,
+        undefined,
+        { requireHardenedRuntime: true }
+      )
+      const { verifyWorkerLifecycleHelper } =
+        await import('./scripts/native-build/macos/build-worker-lifecycle-macos.mjs')
+      verifyWorkerLifecycleHelper(
+        lifecycleHelper,
+        macSliceArch(context.arch, 'worker lifecycle helper')
+      )
       await signMacStandaloneHelper(
         finalizePackagedProviderExec(resourcesDir, 'darwin'),
         'orca-provider-exec',
@@ -819,6 +841,23 @@ module.exports = {
       productFilename: context.packager.appInfo.productFilename,
       executableName: context.packager.executableName
     })
+  },
+  afterSign: async (context) => {
+    if (context.electronPlatformName !== 'darwin') {
+      return
+    }
+    const { verifyWorkerLifecycleHelper } =
+      await import('./scripts/native-build/macos/build-worker-lifecycle-macos.mjs')
+    verifyWorkerLifecycleHelper(
+      join(
+        context.appOutDir,
+        `${context.packager.appInfo.productFilename}.app`,
+        'Contents',
+        'MacOS',
+        'orca-worker-lifecycle'
+      ),
+      macSliceArch(context.arch, 'worker lifecycle helper')
+    )
   },
   win: {
     executableName: 'Orca',
@@ -906,6 +945,8 @@ module.exports = {
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       // afterPack signs this permission-free nested app before sealing the outer bundle.
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
+      // Keep this helper's strict no-entitlements policy when the outer app is signed.
+      '/Contents/MacOS/orca-worker-lifecycle$',
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
       '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
       '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
@@ -955,6 +996,10 @@ module.exports = {
       {
         from: 'native/socket-owner-macos/.build/release/orca-socket-owner',
         to: 'MacOS/orca-socket-owner'
+      },
+      {
+        from: 'native/worker-lifecycle-macos/.build/release/orca-worker-lifecycle',
+        to: 'MacOS/orca-worker-lifecycle'
       },
       // Nested executables belong in Contents/MacOS, where afterPack signs them before the app.
       {
@@ -1194,9 +1239,15 @@ async function packageMacTerminalHost(appPath, context) {
   })
 }
 
-async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {
+async function signMacStandaloneHelper(
+  helperPath,
+  helperName,
+  packager,
+  entitlements,
+  { requireHardenedRuntime = false } = {}
+) {
   if (!existsSync(helperPath)) {
-    if (isMacRelease) {
+    if (isMacRelease || requireHardenedRuntime) {
       throw new Error(`Missing ${helperName} helper at ${helperPath}`)
     }
     return
@@ -1214,10 +1265,16 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   }
   // Why: nested executables must be signed before the outer app bundle is sealed.
   const args = ['--force', '--sign', identity]
+  if (isMacRelease || requireHardenedRuntime) {
+    args.push('--options', 'runtime')
+  }
   if (isMacRelease) {
-    args.push('--options', 'runtime', '--timestamp')
+    args.push('--timestamp')
   }
   if (entitlements) {
+    if (requireHardenedRuntime) {
+      throw new Error('Worker lifecycle helper must not inherit app entitlements')
+    }
     args.push('--entitlements', entitlements)
   }
   args.push(helperPath)

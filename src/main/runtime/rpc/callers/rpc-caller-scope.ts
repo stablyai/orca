@@ -2,6 +2,10 @@
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
+import {
+  isWorkerLifecycleMethod,
+  type WorkerLifecycleAdmission
+} from './worker-lifecycle-admission-contract'
 import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
 
 export type RpcCallerScope =
@@ -17,6 +21,7 @@ export type RpcCallerScope =
     }
   /** A teammate the owner shared one bot with, by the share row their device key signed in as. */
   | BotShareCallerScope
+  | { kind: 'worker-lifecycle'; admission: WorkerLifecycleAdmission }
 
 export type BotShareCallerScope = {
   kind: 'bot-share'
@@ -59,6 +64,11 @@ export function denyRpcMethodForCaller(
   permission: RpcMethodPermission | undefined,
   share: RpcMethodShare | undefined
 ): string | null {
+  if (scope.kind === 'worker-lifecycle') {
+    return isWorkerLifecycleMethod(methodName)
+      ? null
+      : `Method '${methodName}' is not available to a worker lifecycle caller`
+  }
   if (scope.kind === 'mobile') {
     if (!MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)) {
       return `Method '${methodName}' is not available to mobile clients`

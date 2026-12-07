@@ -67,7 +67,7 @@ export function shouldStageStartupCommand(args: {
   return needsStaging && (SOURCING_SHELLS.has(shellName) || args.orcaBuiltLine === true)
 }
 
-function stagedScriptLine(shellName: string | null, quotedPath: string): string {
+export function stagedScriptLine(shellName: string | null, quotedPath: string): string {
   if (shellName === 'fish') {
     // fish sourcing loses job control; eval preserves typed-line behavior.
     return `eval (string collect < ${quotedPath})`
@@ -75,6 +75,14 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
   return shellName !== null && SOURCING_SHELLS.has(shellName)
     ? `. ${quotedPath}`
     : `/bin/sh ${quotedPath}`
+}
+
+export function stagedScriptContents(
+  command: string,
+  quotedPath: string,
+  requireRemoval = false
+): string {
+  return `command rm -f -- ${quotedPath}${requireRemoval ? ' || return' : ''}\n${stripSubmitTerminator(command)}\n`
 }
 
 let staleSweepStarted = false
@@ -104,11 +112,10 @@ export function stageStartupCommand(args: {
   const quotedPath = quoteStartupArg(scriptPath, 'posix')
   try {
     // Unlink before the agent starts; the shell continues reading its open file.
-    writeFileSync(
-      scriptPath,
-      `command rm -f -- ${quotedPath}\n${stripSubmitTerminator(args.command)}\n`,
-      { mode: 0o600, flag: 'wx' }
-    )
+    writeFileSync(scriptPath, stagedScriptContents(args.command, quotedPath), {
+      mode: 0o600,
+      flag: 'wx'
+    })
   } catch (error) {
     return {
       command: args.command,

@@ -3,6 +3,8 @@ import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../shared/o
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationEntryCaller } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext, RpcMethod, RpcRequest } from '../core'
+import type { RpcCallerScope } from '../callers/rpc-caller-scope'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type {
   DurableMutationInvocation,
   OrchestrationMutationExecutor
@@ -26,12 +28,17 @@ export class OrchestrationDispatchRouting {
     request: RpcRequest,
     params: unknown,
     caller: OrchestrationEntryCaller | undefined,
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    scope?: RpcCallerScope
   ): Promise<{
     compatibility: LegacyCompatibilityRoute
     legacyCoordinator: LegacyCoordinatorInvocation | undefined
   }> {
-    if (caller?.kind === 'peer' || !request.method.startsWith('orchestration.')) {
+    if (
+      scope?.kind === 'worker-lifecycle' ||
+      caller?.kind === 'peer' ||
+      !request.method.startsWith('orchestration.')
+    ) {
       return { compatibility: { handled: false }, legacyCoordinator: undefined }
     }
     const legacy = await this.getLegacyOrchestration()
@@ -55,7 +62,12 @@ export class OrchestrationDispatchRouting {
     context: RpcContext
   ): Promise<RemoteOwnedRouteResult> {
     const access = method.orchestrationAccess
-    if (!access || access.kind === 'localOnly' || context.orchestrationCaller?.kind === 'peer') {
+    if (
+      context.callerScope?.kind === 'worker-lifecycle' ||
+      !access ||
+      access.kind === 'localOnly' ||
+      context.orchestrationCaller?.kind === 'peer'
+    ) {
       return { handled: false }
     }
     const { routeRemoteOwnedCall } =
@@ -73,6 +85,17 @@ export class OrchestrationDispatchRouting {
     legacyCoordinator: LegacyCoordinatorInvocation | undefined,
     invoke: (callerFingerprint: string | undefined, mutation?: DurableMutationInvocation) => unknown
   ): Promise<unknown> {
+    const workerAdmission =
+      context.callerScope?.kind === 'worker-lifecycle' ? context.callerScope.admission : undefined
+    if (
+      workerAdmission &&
+      (context.authenticatedCallerFingerprint !== workerAdmission.fingerprint || legacyCoordinator)
+    ) {
+      throw new OrchestrationError(
+        'forbidden',
+        'Worker lifecycle caller identity was not preserved.'
+      )
+    }
     const durableMutation =
       !!request.orchestrationRequestId && isDurableMutation(request.method, effectiveParams)
     const needsMutationExecutor =
@@ -104,7 +127,9 @@ export class OrchestrationDispatchRouting {
       effectiveParams,
       (mutation) => invoke(callerFingerprint, mutation),
       callerFingerprint,
-      context.orchestrationCaller
+      context.orchestrationCaller,
+      workerAdmission ? () => workerAdmission.requireExisting : false,
+      workerAdmission?.receiptAttempted
     )
   }
 

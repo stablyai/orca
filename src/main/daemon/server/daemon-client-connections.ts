@@ -1,3 +1,7 @@
+import {
+  daemonHelloEndpointIdentity,
+  type DaemonHelloIdentity
+} from './daemon-hello-endpoint-identity'
 import { daemonHelloResizeModel } from '../protocol/daemon-history-replay-pty'
 import type { Socket } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
@@ -32,17 +36,7 @@ export type ConnectedDaemonClient = {
 type DaemonClientConnectionOptions = {
   token: string
   protocolVersion: number
-  identity: {
-    launchNonce: string | null
-    startedAtMs: number | null
-    entryPath: string | null
-    appVersion: string | null
-    spawnerExecPath: string | null
-    providerSpawn?: true
-    providerRelay?: true
-    providerRelayKeep?: true
-    providerRelayAcks?: true
-    providerRelayTypedDialogs?: true
+  identity: DaemonHelloIdentity & {
     /** Advertised as `toolRelayFront`; its `tool-relay` connections are spliced into it. */
     toolRelayFront?: DaemonToolRelayFront
     /** Awaited, when it returns one, before this hello is answered; false turns the client away. */
@@ -59,6 +53,7 @@ type DaemonClientConnectionOptions = {
   onControlReplaced: (clientId: string) => void
   onClientDisconnected: (clientId: string) => void
   onStreamDisconnected: (clientId: string) => void
+  onStreamReplaced?: (clientId: string) => void
 }
 
 export class DaemonClientConnections {
@@ -184,24 +179,7 @@ export class DaemonClientConnections {
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
         ...daemonHelloResizeModel(),
         ...(hello.role === 'control' ? { visibleProjectionSnapshots: true } : {}),
-        ...(identity.launchNonce && identity.startedAtMs
-          ? {
-              daemonIdentity: {
-                ...(identity.providerSpawn ? { providerSpawn: true } : {}),
-                ...(identity.providerRelay ? { providerRelay: true } : {}),
-                ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
-                ...(identity.providerRelayAcks ? { providerRelayAcks: true } : {}),
-                ...(identity.providerRelayTypedDialogs ? { providerRelayTypedDialogs: true } : {}),
-                ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
-                pid: process.pid,
-                startedAtMs: identity.startedAtMs,
-                launchNonce: identity.launchNonce,
-                ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
-                ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
-                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})
-              }
-            }
-          : {})
+        ...daemonHelloEndpointIdentity(identity)
       })
     )
 
@@ -296,6 +274,9 @@ export class DaemonClientConnections {
     streamFraming: DaemonStreamFraming
   ): void {
     const previous = client.streamSocket
+    if (previous && previous !== socket) {
+      this.options.onStreamReplaced?.(client.clientId)
+    }
     socket.removeAllListeners('data')
     // Probe half-open TCP peers; local pipes and SSH relay stalls still need the producer watchdog.
     socket.setKeepAlive(true, STREAM_SOCKET_KEEPALIVE_DELAY_MS)

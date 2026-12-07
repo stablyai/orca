@@ -34,6 +34,7 @@ type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSession
  * PTY writes return queued/accepted; structured turns may stay held while agents start. Unobserved starts remain unknown, never torn down.
  * Busy chat tasks queue as cards, like input waiting in busy terminals. */
 export async function deliverWorkerDispatchPreamble(args: {
+  lifecycleTransport?: 'worker-done-mcp'
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   structuredSession: StructuredSession
@@ -64,6 +65,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
   const preamble = buildDispatchPreamble({
+    lifecycleTransport: args.lifecycleTransport,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
     taskId: args.taskId,

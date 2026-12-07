@@ -1,6 +1,7 @@
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { WorkerLifecyclePtyEvent } from '../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 
 export type DataEvent = {
   type: 'event'
@@ -79,6 +80,7 @@ export type InputClosedEvent = {
 }
 
 export type DaemonEvent =
+  | { type: 'event'; event: 'workerLifecycle'; sessionId: string; payload: WorkerLifecyclePtyEvent }
   | DataEvent
   | ExitEvent
   | TerminalErrorEvent

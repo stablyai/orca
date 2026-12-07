@@ -43,12 +43,16 @@ export async function spawnAndPublishSession(
   onPublished: (sessionId: string, isAlive: boolean) => void
 ): Promise<CreateOrAttachResult> {
   const { size, wslDistro } = ctx
+  const assertCreateAllowed = (): void => {
+    deps.assertCreateAllowed()
+    opts.workerLifecycle?.assertCurrent()
+  }
   // Only macOS needs the TCC probe; other hosts must not pin extra filesystem workers.
   const cwdReadableByDaemon =
     process.platform === 'darwin' && opts.cwd && !wslDistro
       ? await isCwdReadableByThisProcess(opts.cwd, opts)
       : null
-  deps.assertCreateAllowed()
+  assertCreateAllowed()
   const lower = Promise.withResolvers<PtyCreationDisposition>()
   opts.creationWork?.join(lower.promise)
   let lowerReported = false
@@ -74,7 +78,7 @@ export async function spawnAndPublishSession(
       terminalWindowsWslDistro: opts.terminalWindowsWslDistro,
       terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
       isCanceled: opts.isCanceled,
-      assertCreateAllowed: deps.assertCreateAllowed,
+      assertCreateAllowed,
       ...(opts.cancelSignal ? { cancelSignal: opts.cancelSignal } : {})
     })
     // External implementations returning a handle have transferred an actual resource.
@@ -90,6 +94,12 @@ export async function spawnAndPublishSession(
     physical.observeExit()
     opts.onPhysicalOwner?.(physical.completion, physical.exitCode)
     onPublished(opts.sessionId, physical.exitCode() === null)
+    try {
+      assertCreateAllowed()
+    } catch (error) {
+      await physical.recover()
+      throw error
+    }
   } catch (error) {
     if (!lowerReported) {
       lower.resolve({ kind: 'unknown' })
@@ -185,12 +195,13 @@ export async function spawnAndPublishSession(
   onPublished(opts.sessionId, session.isAlive)
   const token = session.attachClient(opts.streamClient)
   attachSessionInputViewer(session, opts.streamClient)
+  opts.workerLifecycle?.attach(session, subprocess)
   if (opts.startupNotice && opts.command) {
     session.startupIngress.accept(opts.startupNotice)
   }
 
   const startupCommandWritten =
-    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs
+    Boolean(opts.command) && !subprocess.startupCommandDeliveredInShellArgs && !opts.workerLifecycle
   // Distinguish absent from undelivered commands; log only length because command text may contain credentials.
   try {
     deps.reportReadinessEvent?.('startup-command-delivery', {

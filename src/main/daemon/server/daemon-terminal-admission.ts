@@ -1,4 +1,6 @@
 import { performance } from 'node:perf_hooks'
+import type { Socket } from 'node:net'
+import type { DaemonWorkerLifecycle, WorkerLifecycleSessionLaunch } from './daemon-worker-lifecycle'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
@@ -57,6 +59,7 @@ type DaemonTerminalAdmissionOptions = {
   requestEndpointRetirement: () => void
   reevaluateIdleShutdown: () => void
   hostTerminalUsage: () => HostTerminalUsage
+  workerLifecycle: DaemonWorkerLifecycle
 }
 
 export class DaemonTerminalAdmission {
@@ -70,7 +73,11 @@ export class DaemonTerminalAdmission {
     return this.createOrAttachInFlight
   }
 
-  async createOrAttach(clientId: string, request: CreateOrAttachRequest): Promise<unknown> {
+  async createOrAttach(
+    clientId: string,
+    request: CreateOrAttachRequest,
+    socket?: Socket
+  ): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     if (!this.options.isAcceptingWork()) {
       throw new Error('Daemon temporarily unavailable; reconnect')
@@ -88,7 +95,28 @@ export class DaemonTerminalAdmission {
     let routedSessionId = payload.sessionId
     let result: CreateOrAttachResult
     let spawnPreparation: PendingPtySpawnPreparation | null = null
+    let workerLifecycle: WorkerLifecycleSessionLaunch | undefined
     try {
+      if (payload.workerLifecycle !== undefined) {
+        if (
+          attachOnly ||
+          payload.historySeed !== undefined ||
+          payload.historySeedTransferId !== undefined ||
+          payload.agentSessionEnsure ||
+          payload.shellReadySupported !== true ||
+          !payload.command ||
+          payload.terminalShellArgs?.length ||
+          payload.launchAgent !== 'codex'
+        ) {
+          throw new Error('worker_lifecycle_requires_fresh_session')
+        }
+        workerLifecycle = this.options.workerLifecycle.prepare(
+          clientId,
+          socket,
+          payload.sessionId,
+          payload.workerLifecycle
+        )
+      }
       if (
         payload.agentSessionEnsure !== undefined &&
         (!isAgentSessionExecutionClaim(payload.agentSessionEnsure.claim) ||
@@ -122,6 +150,7 @@ export class DaemonTerminalAdmission {
         env: payload.env,
         envToDelete: payload.envToDelete,
         command: payload.command,
+        ...(workerLifecycle ? { workerLifecycle } : {}),
         ...(typeof payload.startupNotice === 'string'
           ? { startupNotice: payload.startupNotice }
           : {}),
@@ -154,6 +183,9 @@ export class DaemonTerminalAdmission {
         },
         streamClient: this.createStreamClient(clientId, () => routedSessionId)
       })
+    } catch (error) {
+      workerLifecycle?.close()
+      throw error
     } finally {
       if (spawnPreparation) {
         this.options.preparations.finish(payload.sessionId, spawnPreparation)
@@ -168,6 +200,7 @@ export class DaemonTerminalAdmission {
       !client.authenticatedPairEstablished ||
       client.streamSocket === null
     ) {
+      workerLifecycle?.close()
       this.options.host.detach(routedSessionId, result.attachToken)
       throw new TerminalAttachCanceledError(routedSessionId)
     }
@@ -236,6 +269,7 @@ export class DaemonTerminalAdmission {
       },
       onInputClosed: (incarnationId) => {
         const routedSessionId = sessionId()
+        this.options.workerLifecycle.closeSession(routedSessionId)
         this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
           type: 'event',
           event: 'inputClosed',
@@ -246,6 +280,7 @@ export class DaemonTerminalAdmission {
       },
       onExit: (code, incarnationId, cause) => {
         const routedSessionId = sessionId()
+        this.options.workerLifecycle.closeSession(routedSessionId)
         this.options.log.log('session-exited', {
           sessionId: routedSessionId,
           code,

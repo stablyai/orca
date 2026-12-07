@@ -204,6 +204,8 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     const launchNonce = randomUUID()
     const startedAtMs = 1_700_000_000_000
     const server = new DaemonRelayServer({
+      // macOS probes folder access through the authenticated provider host before relaying.
+      providerSpawn: true,
       socketPath,
       tokenPath,
       pidPath,
@@ -392,6 +394,7 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
     const tokenPath = getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
     const pidPath = getDaemonPidPath(runtimeDir, PROTOCOL_VERSION)
     const server = new DaemonRelayServer({
+      providerSpawn: true,
       socketPath,
       tokenPath,
       pidPath,

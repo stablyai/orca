@@ -2,6 +2,10 @@ import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import {
+  bindDaemonWorkerLifecycle,
+  retireExhaustedWorkerLifecycleDaemon
+} from './daemon-worker-lifecycle-binding'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
 import type { DaemonAuditObservation } from '../../observability/daemon-audit-classifier'
 import {
@@ -21,7 +25,7 @@ import {
 } from '../../history/seed-transfer/terminal-history-seed-chunks'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
-import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { DaemonPtySpawnContext } from './daemon-pty-spawn-context'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
@@ -32,25 +36,7 @@ function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent 
   return intent === 'interactive' && claim !== undefined ? 'automatic-restore' : intent
 }
 
-export type DaemonPtySpawnContext = {
-  opts: PtySpawnOptions
-  operation: PendingDaemonSpawnOperation
-  historyRecovery: HistoryRecoveryContext
-  requestedSessionId: string
-  attachOnly: boolean
-  emulateLegacyAttachOnly: boolean
-  sessionId: string
-  wslDistro: string | undefined
-  restoreInfo: ColdRestoreInfo | null
-  restoreSkippedForLiveSession: boolean
-  effectiveCwd: string | undefined
-  effectiveCols: number
-  effectiveRows: number
-  shellReadySupported: boolean
-  shellReadyTimeoutMs: number | undefined
-  historySeedSegments: readonly string[] | null
-  detectColdRestore(options?: { ignoreCleanEnd?: boolean }): Promise<ColdRestoreInfo | null>
-}
+export type { DaemonPtySpawnContext } from './daemon-pty-spawn-context'
 
 export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
   protected abstract takeSnapshotAndCheckpoint(
@@ -150,6 +136,23 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             context.opts.terminalWindowsPowerShellImplementation,
           env: context.opts.env
         })
+    const launch = context.opts.workerLifecycle
+    if (
+      launch &&
+      (context.attachOnly ||
+        context.restoreInfo ||
+        historySeedSegments?.length ||
+        context.opts.isNewSession !== true ||
+        !context.shellReadySupported ||
+        context.opts.agentSessionEnsure)
+    ) {
+      launch.onClosed()
+      throw new Error('worker_lifecycle_requires_fresh_session')
+    }
+    const lifecycle = launch
+      ? bindDaemonWorkerLifecycle(this.client, context.sessionId, launch, context.opts.signal)
+      : undefined
+    const lifecycleDaemon = lifecycle ? this.client.getDaemonIdentity() : null
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
@@ -166,6 +169,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         env: opts.env,
         envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
+        ...(lifecycle ? { workerLifecycle: lifecycle.plan } : {}),
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
@@ -257,7 +261,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       return requestCreateOrAttach(undefined, transferId)
     }
     const requestedCwd = context.opts.cwd ?? resolveSafePtyDefaultCwd()
-    const result = await deliverSeedAndCreate().catch((error: unknown) => {
+    const result = await deliverSeedAndCreate().catch(async (error: unknown) => {
+      if (lifecycle) {
+        lifecycle.close()
+        await retireExhaustedWorkerLifecycleDaemon(this.client, lifecycleDaemon, error)
+        throw error
+      }
       const recovered = context.restoreInfo
       // Why: the folder a pane slept in can be deleted before it wakes; it then opens where it
       // was asked to, as it did before the folder was kept.
@@ -272,6 +281,13 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       context.restoreInfo = { ...recovered, cwd: requestedCwd }
       return deliverSeedAndCreate()
     })
+    if (lifecycle) {
+      if (!result.isNew) {
+        lifecycle.close()
+        throw new Error('worker_lifecycle_requires_fresh_session')
+      }
+      lifecycle.confirm(result.incarnationId)
+    }
     return historySeedUnavailable && result.historySeeded === undefined
       ? { ...result, historySeeded: false }
       : result

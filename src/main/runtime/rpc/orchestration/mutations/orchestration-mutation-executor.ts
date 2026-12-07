@@ -1,3 +1,4 @@
+import type { DurableMutationInvocation } from './durable-mutation-invocation'
 import {
   isDurableMutation,
   isTerminalPromptMutation
@@ -34,22 +35,7 @@ import {
   stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
 
-export type DurableMutationInvocation = {
-  identity: {
-    callerFingerprint: string
-    requestId: string
-    method: string
-    payloadHash: string
-  }
-  recordReceipt: (receipt: unknown) => void
-  /** Saves what the effect will use on the pending row, before the effect, so recovery reuses it. */
-  checkpointReceipt: (checkpoint: unknown) => void
-  markWorkerDoneEffectFree: () => void
-  markEffectPossible: () => void
-  replayedReceipt?: unknown
-  /** A restart's pending row's checkpoint: the effect resumes with it rather than minting anew. */
-  pendingCheckpoint?: unknown
-}
+export type { DurableMutationInvocation } from './durable-mutation-invocation'
 
 /** Mutations whose pending receipt a restart re-enters, so a stop or cancel still finishes rather
  *  than answering operation_unknown: each re-runs its ordinary owner, which is safe to repeat. */
@@ -76,13 +62,18 @@ export class OrchestrationMutationExecutor {
     invoke: (mutation?: DurableMutationInvocation) => unknown,
     callerFingerprintOverride?: string,
     /** The resolved caller; its identity joins the payload so another caller cannot replay it. */
-    caller?: OrchestrationEntryCaller
+    caller?: OrchestrationEntryCaller,
+    requireExistingAdmission: boolean | (() => boolean) = false,
+    receiptAttempted?: () => void
   ): Promise<unknown> {
     const { orchestrationRequestId: requestId, method } = request
     // A retry after a possibly delivered timeout must replay or join; absence may mean eviction.
-    const requireExisting = isReplayOnlyRequest(request)
+    const requireExisting = () =>
+      (typeof requireExistingAdmission === 'function'
+        ? requireExistingAdmission()
+        : requireExistingAdmission) || isReplayOnlyRequest(request)
     if (!requestId || !isDurableMutation(request.method, params)) {
-      if (requireExisting) {
+      if (requireExisting()) {
         throw retryNotReplayable(requestId, 'route_keeps_no_receipt')
       }
       return await invoke()
@@ -92,7 +83,7 @@ export class OrchestrationMutationExecutor {
       request.method,
       params,
       requestId,
-      requireExisting,
+      requireExisting(),
       callerFingerprintOverride
     )
     const stableParams = replayStableCallerParams(this.runtime, params, caller, request.method)
@@ -171,11 +162,13 @@ export class OrchestrationMutationExecutor {
       }
       return replayReceipt(await starting.promise)
     }
+    const requireExistingAtBegin = requireExisting()
+    receiptAttempted?.()
     const begun = existingPromptReceipt
       ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
       : atomicWorkerAcceptance
-        ? beginAtomicWorkerReceipt(db, identity, requireExisting)
-        : db.beginMutationReceipt(identity, { requireExisting })
+        ? beginAtomicWorkerReceipt(db, identity, requireExistingAtBegin)
+        : db.beginMutationReceipt(identity, { requireExisting: requireExistingAtBegin })
     const pending = begun.disposition === 'pending'
     // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
     const pendingCheckpoint =
@@ -316,11 +309,10 @@ const executorsByRuntime = new WeakMap<OrcaRuntimeService, OrchestrationMutation
 export function getOrchestrationMutationExecutor(
   runtime: OrcaRuntimeService
 ): OrchestrationMutationExecutor {
-  const existing = executorsByRuntime.get(runtime)
-  if (existing) {
-    return existing
+  let executor = executorsByRuntime.get(runtime)
+  if (!executor) {
+    executor = new OrchestrationMutationExecutor(runtime)
+    executorsByRuntime.set(runtime, executor)
   }
-  const executor = new OrchestrationMutationExecutor(runtime)
-  executorsByRuntime.set(runtime, executor)
   return executor
 }

@@ -267,6 +267,10 @@ export const ORCHESTRATION_SEND_METHODS = [
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
         }
         const sent = sendPointToPointMessage({
+          revalidateWorkerLifecycle:
+            context.callerScope?.kind === 'worker-lifecycle'
+              ? context.callerScope.admission.assertActive
+              : undefined,
           params,
           runtime,
           db,

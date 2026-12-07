@@ -1,4 +1,5 @@
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
+import type { Socket } from 'node:net'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
@@ -46,9 +47,11 @@ export class DaemonRequestRouter {
     this.processInspections = new DaemonProcessInspections(options.host)
   }
 
-  async route(clientId: string, request: DaemonRequest): Promise<unknown> {
+  async route(clientId: string, request: DaemonRequest, socket?: Socket): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
+      case 'workerLifecycleControl':
+        throw new Error('Worker lifecycle requests are answered before routing')
       case 'probeProviderCwd':
       case 'spawnProvider':
         throw new Error('Provider requests are answered before routing')
@@ -91,7 +94,7 @@ export class DaemonRequestRouter {
         this.options.historySeedTransfers.abort(clientId, request.payload.transferId)
         return {}
       case 'createOrAttach':
-        return this.options.admission.createOrAttach(clientId, request)
+        return this.options.admission.createOrAttach(clientId, request, socket)
       case 'cancelCreateOrAttach':
         return {
           canceled: this.options.preparations.cancel(request.payload.sessionId, {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
 import { DaemonClientConnections } from './daemon-client-connections'
+import { DaemonWorkerLifecycle } from './daemon-worker-lifecycle'
 import { createDaemonSessionStreams } from './daemon-session-streams'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -8,9 +9,8 @@ import { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint
 import { createNoopDaemonFileLog, type DaemonFileLog } from '../observability/daemon-file-log'
 import { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonRequestRouter } from './daemon-request-router'
-import { answerProviderRequest } from './daemon-provider-requests'
+import type { answerProviderRequest } from './daemon-provider-requests'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
-import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
@@ -23,17 +23,12 @@ import { DaemonTerminalAdmission } from './daemon-terminal-admission'
 import { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
 import { TerminalHost } from '../terminal-host/terminal-host'
 import { DaemonAutomaticWorkGuard } from '../admission/daemon-automatic-work-guard'
-import { answerAutomaticWorkRequest } from '../admission/daemon-automatic-work-protocol'
 import { HostTerminalPolicy } from '../admission/host-terminal-policy'
-import { answerTerminalLimitRequest } from './daemon-terminal-limit-protocol'
-import {
-  CLEAN_DISCONNECT_PROTOCOL_VERSION,
-  PROTOCOL_VERSION
-} from '../protocol/daemon-protocol-version'
+import * as daemonProtocol from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { sendDaemonTransientFact } from './daemon-transient-fact-delivery'
+import { dispatchDaemonControlRequest } from './daemon-control-dispatch'
 import { checkPtySpawnHealth } from '../pty-subprocess/pty-subprocess'
-import { answerDaemonControlRequest } from './daemon-control-request'
 import { DaemonHandoverController } from './daemon-handover-requests'
 import {
   buildDaemonHandoverContext,
@@ -53,6 +48,7 @@ export class DaemonServer {
   private readonly historySeedTransfers = new TerminalHistorySeedTransferRegistry()
   private readonly preparations: DaemonPtySpawnPreparations
   private readonly connections: DaemonClientConnections
+  private readonly workerLifecycle: DaemonWorkerLifecycle
   private readonly endpoint: DaemonEndpointLifecycle
   private readonly lifecycle: DaemonServerLifecycle
   private readonly admission: DaemonTerminalAdmission
@@ -104,8 +100,9 @@ export class DaemonServer {
     this.preparations = new DaemonPtySpawnPreparations(
       options.preparePtySpawn ?? (() => Promise.resolve())
     )
-    const protocolVersion = options.protocolVersion ?? PROTOCOL_VERSION
-    const hasIdentity = protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
+
+    const protocolVersion = options.protocolVersion ?? daemonProtocol.PROTOCOL_VERSION
+    const hasIdentity = protocolVersion >= daemonProtocol.CLEAN_DISCONNECT_PROTOCOL_VERSION
     const launchNonce = options.launchNonce ?? (hasIdentity ? randomUUID() : null)
     const startedAtMs =
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
@@ -126,6 +123,7 @@ export class DaemonServer {
     })
     this.relays = relays.relays
     const clearClient = (clientId: string, dropTransfers: boolean, detach: boolean): void => {
+      this.workerLifecycle.closeClient(clientId)
       this.preparations.cancelForClient(clientId)
       if (dropTransfers) {
         this.historySeedTransfers.clearOwner(clientId)
@@ -145,6 +143,7 @@ export class DaemonServer {
         appVersion: options.appVersion ?? null,
         spawnerExecPath: options.spawnerExecPath ?? null,
         ...(this.providerWork.providerSpawn ? { providerSpawn: true as const } : {}),
+        ...(process.platform === 'darwin' ? { workerLifecycle: true as const } : {}),
         ...relays.identity
       },
       log: this.log,
@@ -168,8 +167,11 @@ export class DaemonServer {
       },
       onControlReplaced: (clientId) => clearClient(clientId, true, false),
       onClientDisconnected: (clientId) => clearClient(clientId, true, true),
-      onStreamDisconnected: (clientId) => clearClient(clientId, false, true)
+      onStreamDisconnected: (clientId) => clearClient(clientId, false, true),
+      onStreamReplaced: (clientId) => this.workerLifecycle.closeClient(clientId)
     })
+    const { connections, streamDataBatcher } = this
+    this.workerLifecycle = new DaemonWorkerLifecycle(connections, streamDataBatcher, this.log)
     this.endpoint = new DaemonEndpointLifecycle({
       socketPath: options.socketPath,
       tokenPath: options.tokenPath,
@@ -179,7 +181,10 @@ export class DaemonServer {
       publishEndpointOwnership: options.publishEndpointOwnership ?? (() => {}),
       log: this.log,
       isServing: () => this.lifecycle.isAcceptingWork(),
-      onOwnershipLost: () => this.lifecycle.onEndpointOwnershipLost()
+      onOwnershipLost: () => {
+        void this.workerLifecycle.dispose()
+        this.lifecycle.onEndpointOwnershipLost()
+      }
     })
     const lifecycleClock = options.initialAdoptionTestConfig?.clock ?? {
       setTimeout: (cb: () => void, ms: number) => setTimeout(cb, ms).unref(),
@@ -200,6 +205,7 @@ export class DaemonServer {
       onShutdownRequested: options.onShutdownRequested ?? (() => {})
     })
     this.admission = new DaemonTerminalAdmission({
+      workerLifecycle: this.workerLifecycle,
       host: this.host,
       connections: this.connections,
       endpoint: this.endpoint,
@@ -263,8 +269,9 @@ export class DaemonServer {
     )
   }
 
-  private disposeResources = (): Promise<void> =>
-    disposeDaemonServerResources({
+  private disposeResources = (): Promise<void> => {
+    const workerCleanup = this.workerLifecycle.dispose()
+    return disposeDaemonServerResources({
       terminalPolicy: this.terminalPolicy,
       endpoint: this.endpoint,
       stopStreamBacklogProbe: this.stopStreamBacklogProbe,
@@ -277,30 +284,27 @@ export class DaemonServer {
       historySeedTransfers: this.historySeedTransfers,
       automaticWork: this.automaticWork,
       connections: this.connections
-    })
+    }).finally(() => workerCleanup)
+  }
 
   private async handleRequest(
     socket: Socket,
     clientId: string,
     request: DaemonRequest
   ): Promise<void> {
-    const client = this.connections.get(clientId)
-    return answerDaemonControlRequest(
-      socket,
-      request,
-      async () =>
-        answerTerminalLimitRequest(
-          request,
-          this.terminalPolicy,
-          this.terminalPolicyNonce,
-          this.providerWork.acceptsProviderWork
-        ) ??
-        answerProviderRequest(request, client, socket, this.providerWork) ??
-        answerProviderRelayRequest(request, client, socket, this.relays) ??
-        answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
-        this.handover.answer(request, clientId, this.handoverCtx) ??
-        this.requestRouter.route(clientId, request),
-      () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
-    )
+    return dispatchDaemonControlRequest(socket, clientId, request, {
+      connections: this.connections,
+      lifecycle: this.lifecycle,
+      workerLifecycle: this.workerLifecycle,
+      requestRouter: this.requestRouter,
+      terminalPolicy: this.terminalPolicy,
+      terminalPolicyNonce: this.terminalPolicyNonce,
+      providerWork: this.providerWork,
+      relays: this.relays,
+      automaticWork: this.automaticWork,
+      endpoint: this.endpoint,
+      handover: this.handover,
+      handoverCtx: this.handoverCtx
+    })
   }
 }

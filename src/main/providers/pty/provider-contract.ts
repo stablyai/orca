@@ -22,6 +22,7 @@ import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/t
 import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { WriteSettlement } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { WorkerLifecyclePtyLaunch } from '../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 
 export type PtyProviderBufferSnapshotOptions = {
   scrollbackRows?: number
@@ -62,6 +63,8 @@ export type PtySpawnOptions = {
   /** Main-validated home provenance for an automatic Codex session resume. */
   codexHomePathOverride?: { value: string | null }
   command?: string
+  /** Host-only fresh-worker custody; never forwarded as renderer input or restored from disk. */
+  workerLifecycle?: WorkerLifecyclePtyLaunch
   /** Pane text shown before a fresh startup command, written by the host that spawns its shell. */
   startupNotice?: string
   commandDelivery?: 'renderer' | 'provider'
@@ -121,6 +124,8 @@ export type PtySpawnOptions = {
 type PtyProbeOptions = { signal?: AbortSignal }
 
 export type IPtyProvider = {
+  /** Explicit authenticated capability; absence never grants the limited worker route. */
+  supportsWorkerLifecycle?: () => boolean | Promise<boolean>
   /** SSH providers only: the relay session generation that registered them. */
   readonly providerGeneration?: number
   requestHostRpc?: (

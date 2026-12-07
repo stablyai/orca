@@ -4,6 +4,7 @@ import { disposeTerminalHostSessions } from '../terminal-host-disposal'
 import { TerminalHostTombstones } from '../terminal-host-tombstones'
 import type { Session } from '../../sessions/session'
 import type { DescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
+import { createOrAttachTerminalSession } from '../terminal-host-session-create'
 
 const killWithDescendantSweepMock = vi.hoisted(() => vi.fn())
 const terminateShutdownDescendantsMock = vi.hoisted(() => vi.fn())
@@ -40,6 +41,42 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
     if (platformDescriptor) {
       Object.defineProperty(process, 'platform', platformDescriptor)
     }
+  })
+
+  it('refuses restricted fresh launch when a concurrent owner appears during teardown wait', async () => {
+    const sessions = new Map<string, Session>()
+    const teardown = new TerminalSessionTeardown(sessions)
+    const settled = Promise.withResolvers<void>()
+    vi.spyOn(teardown, 'get').mockReturnValue(settled.promise)
+    vi.spyOn(teardown, 'settle').mockImplementation(() => settled.promise)
+    const creating = createOrAttachTerminalSession(
+      {
+        sessionId: 'fresh-worker',
+        cols: 80,
+        rows: 24,
+        streamClient: { onData() {}, onExit() {} },
+        workerLifecycle: { assertCurrent() {}, attach() {}, close() {} }
+      },
+      {
+        sessions,
+        sessionTeardown: teardown,
+        killedTombstones: new TerminalHostTombstones(8),
+        assertCreateAllowed() {},
+        spawnSubprocess: async () => {
+          throw new Error('No new process is permitted')
+        },
+        spawnGate: undefined,
+        onDeadSessionRemoved() {},
+        onSessionCreated() {},
+        onSessionExit() {}
+      }
+    )
+    const rejected = expect(creating).rejects.toThrow('worker_lifecycle_requires_fresh_session')
+    const owner = createPlainShellSession({ isTerminating: false })
+    sessions.set('fresh-worker', owner)
+    settled.resolve()
+    await rejected
+    expect(sessions.get('fresh-worker')).toBe(owner)
   })
 
   it('releases a guarded teardown when its existing ancestry scan finds detached work', async () => {

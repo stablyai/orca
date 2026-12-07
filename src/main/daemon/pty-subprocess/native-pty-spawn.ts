@@ -106,6 +106,8 @@ export async function spawnNativeDaemonPty(args: {
       recover: physical.recover
     })
     physical.observeExit()
+    // Async backend discovery must not outlive admission; the returned PTY is already owned.
+    args.assertCreateAllowed?.()
     if (args.signal?.aborted) {
       await physical.recover()
       args.signal.throwIfAborted()
