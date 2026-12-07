@@ -117,9 +117,13 @@ export function NativeChatTurnActivityLine({
       : resolved.source === 'activity'
         ? resolved.text
         : resolved.source === 'waiting'
-          ? t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
-              agent: resolved.agentName
-            })
+          ? resolved.delivering
+            ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
+                agent: resolved.agentName
+              })
+            : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
+                agent: resolved.agentName
+              })
           : resolved.source === 'compacting'
             ? t('components.native-chat.status.compacting', 'Compacting context…')
             : statusLabel(resolved.key, t)

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
@@ -121,5 +122,77 @@ describe('Windows missing Git Bash fallback during spawn preparation', () => {
     expect(result.spawnOptions.command).toBe(
       `claude --plugin-dir 'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'bob'"'"'s plugin'`
     )
+  })
+
+  it('defers Git Bash checks in startup target resolution until after WSL and SSH routing', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    const baseArgs = {
+      worktreeId: undefined,
+      sessionId: undefined,
+      shellOverride: undefined,
+      preAdopted: true,
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }),
+      resolveStartupCwd: (_id: string | undefined, cwd: string | undefined) => cwd
+    }
+
+    const wslRuntime = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: 'C:\\repo',
+      preAdopted: false,
+      projectRuntimeSource: {
+        kind: 'sent',
+        projectRuntime: {
+          status: 'resolved',
+          runtime: {
+            kind: 'wsl',
+            hostPlatform: 'wsl',
+            projectId: 'proj-1',
+            distro: 'Ubuntu',
+            reason: 'project-override',
+            cacheKey: 'proj-1:wsl:Ubuntu'
+          }
+        }
+      }
+    })
+    expect(wslRuntime.terminalRuntimeOptions.shellOverride).toBe('wsl.exe')
+    expect(wslRuntime.expectedWslDistro).toBe('Ubuntu')
+    expect(wslRuntime.gitBashAvailable).toBeUndefined()
+
+    const wslUncCwd = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: '\\\\wsl$\\Ubuntu\\home\\dev\\repo',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
+    })
+    expect(wslUncCwd.expectedWslDistro).toBe('Ubuntu')
+    expect(wslUncCwd.codexSelectionTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    expect(wslUncCwd.gitBashAvailable).toBeUndefined()
+
+    const sshRemote = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: '/home/dev/repo',
+      connectionId: 'ssh-host',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
+    })
+    expect(sshRemote.gitBashAvailable).toBeUndefined()
+
+    const localHost = await resolvePtySpawnStartupTarget({
+      ...baseArgs,
+      cwd: 'C:\\repo',
+      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
+    })
+    expect(localHost.terminalRuntimeOptions.shellOverride).toBe('powershell.exe')
+    expect(localHost.gitBashAvailable).toBe(false)
+
+    // Session-implied WSL routes also skip Git Bash fallback during options assembly.
+    const wslSessionAssembly = await assemble({
+      launchCommand: undefined,
+      codexRuntime: 'host',
+      expectedWslDistro: 'Ubuntu',
+      shellOverride: 'git-bash',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
+      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
+    })
+    expect(wslSessionAssembly.spawnOptions.shellOverride).toBe('git-bash')
   })
 })
