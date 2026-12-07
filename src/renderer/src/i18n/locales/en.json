@@ -25807,6 +25807,10 @@
         "hostUnreachable": "Couldn't read Linear access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
+    },
+    "plugins": {
+      "composerItems": "Chat composer",
+      "newComposerItems": "Chat composer items"
     }
   },
   "dashboardPopout": {
