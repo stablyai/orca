@@ -18,7 +18,9 @@ import { nativeChatPictureSettled } from './native-chat-video-placement'
 import {
   nativeChatVideoPictureLabel,
   nativeChatVideoPictures,
-  nativeChatVideoSettleOnPicture
+  nativeChatVideoSettleOnPicture,
+  stopFollowingNativeChatVideoPictures,
+  type NativeChatVideoPictures
 } from './native-chat-video-picture'
 
 /** What capturing a frame came to: held, failed (it may work again), refused because the frames
@@ -52,11 +54,14 @@ async function captureVideoFrame({
   video,
   layer,
   alive,
+  follow,
   add
 }: {
   video: React.RefObject<HTMLVideoElement | null>
   layer: React.RefObject<HTMLElement | null>
   alive: React.RefObject<boolean>
+  /** The element's pictures, followed until the viewer goes. */
+  follow: (element: HTMLVideoElement) => NativeChatVideoPictures | null
   add: (snapshot: NativeChatVideoSnapshot) => boolean
 }): Promise<NativeChatVideoCapture> {
   const captureFrame = window.api.nativeChat.captureFrame
@@ -69,10 +74,6 @@ async function captureVideoFrame({
       }
       // The file this capture is for: a wait that ends on another file's picture is not its frame.
       const source = element.currentSrc
-      const pictures = nativeChatVideoPictures(element)
-      if (!pictures) {
-        return { result: 'unreadable' }
-      }
       // A seek still decoding shows the previous picture, and a first frame still loading shows
       // none: wait for the picture at the playhead.
       const settled = async (): Promise<boolean> =>
@@ -82,12 +83,19 @@ async function captureVideoFrame({
       if (!(await settled())) {
         return { result: 'failed' }
       }
+      // Followed once its first picture is in, if the player isn't already following it.
+      const pictures = follow(element)
+      if (!pictures) {
+        return { result: 'unreadable' }
+      }
       const picture = await nativeChatVideoSettleOnPicture(element, pictures, settled)
       if (!picture) {
         return { result: 'unreadable' }
       }
       const time = nativeChatVideoPictureLabel(picture.time)
-      // Still that picture, from that seek of that file, paused and decoded at its own time.
+      const seeks = pictures.seeks
+      // Still that picture of that file, with no seek begun since, paused and decoded at its own
+      // time.
       const onPicture = (): boolean => {
         const shown = pictures.current()
         return (
@@ -96,8 +104,9 @@ async function captureVideoFrame({
           element.paused &&
           nativeChatVideoHasCurrentFrame(element) &&
           element.currentSrc === source &&
-          shown?.seek === picture.seek &&
-          shown.time === picture.time &&
+          pictures.seeks === seeks &&
+          shown?.time === picture.time &&
+          shown.at === picture.at &&
           nativeChatSameVideoFrame(element.currentTime, time)
         )
       }
@@ -114,9 +123,11 @@ async function captureVideoFrame({
         if (!(await nativeChatPictureSettled(target))) {
           return { result: 'failed' }
         }
-        // The marks, focus ring and overlays hidden, and the picture in its place: let that
-        // paint, then read.
-        await nextVideoFrame(element)
+        // The marks, focus ring and overlays hidden, and the picture in its place: read only once
+        // that has painted. With no paint, the screen may still show the marks.
+        if (!(await nextVideoFrame(element))) {
+          return { result: 'failed' }
+        }
         rect = frameRect(target)
         const area = target.parentElement ?? target
         if (nativeChatFrameCovered(area, rect)) {
@@ -174,6 +185,8 @@ export function useNativeChatVideoFrames({
   const kept = useRef(keepTimes)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const alive = useRef(true)
+  // Elements whose pictures a capture began following: they stop being followed with the viewer.
+  const followed = useRef(new Set<HTMLVideoElement>())
   useEffect(() => {
     kept.current = keepTimes
     snapshots.current.prune(keepTimes)
@@ -182,9 +195,14 @@ export function useNativeChatVideoFrames({
     alive.current = true
     const held = snapshots.current
     held.enter()
+    const following = followed.current
     return () => {
       alive.current = false
       held.leave()
+      for (const element of following) {
+        stopFollowingNativeChatVideoPictures(element)
+      }
+      following.clear()
     }
   }, [])
 
@@ -197,6 +215,10 @@ export function useNativeChatVideoFrames({
       video,
       layer,
       alive,
+      follow: (element) => {
+        followed.current.add(element)
+        return nativeChatVideoPictures(element)
+      },
       add: (snapshot) => snapshots.current.add(snapshot, kept.current)
     })
     if (alive.current) {

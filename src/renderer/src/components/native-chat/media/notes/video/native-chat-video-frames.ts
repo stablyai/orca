@@ -317,30 +317,29 @@ export function nativeChatFrameCovered(
   return false
 }
 
-/** Resolves once the video's current frame has been presented. */
-export function nextVideoFrame(video: HTMLVideoElement): Promise<void> {
-  const presented = new Promise<void>((resolve) => {
+/** Resolves true once the video's current frame has been painted, false if no paint came within
+ *  a bound: a window that draws no frames (hidden, or covered) runs no frame callbacks. A wait
+ *  that runs out cancels its callbacks, so none of them runs later. */
+export function nextVideoFrame(video: HTMLVideoElement): Promise<boolean> {
+  let cancel = (): void => {}
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), NATIVE_CHAT_FRAME_WAIT_MS)
     if (typeof video.requestVideoFrameCallback === 'function' && !video.paused) {
-      video.requestVideoFrameCallback(() => resolve())
+      const handle = video.requestVideoFrameCallback(() => resolve(true))
+      cancel = () => video.cancelVideoFrameCallback(handle)
       return
     }
     // A paused video presents no new frames: two animation frames let the seeked one paint.
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-  })
-  return withNativeChatFrameTimeout(presented, NATIVE_CHAT_FRAME_WAIT_MS)
-}
-
-/** The longest a wait for a frame to paint lasts: a window that draws no frames (hidden, or
- *  covered) runs no frame callbacks, and a capture must not wait on one forever. */
-const NATIVE_CHAT_FRAME_WAIT_MS = 1000
-
-/** `wait`, or a timer of `timeoutMs`, whichever ends first. */
-function withNativeChatFrameTimeout(wait: Promise<void>, timeoutMs: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([
-    wait,
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs)
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => resolve(true))
     })
-  ]).finally(() => clearTimeout(timer))
+    cancel = () => cancelAnimationFrame(frame)
+  }).finally(() => {
+    clearTimeout(timer)
+    cancel()
+  })
 }
+
+/** The longest a wait for a frame to paint lasts. */
+const NATIVE_CHAT_FRAME_WAIT_MS = 1000

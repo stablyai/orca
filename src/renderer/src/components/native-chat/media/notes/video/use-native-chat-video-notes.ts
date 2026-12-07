@@ -75,8 +75,8 @@ export function useNativeChatVideoNotes({
     () => groupNativeChatNotesByFrame(notes).flatMap((group) => group[0]?.time ?? []),
     [notes]
   )
-  // A capture moved the playhead well away from where it was, to the picture shown: said while the
-  // video stays on that frame.
+  // A capture moved the playhead well away from where it was: said while the video stays on that
+  // frame. Ordinary files move it by under a frame, which isn't said.
   const [movedTo, setMovedTo] = useState<number | null>(null)
   const latest = useRef({ editor, place, onCaptureFailed })
   useLayoutEffect(() => {
@@ -114,11 +114,12 @@ export function useNativeChatVideoNotes({
       return
     }
     const capture = await frames.ensure(at)
+    // Where the playhead is now: the picture captured, at its own time, or, for a capture that
+    // failed after moving it, wherever it was left. Said when that is far from where it was.
+    const landed =
+      capture.result === 'held' ? capture.time : nativeChatVideoNoteTime(video.currentTime)
+    setMovedTo(Math.abs(landed - at) > NATIVE_CHAT_VIDEO_MOVE_NOTICE_S ? landed : null)
     if (capture.result === 'held') {
-      // On the picture captured, at its own time: where the playhead now is.
-      setMovedTo(
-        Math.abs(capture.time - at) > NATIVE_CHAT_VIDEO_MOVE_NOTICE_S ? capture.time : null
-      )
       latest.current.place(mark, capture.time)
     } else {
       latest.current.onCaptureFailed(capture.result)

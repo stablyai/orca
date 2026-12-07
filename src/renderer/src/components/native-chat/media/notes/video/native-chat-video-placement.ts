@@ -34,6 +34,7 @@ export async function nativeChatPictureSettled(
 ): Promise<boolean> {
   let expired = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let frame: number | undefined
   // One deadline for the whole wait, kept by a timer: a window that draws no frames runs no
   // animation callbacks.
   const deadline = new Promise<void>((resolve) => {
@@ -49,11 +50,17 @@ export async function nativeChatPictureSettled(
       }
       await Promise.race([
         deadline,
-        new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+        new Promise<void>((resolve) => {
+          frame = requestAnimationFrame(() => resolve())
+        })
       ])
     }
   } finally {
     clearTimeout(timer)
+    // A frame still pending when the deadline ran out never runs.
+    if (frame !== undefined) {
+      cancelAnimationFrame(frame)
+    }
   }
   return true
 }

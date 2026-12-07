@@ -4,48 +4,63 @@
 // which. A frame is therefore read only at its picture's own time, with the playhead moved there.
 import { nativeChatSameVideoFrame } from './native-chat-video-frames'
 
-/** A picture the element presented: its file, its own media time, and which seek it was for. */
+/** A picture the element presented: its file, its own media time, the playhead it was presented
+ *  at, and how many seeks had begun by then. */
 export type NativeChatVideoPicture = {
   readonly src: string
   readonly time: number
-  readonly seek: number
+  readonly at: number
+  readonly seeks: number
 }
 
-/** Follows the pictures one video element presents. A seek or a new file starts over: a picture
- *  presented before it says nothing about what is on screen after it. */
+/** Follows the pictures one video element presents. */
 export class NativeChatVideoPictures {
   private picture: NativeChatVideoPicture | null = null
-  /** Counts seeks (and file loads): a picture belongs to the one it was presented after. */
-  private seek = 0
+  /** Seeks begun, by their `seeking` events. */
+  private begun = 0
+  /** When this follower last moved the element: a picture presented before that is not after it. */
+  private movedAt = Number.NEGATIVE_INFINITY
   private handle: number | null = null
+  private disposed = false
   private readonly waiting = new Set<() => void>()
 
   constructor(private readonly video: HTMLVideoElement) {
-    video.addEventListener('seeking', this.restart)
-    video.addEventListener('emptied', this.restart)
+    video.addEventListener('seeking', this.seeking)
+    video.addEventListener('emptied', this.emptied)
     this.handle = video.requestVideoFrameCallback(this.presented)
   }
 
-  /** The picture on screen for the current seek of the current file, if one was presented. */
-  current(): NativeChatVideoPicture | null {
-    const picture = this.picture
-    // Mid-seek, the picture is the one being left, whether or not `seeking` has fired yet.
-    return picture &&
-      !this.video.seeking &&
-      picture.seek === this.seek &&
-      picture.src === this.video.currentSrc
-      ? picture
-      : null
+  /** Seeks begun so far: a read with a seek begun during it may have read anything. */
+  get seeks(): number {
+    return this.begun
   }
 
-  /** The picture for the current seek, waiting up to `timeoutMs` for it to be presented; null if
-   *  none is. Never the element's time instead: that is where it was moved, not what it shows. */
+  /** The picture on screen, if it is known: one presented for this file, with no seek begun
+   *  since, or presented at the very playhead the element is at now (a seek's `seeking` event
+   *  can come after the picture it ends on). */
+  current(): NativeChatVideoPicture | null {
+    const picture = this.picture
+    if (!picture || this.video.seeking || picture.src !== this.video.currentSrc) {
+      return null
+    }
+    return picture.seeks === this.begun || picture.at === this.video.currentTime ? picture : null
+  }
+
+  /** Moves the element to `time`; only a picture presented after the move counts. */
+  moveTo(time: number): void {
+    this.picture = null
+    this.movedAt = performance.now()
+    this.video.currentTime = time
+  }
+
+  /** The picture on screen, waiting up to `timeoutMs` for one to be presented; null if none is.
+   *  Never the element's time instead: that is where it was moved, not what it shows. */
   async next(timeoutMs: number): Promise<NativeChatVideoPicture | null> {
     const deadline = Date.now() + timeoutMs
     for (;;) {
-      const picture = this.current()
+      const picture = this.disposed ? null : this.current()
       const left = deadline - Date.now()
-      if (picture || left <= 0) {
+      if (picture || left <= 0 || this.disposed) {
         return picture
       }
       await new Promise<void>((resolve) => {
@@ -61,32 +76,43 @@ export class NativeChatVideoPictures {
   }
 
   dispose(): void {
-    this.video.removeEventListener('seeking', this.restart)
-    this.video.removeEventListener('emptied', this.restart)
+    this.disposed = true
+    this.video.removeEventListener('seeking', this.seeking)
+    this.video.removeEventListener('emptied', this.emptied)
     if (this.handle !== null) {
       this.video.cancelVideoFrameCallback(this.handle)
       this.handle = null
     }
     this.picture = null
+    this.wake()
+  }
+
+  private wake(): void {
     for (const done of this.waiting) {
       done()
     }
   }
 
-  private readonly restart = (): void => {
-    this.seek += 1
+  private readonly seeking = (): void => {
+    this.begun += 1
+  }
+
+  private readonly emptied = (): void => {
     this.picture = null
   }
 
   private readonly presented: VideoFrameRequestCallback = (_now, metadata) => {
-    // Presented while a seek is still under way: the picture it ends on comes after.
-    this.picture = this.video.seeking
-      ? null
-      : { src: this.video.currentSrc, time: metadata.mediaTime, seek: this.seek }
     this.handle = this.video.requestVideoFrameCallback(this.presented)
-    for (const done of this.waiting) {
-      done()
+    // Presented mid-seek, or before this follower's last move: not the picture it ends on.
+    if (!this.video.seeking && metadata.presentationTime >= this.movedAt) {
+      this.picture = {
+        src: this.video.currentSrc,
+        time: metadata.mediaTime,
+        at: this.video.currentTime,
+        seeks: this.begun
+      }
     }
+    this.wake()
   }
 }
 
@@ -117,40 +143,35 @@ export function nativeChatVideoPictureLabel(mediaTime: number): number {
   return Math.max(0, Math.ceil(mediaTime * 1000 - 1e-6) / 1000)
 }
 
-/** How long a capture waits for the picture of a seek to be presented. */
+/** How long a capture waits for a picture to be presented. */
 const PICTURE_WAIT_MS = 500
-/** Moves to a picture's own time that may be tried before giving up: a move can land a frame
- *  early, and a picture may not be presented at all. */
-const PICTURE_MOVES = 3
+/** Moves to a picture's own time that may be tried before giving up. */
+const PICTURE_MOVES = 2
 
-function nudged(video: HTMLVideoElement): number {
-  const later = video.currentTime + 0.001
-  return later <= video.duration ? later : Math.max(0, video.currentTime - 0.001)
-}
-
-/** Moves `video` to the picture it shows and resolves that picture once the playhead, the label
- *  and the picture on screen agree; null when they can't be made to (no picture is presented, or
- *  moves keep landing elsewhere). `moved` waits for a move to settle. */
+/** Moves `video` to the picture it shows and resolves that picture once the playhead and its
+ *  label agree. Null when no picture is presented, or when a move shows any picture but the one
+ *  on screen at the start: the frame marked is that one, so a neighbour is refused rather than
+ *  taken in its place. `moved` waits for a move to settle. */
 export async function nativeChatVideoSettleOnPicture(
   video: HTMLVideoElement,
   pictures: NativeChatVideoPictures,
   moved: () => Promise<boolean>
 ): Promise<NativeChatVideoPicture | null> {
+  let marked: number | null = null
   for (let move = 0; ; move += 1) {
     const picture = await pictures.next(PICTURE_WAIT_MS)
-    if (
-      picture &&
-      nativeChatSameVideoFrame(video.currentTime, nativeChatVideoPictureLabel(picture.time))
-    ) {
+    if (!picture || (marked !== null && picture.time !== marked)) {
+      return null
+    }
+    marked = picture.time
+    const label = nativeChatVideoPictureLabel(picture.time)
+    if (nativeChatSameVideoFrame(video.currentTime, label)) {
       return picture
     }
     if (move >= PICTURE_MOVES) {
       return null
     }
-    // To the picture's own time. With none presented (the element was followed only now, or the
-    // last move changed nothing on screen), a millisecond along: a move to the very same time
-    // presents nothing, a move elsewhere presents the picture there.
-    video.currentTime = picture ? nativeChatVideoPictureLabel(picture.time) : nudged(video)
+    pictures.moveTo(label)
     if (!(await moved())) {
       return null
     }
