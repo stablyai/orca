@@ -1,14 +1,37 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   readUsageSourceCache,
   splitUsageCacheFile,
   usageSourceCachePath,
   writeUsageSourceCache
 } from './usage-source-cache-file'
+
+const shortProbe = vi.hoisted(() => ({ path: '' }))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    open: async (...args: Parameters<typeof actual.open>) => {
+      const handle = await actual.open(...args)
+      if (args[0] === shortProbe.path && args[1] === 'r') {
+        const read = handle.read.bind(handle)
+        handle.read = (...readArgs: unknown[]) => {
+          const [buffer, , length] = readArgs
+          if (Buffer.isBuffer(buffer) && buffer.length <= 4 && typeof length === 'number') {
+            readArgs[2] = Math.min(length, 1)
+          }
+          return Reflect.apply(read, handle, readArgs)
+        }
+      }
+      return handle
+    }
+  }
+})
 
 describe('usage source cache file', () => {
   let directory: string
@@ -18,6 +41,7 @@ describe('usage source cache file', () => {
   })
 
   afterEach(() => {
+    shortProbe.path = ''
     rmSync(directory, { recursive: true, force: true })
   })
 
@@ -101,6 +125,21 @@ describe('usage source cache file', () => {
       writeFileSync(ref.path, text)
       expect(await readUsageSourceCache(ref)).toEqual([])
     }
+  })
+
+  it('keeps compressed source records when metadata reads return fewer bytes than requested', async () => {
+    const ref = {
+      path: join(directory, 'sources.json'),
+      schemaVersion: 7,
+      worktreeFingerprint: '[]'
+    }
+    const sources = [
+      { path: 'session.jsonl', totalTokens: 29, ownedEventKeys: ['船'.repeat(30_000)] }
+    ]
+    await writeUsageSourceCache(ref, sources)
+    expect([...readFileSync(ref.path).subarray(0, 2)]).toEqual([0x1f, 0x8b])
+    shortProbe.path = ref.path
+    expect(await readUsageSourceCache(ref)).toEqual(sources)
   })
 
   it('drops entries that are not records so one bad entry cannot fail every later scan', async () => {
