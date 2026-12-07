@@ -259,6 +259,13 @@ export async function syncClaudeCodeThemeConfigDirs(
       const settingsFile = join(dir, 'settings.json')
       const canonicalSettings = await realpath(settingsFile).catch(() => null)
       if (canonicalSettings && seenSettings.has(canonicalSettings)) {
+        // Still refresh themes/orca.json in case this profile has its own non-symlinked themes dir.
+        result.replaced.push(
+          ...(await writeThemeFile(dir, target.theme).catch((error: unknown) => {
+            console.warn(`[claude-theme] Could not sync theme file in ${dir}:`, error)
+            return []
+          }))
+        )
         continue
       }
       if (canonicalSettings) {

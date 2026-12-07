@@ -96,6 +96,25 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
     expect(linkClaudeProfileSettings(source, target, record)).toBe('unchanged')
   })
 
+  it('backs up account-only key deletions before linking', () => {
+    const source = join(dir, 'default', 'settings.json')
+    const profileRoot = join(dir, 'profile')
+    const target = join(profileRoot, 'home', 'settings.json')
+    const record = join(profileRoot, 'settings-sync.json')
+    const backup = join(profileRoot, 'settings-before-link.json')
+    mkdirSync(join(dir, 'default'), { recursive: true })
+    mkdirSync(join(profileRoot, 'home'), { recursive: true })
+
+    writeFileSync(source, JSON.stringify({ model: 'opus' }))
+    expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
+    // User deleted `model` only inside this account.
+    writeFileSync(target, '{}')
+
+    expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
+    expect(lstatSync(target).isSymbolicLink()).toBe(true)
+    expect(readFileSync(backup, 'utf8')).toBe('{}')
+  })
+
   it('migrates a stale synced copy without writing an unnecessary backup', () => {
     const source = join(dir, 'default', 'settings.json')
     const profileRoot = join(dir, 'profile')
@@ -107,8 +126,8 @@ describe.skipIf(process.platform === 'win32')('linkClaudeProfileSettings', () =>
 
     writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'low' }))
     expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
-    // Only ~/.claude/settings.json changed; the account copy has no account-only edits.
-    writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'high' }))
+    // Only ~/.claude/settings.json changed (modified + added key); account copy has no account-only edits.
+    writeFileSync(source, JSON.stringify({ model: 'opus', effortLevel: 'high', addedKey: true }))
 
     expect(linkClaudeProfileSettings(source, target, record)).toBe('linked')
     expect(lstatSync(target).isSymbolicLink()).toBe(true)

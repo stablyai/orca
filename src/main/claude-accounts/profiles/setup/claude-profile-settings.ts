@@ -12,7 +12,10 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import {
+  publishFileWithoutOverwrite,
+  writeFileAtomically
+} from '../../../filesystem/atomic-file-publication'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
 import {
@@ -52,17 +55,27 @@ function hasAccountOnlyEdits(
     }
     return true
   }
+  for (const [key, value] of Object.entries(defaults)) {
+    if (Object.hasOwn(current.value, key)) {
+      continue
+    }
+    // Missing in account while unchanged in personal settings (or without a record) is an account-only deletion.
+    if (!last || (Object.hasOwn(last, key) && last[key] === digestValue(value))) {
+      return true
+    }
+  }
   return false
 }
 
 function writePreLinkBackupOnce(backupPath: string, rawBytes: Buffer): void {
   mkdirSync(dirname(backupPath), { recursive: true })
+  const staged = `${backupPath}.${process.pid}.${randomUUID()}.tmp`
   try {
-    writeFileSync(backupPath, rawBytes, { flag: 'wx', mode: 0o600 })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
-      throw error
-    }
+    writeFileSync(staged, rawBytes, { flag: 'wx', mode: 0o600 })
+    // Atomic publish without overwrite: an interrupted write never leaves a truncated backup.
+    publishFileWithoutOverwrite(staged, backupPath)
+  } finally {
+    rmSync(staged, { force: true })
   }
 }
 
@@ -116,7 +129,10 @@ export function linkClaudeProfileSettings(
     if (isDefinitiveAbsence(error)) {
       return 'absent'
     }
-    throw error
+    if (error instanceof ClaudeProfileSurfaceError) {
+      throw error
+    }
+    throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude settings are unreadable')
   }
 
   const entry = lstatIfPresent(target)
@@ -148,31 +164,50 @@ export function linkClaudeProfileSettings(
     }
     const defaults = input.kind === 'present' ? input.value : {}
     const lastSync = readClaudeProfileObject(record)
-    let rawBytes: Buffer
-    try {
-      rawBytes = readFileSync(target)
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        throw new ClaudeProfileSurfaceError('unreadable', 'Profile Claude settings are unreadable')
+    let planned: { rawBytes: Buffer; needsBackup: boolean } | undefined
+    let linked = false
+    // Re-read before replacing so a concurrent account save is captured in the backup.
+    for (let reads = 0; reads < 4 && !linked; reads++) {
+      let rawBytes: Buffer
+      try {
+        rawBytes = readFileSync(target)
+      } catch (error) {
+        if (!isDefinitiveAbsence(error)) {
+          throw new ClaudeProfileSurfaceError(
+            'unreadable',
+            'Profile Claude settings are unreadable'
+          )
+        }
+        replaceWithSymlinkAtomically(source, target)
+        rmSync(record, { force: true })
+        return 'linked'
       }
-      replaceWithSymlinkAtomically(source, target)
-      rmSync(record, { force: true })
-      return 'linked'
-    }
-    const text = rawBytes.toString('utf8')
-    let current: ClaudeProfileRead<Record<string, unknown>>
-    try {
-      const parsed: unknown = JSON.parse(text)
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        throw new SyntaxError('Expected a profile JSON object')
+      if (planned?.rawBytes.equals(rawBytes)) {
+        if (planned.needsBackup) {
+          writePreLinkBackupOnce(join(dirname(record), PRE_LINK_BACKUP_FILENAME), planned.rawBytes)
+        }
+        replaceWithSymlinkAtomically(source, target)
+        rmSync(record, { force: true })
+        linked = true
+        continue
       }
-      current = { kind: 'present', value: parsed as Record<string, unknown> }
-    } catch (error) {
-      current = { kind: 'unavailable', error, text }
+      const text = rawBytes.toString('utf8')
+      let current: ClaudeProfileRead<Record<string, unknown>>
+      try {
+        const parsed: unknown = JSON.parse(text)
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          throw new SyntaxError('Expected a profile JSON object')
+        }
+        current = { kind: 'present', value: parsed as Record<string, unknown> }
+      } catch (error) {
+        current = { kind: 'unavailable', error, text }
+      }
+      planned = { rawBytes, needsBackup: hasAccountOnlyEdits(defaults, current, lastSync) }
     }
-    if (hasAccountOnlyEdits(defaults, current, lastSync)) {
-      writePreLinkBackupOnce(join(dirname(record), PRE_LINK_BACKUP_FILENAME), rawBytes)
+    if (!linked) {
+      throw new ClaudeProfileSurfaceError('locked', 'Profile Claude settings kept changing')
     }
+    return 'linked'
   }
 
   replaceWithSymlinkAtomically(source, target)
