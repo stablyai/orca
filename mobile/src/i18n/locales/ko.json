@@ -855,6 +855,7 @@
       "autoReviewDenied": "{{agent}}의 자동 리뷰에서 거부됨: {{action}}",
       "truncatedResponse": "공급자 응답이 잘렸습니다(원래 크기: {{bytes}}바이트).",
       "accountSwitch": "이번 턴은 {{from}}(으)로 마칩니다. 다음 메시지는 {{to}}을(를) 사용합니다.",
+      "antigravityNativeAccountChanged": "Antigravity 자체 계정이 변경되었습니다. agy를 실행하기 전에 ‘계정’에서 계정을 다시 선택하세요.",
       "accountNotMoved": "이 채팅을 {{to}}(으)로 옮기지 못했습니다: {{reason}}",
       "modelFallback": "Claude가 모델을 변경했습니다: {{from}} → {{to}}.",
       "signIn": "로그인",
@@ -923,7 +924,8 @@
       "pausedState": "일시 중지됨",
       "queuedState": "대기 중",
       "resume": "재개",
-      "resumeSending": "대기 중인 메시지 전송 재개"
+      "resumeSending": "대기 중인 메시지 전송 재개",
+      "sendAll": "모두 보내기"
     },
     "offlineQueue": {
       "failed": "보내지 못했습니다 — 보내기를 탭해 다시 시도하세요",
@@ -983,6 +985,7 @@
       "speed": "속도",
       "standard": "표준",
       "thinking": "사고",
+      "noEffortLevels": "사용 가능한 추론 수준 없음",
       "toggleOption": "{{value0}} 전환",
       "ultra": "울트라",
       "xhigh": "매우 높음",
@@ -1132,6 +1135,7 @@
       "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
       "interruptedAfter": "{{value0}} 후 중단됨",
       "minutesSeconds": "{{minutes}}분 {{seconds}}초",
+      "waitingFor": "{{agent}} 응답 대기 중…",
       "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
       "responding": "에이전트가 응답 중입니다.",
       "seconds_one": "{{count}}초",
@@ -1174,6 +1178,7 @@
     },
     "useImageUpload": {
       "attachFailed": "첨부 실패",
+      "imageCountLimit": "메시지당 이미지를 최대 {{max}}개 첨부할 수 있습니다. 다른 이미지를 제거하거나 스크린샷을 나누세요.",
       "disconnected": "첨부 실패(연결 끊김)",
       "imageTooLarge": "이미지가 너무 커서 첨부할 수 없습니다.",
       "permissionDenied": "사진 접근 권한 거부됨"
@@ -3482,7 +3487,6 @@
       "compactionFailed": "압축에 실패했습니다.",
       "compactionFailedQuoted": "압축에 실패했습니다: {{detail}}.",
       "compactionUnconfirmed": "압축 완료가 확인되지 않았습니다.",
-      "conversationOpenElsewhere": "Codex가 아직 이 대화를 열어 두고 있습니다. 잠시 후 다시 시도하거나 다른 Codex 터미널을 닫으세요.",
       "conversationOpenInTerminal": "{{agent}}이(가) 다른 터미널에서 이미 이 대화를 실행 중입니다. 그곳에서 {{agent}}을(를) 종료하거나 해당 터미널을 닫은 후 여기서 계속하세요.",
       "couldNotRestart": "{{agent}}을(를) 다시 시작하지 못했습니다.",
       "couldNotStart": "{{agent}}을(를) 시작하지 못했습니다.",
@@ -3851,7 +3855,9 @@
     "useCloseActions": {
       "closeFailed": "탭을 닫지 못했습니다. 다시 시도하세요.",
       "closeFailedDesktopNotReady": "탭을 닫지 못했습니다. 컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
-      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다"
+      "chatNameEmpty": "채팅 이름은 비워 둘 수 없습니다",
+      "chatRenameChangedElsewhere": "채팅 이름이 다른 곳에서 변경되었습니다.",
+      "chatRenameNotConfirmed": "다시 시도하세요."
     },
     "useContentCreateActions": {
       "browserCommandFailed": "브라우저 명령 실행에 실패했습니다.",
@@ -8966,5 +8972,19 @@
     "hostUnavailable": "해당 컴퓨터에 연결할 수 없습니다",
     "cloneAccessFailed": "저장소를 찾을 수 없거나 비공개입니다. {{host}}에서 {{service}}에 로그인한 후 다시 시도하세요.",
     "cloneFailedLine": "{{name}}을(를) 복제할 수 없습니다."
+  },
+  "queueBatch": {
+    "changed": "대기열이 변경되었습니다. 최신 메시지를 확인한 뒤 다시 시도하세요.",
+    "command": "대기 중인 슬래시 명령은 따로 보내야 합니다.",
+    "editing": "대기 중인 메시지 편집을 마친 뒤 보내세요.",
+    "held": "대기열에 전송이 보류된 메시지가 있습니다. 해당 메시지는 따로 보내야 합니다.",
+    "incomplete": "모든 메시지를 보내려면 대기열 전체를 불러와야 합니다.",
+    "limits": "대기 중인 메시지가 메시지 한 건의 제한을 초과합니다.",
+    "prompt": "응답을 기다리는 요청에 먼저 답한 뒤 대기 중인 메시지를 보내세요.",
+    "separate": "대기열에 따로 전달해야 하는 메시지가 있습니다.",
+    "settings": "대기 중인 메시지의 설정이 서로 다릅니다.",
+    "stopping": "에이전트가 중지된 뒤 대기 중인 메시지를 보내세요.",
+    "unavailable": "대화가 준비된 뒤 대기 중인 메시지를 보내세요.",
+    "working": "에이전트가 작업을 마친 뒤 대기 중인 메시지를 보내세요."
   }
 }

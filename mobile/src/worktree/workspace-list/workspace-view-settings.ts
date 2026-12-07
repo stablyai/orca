@@ -19,6 +19,7 @@ import type {
 } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../src/shared/worktree/row-display/card-properties'
 import {
+  getGroupByChoiceUpdate,
   WORKSPACE_GROUP_BY_CHOICES,
   WORKSPACE_SORT_BY_CHOICES
 } from '../../../../src/shared/workspace-view/workspace-view-options'
@@ -38,10 +39,16 @@ export type WorkspaceViewSettings = {
     // Written with the card properties only: whether they are a Card layout preset.
     | '_worktreeCardModeDefaulted'
   >
->
+> & {
+    /** Read-only: whether the desktop's ui.set takes groupByHost. */
+    acceptsGroupByHost?: boolean
+  }
 
 export type MobileViewState = {
+  /** The shown grouping; Host is the desktop's groupByHost flag, never its groupBy. */
   groupBy: PersistedUIState['groupBy']
+  /** Whether the desktop reports groupByHost; null until ui.get arrives or on a remembered older view. */
+  groupByHostSupported?: boolean | null
   sortBy: PersistedUIState['sortBy']
   filters: FilterState
   collapsedGroups: readonly string[]
@@ -63,6 +70,7 @@ export type MobileViewState = {
 
 export const INITIAL_MOBILE_VIEW: MobileViewState = {
   groupBy: 'repo',
+  groupByHostSupported: null,
   sortBy: 'recent',
   filters: NO_WORKSPACE_ROW_FILTERS,
   collapsedGroups: [],
@@ -78,7 +86,10 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
 
 // Patch only touched fields; compactWorktreeCards is written as a setting after host acceptance.
 export type MobileViewPatch = Partial<
-  Omit<MobileViewState, 'filters' | 'sharesOtherClientFilter' | 'newCardStyle'>
+  Omit<
+    MobileViewState,
+    'filters' | 'sharesOtherClientFilter' | 'newCardStyle' | 'groupByHostSupported'
+  >
 > & {
   filters?: Partial<FilterState>
 }
@@ -108,7 +119,11 @@ export function buildWorkspaceViewSettingsUpdate(
 ): WorkspaceViewSettings {
   const update: WorkspaceViewSettings = {}
   if ('groupBy' in patch) {
-    update.groupBy = next.groupBy
+    Object.assign(update, getGroupByChoiceUpdate(next.groupBy))
+    // An older desktop's strict ui.set refuses the flag, and it has nothing to clear.
+    if (next.groupBy !== 'host' && next.groupByHostSupported !== true) {
+      delete update.groupByHost
+    }
   }
   if ('sortBy' in patch) {
     update.sortBy = next.sortBy
@@ -170,7 +185,14 @@ export function applyDesktopViewSettings(
     )
   }
   return {
-    groupBy: isGroupBy(settings.groupBy) ? settings.groupBy : current.groupBy,
+    // A downgraded desktop keeps the saved flag but groups by groupBy alone.
+    groupBy:
+      settings.groupByHost === true && settings.acceptsGroupByHost !== false
+        ? 'host'
+        : isGroupBy(settings.groupBy)
+          ? settings.groupBy
+          : current.groupBy,
+    groupByHostSupported: settings.acceptsGroupByHost ?? current.groupByHostSupported,
     sortBy: isSortBy(settings.sortBy) ? settings.sortBy : current.sortBy,
     filters,
     collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,

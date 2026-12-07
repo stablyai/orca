@@ -1,9 +1,9 @@
 import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
-import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { WorkspaceStatusDefinition } from '../../worktree/types'
 import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '../row-types'
+import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 
 /** The host's view settings a reader shows the list with; the host's own phone reads them off ui.get. */
 export type SidebarFeedView = {

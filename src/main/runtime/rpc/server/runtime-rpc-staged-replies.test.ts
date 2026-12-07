@@ -44,6 +44,36 @@ describe('staged RPC replies', () => {
     expect(read).toEqual(original)
     expect(replies.read('phone-a', handle.replyId, 0)).toBeNull()
   })
+
+  it('bounds concurrent staged part reads to at most 2 in flight so relay queues stay under cap', async () => {
+    const replies = new RuntimeRpcStagedReplies(() => 'rt')
+    const original = {
+      id: 'r2',
+      ok: true as const,
+      result: { data: 'a'.repeat(RUNTIME_RPC_STAGED_REPLY_PART_CHARS * 7) },
+      _meta: { runtimeId: 'rt' }
+    }
+    const text = JSON.stringify(original)
+    const handle = replies.stage('phone-a', text, Buffer.byteLength(text))!
+    expect(handle.partOffsets?.length).toBeGreaterThanOrEqual(7)
+
+    let inFlight = 0
+    let peakInFlight = 0
+    const read = await readRuntimeRpcStagedReply(
+      { id: 'r2', ok: false, error: { code: 'reply_staged', message: '', data: handle } },
+      async ({ replyId, offset }) => {
+        inFlight += 1
+        peakInFlight = Math.max(peakInFlight, inFlight)
+        await Promise.resolve()
+        const part = replies.read('phone-a', replyId, offset)!
+        inFlight -= 1
+        return { id: 'p', ok: true, result: { text: part }, _meta: { runtimeId: 'rt' } }
+      }
+    )
+
+    expect(read).toEqual(original)
+    expect(peakInFlight).toBe(2)
+  })
 })
 
 describe('a reply its caller reads in parts itself', () => {

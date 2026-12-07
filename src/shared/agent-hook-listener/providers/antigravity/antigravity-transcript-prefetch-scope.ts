@@ -1,4 +1,6 @@
+import { stat } from 'node:fs/promises'
 import type { HookListenerState } from '../../listener-state'
+import { readLastUserPromptFromTranscriptAsync } from '../../transcript-lines'
 
 export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
 
@@ -80,6 +82,48 @@ export function rememberAntigravityTranscriptPrompt(
   entry: AntigravityTranscriptPromptCacheEntry
 ): void {
   setBoundedCacheEntry(state.antigravityTranscriptCache.prompts, transcriptPath, entry)
+}
+
+export async function readAntigravityUserPromptWithStatCache(
+  state: HookListenerState,
+  transcriptPath: string,
+  keepReading: () => boolean
+): Promise<string | undefined> {
+  const stats = await stat(transcriptPath).catch(() => undefined)
+  if (!stats?.isFile() || !keepReading()) {
+    return undefined
+  }
+  const cached = state.antigravityTranscriptCache.prompts.get(transcriptPath)
+  if (
+    cached &&
+    cached.ino === stats.ino &&
+    cached.size === stats.size &&
+    cached.mtimeMs === stats.mtimeMs
+  ) {
+    return cached.prompt
+  }
+  // Why: Windows reports ino 0 on some network and FAT volumes, which proves nothing about file identity.
+  const incremental =
+    cached !== undefined && cached.ino !== 0 && cached.ino === stats.ino && stats.size > cached.size
+  let hadError = false
+  const found = await readLastUserPromptFromTranscriptAsync(
+    transcriptPath,
+    keepReading,
+    incremental ? cached.size : undefined,
+    () => {
+      hadError = true
+    }
+  )
+  const prompt = found ?? (incremental && !hadError ? cached.prompt : undefined)
+  if (!hadError && keepReading()) {
+    rememberAntigravityTranscriptPrompt(state, transcriptPath, {
+      ino: stats.ino,
+      size: stats.size,
+      mtimeMs: stats.mtimeMs,
+      prompt
+    })
+  }
+  return prompt
 }
 
 /** Antigravity transcript reads done off the event loop before a hook is normalized; sync readers use them instead of blocking. */

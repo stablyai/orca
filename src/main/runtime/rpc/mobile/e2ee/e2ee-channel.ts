@@ -180,9 +180,15 @@ export class E2EEChannel {
   }
 
   private trackDecryptFailure(): void {
-    // A wrong key cannot recover on this socket; closing invokes the client's bounded auth retry.
     if (this.state === 'awaiting_auth') {
-      this.onError(4001, 'Unauthorized')
+      // V2 clients pin desktopPublicKeyB64 in e2ee_ready before sending auth, so a post-ready
+      // decrypt failure before credential evaluation is a corrupt/stale frame, not an auth rejection.
+      if (this.v2Session) {
+        this.onError(4003, 'Decryption failed before authentication')
+      } else {
+        // Legacy e2ee_ready omits the server key; a wrong key cannot recover and invokes auth retry.
+        this.onError(4001, 'Unauthorized')
+      }
     } else if (++this.consecutiveFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
       this.onError(4003, 'Too many decryption failures')
     }

@@ -13,6 +13,10 @@ import {
   selectRepoStoppedWslHostDistro,
   selectRepoWslHostEnvironmentId
 } from './repo-wsl-hosts-turned-off'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 
 const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
   () =>
@@ -44,6 +48,7 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
   const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
   const hostId = useAppStore((s) => selectRepoWslHostEnvironmentId(s, repo))
   const stoppedHostDistro = useAppStore((s) => selectRepoStoppedWslHostDistro(s, repo))
+  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
   if (detected && !detected.authoritative && detected.wslDistroStopped) {
     return (
       <React.Suspense fallback={null}>
@@ -64,10 +69,10 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
     )
   }
   // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
-  if (wslHostsTurnedOff && wslHostsAvailable()) {
+  if (wslHostsTurnedOff && host?.kind === 'runtime' && wslHostsAvailable()) {
     return (
       <React.Suspense fallback={null}>
-        <LazyRepoWslHostsTurnedOffIndicator />
+        <LazyRepoWslHostsTurnedOffIndicator environmentId={host.environmentId} />
       </React.Suspense>
     )
   }

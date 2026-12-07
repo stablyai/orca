@@ -9,6 +9,7 @@ import type { PhoneMcpServer } from './mcp-server-operations'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
 export const MAX_RECOVERY_HEADERS = 64
+export const MAX_RECOVERY_HEADER_VALUE_LENGTH = 4096
 
 export type RecoveryHeader = {
   id: string
@@ -29,12 +30,15 @@ export function headerPrefixFor(server: PhoneMcpServer, rawKey: string): string 
   )?.value
 }
 
-function resolveHeaderValue(server: PhoneMcpServer, rawKey: string, value: string): string {
+export function applyHeaderPrefix(prefix: string | undefined, value: string): string {
   const trimmedValue = value.trim()
-  const prefix = headerPrefixFor(server, rawKey)
   return prefix && trimmedValue !== '' && !/\s/.test(trimmedValue)
     ? `${prefix}${trimmedValue}`
     : value
+}
+
+function resolveHeaderValue(server: PhoneMcpServer, rawKey: string, value: string): string {
+  return applyHeaderPrefix(headerPrefixFor(server, rawKey), value)
 }
 
 /**
@@ -72,7 +76,8 @@ export function recoveryHeaderError(
   headers: readonly Pick<RecoveryHeader, 'key'>[],
   editingIndex: number | null,
   rawKey: string,
-  value: string
+  value: string,
+  prefix?: string
 ): RecoveryHeaderError | null {
   const trimmedKey = rawKey.trim()
   if (trimmedKey && !BOT_TOOL_HEADER_NAME_PATTERN.test(trimmedKey)) {
@@ -87,14 +92,15 @@ export function recoveryHeaderError(
       return 'duplicate'
     }
   }
-  if (/[\r\n\0]/.test(value)) {
+  const resolvedValue = applyHeaderPrefix(prefix, value)
+  if (/[\r\n\0]/.test(value) || resolvedValue.length > MAX_RECOVERY_HEADER_VALUE_LENGTH) {
     return 'invalid-value'
   }
   return null
 }
 
 export function canSaveRecoveryHeaders(
-  headers: readonly Pick<RecoveryHeader, 'key' | 'value'>[]
+  headers: readonly Pick<RecoveryHeader, 'key' | 'value' | 'prefix'>[]
 ): boolean {
   if (headers.length === 0 || headers.length > MAX_RECOVERY_HEADERS) {
     return false
@@ -105,7 +111,12 @@ export function canSaveRecoveryHeaders(
     if (!trimmedKey || !BOT_TOOL_HEADER_NAME_PATTERN.test(trimmedKey)) {
       return false
     }
-    if (!header.value || /[\r\n\0]/.test(header.value)) {
+    const resolvedValue = applyHeaderPrefix(header.prefix, header.value)
+    if (
+      !header.value ||
+      /[\r\n\0]/.test(header.value) ||
+      resolvedValue.length > MAX_RECOVERY_HEADER_VALUE_LENGTH
+    ) {
       return false
     }
     const normalized = trimmedKey.toLowerCase()
