@@ -190,7 +190,7 @@ const terminalCreateResult = lazyZodSchema(() => z.object({ terminalId }))
 const terminalSplitParams = lazyZodSchema(() =>
   z.strictObject({
     terminalId,
-    /** `horizontal` places the new pane beside `terminalId`; `vertical` places it below. */
+    /** `horizontal` places the new pane below `terminalId`; `vertical` places it to the right of `terminalId`. */
     direction: z.enum(['horizontal', 'vertical']).optional(),
     /** Run in the new pane's shell once it starts. */
     command: z.string().min(1).max(TEXT_MAX).optional()
