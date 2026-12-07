@@ -115,7 +115,8 @@ export function UsageRosterRowSummary({
       <UsageBar
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="h-[5px] w-[30px]"
+        // Why: at the narrowest popover the bar costs the provider name more than it adds.
+        className="h-[5px] w-[30px] @max-[300px]:hidden"
       />
       <UsageValue
         usedPercent={headline.window.usedPercent}
