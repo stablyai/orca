@@ -1,13 +1,18 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useBots } from '@/lib/bot-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DashboardCompanionSheet,
   type DashboardCompanionSheetBodyProps
 } from '@/components/dashboard/DashboardCompanionSheet'
 import { openBotFromSidebar } from '../BotRow'
+import type { BotBoardCard } from '../../../../../shared/bots/bot-board-snapshot'
 import { BotDashboardBoard } from './BotDashboardBoard'
-import { useBotDashboardFacts, type BotDashboardFact } from './use-bot-dashboard-facts'
+import { BotDashboardPopoutPublisher } from './BotDashboardPopoutPublisher'
+import { BotDashboardSettingsMenu } from './BotDashboardSettingsMenu'
+import { useBotBoardSnapshot } from './bot-board-card-sources'
+import { useBotDashboardFacts } from './use-bot-dashboard-facts'
 
 // Bumped on each open: a bot open still pending from an earlier board must not close a reopened one.
 let boardSession = 0
@@ -19,9 +24,14 @@ function BotDashboardDrawerBody({
   onMenuOpenChange
 }: DashboardCompanionSheetBodyProps): React.JSX.Element {
   const { facts, groups } = useBotDashboardFacts()
+  const { snapshot, sources } = useBotBoardSnapshot(facts, groups)
   // Opening a bot hands focus to its Home, as clicking its sidebar row does.
   const openBot = useCallback(
-    (fact: BotDashboardFact) => {
+    (card: BotBoardCard) => {
+      const fact = facts.find((candidate) => candidate.key === card.key)
+      if (!fact) {
+        return
+      }
       const session = boardSession
       openBotFromSidebar(fact.bot, () => {
         if (session === boardSession) {
@@ -29,16 +39,29 @@ function BotDashboardDrawerBody({
         }
       })
     },
-    [onFocusHandoff]
+    [facts, onFocusHandoff]
   )
+  // Hand off to the pop-out instead of keeping a sheet the setting no longer asks for.
+  const switchToPopout = useCallback(() => {
+    onFocusHandoff()
+    void window.api.dashboard.openBotPopout?.()
+  }, [onFocusHandoff])
   return (
-    <BotDashboardBoard
-      facts={facts}
-      groups={groups}
-      onOpenBot={openBot}
-      onClose={onClose}
-      onMenuOpenChange={onMenuOpenChange}
-    />
+    <>
+      {sources}
+      <BotDashboardBoard
+        snapshot={snapshot}
+        onOpenBot={openBot}
+        onClose={onClose}
+        onMenuOpenChange={onMenuOpenChange}
+        headerActions={
+          <BotDashboardSettingsMenu
+            onSwitchToPopout={switchToPopout}
+            onOpenChange={onMenuOpenChange}
+          />
+        }
+      />
+    </>
   )
 }
 
@@ -79,14 +102,55 @@ export default function BotDashboardSidebarHost({
       setOpen(false)
     }
   }, [setOpen, workspaceBoardOpen])
-  return sidebarOpen ? (
-    <DashboardCompanionSheet
-      open={open}
-      setOpen={setOpen}
-      title={t('botDashboard.title', 'Bots')}
-      leftSidebarStyle={leftSidebarStyle}
-      statusBarVisible={statusBarVisible}
-      Body={BotDashboardDrawerBody}
-    />
-  ) : null
+  const popoutOpen = useBotDashboardPopoutOpen()
+  useOpenBotsFromPopout()
+  return (
+    <>
+      {popoutOpen ? <BotDashboardPopoutPublisher /> : null}
+      {sidebarOpen ? (
+        <DashboardCompanionSheet
+          open={open}
+          setOpen={setOpen}
+          title={t('botDashboard.title', 'Bots')}
+          leftSidebarStyle={leftSidebarStyle}
+          statusBarVisible={statusBarVisible}
+          Body={BotDashboardDrawerBody}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** Whether the Bots board's pop-out is open, recovered after this window reloads. */
+function useBotDashboardPopoutOpen(): boolean {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    let disposed = false
+    const off = window.api.dashboard.onBotPopoutOpenChanged?.(setOpen)
+    void window.api.dashboard.getBotPopoutOpen?.().then((next) => {
+      if (!disposed) {
+        setOpen(next)
+      }
+    })
+    return () => {
+      disposed = true
+      off?.()
+    }
+  }, [])
+  return open
+}
+
+/** A card clicked in the pop-out opens its bot here, as a click on its sidebar row does. */
+function useOpenBotsFromPopout(): void {
+  const bots = useBots()
+  useEffect(
+    () =>
+      window.api.dashboard.onOpenBot?.(({ hostId, botId }) => {
+        const bot = bots.find((candidate) => candidate.hostId === hostId && candidate.id === botId)
+        if (bot) {
+          openBotFromSidebar(bot, () => {})
+        }
+      }),
+    [bots]
+  )
 }
