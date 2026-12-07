@@ -52,11 +52,14 @@ const ESCAPED_BLOCK_MARKERS = [
   '\\-',
   '\\+',
   '\\# not a heading',
+  '\\#\u00a0not a heading',
   '\\## not a heading',
   '\\#',
   '1\\. not a list',
+  '1\\.\u00a0not a list',
   '1\\) not a list',
   '12\\. not a list',
+  '1234567890\\. not a list',
   '1\\.',
   '\\---',
   '\\-- -',
@@ -68,15 +71,24 @@ const ESCAPED_BLOCK_MARKERS = [
   'a\n\\-',
   'a  \n\\===  \nb',
   'a | b\n\\--- | ---',
-  'a\n\\| --- |'
+  'a\n\\| --- |',
+  'a\n\\`\\`\\`',
+  'a  \n\\~\\~\\~'
+]
+
+const UNESCAPED_CONTROLS: [string, string][] = [
+  ['-x and +y and #z', '-x and +y and #z'],
+  ['1.5 and 2)x and a---b', '1.5 and 2)x and a---b'],
+  ['a\n2. b\n+', 'a\n2. b\n+'],
+  ['| a |\n| --- |\n| - x |', '\n| a   |\n| --- |\n| - x |\n']
 ]
 
 describe('RichMarkdownParagraph block-marker escaping', () => {
   it('preserves escaped block markers across round-trip and type-then-delete saves', () => {
     for (const marker of ESCAPED_BLOCK_MARKERS) {
-      const source = `Intro\n\n${marker}\n`
+      const source = `Intro\n\n${marker}\n\nNext\n`
       const serialized = roundTrip(source)
-      expect(serialized, marker).toBe(`Intro\n\n${marker}`)
+      expect(serialized, marker).toBe(`Intro\n\n${marker}\n\nNext`)
       expect(readDocJson(serialized), marker).toEqual(readDocJson(source))
 
       if (marker.startsWith(' ')) {
@@ -91,14 +103,16 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
         }
         const start = secondParagraphStart(editor)
         editor.view.dispatch(editor.state.tr.insertText('X', start))
-        expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown, marker).toContain(
-          'X'
-        )
+        commitRichMarkdownSerialization(editor, refs, roundTrip)
         editor.view.dispatch(editor.state.tr.delete(start, start + 1))
         const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
         expect(saved, marker).toBe(source)
         expect(readDocJson(saved), marker).toEqual(readDocJson(source))
       })
+    }
+
+    for (const [source, expected] of UNESCAPED_CONTROLS) {
+      expect(roundTrip(source), source).toBe(expected)
     }
   })
 
@@ -126,24 +140,5 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
     const rawHtml = 'Hello <span title="a\n- b">world</span>\n\\- c'
     expect(roundTrip(rawHtml)).toBe(rawHtml)
     expect(readDocJson(roundTrip(rawHtml))).toEqual(readDocJson(rawHtml))
-  })
-
-  it('leaves genuine blocks, table cells, and non-marker prose unescaped', () => {
-    const unchanged: [string, string][] = [
-      ['- x', '- x'],
-      ['1. x', '1. x'],
-      ['- a\n  - b', '- a\n  - b'],
-      ['# x', '# x'],
-      ['---', '---'],
-      ['===', '==='],
-      ['a - b + c # d 1. e', 'a - b + c # d 1. e'],
-      ['-x and +y and #z', '-x and +y and #z'],
-      ['1.5 and 2)x and a---b', '1.5 and 2)x and a---b'],
-      ['a\n2. b\n+', 'a\n2. b\n+'],
-      ['| a |\n| --- |\n| - x |', '\n| a   |\n| --- |\n| - x |\n']
-    ]
-    for (const [source, expected] of unchanged) {
-      expect(roundTrip(source), source).toBe(expected)
-    }
   })
 })

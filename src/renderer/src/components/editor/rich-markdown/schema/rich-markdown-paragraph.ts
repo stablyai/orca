@@ -23,8 +23,8 @@ const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
 const MAY_START_BLOCK = /^ {0,3}[-+#=\d|:]/m
 const FIRST_LINE_BULLET = /^( {0,3})([-+])(?=[ \t]|$)/
 const CONTINUATION_BULLET = /^( {0,3})([-+])(?=[ \t])/
-const ATX_HEADING = /^( {0,3})(#{1,6})(?=[ \t]|$)/
-const FIRST_LINE_ORDERED = /^( {0,3}\d{1,9})([.)])(?=[ \t]|$)/
+const ATX_HEADING = /^( {0,3})(#{1,6})(?=\s|$)/
+const FIRST_LINE_ORDERED = /^( {0,3}\d+)([.)])(?=\s|$)/
 const CONTINUATION_ORDERED = /^( {0,3}0*1)([.)])(?=[ \t])/
 const FIRST_LINE_THEMATIC_BREAK = /^( {0,3})((?:-[ \t]*){3,})$/
 const CONTINUATION_UNDERLINE_OR_BREAK =
@@ -61,7 +61,7 @@ function getEscapableLines(
   if (!Array.isArray(content) || content.length === 0) {
     return null
   }
-  // Lines starting inside raw inline HTML, inline code, or multiline link titles are not prose block starts.
+  // Lines starting inside raw inline nodes (such as multiline raw HTML) are not prose block starts.
   const escapable = [true]
   let hasNonEscapable = false
   for (let index = 0; index < content.length; index += 1) {
@@ -71,31 +71,7 @@ function getEscapableLines(
       continue
     }
     if (child.type === 'text') {
-      const isCode = child.marks?.some((mark) => mark.type === 'code') ?? false
-      const newlines = countNewlines(child.text ?? '')
-      if (newlines > 0) {
-        pushRepeated(escapable, !isCode, newlines)
-        if (isCode) {
-          hasNonEscapable = true
-        }
-      }
-      const nextMarks = content[index + 1]?.marks ?? []
-      for (const mark of child.marks ?? []) {
-        const title = mark.attrs?.title
-        if (typeof title !== 'string' || !title.includes('\n')) {
-          continue
-        }
-        const continues = nextMarks.some(
-          (next) =>
-            next.type === mark.type &&
-            next.attrs?.href === mark.attrs?.href &&
-            next.attrs?.title === title
-        )
-        if (!continues) {
-          pushRepeated(escapable, false, countNewlines(title))
-          hasNonEscapable = true
-        }
-      }
+      pushRepeated(escapable, true, countNewlines(child.text ?? ''))
       continue
     }
     const renderedChild = helpers.renderChild?.(child, index) ?? helpers.renderChildren(child)
