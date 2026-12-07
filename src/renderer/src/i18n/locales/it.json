@@ -1068,7 +1068,7 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR in evidenza",
-        "minimal": "Minimal"
+        "minimal": "Minimale"
       }
     },
     "browser": {
@@ -6502,8 +6502,8 @@
             "claudeResetEffectWeekly": "ricarica subito il limite settimanale",
             "claudeResetEffectFable": "restituisce al limite settimanale quanto usato da Fable",
             "claudeResetEffectFull": "ricarica subito il limite di 5 ore e quello settimanale",
-            "claudeResetOptionLeft": "Rimasti: {{count}}",
-            "claudeResetOptionLeftUntil": "Rimasti: {{count}} · da usare entro il {{date}}",
+            "claudeResetOptionLeft": "Disponibilità: {{count}}",
+            "claudeResetOptionLeftUntil": "Disponibilità: {{count}} · da usare entro il {{date}}",
             "claudeConfirmHostReset": "Questa operazione usa un {{kind}} per {{account}} su {{host}} e {{effect}}.",
             "claudeConfirmHostResetCount": "Questa operazione usa uno dei {{count}} {{kind}} per {{account}} su {{host}} e {{effect}}.",
             "claudeConfirmAccountReset": "Questa operazione usa un {{kind}} per {{account}} e {{effect}}.",
