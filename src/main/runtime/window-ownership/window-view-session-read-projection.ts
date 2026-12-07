@@ -62,8 +62,9 @@ export function projectWindowSessionForRead(
   const ownsBrowserWorkspace = createBrowserWorkspaceOwnershipPredicate(stored, ownsWorkspace)
   const { ownedTabIds } = collectOwnedTabAndLeafIds(stored, ownerOf, senderWindowKey, partition)
   const ownsTab = (tabId: string): boolean => ownedTabIds.has(tabId)
+  const isMainSender = senderWindowKey === MAIN_WINDOW_KEY
   const markdownFrontmatterVisible =
-    stored.markdownFrontmatterVisible !== undefined
+    !isMainSender && stored.markdownFrontmatterVisible !== undefined
       ? Object.keys(stored.markdownFrontmatterVisible).length > 0
         ? filterRecordByKeys(
             stored.markdownFrontmatterVisible,
@@ -79,7 +80,7 @@ export function projectWindowSessionForRead(
             })()
           )
         : {}
-      : undefined
+      : stored.markdownFrontmatterVisible
 
   let activeWorktreeId = stored.activeWorktreeId
   let activeWorkspaceKey = stored.activeWorkspaceKey
@@ -198,7 +199,8 @@ export function projectWindowSessionForRead(
           desktopRelayOwnerByTabId: filterRecordByKeys(stored.desktopRelayOwnerByTabId, ownsTab)
         }
       : {}),
-    ...(stored.sleepingAgentSessionsByPaneKey !== undefined
+    // Keep main's read unfiltered so paired-server saves and workspace move-backs never drop pop-out records.
+    ...(!isMainSender && stored.sleepingAgentSessionsByPaneKey !== undefined
       ? {
           sleepingAgentSessionsByPaneKey: filterRecordByEntries(
             stored.sleepingAgentSessionsByPaneKey,

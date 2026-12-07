@@ -15,6 +15,7 @@ describe('secondary full window renderer zoom routing', () => {
   let zoomLevel = 0
   let uiSet: ReturnType<typeof vi.fn>
   let setZoomLevel: ReturnType<typeof vi.fn>
+  let setSandboxedFrameFocused: ReturnType<typeof vi.fn>
 
   function installWindowApi(windowKind: 'main' | 'workspace') {
     zoomLevel = 0
@@ -22,6 +23,7 @@ describe('secondary full window renderer zoom routing', () => {
     setZoomLevel = vi.fn((level: number) => {
       zoomLevel = level
     })
+    setSandboxedFrameFocused = vi.fn()
     Object.defineProperty(window, 'api', {
       configurable: true,
       writable: true,
@@ -31,6 +33,7 @@ describe('secondary full window renderer zoom routing', () => {
           onTerminalZoom: vi.fn(() => () => {}),
           getZoomLevel: () => zoomLevel,
           setZoomLevel,
+          setSandboxedFrameFocused,
           syncTrafficLights: vi.fn(),
           set: uiSet
         }
@@ -151,5 +154,41 @@ describe('secondary full window renderer zoom routing', () => {
 
     expect(press(document.body, { key: '=', code: 'Equal', ...mod }).prevented).toBe(false)
     expect(zoomLevel).toBe(0)
+  })
+
+  it('mirrors sandboxed iframe focus (chat visual and notebook output) for pop-out main-side zoom routing', () => {
+    installWindowApi('workspace')
+    registerZoomIpcBridge(unsubs)
+
+    // Non-iframe blur does not enable main-side interception.
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    input.focus()
+    window.dispatchEvent(new Event('blur'))
+    expect(setSandboxedFrameFocused).not.toHaveBeenCalled()
+
+    // Sandboxed chat-visual iframe (sandbox="allow-scripts") enables main-side zoom routing on blur.
+    const visualFrame = document.createElement('iframe')
+    visualFrame.setAttribute('sandbox', 'allow-scripts')
+    document.body.appendChild(visualFrame)
+    visualFrame.focus()
+    window.dispatchEvent(new Event('blur'))
+    expect(setSandboxedFrameFocused).toHaveBeenLastCalledWith(true)
+
+    // Returning focus to the window detaches it.
+    window.dispatchEvent(new Event('focus'))
+    expect(setSandboxedFrameFocused).toHaveBeenLastCalledWith(false)
+
+    // Sandboxed notebook HTML output iframe (sandbox="") also enables main-side zoom routing.
+    const notebookFrame = document.createElement('iframe')
+    notebookFrame.setAttribute('sandbox', '')
+    document.body.appendChild(notebookFrame)
+    notebookFrame.focus()
+    window.dispatchEvent(new Event('blur'))
+    expect(setSandboxedFrameFocused).toHaveBeenLastCalledWith(true)
+
+    // Moving focus back to an outer input detaches it.
+    input.focus()
+    expect(setSandboxedFrameFocused).toHaveBeenLastCalledWith(false)
   })
 })

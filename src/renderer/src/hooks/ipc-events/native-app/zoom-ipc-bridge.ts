@@ -92,9 +92,39 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
     })
   )
 
-  // Secondary full windows resolve zoom chords locally so main never intercepts every keydown via before-input-event.
+  // Secondary full windows resolve zoom chords locally so normal typing runs with zero before-input-event listeners.
   if (!isMainWindow()) {
+    let sandboxedFrameFocused = false
+    const syncSandboxedFrameFocus = (focused: boolean): void => {
+      if (sandboxedFrameFocused === focused) {
+        return
+      }
+      sandboxedFrameFocused = focused
+      window.api?.ui?.setSandboxedFrameFocused?.(focused)
+    }
+    const isSandboxedFrame = (el: Element | null): boolean =>
+      el instanceof HTMLIFrameElement && el.hasAttribute('sandbox')
+    const onWindowBlur = (): void => {
+      if (isSandboxedFrame(document.activeElement)) {
+        syncSandboxedFrameFocus(true)
+      }
+    }
+    const onWindowFocus = (): void => {
+      syncSandboxedFrameFocus(false)
+    }
+    const onDocumentFocusIn = (event: FocusEvent): void => {
+      if (!(event.target instanceof Element) || !isSandboxedFrame(event.target)) {
+        syncSandboxedFrameFocus(false)
+      }
+    }
     const onSecondaryZoomKeyDown = (event: KeyboardEvent): void => {
+      if (sandboxedFrameFocused) {
+        syncSandboxedFrameFocus(false)
+      }
+      // Zoom actions always require a modifier; skip DOM/store work on plain typing keystrokes.
+      if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+        return
+      }
       if (
         event.defaultPrevented ||
         event.isComposing ||
@@ -140,7 +170,16 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       }
       dispatchTerminalZoom(direction)
     }
+    window.addEventListener('blur', onWindowBlur)
+    window.addEventListener('focus', onWindowFocus)
+    document.addEventListener('focusin', onDocumentFocusIn, true)
     addAppKeyListener('keydown', onSecondaryZoomKeyDown, { first: true })
-    unsubs.push(() => removeAppKeyListener('keydown', onSecondaryZoomKeyDown))
+    unsubs.push(() => {
+      window.removeEventListener('blur', onWindowBlur)
+      window.removeEventListener('focus', onWindowFocus)
+      document.removeEventListener('focusin', onDocumentFocusIn, true)
+      removeAppKeyListener('keydown', onSecondaryZoomKeyDown)
+      syncSandboxedFrameFocus(false)
+    })
   }
 }
