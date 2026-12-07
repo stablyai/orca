@@ -1,4 +1,3 @@
-import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
 import type {
   RuntimeFileDownloadResult,
   RuntimeFileOperationArgs,
@@ -22,7 +21,10 @@ import {
   readHostFilePreview,
   readHostFileOutsideWorkspaces
 } from '../grants/runtime-terminal-artifact-read'
-import { readRemoteFilePreview } from './runtime-paged-file-read'
+import {
+  readRemoteFilePreview,
+  type RendererRuntimeFilePreviewResult
+} from './runtime-paged-file-read'
 import { readRuntimeAttachmentPreview } from './runtime-attachment-preview-read'
 import { downloadRemoteRuntimeFile } from './runtime-remote-file-download'
 
@@ -101,8 +103,9 @@ async function readRuntimeFileContentAsStored({
 export async function readRuntimeFilePreview(
   context: RuntimeFileOperationArgs,
   filePath: string,
-  access?: LocalFileAccess
-): Promise<RuntimeFilePreviewResult> {
+  access?: LocalFileAccess,
+  options?: { preferBinaryBytes?: boolean }
+): Promise<RendererRuntimeFilePreviewResult> {
   assertExternalSshReadOwnership(
     context.target,
     context.connectionId,
@@ -147,7 +150,7 @@ export async function readRuntimeFilePreview(
       relativePath: remoteArgs.relativePath,
       expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
     },
-    { pageOversized: true }
+    { pageOversized: true, preferBinaryBytes: options?.preferBinaryBytes }
   )
 }
 
