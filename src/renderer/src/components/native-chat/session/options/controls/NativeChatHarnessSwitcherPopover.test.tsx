@@ -1,0 +1,234 @@
+// @vitest-environment happy-dom
+
+import { useState } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionsSurface
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers'
+import { TooltipProvider } from '../../../../ui/tooltip'
+import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+
+const release = vi.hoisted(() => ({ on: true }))
+vi.mock(
+  '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  () => ({ isAgentSessionProviderSwitchReleased: () => release.on })
+)
+
+afterEach(() => {
+  cleanup()
+  release.on = true
+})
+
+const MODELS = { claude: ['Opus 5.5', 'Sonnet 5.5'], codex: ['GPT-6.2-Sol', 'GPT-6.1 Terra'] }
+const opt = (
+  id: string,
+  label: string,
+  kind: SessionOptionDescriptor['kind'],
+  category?: SessionOptionDescriptor['category']
+): SessionOptionDescriptor => ({
+  id,
+  category,
+  label,
+  transport: 'agent-session',
+  settable: true,
+  valueSource: 'reported',
+  kind
+})
+const entry = (
+  agent: 'claude' | 'codex',
+  label: string,
+  extra?: Partial<AgentPickerEntry>
+): AgentPickerEntry => ({
+  agent,
+  label,
+  rows: [],
+  surfaces: ['chat'],
+  defaultSurface: 'chat',
+  terminal: {},
+  structured: {},
+  catalog: {
+    origin: 'probe',
+    fetchedAt: 1,
+    models: MODELS[agent].map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
+  },
+  catalogRead: 'settled',
+  ...extra
+})
+
+const ENTRIES = [entry('claude', 'Claude'), entry('codex', 'Codex')]
+const LIVE: SessionOptionDescriptor[] = [
+  opt(
+    'model',
+    'Model',
+    {
+      type: 'select',
+      currentValue: 'Sonnet 5.5',
+      choices: MODELS.claude.map((value) => ({ value, label: value }))
+    },
+    'model'
+  )
+]
+const EFFORT_FAST: SessionOptionDescriptor[] = [
+  opt(
+    'effort',
+    'Effort',
+    {
+      type: 'select',
+      currentValue: 'medium',
+      choices: [
+        { value: 'medium', label: 'Medium' },
+        { value: 'xhigh', label: 'Extra high' }
+      ]
+    },
+    'thought_level'
+  ),
+  opt('fastMode', 'Fast mode', { type: 'boolean', currentValue: true })
+]
+
+function Harness({
+  onSwitch = vi.fn(),
+  onSet = vi.fn(),
+  entries = ENTRIES,
+  snapshot = LIVE,
+  initialPick = null
+}: {
+  onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
+  onSet?: (id: string, value: unknown) => void
+  entries?: AgentPickerEntry[]
+  snapshot?: SessionOptionDescriptor[]
+  initialPick?: NativeChatHarnessSwitchControl['pendingSwitch']
+}) {
+  const [pick, setPick] = useState(initialPick)
+  const surface: SessionOptionsSurface = {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    setOption: async (id, value) => (onSet(id, value), { ok: true, snapshot }),
+    invokeAction: async () => ({ ok: true, snapshot })
+  }
+  const pickedOptions =
+    pick && (pick.model || pick.effort)
+      ? { ...(pick.model && { model: pick.model }), ...(pick.effort && { effort: pick.effort }) }
+      : undefined
+  const harnessSwitch: NativeChatHarnessSwitchControl = {
+    activeAgent: 'claude',
+    selectedAgent: pick?.agent ?? 'claude',
+    pendingSwitch: pick,
+    pickedTargetSelection: pick
+      ? { agent: pick.agent, ...(pickedOptions && { options: pickedOptions }) }
+      : undefined,
+    switching: false,
+    entries,
+    switchTo: async (agent, options) => {
+      onSwitch(agent, options)
+      setPick(agent === 'claude' ? null : { agent })
+      return true
+    }
+  }
+  return (
+    <TooltipProvider>
+      <NativeChatSessionOptionPickers
+        surface={surface}
+        snapshot={snapshot}
+        isWorking={false}
+        harnessSwitch={harnessSwitch}
+        defaultOpen
+      />
+    </TooltipProvider>
+  )
+}
+
+const search = () => document.querySelector<HTMLInputElement>('[cmdk-input]')!
+
+it('keeps the switching-off in-chat picker and trigger identical to main', () => {
+  release.on = false
+  const onSwitch = vi.fn()
+  render(<Harness onSwitch={onSwitch} snapshot={[...LIVE, ...EFFORT_FAST]} />)
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(screen.getByRole('option', { name: /Sonnet 5\.5/ })).toBeTruthy()
+  const trigger = screen.getByRole('button', {
+    name: 'Model Sonnet 5.5 · Medium, Effort Med · Fast'
+  })
+  expect(trigger.querySelector('[data-agent-icon]')).toBeNull()
+  expect(trigger.getAttribute('aria-description')).toBeNull()
+  expect(trigger.querySelector('[data-composer-label]')?.textContent).toBe('Sonnet 5.5Med · Fast')
+  expect(onSwitch).not.toHaveBeenCalled()
+})
+
+it('keeps the 216px whole-row list intact with a catalog warning across search and pending states', async () => {
+  const listPx = () => {
+    const row = document.querySelector<HTMLElement>('[data-agent-launch-setup]')?.parentElement
+      ?.parentElement
+    const px = Number(/^(\d+)px$/.exec(row?.style.height ?? '')?.[1])
+    return px === 216 && px % 36 === 0 ? 'whole-216' : `cut ${row?.style.height}`
+  }
+  const warned = entry('claude', 'Claude', {
+    catalog: {
+      origin: 'probe',
+      fetchedAt: 1,
+      unavailable: { reason: 'agentCommandNotRunnable' },
+      models: MODELS.claude.map((id) => ({ id, label: id, isDefault: false, efforts: [] }))
+    }
+  })
+  render(<Harness entries={[warned, entry('codex', 'Codex')]} />)
+  expect(document.querySelector('[data-slot="command-list"] [role="status"]')).toBeNull()
+  const states = [listPx()]
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT' } }))
+  states.push(listPx())
+  await act(async () => fireEvent.change(search(), { target: { value: '' } }))
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  states.push(listPx())
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT' } }))
+  states.push(listPx())
+  expect(states).toEqual(['whole-216', 'whole-216', 'whole-216', 'whole-216'])
+})
+
+it('labels the switching trigger with 12px icon, WCAG accessible name, and aria-description', () => {
+  render(<Harness snapshot={[...LIVE, ...EFFORT_FAST]} />)
+  const trigger = screen.getByRole('button', { name: 'Sonnet 5.5 Med Fast, Claude' })
+  const label = trigger.querySelector('[data-composer-label]')!
+  const icon = label.querySelector('[data-agent-icon="claude"]')
+  expect(icon?.getAttribute('aria-hidden')).toBe('true')
+  expect(icon?.querySelector('svg')?.getAttribute('width')).toBe('12')
+  expect(label.textContent).toBe('Sonnet 5.5Med Fast')
+  expect(trigger.getAttribute('aria-description')).toBe('Medium')
+
+  cleanup()
+  render(<Harness initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'xhigh' }} />)
+  expect(
+    screen
+      .getByRole('button', { name: 'GPT-6.2-Sol XHigh, Codex' })
+      .getAttribute('aria-description')
+  ).toBe('Extra high. Switches to Codex for your next message')
+
+  cleanup()
+  render(<Harness initialPick={{ agent: 'codex', model: 'GPT-6.2-Sol', effort: 'default' }} />)
+  expect(screen.getByRole('button', { name: 'GPT-6.2-Sol, Codex' })).toBeTruthy()
+})
+
+it('switches on the next message for a rail pick or searched model pick without live writes', async () => {
+  const onSwitch = vi.fn()
+  const onSet = vi.fn()
+  render(<Harness onSwitch={onSwitch} onSet={onSet} />)
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(onSwitch).toHaveBeenLastCalledWith('codex', undefined)
+  await act(async () => fireEvent.change(search(), { target: { value: 'GPT-6.1 Terra' } }))
+  await act(async () => fireEvent.keyDown(search(), { key: 'Enter' }))
+  expect(onSwitch).toHaveBeenLastCalledWith('codex', { model: 'GPT-6.1 Terra' })
+  expect(onSet).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
+})
+
+it('shows the pending switch footer and clears it on Cancel', async () => {
+  const onSwitch = vi.fn()
+  render(<Harness onSwitch={onSwitch} />)
+  await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
+  expect(screen.getByRole('status').textContent).toContain('Codex')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
+  expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
+  expect(screen.queryByRole('status')).toBeNull()
+})

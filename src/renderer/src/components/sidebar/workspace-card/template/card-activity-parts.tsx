@@ -124,8 +124,8 @@ export const CARD_ACTIVITY_PARTS = {
       onToggle={card.onLineageToggle}
     />
   )),
-  Indicators: part(['hover'], (props, _children, card) => {
-    const content = renderWorktreeCardIndicators(card)
+  Indicators: part(['hover', 'hasHoverDetails'], (props, _children, card) => {
+    const content = renderWorktreeCardIndicators(card, props.hasHoverDetails === true)
     return content && props.hover === 'meta' ? (
       <WorktreeCardMetaDetailsHover card={card}>{content}</WorktreeCardMetaDetailsHover>
     ) : (

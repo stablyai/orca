@@ -8,12 +8,15 @@ type ProviderHostScopeControlProps = {
   labelPrefix: string
   scope: ProviderHostScope
   className?: string
+  /** The Settings Host menu changes this scope, so no link to the default host is offered. */
+  followsHostPicker?: boolean
 }
 
 export function ProviderHostScopeControl({
   labelPrefix,
   scope,
-  className
+  className,
+  followsHostPicker
 }: ProviderHostScopeControlProps): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
@@ -38,19 +41,21 @@ export function ProviderHostScopeControl({
           </span>
           <div className="mt-0.5 text-muted-foreground">{scope.description}</div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="shrink-0"
-          onClick={openHostsSettings}
-        >
-          <ServerCog className="size-3.5" />
-          {t(
-            'auto.components.settings.ProviderHostScopeControl.change_host',
-            'Open Remote Servers'
-          )}
-        </Button>
+        {followsHostPicker ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={openHostsSettings}
+          >
+            <ServerCog className="size-3.5" />
+            {t(
+              'auto.components.settings.ProviderHostScopeControl.change_host',
+              'Open Remote Servers'
+            )}
+          </Button>
+        )}
       </div>
     </div>
   )
