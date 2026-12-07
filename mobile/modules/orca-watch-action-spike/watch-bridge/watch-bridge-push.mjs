@@ -24,6 +24,9 @@ function saveDevices(devices) {
   chmodSync(DEVICES_PATH, 0o600)
 }
 
+let registrations = 0
+export const registrationCount = () => registrations
+
 export function registerDevice(body) {
   const deviceToken = String(body.deviceToken ?? '')
   const environment = body.environment === 'production' ? 'production' : 'development'
@@ -33,6 +36,7 @@ export function registerDevice(body) {
   const devices = loadDevices().filter((device) => device.deviceToken !== deviceToken)
   devices.push({ deviceToken, environment, registeredAt: Date.now() })
   saveDevices(devices)
+  registrations += 1
   console.log(`registered Watch push token …${deviceToken.slice(-6)} (${environment})`)
   return { status: 200, body: { ok: true } }
 }

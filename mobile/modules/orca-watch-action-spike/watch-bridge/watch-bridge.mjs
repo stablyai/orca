@@ -12,7 +12,12 @@ import { createConnection } from 'node:net'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { loadApnsKey, notifyWatch, registerDevice } from './watch-bridge-push.mjs'
+import {
+  loadApnsKey,
+  notifyWatch,
+  registerDevice,
+  registrationCount
+} from './watch-bridge-push.mjs'
 
 const run = promisify(execFile)
 const PORT = Number(process.env.ORCA_WATCH_BRIDGE_PORT ?? 6790)
@@ -182,14 +187,19 @@ export function parsePermissionDialog(lines) {
   return { question: lines[questionAt].trim(), options, context }
 }
 
+// A failed read throws rather than looking like a closed prompt. Null when the runtime has no rendered
+// screen: it then returns accumulated output, where an old dialog or input box can still appear.
+async function readScreenLines(handle) {
+  const screen = await orca('terminal', 'read', '--terminal', handle, '--screen')
+  return screen.terminal?.source === 'screen' ? (screen.terminal.tail ?? []) : null
+}
+
 async function pendingPrompts() {
   const prompts = []
   for (const { tab, status } of await waitingClaudeTerminals()) {
     const handle = status.terminalHandle
-    const screen = await orca('terminal', 'read', '--terminal', handle, '--screen').catch(
-      () => null
-    )
-    const dialog = screen && parsePermissionDialog(screen.terminal?.tail ?? [])
+    const lines = await readScreenLines(handle)
+    const dialog = lines && parsePermissionDialog(lines)
     if (!dialog) {
       continue
     }
@@ -226,10 +236,8 @@ const dialogKey = (dialog) => JSON.stringify([dialog.question, dialog.options, d
 
 // Re-reads only this terminal just before a key is typed, so the window for a changed dialog is one read.
 async function dialogStillShown(prompt) {
-  const screen = await orca('terminal', 'read', '--terminal', prompt.handle, '--screen').catch(
-    () => null
-  )
-  const dialog = screen && parsePermissionDialog(screen.terminal?.tail ?? [])
+  const lines = await readScreenLines(prompt.handle)
+  const dialog = lines && parsePermissionDialog(lines)
   return Boolean(dialog) && dialogKey(dialog) === prompt.dialogKey
 }
 
@@ -429,8 +437,7 @@ function messageAgent(body, _client, { deadline, replyBy }) {
 
 // Claude Code draws its input box between two horizontal rules; a bare shell never does.
 async function showsClaudeInput(handle) {
-  const screen = await orca('terminal', 'read', '--terminal', handle, '--screen').catch(() => null)
-  const lines = (screen?.terminal?.tail ?? []).filter((line) => line.trim())
+  const lines = ((await readScreenLines(handle)) ?? []).filter((line) => line.trim())
   return lines.slice(-8).filter((line) => /^\s*─{10,}/.test(line)).length >= 2
 }
 
@@ -502,6 +509,10 @@ async function watchForPrompts() {
       if (!push) {
         return (dialogTries.get(key) ?? 0) < 10
       }
+      // A Watch that registers while a prompt waits still gets it; `delivered` skips the others.
+      if (push.registrations !== registrationCount()) {
+        return true
+      }
       return push.retry && push.failures < MAX_PUSH_RETRIES && now >= push.nextAt
     })
     if (due.length > 0) {
@@ -512,6 +523,7 @@ async function watchForPrompts() {
           const push = pushes.get(key) ?? { delivered: new Set(), failures: 0, nextAt: 0 }
           pushes.set(key, push)
           dialogTries.delete(key)
+          push.registrations = registrationCount()
           // A registry write can fail mid-send; devices that took the alert stay in `delivered`.
           push.retry = await notifyWatch(prompt, push.delivered).catch((error) => {
             console.log(`push failed: ${error instanceof Error ? error.message : String(error)}`)
