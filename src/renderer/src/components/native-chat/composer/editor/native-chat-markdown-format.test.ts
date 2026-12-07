@@ -226,6 +226,16 @@ describe('markdown formatting round trips', () => {
     expect(applyEdit('mailto:a@b.dev', markdownFormatEdit('mailto:a@b.dev', 0, 14, 'link'))).toBe(
       '[text](mailto:a@b.dev)'
     )
+    // A lone parenthesis would end a bare target, so the address goes in angle brackets; `&` and
+    // `\` are escaped so the target reads back as the address selected.
+    const open = 'https://x.dev/a('
+    expect(applyEdit(open, markdownFormatEdit(open, 0, open.length, 'link'))).toBe(
+      `[text](<${open}>)`
+    )
+    const entity = 'https://x.dev/?a=1&amp;b=2\\_c'
+    expect(applyEdit(entity, markdownFormatEdit(entity, 0, entity.length, 'link'))).toBe(
+      '[text](https://x.dev/?a=1&amp;amp;b=2\\\\_c)'
+    )
     // Words that are not an address alone still become the label.
     expect(
       applyEdit('go https://x.dev', markdownFormatEdit('go https://x.dev', 0, 16, 'link'))

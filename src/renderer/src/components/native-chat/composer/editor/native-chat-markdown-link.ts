@@ -29,30 +29,39 @@ export function linkEdit(text: string, start: number, end: number): MarkdownForm
     ? [start, end]
     : insideLine(text, start, end, nodes)
   const selected = text.slice(from, Math.max(from, to))
-  const address = LINK_ADDRESS.test(selected) ? selected : null
-  const label = address ? LINK_LABEL : linkLabel(selected)
-  const link = `[${label}](${address ?? LINK_TARGET})`
-  const next = text.slice(0, from) + link + text.slice(to)
-  // Inside code, or across blocks, the brackets would only be characters; a blank label shows
-  // nothing to click, and across lines the link must not end HTML or code or make a heading.
-  const after = markdownNodes(next)
-  const linked = after.some(
-    (node) =>
-      node.type === 'link' &&
-      node.position!.start.offset === from &&
-      (address === null || node.url === address)
-  )
-  const same =
-    label.trim() !== '' &&
-    literalValues(after, MARKS) === literalValues(nodes, MARKS) &&
-    blockLines(after, true) === blockLines(nodes, true)
-  // Past the address the link shows its label, and nothing else may change.
-  const shown = address ? text.slice(0, from) + label + text.slice(to) : text
-  if (!linked || !same || shownText(next) !== shownText(shown)) {
-    return edit(start, start, '', start, end)
+  const made = (label: string, target: string, address: string | null): string | null => {
+    const link = `[${label}](${target})`
+    const next = text.slice(0, from) + link + text.slice(to)
+    // Inside code, or across blocks, the brackets would only be characters; a blank label shows
+    // nothing to click, and across lines the link must not end HTML or code or make a heading.
+    const after = markdownNodes(next)
+    const linked = after.some(
+      (node) =>
+        node.type === 'link' &&
+        node.position!.start.offset === from &&
+        (address === null || node.url === address)
+    )
+    const same =
+      label.trim() !== '' &&
+      literalValues(after, MARKS) === literalValues(nodes, MARKS) &&
+      blockLines(after, true) === blockLines(nodes, true)
+    // Past the address the link shows its label, and nothing else may change.
+    const shown = address ? text.slice(0, from) + label + text.slice(to) : text
+    return linked && same && shownText(next) === shownText(shown) ? link : null
   }
-  if (address) {
-    return edit(from, to, link, from + 1, from + 1 + label.length)
+  if (LINK_ADDRESS.test(selected)) {
+    // Escaped, so the parser decodes `&amp;` or `\_` back to what was selected; bare, or in angle
+    // brackets where a lone parenthesis would end it.
+    const target = selected.replace(/[&\\]/g, (char) => (char === '&' ? '&amp;' : '\\\\'))
+    const link = made(LINK_LABEL, target, selected) ?? made(LINK_LABEL, `<${target}>`, selected)
+    if (link) {
+      return edit(from, to, link, from + 1, from + 1 + LINK_LABEL.length)
+    }
+  }
+  const label = linkLabel(selected)
+  const link = made(label, LINK_TARGET, null)
+  if (!link) {
+    return edit(start, start, '', start, end)
   }
   const targetStart = from + label.length + 3
   return edit(from, to, link, targetStart, targetStart + LINK_TARGET.length)
