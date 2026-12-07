@@ -23,7 +23,7 @@ export type LinearViewListResult = {
     limit: number
     returned: number
     hasMore: boolean
-    workspaceId: string
+    workspaceId?: (string & {}) | 'all'
     partial: boolean
     workspaceErrors: LinearWorkspaceReadError[]
   }
@@ -73,7 +73,7 @@ function mapWorkspaceErrorCode(
       return 'linear_rate_limited'
     case 'network':
       return 'linear_network_error'
-    default:
+    case 'unknown':
       return 'linear_partial'
   }
 }

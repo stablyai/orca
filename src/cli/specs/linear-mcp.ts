@@ -115,7 +115,7 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Defaults to --model all (issue and project custom views); pass --model issue or --model project to narrow.',
-      'Each model query is capped at 50 views by the runtime; result.truncated is true if more exist.',
+      'Returns the most recently updated views, up to 50 (the RPC cap); result.truncated is true if more exist.',
       'Pass --workspace all to list custom views across every connected Linear workspace.'
     ]
   },
@@ -127,7 +127,11 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     examples: [
       'orca linear view show 923e0ba3-43e8-4c3e-ba7c-086dbdc554ce --json',
-      'orca linear view show https://linear.app/acme/view/923e0ba3-43e8-4c3e-ba7c-086dbdc554ce --json'
+      'orca linear view show https://linear.app/acme/view/release-blockers-b2d9e46c90d1 --json'
+    ],
+    notes: [
+      'Accepts a custom view UUID, slug, or https://linear.app/<org>/view/<id-or-slug> URL.',
+      'A URL picks the connected workspace by its organization; otherwise pass --workspace <id> when several are connected.'
     ]
   },
   {

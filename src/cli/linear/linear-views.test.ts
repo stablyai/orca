@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { parseLinearCustomViewInput } from '../../shared/linear/links'
-import type { RuntimeClient } from '../runtime/client'
+import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { LINEAR_VIEW_HANDLERS } from './linear-views'
 import {
@@ -12,17 +12,23 @@ import {
 
 const VIEW_UUID = '923e0ba3-43e8-4c3e-ba7c-086dbdc554ce'
 
+type RpcParams = Record<string, unknown>
+
+function isRpcParams(value: unknown): value is RpcParams {
+  return typeof value === 'object' && value !== null
+}
+
 function createClientMock(
-  responder: (method: string, params?: Record<string, unknown>) => unknown
+  responder: (method: string, params?: RpcParams) => unknown
 ): RuntimeClient {
-  return {
-    isRemote: false,
-    call: vi.fn(async (method: string, params?: Record<string, unknown>) => ({
-      id: 'req-1',
-      ok: true,
-      result: responder(method, params)
-    }))
-  } as unknown as RuntimeClient
+  const client = new RuntimeClient('/mock/orca', undefined, null, null)
+  vi.spyOn(client, 'call').mockImplementation(async (method, params) => ({
+    id: 'req-1',
+    ok: true,
+    _meta: { runtimeId: 'mock-host' },
+    result: responder(method, isRpcParams(params) ? params : undefined)
+  }))
+  return client
 }
 
 const SINGLE_LEGACY_STATUS = {
@@ -261,22 +267,23 @@ describe('LINEAR_VIEW_HANDLERS', () => {
     }
   })
 
-  it('resolves slugged custom view URLs via listCustomViews and avoids redundant getCustomView on show', async () => {
-    const client = createClientMock((method) => {
+  it('passes slugged custom view URLs straight to getCustomView on show', async () => {
+    const client = createClientMock((method, params) => {
       if (method === 'linear.status') {
         return SINGLE_LEGACY_STATUS
       }
-      if (method === 'linear.listCustomViews') {
+      if (method === 'linear.getCustomView') {
+        expect(params).toEqual({
+          viewId: 'release-blocking-issues-b2d9e46c90d1',
+          model: 'issue',
+          workspaceId: 'legacy'
+        })
         return {
-          items: [
-            {
-              id: VIEW_UUID,
-              slugId: 'b2d9e46c90d1',
-              name: 'Release-blocking issues',
-              model: 'issue',
-              workspaceId: 'legacy'
-            }
-          ]
+          id: VIEW_UUID,
+          slugId: 'b2d9e46c90d1',
+          name: 'Release-blocking issues',
+          model: 'issue',
+          workspaceId: 'legacy'
         }
       }
       throw new Error(`Unexpected call: ${method}`)
@@ -286,7 +293,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
     try {
       await LINEAR_VIEW_HANDLERS['linear view show']({
         flags: new Map<string, string | boolean>([
-          ['id', 'https://linear.app/stably/view/release-blocking-issues-b2d9e46c90d1']
+          ['id', 'https://linear.app/stably/view/Release-Blocking-Issues-b2d9e46c90d1']
         ]),
         client,
         cwd: '/tmp',
@@ -294,6 +301,170 @@ describe('LINEAR_VIEW_HANDLERS', () => {
       })
       const printed = JSON.parse(String(log.mock.calls[0]?.[0] ?? ''))
       expect(printed.result.view.id).toBe(VIEW_UUID)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('resolves a slug to the view UUID before listing issues', async () => {
+    const client = createClientMock((method, params) => {
+      if (method === 'linear.status') {
+        return SINGLE_LEGACY_STATUS
+      }
+      if (method === 'linear.getCustomView') {
+        return { id: VIEW_UUID, name: 'Release-blocking issues', model: 'issue' }
+      }
+      if (method === 'linear.listCustomViewIssues') {
+        expect(params).toEqual({ viewId: VIEW_UUID, limit: 216, workspaceId: 'legacy' })
+        return { items: [], hasMore: true }
+      }
+      throw new Error(`Unexpected call: ${method}`)
+    })
+
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await LINEAR_VIEW_HANDLERS['linear view issues']({
+        flags: new Map<string, string | boolean>([
+          ['id', 'b2d9e46c90d1'],
+          ['limit', '9999']
+        ]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+      const printed = JSON.parse(String(log.mock.calls[0]?.[0] ?? ''))
+      expect(printed.result.viewId).toBe(VIEW_UUID)
+      expect(printed.result.truncated).toBe(true)
+      expect(printed.result.meta.limit).toBe(216)
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  it('reports a project view passed to view issues, by slug or by UUID', async () => {
+    const client = createClientMock((method, params) => {
+      if (method === 'linear.status') {
+        return SINGLE_LEGACY_STATUS
+      }
+      if (method === 'linear.getCustomView') {
+        return params?.model === 'issue' ? null : { id: VIEW_UUID, name: 'Q4', model: 'project' }
+      }
+      if (method === 'linear.listCustomViewIssues') {
+        throw new RuntimeClientError('runtime_error', 'Custom view does not contain issues')
+      }
+      throw new Error(`Unexpected call: ${method}`)
+    })
+
+    for (const id of ['q4-projects-b2d9e46c90d1', VIEW_UUID]) {
+      await expect(
+        LINEAR_VIEW_HANDLERS['linear view issues']({
+          flags: new Map<string, string | boolean>([['id', id]]),
+          client,
+          cwd: '/tmp',
+          json: true
+        })
+      ).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: expect.stringContaining('orca linear view projects')
+      })
+    }
+  })
+
+  it("maps Linear's unknown-view failure to linear_not_found", async () => {
+    const client = createClientMock((method) => {
+      if (method === 'linear.status') {
+        return SINGLE_LEGACY_STATUS
+      }
+      throw new RuntimeClientError(
+        'runtime_error',
+        'Entity not found: CustomView - Could not find referenced CustomView.'
+      )
+    })
+
+    for (const command of ['linear view show', 'linear view issues', 'linear view projects']) {
+      await expect(
+        LINEAR_VIEW_HANDLERS[command]({
+          flags: new Map<string, string | boolean>([['id', VIEW_UUID]]),
+          client,
+          cwd: '/tmp',
+          json: true
+        })
+      ).rejects.toMatchObject({ code: 'linear_not_found' })
+    }
+  })
+
+  it('reports linear_not_found when --model excludes the view on show', async () => {
+    const client = createClientMock((method) => {
+      if (method === 'linear.status') {
+        return SINGLE_LEGACY_STATUS
+      }
+      if (method === 'linear.getCustomView') {
+        return null
+      }
+      throw new Error(`Unexpected call: ${method}`)
+    })
+
+    await expect(
+      LINEAR_VIEW_HANDLERS['linear view show']({
+        flags: new Map<string, string | boolean>([
+          ['id', VIEW_UUID],
+          ['model', 'issue']
+        ]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'linear_not_found' })
+    expect(client.call).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports the active workspace, not all, when the stored selection is all', async () => {
+    const client = createClientMock((method, params) => {
+      if (method === 'linear.status') {
+        return {
+          connected: true,
+          viewer: null,
+          selectedWorkspaceId: 'all',
+          activeWorkspaceId: 'ws-2',
+          workspaces: [
+            { id: 'ws-1', organizationId: 'o1', organizationName: 'One' },
+            { id: 'ws-2', organizationId: 'o2', organizationName: 'Two' }
+          ]
+        }
+      }
+      if (method === 'linear.listCustomViews') {
+        expect(params?.workspaceId).toBeUndefined()
+        const model = params?.model === 'project' ? 'project' : 'issue'
+        return {
+          items: [1, 2, 3].map((n) => ({
+            id: `${model}-${n}`,
+            name: `${model} ${n}`,
+            model,
+            updatedAt: `2026-12-0${n}T00:00:00Z`
+          })),
+          hasMore: false
+        }
+      }
+      throw new Error(`Unexpected call: ${method}`)
+    })
+
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await LINEAR_VIEW_HANDLERS['linear view list']({
+        flags: new Map<string, string | boolean>([['limit', '3']]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+      const printed = JSON.parse(String(log.mock.calls[0]?.[0] ?? ''))
+      expect(printed.result.meta.workspaceId).toBe('ws-2')
+      // Both models fill the limit, so the merged page is cut and flagged.
+      expect(printed.result.views.map((v: { id: string }) => v.id)).toEqual([
+        'issue-3',
+        'project-3',
+        'issue-2'
+      ])
+      expect(printed.result.truncated).toBe(true)
     } finally {
       log.mockRestore()
     }
@@ -353,6 +524,15 @@ describe('LINEAR_VIEW_HANDLERS', () => {
         json: true
       })
     ).rejects.toThrow(RuntimeClientError)
+
+    await expect(
+      LINEAR_VIEW_HANDLERS['linear view show']({
+        flags: new Map(),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
   })
 })
 

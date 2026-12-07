@@ -23,10 +23,14 @@ import {
   type LinearViewProjectsResult
 } from './linear-view-format'
 import {
+  findLinearView,
   LINEAR_VIEW_BACKEND_CAP,
+  readLinearView,
   requireConnectedLinearStatus,
+  resolveViewIdForContents,
+  resolveViewListWorkspace,
   resolveViewTarget,
-  validateOptionalWorkspaceSelection
+  viewNotFoundError
 } from './linear-view-target'
 
 export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
@@ -39,7 +43,7 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
     )
     const explicitWorkspace = getOptionalStringFlag(flags, 'workspace')
     const status = await requireConnectedLinearStatus(client)
-    const resolvedWorkspaceId = validateOptionalWorkspaceSelection(status, explicitWorkspace)
+    const resolvedWorkspaceId = resolveViewListWorkspace(status, explicitWorkspace)
 
     const models: LinearCustomViewModel[] = model === 'all' ? ['issue', 'project'] : [model]
     const responses = await Promise.all(
@@ -84,50 +88,28 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
 
   'linear view show': async ({ flags, client, json }) => {
     const explicitModel = getOptionalViewModelFlag(flags)
-    const target = await resolveViewTarget(flags, client, explicitModel ?? 'all')
-    if (target.resolvedView && target.resolvedResponse) {
-      printResult(
-        { ...target.resolvedResponse, result: { view: target.resolvedView } },
-        json,
-        formatLinearViewShow
-      )
-      return
+    const target = await resolveViewTarget(flags, client)
+    const found = await findLinearView(client, target, explicitModel ? [explicitModel] : undefined)
+    if (!found) {
+      throw viewNotFoundError(target, explicitModel ? ` (as ${explicitModel} view)` : '')
     }
-
-    const models: LinearCustomViewModel[] = explicitModel ? [explicitModel] : ['issue', 'project']
-    for (const model of models) {
-      const response = await client.call<LinearCustomViewSummary | null>('linear.getCustomView', {
-        viewId: target.viewId,
-        model,
-        workspaceId: target.workspaceId
-      })
-      if (response.result) {
-        printResult({ ...response, result: { view: response.result } }, json, formatLinearViewShow)
-        return
-      }
-    }
-
-    throw new RuntimeClientError(
-      'linear_not_found',
-      `Linear custom view not found: ${target.rawInput}`,
-      {
-        viewId: target.viewId,
-        workspaceId: target.workspaceId
-      }
-    )
+    printResult({ ...found.response, result: { view: found.view } }, json, formatLinearViewShow)
   },
 
   'linear view issues': async ({ flags, client, json }) => {
     const requestedLimit = getOptionalPositiveIntegerFlag(flags, 'limit')
     const effectiveLimit = Math.min(requestedLimit ?? LINEAR_ISSUE_LIST_MAX, LINEAR_ISSUE_LIST_MAX)
-    const target = await resolveViewTarget(flags, client, 'issue')
-    const response = await client.call<LinearCollectionResult<LinearIssue>>(
-      'linear.listCustomViewIssues',
-      {
-        viewId: target.viewId,
-        limit: effectiveLimit,
-        workspaceId: target.workspaceId
-      }
+    const target = await resolveViewTarget(flags, client)
+    const viewId = await resolveViewIdForContents(client, target, 'issue')
+    const response = await readLinearView(
+      target,
+      () =>
+        client.call<LinearCollectionResult<LinearIssue>>('linear.listCustomViewIssues', {
+          viewId,
+          limit: effectiveLimit,
+          workspaceId: target.workspaceId
+        }),
+      'issue'
     )
     const issues = response.result.items.map((issue) => ({
       ...issue,
@@ -136,7 +118,7 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
     const hasMore = response.result.hasMore === true
     const workspaceErrors = normalizeViewWorkspaceErrors(response.result.errors ?? [])
     const result: LinearViewIssuesResult = {
-      viewId: target.viewId,
+      viewId,
       workspaceId: target.workspaceId,
       issues,
       truncated: hasMore,
@@ -161,20 +143,23 @@ export const LINEAR_VIEW_HANDLERS: Record<string, CommandHandler> = {
       requestedLimit ?? LINEAR_VIEW_BACKEND_CAP,
       LINEAR_VIEW_BACKEND_CAP
     )
-    const target = await resolveViewTarget(flags, client, 'project')
-    const response = await client.call<LinearCollectionResult<LinearProjectSummary>>(
-      'linear.listCustomViewProjects',
-      {
-        viewId: target.viewId,
-        limit: effectiveLimit,
-        workspaceId: target.workspaceId
-      }
+    const target = await resolveViewTarget(flags, client)
+    const viewId = await resolveViewIdForContents(client, target, 'project')
+    const response = await readLinearView(
+      target,
+      () =>
+        client.call<LinearCollectionResult<LinearProjectSummary>>('linear.listCustomViewProjects', {
+          viewId,
+          limit: effectiveLimit,
+          workspaceId: target.workspaceId
+        }),
+      'project'
     )
     const projects = response.result.items
     const hasMore = response.result.hasMore === true
     const workspaceErrors = normalizeViewWorkspaceErrors(response.result.errors ?? [])
     const result: LinearViewProjectsResult = {
-      viewId: target.viewId,
+      viewId,
       workspaceId: target.workspaceId,
       projects,
       truncated: hasMore,
