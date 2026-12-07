@@ -12,5 +12,7 @@ export const sessionApi = {
   applyDesktopRelays: (args) => ipcRenderer.invoke('session:apply-desktop-relays', args),
   closeTerminalSurface: (args) => ipcRenderer.invoke('session:close-terminal-surface', args),
   flush: () => ipcRenderer.invoke('session:flush'),
+  releaseRehydrationBarrier: (hostId) =>
+    ipcRenderer.invoke('session:release-rehydration-barrier', hostId),
   readTerminalScrollback: (args) => ipcRenderer.invoke('session:read-terminal-scrollback', args)
 } satisfies PreloadApi['session']

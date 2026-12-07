@@ -29,11 +29,8 @@ import {
   setWindowOwnershipReader,
   windowOwnershipSnapshot
 } from './window-ownership-reader'
-import {
-  fenceWindowSessionEntriesPatch,
-  fenceWindowSessionPatch,
-  fenceWindowSessionStateSave
-} from './window-view-save-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionPatch, fenceWindowSessionStateSave } from './window-view-save-fence'
 import { mergeCloseIntentListForEnvironment } from './window-view-close-intent-frontmatter-fence'
 import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import { createWindowSessionFencer } from './window-view-session-fencer'

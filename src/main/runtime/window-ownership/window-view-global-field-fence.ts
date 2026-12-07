@@ -1,8 +1,5 @@
 import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   MAX_WORKSPACE_DOC_HISTORY_ENTRIES,
   type WorkspaceDocHistoryEntry
@@ -50,7 +47,8 @@ const RUNTIME_LAYOUT_WORKSPACE_FIELDS = [
   'unifiedTabs',
   'tabGroups',
   'tabGroupLayouts',
-  'defaultTerminalTabsAppliedByWorktreeId'
+  'defaultTerminalTabsAppliedByWorktreeId',
+  'tabListChangedAtByWorktree'
 ] as const
 
 export const RUNTIME_LAYOUT_WORKSPACE_FIELD_SET: ReadonlySet<string> = new Set(
@@ -144,17 +142,24 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   field: K,
   storedMap: Readonly<Record<string, unknown>> | undefined,
   incomingMap: Readonly<Record<string, unknown>> | undefined,
-  isOwned: (key: string) => boolean
+  isOwned: (key: string) => boolean,
+  isPatch: boolean,
+  onForeignRejected?: () => void
 ): void {
   if (incomingMap === undefined) {
     return
   }
-  Object.assign(next, { [field]: mergeOwnedRecord(storedMap, incomingMap, isOwned) })
+  const merged = mergeOwnedRecord(storedMap, incomingMap, isOwned, onForeignRejected, isPatch)
+  if (merged === undefined) {
+    Reflect.deleteProperty(next, field)
+  } else {
+    Object.assign(next, { [field]: merged })
+  }
 }
 
 /**
  * Merge shared multi-window fields (history, frontmatter, shutdown worktrees, close intents, and
- * paired-server `runtime:` layout maps) for every sender while secondary claims exist (R2).
+ * workspace-keyed layout maps across all partitions) for every sender while secondary claims exist (R2).
  */
 export function fenceSharedGlobalAndRuntimeFields(params: {
   readonly stored: WorkspaceSessionState
@@ -167,6 +172,7 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
   readonly ownsTab: (tabId: string) => boolean
   readonly isPatch: boolean
   readonly closeIntentProvenance?: CloseIntentProvenanceTracker
+  readonly onForeignRejected?: () => void
 }): void {
   const {
     stored,
@@ -178,7 +184,8 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     ownsWorkspace,
     ownsTab,
     isPatch,
-    closeIntentProvenance
+    closeIntentProvenance,
+    onForeignRejected
   } = params
   const has = (key: keyof WorkspaceSessionPatch): boolean =>
     !isPatch || Object.hasOwn(incoming, key)
@@ -255,17 +262,30 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     })
   }
 
-  // Paired-server (`runtime:`) partitions pass layout fields through windowViewSaveForMain (F4).
-  if (parseExecutionHostId(partition)?.kind === 'runtime') {
-    for (const field of RUNTIME_LAYOUT_WORKSPACE_FIELDS) {
-      mergeRuntimeLayoutField(next, field, stored[field], incoming[field], ownsWorkspace)
+  // Fence workspace-keyed layout maps on every partition so non-owning windows cannot write foreign tabs/groups.
+  for (const field of RUNTIME_LAYOUT_WORKSPACE_FIELDS) {
+    if (!has(field)) {
+      continue
     }
+    mergeRuntimeLayoutField(
+      next,
+      field,
+      stored[field],
+      incoming[field],
+      ownsWorkspace,
+      isPatch,
+      onForeignRejected
+    )
+  }
+  if (has('terminalLayoutsByTabId')) {
     mergeRuntimeLayoutField(
       next,
       'terminalLayoutsByTabId',
       stored.terminalLayoutsByTabId,
       incoming.terminalLayoutsByTabId,
-      ownsTab
+      ownsTab,
+      isPatch,
+      onForeignRejected
     )
   }
 }

@@ -249,7 +249,8 @@ export async function composeDesktopCore(
       ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
       shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
       updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
-      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims()
+      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
     }
   )
   core.automations = createRuntimeAutomationService({

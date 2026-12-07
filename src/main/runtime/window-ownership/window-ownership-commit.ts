@@ -179,6 +179,7 @@ export function commitOwnershipTransferSync(params: {
   const prevViews = new Map(state.viewsByWindow)
   const prevWindowNumbers = new Map(state.windowNumberByKey)
   const prevParentWindows = new Map(state.parentWindowKeyByWindow)
+  const prevRuntimeRehydration = state.runtimeRehydration.snapshot()
 
   // 1. Update claims, index, applied owners, parent nesting, and views.
   state.replaceClaimsTable(mutation.windows)
@@ -192,12 +193,14 @@ export function commitOwnershipTransferSync(params: {
       state.applied.set(change.workspace, change.toWindowKey)
     }
   }
+  state.runtimeRehydration.noteOwnershipChanges(applicableChanges)
   const targetViewUpdate = params.resolveTargetView?.(applicableDiff)
   if (targetViewUpdate) {
     state.viewsByWindow.set(targetViewUpdate.windowKey, targetViewUpdate.view)
   }
   for (const closingKey of windowsToClose) {
     state.viewsByWindow.delete(closingKey)
+    state.runtimeRehydration.clearWindow(closingKey)
   }
 
   // 2 & 3. Move PTY holders (attach-before-detach) and pass heldInput.
@@ -237,6 +240,7 @@ export function commitOwnershipTransferSync(params: {
       state.viewsByWindow = prevViews
       state.windowNumberByKey = prevWindowNumbers
       state.parentWindowKeyByWindow = prevParentWindows
+      state.runtimeRehydration.restore(prevRuntimeRehydration)
       state.syncHasClaims()
       deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
       const failureTarget = params.requiredLiveTargetWindowKey ?? to

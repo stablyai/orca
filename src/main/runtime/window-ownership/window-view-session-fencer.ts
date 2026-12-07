@@ -8,10 +8,14 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
+import {
+  resolveSessionWriteOwnerGate,
+  type RuntimeRehydrationReader
+} from './runtime-rehydration-barrier'
 import type { WorkspaceOwnerLookup } from './window-view-record-fence'
 import { fenceWindowViewRecord, type WorkspaceShareLookup } from './window-view-split-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import {
-  fenceWindowSessionEntriesPatch,
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   type FencedWindowViewUpdate
@@ -23,6 +27,7 @@ export type WindowSessionOwnershipAdapter = {
   readonly shareOf?: WorkspaceShareLookup
   readonly hasSecondaryClaims: () => boolean
   readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void
+  readonly runtimeRehydration?: RuntimeRehydrationReader
 }
 
 const SINGLE_WINDOW_OWNERSHIP: WindowSessionOwnershipAdapter = {
@@ -43,6 +48,14 @@ export function createWindowSessionFencer(
   }
   const ownerOf: WorkspaceOwnerLookup = (ws) => ownership.ownerOf(ws)
   const hasSecondary = (): boolean => ownership.hasSecondaryClaims()
+  const ownerLookupForWrite = (key: string, hostId: string | null | undefined) =>
+    resolveSessionWriteOwnerGate({
+      senderWindowKey: key,
+      hostId,
+      ownerOf,
+      hasSecondaryClaims: hasSecondary(),
+      runtimeRehydration: ownership.runtimeRehydration
+    })
   return {
     noteHydrated: (key: string, session: WorkspaceSessionState): void => {
       closeIntentProvenance.noteHydrated(key, session)
@@ -51,17 +64,22 @@ export function createWindowSessionFencer(
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionState,
       hostId: string | null | undefined,
-      key: string
+      key: string,
+      onForeignRejected?: () => void
     ): WorkspaceSessionState => {
+      const gate = ownerLookupForWrite(key, hostId)
       const r = fenceWindowSessionStateSave(
         stored,
         incoming,
         hostId,
         key,
-        ownerOf,
-        hasSecondary(),
+        gate.ownerOf,
+        gate.hasSecondaryOrBarrier,
         closeIntentProvenance
       )
+      if (r.rejectedForeignWrite) {
+        onForeignRejected?.()
+      }
       apply(key, r.windowViewUpdate)
       return r.state
     },
@@ -69,17 +87,22 @@ export function createWindowSessionFencer(
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionPatch,
       hostId: string | null | undefined,
-      key: string
+      key: string,
+      onForeignRejected?: () => void
     ): WorkspaceSessionPatch => {
+      const gate = ownerLookupForWrite(key, hostId)
       const r = fenceWindowSessionPatch(
         stored,
         incoming,
         hostId,
         key,
-        ownerOf,
-        hasSecondary(),
+        gate.ownerOf,
+        gate.hasSecondaryOrBarrier,
         closeIntentProvenance
       )
+      if (r.rejectedForeignWrite) {
+        onForeignRejected?.()
+      }
       apply(key, r.windowViewUpdate)
       return r.patch
     },
@@ -87,17 +110,22 @@ export function createWindowSessionFencer(
       stored: WorkspaceSessionState,
       incoming: WorkspaceSessionEntriesPatch,
       hostId: string | null | undefined,
-      key: string
+      key: string,
+      onForeignRejected?: () => void
     ): WorkspaceSessionEntriesPatch => {
+      const gate = ownerLookupForWrite(key, hostId)
       const r = fenceWindowSessionEntriesPatch(
         stored,
         incoming,
         hostId,
         key,
-        ownerOf,
-        hasSecondary(),
+        gate.ownerOf,
+        gate.hasSecondaryOrBarrier,
         closeIntentProvenance
       )
+      if (r.rejectedForeignWrite) {
+        onForeignRejected?.()
+      }
       apply(key, r.windowViewUpdate)
       return r.entriesPatch
     },

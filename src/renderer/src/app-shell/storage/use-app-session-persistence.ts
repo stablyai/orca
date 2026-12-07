@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useAppStore } from '../../store/index'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
+import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
 import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
@@ -60,13 +61,30 @@ export function useAppSessionPersistence(): void {
     forgetAcknowledgedDesktopRelays()
     probeDesktopRelays(window.api.session)
     let flushPendingSessionWrite: () => Promise<void> = () => Promise.resolve()
+    let resumeAfterHold: () => void = () => {}
+    let runHydration: (apply: () => void) => void = (apply) => apply()
+    const moveInRehydrator = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: (hostId) => window.api.session.get(hostId),
+      releaseRehydrationBarrier: (hostId) =>
+        window.api.session.releaseRehydrationBarrier?.(hostId) ?? Promise.resolve(),
+      acknowledged: windowAcknowledgedSessionEntries,
+      onResumeAfterHold: () => resumeAfterHold(),
+      runHydration: (apply) => runHydration(apply),
+      onError: (hostId, error) =>
+        console.warn(`[session] Failed to re-hydrate moved-in runtime partition ${hostId}:`, error)
+    })
     const unsubscribePersistence = subscribeWorkspaceSessionHostWrites({
       store: useAppStore,
       api: window.api.session,
       acknowledged: windowAcknowledgedSessionEntries,
+      isWriteHeld: moveInRehydrator.isWriteHeld,
+      waitForWriteHold: moveInRehydrator.waitForWriteHold,
       onPersistError: (error) => console.warn('[session] Session patch failed:', error),
-      onReady: ({ flushNow }) => {
-        flushPendingSessionWrite = flushNow
+      onReady: (controls) => {
+        flushPendingSessionWrite = controls.flushNow
+        resumeAfterHold = controls.resumeAfterHold
+        runHydration = controls.runHydration
       }
     })
     const unsubscribeRelease = installWindowOwnershipReleaseListener({
@@ -75,6 +93,7 @@ export function useAppSessionPersistence(): void {
     return () => {
       unsubscribeRelease()
       unsubscribePersistence()
+      moveInRehydrator.dispose()
     }
   }, [])
 

@@ -21,6 +21,10 @@ import {
 } from './pane-admission/terminal-pane-admission'
 import { startSpan } from '../../observability/tracer'
 import {
+  currentWindowWriteAttribution,
+  windowWriteTraceAttributes
+} from '../../observability/window-write-attribution'
+import {
   terminalSurfaceCloseMutation,
   type TerminalSurfaceCloseCommit
 } from '../../runtime/terminal/surface/terminal-surface-close'
@@ -187,7 +191,11 @@ export function traced<T>(
 ): () => DurableProfileStateMutation<T> {
   return () => {
     const span = startSpan('persistence.terminal-topology', {
-      attributes: { kind: 'persistence', 'topology.kind': kind }
+      attributes: {
+        kind: 'persistence',
+        'topology.kind': kind,
+        ...windowWriteTraceAttributes(currentWindowWriteAttribution())
+      }
     })
     let result: DurableProfileStateMutation<T>
     // Trace failures must not be classified as mutation failures.

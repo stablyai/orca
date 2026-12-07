@@ -1,6 +1,11 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import {
+  collectOwnedTabAndLeafIds,
+  type WorkspaceOwnerLookup
+} from '../runtime/window-ownership/window-view-record-fence'
 import type { Store } from '../persistence/loading-store/store'
 import {
   captureLegacyRelayBaseline,
@@ -101,11 +106,53 @@ export function carriedRelayStatus(
         : 'unchanged'
 }
 
+export type DesktopRelayOwnershipGate = {
+  readonly resolveFullWindowKey: (event: IpcMainInvokeEvent) => string | null
+  readonly ownerOf?: WorkspaceOwnerLookup
+  readonly hasSecondaryClaims?: () => boolean
+}
+
+function fenceRelayHostWrite(
+  stored: WorkspaceSessionState,
+  hostId: ExecutionHostId,
+  host: DesktopRelayHostWrite,
+  senderWindowKey: string,
+  ownership: DesktopRelayOwnershipGate | undefined
+): DesktopRelayHostWrite {
+  if (!ownership?.ownerOf) {
+    return host
+  }
+  if (ownership.hasSecondaryClaims?.() === false && senderWindowKey === MAIN_WINDOW_KEY) {
+    return host
+  }
+  const { ownedTabIds } = collectOwnedTabAndLeafIds(
+    stored,
+    ownership.ownerOf,
+    senderWindowKey,
+    hostId
+  )
+  const relayIdsByTabId: Record<string, string> = {}
+  for (const [tabId, relayId] of Object.entries(host.relayIdsByTabId)) {
+    if (ownedTabIds.has(tabId)) {
+      relayIdsByTabId[tabId] = relayId
+    }
+  }
+  const removedTabIds = host.removedTabIds?.filter((tabId) => ownedTabIds.has(tabId))
+  return {
+    relayIdsByTabId,
+    // A secondary/multi-window sender cannot claim complete authority over foreign tabs.
+    complete:
+      host.complete && senderWindowKey === MAIN_WINDOW_KEY && !ownership.hasSecondaryClaims?.(),
+    ...(removedTabIds ? { removedTabIds } : {})
+  }
+}
+
 /** The desktop window's relay ids go through main, which changes only the keys the window owns.
  *  Returns the per-call applier the entries patch uses for relay ids that ride with it. */
 export function registerDesktopRelayHandlers(
   store: RelayStore,
-  isFenced: (hostId: string) => boolean
+  isFenced: (hostId: string) => boolean,
+  ownership?: DesktopRelayOwnershipGate
 ): (hostIds: readonly ExecutionHostId[]) => DesktopRelayHostApply {
   // Main-owned layout never applies the window's relay ids by ownership, so nothing is adopted there.
   const legacyBaseline: LegacyRelayBaseline = ORCA_LAYOUT_OWNER_IS_MAIN
@@ -138,7 +185,7 @@ export function registerDesktopRelayHandlers(
 
   ipcMain.handle(
     'session:apply-desktop-relays',
-    (_event, args: unknown): DesktopRelayWriteResult => {
+    (event, args: unknown): DesktopRelayWriteResult => {
       const { hosts } = desktopRelayWriteSchema.parse(args)
       const result: DesktopRelayWriteResult = {
         applied: [],
@@ -153,18 +200,21 @@ export function registerDesktopRelayHandlers(
         }
         return hostId
       })
+      const senderWindowKey = ownership ? ownership.resolveFullWindowKey(event) : MAIN_WINDOW_KEY
+      if (!senderWindowKey) {
+        result.skipped.push(...hostIds)
+        return result
+      }
       const apply = relayApplier(hostIds)
-      for (const [index, { hostId: _rawHostId, ...host }] of hosts.entries()) {
+      for (const [index, { hostId: _rawHostId, ...rawHost }] of hosts.entries()) {
         const hostId = hostIds[index]!
         if (isFenced(hostId)) {
           result.skipped.push(hostId)
           continue
         }
-        const { patch, refused, changedTabIds, stored } = apply(
-          hostId,
-          host,
-          store.getWorkspaceSession(hostId)
-        )
+        const storedSession = store.getWorkspaceSession(hostId)
+        const host = fenceRelayHostWrite(storedSession, hostId, rawHost, senderWindowKey, ownership)
+        const { patch, refused, changedTabIds, stored } = apply(hostId, host, storedSession)
         if (refused) {
           result.refused.push(hostId)
         }

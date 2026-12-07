@@ -51,6 +51,7 @@ import { WindowMembershipReconciler } from './window-ownership-created-worktree'
 import { runFocusWindowOrReopenMain } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
+import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import { executeWindowClaim } from './window-ownership-transfer'
 import { executeWindowClaimBatch } from './window-ownership-transfer-batch'
 import {
@@ -77,6 +78,7 @@ export class WindowOwnershipService {
   private readonly reconciler: WindowMembershipReconciler
   /** Tab windows: pop-out, moves between a workspace's windows, Move back, S6/S7 routing (stage 2). */
   readonly groups: WindowGroupOwnership
+  readonly runtimeRehydration: RuntimeRehydrationBarrier
 
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
@@ -89,6 +91,7 @@ export class WindowOwnershipService {
     this.targetReadyTimeoutMs = options.targetReadyTimeoutMs ?? TARGET_READY_TIMEOUT_MS
     this.quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_RELEASE_TIMEOUT_MS
     this.initialRowsWaitTimeoutMs = options.initialRowsWaitTimeoutMs ?? INITIAL_ROWS_WAIT_TIMEOUT_MS
+    this.runtimeRehydration = this.state.runtimeRehydration
     this.groups = new WindowGroupOwnership(this.state, {
       getPorts: () => this.ports,
       quiesceTimeoutMs: this.quiesceTimeoutMs,

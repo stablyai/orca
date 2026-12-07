@@ -20,6 +20,7 @@ import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { minimumSizeForAppWindowKind } from '../window-list/window-list-types'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { installDesktopWindowRehydrationLifecycle } from './desktop-window-rehydration-lifecycle'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import { createSecondaryFullWindowOpener, safeWindowBoundsOf } from './secondary-full-window-opener'
@@ -294,12 +295,16 @@ export function installDesktopWindowOwnershipAdapter(
       scheduleRebuildAppMenu()
     }
   })
+  const rehydrationLifecycle = installDesktopWindowRehydrationLifecycle(
+    runtime.windowOwnership.runtimeRehydration
+  )
   const windowTitleStatus = installWindowTitleStatusSync(runtime)
   scheduleRebuildAppMenu()
 
   return {
     dispose: () => {
       windowTitleStatus.dispose()
+      rehydrationLifecycle.dispose()
       unsubscribeBotsWritten()
       unsubscribeOwnershipState()
       setWorkspaceOwnerWindowResolver(null)

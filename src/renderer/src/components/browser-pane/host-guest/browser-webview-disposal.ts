@@ -24,7 +24,7 @@ function removePersistentWebview(
     }
     registeredWebContentsIds.delete(browserTabId)
     clearLiveBrowserUrl(browserTabId)
-    if (!replacement) {
+    if (!replacement && typeof window !== 'undefined' && window.api?.browser?.unregisterGuest) {
       return window.api.browser.unregisterGuest({ browserPageId: browserTabId }).catch(() => {})
     }
     return Promise.resolve()

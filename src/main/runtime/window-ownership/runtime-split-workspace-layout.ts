@@ -6,9 +6,19 @@ import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
 } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutApplyReply,
+  UntitledTab
+} from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { getWorktreeIdFromHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { startSpan } from '../../observability/tracer'
+import {
+  currentWindowWriteAttribution,
+  runWithWindowWriteAttribution,
+  windowWriteTraceAttributes,
+  type WindowWriteAttribution
+} from '../../observability/window-write-attribution'
 import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
@@ -127,15 +137,133 @@ export function ownerPlacementVisibility(
     : undefined
 }
 
-/** `layout.apply` for a window or client: the command runs in its share (S6/S7 route in the apply). */
-export function applyClientLayoutCommand(
+function windowOwnsWorkspaceOrShare(
+  deps: SplitWorkspaceLayoutDeps,
+  windowKey: string,
+  workspaceKey: string
+): boolean {
+  const ws = deps.resolveWorkspace(workspaceKey)
+  return (
+    deps.ownership.ownerOf(ws) === windowKey ||
+    deps.ownership.shareOf(windowKey, ws).kind !== 'none'
+  )
+}
+
+function writerAttributionForWindow(
+  windowKey: string | undefined
+): WindowWriteAttribution | undefined {
+  if (windowKey === undefined) {
+    return undefined
+  }
+  const active = currentWindowWriteAttribution()
+  if (active?.windowKey === windowKey) {
+    return active
+  }
+  return { windowKey }
+}
+
+function traceRejectedLayoutWrite(
+  commandType: WindowLayoutCommand['type'],
+  attribution: WindowWriteAttribution | undefined
+): void {
+  const span = startSpan('persistence.terminal-topology', {
+    attributes: {
+      kind: 'persistence',
+      'topology.kind': 'apply_layout',
+      'topology.outcome': 'refused',
+      'topology.refusal': 'window_not_owned',
+      'layout.command': commandType,
+      ...windowWriteTraceAttributes(attribution)
+    }
+  })
+  span.end()
+}
+
+/** `layout.apply` for a window or client: reject non-owners, and run owned commands in the sender's share (S6/S7 route in the apply). */
+export async function applyClientLayoutCommand(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
   windowKey: string | undefined,
   base: LayoutClientVisibility | undefined
 ): Promise<LayoutApplyReply> {
-  const visibility = senderVisibility(deps, command, windowKey, base)
-  return deps.apply(command, visibility ? { visibility } : undefined)
+  const attribution = writerAttributionForWindow(windowKey)
+  let gatedCommand: WindowLayoutCommand = command
+  let refusedRenames: UntitledTab[] | undefined
+
+  if (windowKey !== undefined) {
+    if (command.type === 'renameTabs') {
+      const owned: typeof command.renames = []
+      const refused: UntitledTab[] = []
+      for (const rename of command.renames) {
+        if (windowOwnsWorkspaceOrShare(deps, windowKey, rename.workspace)) {
+          owned.push(rename)
+        } else {
+          refused.push({
+            workspace: rename.workspace,
+            tabId: rename.tabId,
+            code: 'window_not_owned'
+          })
+        }
+      }
+      if (refused.length > 0) {
+        traceRejectedLayoutWrite(command.type, attribution)
+      }
+      if (owned.length === 0) {
+        return { ok: true, result: refused.length > 0 ? { untitled: refused } : {} }
+      }
+      if (refused.length > 0) {
+        gatedCommand = { ...command, renames: owned }
+        refusedRenames = refused
+      }
+    } else if (command.type === 'moveTabToWorkspace') {
+      if (
+        !windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace) ||
+        !windowOwnsWorkspaceOrShare(deps, windowKey, command.toWorkspace)
+      ) {
+        traceRejectedLayoutWrite(command.type, attribution)
+        return { ok: false, code: 'window_not_owned' }
+      }
+    } else if (command.type === 'renameEditorFiles') {
+      if (!windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace)) {
+        traceRejectedLayoutWrite(command.type, attribution)
+        return { ok: false, code: 'window_not_owned' }
+      }
+      if (command.alsoIn) {
+        const ownedAlsoIn = command.alsoIn.filter((entry) =>
+          windowOwnsWorkspaceOrShare(deps, windowKey, entry.workspace)
+        )
+        if (ownedAlsoIn.length !== command.alsoIn.length) {
+          traceRejectedLayoutWrite(command.type, attribution)
+          gatedCommand =
+            ownedAlsoIn.length > 0
+              ? { ...command, alsoIn: ownedAlsoIn }
+              : {
+                  type: 'renameEditorFiles',
+                  workspace: command.workspace,
+                  renames: command.renames
+                }
+        }
+      }
+    } else if (!windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace)) {
+      traceRejectedLayoutWrite(command.type, attribution)
+      return { ok: false, code: 'window_not_owned' }
+    }
+  }
+
+  const visibility = senderVisibility(deps, gatedCommand, windowKey, base)
+  const reply = await runWithWindowWriteAttribution(attribution, () =>
+    deps.apply(gatedCommand, visibility ? { visibility } : undefined)
+  )
+  if (refusedRenames && reply.ok) {
+    return {
+      ...reply,
+      result: {
+        ...reply.result,
+        untitled: [...(reply.result.untitled ?? []), ...refusedRenames]
+      }
+    }
+  }
+  return reply
 }
 
 /** Main's side of split workspaces for the runtime, over its own layout stream and apply. */
