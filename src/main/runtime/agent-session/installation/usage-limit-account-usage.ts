@@ -9,9 +9,14 @@ import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-lim
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
+import {
+  continuesAfterUsageLimit,
+  lowerSwitchFloorForCut
+} from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -186,20 +191,7 @@ export function withSavedAccounts(
  *  returns the earliest cooldown end (> now); otherwise undefined. */
 export function earliestOtherCoolingDownAccountResetAt(
   provider: string,
-  settings: Partial<
-    Pick<
-      GlobalSettings,
-      | 'automaticAccountSwitching'
-      | 'accountCooldowns'
-      | 'pausedAccounts'
-      | 'claudeManagedAccounts'
-      | 'activeClaudeManagedAccountId'
-      | 'activeClaudeManagedAccountIdsByRuntime'
-      | 'codexManagedAccounts'
-      | 'activeCodexManagedAccountId'
-      | 'activeCodexManagedAccountIdsByRuntime'
-    >
-  >,
+  settings: Partial<AccountSwitchSettings>,
   now: number,
   rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
   model?: string,
@@ -207,6 +199,20 @@ export function earliestOtherCoolingDownAccountResetAt(
 ): number | undefined {
   if (settings.automaticAccountSwitching !== true) {
     return undefined
+  }
+  const minUntil = <T>(items: readonly T[], resetFor: (item: T) => number | undefined) => {
+    if (items.length === 0) {
+      return undefined
+    }
+    let earliest = Number.POSITIVE_INFINITY
+    for (const item of items) {
+      const until = resetFor(item)
+      if (until === undefined) {
+        return undefined
+      }
+      earliest = Math.min(earliest, until)
+    }
+    return Number.isFinite(earliest) ? earliest : undefined
   }
   if (provider === 'claude' || provider === 'codex') {
     if (
@@ -220,43 +226,32 @@ export function earliestOtherCoolingDownAccountResetAt(
       (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
     const paused = readPausedAccountIds(settings, provider)
     const others = roster.filter(
-      (account) =>
-        account.id !== activeId &&
-        !paused.has(account.id) &&
-        ('managedAuthPath' in account ? account.managedAuthRuntime : account.managedHomeRuntime) !==
-          'wsl' &&
-        !('managedHomePath' in account && parseWslUncPath(account.managedHomePath))
+      (a) =>
+        a.id !== activeId &&
+        !paused.has(a.id) &&
+        ('managedAuthPath' in a ? a.managedAuthRuntime : a.managedHomeRuntime) !== 'wsl' &&
+        !('managedHomePath' in a && parseWslUncPath(a.managedHomePath))
     )
-    if (others.length === 0) {
-      return undefined
-    }
     const cooldowns = settings.accountCooldowns?.[provider]
     const observations = rateLimits?.cachedAccountUsage(provider)
-    let earliest = Number.POSITIVE_INFINITY
-    for (const account of others) {
+    return minUntil(others, (account) => {
       const cd = cooldowns?.[account.id]
       let until = cd !== undefined && Number.isFinite(cd) && cd > now ? cd : undefined
-      if (observations) {
-        const reading = getObservedAccountUsage(observations, {
+      const reading =
+        observations &&
+        getObservedAccountUsage(observations, {
           accountId: account.id,
           runtime: 'host',
           wslDistro: null
         })
-        if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
-          const spent = subscriptionSpentUntil(reading, undefined, now)
-          if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
-            until = until === undefined ? spent : Math.max(until, spent)
-          }
+      if (reading && now - reading.updatedAt <= STALE_THRESHOLD_MS) {
+        const spent = subscriptionSpentUntil(reading, undefined, now)
+        if (typeof spent === 'number' && Number.isFinite(spent) && spent > now) {
+          until = until === undefined ? spent : Math.max(until, spent)
         }
       }
-      if (until === undefined) {
-        return undefined
-      }
-      if (until < earliest) {
-        earliest = until
-      }
-    }
-    return Number.isFinite(earliest) ? earliest : undefined
+      return until
+    })
   }
   if (provider === 'antigravity') {
     if (
@@ -270,16 +265,10 @@ export function earliestOtherCoolingDownAccountResetAt(
       return undefined
     }
     const paused = readPausedAccountIds(settings, 'antigravity')
-    const others = accounts.filter(
-      (account) => !(account.selected ?? account.active) && !paused.has(account.accountId)
-    )
-    if (others.length === 0) {
-      return undefined
-    }
+    const others = accounts.filter((a) => !(a.selected ?? a.active) && !paused.has(a.accountId))
     const group = agyQuotaGroup(model)
     const cooldowns = settings.accountCooldowns?.antigravity
-    let earliest = Number.POSITIVE_INFINITY
-    for (const account of others) {
+    return minUntil(others, (account) => {
       const keys =
         group === 'all'
           ? [
@@ -295,14 +284,40 @@ export function earliestOtherCoolingDownAccountResetAt(
           until = Math.max(until, value)
         }
       }
-      if (until === 0) {
-        return undefined
-      }
-      if (until < earliest) {
-        earliest = until
-      }
-    }
-    return Number.isFinite(earliest) ? earliest : undefined
+      return until > 0 ? until : undefined
+    })
   }
   return undefined
+}
+
+export function usageLimitAutoContinueSwitchDeps(
+  settings: () => Partial<AccountSwitchSettings>,
+  rateLimits: () => RateLimitService | null,
+  updateSettings?: (patch: Partial<GlobalSettings>) => void
+) {
+  return {
+    isEnabled: () => continuesAfterUsageLimit(settings()),
+    isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
+    allowSwitchForCut: (provider: string | undefined, turnEndedAt?: number) => {
+      const floors = provider
+        ? lowerSwitchFloorForCut(provider, settings(), turnEndedAt)
+        : undefined
+      if (floors) {
+        updateSettings?.({ automaticAccountSwitchFloors: floors })
+      }
+    },
+    earliestSwitchResetAt: (
+      record: { provider: string; options?: { model?: string } },
+      now: number,
+      at?: number
+    ) =>
+      earliestOtherCoolingDownAccountResetAt(
+        record.provider,
+        settings(),
+        now,
+        rateLimits(),
+        record.options?.model,
+        at
+      )
+  }
 }

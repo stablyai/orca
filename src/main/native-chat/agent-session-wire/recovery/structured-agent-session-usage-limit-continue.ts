@@ -167,15 +167,13 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempt: this.attempts.get(id),
       isEligible: () => this.eligible(id, cut)
     })
+    const auto = this.deps.host.usageLimitAutoContinue
     const canSwitch =
-      cut.chain === 0 &&
-      published?.state === 'scheduled' &&
-      published.limitedAccount === undefined &&
-      !hold.unknownReset &&
-      record?.location.wslDistro === null
-    const earlier = canSwitch
-      ? this.deps.host.usageLimitAutoContinue?.earliestSwitchResetAt?.(record, now, cut.turnEndedAt)
-      : undefined
+      cut.chain === 0 && published?.state === 'scheduled' && !published.limitedAccount
+    const earlier =
+      canSwitch && !hold.unknownReset && record?.location.wslDistro === null
+        ? auto?.earliestSwitchResetAt?.(record, now, cut.turnEndedAt)
+        : undefined
     return earlier && earlier > now && earlier < (published!.continueAt ?? published!.resetsAt)
       ? { ...published!, switchResetAt: earlier }
       : published
@@ -228,14 +226,16 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.deps.serialize(input.sessionId, async () => {
       const read = await this.cold.read(input.sessionId, true)
       const cut = read && this.holds.withSwitchReset(input.sessionId, read)
-      if (
-        cut &&
-        (identity(cut) === identity(input) ||
-          (allowSwitch && cut.resetFromSwitch && cut.turnItemId === input.turnItemId))
-      ) {
-        await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
-        this.deps.publish(input.sessionId)
+      const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
+      if (!cut || (identity(cut) !== identity(input) && !switched)) {
+        return
       }
+      await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+      if (allowSwitch) {
+        const provider = this.deps.host.store.getRecord(input.sessionId)?.provider
+        this.deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
+      }
+      this.deps.publish(input.sessionId)
     })
 
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {

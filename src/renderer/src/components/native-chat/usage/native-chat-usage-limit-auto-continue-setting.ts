@@ -149,8 +149,15 @@ export function useLocalSwitchableAccountEvidence({
 
 /** Whether Orca will send the continue itself at the reset, as a usage-limit row shows it. */
 export type NativeChatUsageLimitAutoContinueState =
-  | { kind: 'off' }
-  | { kind: 'scheduled'; resetsAt: number; cancel: () => void; cancelDisabled?: boolean }
+  | { kind: 'off'; resume?: () => void; resumeDisabled?: boolean }
+  | {
+      kind: 'scheduled'
+      resetsAt: number
+      cancel: () => void
+      cancelDisabled?: boolean
+      resume?: () => void
+      resumeDisabled?: boolean
+    }
   | { kind: 'cancelled'; resume?: () => void; resumeDisabled?: boolean }
 
 export function openUsageLimitContinueSetting(): void {

@@ -18,6 +18,7 @@ import { ClaudeSwitcherMenu } from '@/components/status-bar/accounts/ClaudeSwitc
 import { AntigravityChatSwitcherMenu } from '@/components/status-bar/accounts/AntigravityChatSwitcherMenu'
 import { ProviderAccountChatButton } from '@/components/status-bar/accounts/ProviderAccountChatButton'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { NativeChatOrcaStopContext } from '@/components/native-chat/messages/notices/native-chat-orca-stop-context'
@@ -87,7 +88,12 @@ export function NativeChatUsageLimitActionsProvider({
   const hasUsageLimitStop = active || view.usageLimitCut != null
   const switchProvider = isAutomaticAccountSwitchProvider(pane.agent) ? pane.agent : null
   const canAutoSwitch = useLocalSwitchableAccountEvidence({
-    enabled: hasUsageLimitStop && pane.isVisible && pane.target.kind === 'local',
+    enabled:
+      hasUsageLimitStop &&
+      pane.isVisible &&
+      pane.target.kind === 'local' &&
+      !view.wslDistro &&
+      !isWslUncPath(directory?.worktreePath ?? ''),
     provider: switchProvider
   })
   const hostId = executionHostIdForStructuredTarget(pane.target)

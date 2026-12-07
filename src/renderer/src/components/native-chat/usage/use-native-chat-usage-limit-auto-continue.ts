@@ -137,11 +137,13 @@ export function useNativeChatUsageLimitAutoContinue(
       .finally(() => setCancelling(false))
   }, [cancelling, setCancelling, readCutState, target, sessionId, turnItemId, resetsAt])
   const resume = useCallback(() => {
+    const state = readCutState()
     if (
       resuming ||
       turnItemId === undefined ||
       resetsAt === undefined ||
-      readCutState() !== 'cancelled'
+      state === undefined ||
+      state === 'failed'
     ) {
       return
     }
@@ -173,12 +175,19 @@ export function useNativeChatUsageLimitAutoContinue(
       return null
     }
     return kind === 'scheduled'
-      ? { kind, resetsAt: switchResetAt ?? continueAt, cancelDisabled: cancelling, cancel }
+      ? {
+          kind,
+          resetsAt: switchResetAt ?? continueAt,
+          cancelDisabled: cancelling,
+          cancel,
+          resumeDisabled: resuming,
+          resume
+        }
       : kind === 'cancelled'
         ? cutState === 'cancelled'
           ? { kind, resumeDisabled: resuming, resume }
           : { kind }
-        : { kind }
+        : { kind, resumeDisabled: resuming, resume }
   }, [
     capability,
     continueAt,

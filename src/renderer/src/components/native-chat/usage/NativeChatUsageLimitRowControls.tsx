@@ -244,13 +244,10 @@ function UsageLimitResumeMenuTool({
         { time: ownResetTime }
       )
     : t('components.native-chat.usageLimitActions.resumeOnReset', 'Resume when usage resets')
-  const busy =
-    disabled ||
-    (auto.kind === 'cancelled' && auto.resumeDisabled) ||
-    (auto.kind === 'scheduled' && auto.cancelDisabled)
-  const pick = (apply: () => Promise<boolean>): void => {
+  const busy = disabled || auto.resumeDisabled || (auto.kind === 'scheduled' && auto.cancelDisabled)
+  const pick = (apply: () => Promise<boolean>, alwaysRearm = false): void => {
     void apply().then((ok) => {
-      if (ok && auto.kind === 'cancelled' && !auto.resumeDisabled) {
+      if (ok && !auto.resumeDisabled && (alwaysRearm || auto.kind === 'cancelled')) {
         auto.resume?.()
       }
     })
@@ -290,7 +287,7 @@ function UsageLimitResumeMenuTool({
             value="switch"
             indicator="check"
             disabled={busy}
-            onSelect={() => pick(turnOnAutomaticAccountSwitching)}
+            onSelect={() => pick(turnOnAutomaticAccountSwitching, true)}
           >
             <span className="inline-flex items-center gap-1.5">
               <span>

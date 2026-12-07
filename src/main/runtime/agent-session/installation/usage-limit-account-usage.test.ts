@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { continuesAfterUsageLimit } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
+import {
+  continuesAfterUsageLimit,
+  lowerSwitchFloorForCut
+} from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue
@@ -239,5 +242,25 @@ describe('structuredStatusSummariesEqual', () => {
     }
     expect(structuredStatusSummariesEqual(base, withSwitch)).toBe(false)
     expect(structuredStatusSummariesEqual(withSwitch, { ...withSwitch })).toBe(true)
+  })
+})
+
+describe('lowerSwitchFloorForCut', () => {
+  it('lowers a floor stamped after the current cut when switching is re-enabled', () => {
+    const turnEndedAt = NOW - 5_000
+    expect(
+      lowerSwitchFloorForCut(
+        'claude',
+        { automaticAccountSwitching: true, automaticAccountSwitchFloors: { claude: NOW } },
+        turnEndedAt
+      )
+    ).toEqual({ claude: turnEndedAt - 1 })
+    expect(
+      lowerSwitchFloorForCut(
+        'claude',
+        { automaticAccountSwitching: false, automaticAccountSwitchFloors: { claude: NOW } },
+        turnEndedAt
+      )
+    ).toBeUndefined()
   })
 })
