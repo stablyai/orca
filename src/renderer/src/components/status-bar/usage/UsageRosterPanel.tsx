@@ -28,6 +28,7 @@ import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
+import { onUsageRowKeyDown } from './usage-row-keyboard'
 
 type ProviderId = ProviderRateLimits['provider']
 
@@ -249,7 +250,7 @@ export function UsageRosterPanel({
   )
 
   return (
-    <div className="@container w-full text-xs">
+    <div className="@container w-full text-xs" onKeyDown={onUsageRowKeyDown}>
       <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
         <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
           <span className="text-[13px] font-semibold text-foreground">
@@ -354,6 +355,7 @@ export function UsageRosterPanel({
           <DropdownMenuItem
             key={p.provider}
             aria-describedby={noteId}
+            aria-keyshortcuts={showRowRefresh ? 'r' : undefined}
             disabled={!actionsAvailable}
             onSelect={() => onOpenProvider(p.provider)}
             className="w-full cursor-pointer rounded-none px-3.5 py-2.5"

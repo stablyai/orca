@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { RowActionGuard, stopRowKeyDown } from '../usage/UsageRefreshButton'
 
@@ -57,13 +58,19 @@ export function CodexResetActionButton({
         'Uses 1 of {{count}} reset credits',
         { count: resetCreditCount, defaultValue_one: 'Uses 1 of {{count}} reset credit' }
       )
-  const tooltip = customTooltip ?? defaultTooltip
+  const tooltip = stopRowEvents
+    ? withShortcutHint(customTooltip ?? defaultTooltip, 'U')
+    : (customTooltip ?? defaultTooltip)
   const button = (
     <Button
       type="button"
       variant="outline"
       size="xs"
       disabled={disabled || isRedeemingReset}
+      data-usage-row-reset=""
+      className="@max-[24rem]:size-5"
+      aria-keyshortcuts={stopRowEvents ? 'u' : undefined}
+      aria-label={label}
       onKeyDown={stopRowKeyDown(stopRowEvents)}
       onClick={(event) => {
         if (stopRowEvents) {
@@ -75,8 +82,10 @@ export function CodexResetActionButton({
     >
       {isRedeemingReset ? (
         <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
-      ) : null}
-      {label}
+      ) : (
+        <RotateCcw aria-hidden className="hidden size-3 @max-[24rem]:block" />
+      )}
+      <span className="@max-[24rem]:hidden">{label}</span>
     </Button>
   )
   const trigger = wrapTrigger ? (

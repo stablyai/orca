@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
@@ -170,4 +170,52 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
   expect(screen.getByText('Antigravity')).toBeTruthy()
   expect(document.querySelector('[data-usage-placeholder]')?.textContent).toBe('--')
   expect(document.querySelector('[data-switcher="antigravity"]')).not.toBeNull()
+})
+
+it('focuses a provider refresh action with R without selecting the row', () => {
+  const onRefreshProvider = vi.fn()
+  const provider: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    session: {
+      usedPercent: 100,
+      windowMinutes: 300,
+      resetsAt: null,
+      resetDescription: null
+    },
+    weekly: null,
+    updatedAt: 1,
+    error: null
+  }
+
+  render(
+    <TooltipProvider>
+      <DropdownMenu open>
+        <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <UsageRosterPanel
+            providers={[provider]}
+            display="used"
+            statusBarUsageMode="verbose"
+            isRefreshing={false}
+            onStatusBarUsageModeChange={() => {}}
+            onRefresh={() => {}}
+            onRefreshProvider={onRefreshProvider}
+            onOpenProvider={() => {}}
+            onSignIn={() => {}}
+            canSignIn={() => false}
+            onManageAccounts={() => {}}
+            onUsageDetails={() => {}}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TooltipProvider>
+  )
+
+  const row = screen.getByRole('menuitem', { name: /Codex/ })
+  row.focus()
+  fireEvent.keyDown(row, { key: 'r' })
+
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /Refresh Codex usage/ }))
+  expect(onRefreshProvider).not.toHaveBeenCalled()
 })

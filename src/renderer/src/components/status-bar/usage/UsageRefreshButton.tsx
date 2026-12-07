@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { withShortcutHint } from '@/lib/keyboard/with-shortcut-hint'
 import { cn } from '@/lib/class-names'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type {
@@ -127,7 +128,9 @@ export function UsageRefreshButton({
   )
   const tooltip = isRefreshing
     ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
-    : label
+    : stopRowEvents
+      ? withShortcutHint(label, 'R')
+      : label
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -138,6 +141,8 @@ export function UsageRefreshButton({
             size="icon-xs"
             className="size-5"
             disabled={isRefreshing}
+            data-usage-row-refresh=""
+            aria-keyshortcuts={stopRowEvents ? 'r' : undefined}
             aria-label={label}
             onKeyDown={stopRowKeyDown(stopRowEvents)}
             onClick={(event) => {
