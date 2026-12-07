@@ -47,7 +47,8 @@ export function localizeProjectHeaderToShownHosts(
   )
   const hostIds = [...shownHostRepos.keys()]
   if (hostIds.length === 0) {
-    return row
+    const { hostRepos: _hiddenHostRepos, ...shownHeader } = row
+    return shownHeader
   }
   if (hostIds.length === 1) {
     return localizeProjectHeader(row, hostIds[0])

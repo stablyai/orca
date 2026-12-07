@@ -97,3 +97,64 @@ describe('project headers under a several-host filter', () => {
     expect(hostRepoHosts).not.toContain('ssh:build-server')
   })
 })
+
+describe('an empty project whose only per-host registration is on a filtered-out host', () => {
+  it.each([
+    ['expanded', new Set<string>()],
+    ['collapsed', new Set(['project:p'])]
+  ])('hides nothing on that host when %s', (_label, collapsedGroups) => {
+    const repos = [repo('app-local'), repo('app-remote', 'build-server')]
+    const repoMap = new Map(repos.map((entry) => [entry.id, entry]))
+    const rows = planSidebarRows({
+      groupBy: 'repo',
+      sortBy: 'name',
+      worktrees: [],
+      repoMap,
+      repoOfWorktree: createHostScopedRepoOf(repos, repoMap),
+      prGroupOf: () => 'in-progress',
+      workspaceStatuses: [],
+      projectOrderBy: 'manual',
+      lineageById: {},
+      worktreeMap: new Map(),
+      nestLineage: true,
+      projectGroups: [],
+      placeholderRepoIds: new Set(['app-local']),
+      importedWorktreesByRepo: new Map(),
+      newExternalWorktreesInboxByRepo: new Map(),
+      pendingCreations: [{ creationId: 'c1', repoId: 'app-remote' }],
+      folderWorkspaces: [],
+      defaultHostId: 'local',
+      pinnedDisplayPolicy: 'single-location',
+      filterRepoIds: [],
+      projectGrouping: {
+        projects: [{ id: 'p', displayName: 'app' }],
+        projectHostSetups: repos.map((entry, i) => ({
+          id: `s${i}`,
+          projectId: 'p',
+          hostId: i ? 'ssh:build-server' : 'local',
+          repoId: entry.id,
+          path: entry.path,
+          displayName: entry.displayName,
+          setupMethod: 'imported-existing-folder' as const
+        }))
+      }
+    }).render(collapsedGroups)
+    const header = addHostSectionRows({
+      rows,
+      hostOptions: [],
+      workspaceHostScope: 'all',
+      visibleWorkspaceHostIds: ['local', 'ssh:devbox'],
+      defaultHostId: 'local',
+      localHostLabel: 'This Mac',
+      groupByHost: false
+    }).find((row) => row.type === 'header' && row.key === 'project:p')
+    if (header?.type !== 'header' || !header.repo) {
+      throw new Error('expected the project header')
+    }
+    // Hide from Sidebar acts on hostRepos when set, otherwise on header.repo.
+    const hideTargets = header.hostRepos ? [...header.hostRepos.values()] : [header.repo]
+    expect(hideTargets.map((entry) => getRepoExecutionHostIdOrDefault(entry, 'local'))).toEqual([
+      'local'
+    ])
+  })
+})
