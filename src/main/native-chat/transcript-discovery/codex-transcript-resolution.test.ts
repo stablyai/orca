@@ -34,43 +34,49 @@ describe('Codex compressed rollout reads and resolution', () => {
   it('decodes .jsonl.zst tail paging, invalidates cache on inode change, and caps size', async () => {
     const plain = join(mkDir(), `rollout-2026-12-06T12-00-00-${ID}.jsonl`)
     write(`${plain}.zst`, z(rollout(3)), '2026-12-05T00:00:00Z')
-    const base = { agent: 'codex' as const, sessionId: ID, transcriptPath: plain }
-    const p1 = await readNativeChatTranscriptTail({ ...base, sourceOrder: true, limit: 2 })
+    const base = {
+      agent: 'codex' as const,
+      sessionId: ID,
+      transcriptPath: plain,
+      sourceOrder: true
+    }
+    const tail = (limit: number, beforeOffset?: number) =>
+      readNativeChatTranscriptTail({ ...base, limit, beforeOffset })
+    const p1 = await tail(2)
     expect('messages' in p1 && p1.hasMore && csv(p1.messages)).toBe('q-2,a-2')
-    const off = 'messages' in p1 ? p1.beforeOffset : 0
-    const p2 = await readNativeChatTranscriptTail({
-      ...base,
-      sourceOrder: true,
-      limit: 4,
-      beforeOffset: off
-    })
+    const p2 = await tail(4, 'messages' in p1 ? p1.beforeOffset : 0)
     expect('messages' in p2 && !p2.hasMore && csv(p2.messages)).toBe('q-0,a-0,q-1,a-1')
     write(`${plain}.zst.tmp`, z(rollout(3, 'b')), '2026-12-05T00:00:00Z')
     fs.renameSync(`${plain}.zst.tmp`, `${plain}.zst`)
-    const p3 = await readNativeChatTranscriptTail({ ...base, sourceOrder: true, limit: 2 })
+    const p3 = await tail(2)
     expect('messages' in p3 && csv(p3.messages)).toBe('q-2,b-2')
-    const capped = readZstdNativeChatTranscriptTailFile(`${plain}.zst`, 10, decode, {
+    const cap = readZstdNativeChatTranscriptTailFile(`${plain}.zst`, 10, decode, {
       maxDecompressedBytes: 256
     })
-    await expect(capped).rejects.toThrow(ZstdTranscriptSizeLimitError)
+    await expect(cap).rejects.toThrow(ZstdTranscriptSizeLimitError)
   })
 
   it('prefers live plain rollouts across homes and normalizes Windows/WSL paths', async () => {
     const root = mkDir()
     const legacy = join(root, 'codex-runtime-home/home/sessions')
+    const primary = join(root, 'codex-primary/sessions')
     const acct = join(root, 'codex-accounts/a1/home/sessions')
-    ;[legacy, acct].forEach((d) => fs.mkdirSync(d, { recursive: true }))
+    ;[legacy, primary, acct].forEach((d) => fs.mkdirSync(d, { recursive: true }))
     const name = `rollout-2026-12-06T12-00-00-${ID}.jsonl`
     write(join(legacy, `${name}.zst`), z(rollout(1)), '2026-12-05T00:00:00Z')
+    write(join(primary, name), rollout(1), '2026-12-05T00:00:00Z')
+    write(join(primary, `${name}.zst`), z(rollout(1)), '2026-12-06T00:00:00Z')
     write(join(acct, name), rollout(2))
-    const opts = { includeCompressedCodex: true, codexSessionsDirs: [legacy, acct] }
-    expect(await resolveSessionFilePath('codex', ID, opts)).toBe(join(acct, name))
+    const resolve = (codexSessionsDirs: string[]) =>
+      resolveSessionFilePath('codex', ID, { includeCompressedCodex: true, codexSessionsDirs })
+    expect(await resolve([legacy, primary, acct])).toBe(join(acct, name))
+    expect(await resolve([primary])).toBe(join(primary, `${name}.zst`))
     const win = (p: string, wslDistro?: string, runningDistros?: string[]) =>
       toHostReadableTranscriptPath(p, {
         platform: 'win32',
         pathExists: async () => true,
         wslDistro,
-        wslSnapshot: runningDistros ? { runningDistros } : undefined
+        ...(runningDistros ? { wslSnapshot: { runningDistros } } : {})
       })
     const unc = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\r.jsonl'
     const u = (d: string) => `\\\\?\\UNC\\wsl.localhost\\${d}\\home\\dev\\r.jsonl`
@@ -106,11 +112,11 @@ describe('Codex compressed rollout reads and resolution', () => {
     }
     const guard = createCompressedFailureGuard(zst)
     const v1 = { identity: '1:1', size: 10, mtimeMs: 1, ctimeMs: 1 }
-    const err = (c: string) => Object.assign(new Error(c), { code: c })
-    guard.begin(v1)
-    expect(guard.recordFailure(err('EMFILE'))).toBe(false)
-    guard.begin(v1)
-    expect(guard.recordFailure(err('ZSTD_error_prefix_unknown'))).toBe(true)
+    const fail = (c: string) => (
+      guard.begin(v1),
+      guard.recordFailure(Object.assign(new Error(c), { code: c }))
+    )
+    expect([fail('EMFILE'), fail('ZSTD_error_prefix_unknown')]).toEqual([false, true])
     expect([guard.shouldSkip(v1), guard.shouldSkip({ ...v1, ctimeMs: 2 })]).toEqual([true, false])
   })
 })

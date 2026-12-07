@@ -7,10 +7,7 @@ import {
   rolloutTwinPath
 } from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import { wslGatedStat } from '../transcript-filesystem/wsl-transcript-fs-access'
-import {
-  wslTranscriptFsRefusal,
-  type WslTranscriptFsError
-} from '../transcript-filesystem/wsl-transcript-fs-error'
+import { wslTranscriptFsRefusal } from '../transcript-filesystem/wsl-transcript-fs-error'
 import { wslAgentSessionsDirs } from './host-readable-transcript-path'
 import type { HostSessionLookupOptions } from './session-file-host-lookup'
 
@@ -52,10 +49,8 @@ export async function preferredRolloutTwinSwitch(
 ): Promise<string | null> {
   const twin = rolloutTwinPath(filePath)
   try {
-    const stat = twinStat(isWslPath, 'exact', signal)
-    return twin !== filePath && (await preferPlainRolloutTwin(filePath, stat)) === twin
-      ? twin
-      : null
+    const next = await preferPlainRolloutTwin(filePath, twinStat(isWslPath, 'exact', signal))
+    return twin !== filePath && next === twin ? twin : null
   } catch {
     return null
   }
@@ -71,18 +66,20 @@ export async function resolveCodexSessionTiers(args: {
   findInDirs: (
     dirs: readonly string[],
     opts: HostSessionLookupOptions,
-    resolveHit?: (hit: string, dir: string) => Promise<string>
+    resolveHit?: (hit: string, dir: string) => Promise<string | null>
   ) => Promise<string | null>
   lookupBase: HostSessionLookupOptions
 }): Promise<string | null> {
   const { primaryDirs, override, includeCompressed, wslTier, findInDirs, lookupBase } = args
-  const resolvePlainHit =
-    includeCompressed === true
-      ? (hit: string, dir: string) =>
-          isLegacySharedCodexHome(dirname(dir))
-            ? Promise.resolve(hit)
-            : preferPlainRolloutTwin(hit, twinStat(isWslUncPath(hit), 'scan', lookupBase.signal))
-      : undefined
+  const { signal } = lookupBase
+  const isLegacy = (dir: string) => isLegacySharedCodexHome(dirname(dir))
+  const resolvePlainHit = includeCompressed
+    ? async (hit: string, dir: string) =>
+        isLegacy(dir) ||
+        (await preferPlainRolloutTwin(hit, twinStat(isWslUncPath(hit), 'scan', signal))) === hit
+          ? hit
+          : null
+    : undefined
   const findPlain = (dirs: readonly string[]) => findInDirs(dirs, lookupBase, resolvePlainHit)
   const findCompressed = (dirs: readonly string[]) =>
     findInDirs(dirs, { ...lookupBase, includeCompressed: true })
@@ -92,31 +89,25 @@ export async function resolveCodexSessionTiers(args: {
   }
   const extraAccount = override ? [] : args.accountDirs().filter((d) => !primaryDirs.includes(d))
   // Legacy shared home holds frozen `.zst` copies of rollouts owned by other homes.
+  const hostDirs = uniqueDirs([...primaryDirs, ...extraAccount]).filter((d) => !isLegacy(d))
   const hostHit =
-    (await findPlain(extraAccount)) ??
-    (includeCompressed === true
-      ? await findCompressed(
-          uniqueDirs([...primaryDirs, ...extraAccount]).filter(
-            (dir) => !isLegacySharedCodexHome(dirname(dir))
-          )
-        )
-      : null)
+    (await findPlain(extraAccount)) ?? (includeCompressed ? await findCompressed(hostDirs) : null)
   if (hostHit || !wslTier || override) {
     return hostHit
   }
-  lookupBase.signal?.throwIfAborted()
+  signal?.throwIfAborted()
   const wslDirs = (await wslAgentSessionsDirs('codex')).filter((d) => !primaryDirs.includes(d))
-  lookupBase.signal?.throwIfAborted()
-  let wslUnavailable: WslTranscriptFsError | undefined
+  signal?.throwIfAborted()
+  let wslUnavailable: ReturnType<typeof wslTranscriptFsRefusal> | undefined
   const wslPlain = await findPlain(wslDirs).catch((error: unknown) => {
-    lookupBase.signal?.throwIfAborted()
+    signal?.throwIfAborted()
     if (lookupBase.strictErrors) {
       throw error
     }
     wslUnavailable = wslTranscriptFsRefusal(error)
     return null
   })
-  const wslHit = wslPlain ?? (includeCompressed === true ? await findCompressed(wslDirs) : null)
+  const wslHit = wslPlain ?? (includeCompressed ? await findCompressed(wslDirs) : null)
   if (!wslHit && wslUnavailable) {
     throw wslUnavailable
   }

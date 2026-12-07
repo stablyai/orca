@@ -258,7 +258,7 @@ async function findFirstInDirs(
   sessionId: string,
   dirs: readonly string[],
   options: HostSessionLookupOptions,
-  resolveHit?: (hit: string, dir: string) => Promise<string>
+  resolveHit?: (hit: string, dir: string) => Promise<string | null>
 ): Promise<string | null> {
   const { signal, strictErrors } = options
   let unavailable: WslTranscriptFsError | undefined
@@ -268,7 +268,10 @@ async function findFirstInDirs(
         ? await findWslSessionPath(agent, dir, sessionId, signal, options.includeCompressed)
         : await findHostSessionFile(agent, dir, sessionId, options)
       if (hit) {
-        return resolveHit ? await resolveHit(hit, dir) : hit
+        const resolved = resolveHit ? await resolveHit(hit, dir) : hit
+        if (resolved) {
+          return resolved
+        }
       }
     } catch (error) {
       signal?.throwIfAborted()
