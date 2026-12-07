@@ -7112,6 +7112,7 @@
             "refreshing": "Refreshing…"
           },
           "UsageDetails": {
+            "title": "Usage details",
             "updatedAgo": "Updated {{time}}",
             "runsOut": "Runs out {{when}}",
             "lastsUntilReset": "Lasts until reset",

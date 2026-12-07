@@ -182,7 +182,7 @@ export function UsageDetailsSubContentView({
     <div className="flex min-h-0 flex-1 flex-col text-[13px] text-foreground">
       <div className="flex shrink-0 items-center px-3.5 pb-1 pt-3">
         <h3 className="text-[13px] font-semibold text-foreground">
-          {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details')}
+          {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
         </h3>
         {sections.length > 0 && oldestUpdatedAt !== null ? (
           <span className="ml-auto text-[11px] text-muted-foreground">
