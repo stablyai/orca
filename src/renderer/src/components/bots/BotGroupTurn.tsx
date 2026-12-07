@@ -215,9 +215,16 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       return
     }
     const syntheticId = `${turn.operationId}:answer`
+    const hasProjectedProse = projected.conversation.some(
+      (message) =>
+        message.role === 'assistant' &&
+        message.blocks.some((block) => block.type === 'text' && block.text.trim())
+    )
+    const canUseSynthetic =
+      revealReplyId === syntheticId || (Boolean(turn.reply) && !hasProjectedProse)
     const targetId = messages.some((message) => message.id === revealReplyId)
       ? revealReplyId
-      : messages.some((message) => message.id === syntheticId)
+      : canUseSynthetic && messages.some((message) => message.id === syntheticId)
         ? syntheticId
         : undefined
     if (
@@ -228,7 +235,16 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     ) {
       setExpanded(true)
     }
-  }, [revealReplyId, subagentOpen, expanded, messages, slots, turn.operationId])
+  }, [
+    revealReplyId,
+    subagentOpen,
+    expanded,
+    messages,
+    projected.conversation,
+    slots,
+    turn.operationId,
+    turn.reply
+  ])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)
   const openFileLink = useNativeChatFileLinkClick(
     files?.fileLinkContext ?? null,

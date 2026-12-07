@@ -14,7 +14,11 @@ import type { BotGroupTranscript } from '../../../../shared/bots/bot-group-trans
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { openNativeChatSubagent } from '../native-chat/subagents/native-chat-open-subagent'
 import type { BotGroupSession } from './BotGroupSessionReader'
-import { escapeAttribute, flashRevealedRow } from './bots-sidebar-reveal-dom'
+import {
+  escapeAttribute,
+  findRevealedGroupTurnRow,
+  flashRevealedRow
+} from './bots-sidebar-reveal-dom'
 import type { useBotGroupTranscript } from './use-bot-group-transcript'
 import type { useBotTranscriptFollow } from './use-bot-transcript-follow'
 
@@ -222,31 +226,25 @@ export function useBotGroupReplyJump(
     if (targetTurn) {
       openNativeChatSubagent(`bot-group-turn:${targetTurn.operationId}`, null)
       const frame = requestAnimationFrame(() => {
-        const turnSelector = `[data-group-turn="${escapeAttribute(targetTurn.operationId)}"]`
-        const syntheticReplyId = `${targetTurn.operationId}:answer`
-        const row =
-          (replyId
-            ? follow.contentRef.current?.querySelector<HTMLElement>(
-                `${turnSelector} [data-native-chat-assistant-message-id="${escapeAttribute(replyId)}"]`
-              )
-            : null) ??
-          (targetTurn.answer || targetTurn.reply
-            ? follow.contentRef.current?.querySelector<HTMLElement>(
-                `${turnSelector} [data-native-chat-assistant-message-id="${escapeAttribute(syntheticReplyId)}"]`
-              )
-            : null)
+        const syntheticId = `${targetTurn.operationId}:answer`
+        const terminal =
+          Boolean(targetTurn.revoked || targetTurn.frozenItems) ||
+          targetSession?.status === 'error' ||
+          Boolean(targetSession?.readCurrent && !targetSession.hasOlder)
+        const allowSynthetic = terminal && Boolean(targetTurn.reply) && replyId !== syntheticId
+        const row = findRevealedGroupTurnRow(
+          follow.contentRef.current,
+          targetTurn.operationId,
+          replyId,
+          allowSynthetic
+        )
         if (row) {
           follow.revealRow(row)
           flashRevealedRow(row)
           finish(false)
           return
         }
-        if (
-          targetTurn.revoked ||
-          targetTurn.frozenItems ||
-          targetSession?.status === 'error' ||
-          (targetSession?.readCurrent && !targetSession.hasOlder)
-        ) {
+        if (terminal) {
           finish(true)
           return
         }
