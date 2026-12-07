@@ -11,6 +11,8 @@ import { windowsProcessDescendants } from '../../windows/windows-process-tree-id
 type HeldJob = {
   job: WindowsKillOnCloseJob
   exited: Promise<void>
+  /** Catch-up found part of the tree outside the job, so its end vouches for nothing. */
+  partial?: true
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
 }
@@ -20,7 +22,11 @@ type RelayView = {
   readonly live: boolean
   readonly attachedClientId: string | null
   readonly closeRequested: boolean
-  readonly closeState?: { readonly closing: boolean; waitForClose(): Promise<void> }
+  readonly closeState?: {
+    readonly closing: boolean
+    waitForClose(): Promise<void>
+    endOwnedTree?: () => boolean
+  }
   close(grace?: 'brief'): Promise<unknown>
 }
 
@@ -34,6 +40,8 @@ export class ProviderRelayWindowsJobs {
   private jobsRefused = false
   /** Jobs whose release failed: kept referenced, since dropping one would end its members. */
   private readonly unreleased = new Set<WindowsKillOnCloseJob>()
+  /** Relays whose job held the whole tree and was ended; forgotten with the relay. */
+  private readonly ended = new Set<string>()
 
   constructor(
     private readonly platform: NodeJS.Platform,
@@ -108,6 +116,9 @@ export class ProviderRelayWindowsJobs {
     const held = this.held.get(relayId)
     if (held) {
       held.relay = relay
+      if (relay.closeState) {
+        relay.closeState.endOwnedTree = () => this.endExited(relayId)
+      }
     }
   }
 
@@ -123,10 +134,31 @@ export class ProviderRelayWindowsJobs {
     }
     this.held.delete(relayId)
     if (relay?.closeRequested !== false) {
-      held.job.terminate()
+      this.end(relayId, held)
     } else if (!held.job.release()) {
       this.unreleased.add(held.job)
     }
+  }
+
+  private end(relayId: string, held: HeldJob): void {
+    held.job.terminate()
+    if (!held.partial) {
+      this.ended.add(relayId)
+    }
+  }
+
+  /**
+   * After the root's exit, ends now what an agent Orca stopped left in its job. True once the job
+   * that held its whole tree is ended: no process the agent started inside it still runs.
+   */
+  endExited(relayId: string): boolean {
+    const held = this.held.get(relayId)
+    const relay = held?.relay ?? this.relays.get(relayId)
+    if (held && relay && !relay.live && relay.closeRequested) {
+      this.held.delete(relayId)
+      this.end(relayId, held)
+    }
+    return this.ended.has(relayId)
   }
 
   /**
@@ -143,7 +175,8 @@ export class ProviderRelayWindowsJobs {
     log: (event: string, details?: Record<string, unknown>) => void
   ): Promise<void> {
     const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
-    if (!rows || this.held.get(relayId)?.job !== job) {
+    const held = this.held.get(relayId)
+    if (!rows || held?.job !== job) {
       return
     }
     // A child of unknown age is never taken: it may be a stranger's.
@@ -158,6 +191,7 @@ export class ProviderRelayWindowsJobs {
       )
       .map(({ pid }) => pid)
     if (outside.length > 0) {
+      held.partial = true
       this.refuse()
       log('relay-tree-unowned', { relayId, pids: outside })
     }
@@ -206,6 +240,7 @@ export class ProviderRelayWindowsJobs {
    * purpose (a browser, a dev server) keeps running, as on macOS and Linux.
    */
   retire(relayId: string): void {
+    this.ended.delete(relayId)
     const held = this.held.get(relayId)
     if (!held) {
       return
@@ -232,6 +267,7 @@ export class ProviderRelayWindowsJobs {
       }
     })
     this.held.clear()
+    this.ended.clear()
     await waitAtMost(Promise.all([closing, ...jobs.map(({ held }) => held.exited)]), waitMs)
     for (const { held, naturalExit } of jobs) {
       if (naturalExit) {
