@@ -1,3 +1,5 @@
+// Perf contract for #58943 (STA-16709): a tab edit re-places Home only for the bot whose workspace changed,
+// not across the whole bot roster.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
