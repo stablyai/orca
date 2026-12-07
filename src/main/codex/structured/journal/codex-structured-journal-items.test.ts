@@ -1,6 +1,17 @@
 import { expect, it } from 'vitest'
+import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import type {
+  AgentJournalRowAttribution,
+  AgentJournalStatusItem
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionStatusBlock } from '../../../../shared/agent-session/view/structured-agent-session-status-block'
+import {
+  nativeChatTurnFold,
+  nativeChatTurnFoldRow
+} from '../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { nativeChatNoticeLook } from '../../../../shared/native-chat/transcript/notices/native-chat-notice'
 import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 import { CodexTurnFailures } from './codex-turn-failures'
@@ -79,4 +90,124 @@ it('journals Codex throttles as provider unavailability and quota errors as usag
     'providerUnavailable',
     'usageLimitReached'
   ])
+})
+
+it('journals a Codex model switch in its turn, recognizes it as a notice, and keeps it unfolded', () => {
+  const rows: { body: AgentJournalStatusItem; attribution?: AgentJournalRowAttribution }[] = []
+  const translator = createCodexJournalTranslator({
+    sessionId: 'session',
+    primaryThreadId: () => 'thread',
+    sink: {
+      appendItem: (_identity, body, options) => {
+        if (body.kind === 'status' && body.providerFrame?.kind === 'notification:model/rerouted') {
+          rows.push({ body, attribution: options })
+        }
+      },
+      appendTombstone: () => {},
+      publish: () => {}
+    }
+  })
+  translator.handle({
+    type: 'notification',
+    sessionId: 'session',
+    threadId: 'thread',
+    method: 'turn/started',
+    params: { threadId: 'thread', turn: { id: 'turn-1' } }
+  })
+  for (const params of [
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'gpt-6.2-sol',
+      reason: 'highRiskCyberActivity'
+    },
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: '',
+      reason: 'highRiskCyberActivity'
+    },
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'gpt-6.2-astra',
+      reason: 'highRiskCyberActivity'
+    },
+    {
+      threadId: 'thread',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'x'.repeat(MAX_CONTEXT_MODEL_ID_CHARS + 1),
+      reason: 'highRiskCyberActivity'
+    }
+  ]) {
+    translator.handle({
+      type: 'notification',
+      sessionId: 'session',
+      threadId: 'thread',
+      method: 'model/rerouted',
+      params
+    })
+  }
+  translator.flush()
+
+  expect(rows).toHaveLength(1)
+  const [{ body, attribution }] = rows
+  expect(body).toEqual(
+    expect.objectContaining({
+      text: 'Codex switched models: GPT 6.2 Astra → GPT 6.2 Sol.',
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+    })
+  )
+  expect(attribution?.turnScope).toEqual({
+    kind: 'turn',
+    turnItemId: 'legacy:codex:session:turn-lifecycle%3Aturn-1'
+  })
+
+  const block = structuredAgentSessionStatusBlock(body, attribution?.turnScope)
+  expect(nativeChatNoticeLook(block)).toEqual({
+    kind: 'model-fallback',
+    provider: 'codex',
+    from: 'gpt-6.2-astra',
+    to: 'gpt-6.2-sol'
+  })
+
+  const fold = nativeChatTurnFold({
+    rows: [
+      nativeChatTurnFoldRow(
+        {
+          id: 'u1',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'check this' }],
+          timestamp: null,
+          source: 'transcript'
+        },
+        'turn-1',
+        undefined
+      ),
+      nativeChatTurnFoldRow(
+        { id: 's1', role: 'system', blocks: [block], timestamp: null, source: 'transcript' },
+        'turn-1',
+        undefined
+      ),
+      nativeChatTurnFoldRow(
+        {
+          id: 'a1',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'Done.' }],
+          timestamp: null,
+          source: 'transcript'
+        },
+        'turn-1',
+        undefined
+      )
+    ],
+    settledTurnKeys: new Set(['turn-1']),
+    expandedTurnKeys: new Set()
+  })
+  expect(fold.foldedRows.has(1)).toBe(false)
 })
