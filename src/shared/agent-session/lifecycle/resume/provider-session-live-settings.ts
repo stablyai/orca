@@ -12,18 +12,16 @@ const isSubagent = (p: Record<string, unknown>) =>
 
 /** Claude 2.1.133+ reports `effort.level` on tool/Stop hooks only; skip subagents. */
 export function readClaudeLiveEffort(p: Record<string, unknown>, prev?: string) {
-  const effort = p.effort
-  const reported =
-    typeof effort === 'object' && effort !== null && 'level' in effort && !isSubagent(p)
-      ? readAgentEffortLevel(effort.level)
-      : undefined
-  return reported ?? prev
+  const e = !isSubagent(p) && typeof p.effort === 'object' && p.effort ? p.effort : null
+  return (e && 'level' in e ? readAgentEffortLevel(e.level) : undefined) ?? prev
 }
 
 /** Claude omits permission mode on SessionStart; clear on fresh start/resume and skip subagents. */
 export function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: string) {
-  const reported = isSubagent(p) ? undefined : readClaudePermissionMode(p.permission_mode)
+  if (isSubagent(p)) {
+    return prev
+  }
   const freshStart =
     p.hook_event_name === 'SessionStart' && (p.source === 'startup' || p.source === 'resume')
-  return reported ?? (freshStart ? undefined : prev)
+  return readClaudePermissionMode(p.permission_mode) ?? (freshStart ? undefined : prev)
 }

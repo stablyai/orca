@@ -11,8 +11,9 @@ import * as tui from './tui-state-settings'
 const execFileAsync = promisify(execFile)
 
 it('applies, falls back, respects opt-out, removes cleanly, and surfaces removal write errors', async () => {
-  const path = '/u/.orca/agent-hooks/antigravity-tui-state.sh'
-  const cmd = tui.getAntigravityTuiStatePosixCommand(path)
+  const cmd = tui.getAntigravityTuiStatePosixCommand(
+    '/u/.orca/agent-hooks/antigravity-tui-state.sh'
+  )
   const apply = tui.applyManagedAntigravityTuiState
   const strip = tui.removeManagedAntigravityTuiState
   expect(tui.isManagedAntigravityTuiStateCommand(cmd)).toBe(true)
@@ -35,18 +36,25 @@ it('applies, falls back, respects opt-out, removes cleanly, and surfaces removal
   try {
     const settingsPath = join(dir, 'settings.json')
     const markerPath = join(dir, 'installed')
+    const readJson = (p: string) => JSON.parse(fs.readFileSync(p, 'utf8'))
     fs.writeFileSync(settingsPath, JSON.stringify(fresh.config))
     fs.writeFileSync(markerPath, '')
     fs.mkdirSync(`${settingsPath}.bak`)
     const remove = () => tui.removeLocalAntigravityTuiStateSettings(settingsPath, markerPath)
     await expect(remove()).rejects.toMatchObject({ code: 'EISDIR' })
-    expect(fs.existsSync(markerPath)).toBe(true)
-    expect(JSON.parse(fs.readFileSync(settingsPath, 'utf8'))).toEqual(fresh.config)
-
+    expect([fs.existsSync(markerPath), readJson(settingsPath)]).toEqual([true, fresh.config])
     fs.rmSync(`${settingsPath}.bak`, { recursive: true, force: true })
     await remove()
-    expect(fs.existsSync(markerPath)).toBe(false)
-    expect(JSON.parse(fs.readFileSync(settingsPath, 'utf8'))).toEqual({})
+    expect([fs.existsSync(markerPath), readJson(settingsPath)]).toEqual([false, {}])
+    if (process.platform !== 'win32') {
+      const target = join(dir, 'target.json')
+      fs.writeFileSync(target, JSON.stringify(fresh.config))
+      fs.rmSync(settingsPath)
+      fs.symlinkSync(target, settingsPath)
+      fs.writeFileSync(markerPath, '')
+      await expect(remove()).rejects.toThrow(/symlink/i)
+      expect([fs.existsSync(markerPath), readJson(target)]).toEqual([true, fresh.config])
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
@@ -60,8 +68,7 @@ it.skipIf(process.platform === 'win32')(
     let statusCode = 404
     const server = createServer(async (req, res) => {
       let body = ''
-      req.setEncoding('utf8')
-      for await (const c of req) {
+      for await (const c of req.setEncoding('utf8')) {
         body += c
       }
       received.push(new URLSearchParams(body))

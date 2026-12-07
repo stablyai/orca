@@ -1,4 +1,4 @@
-import { access, lstat, readFile, rm, writeFile } from 'node:fs/promises'
+import { lstat, readFile, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -92,12 +92,15 @@ async function withUnlockedCasSettings(
   options?: { shouldContinue?: () => boolean; after?: () => Promise<void>; rethrowErrors?: boolean }
 ): Promise<void> {
   await withHooksJsonPathLock(settingsPath, async () => {
-    const isSymlink = await lstat(settingsPath)
-      .then((s) => s.isSymbolicLink())
-      .catch(() => false)
-    for (let attempt = 0; !isSymlink && attempt < MAX_CAS_ATTEMPTS; attempt++) {
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
       if (options?.shouldContinue?.() === false) {
         break
+      }
+      if ((await lstat(settingsPath).catch(() => null))?.isSymbolicLink()) {
+        if (options?.rethrowErrors) {
+          throw new Error(`Refusing to modify symlinked settings: ${settingsPath}`)
+        }
+        return
       }
       try {
         const snapshot = await readFile(settingsPath, 'utf-8').then(
@@ -143,10 +146,7 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
   await withUnlockedCasSettings(
     settingsPath,
     async ({ config, raw }) => {
-      const optedOut = await access(markerPath).then(
-        () => true,
-        () => false
-      )
+      const optedOut = (await lstat(markerPath).catch(() => null)) !== null
       const result = config ? applyManagedAntigravityTuiState(config, command, { optedOut }) : null
       if (!result?.installed) {
         return
@@ -170,7 +170,7 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
 export async function removeLocalAntigravityTuiStateSettings(
   settingsPath = getSettingsPath(),
   markerPath = getMarkerPath()
-): Promise<void> {
+) {
   await withUnlockedCasSettings(
     settingsPath,
     async ({ config, raw }) => {
@@ -183,11 +183,8 @@ export async function removeLocalAntigravityTuiStateSettings(
   )
 }
 
-export async function installRemoteAntigravityTuiStateSettings(
-  sftp: SFTPWrapper,
-  remoteHome: string
-): Promise<void> {
-  const home = remoteHome.replace(/\/$/, '')
+export async function installRemoteAntigravityTuiStateSettings(sftp: SFTPWrapper, homeDir: string) {
+  const home = homeDir.replace(/\/$/, '')
   const settingsPath = `${home}/.gemini/antigravity-cli/settings.json`
   const scriptPath = `${home}/.orca/agent-hooks/${POSIX_SCRIPT}`
   const command = getAntigravityTuiStatePosixCommand(scriptPath)
