@@ -81,18 +81,20 @@ export async function allSnapshotImagesCached(
 }
 
 export async function pruneMarketplaceImageCache(
-  store: PluginMarketplaceStore,
+  store: Pick<PluginMarketplaceStore, 'snapshotSourceIds' | 'readSnapshot'>,
   cache: PluginImageCache | null
 ): Promise<void> {
   if (!cache) {
     return
   }
-  const sources = await store.listSources()
   const retain = new Set<string>()
-  for (const source of sources) {
+  // Why every snapshot, not only registered sources: team catalogs are not registered, and their
+  // artwork must stay until their snapshot is reclaimed.
+  for (const sourceId of await store.snapshotSourceIds()) {
     // Abort pruning if any snapshot cannot be read so live catalog images are never evicted.
-    const snapshot = await store.readSnapshot(source.id)
-    if (snapshot?.schemaVersion !== 2) {
+    const snapshot = await store.readSnapshot(sourceId)
+    // Why: v1 snapshots declare no release artwork.
+    if (!snapshot || snapshot.schemaVersion === 1) {
       continue
     }
     collectSnapshotImageHashes(snapshot.marketplace, retain)

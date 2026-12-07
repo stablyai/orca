@@ -96,6 +96,11 @@ export class PluginMarketplaceTeamPolicy {
     return getCatalogManagingTeams(source, this.getCapabilities?.())
   }
 
+  /** Whether a team policy is loaded; without one, team catalogs are unknown, not removed. */
+  hasPolicy(): boolean {
+    return this.getCapabilities?.() !== undefined
+  }
+
   isManaged(sourceId: string, capabilities = this.getCapabilities?.()): boolean {
     return (
       capabilities?.teamPolicy?.internalCatalogs?.some(
