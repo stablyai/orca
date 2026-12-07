@@ -66,6 +66,8 @@ export async function copyAcpConversation(
   }
   let completed = false
   let closeProven = true
+  let connectionExited = false
+  let deferCleanup = false
   try {
     try {
       releaseSpawnWindow = await deps.spec.launchGate?.enterSpawnWindow(
@@ -123,7 +125,14 @@ export async function copyAcpConversation(
         },
         { clientInfo: acpClientInfo(launch.spec) }
       )
-      connection.onExit(releaseWindow)
+      connection.onExit(() => {
+        releaseWindow()
+        connectionExited = true
+        if (deferCleanup) {
+          deferCleanup = false
+          void copySlot?.cleanup().catch(() => undefined)
+        }
+      })
       options.track(connection)
       const sessionId = await waitForPromiseWithSignal(
         forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
@@ -237,8 +246,10 @@ export async function copyAcpConversation(
         })
       }
     }
-    if (closeProven) {
+    if (closeProven || connectionExited) {
       await copySlot?.cleanup().catch(() => undefined)
+    } else if (copySlot) {
+      deferCleanup = true
     }
   }
 }

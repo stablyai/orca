@@ -91,7 +91,10 @@ export async function prepareAntigravityCopySlot(input: {
       .catch(() => false))
   )
   const existingConvFiles = existedBefore
-    ? new Set(await fs.readdir(join(slotDir, 'conversations')).catch(() => []))
+    ? await fs
+        .readdir(join(slotDir, 'conversations'))
+        .then((names) => new Set(names))
+        .catch(() => null)
     : null
   let finalized = false
   const removeParentCopy = async () => {
@@ -116,15 +119,18 @@ export async function prepareAntigravityCopySlot(input: {
     if (finalized) {
       return
     }
-    if (!existedBefore || existingConvFiles?.size === 0) {
+    if (!existedBefore) {
       await fs.rm(slotDir, { recursive: true, force: true }).catch(() => undefined)
       return
     }
     await removeParentCopy()
+    if (!existingConvFiles) {
+      return
+    }
     const currentFiles = await fs.readdir(join(slotDir, 'conversations')).catch(() => [])
     await Promise.all(
       currentFiles
-        .filter((name) => !existingConvFiles?.has(name))
+        .filter((name) => !existingConvFiles.has(name))
         .map((name) =>
           fs.rm(join(slotDir, 'conversations', name), { force: true }).catch(() => undefined)
         )

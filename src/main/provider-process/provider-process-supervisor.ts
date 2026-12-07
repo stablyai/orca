@@ -78,12 +78,7 @@ const closeOwnerWatch = () => {
 }
 const providerGroupExists = () => {
   if (!child.pid) return false
-  try {
-    process.kill(-child.pid, 0)
-    return true
-  } catch (error) {
-    return Boolean(error && error.code !== 'ESRCH')
-  }
+  try { process.kill(-child.pid, 0); return true } catch (error) { return Boolean(error && error.code !== 'ESRCH') }
 }
 const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) => {
   const deadline = Date.now() + timeoutMs
@@ -95,9 +90,7 @@ const waitForProviderGroupExit = async (timeoutMs, stopWaiting = () => false) =>
 }
 const reapOwnedProviderGroup = async () => {
   if (!child.pid) return false
-  try { process.kill(-child.pid, 'SIGKILL') } catch (error) {
-    if (error && error.code !== 'ESRCH') return false
-  }
+  try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (error && error.code !== 'ESRCH') return false }
   return waitForProviderGroupExit(${PROVIDER_GROUP_REAP_TIMEOUT_MS})
 }
 const finishWithProviderOutcome = (code, signal) => {
