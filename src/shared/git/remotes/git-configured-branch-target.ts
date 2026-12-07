@@ -39,6 +39,32 @@ async function findRemoteNameForUrl(
   }
 }
 
+async function readRemoteDefaultBranch(
+  runGit: GitCommandRunner,
+  remoteName: string
+): Promise<string | null> {
+  const prefix = `refs/remotes/${remoteName}/`
+  try {
+    const { stdout } = await runGit(['symbolic-ref', '--quiet', `${prefix}HEAD`])
+    const ref = stdout.trim()
+    return ref.startsWith(prefix) ? ref.slice(prefix.length) : null
+  } catch {
+    return null
+  }
+}
+
+/** True when the branch is the remote's default (its HEAD, else origin's when Git never wrote one). */
+export async function isRemoteDefaultBranch(
+  runGit: GitCommandRunner,
+  remoteName: string,
+  branchName: string
+): Promise<boolean> {
+  const defaultBranch =
+    (await readRemoteDefaultBranch(runGit, remoteName)) ??
+    (remoteName === 'origin' ? null : await readRemoteDefaultBranch(runGit, 'origin'))
+  return defaultBranch === branchName
+}
+
 export async function getConfiguredBranchRemoteUpstream(
   runGit: GitCommandRunner,
   currentBranchName: string,

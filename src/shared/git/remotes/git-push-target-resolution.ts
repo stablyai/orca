@@ -1,3 +1,4 @@
+import { isRemoteDefaultBranch } from './git-configured-branch-target'
 import type { GitCommandRunner } from './git-effective-upstream'
 import { gitRefTargetsBranchOnRemote } from './git-remote-branch-name'
 import { findGitRemoteNameByFetchUrl } from './git-remote-url-index'
@@ -72,17 +73,18 @@ async function getConfiguredPushRemote(
   }
 }
 
-async function branchMergeTargetsConfiguredBase(
+async function branchMergeTargetsBaseBranch(
   runGit: GitCommandRunner,
   branch: string,
   remote: string,
   branchRef: string
 ): Promise<boolean> {
-  return gitRefTargetsBranchOnRemote(
-    await getConfigValue(runGit, `branch.${branch}.base`),
-    remote,
-    branchRef
-  )
+  const base = await getConfigValue(runGit, `branch.${branch}.base`)
+  if (base) {
+    return gitRefTargetsBranchOnRemote(base, remote, branchRef)
+  }
+  // Without a recorded base, a differently named branch tracking the remote's default was cut from it, not published to it.
+  return branchRef !== branch && (await isRemoteDefaultBranch(runGit, remote, branchRef))
 }
 
 function canPushConfiguredMergeBranch(
@@ -126,7 +128,7 @@ export async function resolveConfiguredGitPushTarget(
     if (!branchRef || branchRef === mergeRef) {
       return null
     }
-    if (await branchMergeTargetsConfiguredBase(runGit, branch, remote, branchRef)) {
+    if (await branchMergeTargetsBaseBranch(runGit, branch, remote, branchRef)) {
       return null
     }
     if (!canPushConfiguredMergeBranch(pushRemote, branch, branchRef)) {
