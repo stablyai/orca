@@ -1,6 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  buildUsageReadingSeriesKey,
+  type UsageReadingsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { CodexResetActionButton } from '../accounts/CodexResetCredits'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import {
@@ -198,6 +202,8 @@ export const usageDetailsNormal = defineFixture({
         <UsageDetailsSubContentView
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
+          view="ring"
+          onViewChange={noop}
           now={NOW}
           oldestUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
@@ -261,4 +267,119 @@ export const usageDetailsUsedMode = defineFixture({
       </div>
     </TooltipProvider>
   )
+})
+
+function buildSeededReadings(): UsageReadingsSnapshot {
+  const hour = 60 * MIN
+  const mk = (
+    p: string,
+    a: string,
+    w: string,
+    m: number,
+    r: number,
+    pts: readonly [number, number][]
+  ) => ({
+    key: buildUsageReadingSeriesKey('local', p, a, w),
+    val: {
+      windowMinutes: m,
+      points: pts.map(
+        ([h, u]) => [Math.floor((NOW - h * hour) / 1000), u, Math.floor(r / 1000)] as const
+      )
+    }
+  })
+  const entries = [
+    mk('codex', 'ben', 'weekly', 10_080, NOW + 3480 * MIN, [
+      [108, 4],
+      [88, 18],
+      [68, 34],
+      [48, 52],
+      [24, 67],
+      [4, 77]
+    ]),
+    mk('codex', 'ada', 'weekly', 10_080, NOW + 3640 * MIN, [
+      [108, 2],
+      [88, 10],
+      [68, 18],
+      [48, 26],
+      [24, 35],
+      [4, 41]
+    ]),
+    mk('codex', 'cy', 'weekly', 10_080, NOW + 3479 * MIN, [
+      [108, 6],
+      [88, 20],
+      [68, 35],
+      [48, 49],
+      [24, 61],
+      [4, 69]
+    ]),
+    mk('codex', 'dee', 'weekly', 10_080, NOW + 3481 * MIN, [
+      [108, 8],
+      [88, 28],
+      [68, 46],
+      [48, 64],
+      [24, 79],
+      [4, 87]
+    ]),
+    mk('claude', 'alex', 'session', 300, NOW + 155 * MIN, [
+      [2.4, 4],
+      [1.8, 14],
+      [1.2, 23],
+      [0.5, 33]
+    ]),
+    mk('claude', 'alex', 'weekly', 10_080, NOW + 96 * hour, [
+      [70, 5],
+      [48, 18],
+      [24, 34],
+      [4, 46]
+    ])
+  ]
+  const series: UsageReadingsSnapshot['series'] = {}
+  for (const e of entries) {
+    series[e.key] = e.val
+  }
+  return { version: 1, series }
+}
+
+function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, width = 620) {
+  return (
+    <TooltipProvider>
+      <div
+        className="flex max-h-[680px] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
+        style={{ width }}
+      >
+        <UsageDetailsSubContentView
+          sections={buildSeededSections('remaining', 'normal')}
+          display="remaining"
+          view={view}
+          onViewChange={noop}
+          readings={readings}
+          now={NOW}
+          oldestUpdatedAt={NOW - 2 * MIN}
+          canSignIn={() => true}
+          onSignIn={noop}
+          onManageAccounts={noop}
+        />
+      </div>
+    </TooltipProvider>
+  )
+}
+
+export const usageDetailsTrend = defineFixture({
+  width: 680,
+  render: () => chartFixture('trend', buildSeededReadings())
+})
+
+export const usageDetailsPace = defineFixture({
+  width: 680,
+  render: () => chartFixture('pace', buildSeededReadings())
+})
+
+export const usageDetailsDayOne = defineFixture({
+  width: 680,
+  render: () => chartFixture('trend', { version: 1, series: {} })
+})
+
+export const usageDetailsNarrow = defineFixture({
+  width: 440,
+  render: () => chartFixture('trend', buildSeededReadings(), 400)
 })

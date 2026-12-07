@@ -6,26 +6,37 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
+import {
+  LOCAL_USAGE_READINGS_HOST_ID,
+  type UsageReadingsSnapshot
+} from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import { formatTimeAgo, ProviderIcon } from './provider-usage-panel'
 import { PooledUsageRing } from './PooledUsageRing'
+import { UsageDetailsViewPicker, UsageDetailsWindowCell } from './UsageDetailsViewPicker'
 import type { UsageDetailsAgentSection } from './usage-details-model'
-import { AccountRowBars, RowFactsTooltipContent, RunOutCaption } from './UsageDetailsRow'
+import { AccountRowBars, RowFactsTooltipContent } from './UsageDetailsRow'
 
 type ProviderId = ProviderRateLimits['provider']
 
 function AgentRingsRow({
   section,
   display,
+  view,
+  readings,
+  readingsHostId,
   now,
   highlightedAccountId
 }: {
   section: UsageDetailsAgentSection
   display: UsagePercentageDisplay
+  view: UsageDetailsView
+  readings: UsageReadingsSnapshot | null
+  readingsHostId: string
   now: number
   highlightedAccountId: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const multi = section.accounts.length > 1
 
   if (section.pools.length === 0) {
     const loading = section.anyLoading
@@ -54,13 +65,14 @@ function AgentRingsRow({
         ? t('auto.components.status.bar.UsageDetails.notSignedIn', 'Not signed in')
         : t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')
     return (
-      <div className="flex flex-wrap gap-x-[22px] gap-y-2.5 pb-1.5 pl-7 pt-2">
+      <div className="flex flex-wrap justify-center gap-x-6 gap-y-2.5 pb-2 pt-2.5">
         <Tooltip>
           <TooltipTrigger asChild>
-            <div className="flex cursor-default items-center gap-2.5">
+            <div className="flex cursor-default flex-col items-center gap-1.5">
               <PooledUsageRing
                 pool={null}
                 display={display}
+                size={120}
                 failed={failed}
                 pulse={loading}
                 ariaLabel={`${section.name}: ${tip}`}
@@ -83,72 +95,25 @@ function AgentRingsRow({
   }
 
   return (
-    <div className="flex flex-wrap gap-x-[22px] gap-y-2.5 pb-1.5 pl-7 pt-2">
-      {section.pools.map((wp) => {
-        const partial =
-          multi && !section.anyLoading && wp.pool !== null && wp.pool.count < wp.totalAccounts
-        const pacePct =
-          wp.pool && wp.pool.meanElapsedShare !== null
-            ? Math.round(
-                (display === 'remaining'
-                  ? 1 - wp.pool.meanElapsedShare
-                  : wp.pool.meanElapsedShare) * 100
-              )
-            : null
-        const ringTip =
-          wp.pool === null
-            ? t('auto.components.status.bar.UsageDetails.noReading', 'No reading')
-            : pacePct === null
-              ? null
-              : display === 'remaining'
-                ? t(
-                    'auto.components.status.bar.UsageDetails.evenPaceLeft',
-                    'Even pace: {{percent}}% left by now',
-                    { percent: pacePct }
-                  )
-                : t(
-                    'auto.components.status.bar.UsageDetails.evenPaceUsed',
-                    'Even pace: {{percent}}% used by now',
-                    { percent: pacePct }
-                  )
-        const ringNode = (
-          <div className="flex cursor-default items-center gap-2.5">
-            <PooledUsageRing
-              pool={wp.pool}
-              display={display}
-              pulse={section.anyLoading && !wp.pool}
-              highlightedAccountId={highlightedAccountId}
-              ariaLabel={`${section.name} ${wp.label}`}
-            />
-            <span className="flex flex-col gap-0.5 whitespace-nowrap text-xs">
-              <span className="font-medium text-foreground">
-                {wp.label}
-                {partial && wp.pool ? (
-                  <span className="font-normal text-muted-foreground">
-                    {' · '}
-                    {t(
-                      'auto.components.status.bar.UsageDetails.partialAccounts',
-                      '{{count}} of {{total}}',
-                      { count: wp.pool.count, total: wp.totalAccounts }
-                    )}
-                  </span>
-                ) : null}
-              </span>
-              <RunOutCaption wp={wp} anyLoading={section.anyLoading} now={now} />
-            </span>
-          </div>
-        )
-        return ringTip === null ? (
-          <React.Fragment key={wp.key}>{ringNode}</React.Fragment>
-        ) : (
-          <Tooltip key={wp.key}>
-            <TooltipTrigger asChild>{ringNode}</TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {ringTip}
-            </TooltipContent>
-          </Tooltip>
-        )
-      })}
+    <div
+      className={cn(
+        'flex flex-wrap justify-center gap-x-6 gap-y-3 pb-2 pt-2.5',
+        view !== 'ring' && 'w-full'
+      )}
+    >
+      {section.pools.map((wp) => (
+        <UsageDetailsWindowCell
+          key={wp.key}
+          section={section}
+          wp={wp}
+          display={display}
+          view={view}
+          readings={readings}
+          readingsHostId={readingsHostId}
+          now={now}
+          highlightedAccountId={highlightedAccountId}
+        />
+      ))}
     </div>
   )
 }
@@ -157,6 +122,10 @@ function AgentRingsRow({
 export function UsageDetailsSubContentView({
   sections,
   display,
+  view = 'ring',
+  onViewChange,
+  readings = null,
+  readingsHostId = LOCAL_USAGE_READINGS_HOST_ID,
   now,
   oldestUpdatedAt,
   canSignIn,
@@ -166,6 +135,10 @@ export function UsageDetailsSubContentView({
 }: {
   sections: readonly UsageDetailsAgentSection[]
   display: UsagePercentageDisplay
+  view?: UsageDetailsView
+  onViewChange?: (view: UsageDetailsView) => void
+  readings?: UsageReadingsSnapshot | null
+  readingsHostId?: string
   now: number
   oldestUpdatedAt: number | null
   canSignIn: (provider: ProviderId) => boolean
@@ -180,17 +153,22 @@ export function UsageDetailsSubContentView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col text-[13px] text-foreground">
-      <div className="flex shrink-0 items-center px-3.5 pb-1 pt-3">
+      <div className="flex shrink-0 items-center gap-2 px-3.5 pb-1 pt-3">
         <h3 className="text-[13px] font-semibold text-foreground">
           {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
         </h3>
-        {sections.length > 0 && oldestUpdatedAt !== null ? (
-          <span className="ml-auto text-[11px] text-muted-foreground">
-            {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
-              time: formatTimeAgo(oldestUpdatedAt, t)
-            })}
-          </span>
-        ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          {sections.length > 0 && oldestUpdatedAt !== null ? (
+            <span className="text-[11px] text-muted-foreground">
+              {t('auto.components.status.bar.UsageDetails.updatedAgo', 'Updated {{time}}', {
+                time: formatTimeAgo(oldestUpdatedAt, t)
+              })}
+            </span>
+          ) : null}
+          {sections.length > 0 && onViewChange ? (
+            <UsageDetailsViewPicker view={view} onViewChange={onViewChange} />
+          ) : null}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-2 scrollbar-sleek">
@@ -260,6 +238,9 @@ export function UsageDetailsSubContentView({
                     <AgentRingsRow
                       section={section}
                       display={display}
+                      view={view}
+                      readings={readings}
+                      readingsHostId={readingsHostId}
                       now={now}
                       highlightedAccountId={highlightedId}
                     />

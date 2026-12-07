@@ -7,6 +7,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { LOCAL_USAGE_READINGS_HOST_ID } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
@@ -30,6 +31,7 @@ import {
   type UsageDetailsAgentSection
 } from './usage-details-model'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
+import { isUsageViewPickerTarget, useUsageDetailsChartState } from './UsageDetailsViewPicker'
 import { useUsageDetailsSubmenuLayout } from './usage-details-submenu-layout'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
@@ -101,7 +103,7 @@ export function UsageDetailsSubmenu({
   const codexSyncKey = useMemo(
     () =>
       settings
-        ? `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((account) => `${account.id}:${account.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`
+        ? `${settings.activeCodexManagedAccountId ?? 'system'}:${JSON.stringify(settings.activeCodexManagedAccountIdsByRuntime ?? null)}:${settings.codexManagedAccounts.map((a) => `${a.id}:${a.updatedAt}`).join('|')}:${JSON.stringify(settings.managedAccountDisplayNames?.codex ?? null)}`
         : 'no-settings',
     [settings]
   )
@@ -111,6 +113,8 @@ export function UsageDetailsSubmenu({
   const runtimeTarget = owner?.target ?? { kind: 'local' as const }
   const wslHostDistro = owner?.wslHostDistro ?? null
   const envId = runtimeTargetEnvironmentId(runtimeTarget)
+  const readingsHostId = envId ?? LOCAL_USAGE_READINGS_HOST_ID
+  const chartState = useUsageDetailsChartState(open, readingsHostId)
   const isRemote = envId !== null
   const localEnabled = owner !== null && (!ownerUsage.remoteOwner || wslHostDistro !== null)
 
@@ -337,12 +341,8 @@ export function UsageDetailsSubmenu({
     }
 
     const sorted = sortUsageDetailsSections(built)
-    let oldest: number | null = null
-    for (const s of sorted) {
-      if (s.oldestUpdatedAt !== null) {
-        oldest = oldest === null ? s.oldestUpdatedAt : Math.min(oldest, s.oldestUpdatedAt)
-      }
-    }
+    const updatedTimes = sorted.map((s) => s.oldestUpdatedAt).filter((v): v is number => v !== null)
+    const oldest = updatedTimes.length > 0 ? Math.min(...updatedTimes) : null
     return { sections: sorted, oldestUpdatedAt: oldest }
   }, [
     claudeInfo,
@@ -378,7 +378,7 @@ export function UsageDetailsSubmenu({
         style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
         className="flex w-max min-w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
         onInteractOutside={(event) => {
-          if (isUsageDialogTarget(event.target)) {
+          if (isUsageDialogTarget(event.target) || isUsageViewPickerTarget(event.target)) {
             event.preventDefault()
           }
         }}
@@ -386,6 +386,10 @@ export function UsageDetailsSubmenu({
         <UsageDetailsSubContentView
           sections={sections}
           display={display}
+          view={chartState.view}
+          onViewChange={chartState.setView}
+          readings={chartState.readings}
+          readingsHostId={readingsHostId}
           now={now}
           oldestUpdatedAt={oldestUpdatedAt}
           canSignIn={canSignIn}
