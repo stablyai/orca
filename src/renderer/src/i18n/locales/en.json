@@ -2636,7 +2636,12 @@
         "serverUrlLabel": "Gitea server URL",
         "saveServerUrl": "Save",
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> is set. Enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) so Orca only sends your token to your Gitea host.",
-        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories."
+        "configureServerUrlMessage": "Public repositories are detected from their git remote. Set <tokenEnv>{{tokenEnv}}</tokenEnv> and enter your Gitea server URL below (or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) for private repositories.",
+        "saveFailed": "Failed to save Gitea server URL.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> is set in this environment and overrides the URL saved in Settings.",
+        "remoteHostUnsupported": "Update Orca on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.",
+        "loadFailed": "Could not load the saved Gitea server URL for this host.",
+        "retryLoad": "Retry"
       }
     },
     "deleteAccount": {
@@ -3325,7 +3330,8 @@
             "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",
             "f03ae7f27b": "Failed to transfer project",
-            "signInTimedOut": "Sign-in timed out"
+            "signInTimedOut": "Sign-in timed out",
+            "authStatusFailed": "Could not verify your organization sign-in status."
           }
         },
         "runtime": {
@@ -6823,6 +6829,37 @@
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
             "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
             "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
+            "resetClaudeLimitTitle": "Reset Claude limit?",
+            "claudeRetryResetTooltip": "Reset didn't finish. Retry uses the same request",
+            "claudeUseSingleKindTooltip": "Uses 1 of {{count}} {{kind}}",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
+            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
+            "claudeResetKindSessionTitle": "5-hour reset",
+            "claudeResetKindWeeklyTitle": "Weekly reset",
+            "claudeResetKindFableTitle": "Fable reset",
+            "claudeResetKindFullTitle": "Full reset",
+            "claudeResetKindSession_one": "5-hour reset",
+            "claudeResetKindSession_other": "5-hour resets",
+            "claudeResetKindWeekly_one": "weekly reset",
+            "claudeResetKindWeekly_other": "weekly resets",
+            "claudeResetKindFable_one": "Fable reset",
+            "claudeResetKindFable_other": "Fable resets",
+            "claudeResetKindFull_one": "full reset",
+            "claudeResetKindFull_other": "full resets",
+            "claudeResetEffectSession": "refills its 5-hour limit now",
+            "claudeResetEffectWeekly": "refills its weekly limit now",
+            "claudeResetEffectFable": "returns what Fable used to its weekly limit",
+            "claudeResetEffectFull": "refills its 5-hour and weekly limit now",
+            "claudeResetOptionLeft": "{{count}} left",
+            "claudeResetOptionLeftUntil": "{{count}} left · use by {{date}}",
+            "claudeConfirmHostReset": "This uses one {{kind}} for {{account}} on {{host}} and {{effect}}.",
+            "claudeConfirmHostResetCount": "This uses one of {{count}} {{kind}} for {{account}} on {{host}} and {{effect}}.",
+            "claudeConfirmAccountReset": "This uses one {{kind}} for {{account}} and {{effect}}.",
+            "claudeConfirmAccountResetCount": "This uses one of {{count}} {{kind}} for {{account}} and {{effect}}.",
+            "claudeConfirmActiveReset": "This uses one {{kind}} for the active account and {{effect}}.",
+            "claudeConfirmActiveResetCount": "This uses one of {{count}} {{kind}} for the active account and {{effect}}.",
             "signedOutAccounts": "Signed out",
             "addAnotherAccount": "Add another account…",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
@@ -17929,7 +17966,8 @@
           "manageSettings": {
             "discardTitle": "Discard unsaved changes?",
             "discardForProjectsDescription": "Opening project settings will close this form and discard your unsaved changes.",
-            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes."
+            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes.",
+            "discardGenericDescription": "Leaving this form will discard your unsaved changes."
           },
           "SetProjectLocationDialog": {
             "title": "Set project location",
@@ -21926,7 +21964,10 @@
         "orgSwitchTitle": "Switch to an approved organization",
         "orgSwitchDescription": "Your active organization is not approved for this device. Switch to an approved organization to continue.",
         "switchToNamedOrg": "Switch to {{org}}",
-        "switchOrg": "Switch organization"
+        "switchOrg": "Switch organization",
+        "statusErrorTitle": "Unable to verify organization access",
+        "statusErrorDescription": "Orca could not check your organization sign-in status. Try again to continue.",
+        "retryStatusCheck": "Retry"
       }
     },
     "i18n": {
@@ -22267,7 +22308,7 @@
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
-        "conversationOpenElsewhere": "Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.",
+        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
         "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
@@ -27529,17 +27570,7 @@
       "addEmoji": "Add emoji",
       "addEmojiTooltip": "Add emoji (or type :)",
       "noEmojiFound": "No emoji found",
-      "labels": "Labels: {{labels}}",
-      "peek": {
-        "closed": "closed",
-        "open": "open",
-        "merged": "merged",
-        "draft": "draft",
-        "failing": "failing",
-        "running": "running",
-        "cancelled": "cancelled",
-        "passing": "passing"
-      }
+      "labels": "Labels: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Update the remote runtime to change workspace links",
@@ -29310,11 +29341,12 @@
       "openIn": "Open in…",
       "regularBrowser": "Regular browser on this computer",
       "regularSignIn": "{{service}} sign-in in your regular browser.",
-      "defaultBrowser": "Default",
       "localOrcaBrowser": "Orca browser on this computer",
       "localOrcaSignIn": "{{service}} sign-in in Orca on this computer.",
       "pairedOrcaBrowser": "Orca browser on {{host}}",
-      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}."
+      "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}.",
+      "copyLink": "Copy link",
+      "copyLinkDetail": "Open it in another browser or on another device."
     },
     "row": {
       "deleteTitle": "Delete {{name}}?",
@@ -29564,7 +29596,9 @@
         "accessPasted": "That is the Access Token. Copy the Refresh Token, the one next to it.",
         "openSettings": "Open Slack app settings",
         "generate": "Generate a token for this workspace",
-        "copyRefresh": "Copy the Refresh Token"
+        "copyRefresh": "Copy the Refresh Token",
+        "linkCopied": "Slack app settings link copied",
+        "copyFailed": "Couldn’t copy {{url}}"
       },
       "workspaces": {
         "otherTeam": "That token is for another workspace. Orca keeps it for that workspace.",
@@ -29663,10 +29697,9 @@
         "note": "Works once. Sign in to Slack as yourself there; Orca Cloud passes the approval back to {{host}}.",
         "noteUntilHere": "Works once, until {{time}}. Sign in to Slack as yourself there.",
         "noteHere": "Works once. Sign in to Slack as yourself there.",
-        "openOn": "Open Slack on {{host}}",
-        "otherDevice": "Approve on another device",
         "linkLabel": "Slack approval link",
-        "copied": "Copied"
+        "copied": "Copied",
+        "copyFailed": "Couldn’t copy the link. Copy it from the field instead."
       },
       "connect": {
         "linked": "Slack linked."
@@ -32425,7 +32458,8 @@
         "you": "You",
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
-      }
+      },
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
     },
     "search": {
       "open": "Search bots",
@@ -33073,7 +33107,10 @@
     "cliOnHost": "{{cli}} on {{host}}",
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
-    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}."
+    "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "openInstructions": "Open update instructions",
+    "open": "Open",
+    "updateInstructions": "Update instructions:"
   },
   "backgroundWorkerPaused": {
     "title": "Some background work paused after crashing repeatedly",
