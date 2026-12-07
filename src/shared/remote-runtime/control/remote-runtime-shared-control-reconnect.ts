@@ -1,20 +1,11 @@
 import { withReconnectJitter } from '../../network/reconnect-jitter'
 import { unrefTimer } from '../../timers/unref-timer'
 import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
-import { unrefTimer } from '../../timers/unref-timer'
-import { monotonicNow } from '../../concurrency/deadline-settle-notifier'
 
 const ACTIVE_RECONNECT_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000, 15_000, 30_000]
 const IDLE_RECONNECT_DELAYS_MS = [...ACTIVE_RECONNECT_DELAYS_MS, 60_000, 120_000, 300_000]
 /** About 27 minutes on the active ladder before the circuit opens. */
 export const RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES = 60
-export const RECONNECT_CIRCUIT_OPEN_DELAY_MS = 300_000
-/**
- * Failed sockets in a row, with no stable ready between them, that open the circuit: about 27
- * minutes on the active ladder, so an outage that ends recovers on the ladder, not the circuit.
- */
-export const RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES = 60
-/** The open circuit's retry interval, until a stable ready, wake evidence or a reset closes it. */
 export const RECONNECT_CIRCUIT_OPEN_DELAY_MS = 300_000
 
 export class SharedControlReconnectScheduler {
@@ -26,6 +17,8 @@ export class SharedControlReconnectScheduler {
   private skipsNextWait = false
   /** The current failure's monotonic deadline, or 0 before it is counted. */
   private retryAt = 0
+  /** With the circuit open, no caller dials again within this interval. */
+  private dialedAt = 0
 
   get isScheduled(): boolean {
     return this.timer !== null
@@ -50,7 +43,7 @@ export class SharedControlReconnectScheduler {
     }
     const failureAt = this.retryAt
     if (failureAt) {
-      // noteFailure already counted this attempt; preserve both its and the host's deadline.
+      // The failure was already counted; preserve both its and the host's deadline.
       this.arm(args.open, Math.max(failureAt, monotonicNow() + (args.notBeforeMs ?? 0)))
       this.retryAt = 0
       this.preparing = false
@@ -93,15 +86,19 @@ export class SharedControlReconnectScheduler {
     this.schedule({ intentionallyClosed, delaysMs: IDLE_RECONNECT_DELAYS_MS, notBeforeMs, open })
   }
 
-  /** Count a failure before the async hold so demand cannot bypass its backoff (#58440). */
-  noteFailure(subscriptionCount: number): boolean {
+  /** Every failure counts, even one superseded by a subscriber's recovery dial (#58440). */
+  countFailure(): boolean {
     this.attempt += 1
+    return this.attempt === RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES
+  }
+
+  /** Write the deadline before the async hold so demand cannot bypass it (#58440). */
+  startBackoff(subscriptionCount: number): void {
     const delays = subscriptionCount > 0 ? ACTIVE_RECONNECT_DELAYS_MS : IDLE_RECONNECT_DELAYS_MS
     const delayMs = this.circuitOpen
       ? RECONNECT_CIRCUIT_OPEN_DELAY_MS
       : delays[Math.min(this.attempt - 1, delays.length - 1)]
     this.retryAt = monotonicNow() + withReconnectJitter(delayMs)
-    return this.attempt === RECONNECT_CIRCUIT_OPEN_AFTER_FAILURES
   }
 
   scheduleAfterSocketClose(args: {
@@ -119,6 +116,11 @@ export class SharedControlReconnectScheduler {
     ) {
       return
     }
+    // This failure's backoff supersedes a demand armed before the failure was counted.
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
     if (args.subscriptionCount > 0) {
       this.scheduleWithDefaultBackoff(args.intentionallyClosed, args.open, args.notBeforeMs)
       return
@@ -126,15 +128,20 @@ export class SharedControlReconnectScheduler {
     this.scheduleWithIdleBackoff(args.intentionallyClosed, args.open, args.notBeforeMs)
   }
 
-  /** Demand waits for the current failure's retry instead of starting a parallel dial (#58440). */
+  /** Demand waits for the failure's retry or open circuit instead of dialing in parallel (#58440). */
   deferDemandOpen(open: () => void): boolean {
     if (this.timer) {
       return true
     }
-    if (this.retryAt <= monotonicNow()) {
+    // A subscriber may redial from onError before its close is counted.
+    const holdUntil = Math.max(
+      this.retryAt,
+      this.circuitOpen ? this.dialedAt + RECONNECT_CIRCUIT_OPEN_DELAY_MS : 0
+    )
+    if (holdUntil <= monotonicNow()) {
       return false
     }
-    this.arm(open, this.retryAt)
+    this.arm(open, holdUntil)
     return true
   }
 
@@ -168,6 +175,12 @@ export class SharedControlReconnectScheduler {
     this.preparing = true
   }
 
+  /** A dial starts: the armed retry is spent and the circuit times from now. */
+  beginDial(): void {
+    this.clear()
+    this.dialedAt = monotonicNow()
+  }
+
   clear(): void {
     this.preparing = false
     this.skipsNextWait = false
@@ -185,6 +198,9 @@ export class SharedControlReconnectScheduler {
   }
 
   private arm(open: () => void, at: number): void {
+    if (this.timer) {
+      return
+    }
     this.pendingOpen = open
     this.timer = setTimeout(
       () => {

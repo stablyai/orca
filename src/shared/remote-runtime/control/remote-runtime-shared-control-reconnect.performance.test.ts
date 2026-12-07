@@ -106,6 +106,12 @@ async function connectUnderDemand(
   return connection
 }
 
+/** Preparing a dial awaits 5 ms, as the sleep check reading the VM store does. */
+function slowSleepCheck(): Promise<() => boolean> {
+  // ast-grep-ignore: test-no-real-time-wait -- the fake clock runs this 5 ms preparation
+  return new Promise((resolve) => setTimeout(() => resolve(() => false), 5))
+}
+
 const gapsSince = (dials: number[], from: number): number[] =>
   dials.slice(from + 1).map((at, index) => at - dials[from + index])
 
@@ -192,11 +198,7 @@ it('a dial a subscriber starts from inside its socket’s close owns recovery: n
     environmentId: 'env-reentrant',
     binaryChannels: false,
     openChannel: () => opener,
-    // Preparing a dial awaits, as the sleep check reading the VM store does.
-    prepareSleepCheck: () => {
-      // ast-grep-ignore: test-no-real-time-wait -- the fake clock runs this 5 ms preparation
-      return new Promise((resolve) => setTimeout(() => resolve(() => false), 5))
-    }
+    prepareSleepCheck: slowSleepCheck
   })
   const subscribed = connection.subscribe('session.watch', {}, 1_000, {
     onResponse: () => {},
@@ -238,5 +240,61 @@ it('a caller waiting on the armed retry still dials after the host verifies with
 
   expect(host.dials.map((at) => at - host.dials[0])).toEqual([0, 254])
   expect(connection.getDiagnostics().state).toBe('ready')
+  connection.close()
+})
+
+it('a subscriber redialing from every onError still counts each failure, and the 60th holds its redials to the circuit', async () => {
+  const { host, opener } = refusingHost()
+  const attemptAtClose: number[] = []
+  let redial = (): void => {}
+  const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+    environmentId: 'env-redialing',
+    binaryChannels: false,
+    openChannel: () => opener,
+    prepareSleepCheck: slowSleepCheck,
+    onSocketClosed: (record) => attemptAtClose.push(record.reconnectAttempt)
+  })
+  const subscribed = connection.subscribe('session.watch', {}, 1_000, {
+    onResponse: () => {},
+    onError: () => redial()
+  })
+  await vi.advanceTimersByTimeAsync(20)
+  await subscribed
+  redial = () => {
+    // Bounded so a regression fails on its gaps instead of spinning.
+    if (host.dials.length < 200) {
+      void connection.request('session.ping', {}, 1_000).catch(() => {})
+    }
+  }
+  const circuitWarnings = () =>
+    vi
+      .mocked(console.warn)
+      .mock.calls.filter(
+        ([message]) => message === '[remote-runtime.shared-control] reconnect circuit open'
+      )
+  host.refuse = true
+  const droppedAt = host.drop()
+  await vi.advanceTimersByTimeAsync(1_000)
+
+  // Each onError dialed again at once (5 ms to prepare, 4 ms to be refused), 60 times, and every
+  // failure counted although its dial had already started.
+  expect(host.dials[1] - droppedAt).toBe(5)
+  expect(gapsSince(host.dials, 1)).toEqual(Array<number>(59).fill(9))
+  expect(attemptAtClose).toEqual(Array.from({ length: 61 }, (_, attempt) => attempt))
+  expect(circuitWarnings()).toHaveLength(1)
+
+  // The open circuit holds the next redials 5 minutes past each failure; the second is accepted.
+  await vi.advanceTimersByTimeAsync(300_000)
+  host.refuse = false
+  // A caller asks while that dial prepares: the retry it arms must not outlive the ready socket.
+  const acceptedDialOpens = host.dials.at(-1)! + 4 + 300_000
+  await vi.advanceTimersByTimeAsync(acceptedDialOpens + 1 - performance.now())
+  void connection.request('session.ping', {}, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(600_000)
+
+  expect(gapsSince(host.dials, 60)).toEqual([300_009, 300_009])
+  expect(circuitWarnings()).toHaveLength(1)
+  // Ready and stable for 30 s, it closed the circuit.
+  expect(connection.getDiagnostics()).toMatchObject({ state: 'ready', reconnectAttempt: 0 })
   connection.close()
 })
