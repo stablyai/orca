@@ -1,15 +1,18 @@
 const { spawn, spawnSync } = require('node:child_process')
 const {
   chmodSync,
+  closeSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   rmSync
 } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
+const { setTimeout: delay } = require('node:timers/promises')
 const {
   macCommandPrefixForArch
 } = require('./desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
@@ -19,6 +22,7 @@ const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
 const READY_MARKER = '.ready'
 const GENERATION_TIMEOUT_MS = 120_000
 const KILL_ESCALATION_MS = 5_000
+const WIN_UNLOCK_TIMEOUT_MS = 15_000
 const MAX_OUTPUT_CHARS = 32_768
 const TAG_PATTERN = /^v\d+\.\d+\.\d+-(arm64|x64)-[0-9a-f]{8}$/
 const ENTRY_PATTERN = /^[0-9a-f]{8}$/
@@ -110,20 +114,20 @@ function setTreeWritable(rootDir, writable) {
     if (stats.isSymbolicLink()) {
       return
     }
-    const mode = stats.mode & 0o7777
     if (stats.isDirectory()) {
       if (writable) {
-        chmodSync(target, mode | 0o200)
+        chmodSync(target, 0o755)
       }
       for (const entry of readdirSync(target)) {
         walk(join(target, entry))
       }
       if (!writable) {
-        chmodSync(target, mode & ~0o222)
+        // Explicit 0o555/0o444 so root-owned deb/rpm installs stay world-readable while denying writes.
+        chmodSync(target, 0o555)
       }
       return
     }
-    chmodSync(target, writable ? mode | 0o200 : mode & ~0o222)
+    chmodSync(target, writable ? 0o644 : 0o444)
   }
   walk(rootDir)
 }
@@ -136,6 +140,51 @@ function removeCompileCacheDir(cacheDir) {
     setTreeWritable(cacheDir, true)
   }
   rmSync(cacheDir, { recursive: true, force: true })
+}
+
+function clearStaleCompileCacheForPack(context) {
+  if (!context?.appOutDir || !context?.electronPlatformName) {
+    return
+  }
+  const resourcesDir =
+    context.electronPlatformName === 'darwin'
+      ? context.packager?.appInfo?.productFilename
+        ? join(
+            context.appOutDir,
+            `${context.packager.appInfo.productFilename}.app`,
+            'Contents',
+            'Resources'
+          )
+        : null
+      : join(context.appOutDir, 'resources')
+  if (resourcesDir) {
+    removeCompileCacheDir(join(resourcesDir, COMPILE_CACHE_DIRNAME))
+  }
+}
+
+// Wait for exiting Chromium child processes to release Orca.exe on Windows before resEdit rewrites PE resources.
+async function waitForExecutableWritable(executablePath, timeoutMs = WIN_UNLOCK_TIMEOUT_MS) {
+  const deadline = Date.now() + timeoutMs
+  while (true) {
+    let fd
+    try {
+      fd = openSync(executablePath, 'r+')
+      closeSync(fd)
+      return
+    } catch (error) {
+      if (fd !== undefined) {
+        try {
+          closeSync(fd)
+        } catch {
+          // Ignore close error after open failure.
+        }
+      }
+      if ((error?.code !== 'EBUSY' && error?.code !== 'EACCES') || Date.now() >= deadline) {
+        throw error
+      }
+      await delay(100)
+    }
+  }
 }
 
 function killSpawnedProcess(child, signal, detached) {
@@ -334,6 +383,7 @@ async function generateNodeCompileCache({
   ]
 
   try {
+    const deadline = Date.now() + timeoutMs
     if (platform === 'linux') {
       try {
         await runGenerationProcess(
@@ -343,7 +393,11 @@ async function generateNodeCompileCache({
           { cacheDir, timeoutMs }
         )
       } catch (headlessError) {
-        if (spawnSync('which', ['xvfb-run'], { stdio: 'ignore', timeout: 5_000 }).status !== 0) {
+        const remainingMs = deadline - Date.now()
+        if (
+          remainingMs < 1_000 ||
+          spawnSync('which', ['xvfb-run'], { stdio: 'ignore', timeout: 5_000 }).status !== 0
+        ) {
           throw headlessError
         }
         console.log(
@@ -354,13 +408,16 @@ async function generateNodeCompileCache({
           'xvfb-run',
           ['-a', '--', executablePath, ...baseArgs, '--no-sandbox'],
           env,
-          { cacheDir, timeoutMs }
+          { cacheDir, timeoutMs: remainingMs }
         )
       }
     } else {
       const command = prefix.length > 0 ? prefix[0] : executablePath
       const args = [...prefix.slice(1), ...(prefix.length > 0 ? [executablePath] : []), ...baseArgs]
       await runGenerationProcess(command, args, env, { cacheDir, timeoutMs })
+      if (platform === 'win32') {
+        await waitForExecutableWritable(executablePath)
+      }
     }
 
     const result = validateAndLockCompileCache(cacheDir, { platform, arch })
@@ -377,6 +434,7 @@ async function generateNodeCompileCache({
 }
 
 module.exports = {
+  clearStaleCompileCacheForPack,
   createGenerationEnv,
   generateNodeCompileCache,
   resolveGenerationCommandPrefix,
