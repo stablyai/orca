@@ -81,7 +81,8 @@ export function revealBotItemComment(
   flash(target, still)
 }
 
-/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open.
+/** Loads earlier pages if needed and scrolls the active Needs you question card below the sticky header on open,
+ *  or, when the card is taller than the room there, brings its end (the question and quick replies) into view.
  *  A reopened item paints from its last read first; if the fresh read names another question, it scrolls there once more.
  *  Returns the sticky header's ref: its height is the scroller's padding, set before this scroll reads it. */
 export function useScrollToInitialBotItemQuestion(
@@ -131,7 +132,12 @@ export function useScrollToInitialBotItemQuestion(
       return
     }
     settled.current = { questionId, final: refreshed }
-    scrollMessageToTop(target, undefined, 8)
+    // Why: a card taller than the room below the header would hide its question and quick replies; show its end.
+    const scroller = scrollRef.current
+    const room = scroller
+      ? scroller.clientHeight - (Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
+      : Number.POSITIVE_INFINITY
+    scrollMessageToTop(target, target.offsetHeight > room ? 'end' : undefined, 8)
   }, [
     questionId,
     eventsRead,
