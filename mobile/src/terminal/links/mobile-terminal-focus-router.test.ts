@@ -5,7 +5,10 @@ import {
   readPendingMobileTerminalLink,
   requestMobileTerminalLink
 } from '../../components/markdown/links/markdown-terminal-link-handler'
-import { mergeHostNameIdentity, withReportedDescriptor } from '../../host-catalog/host-name-identity'
+import {
+  mergeHostNameIdentity,
+  withReportedDescriptor
+} from '../../host-catalog/host-name-identity'
 import { StoredHostProfileSchema } from '../../host-catalog/host-profile'
 import { readBridgeNativeVerbCall } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BRIDGE_TERMINAL_OPEN_VERB } from '../../mobile-web-shell/bridge/native-capabilities/bridge-terminal-open-verb'
@@ -32,7 +35,11 @@ function fakeClient(
   const client: RpcClient = {
     sendRequest:
       sendRequest ??
-      (async () => ({ id: 'fake', ok: false, error: { code: 'not_implemented', message: 'fake' } })),
+      (async () => ({
+        id: 'fake',
+        ok: false,
+        error: { code: 'not_implemented', message: 'fake' }
+      })),
     subscribe: () => () => {},
     updateTerminalSubscriptionViewport: () => {},
     getState: () => state,
@@ -42,7 +49,12 @@ function fakeClient(
     notifyForeground: () => {},
     close: () => {}
   }
-  return { client, setState: (next) => { state = next } }
+  return {
+    client,
+    setState: (next) => {
+      state = next
+    }
+  }
 }
 
 function makePool(
@@ -51,7 +63,9 @@ function makePool(
   release = vi.fn()
 ) {
   return {
-    acquire: vi.fn(acquire ?? ((hostId: string) => entries.find((e) => e.hostId === hostId)?.client ?? null)),
+    acquire: vi.fn(
+      acquire ?? ((hostId: string) => entries.find((e) => e.hostId === hostId)?.client ?? null)
+    ),
     release,
     getAllClients: () => [...entries],
     subscribeAllHosts: () => () => {},
@@ -130,7 +144,10 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         onUnsupported
       })
     )
-    requestMobileTerminalLink({ environment: null, handle: 'term_older_shell' }, { hostId: 'host-1' })
+    requestMobileTerminalLink(
+      { environment: null, handle: 'term_older_shell' },
+      { hostId: 'host-1' }
+    )
 
     expect(onUnsupported).toHaveBeenCalledTimes(1)
     expect(callTerminalOpen).not.toHaveBeenCalled()
@@ -170,13 +187,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         origin: { hostId: 'host-origin', executionHost: 'runtime:env-1' }
       },
       isCurrent: () => true,
-      rpcClients: {
-        acquire: vi.fn(() => origin.client),
-        release: vi.fn(),
-        getAllClients: () => [{ hostId: 'host-origin', client: origin.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool([{ hostId: 'host-origin', client: origin.client }]),
       collectCandidates,
       openTerminal,
       navigateToPlace
@@ -212,13 +223,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         origin: { hostId: 'host-origin' }
       },
       isCurrent: () => true,
-      rpcClients: {
-        acquire: vi.fn(() => namedClient.client),
-        release: vi.fn(),
-        getAllClients: () => [{ hostId: 'host-relay', client: namedClient.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool([{ hostId: 'host-relay', client: namedClient.client }]),
       collectCandidates: collectNamed,
       openTerminal,
       navigateToPlace
@@ -496,13 +501,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         tabId: 'tab-1',
         leafId: 'leaf-1'
       },
-      rpcClients: {
-        acquire: vi.fn(() => origin.client),
-        release: vi.fn(),
-        getAllClients: () => [{ hostId: 'host-origin', client: origin.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool([{ hostId: 'host-origin', client: origin.client }]),
       collectCandidates,
       navigateToPlace
     })
@@ -525,13 +524,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         tabId: 'tab-1',
         leafId: null
       },
-      rpcClients: {
-        acquire: vi.fn(() => origin.client),
-        release: vi.fn(),
-        getAllClients: () => [{ hostId: 'host-origin', client: origin.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool([{ hostId: 'host-origin', client: origin.client }]),
       resolvePaneKey: async () => undefined,
       collectCandidates: vi.fn(async () => ({
         directHosts: [],
@@ -570,11 +563,18 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
     expect(
       resolvePaneKeyFromFocusTabs(tabs, { handle: 'term_unknown', tabId: 'tab-split' })
     ).toBeUndefined()
-    // Single-pane parent tab still falls back cleanly when handle is absent on the tab entry.
+    // A named terminal must not confirm from a pending-handle pane (`terminal: null`).
     expect(
       resolvePaneKeyFromFocusTabs(
         [{ type: 'terminal', id: 'tab-single', leafId: 'leaf-only', terminal: null }],
         { handle: 'term_single', tabId: 'tab-single' }
+      )
+    ).toBeUndefined()
+    // Coordinate-based resolution still works when no handle is supplied.
+    expect(
+      resolvePaneKeyFromFocusTabs(
+        [{ type: 'terminal', id: 'tab-single', leafId: 'leaf-only', terminal: null }],
+        { handle: '', tabId: 'tab-single' }
       )
     ).toBe('tab-single:leaf-only')
     // A single remaining pane whose explicit terminal differs from target.handle must be rejected.
@@ -594,7 +594,15 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
             id: 'tabs-1',
             ok: true,
             result: {
-              tabs: [{ type: 'terminal', id: 'tab-1', parentTabId: 'tab-1', leafId: 'leaf-1', terminal: 'term_alt' }]
+              tabs: [
+                {
+                  type: 'terminal',
+                  id: 'tab-1',
+                  parentTabId: 'tab-1',
+                  leafId: 'leaf-1',
+                  terminal: 'term_alt'
+                }
+              ]
             }
           }
         : { id: 'err', ok: false, error: { code: 'not_found', message: 'missing' } }
@@ -621,8 +629,18 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
       collectCandidates: async () => ({
         directHosts: [],
         relayedHosts: [
-          { pairedHostId: 'host-a', executionHost: 'runtime:env-build-a' as const, name: 'Build Box', installationId: 'inst-build' },
-          { pairedHostId: 'host-b', executionHost: 'runtime:env-build-b' as const, name: 'Build Box', installationId: 'inst-build' }
+          {
+            pairedHostId: 'host-a',
+            executionHost: 'runtime:env-build-a' as const,
+            name: 'Build Box',
+            installationId: 'inst-build'
+          },
+          {
+            pairedHostId: 'host-b',
+            executionHost: 'runtime:env-build-b' as const,
+            name: 'Build Box',
+            installationId: 'inst-build'
+          }
         ],
         clientsByHostId: new Map([['host-a', unreachable.client]])
       }),
@@ -650,11 +668,19 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         leafId: 'leaf-1',
         environmentName: 'Build Box'
       },
-      rpcClients: makePool([{ hostId: 'host-a', client: unreachable.client }], () => unreachable.client),
+      rpcClients: makePool(
+        [{ hostId: 'host-a', client: unreachable.client }],
+        () => unreachable.client
+      ),
       collectCandidates: async () => ({
         directHosts: [],
         relayedHosts: [
-          { pairedHostId: 'host-a', executionHost: 'runtime:env-build-a' as const, name: 'Build Box', installationId: 'inst-build' }
+          {
+            pairedHostId: 'host-a',
+            executionHost: 'runtime:env-build-a' as const,
+            name: 'Build Box',
+            installationId: 'inst-build'
+          }
         ],
         clientsByHostId: new Map([['host-a', unreachable.client]])
       }),
@@ -682,13 +708,7 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
         leafId: 'leaf-1',
         environmentName: 'Build Box'
       },
-      rpcClients: {
-        acquire: vi.fn(() => targetHost.client),
-        release: vi.fn(),
-        getAllClients: () => [{ hostId: 'host-build', client: targetHost.client }],
-        subscribeAllHosts: () => () => {},
-        subscribeHostState: () => () => {}
-      },
+      rpcClients: makePool([{ hostId: 'host-build', client: targetHost.client }]),
       collectCandidates: async () => {
         await new Promise((resolve) => setTimeout(resolve, 120))
         discoveryFinished = true
@@ -780,16 +800,8 @@ describe('MobileTerminalFocusRouter helpers and WebView bridge', () => {
       }),
       probeHostIdentity: async (hostId) =>
         hostId === 'host-ci'
-          ? {
-              runtimeId: 'runtime-build',
-              installationId: 'inst-build',
-              machineName: 'build-box'
-            }
-          : {
-              runtimeId: 'runtime-other',
-              installationId: 'inst-other',
-              machineName: 'other-box'
-            },
+          ? { runtimeId: 'runtime-build', installationId: 'inst-build', machineName: 'build-box' }
+          : { runtimeId: 'runtime-other', installationId: 'inst-other', machineName: 'other-box' },
       navigateToPlace
     })
 

@@ -2,11 +2,16 @@ import type { TerminalClientFocusTarget } from '../../../../src/shared/terminal/
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   awaitPendingRelayReadsUntil,
+  consumeLateRelayRoutes,
   discoverUnprobedDirectHostIdentities,
+  hostPlaceKey,
   probeDirectHostIdentity,
+  recordLiveStatusEvidence,
   releaseUnusedProbes,
+  verifyDirectConnectionRuntime,
   type CollectedMobileHostCandidates,
-  type PendingRelayRead,
+  type LateRelayState,
+  type LiveStatusEvidence,
   type ProbedDirectHostIdentity
 } from './mobile-terminal-focus-discovery'
 import {
@@ -23,12 +28,12 @@ import {
   sortPlacesConnectedFirst,
   type RpcClientPool
 } from './mobile-terminal-focus-transport'
-import { bareRuntimeSelector } from './mobile-terminal-host-matching'
 import {
   resolveMobileClientFocusMatch,
   type MobileClientFocusMatch,
   type MobileTerminalDirectHostCandidate,
-  type MobileTerminalHostPlace
+  type MobileTerminalHostPlace,
+  type MobileTerminalRelayedHostCandidate
 } from './mobile-terminal-link-target'
 
 /** Handles incoming `terminalFocusRequested` under one shared deadline including discovery and connection. */
@@ -48,7 +53,11 @@ export async function executeMobileClientFocusRequest(args: {
   ) => Promise<ProbedDirectHostIdentity | null>
   resolvePaneKey?: typeof resolvePaneKeyForFocusTarget
   requestTimeoutMs?: number
-  navigateToPlace: (place: MobileTerminalHostPlace, worktreeId: string, paneKey?: string) => void
+  navigateToPlace: (
+    place: MobileTerminalHostPlace,
+    worktreeId: string,
+    paneKey?: string
+  ) => void | boolean | Promise<void | boolean>
 }): Promise<boolean> {
   const { originHostId, originClient, target, rpcClients, navigateToPlace } = args
   const totalDeadline = Date.now() + (args.requestTimeoutMs ?? CLIENT_FOCUS_REQUEST_TIMEOUT_MS)
@@ -60,8 +69,16 @@ export async function executeMobileClientFocusRequest(args: {
     )
     let places: MobileTerminalHostPlace[]
     let directHosts: MobileTerminalDirectHostCandidate[] = []
+    const relayState: LateRelayState = {
+      relayedHosts: [],
+      pendingRelayReads: [],
+      failedRelayReadCount: 0
+    }
     let clientsByHostId: Map<string, RpcClient>
-    let matchedBy: Extract<MobileClientFocusMatch, { kind: 'targets' }>['matchedBy'] = 'origin'
+    const liveEvidenceByHostId = new Map<string, LiveStatusEvidence>()
+    let resolveFocus:
+      | ((nextRelayed?: readonly MobileTerminalRelayedHostCandidate[]) => MobileClientFocusMatch)
+      | null = null
     if (!hasRemoteSelector) {
       places = [{ hostId: originHostId }]
       clientsByHostId = new Map([[originHostId, originClient]])
@@ -74,13 +91,14 @@ export async function executeMobileClientFocusRequest(args: {
         return false
       }
       directHosts = collected.directHosts
-      let relayedHosts = [...collected.relayedHosts]
-      let pendingRelayReads: PendingRelayRead[] = [...(collected.pendingRelayReads ?? [])]
-      let failedRelayReadCount = collected.failedRelayReadCount ?? 0
+      relayState.relayedHosts = [...collected.relayedHosts]
+      relayState.pendingRelayReads = [...(collected.pendingRelayReads ?? [])]
+      relayState.failedRelayReadCount = collected.failedRelayReadCount ?? 0
       let didDiscoverDirect = false
       clientsByHostId = new Map(collected.clientsByHostId)
-      const resolveFocus = () =>
-        resolveMobileClientFocusMatch(originHostId, target, directHosts, relayedHosts)
+      recordLiveStatusEvidence(liveEvidenceByHostId, directHosts, clientsByHostId)
+      resolveFocus = (nextRelayed = relayState.relayedHosts) =>
+        resolveMobileClientFocusMatch(originHostId, target, directHosts, nextRelayed)
       const needsDirectDiscovery = (res: MobileClientFocusMatch): boolean =>
         res.kind === 'missing' ||
         (Boolean(target.targetRuntimeId) && res.matchedBy !== 'targetRuntimeId')
@@ -99,6 +117,7 @@ export async function executeMobileClientFocusRequest(args: {
         }
         directHosts = discovered.directHosts
         clientsByHostId = discovered.clientsByHostId
+        recordLiveStatusEvidence(liveEvidenceByHostId, directHosts, clientsByHostId)
         return Date.now() < totalDeadline
       }
       let resolution = resolveFocus()
@@ -109,35 +128,40 @@ export async function executeMobileClientFocusRequest(args: {
         resolution = resolveFocus()
       }
       if (
-        pendingRelayReads.length > 0 &&
+        relayState.pendingRelayReads.length > 0 &&
         (resolution.kind !== 'targets' ||
           resolution.isNameOnly ||
           (Boolean(target.targetRuntimeId) && resolution.matchedBy !== 'targetRuntimeId')) &&
         Date.now() < totalDeadline
       ) {
         const awaited = await awaitPendingRelayReadsUntil({
-          pendingRelayReads,
-          relayedHosts,
-          failedRelayReadCount,
+          ...relayState,
           deadline: computePendingRelayWaitDeadline(Date.now(), totalDeadline),
           isCurrent: () => Date.now() < totalDeadline,
           canStopWaiting: ({ relayedHosts: nextRelayed, pendingCount }) => {
-            const next = resolveMobileClientFocusMatch(originHostId, target, directHosts, nextRelayed)
+            const next = resolveMobileClientFocusMatch(
+              originHostId,
+              target,
+              directHosts,
+              nextRelayed
+            )
             if (next.kind !== 'targets') {
               return false
             }
             if (next.isNameOnly && pendingCount > 0) {
               return false
             }
-            return !(target.targetRuntimeId && next.matchedBy !== 'targetRuntimeId' && pendingCount > 0)
+            return !(
+              target.targetRuntimeId &&
+              next.matchedBy !== 'targetRuntimeId' &&
+              pendingCount > 0
+            )
           }
         })
         if (Date.now() >= totalDeadline) {
           return false
         }
-        relayedHosts = awaited.relayedHosts
-        pendingRelayReads = awaited.pendingRelayReads
-        failedRelayReadCount = awaited.failedRelayReadCount
+        Object.assign(relayState, awaited)
         resolution = resolveFocus()
       }
       if (!didDiscoverDirect && needsDirectDiscovery(resolution) && Date.now() < totalDeadline) {
@@ -146,25 +170,48 @@ export async function executeMobileClientFocusRequest(args: {
         }
         resolution = resolveFocus()
       }
-      const relayViewIncomplete = pendingRelayReads.length > 0 || failedRelayReadCount > 0
+      const relayViewIncomplete =
+        relayState.pendingRelayReads.length > 0 || relayState.failedRelayReadCount > 0
       if (resolution.kind !== 'targets' || (resolution.isNameOnly && relayViewIncomplete)) {
         return false
       }
-      matchedBy = resolution.matchedBy
       releaseUnusedProbes(acquiredProbes, new Set(resolution.places.map((place) => place.hostId)))
       places = sortPlacesConnectedFirst(resolution.places, clientsByHostId)
     }
 
     const resolvePane = args.resolvePaneKey ?? resolvePaneKeyForFocusTarget
-    for (let index = 0; index < places.length; index++) {
+    const pending = [...places]
+    const seenPlaceKeys = new Set(pending.map(hostPlaceKey))
+    for (;;) {
       if (Date.now() >= totalDeadline) {
         break
       }
-      const place = places[index]!
+      if (pending.length === 0) {
+        if (relayState.pendingRelayReads.length === 0 || !resolveFocus) {
+          break
+        }
+        const fresh = await consumeLateRelayRoutes({
+          state: relayState,
+          seenPlaceKeys,
+          clientsByHostId,
+          deadline: totalDeadline,
+          isCurrent: () => Date.now() < totalDeadline,
+          resolve: (nextRelayed) => resolveFocus!(nextRelayed),
+          extractUsablePlaces: (res, { pendingCount, failedCount }) =>
+            res.kind === 'targets' && !(res.isNameOnly && (pendingCount > 0 || failedCount > 0))
+              ? res.places
+              : null
+        })
+        if (Date.now() >= totalDeadline || fresh.length === 0) {
+          break
+        }
+        pending.push(...fresh)
+      }
+      const place = pending.shift()!
       const connectDeadline = computeRouteConnectDeadline({
         now: Date.now(),
         deadline: totalDeadline,
-        remainingPlaces: places.slice(index)
+        remainingPlaces: [place, ...pending]
       })
       const liveClient =
         rpcClients.getAllClients().find((entry) => entry.hostId === place.hostId)?.client ??
@@ -186,21 +233,25 @@ export async function executeMobileClientFocusRequest(args: {
         const routeRpcDeadline = computeRouteRpcDeadline({
           now: Date.now(),
           deadline: totalDeadline,
-          remainingRouteCount: places.length - index
+          remainingRouteCount:
+            pending.length + 1 + (relayState.pendingRelayReads.length > 0 ? 1 : 0)
         })
-        if (target.targetRuntimeId && !isRelayedPlace(place) && matchedBy !== 'targetRuntimeId') {
-          const candidate = directHosts.find((host) => host.hostId === place.hostId)
-          const liveRuntimeId = candidate?.hasLiveStatus
-            ? (candidate.runtimeId ?? null)
-            : ((await probeIdentity(place.hostId, acquired.client, routeRpcDeadline))?.runtimeId ??
-              null)
+        if (target.targetRuntimeId && !isRelayedPlace(place)) {
+          const verified = await verifyDirectConnectionRuntime({
+            hostId: place.hostId,
+            client: acquired.client,
+            targetRuntimeId: target.targetRuntimeId,
+            directHosts,
+            clientsByHostId,
+            liveEvidenceByHostId,
+            routeRpcDeadline,
+            probeHostIdentity: probeIdentity
+          })
+          directHosts = verified.directHosts
           if (Date.now() >= totalDeadline) {
             break
           }
-          if (
-            liveRuntimeId !== null &&
-            bareRuntimeSelector(liveRuntimeId) !== bareRuntimeSelector(target.targetRuntimeId)
-          ) {
+          if (!verified.matched) {
             continue
           }
         }
@@ -217,8 +268,11 @@ export async function executeMobileClientFocusRequest(args: {
         if (paneKey === DEADLINE_EXCEEDED || !paneKey) {
           continue
         }
-        navigateToPlace(place, target.worktreeId, paneKey)
-        return true
+        const navigationOutcome = await raceWithDeadline(
+          Promise.resolve(navigateToPlace(place, target.worktreeId, paneKey)),
+          totalDeadline
+        )
+        return navigationOutcome !== DEADLINE_EXCEEDED && navigationOutcome !== false
       } finally {
         acquired.release()
       }

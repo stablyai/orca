@@ -17,7 +17,7 @@ import { readRecordedHostInstallation } from '../../host-descriptors/direct-pair
 import { recordHostDescriptorFromStatus } from '../../host-descriptors/host-descriptor-recorder'
 import { readHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { connectionHostStatus } from '../../query/host-status-query'
+import { connectionHostStatus, directConnectionEpoch } from '../../query/host-status-query'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { subscribeSharedClientEvents } from '../../transport/connection/shared-client-events'
@@ -59,6 +59,7 @@ async function collectMobileHostCandidates(
         hostId: profile.id,
         name: profile.name,
         liveStatus,
+        liveStatusEpoch: liveStatus && client ? directConnectionEpoch(client) : null,
         recorded: readHostDescriptor(profile.id),
         recordedInstallationId: readRecordedHostInstallation(profile.id),
         profile
@@ -77,6 +78,7 @@ async function collectMobileHostCandidates(
       buildDirectHostCandidate({
         hostId: entry.hostId,
         liveStatus,
+        liveStatusEpoch: liveStatus ? directConnectionEpoch(entry.client) : null,
         recorded: readHostDescriptor(entry.hostId),
         recordedInstallationId: readRecordedHostInstallation(entry.hostId)
       })
@@ -126,7 +128,7 @@ export function MobileTerminalFocusRouter(): null {
   const linkGenerationRef = useRef(0)
 
   const navigateToPlace = useCallback(
-    (place: MobileTerminalHostPlace, worktreeId: string, paneKey?: string) => {
+    (place: MobileTerminalHostPlace, worktreeId: string, paneKey?: string): Promise<boolean> =>
       openMobileSession({
         hostId: place.hostId,
         worktreeId,
@@ -134,8 +136,7 @@ export function MobileTerminalFocusRouter(): null {
         ...(place.executionHost && place.executionHost !== LOCAL_EXECUTION_HOST_ID
           ? { executionHost: place.executionHost }
           : {})
-      })
-    },
+      }),
     [openMobileSession]
   )
 

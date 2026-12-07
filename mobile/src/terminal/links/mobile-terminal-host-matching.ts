@@ -18,6 +18,8 @@ export type MobileTerminalDirectHostCandidate = {
   installationId?: string | null
   /** True when `runtimeId`/`installationId`/`machineName` came from a live connected `status.get` reply. */
   hasLiveStatus?: boolean
+  /** Direct connection epoch that proved `hasLiveStatus`, when known. */
+  liveStatusEpoch?: string | null
 }
 
 export type MobileTerminalRelayedHostCandidate = {

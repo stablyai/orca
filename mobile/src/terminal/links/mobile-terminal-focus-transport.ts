@@ -91,6 +91,28 @@ export function sortPlacesConnectedFirst(
   })
 }
 
+/** Pops the first currently connected route from `pending`, falling back to queue order. */
+export function takeNextPendingPlace(
+  pending: MobileTerminalHostPlace[],
+  rpcClients: RpcClientPool,
+  acquiredProbes: ReadonlyMap<string, { client: RpcClient }>,
+  clientsByHostId: ReadonlyMap<string, RpcClient>
+): { place: MobileTerminalHostPlace; liveClient: RpcClient | undefined } {
+  const liveClients = new Map(
+    rpcClients.getAllClients().map((entry) => [entry.hostId, entry.client])
+  )
+  for (const [hostId, probe] of acquiredProbes) {
+    if (!liveClients.has(hostId)) {
+      liveClients.set(hostId, probe.client)
+    }
+  }
+  const connectedIndex = pending.findIndex(
+    (candidate) => liveClients.get(candidate.hostId)?.getState() === 'connected'
+  )
+  const place = connectedIndex !== -1 ? pending.splice(connectedIndex, 1)[0]! : pending.shift()!
+  return { place, liveClient: liveClients.get(place.hostId) ?? clientsByHostId.get(place.hostId) }
+}
+
 /** Reserves connection time for later distinct hosts while giving a single-host target the full deadline. */
 export function computeRouteConnectDeadline(args: {
   now: number
@@ -115,7 +137,10 @@ export function computeRouteRpcDeadline(args: {
   if (args.remainingRouteCount <= 1 || remainingMs <= 1) {
     return args.deadline
   }
-  return Math.min(args.deadline, args.now + Math.max(1, Math.floor(remainingMs / args.remainingRouteCount)))
+  return Math.min(
+    args.deadline,
+    args.now + Math.max(1, Math.floor(remainingMs / args.remainingRouteCount))
+  )
 }
 
 /** Bounds awaiting late relay reads so enough budget stays reserved to validate the pane and navigate. */
@@ -223,39 +248,27 @@ export async function acquireConnectedHostClient(
   return { client: connected, release }
 }
 
-/** Matches a focus target to a paneKey: exact handle first, then exact tab+leaf, then unambiguous single-pane fallback. */
+/** Matches a focus target to a paneKey: exact handle when supplied, otherwise coordinate-based tab/leaf fallback. */
 export function resolvePaneKeyFromFocusTabs(
   tabs: readonly MobileFocusTabEntry[],
-  target: Pick<TerminalClientFocusTarget, 'handle' | 'tabId'> &
-    Partial<Pick<TerminalClientFocusTarget, 'leafId'>>
+  target: Pick<TerminalClientFocusTarget, 'tabId'> &
+    Partial<Pick<TerminalClientFocusTarget, 'handle' | 'leafId'>>
 ): string | undefined {
   const terminalTabs = tabs.filter((tab) => tab.type === 'terminal')
-  const byHandle = target.handle
-    ? terminalTabs.find((tab) => tab.terminal === target.handle)
-    : undefined
-  if (byHandle) {
-    return byHandle.leafId ? `${byHandle.parentTabId ?? byHandle.id}:${byHandle.leafId}` : undefined
+  const requestedHandle = target.handle?.trim()
+  if (requestedHandle) {
+    const byHandle = terminalTabs.find(
+      (tab) => tab.terminal === requestedHandle && Boolean(tab.leafId)
+    )
+    return byHandle?.leafId
+      ? `${byHandle.parentTabId ?? byHandle.id}:${byHandle.leafId}`
+      : undefined
   }
   const inParentTab = terminalTabs.filter((tab) => (tab.parentTabId ?? tab.id) === target.tabId)
-  if (target.leafId) {
-    const byLeaf = inParentTab.find((tab) => tab.leafId === target.leafId)
-    if (!byLeaf?.leafId) {
-      return undefined
-    }
-    if (target.handle && byLeaf.terminal && byLeaf.terminal !== target.handle) {
-      return undefined
-    }
-    return `${byLeaf.parentTabId ?? byLeaf.id}:${byLeaf.leafId}`
-  }
-  const fallback =
-    inParentTab.length === 1 ? inParentTab[0] : !target.handle ? inParentTab[0] : undefined
-  if (!fallback?.leafId) {
-    return undefined
-  }
-  if (target.handle && fallback.terminal && fallback.terminal !== target.handle) {
-    return undefined
-  }
-  return `${fallback.parentTabId ?? fallback.id}:${fallback.leafId}`
+  const matched = target.leafId
+    ? inParentTab.find((tab) => tab.leafId === target.leafId)
+    : inParentTab[0]
+  return matched?.leafId ? `${matched.parentTabId ?? matched.id}:${matched.leafId}` : undefined
 }
 
 export async function resolvePaneKeyForFocusTarget(

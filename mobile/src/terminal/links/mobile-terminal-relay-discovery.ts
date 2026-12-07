@@ -1,6 +1,19 @@
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { DEADLINE_EXCEEDED, raceWithDeadline } from './mobile-terminal-focus-transport'
-import type { MobileTerminalRelayedHostCandidate } from './mobile-terminal-link-target'
+import {
+  computePendingRelayWaitDeadline,
+  DEADLINE_EXCEEDED,
+  raceWithDeadline,
+  sortPlacesConnectedFirst
+} from './mobile-terminal-focus-transport'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type {
+  MobileTerminalHostPlace,
+  MobileTerminalRelayedHostCandidate
+} from './mobile-terminal-link-target'
+
+export function hostPlaceKey(place: MobileTerminalHostPlace): string {
+  return `${place.hostId}\0${place.executionHost ?? ''}`
+}
 
 export type PendingRelayRead = {
   pairedHostId: string
@@ -90,7 +103,10 @@ export async function awaitPendingRelayReadsUntil(args: {
   const remaining = new Set(args.pendingRelayReads)
   const wrapped = new Map<
     PendingRelayRead,
-    Promise<{ entry: PendingRelayRead; hosts: readonly MobileTerminalRelayedHostCandidate[] | null }>
+    Promise<{
+      entry: PendingRelayRead
+      hosts: readonly MobileTerminalRelayedHostCandidate[] | null
+    }>
   >()
   for (const entry of remaining) {
     wrapped.set(
@@ -124,4 +140,56 @@ export async function awaitPendingRelayReadsUntil(args: {
     }
   }
   return { relayedHosts, pendingRelayReads: [...remaining], failedRelayReadCount }
+}
+
+export type LateRelayState = {
+  relayedHosts: MobileTerminalRelayedHostCandidate[]
+  pendingRelayReads: PendingRelayRead[]
+  failedRelayReadCount: number
+}
+
+/** Consumes late relay reads after initial routes fail and returns connected-first new routes for the target. */
+export async function consumeLateRelayRoutes<TResolution>(args: {
+  state: LateRelayState
+  seenPlaceKeys: Set<string>
+  clientsByHostId: ReadonlyMap<string, RpcClient>
+  deadline: number
+  isCurrent: () => boolean
+  resolve: (relayedHosts: readonly MobileTerminalRelayedHostCandidate[]) => TResolution
+  extractUsablePlaces: (
+    resolution: TResolution,
+    state: { pendingCount: number; failedCount: number }
+  ) => readonly MobileTerminalHostPlace[] | null
+}): Promise<MobileTerminalHostPlace[]> {
+  const unseenPlaces = (
+    resolution: TResolution,
+    counts: { pendingCount: number; failedCount: number }
+  ): MobileTerminalHostPlace[] => {
+    const places = args.extractUsablePlaces(resolution, counts)
+    return places ? places.filter((place) => !args.seenPlaceKeys.has(hostPlaceKey(place))) : []
+  }
+  const awaited = await awaitPendingRelayReadsUntil({
+    pendingRelayReads: args.state.pendingRelayReads,
+    relayedHosts: args.state.relayedHosts,
+    failedRelayReadCount: args.state.failedRelayReadCount,
+    deadline: computePendingRelayWaitDeadline(Date.now(), args.deadline),
+    isCurrent: args.isCurrent,
+    canStopWaiting: ({ relayedHosts, pendingCount, failedCount }) =>
+      unseenPlaces(args.resolve(relayedHosts), { pendingCount, failedCount }).length > 0
+  })
+  args.state.relayedHosts = awaited.relayedHosts
+  args.state.pendingRelayReads = awaited.pendingRelayReads
+  args.state.failedRelayReadCount = awaited.failedRelayReadCount
+  const resolution = args.resolve(awaited.relayedHosts)
+  const fresh = sortPlacesConnectedFirst(
+    unseenPlaces(resolution, {
+      pendingCount: awaited.pendingRelayReads.length,
+      failedCount: awaited.failedRelayReadCount
+    }),
+    args.clientsByHostId
+  )
+  for (const place of fresh) {
+    args.seenPlaceKeys.add(hostPlaceKey(place))
+  }
+  return fresh
 }

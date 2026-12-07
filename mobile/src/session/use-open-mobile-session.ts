@@ -2,13 +2,11 @@ import { useCallback } from 'react'
 import { useOpenHostStackRoute } from '../navigation/use-open-host-stack-route'
 import { mobileSessionRouteTarget, type MobileSessionRouteParams } from './mobile-session-route'
 
-export function useOpenMobileSession(): (params: MobileSessionRouteParams) => void {
+export function useOpenMobileSession(): (params: MobileSessionRouteParams) => Promise<boolean> {
   const openHostStackRoute = useOpenHostStackRoute(true)
 
   return useCallback(
-    (params) => {
-      openHostStackRoute(params.hostId, mobileSessionRouteTarget(params))
-    },
+    (params) => openHostStackRoute(params.hostId, mobileSessionRouteTarget(params)),
     [openHostStackRoute]
   )
 }

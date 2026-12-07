@@ -13,7 +13,7 @@ let pendingNavigation: PendingHostStackNavigation | null = null
 // Jump back in and notification taps open a session inside its host's document instead of a second one.
 export function useOpenHostStackRoute(
   openInHostDocument = false
-): (hostId: string, target: HostStackRouteTarget) => void {
+): (hostId: string, target: HostStackRouteTarget) => Promise<boolean> {
   const screenNavigation = useNavigation<HostStackRootNavigation>()
   const container = useNavigationContainerRef()
   // Read the whole tree: a navigator's own state omits a freshly mounted host stack until that stack next changes.
@@ -51,6 +51,7 @@ export function useOpenHostStackRoute(
         openInHostDocument
       )
       armedRef.current = pendingNavigation
+      return pendingNavigation.outcome
     },
     [navigation, openInHostDocument, router]
   )

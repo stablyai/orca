@@ -1,4 +1,8 @@
-import { decodeHostStatusReply, readHostStatusReply } from '../../query/host-status-query'
+import {
+  decodeHostStatusReply,
+  directConnectionEpoch,
+  readHostStatusReply
+} from '../../query/host-status-query'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -16,8 +20,16 @@ import type { PendingRelayRead } from './mobile-terminal-relay-discovery'
 export {
   awaitPendingRelayReadsUntil,
   collectRelayedHostCandidates,
+  consumeLateRelayRoutes,
+  hostPlaceKey,
+  type LateRelayState,
   type PendingRelayRead
 } from './mobile-terminal-relay-discovery'
+export {
+  recordLiveStatusEvidence,
+  verifyDirectConnectionRuntime,
+  type LiveStatusEvidence
+} from './mobile-terminal-direct-runtime'
 
 export type ProbedDirectHostIdentity = {
   runtimeId: string | null
@@ -40,6 +52,7 @@ export function buildDirectHostCandidate(args: {
   hostId: string
   name?: string
   liveStatus?: HostStatusReply
+  liveStatusEpoch?: string | null
   recorded?: {
     machineName?: string | null
     runtimeId?: string | null
@@ -56,6 +69,11 @@ export function buildDirectHostCandidate(args: {
   const machineName = hasLiveStatus
     ? args.liveStatus?.machineName?.trim() || null
     : (args.recorded?.machineName ?? args.profile?.lastKnownMachineName ?? null)
+  const fallbackInstallationId =
+    args.recordedInstallationId?.trim() ||
+    args.recorded?.installationId?.trim() ||
+    args.profile?.lastKnownInstallationId?.trim() ||
+    null
   return {
     hostId: args.hostId,
     name: args.name || machineName || args.hostId,
@@ -64,12 +82,12 @@ export function buildDirectHostCandidate(args: {
       ? args.liveStatus?.runtimeId?.trim() || null
       : (args.recorded?.runtimeId ?? args.profile?.lastKnownRuntimeId ?? null),
     installationId: hasLiveStatus
-      ? args.liveStatus?.hostDescriptor?.installationId?.trim() || null
-      : (args.recordedInstallationId ??
-        args.recorded?.installationId ??
-        args.profile?.lastKnownInstallationId ??
-        null),
-    hasLiveStatus
+      ? args.liveStatus?.hostDescriptor?.installationId?.trim() || fallbackInstallationId
+      : fallbackInstallationId,
+    hasLiveStatus,
+    ...(hasLiveStatus && args.liveStatusEpoch !== undefined
+      ? { liveStatusEpoch: args.liveStatusEpoch }
+      : {})
   }
 }
 
@@ -154,7 +172,10 @@ export async function discoverUnprobedDirectHostIdentities(args: {
     args.deadline,
     Date.now() + Math.max(1, Math.floor(remainingMs * 0.6))
   )
-  const probedByHostId = new Map<string, ProbedDirectHostIdentity>()
+  const probedByHostId = new Map<
+    string,
+    ProbedDirectHostIdentity & { liveStatusEpoch: string | null }
+  >()
   await Promise.all(
     unprobed.map(async (host) => {
       const existing =
@@ -171,12 +192,19 @@ export async function discoverUnprobedDirectHostIdentities(args: {
         return
       }
       try {
+        const epochBefore = directConnectionEpoch(acquired.client)
         const identity = await args.probeHostIdentity(host.hostId, acquired.client, probeDeadline)
-        if (!identity || !args.isCurrent() || Date.now() >= args.deadline) {
+        const epochAfter = directConnectionEpoch(acquired.client)
+        if (
+          !identity ||
+          epochBefore !== epochAfter ||
+          !args.isCurrent() ||
+          Date.now() >= args.deadline
+        ) {
           acquired.release()
           return
         }
-        probedByHostId.set(host.hostId, identity)
+        probedByHostId.set(host.hostId, { ...identity, liveStatusEpoch: epochAfter })
         acquiredProbes.set(host.hostId, acquired)
         nextClients.set(host.hostId, acquired.client)
       } catch {
@@ -192,9 +220,10 @@ export async function discoverUnprobedDirectHostIdentities(args: {
     return {
       ...host,
       runtimeId: probed.runtimeId,
-      installationId: probed.installationId,
+      installationId: probed.installationId?.trim() || host.installationId || null,
       machineName: probed.machineName,
-      hasLiveStatus: true
+      hasLiveStatus: true,
+      liveStatusEpoch: probed.liveStatusEpoch
     }
   })
   return { directHosts, clientsByHostId: nextClients, acquiredProbes }

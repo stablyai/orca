@@ -3,11 +3,13 @@ import { openMobileAgentMessageTerminal } from '../../session/tabs/mobile-agent-
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   awaitPendingRelayReadsUntil,
+  consumeLateRelayRoutes,
   discoverUnprobedDirectHostIdentities,
+  hostPlaceKey,
   probeDirectHostIdentity,
   releaseUnusedProbes,
   type CollectedMobileHostCandidates,
-  type PendingRelayRead,
+  type LateRelayState,
   type ProbedDirectHostIdentity
 } from './mobile-terminal-focus-discovery'
 import {
@@ -19,13 +21,16 @@ import {
   raceWithDeadline,
   scopedClientForPlace,
   sortPlacesConnectedFirst,
+  takeNextPendingPlace,
   TERMINAL_LINK_OPEN_TIMEOUT_MS,
   type RpcClientPool
 } from './mobile-terminal-focus-transport'
 import {
   resolveMobileTerminalEnvironmentMatch,
   resolveOriginScopedMobileTerminalTargets,
-  type MobileTerminalHostPlace
+  type MobileTerminalHostPlace,
+  type MobileTerminalRelayedHostCandidate,
+  type MobileTerminalTargetMatch
 } from './mobile-terminal-link-target'
 
 export type MobileTerminalLinkExecutionResult =
@@ -51,7 +56,11 @@ export async function executeMobileTerminalLink(args: {
   ) => Promise<ProbedDirectHostIdentity | null>
   openTerminal?: typeof openMobileAgentMessageTerminal
   openTimeoutMs?: number
-  navigateToPlace: (place: MobileTerminalHostPlace, worktreeId: string, paneKey?: string) => void
+  navigateToPlace: (
+    place: MobileTerminalHostPlace,
+    worktreeId: string,
+    paneKey?: string
+  ) => void | boolean | Promise<void | boolean>
 }): Promise<MobileTerminalLinkExecutionResult> {
   const { link, isCurrent, rpcClients, navigateToPlace } = args
   const deadline = Date.now() + (args.openTimeoutMs ?? TERMINAL_LINK_OPEN_TIMEOUT_MS)
@@ -61,6 +70,14 @@ export async function executeMobileTerminalLink(args: {
     const originTargets = resolveOriginScopedMobileTerminalTargets(link.reference, link.origin)
     let targets: MobileTerminalHostPlace[]
     let clientsByHostId: Map<string, RpcClient>
+    const relayState: LateRelayState = {
+      relayedHosts: [],
+      pendingRelayReads: [],
+      failedRelayReadCount: 0
+    }
+    let resolveLink:
+      | ((nextRelayed?: readonly MobileTerminalRelayedHostCandidate[]) => MobileTerminalTargetMatch)
+      | null = null
     if (originTargets) {
       targets = originTargets
       clientsByHostId = new Map(
@@ -78,13 +95,13 @@ export async function executeMobileTerminalLink(args: {
         return { kind: 'unavailable' }
       }
       let directHosts = collected.directHosts
-      let relayedHosts = [...collected.relayedHosts]
-      let pendingRelayReads: PendingRelayRead[] = [...(collected.pendingRelayReads ?? [])]
-      let failedRelayReadCount = collected.failedRelayReadCount ?? 0
+      relayState.relayedHosts = [...collected.relayedHosts]
+      relayState.pendingRelayReads = [...(collected.pendingRelayReads ?? [])]
+      relayState.failedRelayReadCount = collected.failedRelayReadCount ?? 0
       let didDiscoverDirect = false
       clientsByHostId = new Map(collected.clientsByHostId)
-      const resolveLink = () =>
-        resolveMobileTerminalEnvironmentMatch(link.reference, link.origin, directHosts, relayedHosts)
+      resolveLink = (nextRelayed = relayState.relayedHosts) =>
+        resolveMobileTerminalEnvironmentMatch(link.reference, link.origin, directHosts, nextRelayed)
       const runDirectDiscovery = async (): Promise<boolean> => {
         didDiscoverDirect = true
         const discovered = await discoverUnprobedDirectHostIdentities({
@@ -103,30 +120,23 @@ export async function executeMobileTerminalLink(args: {
         return isCurrent() && Date.now() < deadline
       }
       let resolution = resolveLink()
-      if ((resolution.kind === 'missing' || resolution.kind === 'ambiguous') && Date.now() < deadline) {
+      if (resolution.kind !== 'targets' && Date.now() < deadline) {
         if (!(await runDirectDiscovery())) {
           return isCurrent() ? { kind: 'unavailable' } : { kind: 'stale' }
         }
         resolution = resolveLink()
       }
       if (
-        pendingRelayReads.length > 0 &&
+        relayState.pendingRelayReads.length > 0 &&
         (resolution.kind !== 'targets' || resolution.isNameOnly) &&
         Date.now() < deadline
       ) {
         const awaited = await awaitPendingRelayReadsUntil({
-          pendingRelayReads,
-          relayedHosts,
-          failedRelayReadCount,
+          ...relayState,
           deadline: computePendingRelayWaitDeadline(Date.now(), deadline),
           isCurrent,
           canStopWaiting: ({ relayedHosts: nextRelayed, pendingCount }) => {
-            const next = resolveMobileTerminalEnvironmentMatch(
-              link.reference,
-              link.origin,
-              directHosts,
-              nextRelayed
-            )
+            const next = resolveLink!(nextRelayed)
             return next.kind === 'targets' && (!next.isNameOnly || pendingCount === 0)
           }
         })
@@ -136,26 +146,21 @@ export async function executeMobileTerminalLink(args: {
         if (Date.now() >= deadline) {
           return { kind: 'unavailable' }
         }
-        relayedHosts = awaited.relayedHosts
-        pendingRelayReads = awaited.pendingRelayReads
-        failedRelayReadCount = awaited.failedRelayReadCount
+        Object.assign(relayState, awaited)
         resolution = resolveLink()
       }
-      if (
-        !didDiscoverDirect &&
-        (resolution.kind === 'missing' || resolution.kind === 'ambiguous') &&
-        Date.now() < deadline
-      ) {
+      if (!didDiscoverDirect && resolution.kind !== 'targets' && Date.now() < deadline) {
         if (!(await runDirectDiscovery())) {
           return isCurrent() ? { kind: 'unavailable' } : { kind: 'stale' }
         }
         resolution = resolveLink()
       }
-      const relayViewIncomplete = pendingRelayReads.length > 0 || failedRelayReadCount > 0
-      if (resolution.kind === 'ambiguous') {
-        return { kind: 'ambiguous', environment: link.reference.environment ?? '' }
-      }
-      if (resolution.kind === 'missing') {
+      const relayViewIncomplete =
+        relayState.pendingRelayReads.length > 0 || relayState.failedRelayReadCount > 0
+      if (resolution.kind !== 'targets') {
+        if (resolution.kind === 'ambiguous') {
+          return { kind: 'ambiguous', environment: link.reference.environment ?? '' }
+        }
         return relayViewIncomplete
           ? { kind: 'unavailable' }
           : { kind: 'missing', environment: link.reference.environment ?? '' }
@@ -169,27 +174,46 @@ export async function executeMobileTerminalLink(args: {
 
     const openTerminal = args.openTerminal ?? openMobileAgentMessageTerminal
     const pending = sortPlacesConnectedFirst(targets, clientsByHostId)
+    const seenPlaceKeys = new Set(pending.map(hostPlaceKey))
     const yieldedPlaces = new Set<MobileTerminalHostPlace>()
 
-    while (pending.length > 0) {
+    for (;;) {
       if (!isCurrent()) {
         return { kind: 'stale' }
       }
       if (Date.now() >= deadline) {
         break
       }
-      const liveClients = new Map(
-        rpcClients.getAllClients().map((entry) => [entry.hostId, entry.client])
-      )
-      for (const [hostId, probe] of acquiredProbes) {
-        if (!liveClients.has(hostId)) {
-          liveClients.set(hostId, probe.client)
+      if (pending.length === 0) {
+        if (relayState.pendingRelayReads.length === 0 || !resolveLink) {
+          break
         }
+        const fresh = await consumeLateRelayRoutes({
+          state: relayState,
+          seenPlaceKeys,
+          clientsByHostId,
+          deadline,
+          isCurrent,
+          resolve: (nextRelayed) => resolveLink!(nextRelayed),
+          extractUsablePlaces: (res, { pendingCount, failedCount }) =>
+            res.kind === 'targets' && !(res.isNameOnly && (pendingCount > 0 || failedCount > 0))
+              ? res.targets
+              : null
+        })
+        if (!isCurrent()) {
+          return { kind: 'stale' }
+        }
+        if (Date.now() >= deadline || fresh.length === 0) {
+          break
+        }
+        pending.push(...fresh)
       }
-      const connectedIndex = pending.findIndex(
-        (candidate) => liveClients.get(candidate.hostId)?.getState() === 'connected'
+      const { place, liveClient } = takeNextPendingPlace(
+        pending,
+        rpcClients,
+        acquiredProbes,
+        clientsByHostId
       )
-      const place = connectedIndex !== -1 ? pending.splice(connectedIndex, 1)[0]! : pending.shift()!
       const connectDeadline = computeRouteConnectDeadline({
         now: Date.now(),
         deadline,
@@ -209,7 +233,7 @@ export async function executeMobileTerminalLink(args: {
         place.hostId,
         isCurrent,
         connectDeadline,
-        liveClients.get(place.hostId) ?? clientsByHostId.get(place.hostId),
+        liveClient,
         alternateHostIds.length > 0
           ? {
               alternateHostIds,
@@ -237,7 +261,8 @@ export async function executeMobileTerminalLink(args: {
         const routeRpcDeadline = computeRouteRpcDeadline({
           now: Date.now(),
           deadline,
-          remainingRouteCount: pending.length + 1
+          remainingRouteCount:
+            pending.length + 1 + (relayState.pendingRelayReads.length > 0 ? 1 : 0)
         })
         const scopedClient = scopedClientForPlace(acquired.client, place)
         const opened = await raceWithDeadline(
@@ -259,7 +284,7 @@ export async function executeMobileTerminalLink(args: {
           continue
         }
         if (!('failure' in opened)) {
-          navigateToPlace(place, opened.worktreeId, opened.paneKey)
+          void navigateToPlace(place, opened.worktreeId, opened.paneKey)
           return { kind: 'navigated' }
         }
       } finally {
