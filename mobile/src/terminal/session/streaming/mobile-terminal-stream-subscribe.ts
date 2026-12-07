@@ -1,5 +1,119 @@
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import {
+  pendingSelectionHandle,
+  withoutPendingHandle,
+  type PendingSessionSelection
+} from '../../../session/tabs/pending-session-selection'
 import type { TerminalWebViewHandle } from '../../webview/terminal-webview-contract'
+
+export type MobileTerminalSubscribeOptions = {
+  intent?: 'user'
+}
+
+export function noteExplicitTerminalOpen(
+  scope: {
+    explicitOpenHandlesRef?: { current: Set<string> }
+    terminalUnsubsRef: { current: ReadonlyMap<string, unknown> }
+    subscribingHandlesRef: { current: ReadonlySet<string> }
+    leaseOnlyHandlesRef: { current: ReadonlySet<string> }
+  },
+  handle: string,
+  options: MobileTerminalSubscribeOptions | undefined
+): void {
+  if (
+    options?.intent === 'user' &&
+    (!scope.terminalUnsubsRef.current.has(handle) ||
+      scope.leaseOnlyHandlesRef.current.has(handle)) &&
+    !scope.subscribingHandlesRef.current.has(handle)
+  ) {
+    scope.explicitOpenHandlesRef?.current.add(handle)
+  }
+}
+
+export function clearPendingTerminalSelection(
+  scope: {
+    pendingSelectionRef: { current: PendingSessionSelection | null }
+    explicitOpenHandlesRef?: { current: Set<string> }
+    visibleTerminalHandlesRef?: { current: readonly string[] }
+  },
+  clearLaunched = false
+): void {
+  const current = scope.pendingSelectionRef.current
+  const dropped =
+    clearLaunched && current?.kind === 'launched'
+      ? current.surface.handle
+      : pendingSelectionHandle(current)
+  scope.pendingSelectionRef.current = withoutPendingHandle(
+    clearLaunched && current?.kind === 'launched' ? null : current
+  )
+  if (dropped && !scope.visibleTerminalHandlesRef?.current.includes(dropped)) {
+    scope.explicitOpenHandlesRef?.current.delete(dropped)
+  }
+}
+
+export function reconcileVisibleTerminalSubscriptions(args: {
+  visible: readonly string[]
+  connState: string
+  previousConnState: string
+  returnedToRoute: boolean
+  subscribedHandles: ReadonlyMap<string, unknown>
+  explicitOpenHandles: Set<string>
+  isPendingSelected?: (handle: string) => boolean
+  canResume: (handle: string) => boolean
+  unsubscribeTerminal: (handle: string) => void
+  subscribeToTerminal: (handle: string, options?: MobileTerminalSubscribeOptions) => void
+}): void {
+  const lostConnection = args.previousConnState === 'connected' && args.connState !== 'connected'
+  for (const handle of args.subscribedHandles.keys()) {
+    if (!args.visible.includes(handle) || (lostConnection && args.canResume(handle))) {
+      args.unsubscribeTerminal(handle)
+    }
+  }
+  for (const handle of args.explicitOpenHandles) {
+    if (!args.visible.includes(handle) && !args.isPendingSelected?.(handle)) {
+      args.explicitOpenHandles.delete(handle)
+    }
+  }
+  if (args.returnedToRoute) {
+    for (const handle of args.visible) {
+      if (!args.subscribedHandles.has(handle)) {
+        args.explicitOpenHandles.add(handle)
+      }
+    }
+  }
+  if (args.connState === 'connected') {
+    for (const handle of args.visible) {
+      args.subscribeToTerminal(handle)
+    }
+  }
+}
+
+export function createExplicitOpenIntentTracker(
+  explicitOpenHandles: Set<string>,
+  handle: string,
+  covered: boolean
+): {
+  userOpenIntent: boolean
+  markSent: () => void
+  restoreIfUnsent: () => void
+} {
+  const userOpenIntent = !covered && explicitOpenHandles.has(handle)
+  let sent = false
+  return {
+    userOpenIntent,
+    markSent() {
+      if (userOpenIntent && !sent) {
+        sent = true
+        explicitOpenHandles.delete(handle)
+      }
+    },
+    restoreIfUnsent() {
+      if (userOpenIntent && !sent) {
+        explicitOpenHandles.add(handle)
+      }
+    }
+  }
+}
 
 /** A retired stream stays retired even when a cache clear reuses its numeric sequence. */
 export function createMobileTerminalStreamLifetime(args: {
@@ -44,10 +158,11 @@ export function subscribeMobileTerminalSafely(
   client: Pick<RpcClient, 'subscribe'>,
   params: unknown,
   onData: Parameters<RpcClient['subscribe']>[2],
-  onSynchronousError: () => void
+  onSynchronousError: () => void,
+  options?: Parameters<RpcClient['subscribe']>[3]
 ): () => void {
   try {
-    return client.subscribe('terminal.subscribe', params, onData)
+    return client.subscribe('terminal.subscribe', params, onData, options)
   } catch {
     // Synchronous subscribe failures still need to release the subscribing marker.
     onSynchronousError()

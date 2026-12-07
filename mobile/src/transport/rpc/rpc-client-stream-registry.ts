@@ -8,17 +8,10 @@ import type {
   StreamRegistryOptions,
   StreamRequest
 } from './rpc-client-stream-request'
-import {
-  buildRequestStreamUnsubscribe,
-  updateTerminalSubscriptionViewport
-} from './rpc-client-terminal-subscription'
+import * as terminalSub from './rpc-client-terminal-subscription'
 import * as ready from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import { isStreamingOpenerReply } from './rpc-acceptance-policies'
-import {
-  isStreamEndResult,
-  isStreamingSubscriptionReadyResult,
-  isTerminalSubscribedResult
-} from './rpc-subscription-result-shapes'
+import * as subShapes from './rpc-subscription-result-shapes'
 import { RpcClientTerminalStreamRouter } from './rpc-client-terminal-stream-router'
 import * as sessionTabsStream from './rpc-client-session-tabs-stream'
 import type { RpcEnvelopeFields } from './rpc-envelope-fields'
@@ -46,7 +39,8 @@ export class RpcClientStreamRegistry {
       envelope: subscribeOptions?.envelope,
       listener,
       onBinaryFrame: subscribeOptions?.onBinaryFrame,
-      holdReplay: subscribeOptions?.holdReplay
+      holdReplay: subscribeOptions?.holdReplay,
+      onSent: subscribeOptions?.onSent
     }
     this.streams.set(id, stream)
     if (method === 'browser.screencast') {
@@ -133,7 +127,7 @@ export class RpcClientStreamRegistry {
     const stream = this.streams.get(response.id)
     if (response.ok) {
       const result = (response as RpcSuccess).result as Record<string, unknown> | null
-      if (stream && isStreamEndResult(result)) {
+      if (stream && subShapes.isStreamEndResult(result)) {
         this.finish(response.id, stream, result)
         return true
       }
@@ -168,7 +162,7 @@ export class RpcClientStreamRegistry {
   }
 
   updateTerminalViewport(terminal: string, viewport: { cols: number; rows: number }): void {
-    updateTerminalSubscriptionViewport(this.streams.values(), terminal, viewport)
+    terminalSub.updateTerminalSubscriptionViewport(this.streams.values(), terminal, viewport)
   }
 
   size(): number {
@@ -181,7 +175,7 @@ export class RpcClientStreamRegistry {
       return
     }
     const result = response.result
-    if (isStreamEndResult(result)) {
+    if (subShapes.isStreamEndResult(result)) {
       this.finish(response.id, stream, result)
       return
     }
@@ -189,7 +183,7 @@ export class RpcClientStreamRegistry {
       this.dispose(response.id)
       return
     }
-    if (isStreamingSubscriptionReadyResult(result)) {
+    if (subShapes.isStreamingSubscriptionReadyResult(result)) {
       stream.subscriptionId = result.subscriptionId
       if (stream.cancelled) {
         this.sendServerSubscriptionUnsubscribe(stream)
@@ -213,7 +207,7 @@ export class RpcClientStreamRegistry {
         this.activeBrowserRequestId = response.id
       }
     }
-    if (isTerminalSubscribedResult(result) && stream.listener) {
+    if (subShapes.isTerminalSubscribedResult(result) && stream.listener) {
       this.terminalRouter.register(response.id, result.streamId, stream.listener)
     }
     if (!stream.cancelled) {
@@ -240,7 +234,7 @@ export class RpcClientStreamRegistry {
     }
     // An unsent stream has nothing on the desktop, and one held for its owner's verdict must stay silent.
     const unsubscribe = stream?.sent
-      ? buildRequestStreamUnsubscribe(stream.method, stream.params, id)
+      ? terminalSub.buildRequestStreamUnsubscribe(stream.method, stream.params, id)
       : null
     if (unsubscribe) {
       this.sendRpc(unsubscribe.method, unsubscribe.params, stream?.envelope)
@@ -286,7 +280,12 @@ export class RpcClientStreamRegistry {
 
   private send(id: string, stream: StreamRequest): boolean {
     const { method, params, envelope } = stream
-    return this.options.sendFrame({ id, method, params, envelope })
+    const sent = this.options.sendFrame({ id, method, params, envelope })
+    if (sent) {
+      terminalSub.stripTerminalSubscribeIntentForReplay(stream)
+      stream.onSent?.()
+    }
+    return sent
   }
 
   private remove(id: string): void {

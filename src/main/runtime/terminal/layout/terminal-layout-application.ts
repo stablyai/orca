@@ -175,6 +175,9 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
+    if (mode === 'auto') {
+      this.desktopRestoreEpochByPty.delete(ptyId)
+    }
     if (mode === this.getDefaultMobileDisplayMode(ptyId)) {
       this.mobileDisplayModes.delete(ptyId)
     } else {
@@ -182,8 +185,39 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
     }
   }
 
+  // Pin desktop mode across passive mobile resubscribes without downgrading an explicit mobile desktop pin (#28487).
+  protected holdMobileDisplayModeForDesktopRestore(ptyId: string): number {
+    const epoch = ++this.nextDesktopRestoreEpoch
+    this.desktopRestoreEpochByPty.set(ptyId, epoch)
+    if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
+      this.mobileDisplayModes.delete(ptyId)
+      return epoch
+    }
+    if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
+      this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
+    }
+    return epoch
+  }
+
+  protected isDesktopRestoreReclaimCurrent(ptyId: string, epoch: number): boolean {
+    return this.desktopRestoreEpochByPty.get(ptyId) === epoch
+  }
+
+  protected clearDesktopRestoreHoldForExplicitMobileOpen(ptyId: string): boolean {
+    if (this.mobileDisplayModes.get(ptyId) !== 'desktop-restore-hold') {
+      return false
+    }
+    this.mobileDisplayModes.delete(ptyId)
+    this.desktopRestoreEpochByPty.delete(ptyId)
+    return true
+  }
+
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
-    return this.mobileDisplayModes.get(ptyId) ?? this.getDefaultMobileDisplayMode(ptyId)
+    const stored = this.mobileDisplayModes.get(ptyId)
+    if (stored === 'desktop-restore-hold') {
+      return 'desktop'
+    }
+    return stored ?? this.getDefaultMobileDisplayMode(ptyId)
   }
 
   // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that

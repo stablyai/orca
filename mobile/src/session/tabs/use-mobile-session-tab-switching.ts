@@ -74,7 +74,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       ) {
         unsubscribeTerminal(handle)
       }
-      subscribeToTerminal(handle)
+      subscribeToTerminal(handle, { intent: 'user' })
       if (client) {
         if (matchingTab) {
           void activateMobileSessionTab(client, {

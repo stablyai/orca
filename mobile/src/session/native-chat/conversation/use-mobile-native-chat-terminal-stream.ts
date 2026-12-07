@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
+import type { MobileTerminalSubscribeOptions } from '../../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { resolveMobileNativeChatTerminalStreamAction } from './mobile-native-chat-terminal-stream'
 
 const MAX_REARM_ATTEMPTS = 3
@@ -20,7 +21,7 @@ export function useMobileNativeChatTerminalStream(args: {
   leaseOnlyRef: MutableRefObject<Set<string>>
   webReadyRef: MutableRefObject<Set<string>>
   // False when a local gate skipped the subscribe.
-  subscribe: (handle: string) => boolean
+  subscribe: (handle: string, options?: MobileTerminalSubscribeOptions) => boolean
   unsubscribe: (handle: string) => void
 }): {
   notifyWebReady: (handle: string, wasAlreadyReady: boolean) => void
@@ -166,9 +167,10 @@ export function useMobileNativeChatTerminalStream(args: {
             args.subscribe(handle)
             return
           }
+          const uncoveredSameHandle = coveredHandleRef.current === handle
           args.unsubscribe(handle)
           coveredHandleRef.current = null
-          args.subscribe(handle)
+          args.subscribe(handle, uncoveredSameHandle ? { intent: 'user' } : undefined)
         }
       ),
     [
