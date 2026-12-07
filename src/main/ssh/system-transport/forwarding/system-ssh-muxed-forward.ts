@@ -11,6 +11,7 @@ import {
   buildControlPathQueryArgs,
   buildMuxedLocalForwardCancelArgs,
   formatSshForwardSpec,
+  isControlPathEndpointScoped,
   parseControlPath
 } from './system-ssh-muxed-forward-cancel'
 
@@ -18,7 +19,6 @@ const SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS = 5_000
 const SYSTEM_SSH_MUXED_FORWARD_PROBE_TIMEOUT_MS = 2_000
 const SYSTEM_SSH_MUXED_FORWARD_PROBE_INTERVAL_MS = 50
 const SYSTEM_SSH_MUXED_LIVENESS_POLL_MS = 2_000
-const CONTROL_PATH_SCOPE_PROBE_HOST = 'orca-controlpath-probe.invalid'
 const SYSTEM_SSH_AUTH_FAILURE =
   /permission denied|keyboard-interactive|authentication failed|too many authentication failures/i
 const REFUSED_MUXED_FORWARD = /request failed|port forwarding failed/i
@@ -48,11 +48,6 @@ export function parseControlMasterPid(output: string): number | null {
   }
   const pid = Number.parseInt(match[1], 10)
   return Number.isInteger(pid) && pid > 0 ? pid : null
-}
-
-/** Probe whether a user-configured ControlPath varies with HostName rather than sharing one literal socket across hosts. */
-export function buildControlPathScopeProbeArgs(queryArgs: readonly string[]): string[] {
-  return ['-G', '-o', `HostName=${CONTROL_PATH_SCOPE_PROBE_HOST}`, ...queryArgs.slice(1)]
 }
 
 export function buildMuxedControlCheckArgs(controlPath: string): string[] {
@@ -120,22 +115,6 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-async function isControlPathEndpointScoped(
-  sshPath: string,
-  queryArgs: readonly string[],
-  controlPath: string
-): Promise<boolean> {
-  const orcaControlPath =
-    queryArgs.find((arg) => arg.startsWith('ControlPath='))?.slice('ControlPath='.length) ?? null
-  if (orcaControlPath !== null && controlPath === orcaControlPath) {
-    return true
-  }
-  const probe = await runSsh(sshPath, buildControlPathScopeProbeArgs(queryArgs))
-  const probePath =
-    probe && !probe.timedOut && probe.code === 0 ? parseControlPath(probe.stdout) : null
-  return probePath !== null && probePath !== controlPath
-}
-
 /** Returns null when multiplexing is unavailable, opted out, shared across hosts, or has no active master. */
 export async function tryStartMuxedSystemSshPortForward(
   target: SshTarget,
@@ -158,12 +137,14 @@ export async function tryStartMuxedSystemSshPortForward(
   }
   const queryArgs = buildControlPathQueryArgs(target, buildArgsOptions)
   const query = await runSsh(sshPath, queryArgs)
-  const controlPath =
-    query && !query.timedOut && query.code === 0 ? parseControlPath(query.stdout) : null
+  if (!query || query.timedOut || query.code !== 0) {
+    return null
+  }
+  const controlPath = parseControlPath(query.stdout)
   if (!controlPath) {
     return null
   }
-  if (!(await isControlPathEndpointScoped(sshPath, queryArgs, controlPath))) {
+  if (!(await isControlPathEndpointScoped(sshPath, queryArgs, query.stdout, controlPath))) {
     return null
   }
   const check = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath))

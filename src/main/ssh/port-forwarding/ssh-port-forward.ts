@@ -209,7 +209,15 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       settled: forward.close()
     }
     this.inTransit.add(closing)
-    return closing.settled.finally(() => this.inTransit.delete(closing)).then(() => forward.entry)
+    return closing.settled
+      .catch((error) => {
+        if (!this.forwards.has(id)) {
+          this.forwards.set(id, forward)
+        }
+        throw error
+      })
+      .finally(() => this.inTransit.delete(closing))
+      .then(() => forward.entry)
   }
 
   listForwards(connectionId?: string): PortForwardEntry[] {

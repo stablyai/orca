@@ -13,8 +13,10 @@ import {
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
 import {
   buildMuxedLocalForwardCancelArgs,
+  cancelMuxedLocalForward,
   formatSshForwardSpec
 } from '../system-transport/forwarding/system-ssh-muxed-forward-cancel'
+import { SshPortForwardManager } from './ssh-port-forward'
 import type { PortForwardStartOptions } from './ssh-port-forward-provider'
 import { SystemSshPortForwardProvider } from './system-ssh-port-forward-provider'
 
@@ -37,12 +39,17 @@ function makeConnection(
 ): SshConnection {
   const stub: Pick<
     SshConnection,
-    'getClient' | 'usesSystemSshTransport' | 'getTarget' | 'getSystemSshBuildArgsOptions'
+    | 'getClient'
+    | 'usesSystemSshTransport'
+    | 'getTarget'
+    | 'getSystemSshBuildArgsOptions'
+    | 'isDisposed'
   > = {
     getClient: () => null,
     usesSystemSshTransport: () => true,
     getTarget: () => target,
-    getSystemSshBuildArgsOptions: () => buildArgsOptions
+    getSystemSshBuildArgsOptions: () => buildArgsOptions,
+    isDisposed: () => false
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every SshConnection method SystemSshPortForwardProvider calls
   return stub as SshConnection
@@ -177,11 +184,12 @@ describe.skipIf(process.platform === 'win32')(
       opts: {
         standaloneDelayMs?: number
         forwardDelayMs?: number
-        sharedControlPath?: boolean
+        controlPathMode?: 'scoped' | 'shared' | 'host-only'
         masterAlive?: () => boolean
         onCancel?: (spec: string) => FakeSshReply | null
       } = {}
     ): void {
+      const mode = opts.controlPathMode ?? 'scoped'
       handler = async (args) => {
         if (argAfter(args, '-S') === 'none') {
           return {
@@ -191,9 +199,18 @@ describe.skipIf(process.platform === 'win32')(
           }
         }
         if (args[0] === '-G') {
-          const isProbe = args.includes('HostName=orca-controlpath-probe.invalid')
-          const resolved = isProbe && !opts.sharedControlPath ? `${controlPath}.probe` : controlPath
-          return { code: 0, stdout: `controlpath ${resolved}\n` }
+          const probeHost = args.includes('HostName=orca-controlpath-probe.invalid')
+          const probePort = args.includes('Port=65535') || args.includes('Port=65534')
+          const probeUser =
+            args.includes('User=orca-controlpath-probe-user') ||
+            args.includes('User=orca-controlpath-probe-user-2')
+          let resolved = controlPath
+          if (mode === 'scoped' && (probeHost || probePort || probeUser)) {
+            resolved = `${controlPath}.${probeHost ? 'h' : probePort ? 'p' : 'u'}`
+          } else if (mode === 'host-only' && probeHost) {
+            resolved = `${controlPath}.h`
+          }
+          return { code: 0, stdout: `port 22\nuser dev\ncontrolpath ${resolved}\n` }
         }
         const ctl = argAfter(args, '-O')
         if (ctl === 'check') {
@@ -302,18 +319,24 @@ describe.skipIf(process.platform === 'win32')(
       await recovered.close()
     })
 
-    it('refuses a shared literal ControlPath that does not vary with HostName', async () => {
-      installActiveMasterHandler('/tmp/shared-literal.sock', { sharedControlPath: true })
+    it('refuses shared literal and %h-only ControlPaths for both fallback and recovery cancellation', async () => {
       const provider = new SystemSshPortForwardProvider({ allowMuxedFallback: true })
 
-      await expect(
-        provider.start(makeConnection(BASE_TARGET), startOptions('pf-shared-path'))
-      ).rejects.toThrow('Permission denied (keyboard-interactive)')
+      for (const controlPathMode of ['shared', 'host-only'] as const) {
+        invocations.length = 0
+        installActiveMasterHandler(`/tmp/${controlPathMode}.sock`, { controlPathMode })
 
-      expect(invocations.some((args) => argAfter(args, '-O') === 'forward')).toBe(false)
+        await expect(
+          provider.start(makeConnection(BASE_TARGET), startOptions(`pf-${controlPathMode}`))
+        ).rejects.toThrow('Permission denied (keyboard-interactive)')
+        expect(invocations.some((args) => argAfter(args, '-O') === 'forward')).toBe(false)
+
+        expect(await cancelMuxedLocalForward(BASE_TARGET, 4100, '127.0.0.1', 8000)).toBe(false)
+        expect(invocations.some((args) => argAfter(args, '-O') === 'cancel')).toBe(false)
+      }
     })
 
-    it('cancels best-effort when -O forward times out, and retries failed close() while master is alive', async () => {
+    it('cancels best-effort on -O forward timeout, and retains manager entry when close() fails until retry succeeds', async () => {
       installActiveMasterHandler('/tmp/orca-mux-timeout.sock', { forwardDelayMs: 500 })
       await expect(
         tryStartMuxedSystemSshPortForward(BASE_TARGET, 0, '127.0.0.1', 8000, {
@@ -332,10 +355,21 @@ describe.skipIf(process.platform === 'win32')(
           return null
         }
       })
-      const muxed = await tryStartMuxedSystemSshPortForward(BASE_TARGET, 0, '127.0.0.1', 8000)
-      expect(muxed).not.toBeNull()
-      await expect(muxed!.close()).rejects.toThrow('cancel failed')
-      await expect(muxed!.close()).resolves.toBeUndefined()
+      const manager = new SshPortForwardManager({}, [
+        new SystemSshPortForwardProvider({ allowMuxedFallback: true })
+      ])
+      const entry = await manager.addForward(
+        'conn-1',
+        makeConnection(BASE_TARGET),
+        0,
+        '127.0.0.1',
+        8000
+      )
+      await expect(manager.removeForwardAndWait(entry.id)).rejects.toThrow('cancel failed')
+      expect(manager.listForwards('conn-1')).toEqual([entry])
+
+      await expect(manager.removeForwardAndWait(entry.id)).resolves.toEqual(entry)
+      expect(manager.listForwards('conn-1')).toEqual([])
     })
 
     it('notifies onUnexpectedClose once when the ControlMaster exits', async () => {
@@ -389,8 +423,14 @@ describe.skipIf(process.platform === 'win32')(
           return { code: 255, stderr: 'Permission denied (keyboard-interactive).\n' }
         }
         if (args[0] === '-G') {
-          const isProbe = args.includes('HostName=orca-controlpath-probe.invalid')
-          return { code: 0, stdout: `controlpath /tmp/orca-mux${isProbe ? '.probe' : ''}.sock\n` }
+          const suffix = args.includes('HostName=orca-controlpath-probe.invalid')
+            ? '.h'
+            : args.includes('Port=65535')
+              ? '.p'
+              : args.includes('User=orca-controlpath-probe-user')
+                ? '.u'
+                : ''
+          return { code: 0, stdout: `port 22\nuser dev\ncontrolpath /tmp/orca-mux${suffix}.sock\n` }
         }
         if (argAfter(args, '-O') === 'check') {
           return { code: 0 }
