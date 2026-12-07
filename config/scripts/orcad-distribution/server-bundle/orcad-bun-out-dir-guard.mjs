@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 function canonicalOrResolved(targetPath) {
   let current = resolve(targetPath)
@@ -23,7 +23,7 @@ function canonicalOrResolved(targetPath) {
 
 function isStrictSubpath(parentDir, childDir) {
   const rel = relative(parentDir, childDir)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)
 }
 
 /**
@@ -53,6 +53,14 @@ export function assertSafeOrcadBunOutDir(
   }
   if (resolvedHome && resolved === resolvedHome) {
     throw new Error(`[build-orcad-bun] Refusing to remove home directory as --out-dir: ${resolved}`)
+  }
+  // A checkout or home under tmpdir/RUNNER_TEMP must not be swept up by an allowed-root match.
+  for (const protectedDir of [resolvedRoot, resolvedHome]) {
+    if (protectedDir && isStrictSubpath(resolved, protectedDir)) {
+      throw new Error(
+        `[build-orcad-bun] Refusing to remove --out-dir that contains ${protectedDir}: ${resolved}`
+      )
+    }
   }
   if (
     resolved === resolvedOutBase ||

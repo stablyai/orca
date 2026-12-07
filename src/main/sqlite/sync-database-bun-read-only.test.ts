@@ -128,11 +128,9 @@ it.skipIf(!bun)('does not block writable close() on concurrent WAL readers under
   })
   expect(child.stderr).toBe('')
   expect(child.status).toBe(0)
-  const result = JSON.parse(child.stdout) as {
-    countBefore: number
-    countAfter: number
-    closeMs: number
-  }
+  const result: { countBefore: number; countAfter: number; closeMs: number } = JSON.parse(
+    child.stdout
+  )
   expect(result.countBefore).toBe(1)
   expect(result.countAfter).toBe(2)
   // PASSIVE checkpoint returns immediately instead of waiting for the 10s busy timeout.

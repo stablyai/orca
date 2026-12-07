@@ -31,8 +31,3 @@ export function heldDataRootOwnerFromOrcadLog(log: string): HeldDataRootOwner | 
     startedAt: rawStartedAt && rawStartedAt !== 'unknown' ? rawStartedAt : null
   }
 }
-
-/** The pid orcad named when the log's last startup failure refused a data root that a live orcad on this machine and boot owns. */
-export function heldDataRootPidFromOrcadLog(log: string): string | null {
-  return heldDataRootOwnerFromOrcadLog(log)?.pid ?? null
-}

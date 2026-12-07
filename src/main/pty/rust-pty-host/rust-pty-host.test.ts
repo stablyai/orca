@@ -93,10 +93,16 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
       writeFileSync(failingBin, '#!/bin/sh\nexit 1\n')
       chmodSync(failingBin, 0o755)
 
-      expect(await probeRustPtyHostBinary(validBin)).toBe(true)
-      expect(await probeRustPtyHostBinary(bogusBin)).toBe(false)
-      expect(await probeRustPtyHostBinary(failingBin)).toBe(false)
-      expect(await probeRustPtyHostBinary(join(dir, 'missing'))).toBe(false)
+      const hangingBin = join(dir, 'hanging-host')
+      writeFileSync(hangingBin, '#!/bin/sh\nexec sleep 30\n')
+      chmodSync(hangingBin, 0o755)
+
+      expect(await probeRustPtyHostBinary(validBin)).toBe('ready')
+      expect(await probeRustPtyHostBinary(bogusBin)).toBe('failed')
+      expect(await probeRustPtyHostBinary(failingBin)).toBe('failed')
+      expect(await probeRustPtyHostBinary(join(dir, 'missing'))).toBe('failed')
+      // A probe that never answered proves nothing, so it must not read as a broken binary.
+      expect(await probeRustPtyHostBinary(hangingBin, 200)).toBe('unanswered')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

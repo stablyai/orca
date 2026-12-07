@@ -73,6 +73,22 @@ describe('assertSafeOrcadBunOutDir', () => {
     )
   })
 
+  it('refuses an ancestor of the repo or home even inside an allowed root or with opt-in', () => {
+    const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-'))
+    dirs.push(sandbox)
+    const work = join(sandbox, 'work')
+    const root = join(work, 'repo')
+    const home = join(work, 'home')
+    mkdirSync(join(root, 'out'), { recursive: true })
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(work, '.build-hash'), 'abc123\n')
+
+    // tmpDir is the sandbox, so `work` would otherwise pass as a tmp subdirectory.
+    const opts = { root, tmpDir: sandbox, homeDir: home, allowUnsafe: true }
+    expect(() => assertSafeOrcadBunOutDir(work, opts)).toThrow(/contains/i)
+    expect(() => assertSafeOrcadBunOutDir(join(root, 'out', 'orcad-bun'), opts)).not.toThrow()
+  })
+
   it('allows an existing directory outside out/ only with a build marker or explicit opt-in', () => {
     const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-'))
     dirs.push(sandbox)

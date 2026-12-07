@@ -18,7 +18,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
   it('returns ok when a verified Rust PTY host binary passes its readiness probe', async () => {
     const checkNodePty = vi.fn()
     const report = await evaluateOrcadNativePreflightReport({
-      resolveVerifiedRustBinary: async () => '/opt/orca/bin/orca-terminal-host',
+      probeRustPtyHost: async () => 'ready',
       isBunStandalone: () => true,
       checkNodePty
     })
@@ -29,7 +29,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
   it('reports blocked under Bun standalone when no Rust PTY host binary passes the probe', async () => {
     const checkNodePty = vi.fn()
     const report = await evaluateOrcadNativePreflightReport({
-      resolveVerifiedRustBinary: async () => null,
+      probeRustPtyHost: async () => 'unavailable',
       isBunStandalone: () => true,
       checkNodePty
     })
@@ -41,6 +41,18 @@ describe('evaluateOrcadNativePreflightReport', () => {
     expect(checkNodePty).not.toHaveBeenCalled()
   })
 
+  it('reports unverifiable, not blocked, under Bun standalone when the probe never answered', async () => {
+    const report = await evaluateOrcadNativePreflightReport({
+      probeRustPtyHost: async () => 'unanswered',
+      isBunStandalone: () => true
+    })
+    expect(report).toEqual({
+      type: 'orcad_native_preflight',
+      status: 'unverifiable',
+      reason: 'unknown'
+    })
+  })
+
   it('falls back to node-pty precondition on Node when Rust PTY host probe fails', async () => {
     const fallbackVerdict: NodePtyPreconditionVerdict = {
       status: 'blocked',
@@ -50,7 +62,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
     }
     const checkNodePty = vi.fn(() => fallbackVerdict)
     const report = await evaluateOrcadNativePreflightReport({
-      resolveVerifiedRustBinary: async () => null,
+      probeRustPtyHost: async () => 'unavailable',
       isBunStandalone: () => false,
       checkNodePty
     })
@@ -81,5 +93,21 @@ describe('runOrcadNativePreflightVerdict on Bun standalone', () => {
     ).toThrow(`exit:${ORCAD_EXIT_CONFIGURATION}`)
     expect(check).not.toHaveBeenCalled()
     expect(fail).toHaveBeenCalledWith(expect.stringContaining('rust_pty_host_unavailable'))
+  })
+
+  it('keeps booting unqualified when the Rust PTY host probe never answered', () => {
+    const exit = vi.fn((code: number) => {
+      throw new Error(`exit:${code}`)
+    })
+    expect(
+      runOrcadNativePreflightVerdict({
+        qualified: false,
+        bunStandalone: true,
+        rustPtyHost: 'unanswered',
+        warn: () => {},
+        exit
+      })
+    ).toBe('unverifiable')
+    expect(exit).not.toHaveBeenCalled()
   })
 })

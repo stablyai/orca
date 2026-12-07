@@ -176,8 +176,9 @@ function resolveRustBinary(crateName, binName) {
 
 const allowUnsafeOutDir =
   argv.includes('--allow-unsafe-out-dir') || process.env.ORCAD_BUN_ALLOW_UNSAFE_OUT_DIR === '1'
-const SMOKE_PROBE_TIMEOUT_MS = 15_000
-const SMOKE_SHUTDOWN_TIMEOUT_MS = 5_000
+// Generous: a first run of a fresh ~100MB binary can sit behind an AV/Gatekeeper scan on CI.
+const SMOKE_PROBE_TIMEOUT_MS = 60_000
+const SMOKE_SHUTDOWN_TIMEOUT_MS = 15_000
 assertSafeOrcadBunOutDir(outDir, {
   root: ROOT,
   tmpDir: tmpdir(),
