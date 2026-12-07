@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entries'
 import type { BotPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
 import {
   nestBotSidebarEntries,
@@ -8,17 +11,20 @@ import {
   type NestedBotSidebarEntries
 } from '../../../../shared/bots/bot-sidebar-placement'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+
+type E = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 
 const NO_PLACEMENTS: BotSidebarPlacements = {}
 
 /** The arranged rows as the owner placed them: hidden bots out, helpers under their main bot. The
- *  open bot and any bot that needs its owner list even hidden or folded. Only top-level rows drag. */
-export function useBotSidebarNesting<
-  E extends { id: string; kind: 'bot' | 'group'; home: { id: string } }
->(
+ *  open bot (or the one owning the open worker) and any bot that needs its owner list even hidden or folded. Only top-level rows drag. */
+export function useBotSidebarNesting(
   arranged: readonly E[],
   activeWorkspaceId: string | null,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>,
+  homeWorkersByHostIdentity: ReadonlyMap<string, { workers: readonly { id: string }[] }>,
   /** A bot-tab window lists its claimed bots flat, whatever this device placed. */
   options?: { readonly ignorePlacements?: boolean }
 ): NestedBotSidebarEntries<E> & {
@@ -35,6 +41,9 @@ export function useBotSidebarNesting<
         .filter(
           (entry) =>
             activeWorkspaceId === folderWorkspaceKey(entry.home.id) ||
+            homeWorkersByHostIdentity
+              .get(getFolderWorkspaceHostIdentity(entry.home))
+              ?.workers.some((worker) => worker.id === activeWorkspaceId) === true ||
             sortSignals.get(entry.id) === 'attention'
         )
         .map(({ id }) => id)
@@ -49,5 +58,5 @@ export function useBotSidebarNesting<
       topLevelIndex: new Map(topLevelIds.map((id, index) => [id, index])),
       botIdsByBucket: new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, topLevelIds]])
     }
-  }, [arranged, placements, showHidden, activeWorkspaceId, sortSignals])
+  }, [arranged, placements, showHidden, activeWorkspaceId, sortSignals, homeWorkersByHostIdentity])
 }

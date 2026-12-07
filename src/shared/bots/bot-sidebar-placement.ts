@@ -84,7 +84,7 @@ export type NestedBotSidebarEntries<E> = {
 }
 
 /** The arranged rows with hidden bots left out and helpers moved under their main bot, one level
- *  deep. A helper whose main bot isn't listed lists on its own; `keep` (the open bot) always lists. */
+ *  deep. A helper whose main bot isn't listed, or is hidden, lists on its own; `keep` (the open bot) always lists. */
 export function nestBotSidebarEntries<E extends { id: string; kind: 'bot' | 'group' }>(
   arranged: readonly E[],
   placements: Readonly<BotSidebarPlacements>,
@@ -96,7 +96,8 @@ export function nestBotSidebarEntries<E extends { id: string; kind: 'bot' | 'gro
   const listedBots = new Set(listed.flatMap((entry) => (entry.kind === 'bot' ? [entry.id] : [])))
   const mainOf = (entry: E): string | null => {
     const parent = entry.kind === 'bot' ? placements[entry.id]?.parent : undefined
-    if (!parent || !listedBots.has(parent)) {
+    // A hidden main bot takes no helpers, even while it lists (open, or Show hidden bots).
+    if (!parent || !listedBots.has(parent) || placements[parent]?.hidden) {
       return null
     }
     // One level: a bot placed under another listed bot takes no helpers, so a cycle lists both.
