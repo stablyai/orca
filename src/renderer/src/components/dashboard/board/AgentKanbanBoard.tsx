@@ -9,12 +9,12 @@ import {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
+import { DashboardColumnFrame } from './DashboardColumnFrame'
+import { useDashboardSearchShortcut } from './DashboardSearchField'
 import { AgentTerminalDialog } from '../terminal-preview/AgentTerminalDialog'
 import { EMPTY_DASHBOARD_FILTERS, type DashboardFilters } from './agent-board-filtering'
 import './agent-board-transitions.css'
@@ -70,40 +70,17 @@ function KanbanColumn({
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
   return (
-    // Cards carry attention color; keep the column neutral to avoid duplicate signaling.
-    <section
-      aria-label={label}
-      className="flex min-w-[264px] flex-1 flex-col rounded-xl border border-border/60 bg-muted/30"
-    >
-      <header className="flex items-center gap-2 px-3 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-          {label}
-        </span>
-        <span className="ml-auto rounded-full bg-background px-1.5 text-[11px] tabular-nums text-muted-foreground">
-          {lane.indexes.length}
-        </span>
-      </header>
-      <div
-        ref={setScrollElement}
-        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 pb-2"
-      >
-        {lane.indexes.length === 0 ? (
-          <p className="px-1 py-2 text-[11px] text-muted-foreground">
-            {t('dashboardPopout.bucket.empty', 'None')}
-          </p>
-        ) : (
-          <AgentKanbanLaneCardList
-            cards={cards}
-            lane={lane}
-            scrollElement={scrollElement}
-            repoIconsByRepoId={repoIconsByRepoId}
-            now={now}
-            dialogPaneKey={dialogPaneKey}
-            onOpenTerminal={onOpenTerminal}
-          />
-        )}
-      </div>
-    </section>
+    <DashboardColumnFrame label={label} count={lane.indexes.length} scrollRef={setScrollElement}>
+      <AgentKanbanLaneCardList
+        cards={cards}
+        lane={lane}
+        scrollElement={scrollElement}
+        repoIconsByRepoId={repoIconsByRepoId}
+        now={now}
+        dialogPaneKey={dialogPaneKey}
+        onOpenTerminal={onOpenTerminal}
+      />
+    </DashboardColumnFrame>
   )
 }
 
@@ -159,25 +136,7 @@ export function AgentKanbanBoard({
     })
   }, [hasRelativeTimestamps])
 
-  useEffect(() => {
-    const handleSearchShortcut = (event: KeyboardEvent): void => {
-      const platform = getShortcutPlatform()
-      const usesPlatformModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
-      if (!usesPlatformModifier || event.altKey || keyTokenFromInput(event, platform) !== 'K') {
-        return
-      }
-      if (
-        event.target instanceof Element &&
-        event.target.closest('input, textarea, [contenteditable="true"], .xterm')
-      ) {
-        return
-      }
-      event.preventDefault()
-      searchInputRef.current?.focus()
-    }
-    document.addEventListener('keydown', handleSearchShortcut)
-    return () => document.removeEventListener('keydown', handleSearchShortcut)
-  }, [])
+  useDashboardSearchShortcut(searchInputRef)
 
   // Resolve open dialogs by paneKey across bucket moves; retain vanished cards until dismissal but clear routing because PTY IDs can be reused.
   const [openedCard, setOpenedCard] = useState<DashboardCard | null>(null)
