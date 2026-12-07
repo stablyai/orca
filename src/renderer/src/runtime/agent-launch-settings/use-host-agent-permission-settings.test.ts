@@ -21,7 +21,10 @@ const answer = (mode: string) => ({ agentPermission: { default: mode, overrides:
 
 // Two views of one host share one answer; a newer read wins and cancels the older one; the last view closing cancels.
 it('keeps one latest-wins answer per host and cancels reads no view needs', async () => {
-  useAppStore.setState({ runtimeEnvironments: [{ id: 'env1', createdAt: 5 }] as never })
+  useAppStore.setState({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only id, pairingRevision, createdAt and runtimeId
+    runtimeEnvironments: [{ id: 'env1', createdAt: 5 }] as never
+  })
   const first = renderHook(() => useHostAgentPermissionSettings('env1'))
   const second = renderHook(() => useHostAgentPermissionSettings('env1'))
   expect(reads).toHaveLength(1)
