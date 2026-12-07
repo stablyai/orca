@@ -8,7 +8,10 @@ import {
   type DescendantSnapshot
 } from '../../pty/process-retirement/pty-descendant-termination'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
-import { createWindowsProcessTreeJudge } from '../../windows/windows-process-tree-identity'
+import {
+  createWindowsProcessTreeJudge,
+  type WindowsProcessTreeJobControls
+} from '../../windows/windows-process-tree-identity'
 import { mergeClaudeDescendantSnapshots } from './claude-child-tree-snapshot'
 import { terminateClaudeRoot } from './claude-child-root-termination'
 import { killProviderWriter } from '../../provider-process/provider-process-teardown'
@@ -51,8 +54,8 @@ export type ClaudeChildTreeReaperDeps = {
   /** The root's exit. Given, the Windows tree is snapshotted before the first forced taskkill, so
    *  its exit stays provable after a failed taskkill or the root's exit. */
   windowsRootExit?: Promise<void>
-  /** Ends the Windows kill-on-close job once taskkill is done, before post-kill verification. */
-  terminateWindowsJob?: () => boolean
+  /** Controls for the relay's Windows kill-on-close job during forced tree verification. */
+  windowsJob?: WindowsProcessTreeJobControls
 }
 
 export type ClaudeChildTreeReaper = {
@@ -100,7 +103,7 @@ export function createClaudeChildTreeReaper(
       deps.terminateWindowsTree ??
       ((pid: number) => terminateWindowsProcessTree(pid, { site: deps.site })),
     terminateRoot: () => terminateClaudeRoot({ child, exited }),
-    terminateJob: deps.terminateWindowsJob,
+    job: deps.windowsJob,
     onKillDelivered: () => {
       killDelivered = true
     }

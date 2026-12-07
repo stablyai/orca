@@ -157,7 +157,7 @@ export class ProviderRelayHost {
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
         windowsRootExit: managed.exitPromise,
-        terminateWindowsJob: () => this.windowsJobs.terminateForClose(relayId)
+        windowsJob: this.windowsJobs.closeJob(relayId)
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,

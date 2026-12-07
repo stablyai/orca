@@ -26,6 +26,8 @@ type OsBoundary = {
   unkillable: number[]
   /** Pids removed from processTable only on the next table read after TerminateProcess (async kernel teardown). */
   delayedRemoval: Set<number>
+  /** Pids that broke away from the Windows job. */
+  outsideJob: Set<number>
   /** Hook invoked when TerminateJobObject runs. */
   onTerminateJob: (() => void) | null
   spawned: { kill: () => boolean } | null
@@ -45,6 +47,7 @@ const osBoundary = vi.hoisted((): OsBoundary => ({
   terminated: [],
   unkillable: [],
   delayedRemoval: new Set<number>(),
+  outsideJob: new Set<number>(),
   onTerminateJob: null,
   spawned: null
 }))
@@ -53,7 +56,7 @@ vi.mock('../../../windows/windows-job-object', () => ({
   windowsJobObjectApi: () => ({
     createKillOnCloseJob: () => ({ id: 'win-job-1' }),
     assignProcessToJob: () => osBoundary.jobTakesRoot,
-    isProcessInJob: () => true,
+    isProcessInJob: (_job: unknown, pid: number) => !osBoundary.outsideJob.has(pid),
     terminateJob: () => {
       osBoundary.terminatedJobs += 1
       osBoundary.onTerminateJob?.()
@@ -172,6 +175,7 @@ afterEach(async () => {
   osBoundary.terminated = []
   osBoundary.unkillable = []
   osBoundary.delayedRemoval.clear()
+  osBoundary.outsideJob.clear()
   osBoundary.onTerminateJob = null
   osBoundary.spawned = null
   vi.restoreAllMocks()
@@ -400,6 +404,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     expect(closed).toBe(false)
     expect(await host.close(relayId, undefined)).toBe(false)
 
+    osBoundary.outsideJob.add(9_003)
     osBoundary.processTable = [
       SELF,
       { pid: 9_003, ppid: SLEEP.pid, name: 'node.exe', creationTimeMs: 1_003 }
@@ -506,19 +511,15 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     const { host, relayId } = await spawnRelay()
     const inJobChild = { pid: 9_005, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
     const breakawayChild = { pid: 9_006, ppid: BASH.pid, name: 'node.exe', creationTimeMs: 1_005 }
+    osBoundary.outsideJob.add(breakawayChild.pid)
     osBoundary.taskkill = () => {
       // Both children started after the snapshot; BASH and inJobChild stay in the job, breakawayChild does not.
       osBoundary.processTable = [SELF, BASH, SLEEP, inJobChild, breakawayChild]
       return false
     }
-    osBoundary.onTerminateJob = () => {
-      osBoundary.processTable = osBoundary.processTable.filter(
-        (row) => row.pid !== BASH.pid && row.pid !== inJobChild.pid
-      )
-    }
     expect(await forceClose(host, relayId)).toBe(true)
     expect(osBoundary.terminatedJobs).toBe(1)
-    expect(osBoundary.terminated).toEqual([SLEEP.pid, breakawayChild.pid])
+    expect(osBoundary.terminated).toEqual([BASH.pid, SLEEP.pid, breakawayChild.pid, inJobChild.pid])
     expect(host.list([relayId]).relays).toEqual([])
     await host.dispose()
   })
@@ -547,32 +548,44 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
     await host.dispose()
   })
 
-  it('waits briefly for an asynchronously terminated Windows job process to leave the process table', async () => {
+  it('catches an in-job child and its breakaway grandchild spawned after the pre-kill snapshot', async () => {
     const { host, relayId } = await spawnRelay()
-    const inJobChild = { pid: 9_005, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
-    let postJobReads = 0
+    const lateInJob = { pid: 9_005, ppid: BASH.pid, name: 'helper.exe', creationTimeMs: 1_004 }
+    const lateBreakaway = {
+      pid: 9_006,
+      ppid: lateInJob.pid,
+      name: 'node.exe',
+      creationTimeMs: 1_005
+    }
+    osBoundary.outsideJob.add(lateBreakaway.pid)
+    osBoundary.unkillable = [lateBreakaway.pid]
+    let preKillReadDone = false
     osBoundary.taskkill = () => {
-      osBoundary.processTable = [SELF, inJobChild]
-      osBoundary.spawned?.kill()
+      osBoundary.processTable = [SELF, BASH]
       osBoundary.onTableRead = () => {
-        if (osBoundary.terminatedJobs === 0) {
-          return
-        }
-        postJobReads += 1
-        if (postJobReads >= 2) {
-          osBoundary.processTable = [SELF]
+        if (!preKillReadDone) {
+          preKillReadDone = true
+          // Spawned after pre-kill expansion starts, before TerminateProcess(BASH) runs.
+          setImmediate(() => {
+            osBoundary.processTable.push(lateInJob, lateBreakaway)
+          })
         }
       }
       return false
     }
-    expect(await forceClose(host, relayId)).toBe(true)
-    expect(osBoundary.terminated).toEqual([])
+    expect(await forceClose(host, relayId)).toBe(false)
+    // Job stays held until the breakaway descendant exits; BASH and lateInJob were ended individually.
+    expect(osBoundary.terminated).toEqual([BASH.pid, lateInJob.pid, lateBreakaway.pid])
+    expect(osBoundary.terminatedJobs).toBe(0)
+
+    osBoundary.processTable = [SELF]
+    expect(await host.close(relayId, undefined)).toBe(true)
     expect(osBoundary.terminatedJobs).toBe(1)
     expect(host.list([relayId]).relays).toEqual([])
     await host.dispose()
   })
 
-  it('never proves exit after pre-kill expansion fails before terminating the Windows job', async () => {
+  it('keeps the job intact across transient pre-kill read failures so a later close retry settles cleanly', async () => {
     const { host, relayId } = await spawnRelay()
     const inJobChild = { pid: 9_007, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
     const breakawayGrandchild = {
@@ -581,29 +594,32 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       name: 'node.exe',
       creationTimeMs: 1_005
     }
+    osBoundary.outsideJob.add(breakawayGrandchild.pid)
     osBoundary.taskkill = () => {
-      // Expansion read fails transiently, then later reads only see the orphaned breakaway grandchild.
       osBoundary.processTable = [SELF, inJobChild, breakawayGrandchild]
       osBoundary.tableUnreadable = true
       return false
     }
-    osBoundary.onTerminateJob = () => {
-      osBoundary.processTable = [SELF, breakawayGrandchild]
-      osBoundary.tableUnreadable = false
-    }
 
     expect(await forceClose(host, relayId)).toBe(false)
-    expect(osBoundary.terminatedJobs).toBe(1)
-    // Subsequent retries still cannot recover the lost parent chain and must stay unproven.
-    expect(await host.close(relayId, undefined)).toBe(false)
+    await new Promise((resolve) => setImmediate(resolve))
+    // Neither the close nor deferred settleExitedJob may terminate the job while the table is unreadable.
+    expect(osBoundary.terminated).toEqual([])
+    expect(osBoundary.terminatedJobs).toBe(0)
     expect(host.list([relayId]).relays[0]).toMatchObject({
       treeCloseUnproven: true,
       treeCloseRetryable: true
     })
+
+    osBoundary.tableUnreadable = false
+    expect(await host.close(relayId, undefined)).toBe(true)
+    expect(osBoundary.terminated).toEqual([inJobChild.pid, breakawayGrandchild.pid])
+    expect(osBoundary.terminatedJobs).toBe(1)
+    expect(host.list([relayId]).relays).toEqual([])
     await host.dispose()
   })
 
-  it('observes an exited root’s in-job child before terminating the job so its breakaway grandchild stays visible', async () => {
+  it('stays fail-closed when an earlier job termination already severed the parent chain', async () => {
     const { host, relayId } = await spawnRelay()
     const inJobChild = { pid: 9_009, ppid: ROOT_PID, name: 'helper.exe', creationTimeMs: 1_004 }
     const breakawayGrandchild = {
@@ -612,22 +628,20 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       name: 'node.exe',
       creationTimeMs: 1_005
     }
-    osBoundary.taskkill = () => {
-      // ROOT already exited during taskkill; inJobChild stays in the job until terminateJob runs.
-      osBoundary.processTable = [SELF, inJobChild, breakawayGrandchild]
-      return false
-    }
+    osBoundary.outsideJob.add(breakawayGrandchild.pid)
     osBoundary.onTerminateJob = () => {
       osBoundary.processTable = [SELF, breakawayGrandchild]
     }
+    osBoundary.taskkill = () => {
+      osBoundary.processTable = [SELF, inJobChild, breakawayGrandchild]
+      void host.windowsJobs.endDetached(50)
+      return false
+    }
 
     expect(await forceClose(host, relayId)).toBe(false)
-    expect(osBoundary.terminated).toEqual([])
     expect(osBoundary.terminatedJobs).toBe(1)
-
-    osBoundary.processTable = [SELF]
-    expect(await host.close(relayId, undefined)).toBe(true)
-    expect(host.list([relayId]).relays).toEqual([])
+    expect(await host.close(relayId, undefined)).toBe(false)
+    expect(host.list([relayId]).relays[0]?.treeCloseUnproven).toBe(true)
     await host.dispose()
   })
 })
