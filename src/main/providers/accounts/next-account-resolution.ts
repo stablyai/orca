@@ -14,8 +14,7 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
@@ -67,18 +66,6 @@ function latestAccountReading(
       getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
     null
   )
-}
-
-/** A confirmed sign-out holds until the account signs in again, however old. A `stale-token` 401
- *  may be a lapsed access token the CLI renews on its next run, so it vetoes only while fresh. */
-function readingNeedsSignIn(
-  provider: OrderedAccountProvider,
-  reading: ProviderRateLimits
-): boolean {
-  const failure = reading.usageMetadata?.failureKind
-  return provider === 'claude'
-    ? failure === 'missing-credentials'
-    : reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
 }
 
 const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
@@ -177,10 +164,11 @@ export async function resolveNextHostAccount(input: {
       flags.coolingDown = true
       continue
     }
+    // A sign-out holds until the account signs in again, however old; a `stale-token` 401 may be a
+    // lapsed access token the CLI renews on its next run, so it vetoes only while fresh.
+    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
     const authRejected =
-      (latest !== null &&
-        readingNeedsSignIn(provider, latest) &&
-        account.lastAuthenticatedAt <= latest.updatedAt) ||
+      (signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt) ||
       (reading?.usageMetadata?.failureKind === 'stale-token' &&
         account.lastAuthenticatedAt <= reading.updatedAt)
     if (authRejected || (await login.checkLogin?.()) !== true) {
