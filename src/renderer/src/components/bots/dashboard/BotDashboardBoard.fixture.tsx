@@ -221,9 +221,15 @@ function openMenu(frame: HTMLElement, match: (button: HTMLButtonElement) => bool
 }
 
 // Project manager asked; the owner answers and its turn ends unconfirmed, live, with no reload.
-async function answerLive(): Promise<void> {
+async function answerLive(frame: HTMLElement): Promise<void> {
+  // The host reuses its frame: once another fixture replaced this one, stop writing to the store.
+  const rendered = frame.firstElementChild
+  const stillShown = (): boolean => rendered?.isConnected === true
   await setRendererUiLanguage('en')
   await new Promise((resolve) => setTimeout(resolve, 300))
+  if (!stillShown()) {
+    return
+  }
   const owner = BOTS[0]!
   const route = { worktreeId: folderWorkspaceKey(owner.folderWorkspaceId) }
   const paneKey = chatPaneKey(`chat-${owner.id}`)
@@ -236,6 +242,9 @@ async function answerLive(): Promise<void> {
     route
   )
   await new Promise((resolve) => setTimeout(resolve, 300))
+  if (!stillShown()) {
+    return
+  }
   setAgentStatus(
     paneKey,
     {

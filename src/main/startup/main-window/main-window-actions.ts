@@ -145,9 +145,9 @@ export function openSettingsFromSystemMenu(): void {
 /** On serve, user Quit closes desktop windows while paired clients keep the server (#15537); signals/supervisor/updates still quit the process. */
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
-    // Offscreen automation windows belong to the runtime and must survive desktop-window close.
-    // Board pop-outs close as their owner's, so a Quit keeps the board's open-as choice.
+    // A Quit, not the user closing a pop-out: the Bots board keeps its mode.
     closeDashboardPopout()
+    // Offscreen automation windows belong to the runtime and must survive desktop-window close.
     const main = mainWindow()
     for (const { window } of appWindows()) {
       if (window === main) {
