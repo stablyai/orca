@@ -6,12 +6,11 @@ import { acpMcpServer } from '../acp/launch/acp-mcp-server'
 import { readAgentConfigText } from '../mcp-servers/agent-configs/agent-config-file-write'
 import { agentMcpConfigLocations } from '../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { parseAgentMcpConfigText } from '../mcp-servers/agent-configs/agent-mcp-config-read'
+import { hasMcpEntryToolRestriction } from '../../shared/mcp/agent-mcp-bridge-entry'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const hasNonEmptyArray = (value: unknown): boolean => Array.isArray(value) && value.length > 0
 
 function parseStringHeaders(value: unknown): Record<string, string> | undefined | null {
   if (value === undefined || value === null) {
@@ -35,7 +34,7 @@ function parseHttpMcpEntry(name: string, raw: unknown): McpServer | null {
     return null
   }
   // Never forward an unfiltered session copy that would re-enable user-restricted tools.
-  if (hasNonEmptyArray(raw.disabledTools) || hasNonEmptyArray(raw.enabledTools)) {
+  if (hasMcpEntryToolRestriction(raw)) {
     return null
   }
   if (typeof raw.command === 'string' && raw.command.trim().length > 0) {

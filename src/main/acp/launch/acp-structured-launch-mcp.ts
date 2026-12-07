@@ -16,8 +16,22 @@ export type AcpLaunchMcpInputs = {
 }
 
 export async function loadAcpLaunchMcpInputs(
-  spec: AcpLaunchSpec,
-  basis: Pick<StructuredAgentLaunchBasis, 'readOnly' | 'record' | 'toolServers'>,
+  spec: Pick<
+    AcpLaunchSpec,
+    | 'agent'
+    | 'botToolsOff'
+    | 'directBridgedMcp'
+    | 'ownMcpServers'
+    | 'privateTempDirectory'
+    | 'signIn'
+    | 'launchAccount'
+    | 'sharedServer'
+  > & { dialect?: Parameters<typeof acpSpecRelays>[0]['dialect'] },
+  basis: {
+    readOnly: StructuredAgentLaunchBasis['readOnly']
+    record: { sessionId: string }
+    toolServers: StructuredAgentLaunchBasis['toolServers']
+  },
   input: {
     cwd: string
     env: Record<string, string>

@@ -132,10 +132,11 @@ async function knownRows(
   const cwd = await launch.cwd()
   const config = await agentOwnMcpConfig(launch.agent, env, cwd)
   const ompNames = launch.agent === 'omp' ? await readOmpOwnMcpNames(env, cwd) : []
+  const directBridged = acpLaunchSpecFor(launch.agent)?.directBridgedMcp === true
   const orca = await orcaRows(
     launch,
-    new Set([...config.names, ...ompNames]),
-    new Set(acpLaunchSpecFor(launch.agent)?.directBridgedMcp ? [] : config.bridged),
+    new Set([...config.names, ...ompNames, ...(directBridged ? config.suppressedBridged : [])]),
+    new Set(directBridged ? [] : config.bridged),
     status
   )
   // One row per file entry, Orca's own bridges left out (they show under Orca).

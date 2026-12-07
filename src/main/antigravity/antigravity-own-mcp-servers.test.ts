@@ -47,6 +47,10 @@ describe('readAntigravityOwnHttpMcpServersForEnv', () => {
             "serverUrl": "https://restricted2.example.com/mcp",
             "enabledTools": ["read_file"],
           },
+          "restricted-enabled-empty": {
+            "serverUrl": "https://restricted3.example.com/mcp",
+            "enabledTools": [],
+          },
           "bad-headers": {
             "url": "https://bad-headers.example.com/mcp",
             "headers": { "Authorization": "Bearer tok", "invalid": 42 },
