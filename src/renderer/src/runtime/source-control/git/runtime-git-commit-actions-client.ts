@@ -7,6 +7,9 @@ import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
+// Why: cherry-pick and revert commit on the host, so commit hooks run before it answers and it sets no deadline.
+const COMMIT_ACTION_RPC_TIMEOUT_MS = 10 * 60_000
+
 export async function createRuntimeGitBranch(
   context: RuntimeGitContext,
   name: string,
@@ -51,7 +54,7 @@ export async function cherryPickRuntimeGit(
     context.target,
     'git.cherryPick',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, beforeSend }
+    { timeoutMs: COMMIT_ACTION_RPC_TIMEOUT_MS, beforeSend }
   )
 }
 
@@ -72,7 +75,7 @@ export async function revertRuntimeGit(
     context.target,
     'git.revert',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, beforeSend }
+    { timeoutMs: COMMIT_ACTION_RPC_TIMEOUT_MS, beforeSend }
   )
 }
 
@@ -116,7 +119,7 @@ export async function sequencerContinueRuntimeGit(
     context.target,
     'git.sequencerContinue',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },
-    { timeoutMs: 30_000 }
+    { timeoutMs: COMMIT_ACTION_RPC_TIMEOUT_MS }
   )
   return typeof result === 'object' && result !== null && 'outcome' in result ? result : undefined
 }
