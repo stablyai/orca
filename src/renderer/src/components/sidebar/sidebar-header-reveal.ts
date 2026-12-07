@@ -7,3 +7,13 @@
  */
 export const SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS =
   'transition-opacity can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:focus-within:opacity-100'
+
+/** Marks a fold control pinned visible (e.g. a tour points at it); its fold partner follows. */
+export const SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE = 'data-sidebar-fold-pinned'
+
+/**
+ * The fold chevron and collapse-all share one trigger so they always show together:
+ * header hover, keyboard focus anywhere in the header, or either one being pinned.
+ */
+export const SIDEBAR_HEADER_FOLD_REVEAL_CLASS =
+  'can-hover:opacity-0 can-hover:group-hover/sidebar-header:opacity-100 can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100 can-hover:group-has-[[data-sidebar-fold-pinned]]/sidebar-header:opacity-100'

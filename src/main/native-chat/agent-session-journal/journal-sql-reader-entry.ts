@@ -19,18 +19,19 @@ import { settleJournalLazyOutputs } from './journal-stored-output'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
 import { SlowSnapshotTimer } from './journal-read-snapshot-span'
+import { JournalSqlReaderWalGap } from './journal-sql-reader-wal-gap'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
-if (
-  !parentPort ||
-  typeof workerData?.filename !== 'string' ||
-  typeof workerData.originalFilename !== 'string'
-) {
+if (!parentPort || typeof workerData?.filename !== 'string') {
+  throw new Error('journal SQL reader requires a database path and parent port')
+}
+if (typeof workerData.originalFilename !== 'string') {
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
 const idleShrink = new SqliteIdleShrinkTimer()
+const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
@@ -79,11 +80,11 @@ function takeJournalReaderReplyCredit(
       lastReleaseAt = at
     }
     const waited = at - started
-    if (
-      (at - lastReleaseAt < ReplyCredit.JOURNAL_READER_REPLY_RECENT_RELEASE_MS &&
-        waited >= ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_MS) ||
-      waited >= ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
-    ) {
+    const active = at - lastReleaseAt < ReplyCredit.JOURNAL_READER_REPLY_RECENT_RELEASE_MS
+    const limit = active
+      ? ReplyCredit.JOURNAL_READER_REPLY_CREDIT_WAIT_MS
+      : ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
+    if (waited >= limit) {
       ReplyCredit.forceJournalReaderReplyCredit(grant, bytes)
       return false
     }
@@ -134,7 +135,6 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
 port.on('close', () => idleShrink.clear())
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
-  snapshotTimer.start(operation)
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')
@@ -142,6 +142,10 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     if (fork && !operation.kind.startsWith('fork-')) {
       throw new Error('fork reader is exclusively reserved')
     }
+    if (!fork && operation.kind !== 'conversion-release') {
+      await walGap.wait()
+    }
+    snapshotTimer.start(operation)
     switch (operation.kind) {
       case 'fork-prepare':
         if (fork || conversions.size) {
@@ -194,18 +198,18 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         const prepared = source
           ? (prepareJournalDomainImport(source, from) ?? prepareEmptyConversion(source, from))
           : null
-        if (prepared) {
-          const { pages, ...header } = prepared
-          conversions.set(id, pages)
-          // A copy takes the original chat's history; the original's revision stays the original's.
-          const conversion =
-            from === operation.sessionId
-              ? header
-              : { ...header, sessionId: operation.sessionId, sourceRevision: null }
-          reply({ type: 'prepared', id, conversion })
-        } else {
+        if (!prepared) {
           reply({ type: 'prepared', id, conversion: null })
+          break
         }
+        const { pages, ...header } = prepared
+        conversions.set(id, pages)
+        // A copy takes the original chat's history; the original's revision stays the original's.
+        const conversion =
+          from === operation.sessionId
+            ? header
+            : { ...header, sessionId: operation.sessionId, sourceRevision: null }
+        reply({ type: 'prepared', id, conversion })
         break
       }
       case 'legacy-compare': {
@@ -260,22 +264,18 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       port.close()
       return
     }
-    reply({
-      type: 'failed',
-      id,
-      error:
-        operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
-          ? journalSqlSourceFailure(error)
-          : journalSqlFailure(error)
-    })
+    const failed =
+      operation.kind === 'conversion-prepare' || operation.kind === 'conversion-storage'
+        ? journalSqlSourceFailure(error)
+        : journalSqlFailure(error)
+    reply({ type: 'failed', id, error: failed })
   }
 }
 
 function openOriginal(): Database.Database | undefined {
-  if (!original && existsSync(workerData.originalFilename)) {
-    original = LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
-  }
-  return original
+  return (original ??= existsSync(workerData.originalFilename)
+    ? LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
+    : undefined)
 }
 
 /** Preserve empty saved epochs independently of legacy-source retirement. */
