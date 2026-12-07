@@ -25,7 +25,7 @@ import { answersAsTeammateDevice } from '../../hosts/teammate-views/teammate-vie
 export type StructuredChatHostPermissionVerdict =
   | ChatPermissionHostVerdict
   | { kind: 'unverified' }
-  | { kind: 'unreachable' }
+  | { kind: 'unreachable'; knownDown?: true }
 
 const HOST_PERMISSION_READ_TIMEOUT_MS = 15_000
 /** How often a held chat asks again: the host's Agent Permissions can change with no reconnect. */
@@ -55,7 +55,7 @@ export async function readStructuredChatHostPermissionVerdict(
     return { kind: 'allowed' }
   }
   if (isRuntimeHostKnownUnreachable(readRuntimeHostStatusEntry(target.environmentId)?.snapshot)) {
-    return { kind: 'unreachable' }
+    return { kind: 'unreachable', knownDown: true }
   }
   const advertised = await runtimeEnvironmentSupportsCapability(
     target.environmentId,
@@ -93,8 +93,7 @@ export async function readStructuredChatHostPermissionVerdict(
   })
 }
 
-/** `checking` until the host has answered; asked again on each regained contact, change of the
- *  requested mode and, while held, every 30s, so an updated host is let through without a reload. */
+/** Recheck on contact or mode changes, and every 30s while held unless the host is known down. */
 export function useStructuredChatHostPermissionVerdict(
   target: RuntimeClientTarget,
   agent: string
@@ -117,14 +116,18 @@ export function useStructuredChatHostPermissionVerdict(
   // Not in the key: a held chat stays held while it asks again.
   const [recheck, setRecheck] = useState(0)
   const checkAgain = useCallback(() => setRecheck((n) => n + 1), [])
-  const held = answer?.key === key && answer.verdict.kind !== 'allowed'
+  const verdict = answer?.key === key ? answer.verdict : null
+  const needsRecheck =
+    verdict !== null &&
+    verdict.kind !== 'allowed' &&
+    !(verdict.kind === 'unreachable' && verdict.knownDown)
   useEffect(() => {
-    if (!held) {
+    if (!needsRecheck) {
       return
     }
     const timer = setTimeout(() => setRecheck((n) => n + 1), HELD_RECHECK_MS)
     return () => clearTimeout(timer)
-  }, [answer, held])
+  }, [answer, needsRecheck])
   useEffect(() => {
     if (!gated || environmentId === null) {
       return
@@ -152,7 +155,6 @@ export function useStructuredChatHostPermissionVerdict(
   if (!gated) {
     return { kind: 'allowed', checkAgain }
   }
-  const verdict = answer?.key === key ? answer.verdict : null
   if (!verdict || verdict.kind === 'unreachable') {
     return { kind: 'checking', checkAgain }
   }
