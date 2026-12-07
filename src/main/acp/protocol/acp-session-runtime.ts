@@ -166,7 +166,8 @@ export class AcpSessionRuntime {
         setupAcpSession(
           initialized,
           options,
-          (method, params, schema, accepted) => this.call(method, params, schema, accepted),
+          (method, params, schema, accepted, timeoutMs) =>
+            this.call(method, params, schema, accepted, timeoutMs),
           (started) => {
             received?.(started)
             this.started = started

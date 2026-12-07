@@ -219,7 +219,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     launchedId: (launch, accountKey) =>
       antigravityBillingAccountId(launch.antigravityChatAuth, accountKey, true)
   },
-  keepsEverySession: true
+  keepsEverySession: true,
+  // A healthy resume answers in seconds; a hung one fails well before the startup ceiling.
+  reopenRecovery: { resumeTimeoutMs: 120_000 }
 } satisfies AcpLaunchSpec
 
 // agy on a home Orca owns: the saved method's settings.json and credential, apart from agy's own
