@@ -20,13 +20,19 @@ function save(sessionId: string, title: string): void {
   })
 }
 
-function writeFromOtherWindow(sessionId: string, title: string, savedAt: number): void {
+function writeFromOtherWindow(
+  sessionId: string,
+  title: string,
+  savedAt: number,
+  owner: { tabId?: string; usedAt?: number } = {}
+): void {
   const stored = JSON.parse(localStorage.getItem(TERMINAL_SESSION_NAMES_STORAGE_KEY) ?? '{}')
   stored[terminalSessionNameKey('local', sessionId)] = {
     title,
     agent: 'claude',
-    tabId: 'tab-other-window',
-    savedAt
+    tabId: owner.tabId ?? 'tab-other-window',
+    savedAt,
+    ...(owner.usedAt === undefined ? {} : { usedAt: owner.usedAt })
   }
   localStorage.setItem(TERMINAL_SESSION_NAMES_STORAGE_KEY, JSON.stringify(stored))
 }
@@ -119,6 +125,31 @@ describe('batched terminal session name writes', () => {
       tabId: 'tab-moved',
       savedAt: 200
     })
+  })
+
+  it('holds no save that storage already matched, so a later handoff from another window stands', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(100)
+    save('s', 'Name')
+    // Another window moves the name to its tab B; this window's copy still says its own tab.
+    writeFromOtherWindow('s', 'Name', 100, { tabId: 'tab-b', usedAt: 200 })
+
+    vi.setSystemTime(300)
+    batchTerminalSessionNameWrites(() => {
+      // Same name for B: storage already says so, so this changes nothing.
+      saveTerminalSessionName({
+        executionHostId: 'local',
+        sessionId: 's',
+        agent: 'claude',
+        tabId: 'tab-b',
+        title: 'Name'
+      })
+      // Before this batch ends, another window hands the name to tab C.
+      writeFromOtherWindow('s', 'Name', 100, { tabId: 'tab-c', usedAt: 250 })
+    })
+
+    const stored = JSON.parse(localStorage.getItem(TERMINAL_SESSION_NAMES_STORAGE_KEY) ?? '{}')
+    expect(stored[terminalSessionNameKey('local', 's')].tabId).toBe('tab-c')
   })
 
   it('does not bring back a declined held save after a refused write', () => {

@@ -160,6 +160,9 @@ function applyMutations(
         // Keeps a handoff's intent, so a commit against newer storage keeps the time stored then.
         resolved?.splice(-1, 1, { ...mutation, entry })
         changed = true
+      } else {
+        // Storage already holds it: nothing to hold or retry, as an unbatched save would not.
+        resolved?.pop()
       }
     } else if (current.get(mutation.key)?.tabId === mutation.forgetOwnedBy) {
       // Only while the expected tab still owns it: another window may have moved the name since.
