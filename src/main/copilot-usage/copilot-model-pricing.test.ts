@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { estimateCostUsd } from './copilot-usage-cost-estimate'
+import { parseCopilotUsageRow } from './copilot-usage-row-parsing'
 import { normalizeModelForPricing, resolveCopilotTokenRates } from './copilot-model-pricing'
+import type { CopilotUsageRow } from './types'
 
 describe('copilot model pricing', () => {
   it('normalizes Codex-style GPT aliases and reasoning tiers', () => {
@@ -27,6 +29,84 @@ describe('copilot model pricing', () => {
       longContextOutputTokens: 0
     })
     expect(cost).toBeCloseTo(0.1, 5)
+  })
+
+  it('prices Gemini Pro long-context requests above the 200k prompt gate', () => {
+    const noLongContext = {
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
+    }
+    expect(resolveCopilotTokenRates('gemini-2.5-pro')).toMatchObject({
+      longContextThresholdTokens: 200_000,
+      longContext: { input: 2.5, output: 15 }
+    })
+    const gemini25Long = estimateCostUsd('gemini-2.5-pro', {
+      inputTokens: 300_000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      longContextInputTokens: 300_000,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
+    })
+    const gemini25ShortTier = estimateCostUsd('gemini-2.5-pro', {
+      inputTokens: 300_000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      ...noLongContext
+    })
+    expect(gemini25Long).toBeCloseTo(0.75, 5)
+    expect(gemini25ShortTier).toBeCloseTo(0.375, 5)
+
+    const gemini31Long = estimateCostUsd('gemini-3.1-pro', {
+      inputTokens: 300_000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      longContextInputTokens: 300_000,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
+    })
+    const gemini31Base = estimateCostUsd('gemini-3.1-pro', {
+      inputTokens: 100_000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      ...noLongContext
+    })
+    expect(gemini31Long).toBeCloseTo(1.2, 5)
+    expect(gemini31Base).toBeCloseTo(0.2, 5)
+  })
+
+  it('marks gemini-2.5-pro rows above the Google long-context gate before aggregation', () => {
+    const row = (overrides: Partial<CopilotUsageRow>): CopilotUsageRow => ({
+      id: 1,
+      session_id: 'session-1',
+      event_id: 'evt-1',
+      model: 'gemini-2.5-pro',
+      copilot_usage_model: null,
+      input_tokens: 100,
+      output_tokens: 10,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      reasoning_tokens: 0,
+      created_at: '2026-05-01T10:00:00.000Z',
+      cwd: null,
+      ...overrides
+    })
+    expect(
+      parseCopilotUsageRow(row({ input_tokens: 300_000, output_tokens: 10 }))
+        ?.longContextInputTokens
+    ).toBe(300_000)
+    expect(
+      parseCopilotUsageRow(row({ input_tokens: 100_000, output_tokens: 10 }))
+        ?.longContextInputTokens
+    ).toBe(0)
   })
 
   it('prices a single gpt-5.4 long-context request at the long-context tier', () => {

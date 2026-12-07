@@ -21,6 +21,13 @@ export type CopilotTokenRates = {
   longContextThresholdTokens?: number
 }
 
+const GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS = 200_000
+
+const GEMINI_31_PRO_LONG_CONTEXT_RATES: Omit<
+  CopilotTokenRates,
+  'longContext' | 'longContextThresholdTokens'
+> = { input: 4, cachedInput: 0.4, output: 18, cacheWrite: 4 }
+
 const UNPRICED_LABELS = new Set(['auto', 'default', 'unknown'])
 
 const DATED_SNAPSHOT_SUFFIX = /^\d{4}-\d{2}-\d{2}$/
@@ -42,15 +49,36 @@ const COPILOT_OPENAI_PRICING: Record<string, CopilotTokenRates> = {
 
 // Why: Google AI Gemini API list prices (USD per 1M tokens), ai.google.dev/gemini-api/docs/pricing — checked 2026-12-06.
 const GEMINI_MODEL_PRICING: Record<string, CopilotTokenRates> = {
-  'gemini-2.5-pro': { input: 1.25, cachedInput: 0.31, output: 10, cacheWrite: 1.25 },
+  'gemini-2.5-pro': {
+    input: 1.25,
+    cachedInput: 0.31,
+    output: 10,
+    cacheWrite: 1.25,
+    longContextThresholdTokens: GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS,
+    longContext: { input: 2.5, cachedInput: 0.25, output: 15, cacheWrite: 2.5 }
+  },
   'gemini-2.5-flash': { input: 0.3, cachedInput: 0.075, output: 2.5, cacheWrite: 0.3 },
   'gemini-2.5-flash-lite': { input: 0.1, cachedInput: 0.01, output: 0.4, cacheWrite: 0.1 },
   'gemini-2.0-flash': { input: 0.1, cachedInput: 0.025, output: 0.4, cacheWrite: 0.1 },
   'gemini-2.0-flash-lite': { input: 0.075, cachedInput: 0.01875, output: 0.3, cacheWrite: 0.075 },
   'gemini-1.5-pro': { input: 1.25, cachedInput: 0.3125, output: 5, cacheWrite: 1.25 },
   'gemini-1.5-flash': { input: 0.075, cachedInput: 0.01875, output: 0.3, cacheWrite: 0.075 },
-  'gemini-3-pro-preview': { input: 2, cachedInput: 0.2, output: 12, cacheWrite: 2 },
-  'gemini-3.1-pro': { input: 2, cachedInput: 0.2, output: 12, cacheWrite: 2 }
+  'gemini-3-pro-preview': {
+    input: 2,
+    cachedInput: 0.2,
+    output: 12,
+    cacheWrite: 2,
+    longContextThresholdTokens: GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS,
+    longContext: GEMINI_31_PRO_LONG_CONTEXT_RATES
+  },
+  'gemini-3.1-pro': {
+    input: 2,
+    cachedInput: 0.2,
+    output: 12,
+    cacheWrite: 2,
+    longContextThresholdTokens: GEMINI_PROMPT_LONG_CONTEXT_THRESHOLD_TOKENS,
+    longContext: GEMINI_31_PRO_LONG_CONTEXT_RATES
+  }
 }
 
 // Why: xAI public API list prices (USD per 1M tokens), docs.x.ai/docs/models — checked 2026-12-06.
