@@ -755,7 +755,9 @@
       "discardDrawingTitle": "Удалить рисунок (Esc)",
       "positionCenter": "По центру",
       "annotateHint": "Нажмите на элемент · Shift+щелчок для выбора нескольких · ↑↓ переход по DOM",
-      "grabHint": "Нажмите или наведите · Shift+щелчок для выбора нескольких · ↑↓ переход · C копировать · S снимок"
+      "annotateHintNoNav": "Нажмите на элемент · Shift+щелчок для выбора нескольких",
+      "grabHint": "Нажмите или наведите · Shift+щелчок для выбора нескольких · ↑↓ переход · C копировать · S снимок",
+      "grabHintNoNav": "Нажмите или наведите · Shift+щелчок для выбора нескольких · C копировать · S снимок"
     },
     "profileCookieClear": {
       "label": "Файлы cookie",
@@ -2758,7 +2760,13 @@
         "invalidServerUrl": "Введите действительный URL сервера Gitea, начинающийся с http:// или https://.",
         "saveServerUrl": "Сохранить",
         "serverUrlLabel": "URL сервера Gitea",
-        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Публичные репозитории определяются по их удалённым адресам Git. Для приватных репозиториев задайте <tokenEnv>{{tokenEnv}}</tokenEnv> и укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "saveFailed": "Не удалось сохранить URL сервера Gitea.",
+        "envOverrideNotice": "Переменная <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> задана в этой среде и переопределяет URL, сохранённый в Настройках.",
+        "remoteHostUnsupported": "Обновите Orca на этом хосте или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, чтобы настроить URL сервера Gitea.",
+        "loadFailed": "Не удалось загрузить сохранённый URL сервера Gitea для этого хоста.",
+        "retryLoad": "Повторить"
       }
     },
     "deleteAccount": {
@@ -4607,8 +4615,7 @@
         "workspaceSection": "Рабочее пространство",
         "noWorkspaceYet": "Пока нет",
         "issueDescriptionLabel": "Описание задачи",
-        "namedUserUpdatedIssue": "{{name}} обновил(а) задачу · {{time}}",
-        "someoneUpdatedIssue": "Кто-то обновил задачу · {{time}}"
+        "issueUpdated": "Обновлено {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Открыть рабочее пространство",
@@ -22582,7 +22589,6 @@
         "botToolsNeedStatusHooks": "Ботам {{agent}} нужны «Хуки статуса агентов»: через них инструменты бота действуют от имени бота. Включите их для {{agent}} в разделе «Агенты» настроек, затем начните новый чат.",
         "botToolsGatewayOutdated": "Шлюз {{agent}} всё ещё работает со старой версией плагина Orca, поэтому инструменты этого бота не могут действовать от его имени. Выполните `hermes gateway stop`, затем начните новый чат.",
         "launchPreparationFailed": "Orca не удалось подготовить запуск {{agent}} на компьютере, на котором работает этот чат.",
-        "conversationOpenElsewhere": "Codex всё ещё держит этот разговор открытым. Повторите попытку чуть позже или закройте другие терминалы Codex.",
         "conversationOpenInTerminal": "{{agent}} уже работает с этим разговором в другом терминале. Завершите {{agent}} там или закройте этот терминал, чтобы продолжить здесь.",
         "chooseClaudeAccount": "Выберите или добавьте учётную запись в настройках учётных записей Claude.",
         "chooseClaudeAccountThenRunCommand": "Выберите или добавьте учётную запись в настройках учётных записей Claude, затем выполните /{{command}} снова.",
@@ -22835,6 +22841,7 @@
         "autoReviewApproveHint": "{{agent}} может один раз повторить именно это действие. Его проверка всё равно оценит повтор.",
         "truncatedResponse": "Ответ поставщика обрезан (исходный размер: {{bytes}} байт).",
         "accountSwitch": "Текущий ход завершится с прежней учётной записью ({{from}}). Агент обработает ваше следующее сообщение с новой учётной записью ({{to}}).",
+        "antigravityNativeAccountChanged": "Локальная учётная запись Antigravity изменилась. Перед запуском agy снова выберите учётную запись в разделе «Учётные записи ИИ-провайдеров».",
         "accountNotMoved": "Не удалось перенести этот чат на {{to}}: {{reason}}",
         "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
         "forkedFrom": "Ответвление от",
@@ -24722,9 +24729,7 @@
         "stepBlocked": "Закройте или очистите заметки, чтобы переключать изображения",
         "title": "Заметки",
         "undo": "Отменить",
-        "zoom": "Масштаб",
         "zoomIn": "Увеличить",
-        "zoomOut": "Уменьшить",
         "annotateTooLarge": "Это изображение слишком большое, чтобы рисовать на нём заметки (более 33 мегапикселей).",
         "imageNotReady": "Изображение ещё не готово.",
         "closeNoMessageBox": "Нет поля сообщения.",
@@ -24751,8 +24756,7 @@
         "waitOver": "Ожидание закончилось"
       },
       "harnessSwitch": {
-        "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
-        "switchTo": "Переключить на {{agent}}"
+        "pendingNextTurn": "Следующее сообщение получит агент {{agent}}"
       },
       "lookAround": {
         "turnedOff_one": "Осмотр отключён из-за сбоев подряд: {{count}}. Включить его снова можно в настройках.",
@@ -27971,17 +27975,7 @@
       "addEmoji": "Добавить эмодзи",
       "addEmojiTooltip": "Добавить эмодзи (или введите :)",
       "noEmojiFound": "Эмодзи не найдены",
-      "labels": "Метки: {{labels}}",
-      "peek": {
-        "closed": "закрыт",
-        "open": "открыт",
-        "merged": "слит",
-        "draft": "черновик",
-        "failing": "не пройдены",
-        "running": "выполняются",
-        "cancelled": "отменены",
-        "passing": "пройдены"
-      }
+      "labels": "Метки: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Обновите удалённую среду выполнения, чтобы менять ссылки рабочего пространства",
@@ -31251,8 +31245,6 @@
         "note": "Срабатывает один раз. Войдите там в Slack под своей учётной записью; Orca Cloud передаст одобрение обратно на {{host}}.",
         "noteUntilHere": "Срабатывает один раз, до {{time}}. Войдите там в Slack под своей учётной записью.",
         "noteHere": "Срабатывает один раз. Войдите там в Slack под своей учётной записью.",
-        "openOn": "Открыть Slack на {{host}}",
-        "otherDevice": "Одобрить на другом устройстве",
         "linkLabel": "Ссылка для одобрения в Slack",
         "copied": "Скопировано"
       },
@@ -31581,7 +31573,6 @@
         "many": "{{bots}} сейчас отвечают на GitHub. Они не будут отвечать, пока вы снова не войдёте как @{{login}}."
       },
       "pill": {
-        "on": "<name/> на GitHub",
         "saved": "GitHub сохранил ваши изменения",
         "addedRepositories_one": "Добавлен {{count}} репозиторий",
         "addedRepositories_other": "Добавлено {{count}} репозитория",
@@ -31590,7 +31581,6 @@
         "added": "Добавлено: {{names}}",
         "adding": "Добавление <name/> в GitHub",
         "stop": "Прекратить добавление {{name}} в GitHub",
-        "review": "Проверить",
         "expand": "Развернуть",
         "stopTip": "Остановить"
       },

@@ -120,6 +120,10 @@ export function SidebarBotsSection({
     [savedEntries]
   )
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
+  const sortSignals = useMemo(
+    () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
+    [savedFacts]
+  )
   // Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace.
   const asleepIds = useMemo(
     () =>
@@ -137,7 +141,7 @@ export function SidebarBotsSection({
       ),
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.

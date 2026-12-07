@@ -2398,7 +2398,16 @@
     "integrations": {
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca deinen Token nur an deinen Gitea-Host sendet.",
-        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>)."
+        "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
+        "invalidServerUrl": "Gib eine gültige http://- oder https://-URL für den Gitea-Server ein.",
+        "serverUrlPlaceholder": "https://git.company.com",
+        "serverUrlLabel": "Gitea-Server-URL",
+        "saveServerUrl": "Speichern",
+        "saveFailed": "Die Gitea-Server-URL konnte nicht gespeichert werden.",
+        "envOverrideNotice": "<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> ist in dieser Umgebung gesetzt und überschreibt die in den Einstellungen gespeicherte URL.",
+        "remoteHostUnsupported": "Aktualisiere Orca auf diesem Host oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, um die Gitea-Server-URL zu konfigurieren.",
+        "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden.",
+        "retryLoad": "Erneut versuchen"
       }
     }
   },
@@ -4129,8 +4138,7 @@
         "workspaceSection": "Arbeitsbereich",
         "noWorkspaceYet": "Noch keiner",
         "issueDescriptionLabel": "Issue-Beschreibung",
-        "namedUserUpdatedIssue": "{{name}} hat das Issue aktualisiert · {{time}}",
-        "someoneUpdatedIssue": "Jemand hat das Issue aktualisiert · {{time}}"
+        "issueUpdated": "Aktualisiert {{time}}"
       },
       "LinearItemDrawer": {
         "04008e6c46": "Arbeitsbereich starten",
@@ -15303,6 +15311,9 @@
           "shownPluginCount_one": "{{count}} passendes Plugin angezeigt, einschließlich dieses Plugins",
           "shownPluginCount_other": "{{count}} passende Plugins angezeigt, einschließlich dieses Plugins",
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
+        },
+        "DeepSeekAccountsSection": {
+          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
         }
       },
       "right": {
@@ -21395,7 +21406,6 @@
         "botToolsNeedStatusHooks": "{{agent}}-Bots brauchen Agentenstatus-Hooks: Über sie handeln die Werkzeuge eines Bots als dieser Bot. Aktiviere sie für {{agent}} unter Einstellungen → Agenten und starte dann einen neuen Chat.",
         "botToolsGatewayOutdated": "Das Gateway von {{agent}} läuft noch mit einer älteren Version des Orca-Plugins, daher können die Werkzeuge dieses Bots nicht als der Bot handeln. Führe `hermes gateway stop` aus und starte dann einen neuen Chat.",
         "launchPreparationFailed": "Orca konnte den Start von {{agent}} auf dem Computer, auf dem dieser Chat läuft, nicht vorbereiten.",
-        "conversationOpenElsewhere": "Codex hält diese Unterhaltung noch offen. In einem Moment erneut versuchen oder andere Codex-Terminals schließen.",
         "conversationOpenInTerminal": "{{agent}} führt diese Unterhaltung bereits in einem anderen Terminal aus. Dort {{agent}} beenden oder das Terminal schließen, um hier fortzufahren.",
         "chooseClaudeAccount": "In den Einstellungen unter Claude-Konten ein Konto auswählen oder hinzufügen.",
         "chooseClaudeAccountThenRunCommand": "In den Einstellungen unter Claude-Konten ein Konto auswählen oder hinzufügen und anschließend /{{command}} erneut ausführen.",
@@ -21637,6 +21647,7 @@
         "autoReviewApproveHint": "{{agent}} darf genau diese Aktion einmal erneut versuchen. Die Prüfung kontrolliert auch diesen erneuten Versuch.",
         "truncatedResponse": "Anbieterantwort gekürzt (ursprüngliche Größe: {{bytes}} Bytes).",
         "accountSwitch": "Dieser Durchgang wird mit {{from}} abgeschlossen. Deine nächste Nachricht verwendet {{to}}.",
+        "antigravityNativeAccountChanged": "Das native Antigravity-Konto hat sich geändert. Wähle das Konto unter „Konten bei KI-Anbietern“ erneut aus, bevor du agy startest.",
         "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
         "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
         "forkedFrom": "Abgezweigt von",
@@ -23360,9 +23371,7 @@
         "stepBlocked": "Schließe oder leere die Notizen, um zwischen Bildern zu wechseln",
         "title": "Notizen",
         "undo": "Rückgängig",
-        "zoom": "Zoom",
         "zoomIn": "Vergrößern",
-        "zoomOut": "Verkleinern",
         "annotateTooLarge": "Dieses Bild ist zu groß, um Notizen darauf zu zeichnen (über 33 Megapixel).",
         "imageNotReady": "Das Bild ist noch nicht bereit.",
         "closeNoMessageBox": "Kein Nachrichtenfeld.",
@@ -26405,17 +26414,7 @@
       "addEmoji": "Emoji hinzufügen",
       "addEmojiTooltip": "Emoji hinzufügen (oder : eingeben)",
       "noEmojiFound": "Kein Emoji gefunden",
-      "labels": "Labels: {{labels}}",
-      "peek": {
-        "closed": "geschlossen",
-        "open": "offen",
-        "merged": "gemergt",
-        "draft": "Entwurf",
-        "failing": "fehlschlagend",
-        "running": "ausstehend",
-        "cancelled": "abgebrochen",
-        "passing": "erfolgreich"
-      }
+      "labels": "Labels: {{labels}}"
     },
     "attachments": {
       "updateRuntime": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs zu ändern",
@@ -26491,6 +26490,9 @@
     }
   },
   "updates": {
+    "releaseNotReady": {
+      "title": "Noch kein Update"
+    },
     "installOnQuit": {
       "title": "Update bereit zur Installation",
       "summary": "Orca beenden. Nach der Installation erneut öffnen.",
@@ -28404,14 +28406,12 @@
         "many": "{{bots}} antworten jetzt auf GitHub. Sie stoppen, bis du dich wieder als @{{login}} anmeldest."
       },
       "pill": {
-        "on": "<name/> ist auf GitHub",
         "saved": "GitHub hat deine Änderungen gespeichert",
         "addedRepositories_one": "{{count}} Repository hinzugefügt",
         "addedRepositories_other": "{{count}} Repositorys hinzugefügt",
         "added": "{{names}} hinzugefügt",
         "adding": "GitHub-Einrichtung für <name/>",
         "stop": "Hinzufügen von {{name}} zu GitHub stoppen",
-        "review": "Prüfen",
         "expand": "Ausklappen",
         "stopTip": "Stoppen"
       },
@@ -29492,8 +29492,6 @@
         "note": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an; Orca Cloud gibt die Genehmigung an {{host}} weiter.",
         "noteUntilHere": "Funktioniert einmal, bis {{time}}. Melde dich dort mit deinem eigenen Konto bei Slack an.",
         "noteHere": "Funktioniert einmal. Melde dich dort mit deinem eigenen Konto bei Slack an.",
-        "openOn": "Slack auf {{host}} öffnen",
-        "otherDevice": "Auf einem anderen Gerät genehmigen",
         "linkLabel": "Slack-Genehmigungslink",
         "copied": "Kopiert"
       }

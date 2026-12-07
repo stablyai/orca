@@ -30,6 +30,7 @@ export function getGrokAccountStatus(): GrokAccountStatus {
     email: session.email,
     teamId: session.teamId,
     tokenFresh: isGrokAccessTokenFresh(session),
+    usageSupported: !readResult.cursorIssued,
     error: null
   }
 }

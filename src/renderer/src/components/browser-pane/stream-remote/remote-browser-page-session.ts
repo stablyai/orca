@@ -23,6 +23,11 @@ export type RemoteBrowserRpcCall = <TResult>(
 
 export type RemoteBrowserPageHandle = { environmentId: string; remotePageId: string }
 
+export type RemoteBrowserTabInfoAdmission = {
+  isCurrent: () => boolean
+  apply: (tab: BrowserTabInfo, onApplied?: (tab: BrowserTabInfo) => void) => boolean
+}
+
 export type RemoteBrowserPageSessionDeps = {
   tokens: RemoteBrowserOperationTokens
   callRpc: RemoteBrowserRpcCall
@@ -96,10 +101,7 @@ export class RemoteBrowserPageSession {
     this.applyObservedWrite(() => update(token.tabId, { loading }, owner))
   }
 
-  captureTabInfoAdmission(token: RemoteBrowserOperationToken): {
-    isCurrent: () => boolean
-    apply: (tab: BrowserTabInfo, onApplied?: (tab: BrowserTabInfo) => void) => boolean
-  } {
+  captureTabInfoAdmission(token: RemoteBrowserOperationToken): RemoteBrowserTabInfoAdmission {
     const id = ++this.nextObservationId
     const active = this.deps.tokens.isCurrent(token)
     if (active) {
@@ -192,11 +194,15 @@ export class RemoteBrowserPageSession {
     return (await this.ensureRemotePageWithTab(token, navigating))?.pageId ?? null
   }
 
-  /** Like `ensureRemotePage`, returning any tab metadata already fetched so callers skip a duplicate `browser.tabShow`. */
+  /** Like `ensureRemotePage`, returning any tab metadata already fetched with its pre-wire admission so callers skip a duplicate `browser.tabShow` without overwriting newer observations. */
   async ensureRemotePageWithTab(
     token: RemoteBrowserOperationToken,
     navigating = false
-  ): Promise<{ pageId: string; tab: BrowserTabInfo | null } | null> {
+  ): Promise<
+    | { pageId: string; tab: BrowserTabInfo; tabAdmission: RemoteBrowserTabInfoAdmission }
+    | { pageId: string; tab: null; tabAdmission: null }
+    | null
+  > {
     const { tokens } = this.deps
     if (!tokens.isCurrent(token)) {
       return null
@@ -205,23 +211,35 @@ export class RemoteBrowserPageSession {
     if (existingHandle?.environmentId !== token.environmentId) {
       // Switch point: a frame-drawn host tab has no handle, but its row id is the host's page id; any other row creates.
       const row = token.tabId && this.deps.frameDrawnServerTab?.(token.environmentId, token.tabId)
+      let adoptedAdmission: RemoteBrowserTabInfoAdmission | null = null
       const adopted =
         ORCA_LAYOUT_OWNER_IS_MAIN && row
-          ? await adoptHostPage(this.deps, (probe) => this.readTabInfo(probe), token)
+          ? await adoptHostPage(
+              this.deps,
+              (probe) => {
+                // Capture admission before awaiting browser.tabShow so newer navigations or observations win.
+                adoptedAdmission = this.captureTabInfoAdmission(probe)
+                return this.readTabInfo(probe)
+              },
+              token
+            )
           : undefined
       if (adopted !== undefined) {
-        return adopted
+        return adopted && adoptedAdmission
+          ? { pageId: adopted.pageId, tab: adopted.tab, tabAdmission: adoptedAdmission }
+          : null
       }
       const createdPageId = await this.createRemotePage(token, navigating)
-      return createdPageId ? { pageId: createdPageId, tab: null } : null
+      return createdPageId ? { pageId: createdPageId, tab: null, tabAdmission: null } : null
     }
+    const pageToken = { ...token, remotePageId: existingHandle.remotePageId }
     tokens.setRemotePage(existingHandle.remotePageId)
+    const tabAdmission = this.captureTabInfoAdmission(pageToken)
     try {
-      const cachedTab = await this.readTabInfo({
-        ...token,
-        remotePageId: existingHandle.remotePageId
-      })
-      return cachedTab ? { pageId: existingHandle.remotePageId, tab: cachedTab } : null
+      const cachedTab = await this.readTabInfo(pageToken)
+      return cachedTab
+        ? { pageId: existingHandle.remotePageId, tab: cachedTab, tabAdmission }
+        : null
     } catch (error) {
       if (!isRemoteBrowserPageMissingError(error)) {
         throw error

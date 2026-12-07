@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -60,4 +60,19 @@ it('does not publish the plugin when hooks are disabled during the retry', async
 
   expect(existsSync(join(pluginsDir, AMP_PLUGIN_FILE))).toBe(false)
   expect(readdirSync(pluginsDir)).toEqual([])
+})
+
+it('does not overwrite an unmanaged plugin created before rename completes', async () => {
+  const pluginPath = join(pluginsDir, AMP_PLUGIN_FILE)
+  const customContent = '// user custom plugin\nexport default {}\n'
+  refuseFirstRename(() => {
+    writeFileSync(pluginPath, customContent, 'utf8')
+  })
+
+  const status = await new AmpHookService().install()
+
+  expect(status.state).toBe('partial')
+  expect(status.managedHooksPresent).toBe(false)
+  expect(readFileSync(pluginPath, 'utf8')).toBe(customContent)
+  expect(readdirSync(pluginsDir).filter((name) => name.endsWith('.tmp'))).toEqual([])
 })
