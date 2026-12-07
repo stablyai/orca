@@ -156,12 +156,13 @@ export function createNativeChatComposerWorkspaceSelector(
         : null
       const rawBranch = row?.branch?.replace(/^refs\/heads\//, '')
       const repoName = repo?.displayName?.trim()
-      // Show the repo name when the checkout label duplicates the branch beside the branch picker.
+      // Show the repo name when an unpinned checkout label duplicates the branch beside the branch picker.
       const checkout =
         kind &&
         kind !== 'folder' &&
         identity?.kind === 'branch' &&
         rawBranch === identity.branchName &&
+        row?.displayNameMode !== 'fixed' &&
         row?.displayName === rawBranch &&
         repoName &&
         repoName !== identity.branchName
