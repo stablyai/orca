@@ -78,7 +78,7 @@ function publish(
     return
   }
   const flow = { ...next, flowId: current.id, owner: current.owner, intent: current.intent }
-  antigravityChatSignIn.set({ auth: auth ?? value.auth, flow })
+  antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   if (settled(next.phase)) {
     current.ended.abort()
   }
@@ -258,11 +258,12 @@ export function readAntigravityChatSignInStatus(
   owner: string
 ): accountTypes.AntigravityChatSignInStatus {
   const { value, revision } = antigravityChatSignIn.get()
+  const invalidation = value.invalidation ? { invalidation: value.invalidation } : {}
   if (!value.flow) {
-    return { revision, auth: value.auth, flow: null }
+    return { revision, auth: value.auth, flow: null, ...invalidation }
   }
   const { owner: starter, ...state } = value.flow
   const { phase, error } = state
   const flow = starter === owner ? state : { flowId: null, phase, ...(error ? { error } : {}) }
-  return { revision, auth: value.auth, flow }
+  return { revision, auth: value.auth, flow, ...invalidation }
 }
