@@ -61,16 +61,21 @@ it.each([
 ])('keeps a view zone after line 12 in place when a sync $name', ({ edit }) => {
   const lines = Array.from({ length: 30 }, (_, index) => `L${index + 1}`)
   const { model, editorInstance } = createEditor(lines.join('\n'))
-  let zoneId = ''
   editorInstance.changeViewZones((accessor) => {
-    zoneId = accessor.addZone({
+    accessor.addZone({
       afterLineNumber: 12,
       heightInPx: 20,
       domNode: document.createElement('div')
     })
   })
+  // The zone sits after the one line whose next line starts a zone's height further down.
+  const lineHeight = editorInstance.getOption(monaco.editor.EditorOption.lineHeight)
   const zoneLine = (): number | undefined =>
-    editorInstance.getWhitespaces().find((whitespace) => whitespace.id === zoneId)?.afterLineNumber
+    Array.from({ length: model.getLineCount() - 1 }, (_, index) => index + 1).find(
+      (line) =>
+        editorInstance.getTopForLineNumber(line + 1) - editorInstance.getTopForLineNumber(line) >
+        lineHeight
+    )
 
   const next = edit(lines).join('\n')
   syncContentUpdate(editorInstance, next)
