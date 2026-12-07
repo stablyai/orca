@@ -7,7 +7,6 @@ import {
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
-import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '@/components/sidebar/sidebar-header-reveal'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,7 +30,7 @@ import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bo
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { botErrorMessage } from './bot-presentation'
@@ -46,7 +45,7 @@ import {
   botPreviewSignal,
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
-import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
+import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
@@ -83,7 +82,6 @@ export function SidebarBotsSection({
   const deleteGroup = useBotGroupDelete()
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
-  const [optionsMenuOpen, setOptionsMenuOpen] = useState(false)
   const openNewBot = (): void => {
     setNewMenuOpen(false)
     setNewBotOpen(true)
@@ -286,24 +284,12 @@ export function SidebarBotsSection({
           collapsed ? null : (
             <>
               {hasEntries ? (
-                // Search and options show on header hover; New stays put, as in Projects.
-                <div
-                  className={cn(
-                    'flex shrink-0 items-center gap-1',
-                    SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-                    (searchOpen || optionsMenuOpen) && 'can-hover:opacity-100'
-                  )}
-                >
-                  <BotSidebarSearchButton
-                    open={searchOpen}
-                    buttonRef={search.buttonRef}
-                    onToggle={search.toggleOpen}
-                  />
-                  <BotSidebarOptionsMenu
-                    entries={savedEntries}
-                    onMenuOpenChange={setOptionsMenuOpen}
-                  />
-                </div>
+                <BotSidebarHeaderTools
+                  entries={savedEntries}
+                  searchOpen={searchOpen}
+                  searchButtonRef={search.buttonRef}
+                  onToggleSearch={search.toggleOpen}
+                />
               ) : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
