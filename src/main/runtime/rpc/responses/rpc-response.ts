@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { SSH_REMOVE_MANAGED_ACTIVE } from '../../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
@@ -86,6 +87,7 @@ export function errorResponse(
 const COMPUTER_PASSTHROUGH_CODES: ReadonlySet<string> = new Set(Object.values(COMPUTER_ERROR_CODES))
 const LINEAR_PASSTHROUGH_CODES: ReadonlySet<string> = new Set(LINEAR_ERROR_CODES)
 const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
+  SSH_REMOVE_MANAGED_ACTIVE,
   ...CONNECTOR_ACT_ERROR_CODES,
   ...RECIPE_VM_REFUSAL_CODES,
   WORKTREE_CREATE_COLLISION_CODE,

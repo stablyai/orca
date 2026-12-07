@@ -1522,7 +1522,8 @@
         "hostNotFound": "Host not found",
         "passphraseRequired": "Cannot parse privateKey: Encrypted private OpenSSH key detected, but no passphrase given",
         "permissionDenied": "Permission denied",
-        "permissionDeniedPublickey": "Permission denied (publickey)"
+        "permissionDeniedPublickey": "Permission denied (publickey)",
+        "removeManagedActive": "In Remote Orca Servers, choose Stop… first, or Forget… if the host is gone."
       }
     },
     "shortcuts": {

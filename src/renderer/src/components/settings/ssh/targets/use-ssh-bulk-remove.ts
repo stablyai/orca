@@ -5,8 +5,6 @@ import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { useTranslate } from '@/i18n/use-translate'
 import { resolveSshHostRemoval } from '../../../sidebar/host-lifecycle/ssh-host-remove-resolution'
 import { refusesManagedSshHostRemoval } from './SshManagedHostRemoveDialog'
 import type { SshBulkRemoveRequest, SshBulkRemoveResult } from './SshTargetDestructiveActions'
@@ -31,7 +29,6 @@ export function useSshBulkRemove(args: {
   ) => void
   finishBulkRemove: (result: SshBulkRemoveResult) => Promise<void>
 } {
-  const t = useTranslate()
   const mountedRef = useMountedRef()
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
   // Retain click-time skip decisions until the confirmed removal finishes.
@@ -43,10 +40,7 @@ export function useSshBulkRemove(args: {
       skipped: skippedRef.current,
       failed: result.failed.map(({ target, error }) => ({
         label: target.label,
-        message: extractIpcErrorMessage(
-          error,
-          t('auto.components.settings.SshPane.c2a69510e3', 'Failed to remove target')
-        )
+        error
       }))
     })
     skippedRef.current = []

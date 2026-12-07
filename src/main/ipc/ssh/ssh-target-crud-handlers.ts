@@ -39,6 +39,10 @@ import {
   setDesktopBrowserBridgeHostStopped
 } from '../browser/desktop-browser-bridge-reconcile'
 import { isRemoteCliControlAllowed } from '../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import {
+  SshTargetRemovalError,
+  sshTargetRemovalReply
+} from '../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
 
 // Add/import can re-adopt orphaned workspaces; report them so the renderer refreshes repo ownership.
 function takeRepoReadoptions(): SshRepoReadoption[] {
@@ -119,14 +123,8 @@ function assertNotRuntimeOwned(targetId: string, action: string): void {
 async function assertNotManagedServerHost(targetId: string): Promise<void> {
   const target = getSshTargetRegistryStore()!.getTarget(targetId)
   if (target && isManagedOrcadSshTarget(target) && !(await isAbandonedOrcadClaim(target))) {
-    throw managedServerHostRemovalError()
+    throw new SshTargetRemovalError()
   }
-}
-
-function managedServerHostRemovalError(): Error {
-  return new Error(
-    'Orca runs on this host. Use Stop… under Settings › Orca on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
-  )
 }
 
 /** A claim naming no saved server or pending move has no Stop or Forget left to free it. */
@@ -188,7 +186,7 @@ function assertRemovalNotRefusedNow(id: string): void {
   const target = getSshTargetRegistryStore()!.getTarget(id)
   // Queueing would wait out a whole deploy; a claim still being worked on is not abandoned.
   if (target && isManagedOrcadSshTarget(target) && targetLifecycleInFlight.has(id)) {
-    throw managedServerHostRemovalError()
+    throw new SshTargetRemovalError()
   }
 }
 
@@ -230,9 +228,13 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
     updateSshTarget(args.id, args.updates)
   )
 
-  handle('ssh:removeTarget', (args: { id: string }) => removeSshTarget(args.id))
+  handle('ssh:removeTarget', (args: { id: string }) =>
+    sshTargetRemovalReply(() => removeSshTarget(args.id))
+  )
 
-  handle('ssh:checkRemoveTarget', (args: { id: string }) => checkSshTargetRemoval(args.id))
+  handle('ssh:checkRemoveTarget', (args: { id: string }) =>
+    sshTargetRemovalReply(() => checkSshTargetRemoval(args.id))
+  )
 
   handle('ssh:importConfig', async (args?: { reAdopt?: boolean }) => {
     const { targets, repoReadoptions } =

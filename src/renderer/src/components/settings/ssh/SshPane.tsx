@@ -31,7 +31,8 @@ import {
   refusesManagedSshHostRemoval,
   SshManagedHostRemoveDialog
 } from './targets/SshManagedHostRemoveDialog'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { sshTargetRemovalErrorMessage } from '@/ssh/ssh-target-removal-error'
+import { unwrapSshTargetRemovalReply } from '../../../../../shared/remote-runtime/ssh/ssh-target-removal-refusal'
 import { resolveSshHostRemoval } from '../../sidebar/host-lifecycle/ssh-host-remove-resolution'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { toSshExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -194,7 +195,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   }
 
   const removeTargetQuietly = async (id: string): Promise<void> => {
-    await window.api.ssh.removeTarget({ id })
+    unwrapSshTargetRemovalReply(await window.api.ssh.removeTarget({ id }))
   }
 
   const handleRemove = async (id: string): Promise<void> => {
@@ -207,9 +208,10 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
     } catch (err) {
       if (mountedRef.current) {
         toast.error(
-          extractIpcErrorMessage(
+          sshTargetRemovalErrorMessage(
             err,
-            t('auto.components.settings.SshPane.c2a69510e3', 'Failed to remove target')
+            t('auto.components.settings.SshPane.c2a69510e3', 'Failed to remove target'),
+            t
           )
         )
       }

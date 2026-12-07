@@ -15,15 +15,15 @@ function fakeApi(overrides: Partial<SshHostRemovalApi> = {}): SshHostRemovalApi 
 describe('removeSshHostAndWorkspaces', () => {
   it('forgets no workspace when main refuses a managed server host', async () => {
     const api = fakeApi({
-      checkRemoveTarget: vi.fn(async () => {
-        throw MANAGED_HOST_REFUSAL
+      checkRemoveTarget: async () => ({
+        refused: { code: 'ssh-remove-managed-active', requiredActions: ['stop', 'forget'] }
       })
     })
     const clearWorkspaces = vi.fn(async () => ({ failedIds: [] }))
 
     await expect(
       removeSshHostAndWorkspaces({ targetId: 'ssh-1', clearWorkspaces, isCancelled: never, api })
-    ).rejects.toBe(MANAGED_HOST_REFUSAL)
+    ).rejects.toMatchObject({ code: 'ssh-remove-managed-active' })
     expect(clearWorkspaces).not.toHaveBeenCalled()
     expect(api.removeTarget).not.toHaveBeenCalled()
   })
