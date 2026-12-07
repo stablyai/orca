@@ -23,10 +23,11 @@ import { JournalSqlReaderWalGap } from './journal-sql-reader-wal-gap'
 
 installWorkerSendLedger('orca-journal-sql-reader')
 
-if (!parentPort || typeof workerData?.filename !== 'string') {
-  throw new Error('journal SQL reader requires a database path and parent port')
-}
-if (typeof workerData.originalFilename !== 'string') {
+if (
+  !parentPort ||
+  typeof workerData?.filename !== 'string' ||
+  typeof workerData.originalFilename !== 'string'
+) {
   throw new Error('journal SQL reader requires a database path and parent port')
 }
 const port = parentPort
@@ -36,7 +37,7 @@ let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
 const conversions = new Map<number, JournalDomainImport['pages']>()
-const replyCredit = creditGrant(workerData.replyCredit)
+const replyCredit = ReplyCredit.parseJournalReaderReplyCreditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
 const snapshotTimer = new SlowSnapshotTimer()
 function reply(message: JournalSqlReaderReply): void {
@@ -97,12 +98,6 @@ function takeJournalReaderReplyCredit(
   }
 }
 
-function creditGrant(value: unknown): ReplyCredit.JournalReaderReplyCreditGrant | undefined {
-  const obj = value as Partial<ReplyCredit.JournalReaderReplyCreditGrant> | null
-  return typeof obj?.index === 'number' && obj.credit instanceof SharedArrayBuffer
-    ? { index: obj.index, credit: obj.credit }
-    : undefined
-}
 try {
   db = new Database(workerData.filename, { readonly: true, fileMustExist: true, timeout: 5000 })
   db.pragma('cache_size = -2048')
@@ -212,22 +207,26 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         reply({ type: 'prepared', id, conversion })
         break
       }
-      case 'legacy-compare': {
-        const result = compareJournalLegacyChat(openOriginal, db, operation.sessionId)
-        reply({ type: 'legacy-compare', id, result })
+      case 'legacy-compare':
+        reply({
+          type: 'legacy-compare',
+          id,
+          result: compareJournalLegacyChat(openOriginal, db, operation.sessionId)
+        })
         break
-      }
-      case 'conversion-storage': {
-        const storage = await measureJournalConversionStorage(
-          workerData.originalFilename,
-          openOriginal(),
-          db,
-          operation.sessionId,
-          operation.sizedAt
-        )
-        reply({ type: 'conversion-storage', id, storage })
+      case 'conversion-storage':
+        reply({
+          type: 'conversion-storage',
+          id,
+          storage: await measureJournalConversionStorage(
+            workerData.originalFilename,
+            openOriginal(),
+            db,
+            operation.sessionId,
+            operation.sizedAt
+          )
+        })
         break
-      }
       case 'conversion-page': {
         const pages = conversions.get(operation.conversionId)
         if (!pages) {
@@ -289,10 +288,11 @@ function prepareEmptyConversion(
   if (!session) {
     return null
   }
-  const hasRows = ['journal_rows', 'queued_messages', 'journal_outcome_epochs'].some((table) =>
-    source.prepare(`SELECT 1 FROM ${table} WHERE session_id=? LIMIT 1`).get(sessionId)
-  )
-  if (hasRows) {
+  if (
+    ['journal_rows', 'queued_messages', 'journal_outcome_epochs'].some((t) =>
+      source.prepare(`SELECT 1 FROM ${t} WHERE session_id=? LIMIT 1`).get(sessionId)
+    )
+  ) {
     return null
   }
   return {

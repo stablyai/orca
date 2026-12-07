@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { setActiveSink } from '../../observability/tracer'
 import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
 import type { OrcaJournalSqliteRequest } from '../../ai-vault/scanners/orca-journal/orca-journal-sqlite-protocol'
@@ -20,8 +21,20 @@ function collectSpans(): { name: string; attributes: Record<string, unknown> }[]
   const spans: { name: string; attributes: Record<string, unknown> }[] = []
   setActiveSink({
     push(record) {
-      const span = record as { name: string; attributes: Record<string, unknown> }
-      spans.push({ name: span.name, attributes: span.attributes })
+      if (
+        typeof record === 'object' &&
+        record !== null &&
+        'name' in record &&
+        typeof record.name === 'string' &&
+        'attributes' in record &&
+        typeof record.attributes === 'object' &&
+        record.attributes !== null
+      ) {
+        spans.push({
+          name: record.name,
+          attributes: Object.fromEntries(Object.entries(record.attributes))
+        })
+      }
     },
     flush() {},
     close() {}
@@ -78,17 +91,13 @@ describe('journal read snapshot slow span', () => {
     })
 
     try {
-      const firstIssues: { kind: string; path: string }[] = []
-      expect(
-        await client.discover({ dbPath: '/tmp/test.db', issues: firstIssues as never })
-      ).toEqual([])
+      const firstIssues: AiVaultScanIssue[] = []
+      expect(await client.discover({ dbPath: '/tmp/test.db', issues: firstIssues })).toEqual([])
       expect(firstIssues).toHaveLength(1)
       expect(spans).toHaveLength(0)
 
-      const secondIssues: { kind: string; path: string }[] = []
-      expect(
-        await client.discover({ dbPath: '/tmp/test.db', issues: secondIssues as never })
-      ).toEqual([])
+      const secondIssues: AiVaultScanIssue[] = []
+      expect(await client.discover({ dbPath: '/tmp/test.db', issues: secondIssues })).toEqual([])
       expect(secondIssues).toEqual([])
       expect(spans).toHaveLength(1)
       expect(spans[0]).toMatchObject({
@@ -159,9 +168,9 @@ describe('journal read snapshot slow span', () => {
     now += 6_100
     const { reply: limited } = measureJournalReaderReply(
       {
-        type: 'point',
+        type: 'legacy-compare',
         id: 7,
-        result: { kind: 'outline', outline: 'x'.repeat(2_048) as never }
+        result: { error: 'x'.repeat(2_048) }
       },
       128
     )

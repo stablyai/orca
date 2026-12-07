@@ -85,8 +85,12 @@ export class SlowSnapshotTimer {
       return true
     }
     if (message.type === 'fork-next' && typeof message.result === 'object' && message.result) {
-      const step = message.result as { kind?: string; sourceReleased?: boolean }
-      return step.kind === 'progress' && step.sourceReleased === true
+      return (
+        'kind' in message.result &&
+        message.result.kind === 'progress' &&
+        'sourceReleased' in message.result &&
+        message.result.sourceReleased === true
+      )
     }
     return false
   }
