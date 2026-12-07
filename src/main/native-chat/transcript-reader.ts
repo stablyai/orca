@@ -1,4 +1,5 @@
 import { readOpenCodeNativeChatTranscriptFull } from './transcript-history/opencode/transcript-opencode'
+import { readCodaNativeChatTranscriptFull } from './transcript-history/coda/transcript-coda'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import type {
@@ -32,15 +33,19 @@ export type ReadTranscriptOptions = ResolveSessionFileOptions & {
 export async function readNativeChatTranscript(
   agent: AgentType,
   sessionId: string,
-  options: ReadTranscriptOptions = {}
+  options: ReadTranscriptOptions = {},
+  signal?: AbortSignal
 ): Promise<ReadTranscriptResult> {
   if (resolveNativeChatTranscriptAgent(agent) === 'opencode') {
     return readOpenCodeNativeChatTranscriptFull(
       sessionId,
       {},
-      undefined,
+      signal,
       agent === 'zcode' ? 'zcode' : undefined
     )
+  }
+  if (resolveNativeChatTranscriptAgent(agent) === 'coda') {
+    return readCodaNativeChatTranscriptFull(sessionId, signal)
   }
   let filePath: string | null
   try {

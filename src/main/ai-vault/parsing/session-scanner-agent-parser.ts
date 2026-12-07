@@ -18,6 +18,7 @@ import { parseKimiSessionFile } from '../scanners/kimi/session-scanner-kimi-pars
 import { parseMuseSessionFile } from '../scanners/muse/session-scanner-muse-parser'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
+import { parseCodaSessionFile } from '../scanners/coda/session-scanner-coda-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
 import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
 import {
@@ -175,6 +176,8 @@ export async function parseAgentSessionFile(
       return parseMuseSessionFile(candidate.file, platform, messages, signal)
     case 'jcode':
       return parseJcodeSessionFile(candidate.file, platform, messages, signal)
+    case 'coda':
+      return parseCodaSessionFile(candidate.file, platform, messages, signal)
     case 'kiro':
       return isKiroV3SessionManifestPath(candidate.file.path)
         ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)

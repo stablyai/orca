@@ -204,6 +204,10 @@ async function resolveSessionFileById(
       strictErrors: options.strictErrors
     })
   }
+  if (transcriptAgent === 'coda') {
+    // Coda's messages live in its store, not in a per-session file; the reader opens the store itself.
+    return null
+  }
   transcriptAgent satisfies never
   return null
 }

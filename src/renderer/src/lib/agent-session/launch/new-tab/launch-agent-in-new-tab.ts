@@ -274,6 +274,11 @@ function openAgentInNewTab(
       }
     }
   })
+  // Why: coda's chat surface is the terminal-backed chat view over this launch; the pane's
+  // routing adopts its sole leaf as the chat owner once mounted (resolveNativeChatLeafRoute).
+  if (agent === 'coda' && args.requestedSurface === 'chat') {
+    store.setTabViewMode(tab.id, 'chat')
+  }
   // Safe for native-prefill agents: delivery skips paste when their draft already arrived at launch.
   if (hasPrompt && promptDelivery === 'draft' && pasteDraftAfterLaunch === null) {
     // Native argv prefill skips the paste callback, so seed the chat composer here.
