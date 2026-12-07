@@ -218,6 +218,9 @@ export const CONNECTOR_CLOUD_REPLY_CARD_FEATURE = 'reply.card'
 // The cloud takes the `activity` event and shows it on a working thread. Kept out of
 // CONNECTOR_CLOUD_FEATURES, as prompts.audience is: only the code that reads the event lists it.
 export const CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE = 'turn.activity'
+// The cloud renders a quiet Slack worker status line from `{ open, active }` counts. Kept out of
+// CONNECTOR_CLOUD_FEATURES: only code that renders the worker status line lists it.
+export const CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE = 'workers.status'
 // The cloud keeps a bot's sharedWith and hostKey, answers the shares routes and sends share_resolved,
 // share_accept, share_send and share_declined (share-messages.ts); a machine lists it too once it takes them. Kept
 // out of CONNECTOR_CLOUD_FEATURES, as prompts.audience is: only the code that serves shares lists it.
