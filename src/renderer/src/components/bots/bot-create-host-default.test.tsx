@@ -124,10 +124,13 @@ it('does not move the dialog when the default host connects while it is open', (
 
 it('goes back to the default host after the owner picks another and the dialog resets', () => {
   const { result } = renderHook(() => useBotCreateHost(true))
+  expect(result.current.dirty).toBe(false)
   act(() => result.current.setHostId(LOCAL_EXECUTION_HOST_ID))
   expect(result.current.host.hostId).toBe(LOCAL_EXECUTION_HOST_ID)
+  expect(result.current.dirty).toBe(true)
   act(() => result.current.reset())
   expect(result.current.host.hostId).toBe(wslHostId)
+  expect(result.current.dirty).toBe(false)
 })
 
 it('hands a seeded WSL host that goes idle while open back to this computer, without waking it', () => {

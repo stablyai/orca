@@ -17939,7 +17939,8 @@
           "manageSettings": {
             "discardTitle": "Discard unsaved changes?",
             "discardForProjectsDescription": "Opening project settings will close this form and discard your unsaved changes.",
-            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes."
+            "discardForHostsDescription": "Opening host settings will close this form and discard your unsaved changes.",
+            "discardGenericDescription": "Leaving this form will discard your unsaved changes."
           },
           "SetProjectLocationDialog": {
             "title": "Set project location",
@@ -32440,7 +32441,8 @@
         "you": "You",
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
-      }
+      },
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
     },
     "search": {
       "open": "Search bots",
