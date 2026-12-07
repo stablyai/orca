@@ -23,6 +23,7 @@ import {
 } from './worktree-delete-request'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
+import { softDeleteWorktrees } from './soft-delete-workspace-flow'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
@@ -88,6 +89,11 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     return
   }
 
+  if (!options.permanent) {
+    void softDeleteWorktrees([target])
+    return
+  }
+
   const deleteLineage = getWorkspaceDeleteLineage(
     target,
     getIndexedAllWorktrees(selectWorktreesByRepo(state)),
@@ -142,6 +148,15 @@ export function runWorktreeBatchDelete(
     } else {
       state.clearWorktreeDeleteState(target.id)
     }
+  }
+
+  if (!options.permanent && !options.forceConfirm) {
+    void softDeleteWorktrees(targets).then((moved) => {
+      if (moved) {
+        options.onDeleted?.(targets.map((target) => toWorktreeRemovalTarget(target)))
+      }
+    })
+    return true
   }
 
   // Bulk removal can destroy multiple directories; retain explicit confirmation.

@@ -132,6 +132,7 @@ export type Worktree = {
   linkedItems?: WorkspaceAttachment[]
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
+  deletedAt?: number | null
   isUnread: boolean
   isPinned: boolean
   sortOrder: number

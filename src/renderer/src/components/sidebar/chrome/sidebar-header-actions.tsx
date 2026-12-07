@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
-import { FolderPlus, Plus } from 'lucide-react'
+import { FolderPlus, Plus, Trash2 } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -11,6 +11,7 @@ import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
+import { useDeletedWorkspaces } from '../workspace-actions/deletion/use-deleted-workspaces'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -50,6 +51,46 @@ function AddProjectButton({
         <FolderPlus className="size-3.5" strokeWidth={2.25} />
       </Button>
     </AddProjectMenu>
+  )
+}
+
+function RecentlyDeletedHeaderButton({
+  preserveWorkspaceBoardOpen
+}: {
+  preserveWorkspaceBoardOpen: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const deletedCount = useDeletedWorkspaces().length
+  const openModal = useAppStore((s) => s.openModal)
+  const label =
+    deletedCount > 0
+      ? t(
+          'auto.components.sidebar.deletedWorkspaces.headerTooltipCount',
+          'Recently Deleted ({{count}})',
+          { count: deletedCount }
+        )
+      : t('auto.components.sidebar.deletedWorkspaces.menuLabel', 'Recently Deleted')
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          type="button"
+          className="text-muted-foreground"
+          aria-label={label}
+          data-testid="sidebar-header-recently-deleted"
+          data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
+          onClick={() => openModal('recently-deleted-workspaces')}
+        >
+          <Trash2 className="size-3.5" strokeWidth={2} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -160,6 +201,7 @@ export function SidebarHeaderActions({
               onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
             />
           </div>
+          <RecentlyDeletedHeaderButton preserveWorkspaceBoardOpen />
           <NewWorkspaceButton preserveWorkspaceBoardOpen />
         </>
       )}

@@ -1,4 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
+import { Trash2 } from 'lucide-react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import {
@@ -45,6 +46,8 @@ import {
 } from '@/store/appearance/worktree-card-style'
 import { saveWorktreeCardStyle } from '../../workspace-card/template/save-worktree-card-style'
 import { useWorktreeCardStyleLabels } from '../../workspace-card/template/use-worktree-card-style-labels'
+import { useDeletedWorkspaces } from '../../workspace-actions/deletion/use-deleted-workspaces'
+import { MAX_DELETED_WORKSPACES } from '../../../../../../shared/workspace/deleted-workspaces'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const clearProjectFilter = (): void => getAppStoreState().setFilterRepoIds([])
@@ -225,6 +228,7 @@ export function WorkspaceOptionsMenuItems({
   const showCardStyle = useAppStore((s) => isWorktreeCardStyleInSettings(s.settings))
   const runtimeEnvironmentCount = useAppStore((s) => s.runtimeEnvironments.length)
   const runtimeEnvironmentCatalogHydrated = useAppStore((s) => s.runtimeEnvironmentCatalogHydrated)
+  const deletedWorkspacesCount = useDeletedWorkspaces().length
   const { hostOptions } = useSidebarHostScopeOptions()
   const sections = getShownWorkspaceViewSections({
     groupBy,
@@ -274,6 +278,22 @@ export function WorkspaceOptionsMenuItems({
           {section === 'filters' && <HideBotCreatedFilterRow />}
         </Fragment>
       ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onSelect={() => getAppStoreState().openModal('recently-deleted-workspaces')}
+      >
+        <Trash2 className="size-3.5 text-muted-foreground" />
+        <span className="flex flex-1 items-center justify-between gap-3">
+          <span>
+            {t('auto.components.sidebar.deletedWorkspaces.menuLabel', 'Recently Deleted')}
+          </span>
+          {deletedWorkspacesCount > 0 ? (
+            <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+              {deletedWorkspacesCount}/{MAX_DELETED_WORKSPACES}
+            </span>
+          ) : null}
+        </span>
+      </DropdownMenuItem>
     </>
   )
 }

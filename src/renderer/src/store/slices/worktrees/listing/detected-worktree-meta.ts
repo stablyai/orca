@@ -218,11 +218,13 @@ function firstDetectedDirectoryForHost(
 export function getFolderWorkspaceMetaUpdates(
   updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
 ) {
-  const next: Partial<FolderWorkspace> & WorkspaceAttachmentMutation = Object.fromEntries(
+  const next: Partial<FolderWorkspace> &
+    WorkspaceAttachmentMutation & { deletedAt?: number | null } = Object.fromEntries(
     (
       [
         'comment',
         'isArchived',
+        'deletedAt',
         'isUnread',
         'isPinned',
         'sortOrder',

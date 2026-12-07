@@ -51,6 +51,9 @@ export function applyWorktreeMetaToRow<
     updates
   )
   const next: T = { ...worktree, ...metaFields }
+  if (metaFields.deletedAt === null) {
+    delete next.deletedAt
+  }
   if (displayNameIsPinned !== undefined) {
     next.displayNameMode = displayNameIsPinned ? 'fixed' : 'automatic'
     if (displayNameIsPinned === false && !updates.displayName?.trim()) {

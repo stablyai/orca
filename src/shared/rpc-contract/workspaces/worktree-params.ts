@@ -49,6 +49,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     linkedItemsSelectionChanged: z.boolean().optional(),
     linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
     isArchived: OptionalBoolean,
+    deletedAt: z.number().finite().nullable().optional(),
     isUnread: OptionalBoolean,
     // Explicit whole-workspace read intent; older hosts strip this field.
     acknowledgeAttention: z.boolean().optional(),

@@ -72,6 +72,7 @@ export const FolderWorkspaceUpdateArgs = lazyZodSchema(() =>
         linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
         comment: z.string().optional(),
         isArchived: z.boolean().optional(),
+        deletedAt: z.number().finite().nullable().optional(),
         isUnread: z.boolean().optional(),
         isPinned: z.boolean().optional(),
         sortOrder: z.number().finite().optional(),

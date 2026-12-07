@@ -8,6 +8,7 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 export type WorktreeBatchDeleteOptions = {
   forceConfirm?: boolean
   forceOnConfirm?: boolean
+  permanent?: boolean
   onDeleted?: (targets: WorktreeRemovalTarget[]) => void
 }
 
@@ -18,6 +19,7 @@ export type WorktreeDeleteOptions = {
   expectedInstanceId?: string
   /** Pin deletion to the confirmed host because workspace IDs repeat across hosts. */
   expectedHostId?: ExecutionHostId
+  permanent?: boolean
 }
 
 export type WorktreeDeleteWithToastOptions = {

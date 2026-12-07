@@ -235,8 +235,7 @@ export type FolderWorkspacesApi = {
         | 'lastActivityAt'
         | 'diffComments'
       >
-    > &
-      DiffCommentBaseMutation
+    > & { deletedAt?: number | null } & DiffCommentBaseMutation
   }) => Promise<FolderWorkspace | null>
   delete: (args: {
     folderWorkspaceId: string
