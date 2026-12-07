@@ -15,7 +15,7 @@ type TeardownOperation = {
   promise: Promise<void>
   immediate: boolean
   rootSignalled: boolean
-  rootCompletion: Promise<void>
+  rootCompletion: Promise<void> | null
   session: Session
   descendantVerification: Promise<unknown> | null
   immediatePromise: Promise<void> | null
@@ -92,7 +92,7 @@ export class TerminalSessionTeardown {
   private async waitForOperation(operation: TeardownOperation): Promise<void> {
     await operation.promise.catch(() => {})
     await operation.descendantVerification?.catch(() => {})
-    await operation.rootCompletion.catch(() => {})
+    await operation.rootCompletion?.catch(() => {})
   }
 
   requestImmediate(sessionId: string): Promise<void> | undefined {
@@ -172,7 +172,7 @@ export class TerminalSessionTeardown {
       promise: Promise.resolve(),
       immediate,
       rootSignalled: false,
-      rootCompletion: Promise.resolve(),
+      rootCompletion: null,
       session,
       descendantVerification: null,
       immediatePromise: null,
@@ -188,9 +188,22 @@ export class TerminalSessionTeardown {
       }
     }
     const settleOperation = (): void => {
+      if (!entry.descendantVerification && !entry.rootCompletion) {
+        clearOperation()
+        return
+      }
       void this.waitForOperation(entry).then(clearOperation, clearOperation)
     }
-    void operation.then(settleOperation, settleOperation)
+    const rejectOperation = (): void => {
+      // A rejected signal or refused guard that released termination no longer owns teardown.
+      if (!session.isTerminating && !entry.rootCompletion) {
+        void entry.descendantVerification?.catch(() => {})
+        clearOperation()
+        return
+      }
+      settleOperation()
+    }
+    void operation.then(settleOperation, rejectOperation)
     return operation
   }
 
@@ -291,7 +304,7 @@ export class TerminalSessionTeardown {
         )
       )
       // Requested signals do not prove exit; retain native ownership until OS-confirmed death.
-      return sweep.then(() => entry.rootCompletion)
+      return sweep.then(() => entry.rootCompletion ?? undefined)
     })
   }
 }

@@ -143,54 +143,57 @@ describe('a pane whose terminal the host no longer has', () => {
     expect(retired).toEqual([])
   })
 
-  it('treats a tombstoned killed terminal as absent in shipped builds so fresh spawn proceeds', async () => {
-    expect(ORCA_LAYOUT_OWNER_IS_MAIN).toBe(false)
-    const { store, retired } = deadBindingStore()
-    let bindingCleared = false
-    const session = store.getWorkspaceSession()
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption reads the session and retires bindings only.
-    const liveStore = {
-      getWorkspaceSession: () =>
-        bindingCleared
-          ? {
-              ...session,
-              terminalLayoutsByTabId: {
-                [TAB_ID]: {
-                  ...session.terminalLayoutsByTabId[TAB_ID]!,
-                  ptyIdsByLeafId: {}
+  it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'treats a tombstoned killed terminal as absent in shipped builds so fresh spawn proceeds',
+    async () => {
+      expect(ORCA_LAYOUT_OWNER_IS_MAIN).toBe(false)
+      const { store, retired } = deadBindingStore()
+      let bindingCleared = false
+      const session = store.getWorkspaceSession()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption reads the session and retires bindings only.
+      const liveStore = {
+        getWorkspaceSession: () =>
+          bindingCleared
+            ? {
+                ...session,
+                terminalLayoutsByTabId: {
+                  [TAB_ID]: {
+                    ...session.terminalLayoutsByTabId[TAB_ID]!,
+                    ptyIdsByLeafId: {}
+                  }
                 }
               }
-            }
-          : session,
-      retirePtyBinding: async (pane: { ptyId: string }) => {
-        retired.push(pane.ptyId)
-        bindingCleared = true
-        return true
-      }
-    } as unknown as Store
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach-only probe is the only call.
-    setLocalPtyProvider({
-      spawn: async () => {
-        throw new TerminalKilledError(DEAD_PTY_ID)
-      }
-    } as unknown as IPtyProvider)
+            : session,
+        retirePtyBinding: async (pane: { ptyId: string }) => {
+          retired.push(pane.ptyId)
+          bindingCleared = true
+          return true
+        }
+      } as unknown as Store
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach-only probe is the only call.
+      setLocalPtyProvider({
+        spawn: async () => {
+          throw new TerminalKilledError(DEAD_PTY_ID)
+        }
+      } as unknown as IPtyProvider)
 
-    let freshOperation: PaneSpawnOperation | undefined
-    await adoptStablePane(undefined, liveStore, {
-      cols: 80,
-      rows: 24,
-      worktreeId: WORKTREE_ID,
-      tabId: TAB_ID,
-      leafId: LEAF_ID,
-      spawnFresh: async (operation) => {
-        freshOperation = operation
-        return { id: 'fresh-pty' }
-      }
-    })
+      let freshOperation: PaneSpawnOperation | undefined
+      await adoptStablePane(undefined, liveStore, {
+        cols: 80,
+        rows: 24,
+        worktreeId: WORKTREE_ID,
+        tabId: TAB_ID,
+        leafId: LEAF_ID,
+        spawnFresh: async (operation) => {
+          freshOperation = operation
+          return { id: 'fresh-pty' }
+        }
+      })
 
-    expect(freshOperation?.absentOwner?.ptyId).toBe(DEAD_PTY_ID)
-    expect(retired).toEqual([DEAD_PTY_ID])
-  })
+      expect(freshOperation?.absentOwner?.ptyId).toBe(DEAD_PTY_ID)
+      expect(retired).toEqual([DEAD_PTY_ID])
+    }
+  )
 
   it('still refuses an attach-only view with PANE_NOT_LIVE_ERROR when the probe hits TerminalKilledError', async () => {
     const { store, retired } = deadBindingStore()

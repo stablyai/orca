@@ -50,8 +50,12 @@ function makeCreateResult(incarnationId: string): CreateOrAttachResult {
   }
 }
 
-function makeFakeSubprocess(pid: number): SubprocessHandle {
+function makeFakeSubprocess(
+  pid: number,
+  opts: { onKill?: (exit: (code: number) => void) => void } = {}
+): SubprocessHandle {
   let exitCb: ((code: number) => void) | undefined
+  const exit = (code: number): void => exitCb?.(code)
   return {
     pid,
     getForegroundProcess: () => 'claude',
@@ -63,9 +67,15 @@ function makeFakeSubprocess(pid: number): SubprocessHandle {
     }),
     write: vi.fn(),
     resize: vi.fn(),
-    kill: vi.fn(() => exitCb?.(0)),
+    kill: vi.fn(() => {
+      if (opts.onKill) {
+        opts.onKill(exit)
+      } else {
+        exit(0)
+      }
+    }),
     terminateOwnedTree: () => 'unavailable',
-    forceKill: vi.fn(() => exitCb?.(137)),
+    forceKill: vi.fn(() => exit(137)),
     signal: vi.fn(),
     onData: vi.fn(),
     onExit: (cb) => {
@@ -152,23 +162,60 @@ describe('claimed agent session tombstone and exit race handling', () => {
     expect(attachAttempts).toBe(2)
   })
 
-  it('treats a tombstoned agent-session owner as dead in TerminalHost and spawns a fresh session', async () => {
-    let nextPid = 5000
-    const host = new TerminalHost({
-      spawnSubprocess: () => makeFakeSubprocess(nextPid++)
-    })
+  it('treats an owner undergoing active kill teardown before exit lands as non-live and spawns a fresh session', async () => {
+    const spawnSubprocess = vi.fn(() =>
+      makeFakeSubprocess(0, {
+        // Keep the subprocess alive after kill() to exercise the pre-exit teardown window.
+        onKill: () => {}
+      })
+    )
+    const host = new TerminalHost({ spawnSubprocess })
     hosts.push(host)
 
     const initial = await host.createOrAttach(makeOptions('pty-old'))
     expect(initial.isNew).toBe(true)
     expect(initial.agentSessionEnsure?.owner.ptyId).toBe('pty-old')
 
-    // Simulate kill tombstone recorded before handleSessionExit releases agentSessionOwners.
-    host.getHandoverAccess().addKilledTombstone('pty-old')
+    const killing = host.kill('pty-old')
 
     const replacement = await host.createOrAttach(makeOptions('pty-new'))
+    await killing
+
     expect(replacement.isNew).toBe(true)
     expect(replacement.agentSessionEnsure?.disposition).toBe('created')
     expect(replacement.agentSessionEnsure?.owner.ptyId).toBe('pty-new')
+    expect(spawnSubprocess).toHaveBeenCalledTimes(2)
+  })
+
+  it('preserves and adopts the original live owner when subprocess.kill rejects despite a kill tombstone', async () => {
+    const spawnSubprocess = vi.fn(() =>
+      makeFakeSubprocess(0, {
+        onKill: () => {
+          throw new Error('EPERM')
+        }
+      })
+    )
+    const host = new TerminalHost({ spawnSubprocess })
+    hosts.push(host)
+
+    const initial = await host.createOrAttach(makeOptions('pty-old'))
+    expect(initial.isNew).toBe(true)
+    expect(initial.agentSessionEnsure?.owner.ptyId).toBe('pty-old')
+
+    let killError: unknown
+    try {
+      await host.kill('pty-old')
+    } catch (error) {
+      killError = error
+    }
+    expect(killError).toBeInstanceOf(Error)
+    expect((killError as Error).message).toBe('EPERM')
+    expect(host.isKilled('pty-old')).toBe(true)
+
+    const adopted = await host.createOrAttach(makeOptions('pty-new'))
+    expect(adopted.isNew).toBe(false)
+    expect(adopted.agentSessionEnsure?.disposition).toBe('adopted')
+    expect(adopted.agentSessionEnsure?.owner.ptyId).toBe('pty-old')
+    expect(spawnSubprocess).toHaveBeenCalledTimes(1)
   })
 })

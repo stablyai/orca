@@ -254,7 +254,8 @@ it('restarts the pane with a fresh terminal when stopAndWait tombstones the old 
       expect(result.ptyId).not.toBe(RUNNING)
       expect(spawnedIds).toEqual([result.ptyId])
     }
-    expect(probedAttachIds).toEqual([RUNNING])
+    // Main-owned layout already cleared the retired binding before adoptStablePane runs.
+    expect(probedAttachIds).toEqual(ORCA_LAYOUT_OWNER_IS_MAIN ? [] : [RUNNING])
     expect(runtime.resolveTerminalPane(`${TAB}:${LEAF}`, WORKSPACE).connected).toBe(true)
     expect(runtime.resolveTerminalPane(`${TAB}:${LEAF}`, WORKSPACE).ptyId).not.toBe(RUNNING)
   } finally {
