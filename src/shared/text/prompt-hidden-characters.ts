@@ -271,7 +271,9 @@ export function hiddenCharacterRemovalNotice(
   removal: HiddenCharacterRemoval,
   t: Translate
 ): string {
-  const kinds = removal.kinds.map((kind) => kindLabel(kind, t)).join(', ')
+  const kinds = removal.kinds
+    .map((kind) => kindLabel(kind, t))
+    .join(t('nativeChat.hiddenCharacters.listSeparator', ', '))
   return removal.count === 1
     ? t(
         'nativeChat.hiddenCharacters.removedOne',

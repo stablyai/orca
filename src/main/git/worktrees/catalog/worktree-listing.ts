@@ -15,8 +15,7 @@ import {
   readRepoCommonDirFromGit,
   readRepoLocation,
   readTranslatedWorktreeGraph,
-  readWorktreeHeadOid,
-  readWorktreeList
+  readWorktreeHeadOid
 } from './worktree-list-reader'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import {
@@ -88,18 +87,15 @@ export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown)
   return isNotGitRepositoryError(err)
 }
 
+/** Fresh, uncoalesced strict listing of the visible worktree graph without sparse-checkout probes. */
 export async function listWorktreesStrict(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  const worktrees = (await readWorktreeList(repoPath, options)).map((worktree) => {
-    const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
-    return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
-  })
-  const visibleWorktrees = options.includeCreatePreparations
+  const worktrees = await readTranslatedWorktreeGraph(repoPath, options)
+  return options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 export async function annotateSparseCheckoutStatus(

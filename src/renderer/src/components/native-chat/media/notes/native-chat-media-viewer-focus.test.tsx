@@ -75,6 +75,8 @@ it('Esc after stepping returns focus to the tile that opened the viewer', async 
     fireEvent.keyDown(dialog, { key: 'ArrowRight' })
   })
   await showing(1)
+  // Stationary dialog shell: stepping swaps the image without remounting DialogContent.
+  expect(document.querySelector('[role="dialog"]')).toBe(dialog)
   await openWithFocus()
   act(() => {
     fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' })

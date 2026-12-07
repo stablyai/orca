@@ -26,7 +26,7 @@ const CONFIRMED_SIGN_OUT_PATTERNS = [
   /\bplease reauthenticate\b/i
 ]
 
-function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
+export function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
   if (provider.usageMetadata?.failureKind === 'missing-credentials') {
     return true
   }

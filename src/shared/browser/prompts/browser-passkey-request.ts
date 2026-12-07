@@ -6,6 +6,8 @@ export const BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL = 'browser:passkeyRequestCan
 export const BROWSER_PASSKEY_REQUEST_CHANGED_CHANNEL = 'browser:passkey-request-changed'
 /** Renderer → main: cancel pending passkey requests for a browser page. */
 export const BROWSER_PASSKEY_REQUEST_CANCEL_PAGE_CHANNEL = 'browser:cancelPasskeyRequest'
+/** Renderer → main: replay active passkey notices owned by the requesting renderer. */
+export const BROWSER_PASSKEY_REQUEST_LIST_CHANNEL = 'browser:listPasskeyRequests'
 
 export type BrowserPasskeyRequestNotice = {
   requestId: number
@@ -28,6 +30,34 @@ export function formatBrowserPasskeyOriginLabel(origin: string): string | null {
   } catch {
     return null
   }
+}
+
+/** Keeps the top-level URL when same-origin, else opens the requesting popup/iframe http(s) origin. */
+export function resolveBrowserPasskeyExternalUrl(pageUrl: string, requestOrigin: string): string {
+  let parsedOrigin: URL
+  try {
+    parsedOrigin = new URL(requestOrigin)
+  } catch {
+    return pageUrl
+  }
+  if (
+    (parsedOrigin.protocol !== 'https:' && parsedOrigin.protocol !== 'http:') ||
+    !parsedOrigin.host
+  ) {
+    return pageUrl
+  }
+  try {
+    const parsedPage = new URL(pageUrl)
+    if (
+      (parsedPage.protocol === 'https:' || parsedPage.protocol === 'http:') &&
+      parsedPage.origin === parsedOrigin.origin
+    ) {
+      return pageUrl
+    }
+  } catch {
+    // Blank or non-URL top-level page; fall back to the requesting origin.
+  }
+  return parsedOrigin.origin
 }
 
 /** What an agent should do about a page's pending passkey request. */

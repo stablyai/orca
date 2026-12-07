@@ -1,3 +1,8 @@
+/** Reject empty names, `=`, and NUL, which cannot form valid POSIX/Windows `NAME=VALUE` entries. */
+export function isValidEnvironmentVariableName(name: string): boolean {
+  return name.length > 0 && !name.includes('=') && !name.includes('\0')
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,

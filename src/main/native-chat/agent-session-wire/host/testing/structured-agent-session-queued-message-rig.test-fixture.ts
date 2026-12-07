@@ -174,15 +174,18 @@ export async function createQueuedMessageTestRig(
     })
   }
 
+  /** The open session's journal, which a case seeds rows into as the provider would. */
+  const journal = (id = SESSION) => host.collaboratorsForTests().sessions.get(id)!.journal
+
   async function submission(id: string, sessionId = SESSION) {
     await host.history({ sessionId, direction: 'tail' })
-    return host.collaboratorsForTests().sessions.get(sessionId)!.journal.reads.submission(id)
+    return journal(sessionId).reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
     await host.history({ sessionId: SESSION, direction: 'tail' })
-    const journal = host.collaboratorsForTests().sessions.get(SESSION)!.journal
-    return (await journal.reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(-1)
+    const linked = await journal().reads.input({ kind: 'linked-to', messageId: draftId })
+    return linked.submissions.at(-1)
   }
 
   /** Handoff submission IDs differ from their draft IDs. */
@@ -311,6 +314,7 @@ export async function createQueuedMessageTestRig(
     stop,
     sendNow,
     deleteQueued,
+    journal,
     submission,
     handoff,
     handoffId,

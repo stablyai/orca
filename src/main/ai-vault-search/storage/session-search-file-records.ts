@@ -6,7 +6,7 @@ import {
 } from './session-search-file-cursor'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { EMPTY_CONTENT_HASH, type SessionContentHash } from './session-search-content-hash'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -208,7 +208,7 @@ export class SessionSearchFileRecords {
       identity?.ino ?? null,
       byteOffset,
       file.mtimeMs,
-      file.sizeBytes ?? null,
+      fileVersionStamp(file) ?? null,
       sessionRowId,
       prefixHash ?? null
     )
