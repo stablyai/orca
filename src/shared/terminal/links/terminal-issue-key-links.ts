@@ -5,7 +5,8 @@ export type TerminalIssueKeyLink = {
   endIndex: number
 }
 
-const ISSUE_KEY_PATTERN = /[A-Z][A-Z0-9_]*-[1-9]\d*/g
+// Why the lookbehind: only the start of a word is tried, so a long `[A-Z0-9_]` run stays linear on hover.
+const ISSUE_KEY_PATTERN = /(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]*-[1-9]\d*/g
 const WORD_CHAR = /[A-Za-z0-9_]/
 // Why: a key glued to a path, URL, version or branch name is part of that name, not a reference.
 const JOINING_CHAR = /[A-Za-z0-9_\-/.:\\]/
