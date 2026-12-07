@@ -23,7 +23,9 @@ type TaskListFormat =
 const TASK_LIST_FORMATS = new Map<string, TaskListFormat>([
   ['todowrite', { tool: 'todowrite', entries: 'todos', label: 'content' }],
   ['update_plan', { tool: 'update_plan', entries: 'plan', label: 'step' }],
-  ['update_steps', { tool: 'update_plan', entries: 'steps', label: 'title' }]
+  ['update_steps', { tool: 'update_plan', entries: 'steps', label: 'title' }],
+  // Gemini's planner; it reports the same `todos` a Claude `todowrite` call does.
+  ['todo_write', { tool: 'todowrite', entries: 'todos', label: 'content' }]
 ])
 
 const taskListFormat = (name: string): TaskListFormat | null =>
