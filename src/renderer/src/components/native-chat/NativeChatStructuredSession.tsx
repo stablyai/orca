@@ -385,11 +385,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 install={install}
                 agentLabel={agentLabel}
                 setupFailedInCard={viewState.kind === 'ready' && bot.setupFailed}
-                composerStopControls={bot.stopControls.composer}
+                stopControls={bot.stopControls}
                 steerHead={bot.stopControls.stopping ? undefined : submits.queuedMessages.steerHead}
                 transport={transport}
                 notices={notices}
                 messages={session.messages}
+                telemetrySource={controller}
+                awaitingInput={usageDock.answerablePrompt}
+                hasReadError={readFailure !== null}
               />
             </NativeChatUsageLimitActionsProvider>
           </NativeChatSubagentSheetLayer>

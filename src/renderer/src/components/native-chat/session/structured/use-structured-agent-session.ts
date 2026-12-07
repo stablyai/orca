@@ -324,6 +324,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     unavailable,
     threadGoal,
     contextUsage: usage,
+    liveContextUsage: transportState.liveContextUsage,
     /** Whether this session takes images, by its options report; undefined until it answers. */
     ...sessionSupport
   }
