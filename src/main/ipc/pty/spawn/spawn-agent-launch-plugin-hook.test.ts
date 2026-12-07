@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
+import { createSequencedSetupAgentCommands } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { runPluginHookChain } from '../../../../shared/plugins/workers/plugin-hook-chain'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { applyAgentLaunchPluginHook } from './spawn-agent-launch-plugin-hook'
@@ -12,6 +13,7 @@ it.each([
   ['plugin', 'plugin'],
   ['automation', 'automation'],
   ['mobile', 'mobile'],
+  ['unknown', 'unknown'],
   ['future-surface', 'unknown']
 ])('preserves the %s launch identity through plugin next()', async (source, expected) => {
   const observed: unknown[] = []
@@ -49,7 +51,7 @@ it.each([
     launchSource: source,
     ...(source === 'orchestration' ? { workerDispatch } : {})
   }
-  const result = await applyAgentLaunchPluginHook(args, undefined)
+  const result = await applyAgentLaunchPluginHook(args, undefined, 'user')
   const original = {
     agent: 'codex',
     command: 'codex',
@@ -82,4 +84,45 @@ it('skips the launch hook when restoring a pane or resuming a provider session',
     const args = { launchAgent: 'codex' as const, command: 'codex', ...restore }
     expect(await applyAgentLaunchPluginHook(args, undefined)).toBe(args)
   }
+})
+
+it('applies a command edit to the agent that runs after successful setup', async () => {
+  const sequence = createSequencedSetupAgentCommands({
+    platform: 'posix',
+    runnerScriptPath: '/workspace/setup.sh',
+    startupCommand: 'codex'
+  })
+  setPluginHookRunner({
+    wants: () => true,
+    run: (event, payload) =>
+      runPluginHookChain({
+        event,
+        payload,
+        participants: ['editor'],
+        invoke: async (_key, current) => {
+          expect(current).toMatchObject({
+            command: 'codex',
+            env: {},
+            launchSource: 'orchestration'
+          })
+          return { decision: 'continue', payload: { command: 'codex --model example' } }
+        },
+        log: () => {},
+        now: Date.now
+      })
+  })
+  const result = await applyAgentLaunchPluginHook(
+    {
+      launchSource: 'orchestration',
+      launchAgent: 'codex',
+      command: sequence.startupCommand,
+      env: sequence.startupEnv
+    },
+    undefined
+  )
+  expect(result.command).toBe(sequence.startupCommand)
+  expect(result.env).toEqual({
+    ...sequence.startupEnv,
+    ORCA_SEQUENCED_STARTUP_COMMAND: 'codex --model example'
+  })
 })

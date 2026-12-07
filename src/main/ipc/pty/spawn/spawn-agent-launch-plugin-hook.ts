@@ -1,4 +1,5 @@
 import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -31,10 +32,10 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined,
   fallbackSource: 'user' | 'unknown' = 'unknown'
 ): Promise<Args> {
-  const { launchAgent, command } = args
+  const { launchAgent } = args
   if (
     !launchAgent ||
-    !command ||
+    !args.command ||
     isRestoreSpawnIntent(args.spawnIntent) ||
     args.resumeOrigin !== undefined ||
     args.resumeProviderSession !== undefined ||
@@ -46,6 +47,9 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   const kind = args.worktreeId
     ? workspaceKindForWorktreeId(physicalWorkspaceOf(args.worktreeId))
     : null
+  // A setup-gated terminal runs its agent command from the environment after setup succeeds.
+  const sequencedCommand = args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  const command = sequencedCommand ?? args.command
   const launchSource = hookLaunchSource(
     args.launchSource ?? args.telemetry?.launch_source,
     fallbackSource
@@ -74,19 +78,29 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     )
   }
   const addedKeys = Object.keys(decided.env)
-  const env = addedKeys.length > 0 ? { ...args.env, ...decided.env } : undefined
-  if (env && process.platform === 'win32') {
+  if (addedKeys.length === 0 && sequencedCommand === undefined) {
+    return { ...args, command: decided.command }
+  }
+  const env = { ...args.env, ...decided.env }
+  if (sequencedCommand !== undefined) {
+    env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = decided.command
+  }
+  if (addedKeys.length && process.platform === 'win32') {
     // wsl.exe imports only the variables WSLENV names.
     addWslEnvKeys(env, addedKeys)
   }
-  return { ...args, command: decided.command, ...(env ? { env } : {}) }
+  return {
+    ...args,
+    command: sequencedCommand === undefined ? decided.command : args.command,
+    env
+  }
 }
 
 function hookLaunchSource(source: unknown, fallback: 'user' | 'unknown') {
   switch (source) {
     case undefined:
-    case 'unknown':
       return fallback
+    case 'unknown':
     case 'user':
     case 'cli':
     case 'mobile':
