@@ -22,6 +22,11 @@ import type { ConversationEvent, ConversationSnapshot } from './external-convers
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 
 const SESSION_ID = 'bot-thread-chat-1'
 const PANE_KEY = chatPaneKey(SESSION_ID)
@@ -152,6 +157,7 @@ type Harness = {
     outcome: AgentJournalTurnOutcome
     at: number
     assistantText?: string
+    failure?: AgentSessionFailureFact
   }) => Promise<void>
   cleanup: () => void
 }
@@ -205,6 +211,8 @@ function createHarness(initialLink: ExternalConversationLink = BASE_LINK): Harne
         ? {
             working: currentRow?.state === 'working',
             activeTurnOpener,
+            // As the host publishes it: the provider turn its opener opened.
+            ...(activeTurnOpener ? { activeTurn: { item: activeTurnOpener } } : {}),
             actionablePrompts: pendingApproval ? [pendingApproval] : []
           }
         : undefined,
@@ -314,7 +322,7 @@ function createHarness(initialLink: ExternalConversationLink = BASE_LINK): Harne
         })
       }
     },
-    emitCompletion: async ({ turnId, opener, outcome, at, assistantText }) => {
+    emitCompletion: async ({ turnId, opener, outcome, at, assistantText, failure }) => {
       journalItems = [
         opener,
         {
@@ -360,7 +368,8 @@ function createHarness(initialLink: ExternalConversationLink = BASE_LINK): Harne
             turnId,
             outcome,
             completedAt: at,
-            journalCursor: CURSOR
+            journalCursor: CURSOR,
+            ...(failure ? { failure } : {})
           }
         })
       }
@@ -608,5 +617,65 @@ describe('local and adopted turn ends in a thread-linked bot chat', () => {
     expect(events).toEqual([])
     expect(wireEvents()).toEqual([])
     expect(harness.link().adoptedTurn).toBeUndefined()
+  })
+})
+
+describe('a watch that opens while an idle delivery waits for its turn (U1a)', () => {
+  const PAUSED = agentSessionFailureFact('selectionUnavailableAfterSignInChange', {
+    selection: { which: 'model', model: 'Gemini 4 Neon' }
+  })
+
+  /** A delivery taken by an idle chat whose send waits for dispatch, then a watch reconnecting. */
+  async function reconnectedWhilePending(harness: Harness) {
+    const first = harness.startSeam()
+    const delivery = await first.seam.send(first.host, THREAD, 'delivery-1', { text: 'deploy' })
+    expect(delivery.outcome).toBe('accepted')
+    harness.setRow(statusRow('working', FIXED_NOW + 1_000))
+    first.release()
+    const snapshots: ConversationSnapshot[] = []
+    const events: ConversationEvent[] = []
+    const release = first.seam.watch(first.host, (event) =>
+      event.kind === 'snapshot' ? snapshots.push(event) : events.push(event)
+    )
+    return { snapshots, events, release, firstEvents: first.events }
+  }
+
+  it('publishes no working turn for it, so the pause that refuses it leaves nothing to close', async () => {
+    const harness = (activeHarness = createHarness())
+    const watch = await reconnectedWhilePending(harness)
+    expect(watch.snapshots.at(-1)?.conversations[0]).toMatchObject({
+      working: false,
+      turnId: null
+    })
+    harness.setRow(statusRow('done', FIXED_NOW + 2_000))
+    await harness.emitCompletion({
+      turnId: agentJournalSubmissionKey('paused-send'),
+      opener: slackOpener('paused-send'),
+      outcome: 'failure',
+      at: FIXED_NOW + 2_000,
+      failure: PAUSED
+    })
+    // No start was told and no turn id published; without the outbox the paused delivery's own
+    // (inherited) legacy end names no turn, so it closes nothing either.
+    const turnEvents = [...watch.firstEvents, ...watch.events].flatMap((event) =>
+      event.kind === 'turn-started'
+        ? [['turn-started', event.at]]
+        : event.kind === 'turn-ended'
+          ? [['turn-ended', event.turnId]]
+          : []
+    )
+    expect(turnEvents).toEqual([['turn-ended', null]])
+    watch.release()
+  })
+
+  it('publishes the turn once its provider turn runs', async () => {
+    const harness = (activeHarness = createHarness())
+    harness.setActiveTurn(slackOpener('slack-1'))
+    const watch = await reconnectedWhilePending(harness)
+    expect(watch.snapshots.at(-1)?.conversations[0]).toMatchObject({
+      working: true,
+      turnId: FIXED_NOW + 1_000
+    })
+    watch.release()
   })
 })

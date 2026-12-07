@@ -6,6 +6,7 @@ import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-sess
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import { closeAcpChildSessions } from './acp-structured-child-stop'
 import {
   acpModeTakesLive,
   acpPermissionPickVersion,
@@ -174,4 +175,27 @@ export function acpPermissionTransition(
     const hooks = depsFor ? acpDeferredPermissionHooks(session, depsFor()) : undefined
     return settleAcpPermissionTransition(session, input, graceMs(), hooks)
   }
+}
+
+/** A Stop of the chat's running turn, or a permission card's Cancel of its own. */
+export async function cancelAcpTurn(
+  session: AcpStructuredSession,
+  input: Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
+): ReturnType<StructuredAgentSessionAdapter['cancelTurn']> {
+  // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
+  const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
+  if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
+  // a permission card's Cancel stops only its own turn.
+  if (!input.prompt) {
+    closeAcpChildSessions(session)
+  }
+  if (!acpStopHasWork(session)) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  // The host waits for turn completion or grace expiry, never for the cancel write.
+  interruptAcpTurn(session)
+  return { cancelled: true }
 }

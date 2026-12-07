@@ -40,8 +40,10 @@ import {
   NativeChatGalleryMessageContext,
   nativeChatGalleryMessageId
 } from '../../media/images/gallery/native-chat-image-gallery-context'
+import type { NativeChatSelectionPick } from './native-chat-selection-pause'
 
 /** Unconfirmed sending status or a failed-delivery notice with an optional dismissal. */
+export type { NativeChatSelectionPick } from './native-chat-selection-pause'
 export type NativeChatDeliveryNotice =
   | {
       sending: true
@@ -54,6 +56,7 @@ export type NativeChatDeliveryNotice =
       detail?: never
       failureKind?: never
       signIn?: never
+      selectionPause?: never
     }
   | {
       sending?: never
@@ -62,6 +65,9 @@ export type NativeChatDeliveryNotice =
       failureKind?: string
       /** A not-signed-in rejection, for the line's Sign in. */
       signIn?: { agentName: string; account?: AgentSessionAccountKind }
+      /** Paused after the agent's sign-in changed: the line's button opens this picker, and the
+       *  line then says only why, since the button is the way out `text` names. */
+      selectionPause?: { pick: NativeChatSelectionPick; reason: string }
       onDismiss?: () => void
       onEdit?: () => void
       onSend?: () => void

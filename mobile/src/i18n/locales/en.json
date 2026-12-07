@@ -3324,6 +3324,12 @@
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
       "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
+      "selectionModelUnavailable": "{{detail}} isn't available on this sign-in.",
+      "selectionModelUnavailableUntil": "{{detail}} is unavailable until {{when}}.",
+      "selectionEffortUnavailable": "{{option}} effort isn't available for {{detail}}.",
+      "signInChangedModel": "Now on {{detail}} after the sign-in changed.",
+      "signInChangedModelUnconfirmed": "Couldn't confirm which model this chat is on.",
+      "selectionEffortUnavailableUntil": "{{option}} effort for {{detail}} is unavailable until {{when}}.",
       "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
     },
     "writeNotice": {
@@ -3409,7 +3415,9 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "pickModelToSend": "Pick another model to send.",
+      "pickEffortToSend": "Pick another effort to send."
     },
     "workerAutoClose": {
       "keepOpen": "Keep open",

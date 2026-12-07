@@ -210,6 +210,8 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    latestTurnId: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.latestTurn?.turn.turnId ?? null,
     turnStartedAt: (sessionId: string) => {
       const item = currentChat(chats)?.publishedWork(sessionId)?.activeTurn?.item
       return item ? (readAgentJournalTurn(item.body)?.startedAt ?? item.observedAt) : null

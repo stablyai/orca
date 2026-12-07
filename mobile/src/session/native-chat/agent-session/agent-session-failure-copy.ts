@@ -177,6 +177,41 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           'session.failure.sessionBackendChanged',
           'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
         ),
+      selectionModelUnavailable: (values) =>
+        t(
+          'session.failure.selectionModelUnavailable',
+          "{{detail}} isn't available on this sign-in.",
+          values
+        ),
+      selectionModelUnavailableUntil: (values) =>
+        t(
+          'session.failure.selectionModelUnavailableUntil',
+          '{{detail}} is unavailable until {{when}}.',
+          values
+        ),
+      selectionEffortUnavailableUntil: (values) =>
+        t(
+          'session.failure.selectionEffortUnavailableUntil',
+          '{{option}} effort for {{detail}} is unavailable until {{when}}.',
+          values
+        ),
+      selectionEffortUnavailable: (values) =>
+        t(
+          'session.failure.selectionEffortUnavailable',
+          "{{option}} effort isn't available for {{detail}}.",
+          values
+        ),
+      signInChangedModel: (values) =>
+        t(
+          'session.failure.signInChangedModel',
+          'Now on {{detail}} after the sign-in changed.',
+          values
+        ),
+      signInChangedModelUnconfirmed: () =>
+        t(
+          'session.failure.signInChangedModelUnconfirmed',
+          "Couldn't confirm which model this chat is on."
+        ),
       sessionRestoredWithHistory: (values) =>
         t(
           'session.failure.sessionRestoredWithHistory',

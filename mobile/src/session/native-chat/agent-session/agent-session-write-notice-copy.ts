@@ -270,7 +270,10 @@ function baseWriteNoticeSentences(
       ),
     chatNotFound: () => t('session.writeNotice.chatNotFound', "Orca can't find this chat."),
     startNewChat: () => t('session.writeNotice.startNewChat', 'Start a new chat to continue.'),
-    tryAgain: () => t('session.writeNotice.tryAgain', 'Try again.')
+    tryAgain: () => t('session.writeNotice.tryAgain', 'Try again.'),
+    pickModelToSend: () => t('session.writeNotice.pickModelToSend', 'Pick another model to send.'),
+    pickEffortToSend: () =>
+      t('session.writeNotice.pickEffortToSend', 'Pick another effort to send.')
   }
 }
 

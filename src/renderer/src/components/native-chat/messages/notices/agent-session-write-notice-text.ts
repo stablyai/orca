@@ -190,7 +190,11 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.chatNotFound', COPY.chatNotFound),
   startNewChat: () =>
     translate('components.native-chat.writeNotice.startNewChat', COPY.startNewChat),
-  tryAgain: () => translate('components.native-chat.writeNotice.tryAgain', COPY.tryAgain)
+  tryAgain: () => translate('components.native-chat.writeNotice.tryAgain', COPY.tryAgain),
+  pickModelToSend: () =>
+    translate('components.native-chat.writeNotice.pickModelToSend', COPY.pickModelToSend),
+  pickEffortToSend: () =>
+    translate('components.native-chat.writeNotice.pickEffortToSend', COPY.pickEffortToSend)
 }
 
 export function agentSessionWriteNoticeText(parts: readonly AgentSessionWriteNoticePart[]): string {

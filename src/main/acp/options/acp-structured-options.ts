@@ -16,6 +16,7 @@ import type { AgentSessionSlashCommand } from '../../../shared/agent-session/age
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { ReplacementSelectionIntent } from './acp-replacement-selection-judge'
 import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing,
@@ -48,8 +49,29 @@ export class AcpStructuredOptions {
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
-  /** Replacement opened after a backend change: unlisted saved choices keep the new backend's default. */
+  /** A replacement session that may not list the chat's model: one it lacks is dropped, unless the
+   *  replacement is a sign-in change's (acp-replacement-selection judgesReplacement). */
   replacedBackend = false
+  /** The newest replacement's reason. Only a sign-in change's keeps the chat's model or pauses. */
+  replacementReason: string | undefined = undefined
+  /** The model the chat ran on before the replacement, when nothing saved names one. */
+  replacementIntent: ReplacementSelectionIntent | undefined = undefined
+  /** This send's intent and what was written for it, read back before the prompt is admitted. */
+  replacementSend:
+    | {
+        intent: ReplacementSelectionIntent
+        written: ReplacementSelectionIntent
+        /** The written model and effort as the chat lists them, for a pause's words. */
+        label: string
+        effortLabel?: string
+        /** A model was owed before this send, so an unconfirmed read-back keeps owing it. */
+        owed: boolean
+      }
+    | undefined = undefined
+  /** The intent the cursor keeps across restarts: set while paused or unconfirmed, null clears it. */
+  intendedModel: ReplacementSelectionIntent | null | undefined = undefined
+  /** This start replaced the backend or still owes a model: the read-back writes one notice row. */
+  replacementNotice = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()

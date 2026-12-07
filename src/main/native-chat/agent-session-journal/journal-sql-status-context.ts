@@ -26,6 +26,7 @@ import { readJournalDomainStopStates } from './journal-domain-item-display'
 import type { JournalDomainSubmissionStoredFacts } from './journal-domain-submission-records'
 import {
   journalDomainInputForItem,
+  journalDomainJoinedTurnForItem,
   journalDomainInputOrdinal,
   journalDomainLatestSteer,
   journalDomainRecoverableSubmissions,
@@ -240,6 +241,7 @@ export class JournalSqlStatusContext {
     return ordinal
   }
   inputForItem = (id: string) => journalDomainInputForItem(this.scope, id)
+  joinedTurnForItem = (id: string) => journalDomainJoinedTurnForItem(this.scope, id)
   steerInput = (itemId: string) => journalDomainLatestSteer(this.scope, itemId)
 
   select = (selection: JournalStatusItemSelection): Iterable<JournalStatusItem> => {

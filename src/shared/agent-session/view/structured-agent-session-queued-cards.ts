@@ -37,6 +37,7 @@ import {
   nativeChatImageLabel,
   type NativeChatImageLabelCopy
 } from '../../native-chat/attachments/native-chat-image-label'
+import type { AgentSessionUsageLimitResetWords } from '../failures/agent-session-usage-limit-words'
 
 export type QueuedMessageCardHold =
   /** Plainly queued, also behind an open question: the question already says the agent waits. */
@@ -275,10 +276,12 @@ export function queuedMessageCardLine(
 }
 
 /** A returned card's words: a Stop withdrawal is not a send failure; the card's own Send is the retry, so failure words leave sending again out. */
+// The reader's clock words a reset the fact names; without it the shared formatter does.
 export function queuedMessageReturnedNotice(
   card: Pick<QueuedMessageCard, 'returnedReason' | 'returnedRejection'>,
   agentName: string | undefined,
-  statedFailures: readonly AgentSessionFailureFact[]
+  statedFailures: readonly AgentSessionFailureFact[],
+  usageLimitReset?: AgentSessionUsageLimitResetWords
 ): 'withdrawn' | AgentSessionWriteNoticePart[] | null {
   // Read exactly as a rejected submission: the typed fact decides, the reason is the fallback.
   const reason = card.returnedReason ?? null
@@ -295,7 +298,7 @@ export function queuedMessageReturnedNotice(
   }
   return structuredAgentSessionAttemptFailureParts(
     { kind: 'rejected', reason },
-    { agentName, retryControl: true },
+    { agentName, retryControl: true, ...(usageLimitReset ? { usageLimitReset } : {}) },
     readWholeAgentSessionFailureFact(rejection)
   )
 }

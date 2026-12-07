@@ -32,11 +32,11 @@ import { aliasAntigravityToolInputKeys } from './antigravity-tool-input-keys'
 import {
   ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
   antigravityFamilyEfforts,
-  antigravityListedFamilySelection,
-  antigravityModelChoices
+  antigravityListedFamilySelection
 } from './antigravity-model-families'
+import { parseAntigravityLevelModelId } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 
-export { antigravityListedFamilySelection, antigravityModelChoices }
+export { antigravityListedFamilySelection }
 
 // The server's question forms open with only a count; each field's title is the real question.
 const QUESTION_FORM_MESSAGE = /^The agent has (?:a question|\d+ questions)\.$/
@@ -337,7 +337,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   compactionUsageIsStale: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,
-  listedSelection: antigravityListedFamilySelection
+  listedSelection: antigravityListedFamilySelection,
+  levelModelId: parseAntigravityLevelModelId
 }
 
 // agy answers "Authentication required" alone; on Orca's home it couldn't use the saved method

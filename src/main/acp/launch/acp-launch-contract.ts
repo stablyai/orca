@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
+import type { AcpConversationBackendSelection } from './acp-conversation-backend-selection'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
@@ -44,7 +45,7 @@ export type AcpConversationBackendLaunch = Pick<
 
 export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
 
-export type AcpConversationBackend = {
+export type AcpConversationBackend = AcpConversationBackendSelection & {
   record(
     launch: AcpConversationBackendLaunch,
     response: AcpSessionStarted['response'],

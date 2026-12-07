@@ -12,6 +12,8 @@ export function useNativeChatSessionSwapState(
 ): {
   optionPickerRequest: NativeChatOptionPickerRequest | null
   setOptionPickerRequest: Dispatch<SetStateAction<NativeChatOptionPickerRequest | null>>
+  /** Opens the picker on one option, as a slash command does (a paused send's button). */
+  openOptionPicker: (id: string) => void
   transcriptResetCount: number
 } {
   const [optionPickerState, setOptionPickerState] = useState<{
@@ -32,6 +34,10 @@ export function useNativeChatSessionSwapState(
         }
       }),
     [sessionId]
+  )
+  const openOptionPicker = useCallback(
+    (id: string) => setOptionPickerRequest({ id, consume: () => setOptionPickerRequest(null) }),
+    [setOptionPickerRequest]
   )
 
   const [transcriptReset, setTranscriptReset] = useState(() => ({
@@ -57,5 +63,5 @@ export function useNativeChatSessionSwapState(
     setTranscriptReset({ sessionId, epoch, clears, resets: transcriptResetCount })
   }
 
-  return { optionPickerRequest, setOptionPickerRequest, transcriptResetCount }
+  return { optionPickerRequest, setOptionPickerRequest, openOptionPicker, transcriptResetCount }
 }

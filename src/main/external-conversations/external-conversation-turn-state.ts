@@ -10,6 +10,7 @@ import type { EndedChatTurn } from './external-conversation-ended-turn'
 import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatTurnOrigin } from './external-conversation-chat-delivery'
 
 /** The lead agent's own state; background work can keep the combined row working across turns. */
 export function leadOf(row: AgentStatusIpcPayload): {
@@ -57,6 +58,15 @@ export function conversationWorking(row: AgentStatusIpcPayload | null): boolean 
   return row ? leadOf(row).state === 'working' : false
 }
 
+/** Where an ended turn came from, read once per end, naming the paused send it was told before. */
+export function chatTurnEndOrigin(
+  deps: { chatTurnOrigin: ChatTurnOrigin },
+  news: { sessionId: string; beforePausedSend?: string },
+  turnAt: number | null
+): ConnectorTurnOrigin {
+  return deps.chatTurnOrigin(news.sessionId, turnAt, news.beforePausedSend)
+}
+
 /** Whom an ended chat turn acts for, as its final post tells Orca Cloud: none for a delivery's turn,
  *  whose person the cloud reads from its own record; else the owner only when Orca recorded that the
  *  conversation acts for them (bot-turn-for.ts says why). A delivery is remembered only until a
@@ -102,4 +112,59 @@ function journalTurnOpening({
     return 'delivery'
   }
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
+}
+
+/** A watch begun mid-turn: its working lead's start, unless the row still shows the ended turn's date,
+ *  else the turn its host runs. */
+export function chatTurnFromRow(
+  deps: {
+    readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+    turnStartedAt?: (sessionId: string) => number | null
+    linkedFor: (paneKey: string) => { link: { sessionId: string } } | null
+  },
+  dates: { isEnded: (paneKey: string, at: number) => boolean },
+  paneKey: string
+): number | null {
+  const row = deps.readHookRow(paneKey)
+  const lead = row?.structuredHost ? leadOf(row) : null
+  return lead?.state === 'working' && !dates.isEnded(paneKey, lead.stateStartedAt)
+    ? lead.stateStartedAt
+    : (deps.turnStartedAt?.(deps.linkedFor(paneKey)?.link.sessionId ?? '') ?? null)
+}
+
+/** Why a conversation hears a chat's turn, for a snapshot's trace. */
+export function chatTurnHeardBy(
+  told: boolean,
+  owns: () => boolean,
+  delivered: () => boolean
+): 'told' | 'delivery' | 'report' | 'none' {
+  if (told) {
+    return 'told'
+  }
+  return !owns() ? 'none' : delivered() ? 'delivery' : 'report'
+}
+
+/** The same link, not a relink of the pane (a relink is a new link, with its own creation time). */
+export function sameLink(
+  current: ExternalConversationLink | undefined,
+  held: ExternalConversationLink
+): boolean {
+  return (
+    current?.source === held.source &&
+    current.externalId === held.externalId &&
+    current.sessionId === held.sessionId &&
+    current.createdAt === held.createdAt
+  )
+}
+
+/** The id of the message that opened the turn the chat's host runs now, when it can be read. */
+export function chatTurnOpenerOf(
+  deps: {
+    linkedFor: (paneKey: string) => { link: { sessionId: string } } | null
+    turnOpener: (sessionId: string) => { itemId: string } | null
+  },
+  paneKey: string
+): string | undefined {
+  const sessionId = deps.linkedFor(paneKey)?.link.sessionId
+  return sessionId === undefined ? undefined : deps.turnOpener(sessionId)?.itemId
 }

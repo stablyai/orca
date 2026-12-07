@@ -29,6 +29,7 @@ import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
+import type { ProviderTurnReads } from './external-conversation-chat-turns-deps'
 import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
 import {
   conversationPane,
@@ -36,6 +37,7 @@ import {
   type ConversationPane,
   type ReplyTarget
 } from './external-conversation-types'
+import type { ChatTurnOrigin } from './external-conversation-chat-delivery'
 
 export type ConversationEvent =
   // actsFor: whom the linked chat acts for, once Orca recorded it.
@@ -101,7 +103,7 @@ export type ConversationSnapshot = {
 
 export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void
 
-export type ConversationEventsDeps = {
+export type ConversationEventsDeps = ProviderTurnReads & {
   store: ExternalConversationLinkStore
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
@@ -117,13 +119,13 @@ export type ConversationEventsDeps = {
   onChatNews: (listener: (news: ChatNews) => void) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
-  chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
+  chatTurnOrigin: ChatTurnOrigin
   /** Whether a delivery was sent to the chat (or its running turn claims some) and it hasn't ended. */
   chatTurnDelivered: (sessionId: string) => boolean
   /** The delivery a chat turn that began at `turnAt` answers; taken once. */
   chatTurnDelivery: (sessionId: string, turnAt: number) => string | undefined
-  /** Whether a delivery the chat took waits for a turn to name it. */
-  chatTurnWaiting: (sessionId: string) => boolean
+  /** The journal keys of the delivery sends the chat took that wait for a turn to name them. */
+  chatTurnSends: (sessionId: string) => readonly string[]
   /** Whether reports from workers its conversation's turns started opened the chat's running turn. */
   runningTurnReported: (sessionId: string) => boolean
   /** The pull requests a bot conversation's work opened, read once per ended turn. */
@@ -139,7 +141,6 @@ export type ConversationEventsDeps = {
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
-  turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
     sessionId: string,
     itemId: string
@@ -281,7 +282,7 @@ export class ConversationEvents {
         const row = this.deps.readHookRow(link.paneKey)
         // First, as showing a prompt can adopt the turn that raised it.
         const live = this.chats.shownPrompt(linked, false)
-        const hears = this.chats.hears(link)
+        const hears = this.chats.hears(link) && this.chats.deferred.publishable(link)
         // A prompt the cloud shows stays shown while the chat's journal still holds it.
         const restated = live
           ? null

@@ -103,6 +103,9 @@ function sameNoticesKept(
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
       before.waiting === notice.waiting &&
+      before.detail === notice.detail &&
+      before.selectionPause?.pick === notice.selectionPause?.pick &&
+      before.selectionPause?.reason === notice.selectionPause?.reason &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same

@@ -162,13 +162,16 @@ it('rejects pre-write and post-write MODEL_PLACEHOLDER enums and scrubs current 
   expect(options.appliedInput.has('model')).toBe(false)
 })
 
-it('skips an unlisted saved model after a backend replacement while still applying a listed pick', async () => {
+it('pauses an unlisted saved model after a backend replacement while still applying a listed pick', async () => {
   const { options, writes, send } = antigravityHarness(FLASH, 'high', (id, value, opts) => {
     const { model = FLASH, effort = 'high' } = opts.read().current
     return configFor(id === 'model' ? value : model, id === 'effort' ? value : effort)
   })
   options.replacedBackend = true
-  await expect(send({ model: 'gemini-4-carbon', effort: 'high' })).resolves.toBe(true)
+  options.replacementReason = 'backend-changed'
+  await expect(send({ model: 'gemini-4-carbon', effort: 'high' })).rejects.toMatchObject({
+    rejection: { kind: 'selectionUnavailableAfterSignInChange' }
+  })
   expect(writes).toEqual([])
   await expect(send({ model: MIMO, effort: 'high' })).resolves.toBe(true)
   expect(writes).toEqual([`model=${MIMO}`])

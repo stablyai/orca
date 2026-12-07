@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { journalSqlRunningRootTurn } from './journal-sql-paused-steer'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -149,6 +150,7 @@ export function applyJournalDomainSubmission(
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
+  const joinedTurnItemId = journalSqlRunningRootTurn(db, target)
   const scope = input.handoverRecorded
     ? { kind: 'thread' as const }
     : readJournalDomainTurnScope(db, target, input.body)
@@ -221,7 +223,8 @@ export function applyJournalDomainSubmission(
         options: input.options ?? null,
         ...(batch && batch.length > 1
           ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
-          : {})
+          : {}),
+        ...(joinedTurnItemId ? { joinedTurnItemId } : {})
       },
       handover: null,
       handoverPlace: null,

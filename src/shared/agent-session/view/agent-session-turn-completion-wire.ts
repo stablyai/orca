@@ -25,6 +25,9 @@ export type AgentSessionTurnCompletion = {
   failure?: AgentSessionFailureFact
   /** The turn's last words were a bot's quiet marker: it finished with nothing to tell anyone. */
   quiet?: true
+  /** An end a send not yet run held back, told just before that send's end once the pause refused
+   *  it: names that send (its request id), whose delivery is not this turn's. */
+  beforePausedSend?: string
 }
 
 /** Emit one host-commit edge per newly pending prompt, usually mid-turn; pending revisions retain identity and emit nothing. */

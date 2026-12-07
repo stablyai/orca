@@ -1,6 +1,9 @@
 import { useId, type Ref } from 'react'
 import { AlertCircle, ChevronDown, ChevronUp, Play, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { QueuedMessageHeaderCaption } from './native-chat-queued-card-caption'
+import { QUEUED_PAUSED_HEADER_REASON } from './native-chat-queued-paused-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { QueuedMessagesPendingAction } from './use-structured-agent-session-queued-messages'
@@ -26,7 +29,7 @@ export function NativeChatQueueHeader({
 }: {
   foldRef: Ref<HTMLButtonElement>
   count: number
-  attentionCaption: string | null
+  attentionCaption: QueuedMessageHeaderCaption | null
   pause: { reason: string } | null
   queuePending: QueuedMessagesPendingAction | null
   clearCapable: boolean
@@ -51,6 +54,7 @@ export function NativeChatQueueHeader({
     count,
     defaultValue_one: '{{count}} queued'
   })
+  const narrowKeepsState = Boolean(pause && !expanded && attentionCaption)
   return (
     <div
       data-native-chat-dock-pinned
@@ -73,9 +77,27 @@ export function NativeChatQueueHeader({
           aria-controls={listId}
           onClick={onToggle}
         >
-          <span className="min-w-0 truncate">
-            {pause && !expanded ? <span>{state} · </span> : null}
-            <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
+          {/* A narrow dock keeps the paused state and its alert whole; the count and caption stay for
+              screen readers, and the alert's tooltip shows the caption. */}
+          <span
+            className={cn(
+              'min-w-0 truncate',
+              // A paused card's reason gives way before the state does.
+              attentionCaption?.action ? 'shrink-0' : narrowKeepsState && '@max-[360px]:shrink-0'
+            )}
+          >
+            {pause && !expanded ? (
+              <span>
+                {state}
+                <span className={cn(narrowKeepsState && '@max-[360px]:sr-only')}> · </span>
+              </span>
+            ) : null}
+            <span
+              className={cn(
+                'font-medium text-foreground group-hover/queue-header:text-accent-foreground',
+                narrowKeepsState && '@max-[360px]:sr-only'
+              )}
+            >
               {expanded ? state : hiddenCount}
             </span>
           </span>
@@ -86,8 +108,29 @@ export function NativeChatQueueHeader({
           )}
           {attentionCaption ? (
             <span className="flex min-w-0 items-center gap-1 text-destructive">
-              <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{attentionCaption}</span>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span className="flex shrink-0">
+                    <AlertCircle className="size-3.5" aria-hidden />
+                  </span>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4} wrap="normal" className="max-w-72">
+                  {attentionCaption.text}
+                </TooltipContent>
+              </Tooltip>
+              {attentionCaption.action ? (
+                // The reason gives way first, so the way out always shows.
+                <span className="flex min-w-0 gap-1 @max-[360px]:sr-only">
+                  {attentionCaption.reason ? (
+                    <span className={cn('truncate', QUEUED_PAUSED_HEADER_REASON)}>
+                      {attentionCaption.reason}
+                    </span>
+                  ) : null}
+                  <span className="shrink-0 whitespace-nowrap">{attentionCaption.action}</span>
+                </span>
+              ) : (
+                <span className="truncate @max-[360px]:sr-only">{attentionCaption.text}</span>
+              )}
             </span>
           ) : null}
         </button>

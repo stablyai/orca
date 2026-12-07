@@ -35,10 +35,8 @@ import type { StructuredAgentSessionStatusSubscriber as StatusSubscriber } from 
 import type { CapturedChildWorkStops } from '../../observations/structured-agent-session-status-ownership'
 import { createStructuredAgentSessionHostStatusFeed } from '../../observations/structured-agent-session-host-status-feed'
 import type { StructuredAgentSessionChildWorkProducer } from '../../observations/structured-agent-session-subagent-rows'
-import {
-  StructuredAgentSessionTurnCompletionFeed,
-  type StructuredAgentSessionTurnCompletionSubscriber as TurnCompletionSubscriber
-} from '../../observations/structured-agent-session-turn-completion-feed'
+import { StructuredAgentSessionTurnCompletionFeed } from '../../observations/structured-agent-session-turn-completion-feed'
+import type { StructuredAgentSessionTurnCompletionSubscriber as TurnCompletionSubscriber } from '../../observations/structured-agent-session-turn-completion-feed-contract'
 
 export class StructuredAgentSessionClientDelivery {
   readonly subscribers: AgentSessionSubscribers

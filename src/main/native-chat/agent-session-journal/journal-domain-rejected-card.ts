@@ -3,6 +3,7 @@ import type { AgentJournalSubmission } from '../../../shared/agent-session/journ
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { stopRejectedCard } from './connector-replies/journal-connector-stop-withdrawal'
+import { pausedConsumedCard } from './journal-domain-kept-rejected-send'
 import {
   journalDomainQueueRow,
   replaceJournalDomainQueueRow,
@@ -30,7 +31,7 @@ export function settleJournalDomainRejectedBatch(
       throw new Error('queued batch lost a dispatch source')
     }
     const card = {
-      ...row.card,
+      ...pausedConsumedCard(target.sessionId, row.card, send),
       // Returned cards require a fresh explicit Send and cannot start themselves.
       state: 'returned' as const,
       returnedReason: send.reason,
@@ -60,7 +61,11 @@ export function settleJournalDomainRejectedCard(
         target.epoch,
         agentJournalItemKey(structuredAgentSessionCommandTurnIdentity(send.clientMessageId))
       ) !== undefined
-  const settled = stopRejectedCard(db, target, linkedCard.card, send, reported)
+  const settled = pausedConsumedCard(
+    target.sessionId,
+    stopRejectedCard(db, target, linkedCard.card, send, reported),
+    send
+  )
   if (settled === linkedCard.card) {
     return
   }

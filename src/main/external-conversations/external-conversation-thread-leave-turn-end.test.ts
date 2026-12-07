@@ -65,7 +65,7 @@ async function endLeftTurn(
     chatTurnOrigin: () => 'delivery',
     chatTurnDelivered: () => true,
     chatTurnDelivery: () => undefined,
-    chatTurnWaiting: () => false,
+    chatTurnSends: () => [],
     runningTurnReported: () => false,
     workLinks: async () => [],
     promptsAudience: () => true,
