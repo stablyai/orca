@@ -1,4 +1,3 @@
-import { DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE } from '../../../../../shared/workspace-view/default-branch-visibility'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -21,7 +20,7 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds'>,
+  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -44,8 +43,7 @@ export function hydrateWorkspaceFilters(
     manualRepoOrder,
     // Why: apply the desktop-owned overlay immediately since UI state can arrive after a catalog or from another client.
     repos: orderedRepos,
-    hideDefaultBranchWorkspace:
-      ui.hideDefaultBranchWorkspace ?? DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE,
+    hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace ?? false,
     hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
@@ -63,6 +61,10 @@ export function hydrateWorkspaceFilters(
     agentsVisibleHostIds: preserveStringArrayIdentity(
       s.agentsVisibleHostIds,
       normalizeVisibleExecutionHostIds(ui.agentsVisibleHostIds)
+    ),
+    botsVisibleHostIds: preserveStringArrayIdentity(
+      s.botsVisibleHostIds,
+      normalizeVisibleExecutionHostIds(ui.botsVisibleHostIds)
     ),
     agentsFilterRepoIds: preserveStringArrayIdentity(
       s.agentsFilterRepoIds,

@@ -64,7 +64,11 @@ export function parseAgentMcpConfigText(
     }
   }
   const errors: ParseError[] = []
-  const parsed: unknown = parseJsonc(body, errors, { allowTrailingComma: true })
+  // An empty file (agy leaves one) holds no servers.
+  const parsed: unknown = parseJsonc(body, errors, {
+    allowTrailingComma: true,
+    allowEmptyContent: true
+  })
   if (errors.length > 0) {
     return null
   }

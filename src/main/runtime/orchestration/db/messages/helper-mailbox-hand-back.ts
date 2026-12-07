@@ -1,5 +1,6 @@
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
 /** Mail a settling helper creator never handled, now owned by its Run's mailbox. */
 export type MailHandBack = { mailbox: string; messageIds: string[]; types: string[] }
@@ -54,6 +55,7 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
     )
     .run(handBack.mailbox, JSON.stringify(handBack.messageIds))
   db.fenceUnacknowledgedMailboxDeliveries(mailbox)
+  noteRoutedMessagesToRunMailbox(db, handBack.mailbox, handBack.messageIds)
   dropReaderlessRunQuestions(db, runId)
   db.pendingMailHandBacks.push(handBack)
   if (db.pendingMailHandBacks.length === 1) {

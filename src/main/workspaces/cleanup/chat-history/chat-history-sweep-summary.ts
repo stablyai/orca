@@ -12,6 +12,7 @@ export type ChatHistorySweepKeptCounts = GoneFolderGroupKeptCounts & {
   attachedChild: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
+  archiveRestoredDuringScan: number
   protectedRoot: number
   changedMidCheck: number
   unreadable: number
@@ -38,6 +39,7 @@ const KEPT_KEYS: readonly (keyof ChatHistorySweepKeptCounts)[] = [
   'attachedChild',
   'forkIndexIncomplete',
   'emptyPlainWithCompressedSibling',
+  'archiveRestoredDuringScan',
   'protectedRoot',
   'changedMidCheck',
   'unreadable',
@@ -69,6 +71,7 @@ export function buildChatHistorySweepSummary(input: {
       attachedChild: codexKept?.attachedChild ?? 0,
       forkIndexIncomplete: codexKept?.forkIndexIncomplete ?? 0,
       emptyPlainWithCompressedSibling: codexKept?.emptyPlainWithCompressedSibling ?? 0,
+      archiveRestoredDuringScan: codexKept?.archiveRestoredDuringScan ?? 0,
       protectedRoot: codexKept?.protectedRoot ?? 0,
       changedMidCheck: codexKept?.changedMidCheck ?? 0,
       unreadable: input.unreadable + (codexKept?.unreadable ?? 0),

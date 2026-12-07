@@ -33,17 +33,75 @@ function advanceRevisionMap(
  *  when list replies cannot deliver it, without blanking senders during normal staged fetches or
  *  retrying failed list replies indefinitely. */
 export function createMobileAgentSenderOmissionTracker() {
+  let fenceToken = 0
   const omittedRevisions = new Map<string, AgentSenderRevision>()
   const pendingSenderSyncs = new Map<string, AgentSenderRevision>()
+  const pendingSyncTokens = new Map<string, number>()
+  const publicationTokens = new Map<string, number>()
   const unsatisfiableRevisions = new Map<string, AgentSenderRevision>()
   const syncFailures = new Map<string, number>()
 
+  function markPendingUnsatisfiable(scopeKey: string, maxFenceToken?: number): boolean {
+    const pending = pendingSenderSyncs.get(scopeKey)
+    if (!pending) {
+      return false
+    }
+    if (maxFenceToken !== undefined && (pendingSyncTokens.get(scopeKey) ?? 0) > maxFenceToken) {
+      return false
+    }
+    advanceRevisionMap(unsatisfiableRevisions, scopeKey, pending)
+    pendingSenderSyncs.delete(scopeKey)
+    pendingSyncTokens.delete(scopeKey)
+    syncFailures.delete(scopeKey)
+    return true
+  }
+
   return {
+    captureListFence(): number {
+      return fenceToken
+    },
     clearScope(scopeKey: string): void {
       omittedRevisions.delete(scopeKey)
       pendingSenderSyncs.delete(scopeKey)
+      pendingSyncTokens.delete(scopeKey)
+      publicationTokens.delete(scopeKey)
       unsatisfiableRevisions.delete(scopeKey)
       syncFailures.delete(scopeKey)
+    },
+    clearHost(matches: (host: string) => boolean): boolean {
+      let cleared = false
+      for (const map of [
+        omittedRevisions,
+        pendingSenderSyncs,
+        pendingSyncTokens,
+        publicationTokens,
+        unsatisfiableRevisions,
+        syncFailures
+      ]) {
+        for (const key of map.keys()) {
+          const [entryHost]: [string, string] = JSON.parse(key)
+          if (matches(entryHost)) {
+            map.delete(key)
+            cleared = true
+          }
+        }
+      }
+      return cleared
+    },
+    clearPublicationToken(host: string, scope: string, scopeKey: string): void {
+      if (scope !== '*') {
+        publicationTokens.delete(scopeKey)
+        return
+      }
+      for (const key of publicationTokens.keys()) {
+        const [tokenHost]: [string, string] = JSON.parse(key)
+        if (tokenHost === host) {
+          publicationTokens.delete(key)
+        }
+      }
+    },
+    notePublication(scopeKey: string): void {
+      publicationTokens.set(scopeKey, ++fenceToken)
     },
     isOlderThanOmitted(scopeKey: string, revision: AgentSenderRevision): boolean {
       const omitted = omittedRevisions.get(scopeKey)
@@ -57,6 +115,7 @@ export function createMobileAgentSenderOmissionTracker() {
       const pending = pendingSenderSyncs.get(scopeKey)
       if (pending && !isSameEpochOlder(revision, pending)) {
         pendingSenderSyncs.delete(scopeKey)
+        pendingSyncTokens.delete(scopeKey)
         syncFailures.delete(scopeKey)
       }
       const unsatisfiable = unsatisfiableRevisions.get(scopeKey)
@@ -80,6 +139,7 @@ export function createMobileAgentSenderOmissionTracker() {
           return 'unsatisfiable'
         }
         if (advanceRevisionMap(pendingSenderSyncs, scopeKey, omitted)) {
+          pendingSyncTokens.set(scopeKey, ++fenceToken)
           syncFailures.delete(scopeKey)
         }
         return 'pending-sync'
@@ -88,6 +148,7 @@ export function createMobileAgentSenderOmissionTracker() {
       const pending = pendingSenderSyncs.get(scopeKey)
       if (pending && !isSameEpochOlder(omitted, pending)) {
         pendingSenderSyncs.delete(scopeKey)
+        pendingSyncTokens.delete(scopeKey)
         syncFailures.delete(scopeKey)
       }
       return 'unsatisfiable'
@@ -104,18 +165,25 @@ export function createMobileAgentSenderOmissionTracker() {
       }
       advanceRevisionMap(unsatisfiableRevisions, scopeKey, pending)
       pendingSenderSyncs.delete(scopeKey)
+      pendingSyncTokens.delete(scopeKey)
       syncFailures.delete(scopeKey)
       return true
     },
-    markPendingUnsatisfiable(scopeKey: string): boolean {
-      const pending = pendingSenderSyncs.get(scopeKey)
-      if (!pending) {
+    markPendingUnsatisfiable,
+    shouldClearMarkerlessList(
+      scopeKey: string,
+      source: 'list' | 'superseded-list',
+      listFence?: number
+    ): boolean {
+      const retiredPending = markPendingUnsatisfiable(scopeKey, listFence)
+      // Never wipe senders while a newer pending omission awaits its own fetch or after a newer publication landed.
+      if (
+        pendingSenderSyncs.has(scopeKey) ||
+        (listFence !== undefined && (publicationTokens.get(scopeKey) ?? 0) > listFence)
+      ) {
         return false
       }
-      advanceRevisionMap(unsatisfiableRevisions, scopeKey, pending)
-      pendingSenderSyncs.delete(scopeKey)
-      syncFailures.delete(scopeKey)
-      return true
+      return source === 'list' || retiredPending
     },
     needsSync(scopeKey: string): boolean {
       return pendingSenderSyncs.has(scopeKey)

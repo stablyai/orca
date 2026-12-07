@@ -73,6 +73,22 @@ const requiredPluginRuleSchema = lazyZodSchema(() =>
 export type RequiredPluginRule = z.infer<typeof requiredPluginRuleSchema>
 
 /**
+ * Whether the client is below the team policy's minimumVersion and must take the
+ * required update even when local automatic updates are Off or disableUpdates is set.
+ */
+export function teamRequiresMinimumUpdateFor(
+  policy: Pick<OrcaCloudTeamPolicy, 'minimumVersion'> | undefined,
+  currentVersion: string | null
+): boolean {
+  return (
+    policy?.minimumVersion !== undefined &&
+    currentVersion !== null &&
+    isValidAppVersion(currentVersion) &&
+    compareAppVersions(currentVersion, policy.minimumVersion) < 0
+  )
+}
+
+/**
  * Whether the team's disableUpdates veto applies to this client. Mirrors the main
  * process's isTeamUpdatesDisabled: a client below the policy's minimumVersion must
  * still be able to check for and take the required update.
@@ -84,12 +100,7 @@ export function teamDisablesUpdatesFor(
   if (policy?.disableUpdates !== true) {
     return false
   }
-  return !(
-    policy.minimumVersion !== undefined &&
-    currentVersion !== null &&
-    isValidAppVersion(currentVersion) &&
-    compareAppVersions(currentVersion, policy.minimumVersion) < 0
-  )
+  return !teamRequiresMinimumUpdateFor(policy, currentVersion)
 }
 
 export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
@@ -112,7 +123,8 @@ export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
     forceUpdates: z.boolean().optional(),
     forceUpdateDelayDays: z.number().int().min(0).max(30).optional(),
     forceUsesMemberDelay: z.boolean().optional(),
-    restartDeadlineHours: z.number().int().min(1).max(168).optional()
+    restartDeadlineHours: z.number().int().min(1).max(168).optional(),
+    disableTelemetry: z.boolean().optional()
   })
 )
 

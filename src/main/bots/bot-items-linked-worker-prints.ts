@@ -1,6 +1,7 @@
 // One batched fingerprint of the rows a finished worker's read rests on, so a kept read is checked in
 // one query instead of walked again.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { readOrchestrationCacheExternalVersion } from '../runtime/orchestration/db/cache-revisions/orchestration-cache-revisions'
 import { batchReadDispatchResults } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import { sharedTaskResultSql } from '../runtime/orchestration/db/dispatch-context/dispatch-worker-result'
 import type { LinkedWorkerState } from './bot-items-linked-worker-states'
@@ -116,11 +117,10 @@ export function dockRevision(db: OrchestrationDb): number | null {
   }
 }
 
-/** SQLite's count of commits other connections made to this database; null when unreadable. */
-export function dataVersion(db: OrchestrationDb): number | null {
+/** Logical external revision for linked-worker tables; null when unreadable. */
+export function linkedWorkerRevision(db: OrchestrationDb): string | null {
   try {
-    const row = db.db.prepare('PRAGMA data_version').get()
-    return typeof row?.data_version === 'number' ? row.data_version : null
+    return readOrchestrationCacheExternalVersion(db.db, 'linked_worker_states')
   } catch {
     return null
   }

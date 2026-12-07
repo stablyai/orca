@@ -13,7 +13,8 @@ import type { PhoneMcpServer, PhoneMcpWorkspaces } from './mcp-server-operations
 export const MCP_AGENT_FILES: Record<McpFileAgent, string> = {
   grok: '~/.grok/config.toml',
   cursor: '~/.cursor/mcp.json',
-  droid: '~/.factory/mcp.json'
+  droid: '~/.factory/mcp.json',
+  antigravity: '~/.gemini/config/mcp_config.json'
 }
 
 export const isMcpFileAgent = (agent: string): agent is McpFileAgent =>
@@ -147,9 +148,10 @@ export function mcpWorkspacesValue(
  */
 export function toggleMcpWorkspace(
   workspaces: PhoneMcpWorkspaces,
-  key: string
+  key: string,
+  names?: ReadonlyMap<string, string> | null
 ): PhoneMcpWorkspaces {
-  if (isAllMcpWorkspaces(workspaces)) {
+  if (isAllMcpWorkspaces(workspaces, names)) {
     return { later: false, on: [key], off: [] }
   }
   const on = isMcpWorkspaceOn(workspaces, key)

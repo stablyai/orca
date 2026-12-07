@@ -16,24 +16,13 @@ import { staleSubagentRosterRevisions } from './item-lifecycle/journal-subagent-
 import { applyJournalDomainLifecycle } from './journal-domain-lifecycle'
 import { withdrawOpeningDerivedQueue } from './journal-open-queue-withdrawal'
 import { readJournalStoredItem } from './journal-stored-output-rows'
-import {
-  readJournalWorkerTurnRecoveries,
-  writeJournalWorkerTurnRecovery
-} from './journal-sql-worker-turn-recovery'
-import type { JournalWorkerTurnRecovery } from './journal-worker-turn-recovery'
 
 export type JournalOpenRecoveryResult = {
   failures: {
-    step:
-      | 'pending-unknown'
-      | 'hold-unsent'
-      | 'withdraw-derived'
-      | 'queue-reopen'
-      | 'worker-turn-recovery'
+    step: 'pending-unknown' | 'hold-unsent' | 'withdraw-derived' | 'queue-reopen'
     failure: JournalSqlFailure
   }[]
   reopenFloor: AgentJournalCursor | null
-  workerTurns?: JournalWorkerTurnRecovery[]
 }
 
 /** Opening recovers journal-only obligations at the same writer position, before any reader. */
@@ -119,15 +108,6 @@ export function applyJournalSqlOpenCommand(
       }
     })
   }
-  attempt('worker-turn-recovery', () => {
-    const { records, stale } = readJournalWorkerTurnRecoveries(db, { sessionId: target.sessionId })
-    for (const id of stale) {
-      writeJournalWorkerTurnRecovery(db, { remove: id })
-    }
-    if (records.length > 0) {
-      recovery.workerTurns = records
-    }
-  })
   const head = db
     .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
     .get(target.sessionId, target.epoch)!

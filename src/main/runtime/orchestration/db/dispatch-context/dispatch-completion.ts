@@ -52,8 +52,7 @@ export function settleActiveDispatchesForTask(
   try {
     const rawRows = db.db
       .prepare(
-        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts INDEXED BY idx_dispatch_active_task
-         WHERE task_id = ? AND status IN ('pending', 'dispatched')`
+        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched')`
       )
       .all(taskId)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The existing complete Dispatch projection is pinned to this table's schema by row-column-lists.test.ts.

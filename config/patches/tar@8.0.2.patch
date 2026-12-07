@@ -1,0 +1,248 @@
+diff --git a/dist/commonjs/server/index.js b/dist/commonjs/server/index.js
+index 60ad31e..cb4f1c2 100644
+--- a/dist/commonjs/server/index.js
++++ b/dist/commonjs/server/index.js
+@@ -51,6 +51,7 @@ exports.c = create;
+ const nodeFs = __importStar(require("node:fs"));
+ const nodeFsPromises = __importStar(require("node:fs/promises"));
+ const node_path_1 = require("node:path");
++const { PassThrough, Writable } = require("node:stream");
+ const core = __importStar(require("../index.js"));
+ const create_js_1 = require("../create.js");
+ const delete_js_1 = require("../delete.js");
+@@ -123,7 +124,88 @@ exports.listSync = listSync;
+  * If `files` is set, only the entries that it lists, and the entries
+  * in the directories that it lists.
+  */
+-const extract = (opt, files) => core.extract(fill(opt, fs, true), files);
++const extractStream = (filled, files) => {
++    const pass = new PassThrough();
++    let extractStopping = false;
++    let extractDone = false;
++    let extractError;
++    let settled = false;
++    const passIter = pass[Symbol.asyncIterator]();
++    const input = {
++        [Symbol.asyncIterator]() {
++            return {
++                next: () => passIter.next(),
++                return: () => {
++                    extractStopping = true;
++                    pass.resume();
++                    return Promise.resolve({ value: undefined, done: true });
++                }
++            };
++        }
++    };
++    const finish = (err) => {
++        if (settled)
++            return;
++        settled = true;
++        if (err) {
++            extractError = err;
++            pass.destroy();
++            writable.destroy(err);
++        }
++        else {
++            extractDone = true;
++            pass.resume();
++        }
++    };
++    const promise = core.extract({ ...filled, input }, files).then(() => finish(), (err) => finish(err));
++    const writable = new Writable({
++        write(chunk, encoding, callback) {
++            if (extractError) {
++                callback(extractError);
++                return;
++            }
++            if (extractStopping || extractDone) {
++                callback();
++                return;
++            }
++            if (pass.write(chunk, encoding)) {
++                callback();
++            }
++            else {
++                const cleanup = () => {
++                    pass.off('drain', onDrain);
++                    pass.off('close', onClose);
++                };
++                const onDrain = () => {
++                    cleanup();
++                    callback(extractError);
++                };
++                const onClose = () => {
++                    cleanup();
++                    callback(extractError);
++                };
++                pass.once('drain', onDrain);
++                pass.once('close', onClose);
++            }
++        },
++        final(callback) {
++            pass.end();
++            promise.then(() => callback(extractError), (err) => callback(err));
++        },
++        destroy(err, callback) {
++            pass.destroy(err ?? undefined);
++            promise.catch(() => { });
++            callback(err);
++        }
++    });
++    return writable;
++};
++const extract = (opt, files) => {
++    const filled = fill(opt ?? {}, fs, true);
++    if (filled.input === undefined && filled.file === undefined)
++        return extractStream(filled, files);
++    return core.extract(filled, files);
++};
+ exports.extract = extract;
+ exports.x = exports.extract;
+ /** The sync form of `extract`. */
+diff --git a/dist/esm/server/index.js b/dist/esm/server/index.js
+index cf7fb9e..81857ae 100644
+--- a/dist/esm/server/index.js
++++ b/dist/esm/server/index.js
+@@ -7,6 +7,7 @@
+ import * as nodeFs from 'node:fs';
+ import * as nodeFsPromises from 'node:fs/promises';
+ import { resolve } from 'node:path';
++import { PassThrough, Writable } from 'node:stream';
+ import * as core from '../index.js';
+ import { createSync as coreCreateSync } from '../create.js';
+ import { deleteSync as coreDeleteSync } from '../delete.js';
+@@ -68,7 +69,88 @@ export const listSync = (opt, files) => coreListSync(fill(opt, fsSync, false), f
+  * If `files` is set, only the entries that it lists, and the entries
+  * in the directories that it lists.
+  */
+-export const extract = (opt, files) => core.extract(fill(opt, fs, true), files);
++const extractStream = (filled, files) => {
++    const pass = new PassThrough();
++    let extractStopping = false;
++    let extractDone = false;
++    let extractError;
++    let settled = false;
++    const passIter = pass[Symbol.asyncIterator]();
++    const input = {
++        [Symbol.asyncIterator]() {
++            return {
++                next: () => passIter.next(),
++                return: () => {
++                    extractStopping = true;
++                    pass.resume();
++                    return Promise.resolve({ value: undefined, done: true });
++                }
++            };
++        }
++    };
++    const finish = (err) => {
++        if (settled)
++            return;
++        settled = true;
++        if (err) {
++            extractError = err;
++            pass.destroy();
++            writable.destroy(err);
++        }
++        else {
++            extractDone = true;
++            pass.resume();
++        }
++    };
++    const promise = core.extract({ ...filled, input }, files).then(() => finish(), (err) => finish(err));
++    const writable = new Writable({
++        write(chunk, encoding, callback) {
++            if (extractError) {
++                callback(extractError);
++                return;
++            }
++            if (extractStopping || extractDone) {
++                callback();
++                return;
++            }
++            if (pass.write(chunk, encoding)) {
++                callback();
++            }
++            else {
++                const cleanup = () => {
++                    pass.off('drain', onDrain);
++                    pass.off('close', onClose);
++                };
++                const onDrain = () => {
++                    cleanup();
++                    callback(extractError);
++                };
++                const onClose = () => {
++                    cleanup();
++                    callback(extractError);
++                };
++                pass.once('drain', onDrain);
++                pass.once('close', onClose);
++            }
++        },
++        final(callback) {
++            pass.end();
++            promise.then(() => callback(extractError), (err) => callback(err));
++        },
++        destroy(err, callback) {
++            pass.destroy(err ?? undefined);
++            promise.catch(() => { });
++            callback(err);
++        }
++    });
++    return writable;
++};
++export const extract = (opt, files) => {
++    const filled = fill(opt ?? {}, fs, true);
++    if (filled.input === undefined && filled.file === undefined)
++        return extractStream(filled, files);
++    return core.extract(filled, files);
++};
+ /** The sync form of `extract`. */
+ export const extractSync = (opt, files) => coreExtractSync(fill(opt, fsSync, true), files);
+ export function create(opt, files) {
+diff --git a/package.json b/package.json
+index 027a9f2..b83ad6b 100644
+--- a/package.json
++++ b/package.json
+@@ -67,11 +67,11 @@
+       ".": {
+         "import": {
+           "types": "./dist/esm/server/index.d.ts",
+-          "default": "./dist/esm/server/index.min.js"
++          "default": "./dist/esm/server/index.js"
+         },
+         "require": {
+           "types": "./dist/commonjs/server/index.d.ts",
+-          "default": "./dist/commonjs/server/index.min.js"
++          "default": "./dist/commonjs/server/index.js"
+         }
+       },
+       "./core/raw": "./src/index.ts",
+@@ -94,11 +94,11 @@
+     ".": {
+       "import": {
+         "types": "./dist/esm/server/index.d.ts",
+-        "default": "./dist/esm/server/index.min.js"
++        "default": "./dist/esm/server/index.js"
+       },
+       "require": {
+         "types": "./dist/commonjs/server/index.d.ts",
+-        "default": "./dist/commonjs/server/index.min.js"
++        "default": "./dist/commonjs/server/index.js"
+       }
+     },
+     "./core/raw": {
+@@ -123,9 +123,9 @@
+     }
+   },
+   "type": "module",
+-  "main": "./dist/commonjs/server/index.min.js",
++  "main": "./dist/commonjs/server/index.js",
+   "types": "./dist/commonjs/server/index.d.ts",
+-  "module": "./dist/esm/server/index.min.js",
++  "module": "./dist/esm/server/index.js",
+   "allowScripts": {
+     "esbuild@0.28.0": true,
+     "node-bzip2@1.0.2": true

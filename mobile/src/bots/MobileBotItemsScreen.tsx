@@ -7,10 +7,12 @@ import {
   workspaceRouteHref
 } from '../navigation/workspace-execution-host'
 import {
+  BOT_ITEMS_OPEN_PANE_KEY,
+  BOT_ITEMS_RESTORED_PARAM,
   botItemsPageKey,
   useBotItemsPageBack,
   useBotItemsPageHost,
-  useBotItemsPageOpen,
+  useBotItemsPageLaunch,
   useShowBotItemsPage,
   type BotItemsPageView
 } from './bot-items-page-host'
@@ -34,31 +36,33 @@ export function MobileBotItemsScreen() {
     hostId?: string | string[]
     worktreeId?: string | string[]
     at?: string | string[]
+    restored?: string | string[]
   }>()
   const hostId = firstParam(params.hostId) ?? ''
   const worktreeId = firstParam(params.worktreeId) ?? ''
+  const restored = firstParam(params[BOT_ITEMS_RESTORED_PARAM]) === '1'
   const executionHost = useWorkspaceExecutionHost()
-  const key = botItemsPageKey(hostId, worktreeId, executionHost)
-  const open = useBotItemsPageOpen(firstParam(params.at))
+  const { open, slot } = useBotItemsPageLaunch(firstParam(params.at))
+  const key =
+    slot && hostId && worktreeId ? botItemsPageKey(hostId, worktreeId, executionHost, slot) : null
   const navigation = useNavigation()
   const router = useRouteHandoff()
   const back = useCallback(() => navigation.goBack(), [navigation])
   useBotItemsPageBack(key, back)
   const shown = useInFront()
   const page = useDrawnPage(key, { open, close: back, docked: false, shown })
-  // Without its session beneath as it mounts (a page restored on its own), the session opens in its place.
+  // Without its session beneath as it mounts (a page restored on its own), open the session with Items intent once.
   const orphan = useRef(page === null)
   useEffect(() => {
     if (orphan.current && hostId && worktreeId) {
       orphan.current = false
-      router.replace(
-        workspaceRouteHref(
-          `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}`,
-          executionHost
-        )
-      )
+      const sessionHref = `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}`
+      const target = restored
+        ? sessionHref
+        : `${sessionHref}?paneKey=${encodeURIComponent(BOT_ITEMS_OPEN_PANE_KEY)}`
+      router.replace(workspaceRouteHref(target, executionHost))
     }
-  }, [hostId, worktreeId, executionHost, router])
+  }, [hostId, worktreeId, executionHost, restored, router])
   // In front, the session's mic beneath serves an item's comment.
   useShowBotItemsPage(key, shown)
   return page
@@ -68,11 +72,12 @@ export function MobileBotItemsScreen() {
 export function MobileBotItemsDock(props: {
   hostId: string
   worktreeId: string
+  slot?: string
   open: BotPanelOpen
   onClose: () => void
 }) {
   const executionHost = useWorkspaceExecutionHost()
-  const key = botItemsPageKey(props.hostId, props.worktreeId, executionHost)
+  const key = botItemsPageKey(props.hostId, props.worktreeId, executionHost, props.slot)
   return useDrawnPage(key, {
     open: props.open,
     close: props.onClose,
@@ -84,7 +89,7 @@ export function MobileBotItemsDock(props: {
 /** The page as the session last published it. The session republishes as it renders; covered, the page
  *  keeps what it last drew, so renders beneath don't rebuild what no one sees, and a moment without
  *  one (a reconnect) keeps the last. */
-function useDrawnPage(key: string, view: BotItemsPageView) {
+function useDrawnPage(key: string | null, view: BotItemsPageView) {
   const published = useBotItemsPageHost(key)
   // Functions, so wrapped: useState would call one as its initializer.
   const [kept, setKept] = useState(() => published)

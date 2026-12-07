@@ -14,7 +14,7 @@ import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
-import { turnLineHit } from './mobile-native-chat-message-styles'
+import { scaledType, turnLineHit } from './mobile-native-chat-message-styles'
 
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
@@ -30,6 +30,7 @@ export function MobileNativeChatTurnStatus({
   workedSeconds,
   verdict,
   expanded = false,
+  fontScale = 1,
   onToggleExpanded,
   trailing
 }: {
@@ -38,6 +39,7 @@ export function MobileNativeChatTurnStatus({
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
   expanded?: boolean
+  fontScale?: number
   onToggleExpanded?: () => void
   /** At the row's end, inside its hairline, while the turn is unsettled: a group turn's Stop. */
   trailing?: React.ReactNode
@@ -51,6 +53,28 @@ export function MobileNativeChatTurnStatus({
   const label =
     pendingLabel ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
+  const nameScale =
+    fontScale !== 1
+      ? scaledType(
+          type.chatAuthor.fontSize,
+          fontScale,
+          type.chatAuthor.lineHeight - type.chatAuthor.fontSize
+        )
+      : null
+  const labelScale =
+    fontScale !== 1
+      ? bot?.showName
+        ? scaledType(
+            type.chatMeta.fontSize,
+            fontScale,
+            type.chatMeta.lineHeight - type.chatMeta.fontSize
+          )
+        : scaledType(
+            type.footnote.fontSize,
+            fontScale,
+            type.footnote.lineHeight - type.footnote.fontSize
+          )
+      : null
 
   const identity = bot ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
@@ -73,15 +97,18 @@ export function MobileNativeChatTurnStatus({
       >
         {identity}
         {bot?.showName ? (
-          <Text style={styles.name} numberOfLines={1}>
+          <Text style={[styles.name, nameScale]} numberOfLines={1}>
             {bot.name}
           </Text>
         ) : null}
-        <Text style={[styles.label, bot?.showName && styles.labelBesideName]} numberOfLines={1}>
+        <Text
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
         <View style={expanded ? styles.caretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
         </View>
         <View style={styles.hitRule} />
       </Pressable>
@@ -92,11 +119,14 @@ export function MobileNativeChatTurnStatus({
     <View style={[styles.row, styles.bar]}>
       {identity}
       {bot?.showName ? (
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
         </Text>
       ) : null}
-      <Text style={[styles.label, bot?.showName && styles.labelBesideName]} numberOfLines={1}>
+      <Text
+        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+        numberOfLines={1}
+      >
         {label}
       </Text>
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}

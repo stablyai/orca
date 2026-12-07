@@ -79,3 +79,19 @@ export async function acpChildKeptLaunchOutgrown(
   }
   return kept?.launchOutgrown
 }
+
+/** Account key a running ACP child should match: forces a replacement at idle or next send once
+ *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
+export function acpChildLaunchAccountKey(
+  session: AcpStructuredChild | undefined,
+  launchAccount?: { target(): string | null }
+): string | null {
+  const target = launchAccount?.target() ?? null
+  if (target === null) {
+    return null
+  }
+  return isAcpReadySession(session) &&
+    (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
+    ? `${target}\0retired`
+    : target
+}

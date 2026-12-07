@@ -15,6 +15,8 @@ export type ProviderRelaySpoolOptions = {
   onFileLost?: () => void
   /** Unacked output reached half the memory cap: a client acking in batches should ack now. */
   onAckWanted?: (throughSeq: number) => void
+  /** A still-paused spool made progress on an ack and can ask again. */
+  onPausedAckProgress?: () => void
   /** A release left nothing held, which can happen without an ack (a kept span let go at the cap). */
   onDrained?: () => void
   memoryCapBytes?: number

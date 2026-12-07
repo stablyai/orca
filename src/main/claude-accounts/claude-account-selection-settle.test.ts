@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -6,7 +6,9 @@ import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
 import { createEmptyRateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { ClaudeAccountSelection } from './selection/claude-account-selection'
 import { ClaudeAccountService } from './service'
+import { claudeStateFile } from './sign-in/claude-account-folder'
 
 // Listing accounts must never reach the real Keychain.
 vi.mock('../macos-keychain/generic-password', async (importOriginal) => ({
@@ -98,3 +100,63 @@ it('tells chat checks only when a selection settles, and none while it is uncert
   expect(told).toHaveLength(3)
   expect(told[2]!()).toBe(true)
 })
+
+it.each([false, true])(
+  'returns the committed login and order on the first read (listener throws: %s)',
+  (listenerThrows) => {
+    const root = mkdtempSync(join(tmpdir(), 'claude-observed-login-'))
+    roots.push(root)
+    writeFileSync(
+      claudeStateFile(root),
+      JSON.stringify({ oauthAccount: { emailAddress: 'replacement@example.test' } })
+    )
+    let settings: GlobalSettings = {
+      ...getDefaultSettings('/tmp'),
+      claudeManagedAccounts: [
+        account,
+        { ...account, id: 'newer', email: 'newer@example.test', updatedAt: 2 }
+      ]
+    }
+    const selection = new ClaudeAccountSelection(
+      {
+        getSettings: () => settings,
+        updateSettings: (patch, options) => {
+          settings = { ...settings, ...patch }
+          if (listenerThrows && patch.claudeManagedAccounts && options?.notifyListeners) {
+            throw new Error('settings listener failed')
+          }
+        }
+      },
+      {
+        evictInactiveClaudeCache: () => {},
+        refreshForClaudeAccountChange: async () => createEmptyRateLimitState()
+      },
+      {
+        router: {
+          accountHome: (id) => (id === 'a' ? root : join(root, id)),
+          userConfigDir: () => join(root, 'personal'),
+          systemDefaultHome: () => join(root, 'personal'),
+          copiedLoginIntoSystemDefault: () => false,
+          coveredBySystemDefault: () => false
+        },
+        syncForCurrentSelection: vi.fn(),
+        publishAll: vi.fn(),
+        prepareAccountFolder: vi.fn(),
+        removeAccountFolder: vi.fn()
+      }
+    )
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(100)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { accounts } = selection.list()
+      const observed = accounts.find(({ id }) => id === 'a')
+      expect(observed).not.toHaveProperty('needsSignIn', true)
+      expect(observed).toMatchObject({ email: 'replacement@example.test', updatedAt: 100 })
+      expect(accounts.map(({ id }) => id)).toEqual(['a', 'newer'])
+      expect(selection.list().accounts).toEqual(accounts)
+    } finally {
+      clock.mockRestore()
+      warn.mockRestore()
+    }
+  }
+)

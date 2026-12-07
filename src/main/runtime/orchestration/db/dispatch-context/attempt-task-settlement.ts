@@ -58,7 +58,7 @@ export function findConflictingActiveAttempt(
   const local = db.db
     .prepare(
       `SELECT active.id
-       FROM dispatch_contexts active INDEXED BY idx_dispatch_active_task
+       FROM dispatch_contexts active
        JOIN worker_dispatches worker ON worker.dispatch_id = active.id
        WHERE active.task_id = ? AND active.id != ?
          AND active.status IN ('pending', 'dispatched')

@@ -62,11 +62,6 @@ export function createMailboxDeliveryIndexesIfPossible(this: OrchestrationDb): v
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_crew_resource_leaf
       ON worker_terminal_resources(${REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL}) WHERE pane_key IS NOT NULL`)
   }
-  if (this.hasColumn('worker_terminal_resources', 'auto_release_at')) {
-    // The next release deadline reads only terminals that have one, not every unreleased terminal.
-    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_release_deadline
-      ON worker_terminal_resources(release_state, auto_release_at)`)
-  }
   if (this.hasColumn('question_threads', 'status')) {
     this.db.exec(`CREATE INDEX IF NOT EXISTS idx_crew_pending_questions
       ON question_threads(message_id) WHERE status = 'pending'`)

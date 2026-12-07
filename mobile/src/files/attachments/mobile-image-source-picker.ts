@@ -110,19 +110,31 @@ async function* pickFromLibrary(
   if (result.canceled) {
     return
   }
-  let yielded = 0
-  for (const asset of result.assets) {
-    if (multiple && yielded >= MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT) {
-      break
-    }
-    if (!asset.uri) {
+  const usable = result.assets.filter((asset) => Boolean(asset.uri))
+  const capped = multiple
+    ? usable.slice(0, MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT)
+    : usable.slice(0, 1)
+  let firstFailure: { readonly error: unknown } | null = null
+  for (let index = 0; index < capped.length; index += 1) {
+    const asset = capped[index]!
+    let base64: string
+    try {
+      base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
+    } catch (error) {
+      if (!multiple || capped.length <= 1) {
+        throw error
+      }
+      firstFailure ??= { error }
       continue
     }
-    const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
     if (base64) {
-      yielded += 1
-      yield { base64, uri: asset.uri }
+      yield index + 1 < capped.length
+        ? { base64, uri: asset.uri, hasMore: true }
+        : { base64, uri: asset.uri }
     }
+  }
+  if (firstFailure) {
+    throw firstFailure.error
   }
 }
 
@@ -139,17 +151,34 @@ async function* pickFromFiles(
   if (result.canceled) {
     return
   }
-  for (const asset of result.assets) {
-    if (!asset.uri) {
+  const usable = result.assets.filter((asset) => Boolean(asset.uri))
+  const capped = multiple
+    ? usable.slice(0, MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT)
+    : usable.slice(0, 1)
+  let firstFailure: { readonly error: unknown } | null = null
+  for (let index = 0; index < capped.length; index += 1) {
+    const asset = capped[index]!
+    let base64: string
+    try {
+      base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
+    } catch (error) {
+      if (!multiple || capped.length <= 1) {
+        throw error
+      }
+      firstFailure ??= { error }
       continue
     }
-    const base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
     if (base64) {
       const fileName = isPickedImageMime(asset.mimeType)
         ? undefined
         : asset.name.trim() || 'attachment'
-      yield { base64, uri: asset.uri, fileName }
+      yield index + 1 < capped.length
+        ? { base64, uri: asset.uri, fileName, hasMore: true }
+        : { base64, uri: asset.uri, fileName }
     }
+  }
+  if (firstFailure) {
+    throw firstFailure.error
   }
 }
 

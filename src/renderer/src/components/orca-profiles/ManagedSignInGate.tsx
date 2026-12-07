@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/index'
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
+import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
 
 function gateHeading(
   gate: OrcaManagedAuthGateState,
@@ -80,10 +81,12 @@ export function ManagedSignInGate({
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
   const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const authStatusError = useAppStore((state) => state.orcaProfileAuthStatusError)
   const fetchAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
   const refreshAuth = useAppStore((state) => state.refreshCurrentOrcaProfileAuth)
   const selectOrg = useAppStore((state) => state.selectOrcaProfileOrg)
   const signOut = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -93,6 +96,33 @@ export function ManagedSignInGate({
       void fetchAuthStatus()
     }
   }, [authStatus, fetchAuthStatus])
+
+  if (authStatus === null && window.api.orcaProfiles?.initialManagedDevice === true) {
+    if (authStatusError) {
+      return (
+        <ManagedSignInGateStatusError
+          contained={contained}
+          error={authStatusError}
+          retrying={retryingStatus}
+          onRetry={() => {
+            setRetryingStatus(true)
+            void fetchAuthStatus().finally(() => {
+              setRetryingStatus(false)
+            })
+          }}
+        />
+      )
+    }
+    return (
+      <SecuritySurface>
+        <div
+          aria-busy="true"
+          data-testid="managed-signin-gate-loading"
+          className={`${contained ? 'absolute' : 'fixed'} inset-0 z-[120] bg-background`}
+        />
+      </SecuritySurface>
+    )
+  }
 
   if (!isManagedAuthBlocked(authStatus) || !authStatus?.managedGate) {
     return null

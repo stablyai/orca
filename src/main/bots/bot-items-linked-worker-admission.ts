@@ -221,6 +221,7 @@ export function collectReadStatesAndFinished(args: {
   lineageOf: ReadonlyMap<string, WorkerLineage>
   keptChars: number
   maxReportChars: number
+  includeReports?: boolean
 }): { states: Map<string, LinkedWorkerState | null>; finished: Finished[] } {
   const states = new Map<string, LinkedWorkerState | null>()
   for (const [ref, kept] of args.used) {
@@ -235,10 +236,12 @@ export function collectReadStatesAndFinished(args: {
       states.set(ref, null)
       continue
     }
-    const read = worker.host === 'local' ? args.reports.get(worker.dispatchId) : null
+    const omitReport = args.includeReports === false
+    const read = worker.host === 'local' && !omitReport ? args.reports.get(worker.dispatchId) : null
     const reason = args.reasons.get(worker.dispatchId) ?? null
     states.set(ref, { worker, report: read ?? null, reason })
-    const fits = args.keptChars + pendingChars + reportLength(read) <= args.maxReportChars
+    const fits =
+      !omitReport && args.keptChars + pendingChars + reportLength(read) <= args.maxReportChars
     const item =
       read === undefined
         ? null

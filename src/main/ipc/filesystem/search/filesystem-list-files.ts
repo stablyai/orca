@@ -3,7 +3,6 @@ import {
   FileInventoryCapacityError
 } from '../../../../shared/file-listing/file-inventory-budget'
 import { quickOpenListingPathFilter } from '../../../../shared/quick-open/quick-open-listing-path-filter'
-import { getQuickOpenRgOutputMode } from '../../../../shared/quick-open/quick-open-ripgrep-output-mode'
 import {
   RipgrepFilenameDecoder,
   RipgrepFilenameError
@@ -11,13 +10,11 @@ import {
 import { sep } from 'node:path'
 import type { RuntimeStore as Store } from '../../../runtime/construction/runtime-store-contract'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
 import {
   buildExcludePathPrefixes,
-  buildRgArgsForQuickOpen,
-  normalizeQuickOpenRgLine
+  buildRgArgsForQuickOpen
 } from '../../../../shared/quick-open/quick-open-filter'
 import {
   limitQuickOpenFilesBySerializedBytes,
@@ -41,6 +38,11 @@ import {
   finishFilesystemListingProcesses,
   type FilesystemListingProcess
 } from './filesystem-listing-process-cleanup'
+import {
+  createListingNameMatcher,
+  readListingFilenameChunk,
+  resolveListingRelativePath
+} from './filesystem-listing-filenames'
 
 export async function listQuickOpenFiles(
   rootPath: string,
@@ -50,7 +52,7 @@ export async function listQuickOpenFiles(
   maxResults?: number,
   maxSerializedBytes?: number,
   /** Applied before `maxResults`, so the cap counts matches rather than scanned files. */
-  pathFilter?: (relativePath: string) => boolean,
+  nameFilterTokens?: readonly string[],
   options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
@@ -69,6 +71,7 @@ export async function listQuickOpenFiles(
     ])
   ]
   const includePath = quickOpenListingPathFilter(excludePathPrefixes, options.candidatePaths)
+  const nameMatcher = createListingNameMatcher(nameFilterTokens)
 
   const inventoryBudget =
     maxResults === undefined && maxSerializedBytes === undefined ? new FileInventoryBudget() : null
@@ -92,26 +95,25 @@ export async function listQuickOpenFiles(
         killSpawnedRipgrepProcess(child)
         finish(error)
       }, Boolean(wslDistroForOutput))
-      let buf = ''
       let done = false
       let parseablePathCount = 0
       let processErrorObserved = false
       let unavailableExitObserved = false
 
-      const processLine = (rawLine: string): boolean => {
-        const translated =
-          wslDistroForOutput && rawLine.startsWith('/')
-            ? toWindowsWslPath(rawLine, wslDistroForOutput)
-            : rawLine
-        const relPath = normalizeQuickOpenRgLine(
-          translated,
-          getQuickOpenRgOutputMode(rawLine, translated, authorizedRootPath)
-        )
+      const processLine = (
+        rawLine: string,
+        chunkIsLowercase = false,
+        chunkIsComposed = false
+      ): boolean => {
+        const relPath = resolveListingRelativePath(rawLine, authorizedRootPath, wslDistroForOutput)
         if (relPath === null) {
           return false
         }
         parseablePathCount++
-        if (!includePath(relPath) || (pathFilter && !pathFilter(relPath))) {
+        if (
+          !includePath(relPath) ||
+          nameMatcher?.matches(relPath, chunkIsLowercase, chunkIsComposed) === false
+        ) {
           return false
         }
         if (files.has(relPath)) {
@@ -130,7 +132,6 @@ export async function listQuickOpenFiles(
         try {
           inventoryBudget?.record(relPath)
         } catch (error) {
-          buf = ''
           files.clear()
           finishFilesystemListingProcesses(
             children,
@@ -161,27 +162,15 @@ export async function listQuickOpenFiles(
         if (decoded === null) {
           return
         }
-        buf += decoded
-        let start = 0
-        let delimiterIdx = buf.indexOf('\0', start)
-        while (delimiterIdx !== -1) {
-          if (processLine(buf.substring(start, delimiterIdx))) {
-            buf = ''
-            finishFilesystemListingProcesses(children)
-            return
-          }
-          start = delimiterIdx + 1
-          delimiterIdx = buf.indexOf('\0', start)
+        if (readListingFilenameChunk(decoded, nameMatcher?.usesUnicode === true, processLine)) {
+          finishFilesystemListingProcesses(children)
         }
-        buf = start < buf.length ? buf.substring(start) : ''
       }
       const handleStderrData = (): void => {
         /* drain */
       }
       const handleError = (error: NodeJS.ErrnoException): void => {
         processErrorObserved = true
-        // Discard truncated final bytes on spawn errors just as on abnormal exits.
-        buf = ''
         // Resource pressure is transient, not a broken bundled installation.
         if (isTransientRipgrepSpawnError(error)) {
           finish(new Error(`rg could not start (${error.code}); try again`))
@@ -205,7 +194,6 @@ export async function listQuickOpenFiles(
       const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
         // WSL missing-cwd codes exceed rg's 0/1/2; classify before the generic unavailable branch.
         if (isRipgrepMissingCwdExit(code)) {
-          buf = ''
           finish(ripgrepMissingCwdError(authorizedRootPath))
           return
         }
@@ -215,21 +203,19 @@ export async function listQuickOpenFiles(
           })
         ) {
           unavailableExitObserved = true
-          buf = ''
           finish(new RipgrepUnavailableError())
           return
         }
         if (signal) {
           // Signal exits leave incomplete prefixes; never report them as successful listings.
-          buf = ''
           finish(new Error(`rg killed by ${signal}`))
           return
         }
-        if (!filenameDecoder.finish()) {
+        const lastName = filenameDecoder.finish()
+        if (lastName === null) {
           return
         }
-        if (buf && processLine(buf)) {
-          buf = ''
+        if (lastName && processLine(lastName)) {
           finishFilesystemListingProcesses(children)
           return
         }
@@ -264,7 +250,6 @@ export async function listQuickOpenFiles(
         }
       }
       const handleAbort = (): void => {
-        buf = ''
         killSpawnedRipgrepProcess(child)
         finish(listingCancellation.fileListingCancellationError(signal))
       }
@@ -276,8 +261,6 @@ export async function listQuickOpenFiles(
       child.once('error', handleError)
       child.once('close', handleClose)
       timer = setTimeout(() => {
-        // Discard timeout buffers that may end mid-path.
-        buf = ''
         killSpawnedRipgrepProcess(child)
         finish(new Error('rg list timed out'))
       }, 10000)
@@ -306,7 +289,7 @@ export async function listQuickOpenFiles(
         // Keep primary matches if the full-tree ignored pass times out.
         await runRg(ignoredPass).catch((err: unknown) => {
           if (
-            !pathFilter ||
+            !nameMatcher ||
             signal?.aborted ||
             err instanceof RipgrepUnavailableError ||
             err instanceof RipgrepFilenameError ||

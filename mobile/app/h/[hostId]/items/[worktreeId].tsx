@@ -17,11 +17,16 @@ export default withWorkspaceRoute(function MobileBotItemsRoute() {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     worktreeId?: string | string[]
+    restored?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const worktreeId = firstParam(params.worktreeId)
+  const restored = firstParam(params.restored)
   const executionHost = useWorkspaceExecutionHost()
-  const routeParams = workspaceRouteParams(executionHost)
+  const routeParams = {
+    ...workspaceRouteParams(executionHost),
+    ...(restored === '1' ? { restored } : {})
+  }
   const route =
     hostId && worktreeId
       ? shellScreenRoute({

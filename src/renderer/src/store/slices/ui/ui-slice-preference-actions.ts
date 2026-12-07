@@ -1,4 +1,3 @@
-import { DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE } from '../../../../../shared/workspace-view/default-branch-visibility'
 import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
@@ -44,6 +43,8 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
+import { getGroupByChoiceUpdate } from '../../../../../shared/workspace-view/workspace-view-options'
+import { scheduleRemoteAntigravityUsageToggleSync } from './remote-antigravity-usage-toggle-sync'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
@@ -53,10 +54,13 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     setSidebarBody: (body) => set({ sidebarBody: body }),
 
     groupBy: 'repo',
-    // Why: group keys are mode-specific, so clear collapsed state on mode switch — stale keys are meaningless and accumulate.
+    groupByHost: false,
+    // Why: group keys are mode-specific, so clear them on mode switch; host:<id> keys hold in every mode.
     setGroupBy: (g) => {
-      window.api.ui.set({ groupBy: g, collapsedGroups: [] }).catch(console.error)
-      set({ groupBy: g, collapsedGroups: new Set<string>() })
+      const choice = getGroupByChoiceUpdate(g)
+      const collapsedGroups = [...get().collapsedGroups].filter((key) => key.startsWith('host:'))
+      window.api.ui.set({ ...choice, collapsedGroups }).catch(console.error)
+      set({ ...choice, collapsedGroups: new Set(collapsedGroups) })
     },
 
     sortBy: 'recent',
@@ -102,7 +106,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     },
     manualRepoOrder: [],
 
-    hideDefaultBranchWorkspace: DEFAULT_HIDE_DEFAULT_BRANCH_WORKSPACE,
+    hideDefaultBranchWorkspace: false,
     setHideDefaultBranchWorkspace: (v) => set({ hideDefaultBranchWorkspace: v }),
     hideAutomationGeneratedWorkspaces: false,
     setHideAutomationGeneratedWorkspaces: (v) => set({ hideAutomationGeneratedWorkspaces: v }),
@@ -222,7 +226,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
         .set({ worktreeCardProperties: normalized, _worktreeCardModeDefaulted: false })
         .catch(console.error)
     },
-    showAgentModels: true,
+    showAgentModels: false,
     setShowAgentModels: (show) => {
       set({ showAgentModels: show })
       window.api.ui.set({ showAgentModels: show }).catch(console.error)
@@ -263,15 +267,16 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     },
 
     statusBarItems: [...DEFAULT_STATUS_BAR_ITEMS],
-    toggleStatusBarItem: (item) =>
-      set((s) => {
-        const current = s.statusBarItems || DEFAULT_STATUS_BAR_ITEMS
-        const updated = current.includes(item)
-          ? current.filter((i) => i !== item)
-          : [...current, item]
-        window.api.ui.set({ statusBarItems: updated }).catch(console.error)
-        return { statusBarItems: updated }
-      }),
+    toggleStatusBarItem: (item) => {
+      const current = get().statusBarItems || DEFAULT_STATUS_BAR_ITEMS
+      const enabled = !current.includes(item)
+      const updated = enabled ? [...current, item] : current.filter((i) => i !== item)
+      set({ statusBarItems: updated })
+      const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
+      if (item === 'antigravity') {
+        scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled)
+      }
+    },
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),

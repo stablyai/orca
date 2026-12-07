@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type { backup, BackupOptions, DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { hasNodeSqliteReaderApi } from './node-sqlite-reader-api'
+import { classifySqliteReadFailure } from './sqlite-read-failure'
 import { NodeSqliteStatement } from './node-sqlite-statement'
 import type { SqliteStatement } from './sqlite-statement'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
@@ -72,6 +73,7 @@ export function isSqliteAvailable(): boolean {
 
 class SyncDatabase {
   private readonly db: DatabaseSync
+  private readonly readOnly: boolean
   private readonly statementCache = new Map<string, SqliteStatement>()
   private lastPreparedSql: string | undefined
   private lastPreparedStmt: SqliteStatement | undefined
@@ -80,14 +82,52 @@ class SyncDatabase {
 
   constructor(path: SqlitePath, options: SyncDatabaseOptions = {}) {
     this.label = basename(String(path))
+    this.readOnly = options.readonly === true
     if (options.fileMustExist && path !== ':memory:' && !existsSync(path)) {
       throw new Error(`SQLite database does not exist: ${String(path)}`)
     }
     const DatabaseSync = loadDatabaseSync()
-    this.db = new DatabaseSync(path, {
-      readOnly: options.readonly,
-      timeout: options.timeout
-    })
+    const openDb = (readOnly: boolean | undefined): DatabaseSync =>
+      new DatabaseSync(path, { readOnly, timeout: options.timeout })
+    this.db = openDb(options.readonly)
+    // Bun's read-only handle cannot create a WAL database's missing -shm. A brief writable handle
+    // creates it, so this connection stays truly read-only (TEMP tables still work). existsSync:
+    // that writable open would create a file unlinked since the read-only open.
+    if (
+      'bun' in process.versions &&
+      options.readonly === true &&
+      this.isWalIndexMissing() &&
+      existsSync(path)
+    ) {
+      let bootstrap: DatabaseSync | undefined
+      try {
+        bootstrap = openDb(false)
+        bootstrap.exec('PRAGMA schema_version')
+        // Attach to the -shm before the bootstrap's close, which would otherwise delete it.
+        this.readHeader()
+      } catch {
+        // Keep the read-only handle; its reads surface the failure as they do on Node.
+      } finally {
+        bootstrap?.close()
+      }
+    }
+  }
+
+  /** The first read is where a WAL database opens its -shm. */
+  private readHeader(): void {
+    this.applyPragma('schema_version')
+  }
+
+  private isWalIndexMissing(): boolean {
+    try {
+      this.readHeader()
+      return false
+    } catch (error) {
+      // The read-only open itself succeeded, which proves the file exists.
+      return (
+        classifySqliteReadFailure({ error, databaseFileExists: true }) === 'wal-index-unavailable'
+      )
+    }
   }
 
   exec(sql: string): void {
@@ -137,6 +177,10 @@ class SyncDatabase {
   }
 
   pragma(sql: string, options?: PragmaOptions): unknown {
+    return this.applyPragma(sql, options)
+  }
+
+  private applyPragma(sql: string, options?: PragmaOptions): unknown {
     const statement = this.prepare(`PRAGMA ${sql}`)
     if (options?.simple) {
       const row = statement.get()
@@ -171,7 +215,40 @@ class SyncDatabase {
     this.statementCache.clear()
     this.lastPreparedSql = undefined
     this.lastPreparedStmt = undefined
+    if ('bun' in process.versions && !this.readOnly) {
+      try {
+        // No busy wait: readers degrade TRUNCATE to a partial checkpoint instead of stalling close.
+        this.applyPragma('busy_timeout = 0')
+        this.applyPragma('wal_checkpoint(TRUNCATE)')
+      } catch {
+        // Ignore when database is not in WAL mode or cannot checkpoint.
+      }
+    }
+    if ('bun' in process.versions) {
+      // Under Bun's node:sqlite, un-finalized StatementSync wrappers keep sqlite3_close() deferred
+      // until GC, causing macOS SQLITE_IOERR_VNODE (6922) if the file is immediately linked/removed.
+      runBunSyncGc()
+    }
     this.db.close()
+  }
+}
+
+type BunGcHost = {
+  gc: (sync?: boolean) => void
+}
+
+function hasBunGcHost(value: unknown): value is { Bun: BunGcHost } {
+  if (typeof value !== 'object' || value === null || !('Bun' in value)) {
+    return false
+  }
+  const bun: unknown = value.Bun
+  return typeof bun === 'object' && bun !== null && 'gc' in bun && typeof bun.gc === 'function'
+}
+
+function runBunSyncGc(): void {
+  const root: unknown = globalThis
+  if (hasBunGcHost(root)) {
+    root.Bun.gc(true)
   }
 }
 

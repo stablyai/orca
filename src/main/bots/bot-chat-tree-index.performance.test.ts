@@ -1,11 +1,18 @@
 import { expect, it, vi } from 'vitest'
+import {
+  agentSessionConversationView,
+  type AgentSessionConversationView
+} from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { settleFailedWorkerTurn } from '../runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement'
-import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
@@ -90,6 +97,16 @@ it.each([10, 100, 1_000])(
     const db = new OrchestrationDb(':memory:')
     const session = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
     const bots = Array.from({ length: 10 }, (_, i) => makeTestBot({ id: `bot-${i}` }))
+    const links = [
+      {
+        source: 'slack' as const,
+        externalId: 't',
+        sessionId: session,
+        agent: 'codex' as const,
+        paneKey: chatPaneKey(session),
+        createdAt: 0
+      }
+    ]
     const index = createBotChatTreeIndex({
       bots: () => bots,
       records: () => null,
@@ -98,46 +115,22 @@ it.each([10, 100, 1_000])(
       inputs: (bot) => ({
         bot,
         workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
-        links:
-          bot === bots[0]
-            ? [
-                {
-                  source: 'slack',
-                  externalId: 'test',
-                  sessionId: session,
-                  agent: 'codex',
-                  paneKey: chatPaneKey(session),
-                  createdAt: 0
-                }
-              ]
-            : [],
+        links: bot === bots[0] ? links : [],
         automationById: new Map(),
         runs: []
       }),
       changed: () => {}
     })
     try {
-      const run = db.createRun({
-        objective: 'Review',
-        coordinatorHandle: 'coord',
-        coordinatorPaneKey: null
-      })
-      const task = db.createTask({ runId: run.id, spec: 'Check the diff' })
-      db.db
-        .prepare(`
-      WITH RECURSIVE history(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM history WHERE i < ?)
-      INSERT INTO dispatch_contexts(id, task_id, run_id, creator_orca_session_id, status, last_failure)
-      SELECT 'prior_' || i, ?, ?, ?, 'failed', 'Previous attempt' FROM history
-    `)
-        .run(count, task.id, run.id, session)
-      db.db
-        .prepare(`
-      INSERT INTO remote_dispatches(dispatch_id, conversation_id, run_id, environment_id,
-         task_id, status, task_settled_here)
-      SELECT 'remote_' || id, 'peer_run', run_id, 'peer', task_id, 'dispatched', 2
-      FROM dispatch_contexts WHERE task_id = ?
+      const run = db.createRun({ objective: 'r', coordinatorHandle: 'c', coordinatorPaneKey: null })
+      const task = db.createTask({ runId: run.id, spec: 'diff' })
+      db.db.exec(`
+        WITH RECURSIVE h(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM h WHERE i < ${count})
+        INSERT INTO dispatch_contexts(id, task_id, run_id, creator_orca_session_id, status, last_failure)
+        SELECT 'prior_' || i, '${task.id}', '${run.id}', '${session}', 'failed', 'Prev' FROM h;
+        INSERT INTO remote_dispatches(dispatch_id, conversation_id, run_id, environment_id, task_id, status, task_settled_here)
+        SELECT 'remote_' || id, 'peer_run', run_id, 'peer', task_id, 'dispatched', 2 FROM dispatch_contexts WHERE task_id = '${task.id}';
       `)
-        .run(task.id)
       const dispatch = db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_worker',
@@ -145,34 +138,31 @@ it.each([10, 100, 1_000])(
         maxDepth: 10
       })
       const cache = new BotChatTreeWorkerCache()
+      const base = {
+        taskId: task.id,
+        runId: run.id,
+        state: 'failed' as const,
+        liveness: 'exited' as const,
+        title: 'diff',
+        agent: null,
+        host: 'local' as const,
+        worktreeId: null,
+        paneKey: null,
+        chatSessionId: null,
+        startedAt: 1,
+        settledAt: 2
+      }
       for (const [i, bot] of bots.entries()) {
         index.base(bot)
         const id = `prior_${i + 1}`
-        const worker: OrchestrationSessionWorker = {
-          dispatchId: id,
-          taskId: task.id,
-          runId: run.id,
-          state: 'failed',
-          liveness: 'exited',
-          title: 'Check the diff',
-          agent: null,
-          host: 'local',
-          worktreeId: null,
-          paneKey: null,
-          chatSessionId: null,
-          startedAt: 1,
-          settledAt: 2
+        const req = {
+          botId: bot.id,
+          source: db,
+          dispatchIds: [id],
+          settled: new Set([id]),
+          evidenceOf: () => ''
         }
-        await cache.read(
-          {
-            botId: bot.id,
-            source: db,
-            dispatchIds: [id],
-            settled: new Set([id]),
-            evidenceOf: () => ''
-          },
-          async () => [worker]
-        )
+        await cache.read(req, async () => [{ ...base, dispatchId: id }])
       }
       const notices: (string | null)[] = []
       db.workerStatusListener = (id, change) => {
@@ -181,41 +171,33 @@ it.each([10, 100, 1_000])(
         index.dispatchLinkChanged(id, change)
       }
       let deletions = 0
-      const deleteEntry = Map.prototype.delete
-      const deletes = vi.spyOn(Map.prototype, 'delete').mockImplementation(function (
+      const del = Map.prototype.delete
+      const spy = vi.spyOn(Map.prototype, 'delete').mockImplementation(function (
         this: Map<unknown, unknown>,
-        key: unknown
+        k: unknown
       ) {
-        if (key === dispatch.id || (typeof key === 'string' && key.startsWith('prior_'))) {
+        if (k === dispatch.id || (typeof k === 'string' && k.startsWith('prior_'))) {
           deletions += 1
         }
-        return deleteEntry.call(this, key)
+        return del.call(this, k)
       })
       const apply = vi.spyOn(BotDispatchPlacement.prototype, 'apply')
-      let settled
-      try {
-        settled = settleFailedWorkerTurn(
-          db,
-          { kind: 'local', dispatch },
-          {
-            from: 'term_worker',
-            turnKey: 'turn-1',
-            requestError: {
-              kind: 'providerResponseFailed',
-              text: 'Provider disconnected',
-              facts: {}
-            }
-          },
-          { notify: () => {} }
-        )
-      } finally {
-        deletes.mockRestore()
-      }
+      const reqErr = { kind: 'providerResponseFailed', text: 'Disconnected', facts: {} }
+      const settled = settleFailedWorkerTurn(
+        db,
+        { kind: 'local', dispatch },
+        { from: 'term_worker', turnKey: 'turn-1', requestError: reqErr },
+        { notify: () => {} }
+      )
+      spy.mockRestore()
       await Promise.resolve()
-      expect(settled).toBe('settled')
-      expect(notices).toEqual([dispatch.id])
-      expect(deletions).toBe(1)
-      expect(apply.mock.calls.map(([, link]) => link.id)).toEqual([dispatch.id])
+      expect([settled, notices, deletions, apply.mock.calls.length]).toEqual([
+        'settled',
+        [dispatch.id],
+        1,
+        bots.length
+      ])
+      expect(apply.mock.calls.every(([, l]) => l.id === dispatch.id)).toBe(true)
       apply.mockRestore()
       expect(
         index
@@ -230,3 +212,104 @@ it.each([10, 100, 1_000])(
     }
   }
 )
+
+// Perf contract (follow-up to #54727 — main-process bot chat-tree full walk stalls on new chats):
+// newly created home sessions join incrementally with 0 full walks, falling back on /clear or worker collisions.
+it('adds new home sessions incrementally without re-walking historical Dispatches', async () => {
+  const db = new OrchestrationDb(':memory:')
+  const existingSession = testOrcaSessionId('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+  const newSession = testOrcaSessionId('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+  const workerSession = testOrcaSessionId('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+  const clearedSession = testOrcaSessionId('dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+  const collidingSession = testOrcaSessionId('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')
+  const bot = makeTestBot({ id: 'bot-inc' })
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const makeRecord = (sessionId: ReturnType<typeof testOrcaSessionId>) => {
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    return agentSessionConversationView({
+      ...base,
+      location: { ...base.location, workspaceId: home }
+    })
+  }
+  const records = new Map<string, AgentSessionConversationView>([
+    [existingSession, makeRecord(existingSession)]
+  ])
+  let lineageToken = {}
+  let committed: (ids: readonly string[], tabsChanged: boolean) => void = () => {}
+  const reader = {
+    getRecord: (id: string) => records.get(id) ?? null,
+    listRecords: () => [...records.values()],
+    conversationCount: () => records.size,
+    lineageRevision: () => lineageToken,
+    latestClearedFrom: (id: string) => (id === clearedSession ? existingSession : null),
+    onRecordsChanged: (listener: (ids: readonly string[], tabsChanged: boolean) => void) => {
+      committed = listener
+      return () => {}
+    }
+  }
+  const changed = vi.fn()
+  const index = createBotChatTreeIndex({
+    bots: () => [bot],
+    records: () => reader,
+    db: () => db,
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    inputs: () => ({ bot, workspaceId: home, links: [], automationById: new Map(), runs: [] }),
+    changed
+  })
+  const walkSpy = vi.spyOn(BotDispatchPlacement.prototype, 'walk')
+  try {
+    index.base(bot)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
+    walkSpy.mockClear()
+
+    // A brand-new home session joins and starts a worker before base() is even read again.
+    db.workerStatusListener = (id, change) => index.dispatchLinkChanged(id, change)
+    records.set(newSession, makeRecord(newSession))
+    committed([newSession], false)
+
+    const dispatch = db.createDispatchContext({
+      taskId: db.createTask({ runId: 'run_legacy_local', spec: 'New chat work' }).id,
+      creator: { kind: 'session', orcaSessionId: newSession },
+      assigneeHandle: formatOrcaSessionAddress(workerSession),
+      maxDepth: 10
+    })
+    await Promise.resolve()
+
+    expect(changed).toHaveBeenCalledWith({ botIds: [bot.id], kinds: ['workers'] })
+    const updated = index.base(bot)
+    expect(walkSpy).toHaveBeenCalledTimes(0)
+    expect(updated.chats.has(newSession)).toBe(true)
+    expect(updated.placement.has(dispatch.id)).toBe(true)
+    expect([...index.knownDispatchOwners(dispatch.id)!]).toEqual([bot.id])
+    expect(index.verify(bot.id).drift).toBe(false)
+
+    // A /clear lineage change must still fall back to a full rebuild so root credit stays exact.
+    walkSpy.mockClear()
+    lineageToken = {}
+    records.set(clearedSession, makeRecord(clearedSession))
+    committed([clearedSession], false)
+    index.base(bot)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
+    expect(index.verify(bot.id).drift).toBe(false)
+
+    // A new chat whose pre-existing dispatch targets an already-known worker must fall back to full walk.
+    db.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(dispatch.id)
+    walkSpy.mockClear()
+    db.createDispatchContext({
+      taskId: db.createTask({ runId: 'run_legacy_local', spec: 'Colliding worker' }).id,
+      creator: { kind: 'session', orcaSessionId: collidingSession },
+      assigneeHandle: formatOrcaSessionAddress(workerSession),
+      maxDepth: 10
+    })
+    records.set(collidingSession, makeRecord(collidingSession))
+    committed([collidingSession], false)
+    index.base(bot)
+    expect(walkSpy).toHaveBeenCalledTimes(1)
+    expect(index.verify(bot.id).drift).toBe(false)
+    await Promise.resolve()
+  } finally {
+    walkSpy.mockRestore()
+    index.dispose()
+    db.close()
+  }
+})

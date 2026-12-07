@@ -1,32 +1,20 @@
 import type { Bot } from '../../shared/bot-types'
-import type { BotDispatchPlacement, DispatchCreatorKind } from './bot-chat-dispatches'
+import type { BotDispatchPlacement } from './bot-chat-dispatches'
 import type { BotChatTreeEntry } from './bot-chat-tree-entry'
-import type { DispatchCreatorLink } from '../runtime/orchestration/db/dispatch-context/dispatch-links-by-id'
 
 const NO_OWNERS: ReadonlySet<string> = new Set()
 
 export class BotDispatchOwners {
   private readonly byDispatch = new Map<string, Set<string>>()
-  private readonly byCreator = {
-    session: new Map<string, Set<string>>(),
-    pane: new Map<string, Set<string>>()
-  }
   catalogSize: number | undefined
 
   add(botId: string, dispatchId: string): void {
-    addOwner(this.byDispatch, dispatchId, botId)
-  }
-
-  addCreator(botId: string, kind: DispatchCreatorKind, id: string): void {
-    addOwner(this.byCreator[kind], id, botId)
-  }
-
-  candidates(link: DispatchCreatorLink): ReadonlySet<string> {
-    return new Set([
-      ...(this.byDispatch.get(link.id) ?? []),
-      ...(this.byCreator.session.get(link.creatorOrcaSessionId ?? '') ?? []),
-      ...(this.byCreator.pane.get(link.creatorPaneKey ?? '') ?? [])
-    ])
+    let owners = this.byDispatch.get(dispatchId)
+    if (!owners) {
+      owners = new Set()
+      this.byDispatch.set(dispatchId, owners)
+    }
+    owners.add(botId)
   }
 
   replace(botId: string, entries: Map<string, BotChatTreeEntry>, entry: BotChatTreeEntry): void {
@@ -38,31 +26,16 @@ export class BotDispatchOwners {
     for (const id of next.dispatchIds()) {
       this.add(botId, id)
     }
-    const creators = next.creatorKeys()
-    for (const id of creators.sessions) {
-      this.addCreator(botId, 'session', id)
-    }
-    for (const id of creators.panes) {
-      this.addCreator(botId, 'pane', id)
-    }
     entries.set(botId, entry)
   }
 
   private forget(botId: string, previous: BotDispatchPlacement, next?: BotDispatchPlacement): void {
     for (const id of previous.dispatchIds()) {
       if (!next?.has(id)) {
-        removeOwner(this.byDispatch, id, botId)
-      }
-    }
-    const creators = previous.creatorKeys()
-    for (const id of creators.sessions) {
-      if (!next?.hasCreatorSession(id)) {
-        removeOwner(this.byCreator.session, id, botId)
-      }
-    }
-    for (const id of creators.panes) {
-      if (!next?.hasCreatorPane(id)) {
-        removeOwner(this.byCreator.pane, id, botId)
+        const owners = this.byDispatch.get(id)
+        if (owners?.delete(botId) && owners.size === 0) {
+          this.byDispatch.delete(id)
+        }
       }
     }
   }
@@ -96,24 +69,6 @@ export class BotDispatchOwners {
 
   clear(): void {
     this.byDispatch.clear()
-    this.byCreator.session.clear()
-    this.byCreator.pane.clear()
     this.catalogSize = undefined
-  }
-}
-
-function addOwner(index: Map<string, Set<string>>, id: string, botId: string): void {
-  let owners = index.get(id)
-  if (!owners) {
-    owners = new Set()
-    index.set(id, owners)
-  }
-  owners.add(botId)
-}
-
-function removeOwner(index: Map<string, Set<string>>, id: string, botId: string): void {
-  const owners = index.get(id)
-  if (owners?.delete(botId) && owners.size === 0) {
-    index.delete(id)
   }
 }

@@ -1,10 +1,9 @@
 // A worker turn that ended on a provider failure its own retries could not recover: the attempt is over.
+import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
-import {
-  isSqliteStorageFailure,
-  isTransientSqliteContention
-} from '../../../../sqlite/sqlite-read-failure'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   encodeTurnFailureResult,
@@ -16,6 +15,12 @@ import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-report-admission'
 import { describeStop } from './worker-turn-stop-wording'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
+import { observeWorker } from './worker-presence-report'
+import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
+import {
+  readStructuredAgentSessionRecord,
+  resolveStructuredWorkerIdentityForSession
+} from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import {
   stopReportId,
   workerTurnStopDispatchId,
@@ -24,35 +29,87 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
-import { relayWorkerMail } from './worker-relay-mail'
 
-/** Providers report these only once the turn has ended and their own stream retries are spent. Usage
- *  and rate limits, capacity, cancels and exits keep their rest reports: a message can still resume them. */
+export type WorkerTurnFailure = { from: string; turnKey: string; requestError: WorkerRequestError }
+export type TurnFailureSettlement = 'settled' | 'refused' | 'failed'
+const SUBJECT = 'Worker failed on an error'
+class NotSettled extends Error {}
+
 export function endsWorkerAttempt(error: Pick<WorkerRequestError, 'kind'>): boolean {
   return error.kind === PROVIDER_TURN_FAILURE_KIND
 }
 
-export type WorkerTurnFailure = {
-  from: string
-  /** Names the failed turn: the same turn seen again is the same failure. */
-  turnKey: string
-  requestError: WorkerRequestError
-}
-
-const SUBJECT = 'Worker failed on an error'
-
-/** The one id of this turn's failure report, here and at a Run home: a repeat is a no-op. */
 export function turnFailureReportId(dispatchId: string, turnKey: string): string {
   return stopReportId(dispatchId, `turn-failed:${turnKey}`)
 }
 
-class NotSettled extends Error {}
+export function chatWorkerRemoteAttachment(
+  sessionId: string,
+  db: OrchestrationDb
+): { target: WorkerTurnStopDispatch; worker: string } | null {
+  const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
+  const attachment = worker?.paneKey && db.findActiveRemoteAttachmentForPane(worker.paneKey)
+  return worker && attachment
+    ? { target: { kind: 'remote', attachment }, worker: worker.handle }
+    : null
+}
 
-/** `unavailable`: the database or its disk failed the write (full, I/O); a later write can succeed. */
-export type TurnFailureSettlement = 'settled' | 'refused' | 'contended' | 'unavailable' | 'failed'
+/** Settles a failed provider turn inside the chat's journal order, only while that turn is still current. */
+export async function settleCurrentChatWorkerTurn(
+  db: OrchestrationDb,
+  request: StructuredAgentSessionRequestFailure,
+  failure: WorkerTurnFailure,
+  deps: WorkerTurnStopReportDeps,
+  currentTarget: () => WorkerTurnStopDispatch | undefined,
+  reportRest: (target: WorkerTurnStopDispatch) => void
+): Promise<void> {
+  const { sessionId, turn } = request
+  if (!turn || turn.superseded.aborted) {
+    return
+  }
+  await turn.runIfCurrent(() => {
+    const record = deps.getDb() === db ? readStructuredAgentSessionRecord(sessionId) : null
+    const current =
+      deps.getDb() === db && !(record && clearedInto(record)) ? currentTarget() : undefined
+    if (current && settleFailedWorkerTurn(db, current, failure, deps) === 'refused') {
+      reportRest(current)
+    }
+  })
+}
 
-/** Settles the exact attempt as failed and mails its coordinator, through the path a worker's own failed
- *  worker_done takes, in one write. Independent of worker presence, so no later rest can drop it. */
+export async function settleRemoteChatWorkerTurnFailure(
+  db: OrchestrationDb,
+  request: StructuredAgentSessionRequestFailure,
+  remote: { target: WorkerTurnStopDispatch; worker: string },
+  turnFailure: { turnKey: string; requestError: WorkerRequestError },
+  deps: WorkerTurnStopReportDeps
+): Promise<void> {
+  const dispatchId = workerTurnStopDispatchId(remote.target)
+  const rest = {
+    from: remote.worker,
+    reason: 'errored' as const,
+    lastOutput: undefined,
+    requestError: turnFailure.requestError
+  }
+  const key = `request:${request.kind}:${request.id}`
+  const fence = `request:${request.sessionId}:${request.kind}:${request.id}`
+  await settleCurrentChatWorkerTurn(
+    db,
+    request,
+    { ...turnFailure, from: remote.worker },
+    deps,
+    () => {
+      const w = chatWorkerRemoteAttachment(request.sessionId, db)
+      return w?.worker === remote.worker && workerTurnStopDispatchId(w.target) === dispatchId
+        ? w.target
+        : undefined
+    },
+    (target) =>
+      observeWorker(db, target, { presence: 'at-rest', fence, legacyStopKey: key, rest }, deps)
+  )
+}
+
+/** Settles the exact attempt as failed and mails its coordinator in one write, independent of presence. */
 export function settleFailedWorkerTurn(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
@@ -78,26 +135,8 @@ export function settleFailedWorkerTurn(
     if (error instanceof NotSettled) {
       return 'refused'
     }
-    if (isTransientSqliteContention(error)) {
-      return 'contended'
-    }
     console.warn('[orchestration] settling a failed worker turn failed', dispatchId, error)
-    if (isSqliteStorageFailure(error)) {
-      return 'unavailable'
-    }
-    // A full relay queue is a refusal; anything else is the database failing the write.
     return error instanceof OrchestrationError ? 'refused' : 'failed'
-  }
-}
-
-/** This write has a turn-bound retry owner. Leave the connection's wait policy for other callers. */
-function withoutBusyWait<T>(db: OrchestrationDb, write: () => T): T {
-  const timeout = Number(db.db.pragma('busy_timeout', { simple: true }))
-  db.db.pragma('busy_timeout = 0')
-  try {
-    return write()
-  } finally {
-    db.db.pragma(`busy_timeout = ${timeout}`)
   }
 }
 
@@ -108,7 +147,6 @@ function settleLocalAttempt(
   id: string,
   deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>
 ): boolean {
-  // Read before any write: a repeat of a settled failure, or one Orca must not settle, costs no write.
   if (db.getMessageById(id)) {
     return true
   }
@@ -116,7 +154,6 @@ function settleLocalAttempt(
   if (
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
-    // A stop the coordinator asked for, and live helpers, keep their own outcomes.
     db.isWorkerStopRequested(dispatchId) ||
     db.hasOpenHelperDispatch(dispatchId)
   ) {
@@ -124,71 +161,65 @@ function settleLocalAttempt(
   }
   const woken: [string, string][] = []
   const failedAt = new Date().toISOString()
-  withoutBusyWait(db, () =>
-    runLifecycleWriteTransaction(db.db, 'worker_turn_failure', () => {
-      const mailbox = dispatchReportMailbox(db, dispatch)
-      const message = escalateWorkerFailure(
-        db,
-        dispatch,
-        {
-          id,
-          retryOnContention: true,
-          from: stop.from,
-          mailbox: () => mailbox,
-          describe: (task) => ({
-            subject: SUBJECT,
-            body: describeStop(stop, {
-              task,
-              taskId: dispatch.task_id,
-              dispatchId,
-              chatCoordinator: deps.isChatMailbox?.(mailbox) === true,
-              // The settlement below puts nothing back to ready: a retry names this attempt.
-              taskReady: false,
-              coordinatorApprovals: deps.coordinatorApprovals?.() === true
-            })
-          }),
-          payload: {
+  runLifecycleWriteTransaction(db.db, 'worker_turn_failure', () => {
+    const mailbox = dispatchReportMailbox(db, dispatch)
+    const message = escalateWorkerFailure(
+      db,
+      dispatch,
+      {
+        id,
+        from: stop.from,
+        mailbox: () => mailbox,
+        describe: (task) => ({
+          subject: SUBJECT,
+          body: describeStop(stop, {
+            task,
             taskId: dispatch.task_id,
             dispatchId,
-            handle: stop.from,
-            ...stop.requestError?.facts,
-            outcome: 'failed',
-            failedAt
-          }
-        },
-        (handle, type) => woken.push([handle, type])
-      )
-      if (!message) {
-        throw new NotSettled()
-      }
-      // The settlement's record names the mail and its time, so a replay reads one failure.
-      const settlement = db.settleWorkerReportInTransaction({
-        taskId: dispatch.task_id,
-        dispatchId,
-        outcome: 'failed',
-        observation: workerReportObservation(message),
-        result: encodeTurnFailureResult({
+            chatCoordinator: deps.isChatMailbox?.(mailbox) === true,
+            taskReady: false,
+            coordinatorApprovals: deps.coordinatorApprovals?.() === true
+          })
+        }),
+        payload: {
+          taskId: dispatch.task_id,
+          dispatchId,
+          handle: stop.from,
+          ...stop.requestError?.facts,
           outcome: 'failed',
-          messageId: id,
-          reportedBy: stop.from,
-          subject: message.subject,
-          body: message.body,
-          completedBy: stop.from,
-          filesModified: [],
-          reportPath: null,
-          completedAt: failedAt,
-          ...(stop.requestError?.kind ? { failureKind: stop.requestError.kind } : {})
-        })
+          failedAt
+        }
+      },
+      (handle, type) => woken.push([handle, type])
+    )
+    if (!message) {
+      throw new NotSettled()
+    }
+    const settlement = db.settleWorkerReportInTransaction({
+      taskId: dispatch.task_id,
+      dispatchId,
+      outcome: 'failed',
+      observation: workerReportObservation(message),
+      result: encodeTurnFailureResult({
+        outcome: 'failed',
+        messageId: id,
+        reportedBy: stop.from,
+        subject: message.subject,
+        body: message.body,
+        completedBy: stop.from,
+        filesModified: [],
+        reportPath: null,
+        completedAt: failedAt,
+        ...(stop.requestError?.kind ? { failureKind: stop.requestError.kind } : {})
       })
-      if (settlement.action !== 'settled' || settlement.duplicate) {
-        throw new NotSettled()
-      }
     })
-  )
-  // Committed is settled: a wake that fails does not unsettle it.
+    if (settlement.action !== 'settled' || settlement.duplicate) {
+      throw new NotSettled()
+    }
+  })
   for (const [handle, type] of woken) {
     try {
-      deps.notify(handle, type)
+      deps.notify(handle, type, id)
     } catch (error) {
       console.warn('[orchestration] waking for a failed worker turn failed', handle, error)
     }
@@ -196,7 +227,6 @@ function settleLocalAttempt(
   return true
 }
 
-/** A paired server's worker: its Run home settles the Dispatch from this worker_done, as from the worker's own. */
 function relayRemoteAttempt(
   db: OrchestrationDb,
   dispatchId: string,
@@ -210,32 +240,42 @@ function relayRemoteAttempt(
   if (
     !attachment ||
     !isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state) ||
-    // An unconfirmed stop the coordinator asked for keeps its own outcome.
     db.isWorkerStopRequested(dispatchId) ||
-    // The worker's own worker_done goes first; the Run home settles by it.
     db.hasPendingFederatedWorkerReport(dispatchId)
   ) {
     return false
   }
   const failedAt = new Date().toISOString()
-  return withoutBusyWait(db, () =>
-    relayWorkerMail(db, attachment, {
-      id,
+  const body = describeStop(stop, {
+    task: attachment.task_id,
+    taskId: attachment.task_id,
+    dispatchId,
+    taskReady: false
+  })
+  db.enqueueFederationRelay({
+    dispatchId: attachment.dispatch_id,
+    direction: 'to_home',
+    kind: 'worker_done',
+    messageId: id,
+    payload: stringifyRedactedPayload({
       from: stop.from,
       subject: SUBJECT,
-      body: describeStop(stop, {
-        task: attachment.task_id,
+      body,
+      type: 'worker_done',
+      priority: 'high',
+      threadId: null,
+      payload: stringifyRedactedPayload({
         taskId: attachment.task_id,
-        dispatchId,
-        taskReady: false
-      }),
-      payload: {
         dispatchId,
         handle: stop.from,
         ...stop.requestError?.facts,
-        failedAt
-      },
-      outcome: 'failed'
-    })
-  )
+        failedAt,
+        outcome: 'failed'
+      })
+    }),
+    ...(attachment.protocol_version < ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION
+      ? { settleRemoteOutcome: 'failed' as const }
+      : {})
+  })
+  return true
 }

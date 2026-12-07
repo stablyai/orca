@@ -11,6 +11,7 @@ import {
   SEND_QUEUED_CARD_SQL,
   SETTLED_SEND_STATE_SQL
 } from './database/journal-submission-window-indexes'
+import { hasJournalLookupIndex, hasJournalTableIndex } from './journal-sql-index-presence'
 import { readJournalDomainSourceItems } from './journal-domain-source-items'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { JOURNAL_ENDED_TURN_COUNTS } from './database/journal-ended-turn-counts'
@@ -164,10 +165,17 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
   }
   const uniqueIds = [...new Set(operationIds)]
   const directIds = new Set<string>(uniqueIds)
+  const queueCardIndex = hasJournalTableIndex(
+    scope.db,
+    'journal_queue_cards',
+    'journal_queue_consumed_as'
+  )
+    ? 'INDEXED BY journal_queue_consumed_as'
+    : ''
   for (const row of scope.db
     .prepare(
       `SELECT ${QUEUE_CARD_CONSUMED_AS_SQL} AS consumed_as FROM journal_queue_cards
-      INDEXED BY journal_queue_consumed_as
+      ${queueCardIndex}
       WHERE session_id=? AND epoch=? AND message_id IN (SELECT value FROM json_each(?))
       AND ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL`
     )
@@ -191,6 +199,13 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       matchedIds.add(send.queuedMessageId)
     }
   }
+  const settledQueuedCardIndex = hasJournalTableIndex(
+    scope.db,
+    'journal_submission_attempts',
+    'journal_submission_queued_card_settled'
+  )
+    ? 'journal_submission_queued_card_settled'
+    : 'journal_submission_queued_card'
   for (const operationId of uniqueIds) {
     if (matchedIds.has(operationId)) {
       continue
@@ -199,7 +214,7 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       scope,
       `AND ${SETTLED_SEND_STATE_SQL} AND ${SEND_QUEUED_CARD_SQL}=?`,
       [operationId],
-      'journal_submission_queued_card_settled',
+      settledQueuedCardIndex,
       1
     )) {
       byMessageId.set(send.messageId, send)
@@ -215,9 +230,11 @@ export function readJournalDomainEarliestAcceptedOperationSequence(
       earliest = sequence
     }
   }
-  const openerStmt = scope.db
-    .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener_sequence
-    WHERE session_id=? AND epoch=? AND opener_item_id=? AND ${OPENER_TURN_ROW_SQL}
+  const openerIndex = hasJournalLookupIndex(scope.db, 'journal_items_opener_sequence')
+    ? 'journal_items_opener_sequence'
+    : 'journal_items_opener'
+  const openerStmt = scope.db.prepare(`SELECT sequence FROM journal_items INDEXED BY ${openerIndex}
+    WHERE session_id=? AND epoch=? AND opener_item_id=? AND opener_item_id IS NOT NULL AND ${OPENER_TURN_ROW_SQL}
     AND sequence>? AND sequence<?
     ORDER BY sequence ASC LIMIT 1`)
   const probedKeys = new Set<string>()

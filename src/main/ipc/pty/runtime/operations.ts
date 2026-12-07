@@ -21,6 +21,7 @@ import {
   isDrivingInputKind,
   type TerminalInputKind
 } from '../../../../shared/terminal/input/terminal-input-kind'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 type RuntimeWriteDeps = Pick<PtyRuntimeControllerDeps, 'runtime'>
 
@@ -219,8 +220,9 @@ export async function clearBufferFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): Promise<void> {
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Clear renderer and provider histories so mobile resubscribe cannot restore stale output.
-  if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
+  if (deps.mainWindow && !deps.mainWindow.isDestroyed() && windowHearsPty(ptyId)) {
     deps.mainWindow.webContents.send('pty:clearBuffer:request', { ptyId })
   }
   try {
@@ -234,8 +236,9 @@ export async function resetInputModesFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): Promise<void> {
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Remote reset must also ground this host window's pane.
-  if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
+  if (deps.mainWindow && !deps.mainWindow.isDestroyed() && windowHearsPty(ptyId)) {
     deps.mainWindow.webContents.send('pty:resetInputModes:request', { ptyId })
   }
   try {
@@ -291,10 +294,19 @@ export function getPtyAvailabilityFromRuntimeController(
   )
 }
 
-export function resizePtyFromRuntimeController(ptyId: string, cols: number, rows: number): boolean {
+export function resizePtyFromRuntimeController(
+  deps: PtyRuntimeControllerDeps,
+  ptyId: string,
+  cols: number,
+  rows: number
+): boolean {
   try {
+    const previousSize = ptySizes.get(ptyId)
     getProviderForPty(ptyId).resize(ptyId, cols, rows)
     ptySizes.set(ptyId, { cols, rows })
+    if (previousSize && (previousSize.cols !== cols || previousSize.rows !== rows)) {
+      deps.invalidateHiddenRendererPtyTail?.(ptyId)
+    }
     return true
   } catch {
     return false

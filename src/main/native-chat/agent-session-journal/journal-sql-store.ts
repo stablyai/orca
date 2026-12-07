@@ -39,7 +39,6 @@ import type {
   JournalDomainHistoryWork
 } from './journal-domain-history-page'
 import type { JournalDomainEditLeaseOutcome } from './journal-domain-edit-leases'
-import { retainOpenedWorkerTurnRecoveries } from './journal-worker-turn-recovery'
 
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
@@ -75,7 +74,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   readonly stateDirectory: string
 
   private constructor(
-    readonly database: JournalSqlDatabase,
+    private readonly database: JournalSqlDatabase,
     readonly identity: AgentSessionJournalIdentity,
     private target: JournalWriterTarget,
     private readonly now: () => number,
@@ -115,19 +114,26 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure'
     >
   ): Promise<SqlAgentSessionJournal> {
-    const { database, identity, now = Date.now } = options
-    const { target, commit } = await database.openSession(
-      identity,
+    const now = options.now ?? Date.now
+    const { target, commit } = await options.database.openSession(
+      options.identity,
       now(),
       options.keptWriter ? 'keptWriter' : options.recover
     )
-    const journal = new SqlAgentSessionJournal(database, identity, target, now, commit)
+    const journal = new SqlAgentSessionJournal(
+      options.database,
+      options.identity,
+      target,
+      now,
+      commit
+    )
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
-    return retainOpenedWorkerTurnRecoveries(journal, commit.openRecovery?.workerTurns)
+    return journal
   }
 
+  /** The immutable physical position this handle opened at; never the reopen floor. */
   openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
   reopenFloor = (): AgentJournalCursor | null => this.reopenMarks.floor()
@@ -293,9 +299,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
 
   readWork<K extends JournalWorkRead['kind']>(
     capture: () => JournalCurrentWorkAuthority,
-    operation: Extract<JournalWorkRead, { kind: K }>
+    operation: Extract<JournalWorkRead, { kind: K }>,
+    signal?: AbortSignal
   ): Promise<JournalWorkAnswer<K>> {
-    return readJournalSqlWorkAnswer(this, capture, operation)
+    return readJournalSqlWorkAnswer(this, capture, operation, signal)
   }
 
   /** Refuse admission now; already admitted work retains its ownership until it drains. */
@@ -306,8 +313,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.queuedMessages.editLeases.dispose()
     const released = this.write({ kind: 'edit-lease', operation: { kind: 'release-owner' } })
     this.closed = true
-    this.closing = released.then(() => undefined)
-    return this.closing
+    return (this.closing = released.then(() => undefined))
   }
 
   private admit<T>(

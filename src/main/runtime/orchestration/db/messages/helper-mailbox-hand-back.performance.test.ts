@@ -1,5 +1,4 @@
-// Guards #54423: a worker's failed attempt now settles through this hand-back, which walked the whole Run's
-// message history for every settlement, even of a Dispatch that never started a helper.
+// Guards #54423: failure settlement hands back helper mail without scanning Run-wide mail or questions.
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import {
@@ -16,104 +15,68 @@ afterEach(() => {
 })
 
 function seed() {
-  const database = new OrchestrationDb(':memory:')
-  db = database
-  const run = database.createRun({
-    objective: 'perf',
-    coordinatorHandle: 'coord',
-    coordinatorPaneKey: null
-  })
-  const task = database.createTask({ spec: 'work', runId: run.id })
-  const dispatch = database.createDispatchContext({
+  db = new OrchestrationDb(':memory:')
+  const run = db.createRun({ objective: 'p', coordinatorHandle: 'c', coordinatorPaneKey: null })
+  const task = db.createTask({ spec: 'w', runId: run.id })
+  const dispatch = db.createDispatchContext({
     taskId: task.id,
-    assigneeHandle: 'term_worker',
+    assigneeHandle: 'w',
     creator: { kind: 'system' },
     maxDepth: 4
   })
-  for (let i = 0; i < 1_000; i += 1) {
-    database.insertMessage({
-      from: 'coord',
-      to: `dispatch:other_${i % 10}`,
-      subject: `m${i}`,
-      body: '',
-      type: 'status',
-      runId: run.id
-    })
-  }
-  return { database, run, dispatch }
+  db.db.exec(`WITH RECURSIVE r(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM r WHERE i < 1000)
+    INSERT INTO messages(id, from_handle, to_handle, subject, body, type, run_id)
+    SELECT 'm' || i, 'c', 'dispatch:other_' || (i % 10), 'm' || i, '', 'status', '${run.id}' FROM r`)
+  return { db, run, dispatch }
 }
 
-it('reads no mail when settling a Dispatch that never started a helper', () => {
-  const { database, dispatch } = seed()
-  const prepare = vi.spyOn(database.db, 'prepare')
-  handHelperMailToRun(database, dispatch.id)
-  expect(prepare.mock.calls.filter(([sql]) => /FROM messages/.test(String(sql)))).toHaveLength(0)
-})
-
-it("reads a helper creator's mail through its mailbox index and each question by its id, not the Run's history", () => {
-  const { database, run, dispatch } = seed()
+it('skips mailbox reads without helpers and uses mailbox/question-id indexes with helpers', () => {
+  const { db: d, run, dispatch } = seed()
+  const prepare = vi.spyOn(d.db, 'prepare')
+  handHelperMailToRun(d, dispatch.id)
+  expect(prepare.mock.calls.filter(([s]) => /FROM messages/.test(String(s)))).toHaveLength(0)
   const plan = () =>
-    database.db
+    d.db
       .prepare(`EXPLAIN QUERY PLAN ${HELPER_MAIL_HAND_BACK_SQL}`)
       .all(run.id, `dispatch:${dispatch.id}`)
-      .map((row) => String(row.detail ?? ''))
+      .map((r) => String(r.detail ?? ''))
   const before = plan()
-  expect(
-    before.some((detail) => /SEARCH messages USING INDEX \w+ \(to_handle=\?/.test(detail))
-  ).toBe(true)
-  expect(
-    before.some((detail) => /SEARCH q USING (COVERING )?INDEX \w+ \(message_id=\?\)/.test(detail))
-  ).toBe(true)
-  expect(before.some((detail) => /run_id=\?/.test(detail))).toBe(false)
-  // Ten times the Run's question history reads the same way.
-  for (let i = 0; i < 1_000; i += 1) {
-    database.db
-      .prepare(
-        `INSERT INTO question_threads (message_id, run_id, dispatch_id, asker_handle, status)
-         VALUES (?, ?, ?, 'term_helper', 'answered')`
-      )
-      .run(`msg_q_${i}`, run.id, dispatch.id)
-  }
+  expect(before.some((s) => /SEARCH messages USING INDEX \w+ \(to_handle=\?/.test(s))).toBe(true)
+  expect(before.some((s) => /SEARCH q USING (COVERING )?INDEX \w+ \(message_id=\?\)/.test(s))).toBe(
+    true
+  )
+  expect(before.some((s) => /run_id=\?/.test(s))).toBe(false)
+  d.db.exec(`WITH RECURSIVE r(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM r WHERE i < 1000)
+    INSERT INTO question_threads (message_id, run_id, dispatch_id, asker_handle, status)
+    SELECT 'msg_q_' || i, '${run.id}', '${dispatch.id}', 'h', 'answered' FROM r`)
   expect(plan()).toEqual(before)
 })
 
-it.each([1_000, 10_000])(
-  'looks up only transferred ids with %i unrelated unread Run messages',
-  (count) => {
-    const { database, run } = seed()
-    const mailbox = `run:${run.id}`
-    const message = database.insertMessage({
-      from: 'helper',
-      to: mailbox,
-      subject: 'Done',
-      body: '',
-      type: 'worker_done',
-      runId: run.id
-    })
-    database.db
-      .prepare(`
-    WITH RECURSIVE rows(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM rows WHERE i < ?)
+it.each([1_000, 10_000])('looks up only transferred ids with %i unread Run messages', (count) => {
+  const { db: d, run } = seed()
+  const mailbox = `run:${run.id}`
+  const msg = d.insertMessage({
+    from: 'h',
+    to: mailbox,
+    subject: 'Done',
+    body: '',
+    type: 'worker_done',
+    runId: run.id
+  })
+  d.db.exec(`WITH RECURSIVE r(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM r WHERE i < ${count})
     INSERT INTO messages(id, from_handle, to_handle, subject, body, type, run_id)
-    SELECT 'unrelated_' || i, 'other', ?, 'Unrelated', '', 'status', ? FROM rows
-  `)
-      .run(count, mailbox, run.id)
-
-    const plan = database.db
-      .prepare(`EXPLAIN QUERY PLAN ${COMMITTED_HAND_BACK_TYPES_SQL}`)
-      .all(JSON.stringify([message.id]), mailbox)
-      .map((row) => String(row.detail))
-    expect(plan).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/SEARCH m USING INDEX \w+ \(id=\?\)/),
-        expect.stringMatching(/SEARCH q USING (COVERING )?INDEX \w+ \(message_id=\?\)/)
-      ])
-    )
-    expect(
-      committedHandBackTypes(database, {
-        mailbox,
-        messageIds: [message.id],
-        types: ['worker_done']
-      })
-    ).toEqual(['worker_done'])
-  }
-)
+    SELECT 'u_' || i, 'o', '${mailbox}', 'U', '', 'status', '${run.id}' FROM r`)
+  const plan = d.db
+    .prepare(`EXPLAIN QUERY PLAN ${COMMITTED_HAND_BACK_TYPES_SQL}`)
+    .all(JSON.stringify([msg.id]), mailbox)
+    .map((r) => String(r.detail))
+  expect(plan).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(/SEARCH m USING INDEX \w+ \(id=\?\)/),
+      expect.stringMatching(/SEARCH q USING (COVERING )?INDEX \w+ \(message_id=\?\)/)
+    ])
+  )
+  expect(
+    committedHandBackTypes(d, { mailbox, messageIds: [msg.id], types: ['worker_done'] })
+  ).toEqual(['worker_done'])
+})

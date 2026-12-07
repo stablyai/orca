@@ -5,6 +5,10 @@ import {
   decompressJournalWireBlob,
   JOURNAL_COMPRESSED_WIRE_VERSION
 } from './journal-domain-item-wire'
+import {
+  JOURNAL_MAINTENANCE_MAX_RECORD_BYTES,
+  journalItemRecordBytesExpr
+} from './journal-item-record-bytes'
 
 /** Last rowid examined by the one-time derived-JSON cleanup; never rescans behind it. */
 export const JOURNAL_DERIVED_JSON_CLEANUP_CURSOR = 'journal.derived-json-cleanup.cursor'
@@ -13,8 +17,8 @@ export const JOURNAL_DERIVED_JSON_CLEANUP_CURSOR = 'journal.derived-json-cleanup
 // per row and per writer transaction so an oversized record can never stall the sole journal writer.
 const SCAN_ROWS = 512
 const PAGE_ROWS = 64
-const MAX_ROW_REWRITE_BYTES = 512 * 1024
-const PAGE_REWRITE_BYTES = 512 * 1024
+const MAX_ROW_REWRITE_BYTES = JOURNAL_MAINTENANCE_MAX_RECORD_BYTES
+const PAGE_REWRITE_BYTES = JOURNAL_MAINTENANCE_MAX_RECORD_BYTES
 const PAGE_MS = 5
 
 export type JournalDerivedJsonCleanup = {
@@ -24,32 +28,17 @@ export type JournalDerivedJsonCleanup = {
 
 const headerSqlByDb = new WeakMap<Database.Database, string>()
 
-/**
- * Builds the header-only scan query summing `octet_length(col)` across every column in
- * `journal_items` plus a strict upper bound for SQLite varint/cell headers (`32 + 9 * cols`).
- * Every `octet_length` reads only the record header serial type (no overflow page reads).
- */
 function cleanupHeaderSql(db: Database.Database): string {
   const cached = headerSqlByDb.get(db)
   if (cached !== undefined) {
     return cached
   }
-  const columns = db
-    .prepare(`SELECT name FROM pragma_table_info('journal_items')`)
-    .all()
-    .map((row) => String(row.name))
-  const headerOverhead = 32 + 9 * columns.length
-  const sumColumns = columns
-    .map((name) => `COALESCE(octet_length("${name.replaceAll('"', '""')}"), 0)`)
-    .join(' + ')
-  const recordBytesExpr =
-    sumColumns.length > 0 ? `${headerOverhead} + ${sumColumns}` : String(headerOverhead)
   const sql = `SELECT rowid, root, kind, message_role, wire_version,
       octet_length(outline_source_json) AS outline_bytes,
       octet_length(wire_json) AS wire_json_bytes,
       COALESCE(octet_length(detail_json), 0) AS detail_bytes,
       COALESCE(octet_length(original_stop_note_json), 0) AS stop_bytes,
-      (${recordBytesExpr}) AS record_bytes
+      (${journalItemRecordBytesExpr(db)}) AS record_bytes
     FROM journal_items WHERE rowid>? ORDER BY rowid LIMIT ?`
   headerSqlByDb.set(db, sql)
   return sql

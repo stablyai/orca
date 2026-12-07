@@ -1,4 +1,5 @@
 import type { AgentSessionAccountHome } from '../accounts/agent-session-account-home'
+import { isAgentSessionProviderSwitchReleased } from './agent-session-provider-switch-release'
 import { isAgentSessionAccountHome } from '../accounts/agent-session-account-home'
 import {
   decodePersistedAgentSessionProviderHandleChain,
@@ -26,6 +27,8 @@ export type AgentSessionPendingProviderSwitch = {
   permissionMode?: string
   fromProvider: StructuredAgentId
   requestedAt: number
+  /** The claimed queued send this switch belongs to; dropped once that send is no longer owed. */
+  forSubmission?: string
 }
 
 export type AgentSessionJournalPosition = {
@@ -124,7 +127,11 @@ export function isAgentSessionPendingProviderSwitch(
     (pending.permissionMode === undefined ||
       (typeof pending.permissionMode === 'string' &&
         pending.permissionMode.length > 0 &&
-        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE))
+        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    (pending.forSubmission === undefined ||
+      (typeof pending.forSubmission === 'string' &&
+        pending.forSubmission.length > 0 &&
+        pending.forSubmission.length <= MAX_OPTION_KEY_OR_VALUE))
   )
 }
 
@@ -142,6 +149,31 @@ export function isAgentSessionJournalPosition(
     Number.isSafeInteger(position.sequence) &&
     position.sequence >= 0
   )
+}
+
+/** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
+ *  empty set: none). Otherwise the card's own, unless a later switch superseded them, as before picks:
+ *  a card keeps the options it was composed with, so turning switching off runs it unchanged. A caller
+ *  that never switches names the chat's agent, so a pick of another agent keeps the composed options. */
+export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
+  card: {
+    readonly options?: T | null
+    readonly queuedAt?: AgentSessionJournalPosition | null
+    readonly targetSelection?: { readonly agent: string; readonly options?: T }
+  },
+  picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
+  chat?: { readonly providerSwitchedAt?: AgentSessionJournalPosition; readonly provider?: string }
+): T | undefined {
+  const pick = card.targetSelection
+  const picked =
+    picksApply && (!chat?.provider || pick?.agent === chat.provider) ? pick?.options : undefined
+  if (picked) {
+    return Object.keys(picked).length > 0 ? picked : undefined
+  }
+  return card.options &&
+    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, chat?.providerSwitchedAt)
+    ? card.options
+    : undefined
 }
 
 /** True when a queued card was created before the most recent committed harness switch. */

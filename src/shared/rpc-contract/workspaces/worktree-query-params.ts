@@ -79,6 +79,7 @@ export const WorktreeListParams = lazyZodSchema(() =>
 
 export const WorktreeDetectedListParams = lazyZodSchema(() =>
   z.object({
+    acceptRepoCatalogKind: z.literal(true).optional(),
     repo: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))

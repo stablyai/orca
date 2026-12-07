@@ -32,6 +32,7 @@ import {
   PROMPT_CARD_TEXT_INSET,
   TITLE_GLYPH_SIZE
 } from './MobileNativeChatAsk.styles'
+import { useMobileNativeChatPermissionDeclineWords } from './MobileNativeChatPermissionDeclineWords'
 import {
   MobileNativeChatPromptCardNotNow,
   MobileNativeChatPromptCardTitle
@@ -53,7 +54,7 @@ function MobileNativeChatPermissionImpl({
   notice
 }: {
   permission: MobileChatPermission
-  onRespond: (send: string) => Promise<boolean>
+  onRespond: (send: string, words?: string) => Promise<boolean>
   /** Shown when the card has no options: only the terminal can answer it. */
   onAnswerInTerminal?: () => void
   onCancel?: (prompt?: NonNullable<MobileChatPermission['prompt']>) => Promise<boolean>
@@ -96,6 +97,7 @@ function MobileNativeChatPermissionImpl({
       return onRespond(option.send)
     })
   const cancel = onCancel && (() => void run(CANCEL, () => onCancel(permission.prompt)))
+  const decline = useMobileNativeChatPermissionDeclineWords(permission, pending, run, onRespond)
   return (
     <View
       testID="native-chat-approval-card"
@@ -126,7 +128,8 @@ function MobileNativeChatPermissionImpl({
         onContentSizeChange={answersFloor.onAnswersSize}
         nestedScrollEnabled
       >
-        {permission.options.length > 0 || onAnswerInTerminal ? (
+        {decline.hint}
+        {!decline.typed && (permission.options.length > 0 || onAnswerInTerminal) ? (
           <ListGroup style={askStyles.group}>
             {permission.options.map((option) => {
               const opensUrl =
@@ -166,25 +169,28 @@ function MobileNativeChatPermissionImpl({
           </ListGroup>
         ) : null}
       </ScrollView>
-      {onCollapse || cancel || notice ? (
+      {(!decline.typed && (onCollapse || cancel)) || notice ? (
         <View style={[askStyles.footer, styles.footer]}>
-          <MobileNativeChatPromptCardNotNow
-            // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
-            onFold={onCollapse}
-            onCancel={cancel}
-            cancelStops
-            pending={pending === CANCEL}
-            disabled={submitting}
-          />
+          {decline.typed ? null : (
+            <MobileNativeChatPromptCardNotNow
+              // Folding writes nothing; a card that can't fold offers its cancel, which stops the turn.
+              onFold={onCollapse}
+              onCancel={cancel}
+              cancelStops
+              pending={pending === CANCEL}
+              disabled={submitting}
+            />
+          )}
           {notice ? (
             <Text style={askStyles.notice} accessibilityRole="alert">
               {notice}
             </Text>
           ) : null}
         </View>
-      ) : (
+      ) : decline.line ? null : (
         <View style={styles.bottomPad} />
       )}
+      {decline.line}
     </View>
   )
 }

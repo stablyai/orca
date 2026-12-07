@@ -1,5 +1,6 @@
 // Read saved journal failures, not notification events, so every host supplies the same display sentence and provider detail.
 
+import { createHash } from 'node:crypto'
 import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
@@ -7,6 +8,7 @@ import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecy
 import { quotedProviderDetail } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readAgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import type { WorkerRequestError } from './worker-turn-stop-report'
 
 export type ChatRequestError = {
   text: string
@@ -106,4 +108,44 @@ export function failureRequestError(
     ...(detail && !text.includes(quotedProviderDetail(detail)) ? { detail } : {}),
     ...(fact ? { kind: fact.kind } : {})
   }
+}
+
+export function buildChatWorkerRequestError(
+  request: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'agent' | 'outcome' | 'id'>,
+  error: { text: string; detail?: string; kind?: string },
+  limit: WorkerRequestError['usageLimit'] | null
+): WorkerRequestError {
+  const { text, detail, kind } = error
+  return {
+    text,
+    ...(detail ? { detail } : {}),
+    ...(kind ? { kind } : {}),
+    ...(limit ? { usageLimit: limit } : {}),
+    facts: {
+      sessionId: request.sessionId,
+      agent: request.agent,
+      turnOutcome: request.outcome,
+      requestId: request.id,
+      ...(kind ? { failureKind: kind } : {}),
+      error: text,
+      ...(detail ? { detail } : {}),
+      ...(limit?.resetsAt !== undefined
+        ? { resetsAt: new Date(limit.resetsAt).toISOString() }
+        : {}),
+      ...(limit?.continuesAt !== undefined
+        ? { continuesAt: new Date(limit.continuesAt).toISOString() }
+        : {}),
+      ...(limit?.continues ? { orcaContinues: true } : {})
+    }
+  }
+}
+
+export function chatWorkerErrorEscalationId(
+  dispatchId: string,
+  request: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'id'>
+): string {
+  return `msg_chaterr_${createHash('sha256')
+    .update(JSON.stringify([dispatchId, request.sessionId, request.kind, request.id]))
+    .digest('hex')
+    .slice(0, 24)}`
 }

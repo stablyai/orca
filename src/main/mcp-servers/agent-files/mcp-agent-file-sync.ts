@@ -7,9 +7,11 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { isBlankFileContent } from '../../../shared/file-content/blank-file-content'
 import { MCP_FILE_AGENTS, type McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
 import {
+  readAgentConfigBackupText,
   readAgentConfigText,
   removeAgentConfigIfUnchanged,
   restoreHeldAgentConfig,
@@ -138,6 +140,25 @@ function markUnrecordedClean(key: string): void {
   checkedUnrecordedClean.add(key)
 }
 
+/** The text the edit starts from; only the real bytes are compared when publishing. */
+function editBase(
+  edit: McpAgentFileEdit,
+  current: string | null,
+  lastWritten: string | null
+): string | null {
+  if (current === null || !isBlankFileContent(current)) {
+    return current
+  }
+  // A crash can leave a file holding only NULs (#18766): Orca's last write keeps the user's text
+  // in its `before`; without one it is as if there were no file (empty text for TOML).
+  if (current.includes('\0')) {
+    return lastWritten ?? (edit.format === 'toml' ? '' : null)
+  }
+  // Whitespace still parses as TOML. An empty JSON file counts as none, so servers the user
+  // removed by emptying it are never written back.
+  return edit.format === 'toml' ? current : null
+}
+
 /** False when the file changed while it was being written, so the caller reads it again. */
 async function syncFileOnce(
   path: string,
@@ -160,18 +181,26 @@ async function syncFileOnce(
     return true
   }
   const current = await readAgentConfigText(path)
+  // Without a record, the rolling `.bak` holds the only surviving copy of a NUL-filled file's text;
+  // rebuilding from it also keeps the next material write from replacing it with a bridge-only file.
+  const lastWritten =
+    record?.written ??
+    (current !== null && isBlankFileContent(current) && current.includes('\0')
+      ? await readAgentConfigBackupText(path)
+      : null)
+  const base = editBase(edit, current, lastWritten)
   if (
     nothingToDo &&
-    (current === null ||
+    (base === null ||
       (edit.format === 'toml'
-        ? !current.includes(edit.markers.startMarker)
-        : !current.includes('ORCA_USER_DATA_PATH') ||
-          !hasOwnJsonEntries(edit, current, deps.userDataPath)))
+        ? !base.includes(edit.markers.startMarker)
+        : !base.includes('ORCA_USER_DATA_PATH') ||
+          !hasOwnJsonEntries(edit, base, deps.userDataPath)))
   ) {
     markUnrecordedClean(cleanKey)
     return true
   }
-  if (current !== null && mcpAgentFileServerNames(edit, current) === null) {
+  if (base !== null && mcpAgentFileServerNames(edit, base) === null) {
     deps.log(`[mcp-servers] ${path} doesn't parse, so Orca leaves it as it is`)
     return true
   }
@@ -181,19 +210,19 @@ async function syncFileOnce(
   // Untouched since Orca's last write, the file goes back to exactly what it was; edited since,
   // only Orca's own entries come out and the user's edits stay.
   const before =
-    record && current === record.written
+    record && base === record.written
       ? record.before
-      : current === null
+      : base === null
         ? null
         : withoutOrcaEntries(
             edit,
-            current,
+            base,
             record?.entries ?? {},
             recognized,
             record?.addedTable ?? false,
             record ? undefined : deps.userDataPath
           )
-  const created = current === null || (record?.created ?? false)
+  const created = base === null || (record?.created ?? false)
   const taken = before === null ? new Set<string>() : mcpAgentFileServerNames(edit, before)
   // A name the user (or another Orca) already uses stays theirs, and so does a server name the user
   // keeps in the agent itself: that server runs from there, not twice. Another Orca's bridge entry
@@ -255,7 +284,7 @@ async function publish(
   if (current === null) {
     await mkdir(dirname(path), { recursive: true })
     try {
-      await writeFile(path, next ?? '', { flag: 'wx', mode: 0o600 })
+      await writeFile(path, next ?? '', { flag: 'wx', mode: 0o600, flush: true })
       return true
     } catch (error) {
       if (errnoCodeOrUnknown(error) === 'EEXIST') {

@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -6,7 +6,10 @@ import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/
 import { codexRolloutThreadId } from './codex-rollout-names'
 import { readRolloutHeader, type RolloutHistoryMode } from './codex-rollout-history-base-header'
 import { createCodexRolloutForkLinks } from './codex-rollout-fork-links'
-import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type {
+  CodexForkIndexIncompleteReason,
+  CodexRolloutHistoryReferences
+} from './codex-rollout-history-references'
 
 export type RolloutTarget = { agent: AiVaultAgent; filePath: string }
 
@@ -15,6 +18,7 @@ export type CodexRolloutDeleteKeptCounts = {
   openInCodex: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
+  archiveRestoredDuringScan: number
   forkReferenced: number
   attachedChild: number
   ineligible: number
@@ -30,6 +34,7 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
     openInCodex: 0,
     forkIndexIncomplete: 0,
     emptyPlainWithCompressedSibling: 0,
+    archiveRestoredDuringScan: 0,
     forkReferenced: 0,
     attachedChild: 0,
     ineligible: 0,
@@ -53,6 +58,7 @@ export async function buildWorkspaceLocalReferences(
   const forks = createCodexRolloutForkLinks()
   const seen = new Set<string>()
   const targetThreadIds = new Set<string>()
+  const incompleteReasons = new Set<CodexForkIndexIncompleteReason>()
   let hasNonLegacyTarget = false
 
   let complete = true
@@ -66,6 +72,7 @@ export async function buildWorkspaceLocalReferences(
     const header = await readRolloutHeader(target.filePath, signal)
     if (header.kind === 'error') {
       complete = false
+      incompleteReasons.add('readError')
       hasNonLegacyTarget = true
     } else if (rolloutId && header.kind === 'settled') {
       historyModes.set(rolloutId, header.historyMode)
@@ -82,29 +89,64 @@ export async function buildWorkspaceLocalReferences(
   if (hasNonLegacyTarget && targetThreadIds.size > 0) {
     for (const home of homes) {
       const archivedDir = join(home, 'archived_sessions')
-      let entries
+      let names: string[]
       try {
-        entries = await readdir(archivedDir, { withFileTypes: true })
+        // Names-only listing avoids per-entry lstat fan-out on unrelated archived rollouts.
+        names = await readdir(archivedDir)
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
           complete = false
+          incompleteReasons.add('readError')
         }
         continue
       }
-      for (const entry of entries) {
+      for (const name of names) {
         signal?.throwIfAborted()
-        if (!entry.isFile()) {
-          continue
-        }
-        const threadId = codexRolloutThreadId(entry.name)
-        const rolloutId = codexPhysicalRolloutId(entry.name)
+        const threadId = codexRolloutThreadId(name)
+        const rolloutId = codexPhysicalRolloutId(name)
         if (!threadId || !rolloutId || !targetThreadIds.has(threadId) || seen.has(rolloutId)) {
           continue
         }
-        const header = await readRolloutHeader(join(archivedDir, entry.name), signal)
+        const entryPath = join(archivedDir, name)
+        const siblingPath = name.endsWith('.zst') ? entryPath.slice(0, -4) : `${entryPath}.zst`
+        let resolvedPath: string | null = null
+        let disappeared = false
+        for (const candidate of [entryPath, siblingPath]) {
+          try {
+            if ((await lstat(candidate)).isFile()) {
+              resolvedPath = candidate
+              disappeared = false
+            } else if (candidate === entryPath) {
+              disappeared = false
+            }
+            break
+          } catch (error) {
+            if (isDefinitiveAbsence(error)) {
+              disappeared = true
+              continue
+            }
+            complete = false
+            incompleteReasons.add('readError')
+            disappeared = false
+            break
+          }
+        }
+        if (disappeared) {
+          complete = false
+          incompleteReasons.add('archiveRestoredDuringScan')
+          continue
+        }
+        if (!resolvedPath) {
+          continue
+        }
+        const header = await readRolloutHeader(resolvedPath, signal)
         if (header.kind === 'error') {
           complete = false
-        } else if (header.kind === 'settled') {
+          incompleteReasons.add('readError')
+        } else if (header.kind === 'unfinished') {
+          complete = false
+          incompleteReasons.add('archiveRestoredDuringScan')
+        } else {
           seen.add(rolloutId)
           forks.link(rolloutId, header.base, header.attachedTo, threadId)
         }
@@ -114,6 +156,7 @@ export async function buildWorkspaceLocalReferences(
 
   return {
     scan: async () => complete,
+    getIncompleteReasons: async () => [...incompleteReasons],
     isReferenced: async (rolloutId) => forks.isReferenced(rolloutId),
     hasAttachedChild: async (threadId) => forks.hasAttachedChild(threadId),
     forget: async (rolloutId, threadId) => forks.forget(rolloutId, threadId),

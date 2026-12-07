@@ -2,7 +2,7 @@ import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-me
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
 import { useStructuredAgentSessionCommandMenu } from '../../composer/pickers/structured-agent-session-command-refresh'
-import { useMemo } from 'react'
+import { useQueuedMessageIds } from '../../queue/use-structured-agent-session-queue-actions'
 import { useStructuredAgentSessionSendOptions } from './delivery/use-structured-agent-session-send-options'
 import { useStructuredAgentSessionSends } from './delivery/use-structured-agent-session-sends'
 import { useStructuredAgentSessionCommandWrite } from './writes/use-structured-agent-session-command-write'
@@ -27,7 +27,6 @@ import {
   pendingStructuredSessionPrompts,
   type StructuredPromptItem
 } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { useStructuredAgentSessionMessages } from '../../conversation/projection/use-structured-agent-session-messages'
 import { useStructuredAgentSessionTransportState } from './use-structured-agent-session-transport-state'
 import {
   stopStructuredAgentSessionBackgroundTask,
@@ -40,11 +39,10 @@ import { useStructuredAgentSessionContextUsage } from '../../usage/use-structure
 import { useStructuredAgentSessionRailOutline } from '../../viewport/rail/use-structured-agent-session-rail-outline'
 import { useStructuredAgentSessionQueuedMessages } from '../../queue/use-structured-agent-session-queued-messages'
 import { structuredConversationCommandRunner } from './writes/structured-conversation-command-send'
-import { useStructuredAgentSessionTranscriptPending } from './delivery/use-structured-agent-session-transcript-pending'
+import { useSharedBotHeldMessages } from './delivery/shared-bot-held-messages'
 import { hostStatesTurnScopes } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { withNativeChatCutTurnNotices } from '../../../../../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
-import { useNativeChatContextClearFloor } from '../../conversation/projection/use-native-chat-context-clear-floor'
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
+import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
 export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) {
   const {
@@ -57,6 +55,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     transportEnabled = true
   } = args
+  const held = useSharedBotHeldMessages(target, sessionId)
   const {
     state,
     stateRef,
@@ -71,25 +70,22 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     write,
     admit,
     capturePresentation,
-    providerVisible
+    providerVisible,
+    readVisible
   } = useStructuredAgentSessionTransport({
     sessionId,
     target,
     isVisible: args.isVisible,
     enabled: transportEnabled,
+    readable: held.readable,
     agentName: structuredAgentLabel(agent)
   })
-  const commandMenu = useStructuredAgentSessionCommandMenu(
-    target,
-    sessionId,
-    transportEnabled && args.isVisible !== false
-  )
+  const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible)
   // Kept with the tab: a command still in flight from a released view refuses a second one here.
   // Kept with the chat tab for this conversation and deleted when it settles, so replacements never pile up.
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
-  const journalItems = transportState.journalItems
   const {
     conversationCommands,
     compactInstructions,
@@ -123,13 +119,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     capturePresentation,
     ...(launch ? { launch } : {})
   })
-  const sendOptions = useStructuredAgentSessionSendOptions(args, sendSource)
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
   const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
-  const queuedMessageIds = useMemo(
-    () => (transportState.queuedMessages ?? []).map((message) => message.messageId),
-    [transportState.queuedMessages]
-  )
+  const queuedMessageIds = useQueuedMessageIds(transportState.queuedMessages)
   const stopControlInput = { sessionId, target, transportState, hostStopping, mutate }
   const stopControl = useStructuredAgentSessionStop(stopControlInput)
   const prompts = pendingStructuredSessionPrompts(transportState)
@@ -155,7 +147,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     historyLoaded: transportEnabled && state.status === 'ready',
     isWorking: transportState.isWorking,
     stopping: stopControl.stopping,
-    sendSelection: sendOptions
+    sendSelection: useStructuredAgentSessionSendOptions(args, sendSource)
   })
 
   const usage = useStructuredAgentSessionContextUsage(transportState, usageSupport, state.epoch)
@@ -169,10 +161,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: providerVisible
   })
 
-  const { pending } = sends
-  const commandWrite = useStructuredAgentSessionCommandWrite(sessionId, write)
   const agentName = structuredAgentLabel(agent)
-  const sending = pending.some((entry) => entry.phase === 'sending')
+  const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
   const conversationBusy = transportState.conversationBusy || prompts.length > 0 || sending
   const rewind = useStructuredAgentSessionRewind({
@@ -188,51 +178,58 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     write,
     capturePresentation
   })
+  const { messages, ...transcript } = useStructuredAgentSessionTranscript({
+    target,
+    sessionId,
+    epoch: state.epoch,
+    agentName,
+    live: {
+      chat: transportState,
+      sends: sends.pending,
+      isWorking,
+      held: held.messages,
+      hasOlder: transportEnabled && state.hasOlder,
+      loadingOlder: transportEnabled && loadingOlder,
+      olderHistoryGeneration,
+      loadOlder
+    }
+  })
   const send = (...input: Parameters<typeof sends.send>) =>
     // Legacy: an older host refuses sends while a command runs; removable once those hosts age out.
-    (!commandPending.current || hostStatesTurnScopes(journalItems)) &&
+    (!commandPending.current || hostStatesTurnScopes(transportState.journalItems)) &&
     rewind.admitsSend() &&
     sends.send(...input)
   const threadGoal = useStructuredAgentSessionThreadGoal({
-    journalItems,
+    journalItems: transportState.journalItems,
     journalEpoch: state.epoch,
     support: threadGoalSupport,
     reported: reportedThreadGoal,
-    mutate,
+    write,
+    capturePresentation,
     send,
     agent
   })
-  const contextClear = useNativeChatContextClearFloor(state.epoch, journalItems)
-  // Project since the latest /clear and add a notice only for cut turns without an explaining row.
-  const transcriptItems = useMemo(
-    () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
-    [agentName, contextClear.rows]
-  )
-  const messages = useStructuredAgentSessionMessages(
-    transcriptItems,
-    useStructuredAgentSessionTranscriptPending(transportState, pending, isWorking),
-    transportState.submissions
-  )
-  const editTransport = useQueuedMessageEditTransport(target, sessionId, write)
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
+    batchCurrent: readCurrent && !conversationBusy,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
+    steerInterrupts: sessionSupport.steerInterrupts,
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.
-    sending: pending,
+    sending: sends.pending,
     composerScopeKey: args.composerScopeKey,
     mutate,
-    editTransport,
+    editTransport: useQueuedMessageEditTransport(target, sessionId, write),
     admit,
     capturePresentation
   })
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
-    contextClear,
+    contextClear: transcript.contextClear,
     /** The transcript has caught up with the host since this pane last started reading. */
     readCurrent: transportEnabled && readCurrent,
     rewind,
@@ -248,12 +245,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       chat: transportState,
       prompts,
       rewindInFlight: rewind.blockedRef,
-      sends: pending,
+      sends: sends.pending,
       items: () => stateRef.current.items,
-      onClearSent: contextClear.onClearSent,
-      send: commandWrite
+      onClearSent: transcript.contextClear.onClearSent,
+      send: useStructuredAgentSessionCommandWrite(sessionId, write)
     }),
-    journalItems: transcriptItems,
+    journalItems: transcript.transcriptItems,
+    /** The live tail's rows, while an older window may show instead. */
+    liveJournalItems: transportState.journalItems,
     /** The host's latest `/clear`, which may sit past the loaded rows. */
     contextFloor,
     /** The options read's word on whether this chat's agent forks; absent until it answers. */
@@ -269,23 +268,26 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     error: sends.error,
     /** The refusal the failed read met, while `status` is `error`. */
     readRefusal: transportEnabled ? state.readRefusal : undefined,
-    hasOlder: transportEnabled && state.hasOlder,
     railOutline: transportEnabled ? railOutline : null,
-    loadingOlder: transportEnabled && loadingOlder,
-    olderHistoryGeneration,
+    ...transcript.paging,
     initialHistoryAutoLoad,
-    loadOlder,
+    historyWindow: transcript.historyWindow,
     retainHistory,
     trimHistory,
     prompts,
-    pending,
+    pending: sends.pending,
+    /** A shared agent's held messages' lines, under the rows `messages` draws for them. */
+    heldNotices: held.notices,
+    /** False for a new chat's placeholder: nothing of it is read from its host. */
+    readable: held.readable,
     /** A send is out, or a /clear holds sends; the chat takes none until it settles. */
     sendOut: sending || sends.held,
     /** The journal's rows for sent messages, which carry a rejected message's whole fact. */
-    submissions: transportState.submissions,
+    submissions: transcript.submissions,
     send,
     isWorking,
     queueSendsNext: transportState.queueSendsNext,
+    hostRunsTurn: transportState.isWorking,
     workingStartedAt: transportState.turnTiming.workingStartedAt,
     settledTurns: transportState.turnTiming.settledTurns,
     turnActivity: transportState.turnActivity,

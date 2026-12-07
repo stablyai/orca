@@ -7,13 +7,20 @@ import {
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
-import { ANTIGRAVITY_VERSION_TIMEOUT_MS } from './antigravity-usage-command'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
   'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
 
+export const ANTIGRAVITY_CANCELLED_REASON = 'Antigravity usage refresh was cancelled.'
+
 const LOCKED_KEYRING_REASON =
   'Antigravity usage is not available while the system keyring is locked. Unlock it, then refresh usage.'
+
+const MISSING_KEYRING_TOOL_REASON =
+  'Antigravity usage is not available on Linux without `secret-tool`. Install `libsecret-tools` (or your distribution’s equivalent), then refresh usage.'
+
+// At least 8s so wsl-runner gives the login-env probe its full 4s budget (matching `agy -p /usage`).
+const WSL_CREDENTIAL_CHECK_TIMEOUT_MS = 8_000
 
 // agy inside WSL always uses its file store; verify the token file exists before spawning `agy -p /usage`.
 const WSL_CREDENTIAL_CHECK_SCRIPT =
@@ -23,6 +30,7 @@ export type AntigravityCredentialPresenceCheck = (options: {
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
+  signal?: AbortSignal
 }) => Promise<AgyCredentialPresence>
 
 export type WslAntigravityRunner = (spec: WslSpec) => Promise<WslResult>
@@ -60,31 +68,83 @@ export function antigravityUsageFailed(
   }
 }
 
+export function antigravityUsageCancelled(now: number): ProviderRateLimits {
+  return antigravityUsageUnavailable(ANTIGRAVITY_CANCELLED_REASON, 'usage-unavailable', now)
+}
+
+export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
+  return antigravityUsageFailed(
+    'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
+    'usage-unavailable',
+    now
+  )
+}
+
+export function antigravityUsageSignInHold(retryAtMs: number, now: number): ProviderRateLimits {
+  return {
+    ...antigravityUsageUnavailable(
+      'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
+      'missing-credentials',
+      now
+    ),
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind: 'missing-credentials',
+      retryAtMs
+    }
+  }
+}
+
 /** Check stored host credentials non-interactively so signed-out hosts never launch browser OAuth or keyring prompts. */
 export async function checkHostAntigravityUsageCredentials(options: {
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   checkCredentialPresence?: AntigravityCredentialPresenceCheck
+  signal?: AbortSignal
   now: () => number
 }): Promise<ProviderRateLimits | null> {
+  if (options.signal?.aborted) {
+    return antigravityUsageCancelled(options.now())
+  }
   const checkPresence =
     options.checkCredentialPresence ??
-    (({ homePath, env }) =>
+    (({ homePath, env, signal }) =>
       agyCredentialPresence(homePath, {
         env,
         trustKeyringFallbackMarker: false,
-        requireConfirmedCredentials: true
+        requireConfirmedCredentials: true,
+        signal
       }))
-  const presence = await checkPresence({
-    homePath: options.homePath,
-    env: options.env,
-    platform: options.platform
-  })
+  let presence: AgyCredentialPresence
+  try {
+    presence = await checkPresence({
+      homePath: options.homePath,
+      env: options.env,
+      platform: options.platform,
+      signal: options.signal
+    })
+  } catch (error) {
+    if (options.signal?.aborted) {
+      return antigravityUsageCancelled(options.now())
+    }
+    throw error
+  }
+  if (options.signal?.aborted) {
+    return antigravityUsageCancelled(options.now())
+  }
   if (presence === 'absent') {
     return antigravityUsageUnavailable(
       ANTIGRAVITY_SIGNED_OUT_REASON,
       'missing-credentials',
+      options.now()
+    )
+  }
+  if (presence === 'keyring-tool-missing') {
+    return antigravityUsageUnavailable(
+      MISSING_KEYRING_TOOL_REASON,
+      'keychain-unavailable',
       options.now()
     )
   }
@@ -104,23 +164,24 @@ export async function checkWslAntigravityUsageCredentials(options: {
 }): Promise<ProviderRateLimits | null> {
   const check = await options.runWsl({
     distro: options.distro,
-    loginPath: 'none',
+    // Match `agy` invocations (`loginPath: 'preferred'`) so `$HOME` uses the same guest login environment.
+    loginPath: 'preferred',
     script: WSL_CREDENTIAL_CHECK_SCRIPT,
-    timeoutMs: ANTIGRAVITY_VERSION_TIMEOUT_MS,
+    timeoutMs: WSL_CREDENTIAL_CHECK_TIMEOUT_MS,
     maxOutputBytes: 4096,
     signal: options.signal
   })
   if (options.signal?.aborted) {
-    return antigravityUsageUnavailable(
-      'Antigravity usage refresh was cancelled.',
-      'usage-unavailable',
-      options.now()
-    )
+    return antigravityUsageCancelled(options.now())
   }
   if (check.timedOut) {
+    return antigravityUsageTimedOut(options.now())
+  }
+  // Fail closed when the login environment could not be resolved so default `$HOME` never mismatches `agy`'s login `$HOME`.
+  if (!check.environmentResolved) {
     return antigravityUsageFailed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
+      `Antigravity usage is not available. The login environment in ${options.wslLabel} could not be read. Try refreshing again.`,
+      'cli-unavailable',
       options.now()
     )
   }

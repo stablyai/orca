@@ -1,7 +1,10 @@
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, MessageRow } from '../../db/orchestration-records'
-import { isTransientSqliteContention } from '../../../../sqlite/sqlite-read-failure'
+import {
+  replaceWrappedDispatchCapabilities,
+  stringifyRedactedPayload
+} from '../../terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerFailureEscalation = {
   /** The worker's own handle: the escalation is from it. */
@@ -15,8 +18,6 @@ export type WorkerFailureEscalation = {
   id?: string
   /** News that needs no action (a prompt that closed): normal status mail, not a high escalation. */
   notice?: true
-  /** The caller owns retrying the transaction if the write is contended. */
-  retryOnContention?: true
 }
 
 /** Escalate terminal/chat failures through one coordinator-mail path; mail failure must never break worker failure handling. */
@@ -31,11 +32,10 @@ export function escalateWorkerFailure(
       return null
     }
     const owningRun = db.getRun?.(dispatch.run_id)
-    const active = db.getActiveCoordinatorRun?.()
     const to =
       owningRun && owningRun.legacy !== 1
         ? (escalation.mailbox?.() ?? `run:${owningRun.id}`)
-        : (active?.coordinator_handle ?? null)
+        : (db.getActiveCoordinatorRun?.()?.coordinator_handle ?? null)
     if (!to) {
       return null
     }
@@ -56,11 +56,11 @@ export function escalateWorkerFailure(
       ...(escalation.id ? { id: escalation.id } : {}),
       from: escalation.from,
       to,
-      subject,
-      body,
+      subject: replaceWrappedDispatchCapabilities(subject).value,
+      body: replaceWrappedDispatchCapabilities(body).value,
       type: escalation.notice ? 'status' : 'escalation',
       priority: escalation.notice ? 'normal' : 'high',
-      payload: JSON.stringify(escalation.payload),
+      payload: stringifyRedactedPayload(escalation.payload),
       runId: dispatch.run_id,
       // A peer Run's queue then carries the Dispatch home with it, as it does a worker's own mail.
       senderDispatchId: dispatch.id
@@ -68,9 +68,6 @@ export function escalateWorkerFailure(
     notify(message.to_handle, message.type)
     return message
   } catch (error) {
-    if (escalation.retryOnContention && isTransientSqliteContention(error)) {
-      throw error
-    }
     console.warn('[orchestration] failed to escalate worker failure', {
       dispatchId: dispatch.id,
       runId: dispatch.run_id,

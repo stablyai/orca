@@ -170,7 +170,11 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelay?: unknown
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
+    providerRelayTypedDialogs?: unknown
     toolRelayFront?: unknown
+    shellStartupPlan?: unknown
+    launchSocketPath?: unknown
+    launchTokenPath?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -190,7 +194,11 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       ? { providerRelayKeep: true as const }
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayTypedDialogs === true
+      ? { providerRelayTypedDialogs: true as const }
+      : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,
@@ -202,6 +210,12 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(typeof identity.spawnerExecPath === 'string' && identity.spawnerExecPath.length > 0
       ? { spawnerExecPath: identity.spawnerExecPath }
+      : {}),
+    ...(typeof identity.launchSocketPath === 'string' && identity.launchSocketPath.length > 0
+      ? { launchSocketPath: identity.launchSocketPath }
+      : {}),
+    ...(typeof identity.launchTokenPath === 'string' && identity.launchTokenPath.length > 0
+      ? { launchTokenPath: identity.launchTokenPath }
       : {})
   }
 }

@@ -11,7 +11,7 @@ import {
 } from '../../worktree/workspace-list/workspace-view-settings'
 import {
   changedWorkspaceRowFilters,
-  clearedWorkspaceRowFilters
+  NO_WORKSPACE_ROW_FILTERS
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   hostCardLayoutWrite,
@@ -177,10 +177,9 @@ export function useHostViewSettings(args: {
 
   // Why every filter: Clear filters on the desktop resets them all, not only the ones shown here.
   const clearFilters = useCallback(() => {
-    const current = viewRef.current.filters
     persistViewSettings({
       // Only what differs: an older host's strict ui.set refuses a key it does not know.
-      filters: changedWorkspaceRowFilters(current, clearedWorkspaceRowFilters(current))
+      filters: changedWorkspaceRowFilters(viewRef.current.filters, NO_WORKSPACE_ROW_FILTERS)
     })
   }, [persistViewSettings])
 

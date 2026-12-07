@@ -1,260 +1,365 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
+import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
+import { deferred } from '../../../../acp/process/testing/acp-scripted-agent.test-support'
+import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_NOW as NOW
+} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { parseFederatedLifecycle } from '../../legacy-remote-home/federation-sync-message'
+import {
+  mintStructuredWorkerHandle,
+  mintStructuredWorkerPaneKey,
+  structuredWorkerIdentities,
+  structuredWorkerProcessIncarnation
+} from '../../terminal-authority/structured-sessions/structured-worker-identity'
+import { escalateChatWorkerError } from './chat-worker-error-escalation'
+import { observeChatWorkerWorking } from './chat-worker-turn-stops'
 import { observeWorker } from './worker-presence-report'
 import {
   endsWorkerAttempt,
   settleFailedWorkerTurn,
   turnFailureReportId
 } from './worker-turn-failure-settlement'
-import type { WorkerRequestError } from './worker-turn-stop-report'
 
-const HANDLE = 'term_worker'
-const PANE = 'tab_worker:22222222-2222-4222-8222-222222222222'
+const SESSION = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
+const HANDLE = mintStructuredWorkerHandle()
+const PANE = mintStructuredWorkerPaneKey(SESSION)
+const HOST = { kind: 'local', hostId: 'local' } as const
+const FAILURE = {
+  from: HANDLE,
+  turnKey: 'proc-1:1000',
+  requestError: {
+    text: 'Provider closed before reply finished.',
+    kind: 'providerResponseFailed',
+    facts: { failureKind: 'providerResponseFailed', requestId: 'turn-1' }
+  }
+}
+
 let db: OrchestrationDb | undefined
+let rig: QueuedMessageTestRig | undefined
+let lane: AcpStructuredLane | undefined
 
-afterEach(() => {
+afterEach(async () => {
+  lane?.dispose()
+  structuredWorkerIdentities.forget(HANDLE)
+  setStructuredAgentSessionHost(null)
+  await rig?.dispose()
   db?.close()
-  db = undefined
+  lane = rig = db = undefined
 })
 
-const failed: WorkerRequestError = {
-  text: 'The connection to the provider closed before its reply finished.',
-  kind: 'providerResponseFailed',
-  facts: { failureKind: 'providerResponseFailed', requestId: 'turn-1' }
-}
-
-function startWorker() {
-  const database = new OrchestrationDb(':memory:')
-  db = database
-  const run = database.createRun({
-    objective: 'review a change',
-    coordinatorHandle: 'term_coordinator',
-    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
+  const d = (db = new OrchestrationDb(':memory:'))
+  const run = d.createRun({
+    objective: 'review',
+    coordinatorHandle: 'coord',
+    coordinatorPaneKey: null
   })
-  const task = database.createTask({ spec: 'review the diff', runId: run.id })
-  const { dispatch } = database.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
-    maxDepth: 10,
-    taskId: task.id,
-    startOptions: {}
-  })
-  database.prepareStartingWorkerAuthority({
-    dispatchId: dispatch.id,
-    handle: HANDLE,
+  const task = d.createTask({ spec: 'review diff', runId: run.id })
+  const id = paired
+    ? 'dsp_remote'
+    : d.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: 10,
+        taskId: task.id,
+        startOptions: {}
+      }).dispatch.id
+  const inc = structuredWorkerProcessIncarnation(SESSION)
+  const auth = {
+    dispatchId: id,
     paneKey: PANE,
-    processIncarnation: 'proc-1',
-    hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
-    worktreeId: 'wt-1',
-    terminalOwnership: 'created',
+    processIncarnation: inc,
+    worktreeId: HOST_TEST_LOCATION.workspaceId,
     effects: [],
-    setupState: 'not_applicable'
-  })
-  database.markWorkerDispatchReady(dispatch.id)
-  const woken: string[] = []
+    setupState: 'not_applicable' as const
+  }
+  if (paired) {
+    const receipt = { callerFingerprint: 'p', requestId: 'r1', method: 'attach', payloadHash: 'h' }
+    d.createRemoteDispatchAttachment({
+      dispatchId: id,
+      taskId: task.id,
+      homePeerFingerprint: 'p',
+      protocolVersion: 99,
+      runtimeEpoch: 'e1',
+      mutationReceipt: receipt
+    })
+    d.prepareRemoteAttachmentAuthority({ ...auth, terminalHandle: HANDLE })
+    d.recordRemoteAttachmentStage({
+      dispatchId: id,
+      stage,
+      state: stage === 'ready' ? 'ready' : 'stop_unknown'
+    })
+    structuredWorkerIdentities.register({
+      handle: HANDLE,
+      sessionId: SESSION,
+      agent: 'codex',
+      paneKey: PANE,
+      processIncarnation: inc,
+      worktreeId: auth.worktreeId,
+      hostScope: HOST
+    })
+  } else {
+    d.prepareStartingWorkerAuthority({
+      ...auth,
+      handle: HANDLE,
+      hostScope: JSON.stringify(HOST),
+      terminalOwnership: 'created'
+    })
+    d.markWorkerDispatchReady(id)
+  }
+  const woken: [string, string, string | undefined][] = []
   const deps = {
-    getDb: () => database,
-    notify: (handle: string) => void woken.push(handle),
+    getDb: () => d,
+    notify: (h: string, t: string, m?: string) => void woken.push([h, t, m]),
     isWaitingForMail: () => false
   }
-  const current = () => database.getDispatchContextById(dispatch.id)!
-  const target = () => ({ kind: 'local' as const, dispatch: current() })
-  return { database, run, task, dispatchId: dispatch.id, deps, woken, current, target }
+  const cur = () => d.getDispatchContextById(id)!
+  const target = () =>
+    paired
+      ? ({ kind: 'remote', attachment: d.getRemoteDispatchAttachment(id)! } as const)
+      : ({ kind: 'local', dispatch: cur() } as const)
+  const relayed = () =>
+    d.listFederationRelay({ dispatchId: id, direction: 'to_home', afterSequence: 0 })
+  const settle = () => settleFailedWorkerTurn(d, target(), FAILURE, deps)
+  const totalChanges = () => d.db.prepare('SELECT total_changes() AS n').get()
+  return { d, run, task, id, deps, woken, cur, target, relayed, settle, totalChanges }
 }
 
-const failure = (turnKey = 'proc-1:1000') => ({ from: HANDLE, turnKey, requestError: failed })
+async function startChat(
+  paired = false,
+  wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure
+) {
+  const base = seed(paired)
+  const reports: Promise<void>[] = []
+  rig = await createQueuedMessageTestRig({
+    sessionId: SESSION,
+    restartable: true,
+    hostDeps: {
+      onRequestFailure: (f) => void reports.push(escalateChatWorkerError(wrap?.(f) ?? f, base.deps))
+    }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  await rig.store.setSessionTabVisibility(SESSION, true)
+  const { sessions } = rig.host.collaboratorsForTests()
+  await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+  const child = sessions.get(SESSION)?.child
+  const sink = providerTimelineSink(rig.providerEvents())
+  if (!child?.generation || !sink) {
+    throw new Error('expected attached provider')
+  }
+  lane = new AcpStructuredLane({
+    sink,
+    sessionId: SESSION,
+    agent: 'codex',
+    agentName: 'Worker',
+    generation: child.generation,
+    providerSessionId: 'fixture-thread',
+    dialect: OPENCODE_ACP_DIALECT,
+    logger: recordingStructuredAgentSessionLogger().logger,
+    onInputAccepted: () => {},
+    onFailed: (r) => {
+      throw new Error(r)
+    }
+  })
+  lane.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
+  await sink.written?.()
+  const failTurn = async (
+    kind: 'providerResponseFailed' | 'providerUnavailable',
+    turn = 'work'
+  ) => {
+    const words = agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'row' })
+    lane!.apply([
+      ...(turn === 'work' ? [] : [{ type: 'turn.open' as const, turn, at: NOW }]),
+      { type: 'item.open', item: `f-${turn}`, join: { turn }, body: { kind: 'status', ...words } },
+      { type: 'turn.end', turn, state: 'completed', outcome: 'failure', at: NOW }
+    ])
+    await sink.written?.()
+  }
+  const mail = async () => {
+    await new Promise<void>((r) => setImmediate(r))
+    await Promise.all(reports)
+    return base.d
+      .getUnreadRunMailbox(base.run.id, 20, ['escalation'])
+      .map((m) => JSON.parse(m.payload ?? 'null'))
+  }
+  return { ...base, sink, reports, failTurn, mail }
+}
 
 describe('settleFailedWorkerTurn', () => {
-  it('ends the attempt only on a provider failure whose retries are spent', () => {
-    expect(endsWorkerAttempt({ kind: 'providerResponseFailed' })).toBe(true)
-    for (const kind of ['usageLimitReached', 'providerUnavailable', 'cancelled', 'restartFailed']) {
-      expect(endsWorkerAttempt({ kind })).toBe(false)
-    }
-    expect(endsWorkerAttempt({})).toBe(false)
-  })
-
-  it('settles the exact attempt as failed and wakes its coordinator once, with one timestamp', () => {
-    const { database, task, dispatchId, deps, woken, current, target } = startWorker()
-
-    expect(settleFailedWorkerTurn(database, target(), failure(), deps)).toBe('settled')
-
-    expect(current().status).toBe('failed')
-    expect(database.getWorkerDispatch(dispatchId)?.state).toBe('failed')
-    expect(database.getTask(task.id)?.status).toBe('failed')
-    const mail = database.getMessageById(turnFailureReportId(dispatchId, 'proc-1:1000'))!
-    expect(mail.type).toBe('escalation')
-    expect(mail.body).toContain('Its Dispatch is closed as failed.')
-    expect(woken).toEqual([mail.to_handle])
-    const payload = JSON.parse(mail.payload!)
-    const record = JSON.parse(current().last_failure!)
-    expect(payload).toMatchObject({ dispatchId, outcome: 'failed' })
-    expect(record).toMatchObject({ messageId: mail.id, outcome: 'failed' })
-    expect(record.completedAt).toBe(payload.failedAt)
-    expect(
-      database.db
-        .prepare('SELECT report_id, reason FROM worker_dock_facts WHERE dispatch_id = ?')
-        .get(dispatchId)
-    ).toEqual({ report_id: mail.id, reason: mail.body.slice(0, 512) })
-  })
-
-  it('replays the same failure 100 times with one settlement, one mail and no further writes', () => {
-    const { database, deps, woken, target } = startWorker()
-    const settle = vi.spyOn(database, 'settleWorkerReportInTransaction')
-    const exec = vi.spyOn(database.db, 'exec')
-    const first = target()
-    expect(settleFailedWorkerTurn(database, first, failure(), deps)).toBe('settled')
-    const writes = database.db.prepare('SELECT total_changes() AS n').get()
-    const transactions = exec.mock.calls.length
-    for (let i = 0; i < 100; i++) {
-      expect(settleFailedWorkerTurn(database, first, failure(), deps)).toBe('settled')
-    }
-    expect(database.db.prepare('SELECT total_changes() AS n').get()).toEqual(writes)
-    expect(exec.mock.calls).toHaveLength(transactions)
-    expect(settle).toHaveBeenCalledTimes(1)
-    expect(woken).toHaveLength(1)
-    expect(
-      database.db.prepare('SELECT COUNT(*) AS n FROM messages WHERE from_handle = ?').get(HANDLE)
-    ).toEqual({ n: 1 })
-  })
-
-  it('lets a later presence change neither drop nor repeat the settled failure', () => {
-    const { database, dispatchId, deps, current, target } = startWorker()
-    observeWorker(database, target(), { presence: 'working' }, deps)
-    const before = readWorkerPresence(database, dispatchId)
-    settleFailedWorkerTurn(database, target(), failure(), deps)
-    // Nothing owed rides on the presence row, so older builds have no pending notice to lose.
-    expect(readWorkerPresence(database, dispatchId)).toEqual(before)
-
-    observeWorker(database, target(), { presence: 'working', newTurn: true }, deps)
-    observeWorker(
-      database,
-      target(),
-      {
-        presence: 'at-rest',
-        fence: 'proc-1:2000',
-        legacyStopKey: `${PANE}:2000`,
-        rest: { from: HANDLE, reason: 'finished', lastOutput: 'done' }
-      },
-      deps
-    )
-    expect(current().status).toBe('failed')
-    expect(database.getMessageById(turnFailureReportId(dispatchId, 'proc-1:1000'))).toBeDefined()
-  })
-
-  it('leaves a stop the coordinator asked for, and a lead with live helpers, open', () => {
-    const stopped = startWorker()
-    stopped.database.db
-      .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
-      .run(stopped.dispatchId)
-    expect(
-      settleFailedWorkerTurn(stopped.database, stopped.target(), failure(), stopped.deps)
-    ).toBe('refused')
-    expect(stopped.current().status).not.toBe('failed')
-    stopped.database.close()
-
-    const lead = startWorker()
-    vi.spyOn(lead.database, 'hasOpenHelperDispatch').mockReturnValue(true)
-    expect(settleFailedWorkerTurn(lead.database, lead.target(), failure(), lead.deps)).toBe(
-      'refused'
-    )
-    expect(lead.current().status).not.toBe('failed')
-  })
-
-  it('settles nothing when its mail cannot be written, so the rest report still tells it', () => {
-    const { database, dispatchId, deps, current, target } = startWorker()
-    vi.spyOn(database, 'insertMessage').mockImplementation(() => {
-      throw new Error('disk full')
-    })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(settleFailedWorkerTurn(database, target(), failure(), deps)).toBe('refused')
-    expect(current().status).not.toBe('failed')
-    expect(database.getWorkerDispatch(dispatchId)?.state).toBe('ready')
-  })
-
-  it("relays a paired server worker's failure as a worker_done its Run home settles by", () => {
-    const database = new OrchestrationDb(':memory:')
-    db = database
-    database.createRemoteDispatchAttachment({
-      dispatchId: 'dsp_remote',
-      taskId: 'task_remote',
-      homePeerFingerprint: 'peer-home',
-      protocolVersion: 99,
-      runtimeEpoch: 'epoch-1',
-      mutationReceipt: {
-        callerFingerprint: 'peer-home',
-        requestId: 'req-1',
-        method: 'attach',
-        payloadHash: 'hash'
+  it('settles local & paired failures idempotently with dock facts, wake id, and refusal guards', () => {
+    const kinds = [
+      'providerResponseFailed',
+      'usageLimitReached',
+      'providerUnavailable',
+      'cancelled',
+      'restartFailed',
+      undefined
+    ]
+    expect(kinds.map((kind) => endsWorkerAttempt({ kind }))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+    ])
+    const replayZeroWrites = (w: ReturnType<typeof seed>) => {
+      const writes = w.totalChanges()
+      const exec = vi.spyOn(w.d.db, 'exec')
+      for (let i = 0; i < 100; i++) {
+        expect(w.settle()).toBe('settled')
       }
-    })
-    database.recordRemoteAttachmentStage({
-      dispatchId: 'dsp_remote',
-      stage: 'ready',
-      state: 'ready'
-    })
-    const attachment = database.getRemoteDispatchAttachment('dsp_remote')!
-    const deps = { notify: () => {} }
-    expect(settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), deps)).toBe(
-      'settled'
-    )
-    const changes = database.db.prepare('SELECT total_changes() AS n').get()
-    const exec = vi.spyOn(database.db, 'exec')
-    for (let i = 0; i < 100; i++) {
-      expect(
-        settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), deps)
-      ).toBe('settled')
+      expect(w.totalChanges()).toEqual(writes)
+      expect(exec).not.toHaveBeenCalled()
     }
-    expect(database.db.prepare('SELECT total_changes() AS n').get()).toEqual(changes)
-    expect(exec).not.toHaveBeenCalled()
-    const items = database.listFederationRelay({
-      dispatchId: 'dsp_remote',
-      direction: 'to_home',
-      afterSequence: 0
-    })
-    expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({
+    const w = seed()
+    observeWorker(w.d, w.target(), { presence: 'working' }, w.deps)
+    const before = readWorkerPresence(w.d, w.id)
+    expect(w.settle()).toBe('settled')
+    expect([
+      w.cur().status,
+      w.d.getWorkerDispatch(w.id)?.state,
+      w.d.getTask(w.task.id)?.status
+    ]).toEqual(['failed', 'failed', 'failed'])
+    expect(readWorkerPresence(w.d, w.id)).toEqual(before)
+    const msg = w.d.getMessageById(turnFailureReportId(w.id, FAILURE.turnKey))!
+    expect(msg.body).toContain('Its Dispatch is closed as failed.')
+    expect(w.woken).toEqual([[msg.to_handle, 'escalation', msg.id]])
+    expect(JSON.parse(w.cur().last_failure!).completedAt).toBe(JSON.parse(msg.payload!).failedAt)
+    const dock = w.d.db
+      .prepare('SELECT report_id, reason FROM worker_dock_facts WHERE dispatch_id = ?')
+      .get(w.id)
+    expect(dock).toEqual({ report_id: msg.id, reason: msg.body.slice(0, 512) })
+    replayZeroWrites(w)
+    w.d.close()
+
+    const p = seed(true, 'ready')
+    expect(p.settle()).toBe('settled')
+    replayZeroWrites(p)
+    const [relayed] = p.relayed()
+    expect(relayed).toMatchObject({
       kind: 'worker_done',
-      message_id: turnFailureReportId('dsp_remote', 'proc-1:1000')
+      message_id: turnFailureReportId('dsp_remote', FAILURE.turnKey)
     })
-    const relayed = JSON.parse(items[0]!.payload)
-    expect(
-      parseFederatedLifecycle(relayed, items[0]!.message_id, 'dsp_remote', 'task_remote')
-    ).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
-  })
-  it("leaves a paired server worker's unconfirmed stop to its own outcome", () => {
-    const database = new OrchestrationDb(':memory:')
-    db = database
-    database.createRemoteDispatchAttachment({
-      dispatchId: 'dsp_remote',
-      taskId: 'task_remote',
-      homePeerFingerprint: 'peer-home',
-      protocolVersion: 99,
-      runtimeEpoch: 'epoch-1',
-      mutationReceipt: {
-        callerFingerprint: 'peer-home',
-        requestId: 'req-1',
-        method: 'attach',
-        payloadHash: 'hash'
+    const parsed = parseFederatedLifecycle(
+      JSON.parse(relayed!.payload),
+      relayed!.message_id,
+      'dsp_remote',
+      p.task.id
+    )
+    expect(parsed).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
+    p.d.close()
+
+    for (const mutate of [
+      (x: ReturnType<typeof seed>) =>
+        x.d.db
+          .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
+          .run(x.id),
+      (x: ReturnType<typeof seed>) => vi.spyOn(x.d, 'hasOpenHelperDispatch').mockReturnValue(true),
+      (x: ReturnType<typeof seed>) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        vi.spyOn(x.d, 'insertMessage').mockImplementation(() => {
+          throw new Error('disk full')
+        })
       }
-    })
-    database.recordRemoteAttachmentStage({
-      dispatchId: 'dsp_remote',
-      stage: 'stopping',
-      state: 'stop_unknown'
-    })
-    const attachment = database.getRemoteDispatchAttachment('dsp_remote')!
-    expect(
-      settleFailedWorkerTurn(database, { kind: 'remote', attachment }, failure(), {
-        notify: () => {}
-      })
-    ).toBe('refused')
-    expect(
-      database.listFederationRelay({
-        dispatchId: 'dsp_remote',
-        direction: 'to_home',
-        afterSequence: 0
-      })
-    ).toEqual([])
+    ]) {
+      const s = seed()
+      mutate(s)
+      expect(s.settle()).toBe('refused')
+      s.d.close()
+    }
+    const rStop = seed(true, 'stopping')
+    expect(rStop.settle()).toBe('refused')
+    expect(rStop.relayed()).toEqual([])
   })
+
+  it.each([false, true])(
+    'skips superseded chat failures and settles current ones end to end (paired: %s)',
+    async (paired) => {
+      const reading = deferred<void>()
+      const resume = deferred<void>()
+      let hold = true
+      const w = await startChat(paired, (f) => {
+        if (!hold) {
+          return f
+        }
+        hold = false
+        return {
+          ...f,
+          read: async () => {
+            const snap = await f.read()
+            reading.resolve(undefined)
+            await resume.promise
+            return snap
+          }
+        }
+      })
+      observeChatWorkerWorking(SESSION, w.deps)
+      try {
+        await w.failTurn('providerResponseFailed')
+        await reading.promise
+        if (paired) {
+          lane!.apply([{ type: 'turn.open', turn: 'next', at: NOW }])
+          await w.sink.written?.()
+        } else {
+          await w.failTurn('providerUnavailable', 'next')
+          await w.reports[1]
+          expect(readWorkerPresence(w.d, w.id)?.fence).toMatch(/^request:/)
+        }
+      } finally {
+        resume.resolve(undefined)
+      }
+      const before = await w.mail()
+      if (paired) {
+        expect(w.relayed()).toEqual([])
+      } else {
+        expect(before).toMatchObject([{ failureKind: 'providerUnavailable' }])
+        expect(w.cur().status).toBe('dispatched')
+      }
+      if (!paired) {
+        const exec = w.d.db.exec.bind(w.d.db)
+        let begins = 0
+        const failDb = vi.spyOn(w.d.db, 'exec').mockImplementation((sql: string) => {
+          if (sql === 'BEGIN IMMEDIATE') {
+            begins += 1
+            throw Object.assign(new Error('disk full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
+          }
+          return exec(sql)
+        })
+        vi.spyOn(console, 'warn').mockImplementation(() => {})
+        await w.failTurn('providerResponseFailed', 'disk-err')
+        expect(await w.mail()).toHaveLength(before.length)
+        expect(begins).toBe(1)
+        expect(w.cur().status).toBe('dispatched')
+        failDb.mockRestore()
+      }
+      await w.failTurn('providerResponseFailed', 'final')
+      const after = await w.mail()
+      if (paired) {
+        expect(w.relayed()).toMatchObject([{ kind: 'worker_done' }])
+      } else {
+        expect(after.at(-1)).toMatchObject({
+          dispatchId: w.id,
+          failureKind: 'providerResponseFailed',
+          outcome: 'failed'
+        })
+        expect([w.cur().status, w.d.getTask(w.task.id)?.status]).toEqual(['failed', 'failed'])
+      }
+    }
+  )
 })

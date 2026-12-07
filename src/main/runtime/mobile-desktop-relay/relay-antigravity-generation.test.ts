@@ -30,9 +30,52 @@ vi.mock('./relayed-phone-socket', () => ({
 const PHONE_TOKEN = 'p'.repeat(48)
 const HOST_TOKEN = 'h'.repeat(48)
 const SentFrameSchema = z.looseObject({ id: z.string(), method: z.string() })
+const RepoShowParamsSchema = z.looseObject({
+  repo: z.string().optional(),
+  repoHostId: z.string().optional()
+})
 const ReplyFrameSchema = z.record(z.string(), z.unknown())
 
-type MockHostRepo = { id: string; sourceControlAi?: unknown }
+type MockHostRepo = { id: string; hostId?: string; sourceControlAi?: unknown }
+
+function resolveMockRepoShow(
+  hostRepos: readonly MockHostRepo[],
+  params: unknown
+):
+  | { id: string; ok: true; result: { repo: MockHostRepo }; _meta: { runtimeId: string } }
+  | {
+      id: string
+      ok: false
+      error: { code: string; message: string }
+      _meta: { runtimeId: string }
+    } {
+  const parsedParams = RepoShowParamsSchema.safeParse(params)
+  const repoSelector = parsedParams.success ? (parsedParams.data.repo ?? '') : ''
+  const targetId = repoSelector.startsWith('id:') ? repoSelector.slice(3) : repoSelector
+  const targetHostId = parsedParams.success ? parsedParams.data.repoHostId : undefined
+  const matches = hostRepos.filter(
+    (repo) =>
+      repo.id === targetId &&
+      (targetHostId === undefined || (repo.hostId ?? 'local') === targetHostId)
+  )
+  if (matches.length === 1) {
+    return { id: 'repo-show', ok: true, result: { repo: matches[0] }, _meta: { runtimeId: 'rt-1' } }
+  }
+  if (matches.length > 1) {
+    return {
+      id: 'repo-show',
+      ok: false,
+      error: { code: 'selector_ambiguous', message: 'selector_ambiguous' },
+      _meta: { runtimeId: 'rt-1' }
+    }
+  }
+  return {
+    id: 'repo-show',
+    ok: false,
+    error: { code: 'repo_not_found', message: 'repo_not_found' },
+    _meta: { runtimeId: 'rt-1' }
+  }
+}
 
 function createMockSocket(
   replies: RelayedPhoneReplies,
@@ -41,6 +84,7 @@ function createMockSocket(
   hostRepos: readonly MockHostRepo[] = []
 ): RemoteRuntimePassthroughSocket {
   return {
+    sendBinary: () => false,
     send: (frame: string) => {
       const parsed = SentFrameSchema.parse(JSON.parse(frame))
       sentFrames.push(parsed)
@@ -50,7 +94,22 @@ function createMockSocket(
             JSON.stringify({
               id: parsed.id,
               ok: true,
-              result: { capabilities: [...hostCapabilities] }
+              result: { capabilities: [...hostCapabilities], runtimeId: 'rt-1' },
+              _meta: { runtimeId: 'rt-1' }
+            })
+          )
+        })
+      } else if (parsed.method === 'repo.show') {
+        // Real mobile-scope delegated sockets forbid repo.show on legacy hosts.
+        queueMicrotask(() => {
+          replies.text(
+            JSON.stringify({
+              id: parsed.id,
+              ok: false,
+              error: {
+                code: 'forbidden',
+                message: "Method 'repo.show' is not available to mobile clients"
+              }
             })
           )
         })
@@ -70,7 +129,7 @@ function createMockSocket(
             JSON.stringify({
               id: parsed.id,
               ok: true,
-              result: { worktree: { id: 'repo-1::/w', repoId: 'repo-1' } }
+              result: { worktree: { id: 'repo-1::/w', repoId: 'repo-1', hostId: 'local' } }
             })
           )
         })
@@ -117,7 +176,7 @@ describe('verifyRelayedAntigravityGeneration', () => {
         timeoutMs: 1_000
       })
     ).rejects.toThrow(ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE)
-    expect(sent.map((frame) => frame.method)).toEqual(['status.get'])
+    expect(sent.map((frame) => frame.method)).toEqual(['status.get', 'repo.list'])
 
     const supportedSent: Record<string, unknown>[] = []
     await expect(
@@ -280,15 +339,22 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
   function createRelay(
     hostCapabilities: readonly string[],
     desktopSourceControlAi: ReturnType<typeof getDefaultSourceControlAiSettings>,
-    hostRepos: readonly MockHostRepo[] = []
+    hostRepos: readonly MockHostRepo[] = [],
+    createSocket?: (args: {
+      replies: RelayedPhoneReplies
+      phone: RelayedPhone
+      sentToHost: Record<string, unknown>[]
+    }) => RemoteRuntimePassthroughSocket
   ) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-relay-antigravity-'))
     tempDirs.push(dir)
     const sentToHost: Record<string, unknown>[] = []
+    const desktopHostCalls: { method: string; params: unknown; expected?: unknown }[] = []
     const phoneReplies: Record<string, unknown>[] = []
     const host: MobileDesktopRelayHost = {
       environmentId: 'env-1',
       fence: '1\0rt-1',
+      pairingRevision: 1,
       pairing: {
         v: 2,
         endpoint: 'ws://127.0.0.1:1',
@@ -298,7 +364,9 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
       }
     }
     mocks.openSocket.mockImplementation(async (link) => ({
-      socket: createMockSocket(link.replies, hostCapabilities, sentToHost, hostRepos),
+      socket: createSocket
+        ? createSocket({ replies: link.replies, phone: link.phone, sentToHost })
+        : createMockSocket(link.replies, hostCapabilities, sentToHost, hostRepos),
       hostToken: HOST_TOKEN,
       host
     }))
@@ -310,24 +378,30 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
         sshConnectionStates: new Map()
       }),
       resolve: async () => host,
-      call: async (_host, method) =>
-        method === 'status.get'
-          ? {
-              id: 'status',
-              ok: true,
-              result: {
-                capabilities: [DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY, ...hostCapabilities]
-              },
-              _meta: { runtimeId: 'rt-1' }
-            }
-          : {
-              id: 'sync',
-              ok: true,
-              result: {
-                devices: [{ phoneKey: 'phone-1', token: HOST_TOKEN, deviceId: 'delegated-1' }]
-              },
-              _meta: { runtimeId: 'rt-1' }
+      call: async (_host, method, params, options) => {
+        desktopHostCalls.push({ method, params, expected: options?.expected })
+        if (method === 'status.get') {
+          return {
+            id: 'status',
+            ok: true,
+            result: {
+              capabilities: [DELEGATED_MOBILE_DEVICES_RUNTIME_CAPABILITY, ...hostCapabilities]
             },
+            _meta: { runtimeId: 'rt-1' }
+          }
+        }
+        if (method === 'repo.show') {
+          return resolveMockRepoShow(hostRepos, params)
+        }
+        return {
+          id: 'sync',
+          ok: true,
+          result: {
+            devices: [{ phoneKey: 'phone-1', token: HOST_TOKEN, deviceId: 'delegated-1' }]
+          },
+          _meta: { runtimeId: 'rt-1' }
+        }
+      },
       hostsBrowserPage: () => false,
       onEnvironmentRetired: () => () => {},
       onStatusChanged: () => () => {},
@@ -350,11 +424,11 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
       reply: (frame) => phoneReplies.push(ReplyFrameSchema.parse(JSON.parse(frame))),
       sendBinary: () => true
     }
-    return { relay, phone, sentToHost, phoneReplies }
+    return { relay, phone, sentToHost, desktopHostCalls, phoneReplies }
   }
 
   it('refuses relayed commit and PR generation on v1.4.286 hosts without forwarding them', async () => {
-    const { relay, phone, sentToHost, phoneReplies } = createRelay(
+    const { relay, phone, sentToHost, desktopHostCalls, phoneReplies } = createRelay(
       [ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY],
       {
         ...getDefaultSourceControlAiSettings(),
@@ -387,6 +461,13 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
       }
     })
     expect(sentToHost.map((frame) => frame.method)).toEqual(['status.get'])
+    expect(desktopHostCalls.filter((entry) => entry.method === 'repo.show')).toEqual([
+      {
+        method: 'repo.show',
+        params: { repo: 'id:repo-1' },
+        expected: { pairingRevision: 1, runtimeId: null }
+      }
+    ])
 
     const prFrame = JSON.stringify({
       id: 'req-pr',
@@ -411,7 +492,8 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
         message: ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE
       }
     })
-    expect(sentToHost.map((frame) => frame.method)).toEqual(['status.get', 'status.get'])
+    expect(sentToHost.map((frame) => frame.method)).toEqual(['status.get'])
+    expect(desktopHostCalls.filter((entry) => entry.method === 'repo.show')).toHaveLength(2)
     relay.dispose()
   })
 
@@ -478,6 +560,196 @@ describe('MobileDesktopRelay Antigravity generation gating', () => {
     )
     // The internal status.get reply is swallowed and never leaks to the phone.
     expect(phoneReplies).toEqual([])
+    relay.dispose()
+  })
+
+  it('allows valid per-repo Claude override on a legacy host when desktop global default is Antigravity (STA-21521)', async () => {
+    const { relay, phone, sentToHost, phoneReplies } = createRelay(
+      [ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY],
+      {
+        ...getDefaultSourceControlAiSettings(),
+        agentId: 'antigravity',
+        selectedModelByAgent: { antigravity: 'gemini-3-pro' }
+      },
+      [
+        {
+          id: 'repo-1',
+          sourceControlAi: {
+            actionOverrides: {
+              commitMessage: { agentId: 'claude' }
+            }
+          }
+        }
+      ]
+    )
+
+    const frame = JSON.stringify({
+      id: 'req-repo-claude',
+      deviceToken: PHONE_TOKEN,
+      executionHost: 'runtime:env-1',
+      method: 'git.generateCommitMessage',
+      params: { worktree: 'id:repo-1::/w' }
+    })
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-repo-claude', method: 'git.generateCommitMessage' },
+      frame
+    )
+    await vi.waitFor(() =>
+      expect(sentToHost.map((entry) => entry.method)).toContain('git.generateCommitMessage')
+    )
+    expect(phoneReplies).toEqual([])
+    relay.dispose()
+  })
+
+  it('aborts pending preflight and never forwards generation when a mobile cancel arrives first (STA-21522)', async () => {
+    let releaseStatus: (() => void) | null = null
+    const { relay, phone, sentToHost, phoneReplies } = createRelay(
+      [ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY],
+      { ...getDefaultSourceControlAiSettings(), agentId: 'antigravity' },
+      [],
+      ({ replies, phone: linkPhone, sentToHost: sent }) => ({
+        sendBinary: () => false,
+        send: (frame: string) => {
+          const parsed = SentFrameSchema.parse(JSON.parse(frame))
+          sent.push(parsed)
+          if (parsed.method === 'status.get') {
+            releaseStatus = () => {
+              replies.text(
+                JSON.stringify({
+                  id: parsed.id,
+                  ok: true,
+                  result: { capabilities: [ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY] }
+                })
+              )
+            }
+          } else if (parsed.method === 'git.cancelGenerateCommitMessage') {
+            queueMicrotask(() => {
+              const reply = replies.text(
+                JSON.stringify({ id: parsed.id, ok: true, result: { ok: true } })
+              )
+              if (reply) {
+                linkPhone.reply(reply)
+              }
+            })
+          }
+          return true
+        },
+        close: () => {}
+      })
+    )
+
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-gen', method: 'git.generateCommitMessage' },
+      JSON.stringify({
+        id: 'req-gen',
+        deviceToken: PHONE_TOKEN,
+        executionHost: 'runtime:env-1',
+        method: 'git.generateCommitMessage',
+        params: { worktree: 'id:repo-1::/w' }
+      })
+    )
+    await vi.waitFor(() => expect(releaseStatus).not.toBeNull())
+
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-cancel', method: 'git.cancelGenerateCommitMessage' },
+      JSON.stringify({
+        id: 'req-cancel',
+        deviceToken: PHONE_TOKEN,
+        executionHost: 'runtime:env-1',
+        method: 'git.cancelGenerateCommitMessage',
+        params: { worktree: 'id:repo-1::/w' }
+      })
+    )
+
+    await vi.waitFor(() =>
+      expect(phoneReplies.find((entry) => entry.id === 'req-gen')).toMatchObject({
+        id: 'req-gen',
+        ok: true,
+        result: { success: false, canceled: true }
+      })
+    )
+
+    // Release the pending status.get after cancel landed, then send a second request to flush continuations.
+    releaseStatus!()
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-next', method: 'git.generateCommitMessage' },
+      JSON.stringify({
+        id: 'req-next',
+        deviceToken: PHONE_TOKEN,
+        executionHost: 'runtime:env-1',
+        method: 'git.generateCommitMessage',
+        params: { worktree: 'id:repo-2::/w2' }
+      })
+    )
+    await vi.waitFor(() => expect(sentToHost.some((entry) => entry.id === 'req-next')).toBe(true))
+
+    expect(sentToHost.some((entry) => entry.id === 'req-gen')).toBe(false)
+    relay.dispose()
+  })
+
+  it('caches status.get per relay connection and resets on reconnect (STA-21523)', async () => {
+    const { relay, phone, sentToHost } = createRelay(
+      [ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY],
+      { ...getDefaultSourceControlAiSettings(), agentId: 'antigravity' }
+    )
+
+    const genFrame = (id: string) =>
+      JSON.stringify({
+        id,
+        deviceToken: PHONE_TOKEN,
+        executionHost: 'runtime:env-1',
+        method: 'git.generateCommitMessage',
+        params: { worktree: 'id:repo-1::/w' }
+      })
+
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-1', method: 'git.generateCommitMessage' },
+      genFrame('req-1')
+    )
+    await vi.waitFor(() =>
+      expect(
+        sentToHost.filter((entry) => entry.method === 'git.generateCommitMessage')
+      ).toHaveLength(1)
+    )
+
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-2', method: 'git.generateCommitMessage' },
+      genFrame('req-2')
+    )
+    await vi.waitFor(() =>
+      expect(
+        sentToHost.filter((entry) => entry.method === 'git.generateCommitMessage')
+      ).toHaveLength(2)
+    )
+    // Second generation on the same connection must make 0 additional status.get RPCs.
+    expect(sentToHost.filter((entry) => entry.method === 'status.get')).toHaveLength(1)
+
+    // Closing the connection resets the per-connection capability cache.
+    relay.closePhoneConnection(phone.connectionId)
+    await relay.forward(
+      phone,
+      'env-1',
+      { id: 'req-3', method: 'git.generateCommitMessage' },
+      genFrame('req-3')
+    )
+    await vi.waitFor(() =>
+      expect(
+        sentToHost.filter((entry) => entry.method === 'git.generateCommitMessage')
+      ).toHaveLength(3)
+    )
+    expect(sentToHost.filter((entry) => entry.method === 'status.get')).toHaveLength(2)
     relay.dispose()
   })
 })

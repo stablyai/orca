@@ -13,11 +13,15 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
+import { isRemoteRuntimeBinaryFrameWithinLimit } from './remote-runtime-memory-limits'
 
 export type RemoteRuntimePassthroughSocket = {
   /** Queues one plaintext RPC frame; false when the socket can no longer carry it. */
   send: (plaintext: string) => boolean
+  /** Queues one binary frame (a relayed client's channel frame); false when it cannot be carried. */
+  sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   close: () => void
 }
 
@@ -137,7 +141,7 @@ export function openRemoteRuntimePassthroughSocket(
         state = 'awaiting_authenticated'
         void sendRemoteRuntimeTokenAuth({
           handshake,
-          deviceToken: connection.credential.deviceToken,
+          credential: pairedRuntimeTokenCredential(connection),
           clientCapabilities,
           stillAwaiting: () => state === 'awaiting_authenticated',
           send: (authFrame) => ws.send(authFrame),
@@ -178,6 +182,20 @@ export function openRemoteRuntimePassthroughSocket(
           state === 'ready' && ws.readyState === WebSocket.OPEN
             ? outbound.enqueueRequest(ws, handshake.channel.sealText(plaintext))
             : false,
+        sendBinary: (bytes) => {
+          if (
+            state !== 'ready' ||
+            ws.readyState !== WebSocket.OPEN ||
+            !isRemoteRuntimeBinaryFrameWithinLimit(bytes)
+          ) {
+            return false
+          }
+          const sealed = handshake.channel.sealBinary(bytes)
+          return outbound.enqueueBinary(
+            ws,
+            Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength)
+          )
+        },
         close: () => end(null)
       })
     }
