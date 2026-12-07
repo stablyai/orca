@@ -3,9 +3,25 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as FeatureGatesModule from '../../shared/keybindings/keybinding-feature-gates'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
 import { KeybindingService } from './keybinding-service'
+
+const counts = vi.hoisted(() => ({ masks: 0 }))
+
+vi.mock('../../shared/keybindings/keybinding-feature-gates', async (importOriginal) => {
+  const actual = await importOriginal<typeof FeatureGatesModule>()
+  return {
+    ...actual,
+    maskUnavailableKeybindingOverrides: (
+      ...args: Parameters<typeof actual.maskUnavailableKeybindingOverrides>
+    ) => {
+      counts.masks += 1
+      return actual.maskUnavailableKeybindingOverrides(...args)
+    }
+  }
+})
 
 const homes: string[] = []
 
@@ -28,15 +44,23 @@ describe('KeybindingService dispatch map', () => {
     })
     service.setActionBindings('dashboard.toggle', ['Mod+Alt+Shift+J'])
 
+    counts.masks = 0
     const first = service.getOverrides()
     expect(first['dashboard.toggle']).toEqual([])
-    expect(service.getOverrides()).toBe(first)
+    for (let i = 0; i < 20; i++) {
+      expect(service.getOverrides()).toBe(first)
+    }
+    expect(counts.masks).toBe(1)
 
     dashboardEnabled = true
     expect(service.getOverrides()['dashboard.toggle']).toEqual(['Mod+Alt+Shift+J'])
+    service.getOverrides()
+    expect(counts.masks).toBe(2)
 
     // A rebind while the gate is on takes effect at once, not from a stale cached map.
     service.setActionBindings('dashboard.toggle', ['Mod+Alt+Shift+K'])
     expect(service.getOverrides()['dashboard.toggle']).toEqual(['Mod+Alt+Shift+K'])
+    service.getOverrides()
+    expect(counts.masks).toBe(3)
   })
 })
