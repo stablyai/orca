@@ -153,8 +153,8 @@ export class RuntimeBrowserCommands {
       close
     )
     const dialogs = new RuntimeBrowserDialogs(targets)
-    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId) =>
-      screencasts.emitCleanFrame(pageId)
+    const grab = new RuntimeBrowserGrab(targets, catalog, (pageId, signal, timeoutMs) =>
+      screencasts.emitCleanFrame(pageId, signal, timeoutMs)
     )
     const pageMenu = new RuntimeBrowserPageMenu(targets)
     const passwordLogin = new RuntimeBrowserPasswordLogin(host, targets)

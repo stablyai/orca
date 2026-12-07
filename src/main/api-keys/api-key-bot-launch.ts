@@ -54,6 +54,26 @@ export async function withBotLaunchKeyEnv(
 }
 
 /**
+ * The tools a chat launches with: a bot's chat gets that bot's keys, a chat no bot launched gets the
+ * tools unchanged. The reservation for this launch set `record.lease.runtimeFence`, which its
+ * agent's stop reports.
+ */
+export async function withBotChatKeyEnv(
+  tools: SessionMcpTools,
+  bot: { id: string } | null,
+  record: { sessionId: string; lease: { runtimeFence: number } }
+): Promise<SessionMcpTools> {
+  if (!bot) {
+    return tools
+  }
+  return withBotLaunchKeyEnv(tools, {
+    botId: bot.id,
+    sessionId: record.sessionId,
+    fence: record.lease.runtimeFence
+  })
+}
+
+/**
  * A chat's launch ended: its start failed, or its agent stopped (died while starting, at rest or
  * mid-request, or was closed or stopped). The key grants that launch got end with it. An end of an
  * older launch reported after the chat launched again leaves the new launch's grants alone. A chat

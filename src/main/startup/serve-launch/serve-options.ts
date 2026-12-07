@@ -3,6 +3,7 @@ import {
   getServeOptionValidationError
 } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { resolveOrcadBindHost } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import { isCliSwitchValueOn } from '../../../shared/cli/cli-argument-boundary'
 
 export type ServeOptions = {
   json: boolean
@@ -75,7 +76,12 @@ function valueAfter(
   return value
 }
 
-function lastBooleanValue(argv: readonly string[], flags: readonly string[]): boolean {
+function lastBooleanValue(
+  argv: readonly string[],
+  flags: readonly string[],
+  // CLI boolean flags are true only in bare form; `--flag=...` is a string value.
+  isAssignedValueOn: (value: string) => boolean = () => false
+): boolean {
   const flagNames = new Set(flags)
   let value = false
   for (const token of argv) {
@@ -83,15 +89,9 @@ function lastBooleanValue(argv: readonly string[], flags: readonly string[]): bo
     if (!flagNames.has(name)) {
       continue
     }
-    // CLI boolean flags are true only in bare form; `--flag=...` is a string value.
-    value = !token.includes('=')
+    value = name === token || isAssignedValueOn(token.slice(name.length + 1))
   }
   return value
-}
-
-function hasFlag(argv: readonly string[], flags: readonly string[]): boolean {
-  const flagNames = new Set(flags)
-  return argv.some((token) => flagNames.has(optionName(token)))
 }
 
 /** Parse and validate the serve options shared by direct CLI and Electron startup paths. */
@@ -116,8 +116,8 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
   const bind = rawBind === null ? undefined : resolveOrcadBindHost(rawBind)
 
   const options: ServeOptions = {
-    // The CLI uses `flags.has('json')`, so even `--json=false` enables JSON output.
-    json: hasFlag(optionsArgv, ['--serve-json', '--json']),
+    // Read like the CLI's global switches, so `--json=false` is off.
+    json: lastBooleanValue(optionsArgv, ['--serve-json', '--json'], isCliSwitchValueOn),
     ...(wsPort !== undefined ? { wsPort } : {}),
     ...(bind !== undefined ? { bind } : {}),
     pairingAddress: valueAfter(

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import type { AcpDialect, AcpDialectNotification, AcpHookBlock } from './acp-dialect'
-import type { AvailableCommand } from '../generated/acp-protocol.generated'
+import type { AvailableCommand, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { grokRequest, grokSettleRequest } from './grok-requests'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
 import { grokModelEfforts } from './grok-model-catalog'
@@ -244,6 +244,21 @@ function notification(
   }
 }
 
+// Running chunks report 0; a run with no exit status (spawn error, signal, timeout, backgrounded) reports -1.
+const bashResultSchema = lazyZodSchema(() =>
+  z.looseObject({ type: z.literal('Bash'), exit_code: z.number().int().nonnegative().safe() })
+)
+
+function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
+  if (update.status !== 'completed' && update.status !== 'failed') {
+    return update
+  }
+  const result = bashResultSchema.safeParse(update.rawOutput)
+  return result.success
+    ? { ...update, rawOutput: { ...result.data, exitCode: result.data.exit_code } }
+    : update
+}
+
 const initializeCommandsSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({
@@ -271,6 +286,8 @@ export const GROK_ACP_DIALECT: AcpDialect = {
   // Grok queues its own task-completed turn when a background task finishes.
   wakesOnBackgroundExit: true,
   injectedPromptIdentity: true,
+  diffNullOldTextIsNewFile: true,
+  normalizeToolUpdate,
   toolName: (update) => {
     const parsed = toolMetaSchema.safeParse(update._meta)
     return parsed.success ? parsed.data['x.ai/tool'].name : undefined

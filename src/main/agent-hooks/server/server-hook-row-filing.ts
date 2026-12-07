@@ -36,4 +36,12 @@ export abstract class AgentHookServerHookRowFiling extends AgentHookServerTmuxSt
     }
     return filed === row.worktreeId ? row : { ...row, worktreeId: filed }
   }
+
+  protected fileLocalHookRow<T extends Parameters<HookRowWorkspace>[0]>(
+    row: T | null,
+    source: string,
+    body: unknown
+  ): T | null {
+    return row ? this.fileHookRow(row) : this.rearmIgnoredDshHook(source, body)
+  }
 }

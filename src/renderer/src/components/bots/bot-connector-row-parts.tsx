@@ -242,6 +242,8 @@ export type BotConnectorRowFrameProps = {
   widePanel?: boolean
   /** In a narrow connectors panel, the body spans the row as `widePanel` does. */
   narrowSpans?: boolean
+  /** On its page, the description shows in full under the header; in the list, one line. */
+  wrapDescription?: boolean
   children: React.ReactNode
 }
 

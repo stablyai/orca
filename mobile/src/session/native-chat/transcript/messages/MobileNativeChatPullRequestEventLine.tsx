@@ -48,7 +48,7 @@ export function MobileNativeChatPullRequestEventLine({
       icon={<GitPullRequest size={14} color={colors.textMuted} strokeWidth={2} />}
       badge={failing ? 'failed' : null}
       label={event ? `${lead} ${pullRequestName}` : block.text}
-      timestamp={timestamp}
+      timestamp={block.ciResultAt ?? timestamp}
       fontScale={fontScale}
       // Only the lead and PR name cut short, so the commit link always stays reachable.
       action={

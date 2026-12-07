@@ -1,3 +1,5 @@
+import { insertBoundedFilenameSuffix } from '../../file-names/bounded-filename-suffix'
+
 const WINDOWS_RESERVED_FILENAME_CHARS = new Set(['<', '>', ':', '"', '|', '?', '*'])
 const WINDOWS_RESERVED_FILENAME =
   /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|com[1-9\u00B9\u00B2\u00B3]|lpt[1-9\u00B9\u00B2\u00B3])(?:\.|$)/iu
@@ -59,7 +61,5 @@ export function buildBrowserDownloadCollisionCandidate(filename: string, suffix:
     innerExtensionLength <= 4 &&
     COMPRESSED_EXTENSION.test(filename.slice(lastDot + 1))
   const dot = hasCompressedDoubleExtension ? innerDot : lastDot
-  const extension = dot > 0 ? filename.slice(dot) : ''
-  const stem = extension ? filename.slice(0, -extension.length) : filename
-  return `${stem} (${suffix})${extension}`
+  return insertBoundedFilenameSuffix(filename, dot > 0 ? dot : filename.length, ` (${suffix})`)
 }

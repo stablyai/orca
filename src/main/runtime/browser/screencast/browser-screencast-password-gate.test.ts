@@ -65,14 +65,31 @@ const frame = (n: number, cleanMark?: number): Uint8Array =>
     image: Uint8Array.of(n)
   })
 
-/** Hands out clean marks the way the runtime does, counting the captures asked for. */
-function cleanFrames(): { request: () => number; asked: number[] } {
+/**
+ * Hands out clean marks the way the runtime does: each capture asked for gets the next mark, and
+ * answers with it once its frame went out (`answer`), or with nothing if it never landed.
+ */
+function cleanFrames(): {
+  request: () => Promise<number | null>
+  asked: number[]
+  answer: (mark: number, landed?: boolean) => Promise<void>
+} {
   const asked: number[] = []
+  const answers = new Map<number, (mark: number | null) => void>()
   return {
     asked,
     request: () => {
-      asked.push(asked.length + 1)
-      return asked.length
+      const mark = asked.length + 1
+      asked.push(mark)
+      const { promise, resolve } = Promise.withResolvers<number | null>()
+      answers.set(mark, resolve)
+      return promise
+    },
+    answer: async (mark, landed = true) => {
+      answers.get(mark)?.(landed ? mark : null)
+      for (let i = 0; i < 3; i++) {
+        await Promise.resolve()
+      }
     }
   }
 }
@@ -110,9 +127,36 @@ describe("an agent's screencast of a page with a filled password", () => {
     // The first frame after the block asks for a clean capture and waits for it.
     deliverScreencastSubscriberFrame(subscriber, frame(4))
     expect(clean.asked).toEqual([1])
+    // The capture's own frame comes before its mark, so it is withheld and one more is asked for.
     deliverScreencastSubscriberFrame(subscriber, frame(5, 1))
-    deliverScreencastSubscriberFrame(subscriber, frame(6, 1))
-    expect(sent).toEqual([1, 5, 6])
+    await clean.answer(1)
+    expect(clean.asked).toEqual([1, 2])
+    deliverScreencastSubscriberFrame(subscriber, frame(6, 2))
+    deliverScreencastSubscriberFrame(subscriber, frame(7, 2))
+    expect(sent).toEqual([1, 6, 7])
+  })
+
+  it("takes only the newest block's capture, and a frame that comes after its mark needs no other", async () => {
+    const page = tab(12)
+    const clean = cleanFrames()
+    const { subscriber, sent } = viewer(browserScreencastPasswordGate(12, true, clean.request))
+    markBrowserPasswordAgentFilled(12, FILLED)
+    page.emit('did-navigate')
+    await vi.waitFor(() => expect(browserPasswordAgentPageBlocked(12)).toBe(false))
+    deliverScreencastSubscriberFrame(subscriber, frame(1))
+    // Another block starts and ends while the first capture is out.
+    markBrowserPasswordAgentFilled(12, FILLED)
+    page.emit('did-navigate')
+    await vi.waitFor(() => expect(browserPasswordAgentPageBlocked(12)).toBe(false))
+    deliverScreencastSubscriberFrame(subscriber, frame(2))
+    expect(clean.asked).toEqual([1, 2])
+    await clean.answer(1)
+    deliverScreencastSubscriberFrame(subscriber, frame(3, 1))
+    expect(sent).toEqual([])
+    await clean.answer(2)
+    deliverScreencastSubscriberFrame(subscriber, frame(4, 2))
+    expect(sent).toEqual([4])
+    expect(clean.asked).toEqual([1, 2])
   })
 
   it('withholds a frame the pacer held from the filled page until a capture after the block', async () => {
@@ -131,13 +175,19 @@ describe("an agent's screencast of a page with a filled password", () => {
     deliverScreencastSubscriberFrame(subscriber, frame(3, 0))
     expect(sent).toEqual([1])
     expect(clean.asked).toEqual([1])
-    // A capture that never lands is asked for again, and only the newest one counts.
+    // A capture still out is not asked for again; one that never lands is.
     await vi.advanceTimersByTimeAsync(1000)
     deliverScreencastSubscriberFrame(subscriber, frame(4))
+    expect(clean.asked).toEqual([1])
+    await clean.answer(1, false)
+    deliverScreencastSubscriberFrame(subscriber, frame(5))
     expect(clean.asked).toEqual([1, 2])
-    deliverScreencastSubscriberFrame(subscriber, frame(5, 1))
-    deliverScreencastSubscriberFrame(subscriber, frame(6, 2))
-    expect(sent).toEqual([1, 6])
+    deliverScreencastSubscriberFrame(subscriber, frame(6, 1))
+    deliverScreencastSubscriberFrame(subscriber, frame(7, 2))
+    await clean.answer(2)
+    expect(clean.asked).toEqual([1, 2, 3])
+    deliverScreencastSubscriberFrame(subscriber, frame(8, 3))
+    expect(sent).toEqual([1, 8])
   })
 
   it('drops a frame held for a busy socket once a fill blocks the page, instead of sending it later', async () => {
@@ -158,8 +208,10 @@ describe("an agent's screencast of a page with a filled password", () => {
     expect(browserPasswordAgentPageBlocked(9)).toBe(false)
     expect(sent).toEqual([])
     deliverScreencastSubscriberFrame(subscriber, frame(2))
-    deliverScreencastSubscriberFrame(subscriber, frame(3, clean.asked.at(-1)))
-    expect(sent).toEqual([3])
+    deliverScreencastSubscriberFrame(subscriber, frame(3, 1))
+    await clean.answer(1)
+    deliverScreencastSubscriberFrame(subscriber, frame(4, 2))
+    expect(sent).toEqual([4])
   })
 
   it("leaves a person's viewer alone", () => {
