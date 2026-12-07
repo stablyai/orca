@@ -1,5 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,12 +16,21 @@ import { DaemonWorkerLifecycle } from '../daemon-worker-lifecycle'
 import { DaemonClientConnections } from '../daemon-client-connections'
 import { DaemonStreamDataBatcher } from '../../transport/stream/daemon-stream-data-batcher'
 import { createNoopDaemonFileLog } from '../../observability/daemon-file-log'
+import type * as OwnedStagingModule from '../../../../shared/shell/launch/startup-command-owned-staging'
+import { stageOwnedStartupCommand } from '../../../../shared/shell/launch/startup-command-owned-staging'
 import { retireExhaustedWorkerLifecycleDaemon } from '../../providers/adapter/daemon-worker-lifecycle-binding'
 
 const native = vi.hoisted(() => ({ start: vi.fn() }))
 vi.mock('../../../pty/worker-lifecycle/native-worker-lifecycle-broker', () => ({
   startWorkerLifecycleBroker: native.start
 }))
+vi.mock('../../../../shared/shell/launch/startup-command-owned-staging', async (importOriginal) => {
+  const actual = await importOriginal<typeof OwnedStagingModule>()
+  return { ...actual, stageOwnedStartupCommand: vi.fn(actual.stageOwnedStartupCommand) }
+})
+const actualStaging = await vi.importActual<typeof OwnedStagingModule>(
+  '../../../../shared/shell/launch/startup-command-owned-staging'
+)
 type NativeOptions = Parameters<typeof startWorkerLifecycleBroker>[0]
 
 // Real authenticated sockets, admission, Session and stream framing; only the OS broker is substituted.
@@ -37,11 +46,22 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
   let exit: () => void
   let writes: string[]
   let events: WorkerLifecyclePtyEvent[]
+  let inputClosedEvents: unknown[]
   let prepareSpawn: () => Promise<void>
+  let writeFailure: boolean
+  let inputClosed: boolean
+  let closeInputOnWrite: boolean
+  let notifyInputClosed: (() => void) | undefined
 
   beforeEach(async () => {
     writes = []
+    writeFailure = false
+    inputClosed = false
+    closeInputOnWrite = false
+    notifyInputClosed = undefined
+    vi.mocked(stageOwnedStartupCommand).mockImplementation(actualStaging.stageOwnedStartupCommand)
     events = []
+    inputClosedEvents = []
     activation = Promise.resolve()
     enteredActivation = Promise.withResolvers<void>()
     native.start.mockReset()
@@ -49,7 +69,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     native.start.mockImplementation(async (options: NativeOptions) => {
       brokerOptions = options
       return {
-        socketPath: '/private/fixture/lifecycle.sock',
+        socketPath: join(dir, 'lifecycle.sock'),
         broker: { pid: 1234, version: 1 },
         register: async (input: {
           anchorMode: 'shell' | 'login'
@@ -74,7 +94,20 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       shellPath: '/bin/zsh',
       getMasterFd: () => masterFd,
       getForegroundProcess: () => null,
-      write: (data) => writes.push(data),
+      write: (data) => {
+        if (writeFailure) {
+          throw new Error('fixture input failure')
+        }
+        writes.push(data)
+        if (closeInputOnWrite) {
+          inputClosed = true
+          notifyInputClosed?.()
+        }
+      },
+      isInputClosed: () => inputClosed,
+      onInputClosed: (callback) => {
+        notifyInputClosed = () => callback('fixture closed')
+      },
       resize() {},
       kill: () => exit(),
       forceKill: () => exit(),
@@ -88,7 +121,7 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
       },
       dispose() {}
     }
-    dir = mkdtempSync(join(tmpdir(), 'daemon-lifecycle-'))
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'daemon-lifecycle-')))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'test.token')
     server = new DaemonServer({
@@ -101,6 +134,9 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     await server.start()
     client = new DaemonClient({ socketPath, tokenPath })
     client.onEvent((value) => {
+      if (value && typeof value === 'object' && 'event' in value && value.event === 'inputClosed') {
+        inputClosedEvents.push(value)
+      }
       if (
         value &&
         typeof value === 'object' &&
@@ -175,6 +211,161 @@ describe.skipIf(process.platform !== 'darwin')('daemon worker lifecycle custody'
     outcome: 'succeeded',
     body: 'finished'
   } as const
+
+  const stagedFiles = () => readdirSync(dir).filter((name) => name.startsWith('.start-'))
+  const longCommand = `CODEX_HOME='/host/codex' ORCA_CODEX_HOME='/host/codex' codex -a on-request -s workspace-write -c 'approvals_reviewer="user"' ${'x'.repeat(1800)}`
+
+  it('stages the exact authenticated command once before delivering a bounded line', async () => {
+    const identity = await create()
+    await client.request('workerLifecycleControl', {
+      ...identity,
+      action: 'start',
+      command: longCommand
+    })
+    const names = stagedFiles()
+    expect(names).toHaveLength(1)
+    expect(writes).toHaveLength(1)
+    expect(Buffer.byteLength(writes[0])).toBeLessThanOrEqual(512)
+    expect(writes[0]).not.toContain(longCommand)
+    expect(readFileSync(join(dir, names[0]), 'utf8').split('\n').slice(1).join('\n')).toBe(
+      `${longCommand}\n`
+    )
+    brokerOptions.onAuthenticated({ pid: 2345, version: 1 })
+    await waitEvent('authenticated')
+    expect(stagedFiles()).toEqual([])
+    await client.request('workerLifecycleControl', { ...identity, action: 'activate' })
+  })
+
+  it.each(['stage-denied', 'write-failure', 'input-closed'] as const)(
+    'revokes instead of typing or retaining a staged command after %s',
+    async (condition) => {
+      const identity = await create()
+      if (condition === 'stage-denied') {
+        chmodSync(dir, 0o777)
+      }
+      if (condition === 'write-failure') {
+        writeFailure = true
+      }
+      if (condition === 'input-closed') {
+        closeInputOnWrite = true
+      }
+      await expect(
+        client.request('workerLifecycleControl', {
+          ...identity,
+          action: 'start',
+          command: longCommand
+        })
+      ).rejects.toThrow()
+      chmodSync(dir, 0o700)
+      await waitEvent('closed')
+      expect(brokerOptions.signal.aborted).toBe(true)
+      expect(stagedFiles()).toEqual([])
+      expect(writes).toHaveLength(condition === 'input-closed' ? 1 : 0)
+      if (condition === 'input-closed') {
+        await expect
+          .poll(() => inputClosedEvents)
+          .toEqual([
+            {
+              type: 'event',
+              event: 'inputClosed',
+              sessionId: 'worker',
+              payload: { incarnationId: identity.incarnationId }
+            }
+          ])
+      }
+      await expect(
+        client.request('workerLifecycleControl', { ...identity, action: 'activate' })
+      ).rejects.toThrow('worker_lifecycle_unavailable')
+    }
+  )
+
+  it('cleans staging if the physical session ends before the start submission', async () => {
+    const identity = await create()
+    vi.mocked(stageOwnedStartupCommand).mockImplementationOnce((input) => {
+      const staged = actualStaging.stageOwnedStartupCommand(input)
+      exit()
+      return staged
+    })
+    await expect(
+      client.request('workerLifecycleControl', {
+        ...identity,
+        action: 'start',
+        command: longCommand
+      })
+    ).rejects.toThrow('worker_lifecycle_unavailable')
+    await waitEvent('closed')
+    expect(writes).toEqual([])
+    expect(stagedFiles()).toEqual([])
+    expect(brokerOptions.signal.aborted).toBe(true)
+  })
+
+  it.each([
+    'revoke',
+    'broker-close',
+    'physical-exit',
+    'disconnect',
+    'dispose',
+    'duplicate-start'
+  ] as const)('cleans only owned staging and retires authority on %s', async (condition) => {
+    const identity = await create()
+    await client.request('workerLifecycleControl', {
+      ...identity,
+      action: 'start',
+      command: longCommand
+    })
+    expect(stagedFiles()).toHaveLength(1)
+    if (condition === 'revoke') {
+      await client.request('workerLifecycleControl', { ...identity, action: 'revoke' })
+    }
+    if (condition === 'broker-close') {
+      brokerOptions.onClosed()
+    }
+    if (condition === 'physical-exit') {
+      exit()
+    }
+    if (condition === 'disconnect') {
+      client.disconnect()
+    }
+    if (condition === 'dispose') {
+      await server.shutdown()
+    }
+    if (condition === 'duplicate-start') {
+      await expect(
+        client.request('workerLifecycleControl', {
+          ...identity,
+          action: 'start',
+          command: longCommand
+        })
+      ).rejects.toThrow('worker_lifecycle_unavailable')
+    }
+    await expect.poll(() => brokerOptions.signal.aborted).toBe(true)
+    expect(stagedFiles()).toEqual([])
+    expect(writes).toHaveLength(1)
+  })
+
+  it('does not stage under an old generation or start after cancellation', async () => {
+    const identity = await create()
+    await expect(
+      client.request('workerLifecycleControl', {
+        ...identity,
+        incarnationId: 'old-generation',
+        action: 'start',
+        command: longCommand
+      })
+    ).rejects.toThrow('worker_lifecycle_unavailable')
+    expect(stagedFiles()).toEqual([])
+    expect(writes).toEqual([])
+    await client.request('workerLifecycleControl', { ...identity, action: 'revoke' })
+    await expect(
+      client.request('workerLifecycleControl', {
+        ...identity,
+        action: 'start',
+        command: longCommand
+      })
+    ).rejects.toThrow('worker_lifecycle_unavailable')
+    expect(stagedFiles()).toEqual([])
+    expect(writes).toEqual([])
+  })
 
   it('keeps replay tombstones bounded and identifies exhausted launch capacity', () => {
     const control = new Socket()

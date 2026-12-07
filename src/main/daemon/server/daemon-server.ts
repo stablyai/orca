@@ -170,7 +170,8 @@ export class DaemonServer {
       onStreamDisconnected: (clientId) => clearClient(clientId, false, true),
       onStreamReplaced: (clientId) => this.workerLifecycle.closeClient(clientId)
     })
-    this.workerLifecycle = new DaemonWorkerLifecycle(this.connections, this.streamDataBatcher)
+    const { connections, streamDataBatcher } = this
+    this.workerLifecycle = new DaemonWorkerLifecycle(connections, streamDataBatcher, this.log)
     this.endpoint = new DaemonEndpointLifecycle({
       socketPath: options.socketPath,
       tokenPath: options.tokenPath,

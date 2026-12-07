@@ -1,13 +1,12 @@
 import type { Socket } from 'node:net'
-import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
+import { startWorkerLifecycleBroker } from '../../pty/worker-lifecycle/native-worker-lifecycle-broker'
 import {
-  startWorkerLifecycleBroker,
-  type WorkerLifecycleNativeResult
-} from '../../pty/worker-lifecycle/native-worker-lifecycle-broker'
-import type {
-  WorkerLifecyclePtyEvent,
-  WorkerLifecyclePtyPlan
-} from '../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
+  cleanupWorkerLifecycleStartup,
+  deliverWorkerLifecycleStart,
+  reportWorkerLifecycleStagingFailure,
+  type WorkerLifecycleEntry as Entry
+} from './daemon-worker-lifecycle-startup'
+import type { WorkerLifecyclePtyEvent } from '../../pty/worker-lifecycle/worker-lifecycle-pty-contract'
 import {
   parseWorkerLifecycleControl,
   parseWorkerLifecyclePlan
@@ -15,30 +14,13 @@ import {
 import type { Session } from '../sessions/session'
 import * as sessionLifecycle from '../sessions/session-worker-lifecycle'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
-import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-client-connections'
+import type { DaemonClientConnections } from './daemon-client-connections'
+import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 
 export type WorkerLifecycleSessionLaunch = {
   attach(session: Session, subprocess: SubprocessHandle): void
   close(): void
-}
-
-type Broker = Awaited<ReturnType<typeof startWorkerLifecycleBroker>>
-type Entry = {
-  plan: WorkerLifecyclePtyPlan
-  sessionId: string
-  client: ConnectedDaemonClient
-  control: Socket
-  stream: Socket
-  abort: AbortController
-  phase: 'preparing' | 'ready' | 'started' | 'authenticated' | 'activating' | 'active' | 'closed'
-  session?: Session
-  broker?: Broker
-  pending?: {
-    id: string
-    resolve(result: WorkerLifecycleNativeResult): void
-    reject(error: Error): void
-  }
 }
 
 const unavailable = (): Error => new Error('worker_lifecycle_unavailable')
@@ -50,7 +32,8 @@ export class DaemonWorkerLifecycle {
 
   constructor(
     private readonly connections: DaemonClientConnections,
-    private readonly streams: DaemonStreamDataBatcher
+    private readonly streams: DaemonStreamDataBatcher,
+    private readonly log?: Pick<DaemonFileLog, 'log'>
   ) {}
 
   prepare(
@@ -92,6 +75,7 @@ export class DaemonWorkerLifecycle {
           throw unavailable()
         }
         entry.session = session
+        entry.subprocess = subprocess
         sessionLifecycle.bind(session, () => this.close(entry))
         void session.physicalCompletion.then(() => this.close(entry))
         void this.start(entry, session, subprocess).catch(() => this.close(entry))
@@ -115,6 +99,7 @@ export class DaemonWorkerLifecycle {
   private current(entry: Entry): boolean {
     return (
       this.pairCurrent(entry) &&
+      entry.subprocess?.isInputClosed?.() !== true &&
       (!entry.session || (entry.session.isAlive && entry.session.getMasterFd() !== null))
     )
   }
@@ -163,6 +148,9 @@ export class DaemonWorkerLifecycle {
       onClosed: () => this.close(entry),
       onAuthenticated: (codex) => {
         if (entry.phase !== 'started' || !this.current(entry)) {
+          throw unavailable()
+        }
+        if (!cleanupWorkerLifecycleStartup(entry, this.log)) {
           throw unavailable()
         }
         entry.phase = 'authenticated'
@@ -222,13 +210,7 @@ export class DaemonWorkerLifecycle {
     try {
       switch (control.action) {
         case 'start':
-          if (entry.phase !== 'ready' || entry.session.shellState !== 'ready') {
-            throw unavailable()
-          }
-          entry.phase = 'started'
-          entry.session.writeStartupCommand(
-            buildStartupCommandSubmission(control.command, { bracketedPasteSafe: true })
-          )
+          deliverWorkerLifecycleStart(entry, control, () => this.current(entry), this.log)
           break
         case 'activate':
           if (entry.phase !== 'authenticated' || !entry.broker) {
@@ -259,6 +241,7 @@ export class DaemonWorkerLifecycle {
       }
       return {}
     } catch (error) {
+      reportWorkerLifecycleStagingFailure(entry, error, this.log)
       this.close(entry)
       throw error
     }
@@ -312,6 +295,7 @@ export class DaemonWorkerLifecycle {
     this.entries.delete(entry.plan.launchId)
     entry.pending?.reject(unavailable())
     entry.pending = undefined
+    cleanupWorkerLifecycleStartup(entry, this.log)
     entry.abort.abort()
     entry.broker?.close()
   }
