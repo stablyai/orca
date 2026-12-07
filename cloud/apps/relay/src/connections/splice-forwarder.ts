@@ -88,6 +88,7 @@ export function wireSplice(input: {
     let queuedFrames = 0
     let queuedBytes = 0
     let wedgedSince: number | null = null
+    let minBufferedSinceProgress: number | null = null
     let drainPending = false
     let flushTimer: NodeJS.Timeout | null = null
     const targetSocket = transport(target)
@@ -118,6 +119,8 @@ export function wireSplice(input: {
       queuedFrames = 0
       queueHead = 0
       queue.length = 0
+      wedgedSince = null
+      minBufferedSinceProgress = null
       transport(source)?.resume()
     })
 
@@ -128,6 +131,7 @@ export function wireSplice(input: {
         close(undefined, undefined, 'peer-gone')
         return
       }
+      let forwardedAny = false
       while (
         queuedFrames > 0 &&
         target.bufferedAmount <= RELAY_ADMISSION_BUDGETS.spliceLowWaterBytes
@@ -138,6 +142,7 @@ export function wireSplice(input: {
         queuedBytes -= frame.bytes
         input.budget.release(frame.bytes + RELAY_ADMISSION_BUDGETS.queuedFrameOverheadBytes)
         target.send(frame.data, { binary: frame.binary })
+        forwardedAny = true
       }
       if (queueHead >= 64 && queueHead * 2 >= queue.length) {
         queue.splice(0, queueHead)
@@ -147,12 +152,26 @@ export function wireSplice(input: {
         queueHead = 0
         queue.length = 0
         wedgedSince = null
+        minBufferedSinceProgress = null
         transport(source)?.resume()
         return
       }
+      const now = Date.now()
+      const currentBuffered = target.bufferedAmount
+      // Reset the wedge clock on real forward progress (forwarded frames or a new low-water
+      // bufferedAmount); ignore flat or upward bumps so stalled links still evict on time.
+      if (forwardedAny) {
+        wedgedSince = now
+        minBufferedSinceProgress = currentBuffered
+      } else if (minBufferedSinceProgress === null) {
+        minBufferedSinceProgress = currentBuffered
+      } else if (currentBuffered < minBufferedSinceProgress) {
+        wedgedSince = now
+        minBufferedSinceProgress = currentBuffered
+      }
       if (
         wedgedSince !== null &&
-        Date.now() - wedgedSince >= RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs
+        now - wedgedSince >= RELAY_ADMISSION_BUDGETS.spliceWedgedTimeoutMs
       ) {
         close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'wedged relay link', 'wedged')
         return
@@ -212,7 +231,10 @@ export function wireSplice(input: {
       queuedFrames += 1
       queuedBytes += bytes
       input.onForwardedBytes?.(bytes)
-      wedgedSince ??= Date.now()
+      if (wedgedSince === null) {
+        wedgedSince = Date.now()
+        minBufferedSinceProgress = target.bufferedAmount
+      }
       transport(source)?.pause()
       if (queuedFrames === 1) {
         flush()

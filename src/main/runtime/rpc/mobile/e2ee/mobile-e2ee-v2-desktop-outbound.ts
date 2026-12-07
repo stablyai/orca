@@ -4,22 +4,32 @@ import {
   type WsOutboundBackpressureQueue,
   type WsOutboundOverflowEvidence
 } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
-import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
+import {
+  MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES,
+  type DesktopMobileE2EEV2Session
+} from './mobile-e2ee-v2-desktop-session'
 import {
   mobileE2EEBinaryPayloadAdmissionBytes,
   mobileE2EETextPayloadAdmissionBytes
 } from './mobile-e2ee-outbound-admission'
-import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import {
+  REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
+  REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
 
+export { MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES }
+// Cap per-socket TCP send bufferbloat so probes and interactive replies aren't stranded behind multi-MB bulk bursts on mobile/DERP links.
+export const MOBILE_E2EE_V2_SOFT_CAP_BYTES = 512 * 1024
+
 export type DesktopMobileE2EEV2OutboundItem =
   | { kind: 'text'; plaintext: string; byteLength?: number }
   | { kind: 'binary'; plaintext: Uint8Array<ArrayBufferLike> }
 
-export function desktopMobileE2EEV2OutboundItemBytes(
+export function desktopMobileE2EEV2PlaintextAdmissionBytes(
   item: DesktopMobileE2EEV2OutboundItem
 ): number {
   const bytes =
@@ -30,7 +40,21 @@ export function desktopMobileE2EEV2OutboundItemBytes(
           : Number.POSITIVE_INFINITY
         : mobileE2EETextPayloadAdmissionBytes(item.plaintext)
       : mobileE2EEBinaryPayloadAdmissionBytes(item.plaintext)
-  return Number.isFinite(bytes) ? bytes + 82 : bytes
+  return Number.isFinite(bytes) ? bytes + MOBILE_E2EE_V2_FRAME_OVERHEAD_BYTES : bytes
+}
+
+export function desktopMobileE2EEV2OutboundItemBytes(
+  item: DesktopMobileE2EEV2OutboundItem
+): number {
+  const sealedBytes = desktopMobileE2EEV2PlaintextAdmissionBytes(item)
+  if (!Number.isFinite(sealedBytes)) {
+    return sealedBytes
+  }
+  // Keep sealed binary frames within Relay's 8 MiB wire limit after adding the 82-byte v2 envelope.
+  if (item.kind === 'binary' && sealedBytes > REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES) {
+    return Number.POSITIVE_INFINITY
+  }
+  return sealedBytes
 }
 
 export function createDesktopMobileE2EEV2OutboundQueue(args: {
@@ -58,6 +82,7 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
     isWritable: () => args.ws.readyState === args.ws.OPEN,
     canSend: (bytes) => args.socketMemory.canSend(bytes),
     claimQueuedBytes: (bytes) => args.memoryBudget.claimQueuedBytes(bytes),
+    softCapBytes: MOBILE_E2EE_V2_SOFT_CAP_BYTES,
     onOverflow: args.onOverflow
   })
 }
