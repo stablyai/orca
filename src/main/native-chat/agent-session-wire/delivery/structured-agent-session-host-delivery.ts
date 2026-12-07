@@ -47,6 +47,7 @@ import { settleStructuredAgentSessionLeftovers } from '../termination/structured
 import { createStructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import { createHostProviderSwitchHooks } from '../operations/structured-agent-session-provider-switch-commit'
 import { createHostSwitchHandoverHooks } from '../operations/structured-agent-session-queued-target-commit'
+import { registerJournalSwitchDividers } from '../operations/structured-agent-session-switch-dividers'
 import { createHostDeliveryAfterCommit } from './structured-agent-session-delivery-after-commit'
 
 export type StructuredAgentSessionConversationDelivery = {
@@ -137,10 +138,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
   const switchDeps = { ...input, startFlights, reconcileLeases, openConversation }
   const { clearProviderHandoff } = createHostProviderSwitchHooks(switchDeps)
-  const switchHooks = createHostSwitchHandoverHooks({
-    ...switchDeps,
-    wakeDelivery: (id) => void loop.wake(id)
-  })
+  const switchHooks = createHostSwitchHandoverHooks(switchDeps)
   const loop = new StructuredAgentSessionDeliveryLoop({
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
     sessions,
@@ -155,6 +153,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
+    ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
     immediatePermission: (sessionId) => {
       const record = deps.store.getRecord(sessionId)
       return record ? structuredAgentSessionImmediatePermission(deps, record) : null
@@ -238,6 +237,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessionId: string,
     { session }: OpenedStructuredAgentSessionConversation
   ): Promise<void> => {
+    registerJournalSwitchDividers(
+      session.journal,
+      () => deps.store.getRecord(sessionId)?.providerSwitchDividers
+    )
     sessions.set(sessionId, session)
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
@@ -278,7 +281,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   return {
     loop,
     closed: (sessionId) => {
-      switchHooks.clearSession(sessionId)
       keptOpens.closed(sessionId)
     },
     afterCommit,
@@ -296,7 +298,6 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         retire: retireOutgrownChild
       }),
     dispose: () => {
-      switchHooks.dispose()
       loop.dispose()
       stopResettling()
       keptOpens.dispose()

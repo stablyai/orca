@@ -1,7 +1,6 @@
 // Commit action receipts with effects so lost replies replay without ledger admission.
 // Published cards own rendered text; mutation answers carry none.
 
-import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { isSystemMailWithdrawalCaller } from '../../agent-session-journal/writing/mail-withdrawal-receipts'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -28,6 +27,7 @@ import {
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
+import * as queuedTarget from '../operations/structured-agent-session-queued-target-commit'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
@@ -93,13 +93,14 @@ export function mutateQueued<TValue>(
 }
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
-export function sendQueuedStructuredAgentMessage(
+export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: { envelope: AgentSessionMutationEnvelope; messageId: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId } = params
   const operationId = params.envelope.clientOperationId
+  const home = await queuedTarget.resolveQueuedCardAccountHomeForRetry(context, params)
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
     fields: { messageId },
@@ -156,8 +157,6 @@ export function sendQueuedStructuredAgentMessage(
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
       }
       const submissionId = operationId
-      const released =
-        context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         const effectiveOptions = queuedPick.queuedSendOptions(context, record, row, picksOtherAgent)
@@ -168,7 +167,7 @@ export function sendQueuedStructuredAgentMessage(
             payloadFingerprint: row.fingerprint,
             body: row.body,
             ...(effectiveOptions ? { options: effectiveOptions } : {}),
-            ...(released && row.targetSelection ? { targetSelection: row.targetSelection } : {}),
+            ...queuedTarget.queuedSubmissionTargetField(context.deps, record, row, home),
             fence: ctx.fence,
             handoverRecorded: true
           },

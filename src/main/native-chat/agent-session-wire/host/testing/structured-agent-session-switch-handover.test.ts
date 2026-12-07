@@ -181,13 +181,10 @@ describe('send-bound in-chat switching at handover', () => {
     expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
   })
 
-  it('4. Send now replies without waiting on account lookup, then switches and dispatches at handover', async () => {
-    let releaseAccount: (home: typeof codexHome) => void = () => {}
-    const accountReady = new Promise<typeof codexHome>((resolve) => {
-      releaseAccount = resolve
-    })
+  it('4. Send now reuses the account resolved at enqueue without another lookup and switches at handover', async () => {
+    const resolveSwitchAccountHome = vi.fn(async () => codexHome)
     const current = await createRig({
-      hostDeps: { resolveSwitchAccountHome: () => accountReady }
+      hostDeps: { resolveSwitchAccountHome }
     })
     const running = await current.workingSend()
     const queued = await current.send('Send now on Codex', 'queue-if-active', {
@@ -197,18 +194,17 @@ describe('send-bound in-chat switching at handover', () => {
     if (!queued.ok || !('queued' in queued.value)) {
       throw new Error('expected queued card')
     }
+    expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
+    resolveSwitchAccountHome.mockClear()
     expect(await current.stop()).toMatchObject({ ok: true })
     const before = current.dispatch.mock.calls.length
 
     const sendNowReply = await current.sendNow(queued.value.queued.messageId)
     expect(sendNowReply).toMatchObject({ ok: true, value: { submission: {} } })
-    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(current.dispatch.mock.calls).toHaveLength(before)
-
-    releaseAccount(codexHome)
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+    expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
     expect(running).toBeDefined()
   })
 
@@ -425,32 +421,24 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(0)
   })
 
-  it('9a. crash before switch commit preserves targetSelection on the recovered card and switches on retry', async () => {
-    let resolveAccount: ((home: typeof codexHome) => void) | undefined
-    let callCount = 0
+  it('9a. crash before switch commit preserves targetSelection and accountHome on the recovered card and switches on retry', async () => {
+    const resolveSwitchAccountHome = vi.fn(async () => codexHome)
     const current = await createRig({
       probeOwner: async () => ({ outcome: 'pid-absent' }),
-      hostDeps: {
-        resolveSwitchAccountHome: () => {
-          callCount += 1
-          if (callCount === 1) {
-            return new Promise<typeof codexHome>((resolve) => {
-              resolveAccount = resolve
-            })
-          }
-          return Promise.resolve(codexHome)
-        }
-      }
+      hostDeps: { resolveSwitchAccountHome }
     })
     const first = await current.workingSend()
     await current.settleAccepted(first, 'first')
+
+    // Pause delivery before switch commit so the submission is durable on disk before switching.
+    const deliveryLoop = current.host.collaboratorsForTests().conversationDelivery.loop
+    vi.spyOn(deliveryLoop, 'wake').mockImplementation(() => Promise.resolve())
 
     const sent = await current.send('Switch before crash', undefined, {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     }).result
     expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
-    await eventually(() => expect(callCount).toBe(1))
-    expect(resolveAccount).toBeDefined()
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
 
     await current.crashRestartHostFromDisk()
     const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
@@ -459,17 +447,23 @@ describe('send-bound in-chat switching at handover', () => {
     expect(recoveredId).toBeDefined()
     expect(await card(current, recoveredId!)).toMatchObject({
       state: 'waiting',
-      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+      targetSelection: {
+        agent: 'codex',
+        options: { model: 'gpt-6.2-sol' },
+        accountHome: codexHome
+      }
     })
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(await listDividers(current)).toHaveLength(0)
 
+    resolveSwitchAccountHome.mockClear()
     const before = current.dispatch.mock.calls.length
     expect(await current.sendNow(recoveredId!)).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
     expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+    expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
   })
 
   it('9b. crash after switch commit keeps the switched provider and single divider and carries handoff on retry', async () => {
@@ -532,36 +526,35 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(0)
   })
 
-  it('11. the send reply never waits on handover account resolution and announces onMessageAdmitted only at handover', async () => {
-    let releaseAccount: (home: typeof codexHome) => void = () => {}
-    const accountReady = new Promise<typeof codexHome>((resolve) => {
-      releaseAccount = resolve
-    })
+  it('11. queued switch card announces onMessageAdmitted only once when handed to the child and makes no lookup at handover', async () => {
+    const resolveSwitchAccountHome = vi.fn(async () => codexHome)
     const onMessageAdmitted = vi.fn()
     const current = await createRig({
       hostDeps: {
         onMessageAdmitted,
-        resolveSwitchAccountHome: () => accountReady
+        resolveSwitchAccountHome
       }
     })
-    const first = await current.workingSend()
-    await current.settleAccepted(first, 'first')
+    const running = await current.workingSend()
     onMessageAdmitted.mockClear()
+    resolveSwitchAccountHome.mockClear()
     const before = current.dispatch.mock.calls.length
 
-    // Send resolves immediately while resolveSwitchAccountHome is still unresolved.
-    const sent = await current.send('Never wait on reply', undefined, {
+    const sent = await current.send('Queued for Codex', 'queue-if-active', {
       targetSelection: { agent: 'codex' }
     }).result
-    expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
+    expect(sent).toMatchObject({ ok: true, value: { queued: {} } })
+    expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
     expect(onMessageAdmitted).not.toHaveBeenCalled()
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(current.dispatch.mock.calls).toHaveLength(before)
 
-    releaseAccount(codexHome)
+    resolveSwitchAccountHome.mockClear()
+    await current.settleAccepted(running, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+    expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
   })
 
   it('12. Send all keeps later agent-split runs waiting if Run 0 fails instead of executing out of order', async () => {

@@ -16,6 +16,7 @@ import type { AgentSessionHandoverContext } from '../host/structured-agent-sessi
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
+import { createQueuedAdmissionNotifier } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -29,8 +30,7 @@ import {
   withStoppedHistory
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
-  buildStructuredAgentSessionProviderHandoffText,
-  hasProviderHandoffBeenConsumed,
+  loadStructuredAgentSessionProviderHandoff,
   withProviderHandoffContext
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
@@ -86,29 +86,13 @@ export async function beginSubmissionHandover(
       : withRide
   }
   const loadProviderHandoff = async (): Promise<void> => {
-    const rec = ctx.record?.()
-    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
-    if (
-      needsHandoff &&
-      rec?.providerSwitchedAtFence !== undefined &&
-      (await hasProviderHandoffBeenConsumed(
-        ctx.journal,
-        rec.providerSwitchedAtFence,
-        clientMessageId,
-        ctx.fence
-      ))
-    ) {
-      await ctx.clearProviderHandoff?.()
-      needsHandoff = false
-    }
-    providerHandoffPending = needsHandoff
-    providerHandoffText = needsHandoff
-      ? await buildStructuredAgentSessionProviderHandoffText(
-          ctx.journal,
-          clientMessageId,
-          ctx.fence
-        )
-      : null
+    const loaded = await loadStructuredAgentSessionProviderHandoff(
+      ctx,
+      clientMessageId,
+      isPromptCommand(body)
+    )
+    providerHandoffPending = loaded.pending
+    providerHandoffText = loaded.text
   }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
@@ -127,6 +111,12 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
+  const queuedAdmitted = createQueuedAdmissionNotifier(
+    ctx,
+    submission,
+    body,
+    turnScope.kind === 'turn'
+  )
   try {
     carried = await ctx.journal.prepareHandover({
       clientMessageId,
@@ -155,6 +145,7 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
+    queuedAdmitted.resetTurn()
     carried = await ctx.journal.prepareHandover({
       clientMessageId,
       fence,
@@ -204,6 +195,9 @@ export async function beginSubmissionHandover(
                 }
               }
               unwritten = attempt?.signal.aborted === true
+              if (!unwritten && ownsChild()) {
+                queuedAdmitted.notify()
+              }
               outcome = unwritten
                 ? cancelledDispatch(queued)
                 : ownsChild()

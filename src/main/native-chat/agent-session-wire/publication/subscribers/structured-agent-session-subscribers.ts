@@ -23,6 +23,8 @@ import { trackSubscriberRetention } from './agent-session-subscriber-retention'
 import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-suggestion-delivery'
 import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
+import { SwitchDividerTracker } from '../../operations/structured-agent-session-switch-dividers'
+import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -49,6 +51,7 @@ export class AgentSessionSubscribers {
     fail: (subscriber, error) => this.fail(subscriber, error)
   })
   private readonly bySession = new Map<string, Map<string, Subscriber>>()
+  private readonly switchDividers = new SwitchDividerTracker()
   private readonly forkMarkers = new ForkMarkerSubscriptions(
     () => this.deliveryPort(),
     (id) => this.subscribers(id),
@@ -135,12 +138,14 @@ export class AgentSessionSubscribers {
       const hostNow = this.now()
       const port = this.deliveryPort(input.sessionId, journal)
       if (input.cursor) {
-        await resumeSubscriber(port, subscriber, journal, hostNow, () =>
-          this.forkMarkers.refresh(subscriber, journal, true)
-        )
+        await resumeSubscriber(port, subscriber, journal, hostNow, async () => {
+          await this.forkMarkers.refresh(subscriber, journal, true)
+          await this.refreshSwitchDividers(subscriber, journal)
+        })
       } else {
         await publishSubscriberSnapshot(port, subscriber, journal, input.fence, hostNow)
         subscriber.forkMarkerView = JSON.stringify(subscriber.readForkMarker?.())
+        this.switchDividers.record(subscriber, journal, journal.cursor().epoch)
       }
       await this.sendLiveTail(subscriber, journal, input.fence)
     })
@@ -214,6 +219,9 @@ export class AgentSessionSubscribers {
   snapshot(sessionId: string, journal: AgentSessionJournal, fence: number): void {
     this.contextUsage.publish(sessionId, null)
     this.frames.snapshot(sessionId, journal, fence)
+    for (const s of this.subscribers(sessionId)) {
+      this.enqueue(s, async () => this.switchDividers.record(s, journal, journal.cursor().epoch))
+    }
   }
 
   /** `creditedOnly`: only readers holding detail credit are owed (an authority-only wake, or the
@@ -224,6 +232,31 @@ export class AgentSessionSubscribers {
 
   republishCommands(retired?: (sessionId: string) => boolean): void {
     this.frames.republishCommands(retired)
+  }
+
+  publishSwitchDividers(sessionId: string, journal: AgentSessionJournal): void {
+    for (const subscriber of this.subscribers(sessionId)) {
+      this.enqueue(subscriber, () => this.refreshSwitchDividers(subscriber, journal))
+    }
+  }
+
+  private async refreshSwitchDividers(s: Subscriber, journal: AgentSessionJournal): Promise<void> {
+    const delta = this.isActive(s)
+      ? this.switchDividers.diff(s, journal, journal.cursor().epoch, subscriberHistoryReader(s))
+      : null
+    if (delta) {
+      await this.deliveryPort().emit(
+        s,
+        {
+          type: 'batch',
+          sessionId: s.sessionId,
+          batch: { ...emptyAgentSessionBatch(s.cursor), ...delta },
+          fence: s.fence,
+          hostNow: this.now()
+        },
+        { journal }
+      )
+    }
   }
 
   refreshForkSources(

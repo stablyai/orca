@@ -12,7 +12,8 @@ import {
   storedItem,
   storedMessageBody,
   storedProviderHandle,
-  storedSubmission
+  storedSubmission,
+  storedTargetSelection
 } from '../durable-rows/journal-storage-schema'
 import {
   storageVerdict,
@@ -76,13 +77,7 @@ const card = lazyZodSchema(() =>
     queuedAt: cursor.nullable(),
     options: AgentSessionExecutionOptionsSchema.optional(),
     optionsAgent: z.string().optional(),
-    targetSelection: z
-      .object({
-        agent: z.string(),
-        options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
-      })
-      .optional()
+    targetSelection: storedTargetSelection.optional()
   })
 )
 const receipt = lazyZodSchema(() =>

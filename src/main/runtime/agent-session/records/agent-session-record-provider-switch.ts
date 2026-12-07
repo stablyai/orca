@@ -9,7 +9,11 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionProviderHandoff } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  MAX_PROVIDER_SWITCH_DIVIDERS,
+  type AgentSessionProviderHandoff,
+  type AgentSessionProviderSwitchDivider
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -22,6 +26,10 @@ export type AgentSessionProviderSwitchCommit = {
   restorePrevious?: boolean
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
+  /** Divider to record or update atomically alongside this switch commit. */
+  divider?: AgentSessionProviderSwitchDivider
+  /** Unaccepted divider to remove atomically when switching back before acceptance. */
+  retractDividerId?: string
   now: number
 }
 
@@ -64,6 +72,30 @@ export function canRestorePreviousProviderHandleChain(
   )
 }
 
+function nextSwitchDividers(
+  existing: readonly AgentSessionProviderSwitchDivider[] | undefined,
+  commit: Pick<AgentSessionProviderSwitchCommit, 'divider' | 'retractDividerId'>
+): AgentSessionProviderSwitchDivider[] | undefined {
+  if (commit.retractDividerId) {
+    const filtered = existing?.filter((entry) => entry.id !== commit.retractDividerId)
+    return filtered && filtered.length > 0 ? filtered : undefined
+  }
+  if (!commit.divider) {
+    return existing && existing.length > 0 ? [...existing] : undefined
+  }
+  const current = existing ?? []
+  const index = current.findIndex((entry) => entry.id === commit.divider!.id)
+  if (index !== -1) {
+    const updated = [...current]
+    updated[index] = commit.divider
+    return updated
+  }
+  const appended = [...current, commit.divider]
+  return appended.length > MAX_PROVIDER_SWITCH_DIVIDERS
+    ? appended.slice(appended.length - MAX_PROVIDER_SWITCH_DIVIDERS)
+    : appended
+}
+
 /** Commits a harness switch once no live provider process owns the record. */
 export function commitAgentSessionProviderSwitch(
   record: AgentSessionRecord,
@@ -75,6 +107,7 @@ export function commitAgentSessionProviderSwitch(
   const {
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
+    providerSwitchDividers: previousDividers,
     launchedAccount: _launchedAccount,
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
@@ -86,6 +119,7 @@ export function commitAgentSessionProviderSwitch(
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
+  const dividers = nextSwitchDividers(previousDividers, commit)
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -102,6 +136,7 @@ export function commitAgentSessionProviderSwitch(
       accountHome: commit.accountHome,
       providerHandleChain: restoredChain,
       ...(restoredBoundary ? { providerContextBoundary: restoredBoundary } : {}),
+      ...(dividers ? { providerSwitchDividers: dividers } : {}),
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
@@ -121,6 +156,7 @@ export function commitAgentSessionProviderSwitch(
     accountHome: commit.accountHome,
     providerHandleChain: [],
     providerContextBoundary: nextBoundary,
+    ...(dividers ? { providerSwitchDividers: dividers } : {}),
     lease: nextLease,
     ...(cleanOptions ? { options: cleanOptions } : {}),
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),

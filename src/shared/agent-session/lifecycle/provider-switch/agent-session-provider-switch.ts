@@ -45,11 +45,28 @@ export type AgentSessionHarnessSwitchRow = {
   toModel?: string
 }
 
+/** Record-owned switch divider derived into journal pages so switch commit stays single-store. */
+export type AgentSessionProviderSwitchDivider = {
+  id: string
+  fromAgent: StructuredAgentId
+  toAgent: StructuredAgentId
+  toModel?: string
+  /** Public journal context epoch where the switch occurred. */
+  epoch: string
+  /** Last journal sequence before the switched submission so the divider renders right above it. */
+  anchorSequence: number
+  observedAt: number
+}
+
+export const MAX_PROVIDER_SWITCH_DIVIDERS = 500
+
 export type AgentSessionProviderSwitchFields = {
   /** Pending conversation context handoff after switching harnesses with prior history. */
   providerHandoff?: AgentSessionProviderHandoff
   /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
   providerSwitchedAtFence?: number
+  /** Committed harness switch dividers owned by this record and projected into rendered history. */
+  providerSwitchDividers?: AgentSessionProviderSwitchDivider[]
 }
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
@@ -135,9 +152,37 @@ export function isAgentSessionProviderHandoff(
   )
 }
 
+export function isAgentSessionProviderSwitchDivider(
+  divider: unknown
+): divider is AgentSessionProviderSwitchDivider {
+  if (!isProviderSwitchObject(divider)) {
+    return false
+  }
+  return (
+    typeof divider.id === 'string' &&
+    divider.id.length > 0 &&
+    divider.id.length <= MAX_DIVIDER_ID_LENGTH &&
+    isStructuredAgentId(divider.fromAgent) &&
+    isStructuredAgentId(divider.toAgent) &&
+    (divider.toModel === undefined ||
+      (typeof divider.toModel === 'string' &&
+        divider.toModel.length > 0 &&
+        divider.toModel.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    typeof divider.epoch === 'string' &&
+    divider.epoch.length > 0 &&
+    divider.epoch.length <= MAX_DIVIDER_ID_LENGTH &&
+    typeof divider.anchorSequence === 'number' &&
+    Number.isSafeInteger(divider.anchorSequence) &&
+    divider.anchorSequence >= 0 &&
+    typeof divider.observedAt === 'number' &&
+    Number.isSafeInteger(divider.observedAt)
+  )
+}
+
 export function hasValidOptionalProviderSwitchFields(record: {
   providerHandoff?: unknown
   providerSwitchedAtFence?: unknown
+  providerSwitchDividers?: unknown
 }): boolean {
   return (
     (record.providerHandoff === undefined ||
@@ -145,7 +190,11 @@ export function hasValidOptionalProviderSwitchFields(record: {
     (record.providerSwitchedAtFence === undefined ||
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
-        record.providerSwitchedAtFence > 0))
+        record.providerSwitchedAtFence > 0)) &&
+    (record.providerSwitchDividers === undefined ||
+      (Array.isArray(record.providerSwitchDividers) &&
+        record.providerSwitchDividers.length <= MAX_PROVIDER_SWITCH_DIVIDERS &&
+        record.providerSwitchDividers.every(isAgentSessionProviderSwitchDivider)))
   )
 }
 

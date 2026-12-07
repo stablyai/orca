@@ -186,7 +186,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(dispatchedText(current.dispatch.mock.calls[before + 1]!)).toContain('Batch Claude')
   })
 
-  it('reopened chat starts a fresh account lookup instead of reusing a closed session flight', async () => {
+  it('reopened chat resolves a fresh enqueue account without retaining closed-session lookup state', async () => {
     let rejectStale: ((err: Error) => void) | undefined
     let call = 0
     const current = await createRig({
@@ -205,10 +205,9 @@ describe('send-bound in-chat switching edge invariants', () => {
     const first = await current.workingSend()
     await current.settleAccepted(first, 'first')
 
-    const s1 = await current.send('First session Codex', undefined, {
+    const s1 = current.send('First session Codex', undefined, {
       targetSelection: { agent: 'codex' }
-    }).result
-    expect(s1).toMatchObject({ ok: true, value: { submission: {} } })
+    })
     await eventually(() => expect(call).toBe(1))
 
     await current.host.close(SESSION, 'evict')
@@ -219,6 +218,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     }).result
     expect(s2).toMatchObject({ ok: true, value: { submission: {} } })
     rejectStale?.(new Error('stale failure from closed session'))
+    await s1.result
 
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(call).toBe(2)

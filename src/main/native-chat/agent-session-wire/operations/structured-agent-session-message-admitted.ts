@@ -21,8 +21,52 @@ export async function sendTellingAdmitted(
   return sent
 }
 
-/** Tells the host's listener of a message a send handed over. The drain tells a queued one when it
- *  hands it over; a recovery send brings no new message. */
+/** Tells the host's listener once when a queued card is actually handed to the child. */
+export function createQueuedAdmissionNotifier(
+  ctx: {
+    onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+    record?: () => AgentSessionRecord | null
+  },
+  submission: {
+    queuedMessageId?: string
+    usageLimitContinuation?: unknown
+    clientMessageId: string
+  },
+  body: AgentJournalMessageItem,
+  initialJoinsRunningTurn: boolean
+): { resetTurn: () => void; notify: () => void } {
+  let joinsRunningTurn = initialJoinsRunningTurn
+  let notified = false
+  return {
+    resetTurn: () => {
+      joinsRunningTurn = false
+    },
+    notify: () => {
+      if (
+        notified ||
+        submission.queuedMessageId === undefined ||
+        submission.usageLimitContinuation !== undefined
+      ) {
+        return
+      }
+      const record = ctx.record?.()
+      if (!record) {
+        return
+      }
+      notified = true
+      ctx.onMessageAdmitted?.({
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        clientMessageId: submission.clientMessageId,
+        body,
+        joinsRunningTurn
+      })
+    }
+  }
+}
+
+/** Tells the host's listener of a message a send handed over. The handover tells a queued one when
+ *  it hands it over; a recovery send brings no new message. */
 function tellSentMessageAdmitted(
   deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'>,
   record: AgentSessionRecord | null,
@@ -38,9 +82,6 @@ function tellSentMessageAdmitted(
   if (
     record &&
     !('queued' in sent) &&
-    !(
-      sent.submission?.targetSelection && sent.submission.targetSelection.agent !== record.provider
-    ) &&
     !params.continuation &&
     params.usageLimitContinuationOfTurnItemId === undefined
   ) {

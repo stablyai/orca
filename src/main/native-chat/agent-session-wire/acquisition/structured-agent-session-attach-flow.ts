@@ -1,4 +1,5 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
+import { registerJournalSwitchDividers } from '../operations/structured-agent-session-switch-dividers'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   settlePostAcquisitionAttachFailure,
@@ -298,6 +299,10 @@ export async function performAttach(
 
     const fence = record.lease.runtimeFence
     const tabId = store.getSessionTabId(sessionId)
+    registerJournalSwitchDividers(
+      attached.journal,
+      () => store.getRecord(sessionId)?.providerSwitchDividers
+    )
     const { page, cursor } = await captureAttachedHydration(
       store,
       sessionId,

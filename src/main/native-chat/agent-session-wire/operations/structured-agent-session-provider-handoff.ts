@@ -1,10 +1,7 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
@@ -177,32 +174,6 @@ export function queuedPickPermissionMode(
     : picked
 }
 
-export async function appendHarnessSwitchDivider(
-  journal: AgentSessionJournal,
-  args: {
-    dividerItemId: string
-    fromProvider: StructuredAgentId
-    toProvider: StructuredAgentId
-    toModel?: string
-    fence: number
-  }
-): Promise<void> {
-  await journal.appendItem(
-    { provider: 'orca', clientMessageId: args.dividerItemId },
-    {
-      kind: 'status',
-      presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-      text: `Switched from ${providerDisplayName(args.fromProvider)} to ${providerDisplayName(args.toProvider)}`,
-      harnessSwitch: {
-        fromAgent: args.fromProvider,
-        toAgent: args.toProvider,
-        ...(args.toModel ? { toModel: args.toModel } : {})
-      }
-    },
-    { fence: args.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-}
-
 export async function hasConversationHistorySinceClear(
   journal: AgentSessionJournal,
   currentFence: number
@@ -276,6 +247,38 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     return null
   }
   return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
+}
+
+/** Loads any pending provider-switch handoff context, clearing stale handoff if already consumed. */
+export async function loadStructuredAgentSessionProviderHandoff(
+  ctx: {
+    journal: Pick<AgentSessionJournal, 'reads'>
+    fence: number
+    record?: () => AgentSessionRecord | null
+    clearProviderHandoff?: () => Promise<void>
+  },
+  clientMessageId: string,
+  skipHandoff: boolean
+): Promise<{ pending: boolean; text: string | null }> {
+  const rec = ctx.record?.()
+  let pending = rec?.providerHandoff?.contextRequired === true && !skipHandoff
+  if (
+    pending &&
+    rec?.providerSwitchedAtFence !== undefined &&
+    (await hasProviderHandoffBeenConsumed(
+      ctx.journal,
+      rec.providerSwitchedAtFence,
+      clientMessageId,
+      ctx.fence
+    ))
+  ) {
+    await ctx.clearProviderHandoff?.()
+    pending = false
+  }
+  const text = pending
+    ? await buildStructuredAgentSessionProviderHandoffText(ctx.journal, clientMessageId, ctx.fence)
+    : null
+  return { pending, text }
 }
 
 /** Prepends handoff context to the outgoing prompt without altering the persisted journal item. */

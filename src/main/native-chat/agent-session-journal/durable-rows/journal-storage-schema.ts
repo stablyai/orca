@@ -285,18 +285,27 @@ export const storedItem = lazyZodSchema(() =>
   AgentJournalRenderItemSchema.extend({ body: storedItemBody })
 )
 
+export const storedTargetSelection = lazyZodSchema(() => {
+  const home = z.object({
+    variable: text,
+    path: text,
+    kind: text,
+    locator: z.object({ kind: text, managedProfileId: text }).optional()
+  })
+  return z.object({
+    agent: z.string(),
+    options: z.record(z.string(), z.string()).optional(),
+    permissionMode: z.string().optional(),
+    accountHome: home.optional()
+  })
+})
+
 export const storedSubmission = lazyZodSchema(() =>
   AgentJournalSubmissionSchema.extend({
     rejection: storedFailureFact.optional(),
     acceptedSequence: count,
     origin: z.enum(['client', 'host']).optional(),
-    targetSelection: z
-      .object({
-        agent: z.string(),
-        options: z.record(z.string(), z.string()).optional(),
-        permissionMode: z.string().optional()
-      })
-      .optional()
+    targetSelection: storedTargetSelection.optional()
   })
 )
 
