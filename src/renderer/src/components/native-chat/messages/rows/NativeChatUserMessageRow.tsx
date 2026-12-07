@@ -222,7 +222,7 @@ export function NativeChatUserMessageRow({
               )}
         </p>
       ) : null}
-      {!from ? (
+      {!from && !(sending && deliveryNotice?.text !== undefined) ? (
         <UserMessageMeta
           markdown={markdown}
           messageId={message.id}
