@@ -717,7 +717,9 @@
       "discardDrawingTitle": "Discard drawing (Esc)",
       "positionCenter": "Center",
       "annotateHint": "Click an element · Shift+click for multiple · ↑↓ navigate DOM",
-      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot"
+      "annotateHintNoNav": "Click an element · Shift+click for multiple",
+      "grabHint": "Click or hover · Shift+click for multiple · ↑↓ navigate · C copy · S screenshot",
+      "grabHintNoNav": "Click or hover · Shift+click for multiple · C copy · S screenshot"
     },
     "profileCookieClear": {
       "label": "Cookies",
