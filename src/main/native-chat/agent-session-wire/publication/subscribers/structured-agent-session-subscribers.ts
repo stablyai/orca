@@ -24,7 +24,6 @@ import { AgentSessionPromptSuggestionDelivery } from './agent-session-prompt-sug
 import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-delivery'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import { SwitchDividerTracker } from '../../operations/structured-agent-session-switch-dividers'
-import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
@@ -51,7 +50,13 @@ export class AgentSessionSubscribers {
     fail: (subscriber, error) => this.fail(subscriber, error)
   })
   private readonly bySession = new Map<string, Map<string, Subscriber>>()
-  private readonly switchDividers = new SwitchDividerTracker()
+  private readonly switchDividers = new SwitchDividerTracker(
+    () => this.deliveryPort(),
+    (id) => this.subscribers(id),
+    () => this.now(),
+    (s) => this.isActive(s),
+    (s, deliver) => this.enqueue(s, deliver)
+  )
   private readonly forkMarkers = new ForkMarkerSubscriptions(
     () => this.deliveryPort(),
     (id) => this.subscribers(id),
@@ -140,7 +145,7 @@ export class AgentSessionSubscribers {
       if (input.cursor) {
         await resumeSubscriber(port, subscriber, journal, hostNow, async () => {
           await this.forkMarkers.refresh(subscriber, journal, true)
-          await this.refreshSwitchDividers(subscriber, journal)
+          await this.switchDividers.refreshSubscriber(subscriber, journal, true)
         })
       } else {
         await publishSubscriberSnapshot(port, subscriber, journal, input.fence, hostNow)
@@ -234,29 +239,12 @@ export class AgentSessionSubscribers {
     this.frames.republishCommands(retired)
   }
 
-  publishSwitchDividers(sessionId: string, journal: AgentSessionJournal): void {
-    for (const subscriber of this.subscribers(sessionId)) {
-      this.enqueue(subscriber, () => this.refreshSwitchDividers(subscriber, journal))
-    }
-  }
-
-  private async refreshSwitchDividers(s: Subscriber, journal: AgentSessionJournal): Promise<void> {
-    const delta = this.isActive(s)
-      ? this.switchDividers.diff(s, journal, journal.cursor().epoch, subscriberHistoryReader(s))
-      : null
-    if (delta) {
-      await this.deliveryPort().emit(
-        s,
-        {
-          type: 'batch',
-          sessionId: s.sessionId,
-          batch: { ...emptyAgentSessionBatch(s.cursor), ...delta },
-          fence: s.fence,
-          hostNow: this.now()
-        },
-        { journal }
-      )
-    }
+  publishSwitchDividers(
+    sessionId: string,
+    journal: AgentSessionJournal,
+    retractedId?: string
+  ): void {
+    this.switchDividers.publish(sessionId, journal, retractedId)
   }
 
   refreshForkSources(
@@ -332,6 +320,7 @@ export class AgentSessionSubscribers {
     if (session?.size === 0) {
       this.bySession.delete(subscriber.sessionId)
       this.forkMarkers.delete(subscriber)
+      this.switchDividers.dropSession(subscriber.sessionId)
     }
     this.promptSuggestions.reconcile(subscriber.sessionId)
   }

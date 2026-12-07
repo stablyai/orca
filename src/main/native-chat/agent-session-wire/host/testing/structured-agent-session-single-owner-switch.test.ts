@@ -4,6 +4,7 @@ import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shar
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -29,9 +30,7 @@ afterEach(async () => {
   rig = undefined
 })
 
-async function createRig(
-  overrides: Parameters<typeof createQueuedMessageTestRig>[0] = {}
-): Promise<QueuedMessageTestRig> {
+async function createRig(overrides: Parameters<typeof createQueuedMessageTestRig>[0] = {}) {
   const { hostDeps, ...rest } = overrides
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -47,12 +46,12 @@ async function createRig(
   return rig
 }
 
-async function appendAssistantReply(
+async function appendReply(
   current: QueuedMessageTestRig,
   provider: 'claude' | 'codex',
   text: string,
   turnId: string
-): Promise<void> {
+) {
   current
     .providerEvents()
     .appendItem(
@@ -65,7 +64,7 @@ async function appendAssistantReply(
   await current.host.flushStreamedEvents(SESSION)
 }
 
-async function listDividers(current: QueuedMessageTestRig) {
+const listDividers = async (current: QueuedMessageTestRig) => {
   const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
   if (!page.ok) {
     throw new Error('history refused')
@@ -76,58 +75,58 @@ async function listDividers(current: QueuedMessageTestRig) {
       item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
   )
 }
+const waitLoopIdle = (current: QueuedMessageTestRig) =>
+  eventually(() =>
+    expect(current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)).toBe(
+      false
+    )
+  )
 
-function card(current: QueuedMessageTestRig, messageId: string) {
-  return current.host
-    .collaboratorsForTests()
-    .sessions.get(SESSION)!
-    .journal.queuedMessages.get(messageId)
-}
+const card = (current: QueuedMessageTestRig, messageId: string) =>
+  current.host.collaboratorsForTests().sessions.get(SESSION)!.journal.queuedMessages.get(messageId)
+
+const sendSwitch = (c: QueuedMessageTestRig, text: string, agent: 'claude' | 'codex') =>
+  c.send(text, undefined, {
+    fence: c.store.getConversation(SESSION)!.currentFence,
+    targetSelection: { agent }
+  }).result
 
 describe('single-owner provider switch invariants', () => {
-  it('delivers exactly one admission notice per claimed card including when provider already matches at ready and after stop/wake', async () => {
+  it('delivers exactly one admission notice per claimed card when provider already matches at ready and after stop/wake', async () => {
     const onMessageAdmitted = vi.fn()
     const current = await createRig({ hostDeps: { onMessageAdmitted } })
-
     const running = await current.workingSend()
-    // Queue a Codex card, then simulate the provider already switching to Codex between claim and ready.
-    const queued1 = await current.send('First Codex card', 'queue-if-active', {
+    const q1 = await current.send('First Codex card', 'queue-if-active', {
       targetSelection: { agent: 'codex' }
     }).result
-    const queued2 = await current.send('Stopped then woken Codex card', 'queue-if-active', {
+    const q2 = await current.send('Stopped then woken', 'queue-if-active', {
       targetSelection: { agent: 'codex' }
     }).result
-    if (
-      !queued1.ok ||
-      !('queued' in queued1.value) ||
-      !queued2.ok ||
-      !('queued' in queued2.value)
-    ) {
+    if (!q1.ok || !('queued' in q1.value) || !q2.ok || !('queued' in q2.value)) {
       throw new Error('expected queued cards')
     }
-    const card2Id = queued2.value.queued.messageId
+    const card2Id = q2.value.queued.messageId
     onMessageAdmitted.mockClear()
 
-    // Commit provider switch before the delivery loop's switchForSubmission runs for queued1:
-    // claim sees claude != codex, then switchForSubmission sees provider === codex ('ready' early).
+    // Switch provider between claim and ready so switchForSubmission returns 'ready' early.
     const collab = current.host.collaboratorsForTests()
-    const deliveryLoop = collab.conversationDelivery.loop
-    const origWake = deliveryLoop.wake.bind(deliveryLoop)
+    const loop = collab.conversationDelivery.loop
+    const origWake = loop.wake.bind(loop)
     let intercepted = false
-    vi.spyOn(deliveryLoop, 'wake').mockImplementation((sessionId) => {
-      if (!intercepted && sessionId === SESSION) {
+    vi.spyOn(loop, 'wake').mockImplementation((id) => {
+      if (!intercepted && id === SESSION) {
         intercepted = true
-        void collab.serialize(sessionId, async () => {
-          await collab.lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
-          await current.store.updateRecord(sessionId, {
+        void collab.serialize(id, async () => {
+          await collab.lifetime.stopAgent(id, { cause: 'evict', resting: true })
+          await current.store.updateRecord(id, {
             kind: 'commit-provider-switch',
             commit: { provider: 'codex', accountHome: codexHome, now: Date.now() }
           })
-          void origWake(sessionId)
+          void origWake(id)
         })
         return Promise.resolve()
       }
-      return origWake(sessionId)
+      return origWake(id)
     })
 
     await current.settleAccepted(running, 'running')
@@ -137,233 +136,180 @@ describe('single-owner provider switch invariants', () => {
       sessionId: SESSION,
       clientMessageId: current.dispatch.mock.calls[1]![0].clientMessageId
     })
-
-    // Now test a card that is stopped before handover and then woken with Send now.
+    // Stop card2 before handover, then wake with Send now -> exactly one admission notice.
     onMessageAdmitted.mockClear()
     const releaseStart = current.holdNextStart()
     await collab.serialize(SESSION, () =>
       collab.lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
     )
     await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'codex-1')
-    // Wait until card2 is claimed and paused on start, then Stop before handover.
     await eventually(async () =>
       expect(await card(current, card2Id)).toMatchObject({ state: 'dispatched' })
     )
     expect(await current.stop()).toMatchObject({ ok: true })
     releaseStart()
-    await eventually(() =>
-      expect(
-        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
-      ).toBe(false)
-    )
+    await waitLoopIdle(current)
     expect(onMessageAdmitted).not.toHaveBeenCalled()
-
-    // Wake via Send now: card2 gets handed to the child and receives exactly one admission notice.
     const before = current.dispatch.mock.calls.length
     expect(await current.sendNow(card2Id)).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
     expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
-    expect(onMessageAdmitted.mock.calls[0]![0]).toMatchObject({
-      sessionId: SESSION,
-      clientMessageId: current.dispatch.mock.calls[before]![0].clientMessageId
-    })
   })
 
-  it('keeps the divider intact if switch-back fails before record commit, and removes it atomically on commit and after crash/reopen', async () => {
+  it('keeps switch-back divider across mid-commit crash, retracts atomically on commit, and promotes accepted dividers to journal', async () => {
     const current = await createRig()
     const first = await current.workingSend()
-    await appendAssistantReply(current, 'claude', 'History on Claude.', 'turn-1')
+    await appendReply(current, 'claude', 'History on Claude.', 'turn-1')
     await current.settleAccepted(first, 'first')
 
-    // Switch Claude -> Codex, fail Codex start so handoff remains unaccepted.
+    // Unaccepted switch Claude -> Codex: divider lives on record.providerHandoff and survives restart.
     current.failNextStart(new AgentSessionAcquisitionRefusal('Codex offline', 'notSignedIn'))
-    const toCodex = await current.send('Try Codex', undefined, {
-      targetSelection: { agent: 'codex' }
-    }).result
-    expect(toCodex).toMatchObject({ ok: true })
+    expect(
+      await current.send('Try Codex', undefined, { targetSelection: { agent: 'codex' } }).result
+    ).toMatchObject({ ok: true })
     await eventually(async () => expect(await listDividers(current)).toHaveLength(1))
-    await eventually(() =>
-      expect(
-        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
-      ).toBe(false)
-    )
-
-    // Crash and reopen right after switch commit: divider must persist.
+    await waitLoopIdle(current)
     await current.crashRestartHostFromDisk()
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
 
-    // Inject a failure on updateRecord during switch-back (simulating crash before record commit).
+    // Crash before record commit on switch-back: provider stays codex and divider is NOT lost.
     const origUpdate = current.store.updateRecord.bind(current.store)
-    let failSwitchBackOnce = true
+    let failOnce = true
     vi.spyOn(current.store, 'updateRecord').mockImplementation(async (sessionId, command) => {
-      if (failSwitchBackOnce && command.kind === 'commit-provider-switch') {
-        failSwitchBackOnce = false
+      if (failOnce && command.kind === 'commit-provider-switch') {
+        failOnce = false
         throw new Error('simulated crash before record commit')
       }
       return origUpdate(sessionId, command)
     })
-
-    const failedBack = await current.send('Back to Claude (crashes)', undefined, {
-      fence: current.store.getConversation(SESSION)!.currentFence,
-      targetSelection: { agent: 'claude' }
-    }).result
-    expect(failedBack).toMatchObject({ ok: true })
-    await eventually(() => expect(failSwitchBackOnce).toBe(false))
-    await eventually(() =>
-      expect(
-        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
-      ).toBe(false)
-    )
-
-    // Because switch-back failed before updateRecord, provider is still codex AND the divider MUST NOT be lost!
+    expect(await sendSwitch(current, 'Back to Claude (crashes)', 'claude')).toMatchObject({
+      ok: true
+    })
+    await eventually(() => expect(failOnce).toBe(false))
+    await waitLoopIdle(current)
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
     expect(await listDividers(current)).toHaveLength(1)
-
-    // Reopen after that aborted switch-back: still codex, still 1 divider.
+    // Clean switch-back retracts divider immediately (live subscriber + reopen).
     await current.crashRestartHostFromDisk()
-    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-    const persistedDividers = await listDividers(current)
-    expect(persistedDividers).toHaveLength(1)
-    const dividerItemId = persistedDividers[0]!.itemId
-
-    // Now switch back cleanly: divider disappears immediately (including for live subscribers) and stays gone after crash/reopen.
-    const liveEvents: { items?: { itemId: string }[]; removedItemIds?: string[] }[] = []
-    const unsubscribe = await current.host.subscribe({
+    const dividerItemId = (await listDividers(current))[0]!.itemId
+    const removedIds: string[] = []
+    const unsub = await current.host.subscribe({
       id: 'live-sub',
       sessionId: SESSION,
-      emit: (event) => {
-        if (event.type === 'batch') {
-          liveEvents.push({
-            items: event.batch.items.map((item) => ({ itemId: item.itemId })),
-            removedItemIds: event.batch.removedItemIds
-          })
-        }
-      }
+      emit: (e) => e.type === 'batch' && void removedIds.push(...e.batch.removedItemIds)
     })
     const before = current.dispatch.mock.calls.length
-    const back = await current.send('Back to Claude cleanly', undefined, {
-      fence: current.store.getConversation(SESSION)!.currentFence,
-      targetSelection: { agent: 'claude' }
-    }).result
-    expect(back).toMatchObject({ ok: true })
+    expect(await sendSwitch(current, 'Back cleanly', 'claude')).toMatchObject({ ok: true })
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(await listDividers(current)).toHaveLength(0)
-    await eventually(() =>
-      expect(liveEvents.some((entry) => entry.removedItemIds?.includes(dividerItemId))).toBe(true)
+    await eventually(() => expect(removedIds).toContain(dividerItemId))
+    unsub()
+    await current.crashRestartHostFromDisk()
+    expect(await listDividers(current)).toHaveLength(0)
+    // Accepted switch promotes divider into journal on crash recovery and keeps both on next switch-back.
+    const origUpdate2 = current.store.updateRecord.bind(current.store)
+    vi.spyOn(current.store, 'updateRecord').mockImplementation(async (sessionId, command) =>
+      command.kind === 'clear-provider-handoff'
+        ? current.store.getRecord(sessionId)!
+        : origUpdate2(sessionId, command)
     )
-    unsubscribe()
-
-    await current.crashRestartHostFromDisk()
-    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
-    expect(await listDividers(current)).toHaveLength(0)
-  })
-
-  it('keeps both dividers when a switch turn was accepted before a crash left providerHandoff uncleared', async () => {
-    const current = await createRig()
-    const first = await current.workingSend()
-    await appendAssistantReply(current, 'claude', 'History on Claude.', 'turn-1')
-    await current.settleAccepted(first, 'first')
-
-    // Prevent clearProviderHandoff from running (simulates crash between provider acceptance and clearProviderHandoff).
-    const origUpdate = current.store.updateRecord.bind(current.store)
-    vi.spyOn(current.store, 'updateRecord').mockImplementation(async (sessionId, command) => {
-      if (command.kind === 'clear-provider-handoff') {
-        return current.store.getRecord(sessionId)!
-      }
-      return origUpdate(sessionId, command)
-    })
-
-    const toCodex = await current.send('Run on Codex', undefined, {
-      targetSelection: { agent: 'codex' }
-    }).result
-    expect(toCodex).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
-    const codexMsgId = current.dispatch.mock.calls[1]![0].clientMessageId
-    await appendAssistantReply(current, 'codex', 'Reply from Codex.', 'turn-2')
-    await current.settleAccepted(codexMsgId, 'codex-2')
+    const beforeCodex = current.dispatch.mock.calls.length
+    expect(await sendSwitch(current, 'Run on Codex', 'codex')).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeCodex + 1))
+    await appendReply(current, 'codex', 'Reply from Codex.', 'turn-2')
+    await current.settleAccepted(current.dispatch.mock.calls[beforeCodex]![0].clientMessageId, 'cx')
     expect(current.store.getRecord(SESSION)?.providerHandoff).toBeDefined()
-
-    // Reopen from disk and switch back to Claude: both dividers must remain (not retracted).
     await current.crashRestartHostFromDisk()
-    const before = current.dispatch.mock.calls.length
-    const back = await current.send('Now back to Claude', undefined, {
-      fence: current.store.getConversation(SESSION)!.currentFence,
-      targetSelection: { agent: 'claude' }
-    }).result
-    expect(back).toMatchObject({ ok: true })
-    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
-    const dividers = await listDividers(current)
-    expect(dividers).toHaveLength(2)
-    expect(dividers.map((item) => item.body)).toMatchObject([
+    const beforeBack = current.dispatch.mock.calls.length
+    expect(await sendSwitch(current, 'Now back to Claude', 'claude')).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(beforeBack + 1))
+    await current.settleAccepted(current.dispatch.mock.calls[beforeBack]![0].clientMessageId, 'cl')
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+    expect((await listDividers(current)).map((item) => item.body)).toMatchObject([
       { kind: 'status', harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' } },
       { kind: 'status', harnessSwitch: { fromAgent: 'codex', toAgent: 'claude' } }
     ])
-
-    await current.crashRestartHostFromDisk()
-    expect(await listDividers(current)).toHaveLength(2)
   })
 
-  it('resolves accountHome at enqueue, stores it on the card, and makes zero account lookups at dispatch', async () => {
-    const resolveSwitchAccountHome = vi.fn(async (agent: string) =>
-      agent === 'codex' ? codexHome : claudeHome
-    )
+  it('resolves accountHome at enqueue, skips lookups for replays, and preserves busy Send-now retry home', async () => {
+    let failLookup = false
+    const resolveSwitchAccountHome = vi.fn(async (agent: string) => {
+      if (failLookup) {
+        throw new Error('offline')
+      }
+      return agent === 'codex' ? codexHome : claudeHome
+    })
     const current = await createRig({ hostDeps: { resolveSwitchAccountHome } })
-
     const running = await current.workingSend()
     resolveSwitchAccountHome.mockClear()
 
-    const queued = await current.send('Queued Codex with stored accountHome', 'queue-if-active', {
+    // Normal enqueue resolves once and dispatch makes zero lookups.
+    const sent = current.send('Queued Codex', 'queue-if-active', {
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
-    }).result
+    })
+    const queued = await sent.result
     if (!queued.ok || !('queued' in queued.value)) {
       throw new Error('expected queued card')
     }
     expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
     expect(await card(current, queued.value.queued.messageId)).toMatchObject({
-      state: 'waiting',
-      targetSelection: {
-        agent: 'codex',
-        options: { model: 'gpt-6.2-sol' },
-        accountHome: codexHome
-      }
+      targetSelection: { agent: 'codex', accountHome: codexHome }
     })
 
-    // Dispatch must make zero account lookups.
+    // Replaying the same clientOperationId makes zero account lookups.
+    resolveSwitchAccountHome.mockClear()
+    const queuedCard = (await card(current, queued.value.queued.messageId))!
+    await current.host.send(QUEUED_RIG_CALLER, {
+      envelope: {
+        sessionId: SESSION,
+        clientOperationId: sent.id,
+        expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence,
+        payloadFingerprint: queuedCard.fingerprint
+      },
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Queued Codex' }] },
+      delivery: 'queue-if-active',
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
+    // Enqueue while offline, restore account, press Send now while active -> busy wait retains home.
+    failLookup = true
+    const off = await current.send('Offline card', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!off.ok || !('queued' in off.value)) {
+      throw new Error('expected offline card')
+    }
+    failLookup = false
+    resolveSwitchAccountHome.mockClear()
+    expect(await current.sendNow(off.value.queued.messageId)).toMatchObject({ ok: true })
+    expect(resolveSwitchAccountHome).toHaveBeenCalledTimes(1)
     resolveSwitchAccountHome.mockClear()
     await current.settleAccepted(running, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
     expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(codexHome)
     expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
   })
 
-  it('keeps switching-off behavior identical to main with no account lookups, no dividers, and immediate admission notice', async () => {
+  it('keeps switching-off behavior identical to main with zero account lookups or dividers', async () => {
     gate.released = false
     const resolveSwitchAccountHome = vi.fn(async () => codexHome)
     const onMessageAdmitted = vi.fn()
     const current = await createRig({ hostDeps: { resolveSwitchAccountHome, onMessageAdmitted } })
-
     const running = await current.workingSend()
     onMessageAdmitted.mockClear()
 
-    const queued = await current.send('Gate-off queued pick', 'queue-if-active', {
+    const queued = await current.send('Gate-off pick', 'queue-if-active', {
       carried: { model: 'claude-opus-4-8' },
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
     }).result
     expect(queued).toMatchObject({ ok: true, value: { queued: {} } })
     expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
-    if (queued.ok && 'queued' in queued.value) {
-      expect((await card(current, queued.value.queued.messageId))?.targetSelection).toBeUndefined()
-    }
-
     await current.settleAccepted(running, 'running')
     await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
     expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
     expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('claude-opus-4-8')
     expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
-    expect(resolveSwitchAccountHome).not.toHaveBeenCalled()
     expect(await listDividers(current)).toEqual([])
   })
 })

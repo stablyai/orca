@@ -5,19 +5,18 @@ import {
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   restoreJournalSqlFailure,
   type JournalWriterSettled
 } from '../../agent-session-journal/journal-sql-failure'
 import { resettleOpenStructuredAgentSessionConversation } from '../host/structured-agent-session-conversation-open'
-import type {
-  StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
-} from '../host/structured-agent-session-host-types'
+import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
+import {
+  deleteRetriedCardAccountHome,
+  peekRetriedCardAccountHome
+} from './structured-agent-session-message-admitted'
 import {
   commitProviderSwitchOnRecord,
   type createHostProviderSwitchHooks,
@@ -30,89 +29,6 @@ import {
   queuedPickApprovalRefusal,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
-
-/** Resolve the target agent's account home at enqueue (off the session lane) so dispatch needs no lookup. */
-export async function resolveTargetAccountHomeForEnqueue(
-  deps: Pick<
-    StructuredAgentSessionHostDeps,
-    'store' | 'agents' | 'adapter' | 'resolveSwitchAccountHome' | 'isProviderSwitchReleased'
-  >,
-  input: {
-    envelope: { sessionId: string }
-    targetSelection?: StructuredAgentSessionTargetSelection
-  }
-): Promise<AgentSessionAccountHome | undefined> {
-  const {
-    envelope: { sessionId },
-    targetSelection: target
-  } = input
-  if (!target || !(deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())) {
-    return undefined
-  }
-  if (target.accountHome) {
-    return target.accountHome
-  }
-  const record = deps.store.getRecord(sessionId)
-  if (!record) {
-    return undefined
-  }
-  if (target.agent === record.provider) {
-    return record.accountHome
-  }
-  if (
-    queuedPickApprovalRefusal(target.agent, record) ||
-    !hostSupportsTargetAgent(deps, record, target.agent)
-  ) {
-    return undefined
-  }
-  const resolveHome = deps.resolveSwitchAccountHome
-  if (!resolveHome) {
-    return undefined
-  }
-  try {
-    const mode = queuedPickPermissionMode(
-      target.agent,
-      target.permissionMode,
-      record.permissionMode
-    )
-    return await resolveHome(target.agent, record, mode)
-  } catch {
-    return undefined
-  }
-}
-
-/** Only resolves off-lane when retrying a card whose earlier enqueue could not resolve an account. */
-export async function resolveQueuedCardAccountHomeForRetry(
-  context: Pick<ProviderSwitchHostContext, 'deps' | 'sessions'>,
-  params: { envelope: { sessionId: string }; messageId: string }
-): Promise<AgentSessionAccountHome | undefined> {
-  const { sessionId } = params.envelope
-  const row = await Promise.resolve(
-    context.sessions.get(sessionId)?.journal.queuedMessages.get(params.messageId)
-  )
-  return row?.targetSelection && !row.targetSelection.accountHome
-    ? resolveTargetAccountHomeForEnqueue(context.deps, {
-        envelope: { sessionId },
-        targetSelection: row.targetSelection
-      })
-    : undefined
-}
-
-export function queuedSubmissionTargetField(
-  deps: Pick<StructuredAgentSessionHostDeps, 'isProviderSwitchReleased'>,
-  record: AgentSessionRecord | null,
-  row: { targetSelection?: StructuredAgentSessionTargetSelection },
-  retriedAccountHome: AgentSessionAccountHome | undefined
-): { targetSelection: StructuredAgentSessionTargetSelection } | undefined {
-  const target = row.targetSelection
-  if (!target || !(deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())) {
-    return undefined
-  }
-  const accountHome =
-    target.accountHome ??
-    (record && target.agent === record.provider ? record.accountHome : retriedAccountHome)
-  return { targetSelection: accountHome ? { ...target, accountHome } : target }
-}
 
 async function failSwitch(
   session: StructuredAgentSessionHostSession,
@@ -176,7 +92,8 @@ export function createHostSwitchHandoverHooks(
       childWorkOpen,
       readStopping,
       publish: (id, journal) => subscribers.publish(id, journal),
-      publishSwitchDividers: (id, journal) => subscribers.publishSwitchDividers?.(id, journal),
+      publishSwitchDividers: (id, journal, retractedItemId) =>
+        subscribers.publishSwitchDividers?.(id, journal, retractedItemId),
       publishWorkChanged: (id) => publishGenerationEnded(id),
       now: () => input.deps.now?.() ?? Date.now()
     }
@@ -214,7 +131,10 @@ export function createHostSwitchHandoverHooks(
       if (initialRefusal) {
         return failSwitch(session, record.lease.runtimeFence, submission, initialRefusal)
       }
-      const accountHome = target.accountHome
+      const cardId = submission.queuedMessageId
+      const accountHome =
+        target.accountHome ??
+        (cardId !== undefined ? peekRetriedCardAccountHome(sessionId, cardId) : undefined)
       if (!accountHome) {
         return failSwitch(
           session,
@@ -257,6 +177,9 @@ export function createHostSwitchHandoverHooks(
         submissionSequence: submission.submittedSequence,
         submissionId: submission.clientMessageId
       })
+      if (cardId !== undefined) {
+        deleteRetriedCardAccountHome(sessionId, cardId)
+      }
       return 'ready'
     }
   }

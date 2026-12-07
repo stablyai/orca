@@ -12,7 +12,7 @@ import type { JournalDomainHistoryWork } from '../../../agent-session-journal/jo
 import type { JournalSqlWorkResult } from '../../../agent-session-journal/journal-work-read'
 import {
   projectProviderSwitchDividers,
-  readJournalSwitchDividers
+  readJournalPendingSwitchHandoff
 } from '../../operations/structured-agent-session-switch-dividers'
 
 export type AgentSessionHistoryScope = 'every-agent' | 'own-agent'
@@ -143,8 +143,9 @@ async function projectPage(
   forward: boolean,
   beforeSequence?: number
 ): Promise<AgentSessionHistoryPage> {
-  const dividers = forward ? undefined : readJournalSwitchDividers(journal)
-  if (!reader.snapshot && !dividers) {
+  const pendingHandoff = forward ? undefined : readJournalPendingSwitchHandoff(journal)
+  const projectPending = pendingHandoff !== undefined && (!page.hasOlder || page.items.length > 0)
+  if (!reader.snapshot && !projectPending) {
     return page
   }
   const snapshot: AgentJournalSnapshot = {
@@ -157,9 +158,9 @@ async function projectPage(
     ? new Set([...page.items.map((item) => item.itemId), ...page.removedItemIds])
     : undefined
   const base = reader.snapshot ? await reader.snapshot(journal, snapshot, touched) : snapshot
-  const projected = dividers
-    ? projectProviderSwitchDividers(base, dividers, {
-        minSequence: page.hasOlder ? (page.items[0]?.sequence ?? 0) : 0,
+  const projected = projectPending
+    ? projectProviderSwitchDividers(base, pendingHandoff, {
+        minSequence: page.hasOlder ? page.items[0]!.sequence : 0,
         maxSequenceExclusive: beforeSequence ?? Number.POSITIVE_INFINITY
       })
     : base

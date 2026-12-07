@@ -14,8 +14,10 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { sendTellingAdmitted } from './structured-agent-session-message-admitted'
-import { resolveTargetAccountHomeForEnqueue } from './structured-agent-session-queued-target-commit'
+import {
+  resolveSwitchAccountForSend,
+  sendTellingAdmitted
+} from './structured-agent-session-message-admitted'
 import type {
   AgentSessionThreadGoalChange,
   AgentSessionThreadGoalResult
@@ -85,7 +87,7 @@ export async function sendStructuredAgentSessionTurn(
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
-  const home = await resolveTargetAccountHomeForEnqueue(context.deps, params)
+  const home = await resolveSwitchAccountForSend(context.deps, caller.callerKey, params, plan)
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
     runStructuredAgentSessionMutation(
       context,

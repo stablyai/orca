@@ -160,7 +160,8 @@ const block = lazyZodSchema(() =>
         .object({
           fromAgent: z.string(),
           toAgent: z.string(),
-          toModel: z.string().optional()
+          toModel: text,
+          anchorSequence: count
         })
         .optional(),
       compaction: z
@@ -286,17 +287,13 @@ export const storedItem = lazyZodSchema(() =>
 )
 
 export const storedTargetSelection = lazyZodSchema(() => {
-  const home = z.object({
-    variable: text,
-    path: text,
-    kind: text,
-    locator: z.object({ kind: text, managedProfileId: text }).optional()
-  })
+  const kind = z.literal('opencode').optional()
+  const locator = z.object({ kind: text, managedProfileId: text }).optional()
   return z.object({
     agent: z.string(),
     options: z.record(z.string(), z.string()).optional(),
-    permissionMode: z.string().optional(),
-    accountHome: home.optional()
+    permissionMode: text,
+    accountHome: z.object({ variable: text, path: text, kind, locator }).optional()
   })
 })
 

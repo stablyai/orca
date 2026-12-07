@@ -5,6 +5,7 @@ import type { JournalLateDispatchInput } from '../../agent-session-journal/journ
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { materializeHandoffDivider } from './structured-agent-session-provider-switch-commit'
 import { isPromptCommand } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { whileStructuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 
@@ -82,6 +83,12 @@ export async function settleStructuredAgentSessionLateDispatch(
           agentJournalSubmissionKey(input.clientMessageId)
         )
         if (body?.kind === 'message' && !body.command && !isPromptCommand(body)) {
+          await materializeHandoffDivider(
+            session.journal,
+            record.providerHandoff,
+            record.lease.runtimeFence,
+            () => context.publish(input.sessionId, session.journal)
+          )
           await context.deps.store.updateRecord(input.sessionId, {
             kind: 'clear-provider-handoff',
             expectedSwitchFence: record.providerSwitchedAtFence ?? null,

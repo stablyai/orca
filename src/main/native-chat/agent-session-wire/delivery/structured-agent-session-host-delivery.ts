@@ -47,6 +47,7 @@ import { settleStructuredAgentSessionLeftovers } from '../termination/structured
 import { createStructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import { createHostProviderSwitchHooks } from '../operations/structured-agent-session-provider-switch-commit'
 import { createHostSwitchHandoverHooks } from '../operations/structured-agent-session-queued-target-commit'
+import { clearSessionRetriedCardAccountHomes } from '../operations/structured-agent-session-message-admitted'
 import { registerJournalSwitchDividers } from '../operations/structured-agent-session-switch-dividers'
 import { createHostDeliveryAfterCommit } from './structured-agent-session-delivery-after-commit'
 
@@ -137,7 +138,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
   const switchDeps = { ...input, startFlights, reconcileLeases, openConversation }
-  const { clearProviderHandoff } = createHostProviderSwitchHooks(switchDeps)
+  const { clearProviderHandoff, reconcileOpenedHandoff } = createHostProviderSwitchHooks(switchDeps)
   const switchHooks = createHostSwitchHandoverHooks(switchDeps)
   const loop = new StructuredAgentSessionDeliveryLoop({
     activityChanged: (id) => sessions.get(id)?.workChanged?.(),
@@ -239,9 +240,10 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   ): Promise<void> => {
     registerJournalSwitchDividers(
       session.journal,
-      () => deps.store.getRecord(sessionId)?.providerSwitchDividers
+      () => deps.store.getRecord(sessionId)?.providerHandoff
     )
     sessions.set(sessionId, session)
+    await reconcileOpenedHandoff(sessionId, session.journal)
     input.clientDelivery.publishRestored(sessionId)
     keptOpens.adopted(sessionId, session)
     await settleInterruptedStructuredAgentSessionCommands(deps, sessionId, session)
@@ -281,6 +283,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   return {
     loop,
     closed: (sessionId) => {
+      clearSessionRetriedCardAccountHomes(sessionId)
       keptOpens.closed(sessionId)
     },
     afterCommit,

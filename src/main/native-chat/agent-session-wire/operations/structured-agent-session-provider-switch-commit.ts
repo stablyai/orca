@@ -3,6 +3,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
 import type {
   StructuredAgentSessionHostDeps,
@@ -14,6 +15,7 @@ import { structuredAgentSessionChildOwesWork } from '../recovery/structured-agen
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import * as switchRecord from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import {
+  appendHarnessSwitchDivider,
   buildProviderSwitchHandoff,
   hasConversationHistorySinceClear,
   hasProviderHandoffBeenConsumed
@@ -37,7 +39,8 @@ export type ProviderSwitchHostContext = Pick<
   reconcileLeases?: (sessionId?: string) => Promise<unknown>
   publishSwitchDividers?: (
     sessionId: string,
-    journal: StructuredAgentSessionHostSession['journal']
+    journal: StructuredAgentSessionHostSession['journal'],
+    retractedItemId?: string
   ) => void
 }
 
@@ -117,6 +120,15 @@ export async function commitProviderSwitchOnRecord(
       target.submissionId ?? '',
       record.lease.runtimeFence
     ))
+  // If a prior accepted switch crashed before clearing handoff, materialize its permanent divider first.
+  if (handoffConsumed && record.providerHandoff?.dividerItemId) {
+    await materializeHandoffDivider(
+      session.journal,
+      record.providerHandoff,
+      record.lease.runtimeFence,
+      () => context.publish(sessionId, session.journal)
+    )
+  }
   const previousHandoff =
     !handoffConsumed && switchRecord.isProviderHandoffBoundaryIntact(record)
       ? record.providerHandoff
@@ -141,25 +153,18 @@ export async function commitProviderSwitchOnRecord(
           fromProvider,
           targetProvider: target.provider,
           dividerItemId,
+          ...(target.options?.model ? { dividerToModel: target.options.model } : {}),
+          dividerEpoch: cursor.epoch,
+          dividerAnchorSequence: anchorSequence,
           switchBoundaryOperationId,
           now
         })
       : undefined
-  const retractDividerId =
-    (restorePrevious || fromProvider === target.provider) && hadDividerId ? hadDividerId : undefined
-  const divider =
-    hasHistory && !restorePrevious && dividerItemId
-      ? {
-          id: dividerItemId,
-          fromAgent: fromProvider,
-          toAgent: target.provider,
-          ...(target.options?.model ? { toModel: target.options.model } : {}),
-          epoch: cursor.epoch,
-          anchorSequence,
-          observedAt: now
-        }
+  const retractedItemId =
+    (restorePrevious || fromProvider === target.provider) && hadDividerId
+      ? agentJournalItemKey({ provider: 'orca', clientMessageId: hadDividerId })
       : undefined
-  // Record is the sole source of truth for the switch and its dividers (one atomic store write).
+  // Record is the sole source of truth for an unaccepted switch (one atomic store write, zero tombstones).
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
@@ -168,8 +173,6 @@ export async function commitProviderSwitchOnRecord(
       options: target.options,
       permissionMode: target.permissionMode,
       handoff,
-      ...(divider ? { divider } : {}),
-      ...(retractDividerId ? { retractDividerId } : {}),
       ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
       now
     }
@@ -181,8 +184,8 @@ export async function commitProviderSwitchOnRecord(
       expectedRuntimeFence: updated.lease.runtimeFence
     })
   }
-  if (divider || retractDividerId) {
-    context.publishSwitchDividers?.(sessionId, session.journal)
+  if (dividerItemId || retractedItemId) {
+    context.publishSwitchDividers?.(sessionId, session.journal, retractedItemId)
   }
   context.publishWorkChanged(sessionId)
   return updated
@@ -207,14 +210,66 @@ export function createHostProviderSwitchHooks(
   }
 ) {
   return {
-    clearProviderHandoff: async (sessionId: string): Promise<void> => {
-      if (!input.deps.store.getRecord(sessionId)?.providerHandoff) {
-        return
+    clearProviderHandoff,
+    reconcileOpenedHandoff: async (
+      sessionId: string,
+      journal: StructuredAgentSessionHostSession['journal']
+    ): Promise<void> => {
+      const record = input.deps.store.getRecord(sessionId)
+      if (
+        record?.providerHandoff &&
+        record.providerSwitchedAtFence !== undefined &&
+        (await hasProviderHandoffBeenConsumed(
+          journal,
+          record.providerSwitchedAtFence,
+          '',
+          record.lease.runtimeFence
+        ))
+      ) {
+        await clearProviderHandoff(sessionId)
       }
-      await input.deps.store.updateRecord(sessionId, {
-        kind: 'clear-provider-handoff',
-        now: input.deps.now?.() ?? Date.now()
-      })
     }
+  }
+  async function clearProviderHandoff(sessionId: string): Promise<void> {
+    const record = input.deps.store.getRecord(sessionId)
+    const handoff = record?.providerHandoff
+    if (!record || !handoff) {
+      return
+    }
+    if (handoff.dividerItemId) {
+      const session = input.sessions.get(sessionId)
+      if (session) {
+        await materializeHandoffDivider(session.journal, handoff, record.lease.runtimeFence, () =>
+          input.clientDelivery.subscribers.publish(sessionId, session.journal)
+        )
+      }
+    }
+    await input.deps.store.updateRecord(sessionId, {
+      kind: 'clear-provider-handoff',
+      now: input.deps.now?.() ?? Date.now()
+    })
+  }
+}
+
+export async function materializeHandoffDivider(
+  journal: StructuredAgentSessionHostSession['journal'],
+  handoff: NonNullable<AgentSessionRecord['providerHandoff']>,
+  fence: number,
+  publish: () => void
+): Promise<void> {
+  if (!handoff.dividerItemId) {
+    return
+  }
+  if (
+    await appendHarnessSwitchDivider(journal, {
+      dividerItemId: handoff.dividerItemId,
+      fromProvider: handoff.fromProvider,
+      toProvider: handoff.toProvider,
+      toModel: handoff.dividerToModel,
+      anchorSequence: handoff.dividerAnchorSequence,
+      fence
+    })
+  ) {
+    publish()
   }
 }

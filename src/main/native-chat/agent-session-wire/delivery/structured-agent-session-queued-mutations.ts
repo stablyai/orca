@@ -27,7 +27,7 @@ import {
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
-import * as queuedTarget from '../operations/structured-agent-session-queued-target-commit'
+import * as queuedTarget from '../operations/structured-agent-session-message-admitted'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
@@ -100,7 +100,7 @@ export async function sendQueuedStructuredAgentMessage(
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId } = params
   const operationId = params.envelope.clientOperationId
-  const home = await queuedTarget.resolveQueuedCardAccountHomeForRetry(context, params)
+  let home: Awaited<ReturnType<typeof queuedTarget.resolveRetryHome>>
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
     fields: { messageId },
@@ -152,6 +152,9 @@ export async function sendQueuedStructuredAgentMessage(
       if (
         await queuedPick.queuedSendWaits(context, ctx.sessionId, record, work, row, picksOtherAgent)
       ) {
+        if (home) {
+          queuedTarget.rememberRetriedCardAccountHome(ctx.sessionId, messageId, home)
+        }
         const card =
           (await ctx.journal.queuedMessages.steerWhenReady(messageId, picksOtherAgent)) ?? row
         return { ok: true, value: { clientMessageId: operationId, queued: queuedReceipt(card) } }
@@ -232,6 +235,7 @@ export async function sendQueuedStructuredAgentMessage(
         : null
     }
   }
+  home = await queuedTarget.resolveRetryHome(context, caller.callerKey, params, plan)
   return mutateQueued(context, caller, params.envelope, plan)
 }
 
