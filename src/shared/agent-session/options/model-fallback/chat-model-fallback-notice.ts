@@ -10,3 +10,12 @@ export function modelFallbackNotice(
   const to = unlistedModelLabel(agent, fallback.to)
   return `No saved account has room for ${from}. Continuing on ${to}; this chat returns to ${from} when an account has room.`
 }
+
+/** What the chat shows when it is back on its own model. */
+export function modelReturnNotice(
+  agent: string,
+  fallback: Pick<ChatModelFallback, 'from'>
+): string {
+  const from = unlistedModelLabel(agent, fallback.from)
+  return `An account has room for ${from} again. This chat is back on ${from}.`
+}

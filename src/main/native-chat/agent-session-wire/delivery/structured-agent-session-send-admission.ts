@@ -150,7 +150,9 @@ export async function admitStructuredAgentSessionSend(
   const chosen = params.selection ?? params.options
   const fallbackModel = skipsOptions
     ? undefined
-    : await structuredSendFallbackModel(context.deps, record, chosen?.model, () => context.now())
+    : await structuredSendFallbackModel(context.deps, ctx, record, chosen?.model, () =>
+        context.now()
+      )
   const withFallback = fallbackModel ? { ...chosen, model: fallbackModel } : chosen
   const captured = skipsOptions
     ? { options: undefined }

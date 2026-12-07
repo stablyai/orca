@@ -4,8 +4,12 @@ import {
   chatSendModel,
   modelUsageWindow
 } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback'
+import { modelReturnNotice } from '../../../../shared/agent-session/options/model-fallback/chat-model-fallback-notice'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 import { hasVerifiedAccountRoom } from '../../../../shared/agent-accounts/account-tier-burn'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 
 type Deps = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue' | 'launchAccountHome'> & {
   store: Pick<StructuredAgentSessionHostDeps['store'], 'updateRecord'>
@@ -15,6 +19,7 @@ type Deps = Pick<StructuredAgentSessionHostDeps, 'usageLimitAutoContinue' | 'lau
  *  the next send, once the account the chat launches on reads room for the chat's own model. */
 export async function structuredSendFallbackModel(
   deps: Deps,
+  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'logger'>,
   record: AgentSessionRecord | null | undefined,
   sendModel: string | undefined,
   now: () => number
@@ -43,5 +48,23 @@ export async function structuredSendFallbackModel(
     fallback: null,
     now: at
   })
+  await ctx.journal
+    .appendItem(
+      { provider: 'orca', clientMessageId: `model-return:${fallback.turnItemId}` },
+      {
+        kind: 'status',
+        text: modelReturnNotice(record.provider, fallback),
+        tone: 'notice',
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      },
+      { fence: ctx.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    .catch((error: unknown) =>
+      ctx.logger.warn('writing the model return note failed', {
+        scope: 'chat-model-return-note',
+        sessionId: record.sessionId,
+        error
+      })
+    )
   return undefined
 }
