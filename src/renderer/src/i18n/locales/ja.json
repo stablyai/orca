@@ -18391,6 +18391,7 @@
             "appearanceMatchOrca": "Orca に合わせる",
             "appearanceLight": "ライト",
             "appearanceDark": "ダーク",
+            "fitWidth": "幅に合わせる",
             "zoomPercent": "ズーム {{value0}}%"
           },
           "GrabConfirmationSheet": {

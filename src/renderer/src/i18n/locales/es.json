@@ -18806,6 +18806,7 @@
             "appearanceMatchOrca": "Coincidir con Orca",
             "appearanceLight": "Claro",
             "appearanceDark": "Oscuro",
+            "fitWidth": "Ajustar al ancho",
             "zoomPercent": "Zoom {{value0}}%",
             "58f2c81542": "Cambiar",
             "a38f217b46": "Cambiar de perfil recargará esta página. Todos los datos del formulario no guardados se perderán.",

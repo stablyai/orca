@@ -1,4 +1,5 @@
 import { browserGuestRegistrationAndDownloadsApi } from './browser-bridge-guest-registration-and-downloads'
+import { browserSiteDisplayApi } from './browser-bridge-site-display'
 import { browserPageInteractionAndSessionsApi } from './browser-bridge-page-interaction-and-sessions'
 import { browserExtensionsApi } from './browser-bridge-extensions'
 import { browserExtensionToolbarApi } from './browser-bridge-extension-toolbar'
@@ -11,6 +12,7 @@ import type { PreloadApi } from '../../api-types'
 
 export const browserApi = {
   ...browserGuestRegistrationAndDownloadsApi,
+  ...browserSiteDisplayApi,
   ...browserPageInteractionAndSessionsApi,
   ...browserExtensionsApi,
   ...browserExtensionToolbarApi,

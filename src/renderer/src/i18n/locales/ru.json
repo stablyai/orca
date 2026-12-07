@@ -20413,6 +20413,7 @@
             "appearanceMatchOrca": "Как в Orca",
             "appearanceLight": "Светлая",
             "appearanceDark": "Тёмная",
+            "fitWidth": "По ширине",
             "zoomPercent": "Масштаб {{value0}}%"
           },
           "GrabConfirmationSheet": {

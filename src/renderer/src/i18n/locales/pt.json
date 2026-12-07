@@ -19563,6 +19563,7 @@
             "appearanceMatchOrca": "Usar aparência do Orca",
             "appearanceLight": "Claro",
             "appearanceDark": "Escuro",
+            "fitWidth": "Ajustar à largura",
             "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {

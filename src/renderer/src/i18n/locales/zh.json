@@ -18459,6 +18459,7 @@
             "appearanceMatchOrca": "与 Orca 一致",
             "appearanceLight": "浅色",
             "appearanceDark": "深色",
+            "fitWidth": "适应宽度",
             "zoomPercent": "缩放 {{value0}}%"
           },
           "GrabConfirmationSheet": {

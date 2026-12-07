@@ -19210,6 +19210,7 @@
             "appearanceMatchOrca": "Comme Orca",
             "appearanceLight": "Clair",
             "appearanceDark": "Sombre",
+            "fitWidth": "Ajuster à la largeur",
             "zoomPercent": "Zoom {{value0}} %",
             "58f2c81542": "Basculer",
             "a38f217b46": "Changer de profil rechargera cette page. Toutes les données de formulaire non enregistrées seront perdues.",
