@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings, getDefaultUIState } from '../../shared/orca-profiles/constants'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -27,10 +28,11 @@ vi.mock('electron', async () => {
     loadURL = vi.fn(async () => {})
     setTitle = vi.fn()
   }
+  const fakeIpcMain = new EventEmitter()
   return {
     app: { isPackaged: true, on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
     BrowserWindow: FakeBrowserWindow,
-    ipcMain: { on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
+    ipcMain: fakeIpcMain,
     nativeTheme: { shouldUseDarkColors: false },
     powerMonitor: { on: vi.fn(), off: vi.fn() }
   }
@@ -102,7 +104,7 @@ describe('companion window zoom chords', () => {
     }
   )
 
-  it('keeps deny-all session permissions off full windows and routes full zoom to renderer IPC', () => {
+  it('keeps deny-all session permissions and before-input-event off full windows while routing wheel zoom', () => {
     const full = track(
       openAppWindow({
         kind: 'workspace',
@@ -115,11 +117,54 @@ describe('companion window zoom chords', () => {
     )
     expect(full.webContents.session.setPermissionRequestHandler).not.toHaveBeenCalled()
     expect(full.webContents.session.setPermissionCheckHandler).not.toHaveBeenCalled()
-    expect(pressKey(full, '=', 'Equal')).toBe(true)
+    expect(full.webContents.listenerCount('before-input-event')).toBe(0)
+    expect(pressKey(full, '=', 'Equal')).toBe(false)
+    expect(full.webContents.send).not.toHaveBeenCalled()
+
+    const wheelEvent = {
+      defaultPrevented: false,
+      preventDefault(): void {
+        this.defaultPrevented = true
+      }
+    }
+    full.webContents.emit('zoom-changed', wheelEvent, 'in')
+    expect(wheelEvent.defaultPrevented).toBe(true)
     expect(full.webContents.send).toHaveBeenCalledWith('terminal:zoom', 'in')
     expect(full.webContents.getZoomLevel()).toBe(0)
 
     const companion = track(createOrFocusDashboardPopout(null))
     expect(companion.webContents.session.setPermissionCheckHandler).toHaveBeenCalled()
+  })
+
+  it('attaches before-input-event zoom routing in a pop-out only while a sandboxed iframe is focused', () => {
+    const full = track(
+      openAppWindow({
+        kind: 'workspace',
+        html: 'index.html',
+        restore: 'none',
+        title: () => 'Orca',
+        size: { width: 800, height: 600, minWidth: 400, minHeight: 300 },
+        nativeSettings
+      })
+    )
+    expect(full.webContents.listenerCount('before-input-event')).toBe(0)
+
+    // Focus enters a sandboxed iframe (chat visual, HTML preview, or notebook output).
+    ipcMain.emit('ui:setSandboxedFrameFocused', { sender: full.webContents }, true)
+    expect(full.webContents.listenerCount('before-input-event')).toBe(1)
+
+    expect(pressKey(full, '=', 'Equal')).toBe(true)
+    expect(pressKey(full, '-', 'Minus')).toBe(true)
+    expect(pressKey(full, '0', 'Digit0')).toBe(true)
+    expect(pressKey(full, 'k', 'KeyK')).toBe(false)
+    expect(full.webContents.send).toHaveBeenNthCalledWith(1, 'terminal:zoom', 'in')
+    expect(full.webContents.send).toHaveBeenNthCalledWith(2, 'terminal:zoom', 'out')
+    expect(full.webContents.send).toHaveBeenNthCalledWith(3, 'terminal:zoom', 'reset')
+    expect(full.webContents.send).toHaveBeenCalledTimes(3)
+
+    // Focus returns to the outer Orca renderer: main drops the before-input-event listener.
+    ipcMain.emit('ui:setSandboxedFrameFocused', { sender: full.webContents }, false)
+    expect(full.webContents.listenerCount('before-input-event')).toBe(0)
+    expect(pressKey(full, '=', 'Equal')).toBe(false)
   })
 })
