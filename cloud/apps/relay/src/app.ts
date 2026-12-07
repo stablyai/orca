@@ -529,11 +529,9 @@ export function createRelayApp(
         judged = await edge.judgeCohort(
           identity,
           requestedRegion,
-          // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: a host on a cell that is not admitting is
-          // judged by its recorded region ('drain'). Unset: no extra read, exactly as before.
-          edge.config.regionlessDrainCohort === true
-            ? async (cellId) => await operations.assignments.drainingCellHostRegion(identity, cellId)
-            : undefined
+          // ORCA_RELAY_EDGE_REGIONLESS_DRAIN_COHORT: a host on a draining cell is judged by its
+          // recorded region ('drain'), from the same read. Unset: exactly as before.
+          edge.config.regionlessDrainCohort === true ? operations.assignments.edgeDrainCellRule() : undefined
         )
       } catch (error) {
         if (!isRelayDatabaseTransientError(error)) { throw error }
@@ -650,6 +648,10 @@ export function createRelayApp(
           // unit off its old cell with the move.
           {
             keepOnly: judged.by === 'record',
+            // 'drain': re-checked under the row lock (cell still draining, no open migration).
+            ...(judged.by === 'drain'
+              ? { drain: { cellId: judged.cellId, rule: operations.assignments.edgeDrainCellRule() } }
+              : {}),
             ownControl: edgeMoveOwnControlAsk(moveFlags, body.data),
             ...(staleOnReserveCells === undefined ? {} : { staleOnReserveCells })
           }
@@ -672,7 +674,9 @@ export function createRelayApp(
             })
           )
           moved = null
-          if (judged.by === 'drain') { edge.drainCohortCounters.record('deferred') }
+          if (judged.by === 'drain' && error.reason !== 'not_on_edge') {
+            edge.drainCohortCounters.record(`deferred_${error.reason}`)
+          }
         } else {
           if (!(error instanceof EdgeMoveBusyError) && !isRelayDatabaseTransientError(error)) throw error
           if (judged.by === 'drain') { edge.drainCohortCounters.record('busy') }
