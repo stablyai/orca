@@ -61,6 +61,9 @@ export function applyWslMoveUserAction(
       now
     )
   }
+  if (action === 'decline') {
+    return applyWslMoveReleasedByUser(record, now, 'not-asked')
+  }
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, { attempts: 0, appVersion })
 }
 
@@ -97,12 +100,17 @@ export async function releaseWslMoveForRestore(
   }
 }
 
-/** The user added the host themselves: a decline (theirs, by Remove or release) is taken back. */
+/**
+ * The user added the host themselves: a decline (theirs, by Remove or release) is taken back.
+ * "Don't ask again" stays: adding a host for new projects is not asking to move the old ones.
+ */
 export function applyWslMoveHostAddedByUser(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  return record.state.kind === 'parked' && record.state.reason === 'declined'
+  return record.state.kind === 'parked' &&
+    record.state.reason === 'declined' &&
+    record.state.cause !== 'not-asked'
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
     : record
 }

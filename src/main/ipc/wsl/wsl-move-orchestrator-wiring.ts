@@ -68,7 +68,12 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-const USER_ACTIONS: readonly WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore']
+const USER_ACTIONS: readonly WslMoveOrchestratorUserAction[] = [
+  'retry',
+  'not-now',
+  'restore',
+  'decline'
+]
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
   const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(

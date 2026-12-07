@@ -28035,6 +28035,17 @@
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
       "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier."
+    },
+    "bridgePrompt": {
+      "label": "Déplacer les projets vers l'hôte {{distro}}",
+      "titleOne": "Déplacer 1 projet vers l'hôte {{distro}}",
+      "titleMany": "Déplacer {{n}} projets vers l'hôte {{distro}}",
+      "why": "Git et les terminaux deviennent plus rapides et plus fiables.",
+      "waits": "Si quelque chose tourne encore dans ces projets, le déplacement l'attend. Orca ne l'arrête pas à votre place.",
+      "move": "Déplacer…",
+      "notNow": "Pas maintenant",
+      "dontAskAgain": "Ne plus demander",
+      "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez."
     }
   },
   "automations": {

@@ -248,7 +248,8 @@ export class WslMoveOrchestrator {
     if (action !== 'restore') {
       const act = (record: WslMoveOrchestratorRecord) => this.userActionRecord(record, action)
       this.commit(key, 'user', act(current), undefined, act)
-      if (action !== 'not-now') {
+      // Not now and Don't ask again only record the choice; nothing previews or moves.
+      if (action === 'retry') {
         // The reply carries the new state; the move itself reports through status events.
         void this.trigger(distro, 'user')
       }

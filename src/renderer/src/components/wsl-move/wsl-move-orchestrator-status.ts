@@ -9,9 +9,13 @@ import { translate } from '@/i18n/i18n'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
 
-type StatusState = { records: Record<string, WslMoveOrchestratorRecord> }
+/** `loaded`: main's records arrived, so a missing record means no choice, not one not read yet. */
+type StatusState = { records: Record<string, WslMoveOrchestratorRecord>; loaded: boolean }
 
-export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({ records: {} }))
+export const useWslMoveOrchestratorStatus = create<StatusState>(() => ({
+  records: {},
+  loaded: false
+}))
 
 /**
  * WSL compares distro names case-insensitively. Not the journal key from wsl-move-cutover: that
@@ -72,18 +76,18 @@ export function followWslMoveOrchestratorStatus(): () => void {
       announce(useWslMoveOrchestratorStatus.getState().records, next)
     }
     loaded = true
-    useWslMoveOrchestratorStatus.setState({ records: next })
+    useWslMoveOrchestratorStatus.setState({ records: next, loaded: true })
   })
   void window.api.wslMove.listOrchestrator().then((list) => {
     // A live update that arrived first is newer; null means main's first publish is the snapshot.
     if (live && !loaded && list) {
       loaded = true
-      useWslMoveOrchestratorStatus.setState({ records: byDistro(list) })
+      useWslMoveOrchestratorStatus.setState({ records: byDistro(list), loaded: true })
     }
   })
   return () => {
     live = false
     stop()
-    useWslMoveOrchestratorStatus.setState({ records: {} })
+    useWslMoveOrchestratorStatus.setState({ records: {}, loaded: false })
   }
 }

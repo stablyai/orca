@@ -10,6 +10,7 @@ import { adoptWslMoveProgress } from './wsl-move-run-adoption'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
 import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
 import { useWslMoveQuitGuard } from './use-wsl-move-quit-guard'
+import { noteWslBridgeDistroOpened } from './wsl-bridge-opened-distros'
 
 const WslMoveDialogModal = lazy(() =>
   import('./WslMoveDialogModal').then((m) => ({ default: m.WslMoveDialogModal }))
@@ -32,6 +33,7 @@ export default function WslMoveDialogController(): React.JSX.Element | null {
   })
   useEffect(() => {
     if (activeWslDistro) {
+      noteWslBridgeDistroOpened(activeWslDistro)
       void window.api.wslMove.orchestratorProjectOpened(activeWslDistro)
     }
   }, [activeWslDistro])
