@@ -31,19 +31,31 @@ export function MobileBotItemDescription({ text }: { text: string }) {
   }
   return (
     // The disclosure row's height is the space under the text; without it, the header's own bottom pad.
-    <View
-      style={[styles.description, !clamps && styles.settled]}
-      onLayout={(event) => {
-        const nextWidth = event.nativeEvent.layout.width
-        const previousWidth = widthRef.current
-        widthRef.current = nextWidth
-        if (previousWidth > 0 && Math.abs(previousWidth - nextWidth) > 1) {
-          setMeasured(null)
-        }
-      }}
-    >
+    <View style={[styles.description, !clamps && styles.settled]}>
       <View style={!open && clamps ? styles.clamped : undefined}>
-        <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
+        <View
+          onLayout={({
+            nativeEvent: {
+              layout: { width, height }
+            }
+          }) => {
+            const previousWidth = widthRef.current
+            if (width > 0) {
+              widthRef.current = width
+            }
+            if (
+              !open &&
+              clamps &&
+              previousWidth > 0 &&
+              width > 0 &&
+              Math.abs(previousWidth - width) > 1
+            ) {
+              setMeasured(null)
+              return
+            }
+            setHeight(height)
+          }}
+        >
           <MobileNativeChatMarkdown
             content={text}
             rangeSelectable={INLINE_TEXT_SELECTION}
