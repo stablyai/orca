@@ -3,6 +3,7 @@ import {
   sendLayoutApply,
   type WindowLayoutCommand
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { findRenamableUnifiedTab } from './renamable-unified-tab'
 
@@ -14,8 +15,13 @@ export type TabChange = (
 type TabOwnerState = WorktreeRuntimeOwnerState & { unifiedTabsByWorktree: Record<string, Tab[]> }
 
 /** What the caller does once main answers: `shown` once main changed its copy, which its frame
- *  draws (the change's own effects, never the change), `refused` when main refuses it. */
-export type TabChangeAnswers = { shown?: () => void; refused?: () => void }
+ *  draws (the change's own effects, never the change), `refused` when main refuses it.
+ *  When `drawAhead` is given, it draws the change locally under a held-tab lock until main replies. */
+export type TabChangeAnswers = {
+  shown?: () => void
+  refused?: () => void
+  drawAhead?: () => void
+}
 
 /**
  * A tab's own change (title, color, view, launch agent) in a layout-owner build: main changes its
@@ -33,11 +39,21 @@ export function sendTabChangeToLayoutOwner(
   if (!tab) {
     return false
   }
-  return sendLayoutApply(state, tab.worktreeId, change(tab.id), {
+  // Twins may answer `host_not_owned` and fall back locally, where a held-tab redraw would clobber `asToday`.
+  const canDrawAhead =
+    Boolean(answers.drawAhead) &&
+    runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: tab.worktreeId }).kind ===
+      'resolved'
+  const sent = sendLayoutApply(state, tab.worktreeId, change(tab.id), {
     apply: () => answers.shown?.(),
     asToday: local,
-    refused: answers.refused
+    refused: answers.refused,
+    ...(canDrawAhead ? { drawn: true as const } : {})
   })
+  if (sent && canDrawAhead) {
+    answers.drawAhead?.()
+  }
+  return sent
 }
 
 /**

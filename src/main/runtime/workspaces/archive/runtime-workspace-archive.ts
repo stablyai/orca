@@ -3,7 +3,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { SetupDecision } from '../../../../shared/worktree/create-types'
+import { keptCheckoutCertainty, type SetupDecision } from '../../../../shared/worktree/create-types'
 import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
@@ -12,7 +12,10 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
-import { getExplicitWorktreeIdSelector } from '../catalog/runtime-worktree-selection'
+import {
+  getExplicitWorktreeIdSelector,
+  type RuntimeWorktreeRemovalTarget
+} from '../catalog/runtime-worktree-selection'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import { RuntimeNestedWorktreeRemoval } from '../removal/runtime-nested-worktree-removal'
 
@@ -51,11 +54,13 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
   /** Delete the checkout through the normal removal refusals, keeping the branch and every workspace record. */
   async archiveManagedWorktree(
     worktreeSelector: string,
-    options: { hostId?: string } = {}
+    options: { hostId?: string; resolvedTarget?: RuntimeWorktreeRemovalTarget } = {}
   ): Promise<ArchiveManagedWorktreeResult> {
     const store = this.requireStore()
     const requiredHostId = parseExecutionHostId(options.hostId)?.id
-    const target = await this.resolveWorktreeRemovalTarget(worktreeSelector, requiredHostId)
+    const target =
+      options.resolvedTarget ??
+      (await this.resolveWorktreeRemovalTarget(worktreeSelector, requiredHostId))
     return this.exclusiveArchiveOperation(target.id, async () => {
       const {
         markWorktreeCheckoutArchived,
@@ -64,8 +69,9 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
       } = await import('./workspace-archive-checkout')
       const { hostId } = await resolveArchivableCheckout(store, target, requiredHostId)
       let warning: string | undefined
+      let keptOutcome = false
       try {
-        ;({ warning } = await this.removeManagedWorktree(`id:${target.id}`, {
+        const removal = await this.removeManagedWorktree(`id:${target.id}`, {
           archive: {
             markArchived: (worktree) =>
               markWorktreeCheckoutArchived(store, target.id, hostId, worktree)
@@ -73,10 +79,23 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
           runHooks: true,
           deleteBranch: false,
           waitForBackgroundRemoval: true,
+          resolvedTarget: target,
           ...(options.hostId ? { hostId: options.hostId } : {})
-        }))
+        })
+        if (removal.replacementCheckoutAtPath) {
+          keptOutcome = true
+          throw new Error(
+            keptCheckoutCertainty(removal) === 'unconfirmed'
+              ? "Couldn't check with Git, so archiving didn't finish."
+              : 'A replacement checkout appeared at this path, so the workspace was not archived.'
+          )
+        }
+        warning = removal.warning
       } catch (error) {
-        await unmarkArchiveIfCheckoutRemains(store, target, hostId)
+        // A kept outcome means the archive didn't finish; roll back regardless of certainty.
+        await unmarkArchiveIfCheckoutRemains(store, target, hostId, {
+          checkoutKnownPresent: keptOutcome
+        })
         throw error
       }
       const archived = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout

@@ -54,6 +54,8 @@ export type ClaudeMessageJournalContext = {
   streamedThinking: ClaudeStreamedThinking
   subagents: ClaudeSubagentIdentities
   toolOrigins: ClaudeToolOriginRegistry
+  /** True for a forwarded top-level Monitor tool call. */
+  isMonitorCall: (toolUseId: string) => boolean
   backgroundTasks: ClaudeBackgroundTaskRows
   providerFallback: ClaudeProviderFrameFallback
   /** Stamp producer identity and retain rows needing later identity corrections. */
@@ -233,8 +235,7 @@ export function journalClaudeMessage(
     if (
       results.length === 1 &&
       envelope.parentToolUseId === null &&
-      tool.name === 'Monitor' &&
-      ctx.toolOrigins.has(result.toolUseId)
+      ctx.isMonitorCall(result.toolUseId)
     ) {
       ctx.backgroundTasks.observeMonitorToolResult(
         claudeRecord(message.tool_use_result)?.taskId,

@@ -15,6 +15,7 @@ import type {
   UpdateStatus
 } from '../../../shared/updater/update-status-types'
 import type {
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot,
   RemoteServerUpdateSupport
@@ -73,6 +74,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   applyAutomaticUpdatesSetting(): void {
     if (!this.areBackgroundUpdateChecksEnabled()) {
       this.clearAutomaticUpdateTimers()
+      this.cancelInFlightBackgroundUpdateCheck()
       return
     }
     if (this.autoUpdaterInitialized) {
@@ -122,8 +124,11 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     return super.downloadRemoteServerUpdate(runtimeId)
   }
 
-  installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
-    return super.installRemoteServerUpdate(runtimeId)
+  installRemoteServerUpdate(
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ): RemoteServerUpdateInstallResult {
+    return super.installRemoteServerUpdate(runtimeId, options)
   }
 
   resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
@@ -177,10 +182,16 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     if (serveHandoffFailure) {
       recordUpdaterLifecycle(
         'headless_serve_handoff_failed',
-        { reason: serveHandoffFailure },
+        { reason: serveHandoffFailure.reason },
         { level: 'warn', message: 'Supervised serve update did not complete' }
       )
-      this.sendErrorStatus(`The server update did not complete: ${serveHandoffFailure}`, true)
+      this.sendStatus({
+        state: 'error',
+        message: `The server update did not complete: ${serveHandoffFailure.reason}`,
+        failurePhase: 'install',
+        version: serveHandoffFailure.targetVersion,
+        userInitiated: true
+      })
     }
 
     if (!app.isPackaged) {

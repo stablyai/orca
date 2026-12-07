@@ -6,11 +6,7 @@ import {
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
-import {
-  readCodexContextUsage,
-  readCodexTokenUsage,
-  recordCodexContextUsage
-} from './codex-context-usage'
+import { readCodexContextUsage, readCodexTokenUsage } from './codex-context-usage'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { MAX_CODEX_DETAIL_ENTRIES } from './codex-structured-journal-limits'
@@ -21,24 +17,6 @@ type Response = { identity: AgentJournalItemIdentity; bytes: number; ambiguous: 
 /** One request can emit several messages; never repeat its full charge on each of them. */
 export class CodexMessageTokenUsage {
   private readonly responses = new Map<string, Response>()
-
-  recordContext(
-    event: { threadId: string; params: unknown },
-    context: Omit<Parameters<typeof recordCodexContextUsage>[0], 'threadId' | 'params'>
-  ) {
-    const input = { ...context, threadId: event.threadId, params: event.params }
-    const admission = this.record(
-      input.sink,
-      input.threadId,
-      readCodexTurnId(input.params) ?? input.activeTurns.current(input.threadId),
-      input.params,
-      input.capturedAt
-    )
-    if (admission.accepted) {
-      recordCodexContextUsage(input)
-    }
-    return admission
-  }
 
   remember(
     { threadId }: { threadId: string },

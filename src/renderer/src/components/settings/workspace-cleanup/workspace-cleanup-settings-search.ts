@@ -57,6 +57,20 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           )
         ]
       },
+      botWorkspaces: {
+        title: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspaces',
+          'Delete finished bot workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
+          'Temporary workspaces a bot created, once its work is finished and nothing local would be lost.'
+        ),
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
+        ]
+      },
       merged: {
         title: translate(
           'components.settings.workspaceCleanup.rules.merged',
@@ -177,5 +191,6 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
 )
 
 export function getWorkspaceCleanupSettingsSearchEntries(): SettingsSearchEntry[] {
-  return Object.values(getWorkspaceCleanupSettingsSearchParts())
+  const { botWorkspaces: _botWorkspaces, ...cleanupPage } = getWorkspaceCleanupSettingsSearchParts()
+  return Object.values(cleanupPage)
 }

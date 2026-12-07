@@ -1,4 +1,6 @@
+import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
@@ -48,6 +50,7 @@ import {
   listAgentSessionWorkspaceSessions,
   requireWritableAgentSessionRecord,
   heldAgentSessionIds,
+  type LoadedAgentSessionStoreState,
   type AgentSessionStoreState
 } from './agent-session-store-state'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -57,8 +60,8 @@ import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-ses
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
 import type {
-  AgentSessionUserNameWrite,
-  CompareAndSetConversationName
+  CompareAndSetConversationName,
+  SetAgentSessionStoreUserName
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 
@@ -74,7 +77,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     transactions: AgentSessionStoreTransactions,
     readonly hostId: string,
     journalDatabase: JournalSqlDatabase,
-    deletedChats: readonly DeletedChat[]
+    deletedChats: readonly DeletedChat[],
+    private readonly teammateHomeBots: TeammateHomeBots
   ) {
     super(transactions, journalDatabase, deletedChats)
     const founding = createAgentSessionFoundingStore(transactions)
@@ -98,22 +102,26 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
    *  `records` must come from this database's own load. */
   static open(args: {
     journalDatabase: JournalSqlDatabase
-    records: AgentSessionStoreState
+    records: LoadedAgentSessionStoreState
     hostId: string
     legacySessionTabIds: readonly string[]
     deletedChats?: readonly DeletedChat[]
+    teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
+    const { clearPredecessors, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
-      args.records,
+      records,
       args.hostId,
-      args.legacySessionTabIds
+      args.legacySessionTabIds,
+      new AgentSessionClearIndex(clearPredecessors)
     )
     return new AgentSessionRecordStore(
       transactions,
       args.hostId,
       args.journalDatabase,
-      args.deletedChats ?? []
+      args.deletedChats ?? [],
+      args.teammateHomeBots
     )
   }
 
@@ -129,23 +137,30 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   backfillChatPermissionModes = (ranWithFullAccess: (provider: string) => boolean): Promise<void> =>
     backfillAgentSessionPermissionModes(this.transactions, ranWithFullAccess)
 
+  // Reads hand out a teammate's Home titled (agent-session-record-home-names.ts); writes never see it.
+  private readonly titles = recordHomeTitles(
+    () => listAgentSessionConversations(this.state),
+    () => this.transactions.lineageRevision(),
+    () => this.teammateHomeBots()
+  )
   getRecord = (sessionId: string): AgentSessionRecord | null =>
-    this.state.records.get(sessionId) ?? null
-
-  getConversation = (sessionId: string) => getAgentSessionConversation(this.state, sessionId)
-  listConversations = () => listAgentSessionConversations(this.state)
+    this.titles.one(this.state.records.get(sessionId) ?? null)
+  getConversation = (id: string) => this.titles.one(getAgentSessionConversation(this.state, id))
+  listConversations = () => this.titles.all(listAgentSessionConversations(this.state))
   workspaceAttentionReads = (location: AgentSessionExecutionLocation) =>
     readAgentSessionWorkspaceAttention(this.journalDatabase, this.inScope(location), location)
   private inScope = (location: AgentSessionExecutionLocation) =>
     this.transactions.keyIndexes.inScope(this.state, location)
   /** The chats answering to `key` under `keys`, in listing order, without walking the history. */
   conversationsKeyedBy = (keys: AgentSessionConversationKeys, key: string) =>
-    this.transactions.keyIndexes.conversations(this.state, keys, key)
+    this.titles.all(this.transactions.keyIndexes.conversations(this.state, keys, key))
   senderIdentityRevision = (): number => this.transactions.senderIdentityRevision
   connectorReplies = () => new JournalSqlConnectorReplies(this.journalDatabase)
-  /** Sessions a committed /clear continued into this one, kept incrementally by key index. */
-  listClearedFrom = (sessionId: string): string[] =>
-    this.transactions.keyIndexes.clearedFrom(this.state, sessionId)
+  /** Sessions a committed /clear continued into this one. */
+  listClearedFrom = (sessionId: string): string[] => this.transactions.clearIndex.list(sessionId)
+  /** The latest committed /clear predecessor of this session, without copying the bucket. */
+  latestClearedFrom = (sessionId: string): string | null =>
+    this.transactions.clearIndex.latest(sessionId)
   lineageRevision = (): object => this.transactions.lineageRevision()
   providerAliasOwner = (nativeId: string): string | null =>
     this.transactions.keyIndexes.providerAliasOwner(this.state, nativeId)
@@ -154,7 +169,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   requireWritableRecord = (sessionId: string) =>
     requireWritableAgentSessionRecord(this.state, sessionId)
 
-  listRecords = (): AgentSessionRecord[] => [...this.state.records.values()]
+  listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
   /** Records whose lease may be held: what renewal and restart reconciliation visit. */
   listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
@@ -196,15 +211,14 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   setConversationName = (sessionId: string, name: string | null) =>
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
 
-  setUserConversationName = (sessionId: string, name: string, write: AgentSessionUserNameWrite) =>
-    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now() })
+  setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
+    this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
 
-  compareAndSetConversationName: CompareAndSetConversationName = (
-    id,
-    name,
-    expected,
-    contextId = null
-  ) =>
+  // A teammate's Home keeps the title reads give it: never renamed.
+  compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
+    this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
+
+  private nameIfCurrent: CompareAndSetConversationName = (id, name, expected, contextId = null) =>
     this.updateRecord(id, { kind: 'name-if-current', name, expected, contextId, now: Date.now() })
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
@@ -347,6 +361,10 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   }
 
   admittedSendCount = (sessionId: string) => this.transactions.admittedSendCount(sessionId)
+
+  queueTail = (): Promise<unknown> => this.transactions.queueTail()
+
+  drain = (): Promise<void> => this.transactions.drain()
 
   commitOperationReceipt = (receipt: JournalOperationReceipt) =>
     this.transactions.commitReceipt(receipt)

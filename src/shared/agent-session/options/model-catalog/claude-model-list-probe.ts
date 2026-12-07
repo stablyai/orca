@@ -32,13 +32,38 @@ export function claudeListedModelLabel(modelId: string): string {
   return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
 }
 
-/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), as the seed catalog names it. */
+/** The CLI names an alias `Opus 5.5` but a full id `Claude Opus 5.5`. Claude's lists sit under the Claude agent,
+ *  so drop the vendor before a `<family> <version>` name only; a custom name (`Claude via Gateway`) stays whole. */
+export function claudeCliModelLabel(displayName: string): string {
+  return /^Claude [a-z]+ \d/i.test(displayName) ? withoutClaudeVendor(displayName) : displayName
+}
+
+/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), disambiguating further if that label is also taken. */
 export function claudeAliasLabel(
   alias: string,
   label: string,
   listed: readonly { label: string }[]
 ): string {
-  return listed.some((row) => row.label === label) ? claudeListedModelLabel(alias) : label
+  const taken = (candidate: string) => listed.some((row) => row.label === candidate)
+  if (!taken(label)) {
+    return label
+  }
+  const aliasLabel = claudeListedModelLabel(alias)
+  if (!taken(aliasLabel)) {
+    return aliasLabel
+  }
+  const qualified = `${aliasLabel} (${alias})`
+  if (!taken(qualified)) {
+    return qualified
+  }
+  if (!taken(alias)) {
+    return alias
+  }
+  let suffix = 2
+  while (taken(`${qualified} ${suffix}`)) {
+    suffix += 1
+  }
+  return `${qualified} ${suffix}`
 }
 
 export type ClaudeListedModel = {
@@ -93,7 +118,10 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
   if (!id || raw.disabled === true) {
     return null
   }
-  const label = typeof raw.displayName === 'string' && raw.displayName.trim() ? raw.displayName : id
+  const label =
+    typeof raw.displayName === 'string' && raw.displayName.trim()
+      ? claudeCliModelLabel(raw.displayName)
+      : id
   const description =
     typeof raw.description === 'string' && raw.description.trim() ? raw.description : undefined
   const effortLevels =

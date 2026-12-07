@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, X } from 'lucide-react-native'
+import { ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native'
 import { WorkingRing } from '../../../../agents/presentation/AgentStateDot'
+import {
+  workerActivityBadgeLabel,
+  type WorkerActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -23,10 +27,10 @@ export function mobileNativeChatEventRowType(fontScale: number) {
   return scaledType(ROW_SIZE, fontScale, ROW_LEADING)
 }
 
-export type MobileNativeChatEventBadge = 'running' | 'failed'
+export type MobileNativeChatEventBadge = WorkerActivityBadge | 'running' | 'failed'
 
 /** The row's 14pt mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
-function MobileNativeChatEventIcon({
+export function MobileNativeChatEventIcon({
   children,
   badge,
   wide = false
@@ -41,9 +45,13 @@ function MobileNativeChatEventIcon({
     <View style={wide ? styles.markWide : styles.mark}>
       {children}
       {badge ? (
-        <View style={styles.badge}>
-          {badge === 'running' ? (
+        <View style={styles.badge} testID={`event-badge-${badge}`} aria-hidden>
+          {badge === 'running' || badge === 'working' ? (
             <WorkingRing color={colors.agentWorking} style={styles.spinner} />
+          ) : badge === 'idle' ? (
+            <View style={[styles.spinner, styles.idle]} />
+          ) : badge === 'coordinator' ? (
+            <MessageCircleQuestion size={8} color={colors.textMuted} strokeWidth={2} />
           ) : (
             <View style={styles.failed}>
               <X size={6} color={colors.bgBase} strokeWidth={4} />
@@ -107,7 +115,9 @@ export function MobileNativeChatEventRow({
       ? t('chat.eventRow.running', 'Running')
       : badge === 'failed'
         ? t('chat.eventRow.failed', 'Failed')
-        : null
+        : badge
+          ? workerActivityBadgeLabel(badge, t)
+          : null
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   const time = useMobileNativeChatMessageTimeLabel(timestamp)
   const toggles = details !== undefined && details !== null && details !== false
@@ -240,6 +250,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.chatCanvas
   },
   spinner: { width: 7, height: 7, borderRadius: radii.pill, borderWidth: 1.5 },
+  idle: { borderColor: colors.textMuted },
   failed: {
     width: 8,
     height: 8,

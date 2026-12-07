@@ -27,6 +27,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
   MobileAgentMessageOpenContext,
+  useMobileAgentMessageBadge,
   useMobileAgentMessageName,
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
@@ -67,6 +68,10 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(fontScale)
   const waiting = message.queued === true
+  const sender = folded.singleSender && !waiting ? folded.shownSenders[0] : undefined
+  const dispatch = sender ? message.agentStartDispatchId : undefined
+  const view = useMobileAgentMessageView(sender, dispatch)
+  const badge = useMobileAgentMessageBadge(sender, view.dot, message)
   const text = useMemo(() => mobileNativeChatDisplayCopyText(message), [message])
   const canCopy = agentMessageCanCopy(text)
   const countLabel = t('chat.agentMessage.foldedCount', '{{count}} messages', {
@@ -89,6 +94,7 @@ export const MobileFoldedMailCard = memo(function MobileFoldedMailCard({
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
       wordsLines={2}
       wideIcon
+      badge={badge}
       icon={
         <MobileFoldedMailIconStack
           senders={folded.shownSenders}

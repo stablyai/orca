@@ -1,4 +1,4 @@
-import { Fragment, memo, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MobileForkMarkedName } from '../fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../fork/mobile-fork-marked-name'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
@@ -35,8 +35,7 @@ import {
   SidebarRowAsk,
   SidebarRowMark,
   SidebarLabel,
-  SidebarRowText,
-  sidebarRowStylesSheet
+  SidebarRowText
 } from './MobileSessionSidebarRow'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 
@@ -69,7 +68,6 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const rowPress = (pressed: boolean) =>
@@ -144,13 +142,16 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
     }, CONTENT_RESIZE_MS)
   }
 
-  // Each row folds on its own, keyed apart from its entry so a split's panes fold with their tab.
+  // Only mount Presence/AutoHeight when a row is actually closing so opening the sidebar triggers zero per-row ResizeObservers.
   const present = (key: string, entryKey: string, row: React.JSX.Element) => {
     const state = leaving.get(entryKey) ?? leaving.get(key)
     if (state === 'gone') {
       return []
     }
-    return [<Presence key={key}>{state === 'folding' ? null : row}</Presence>]
+    if (state === 'folding') {
+      return [<FoldOutRow key={key}>{row}</FoldOutRow>]
+    }
+    return [<Fragment key={key}>{row}</Fragment>]
   }
   const closeLabel = (title: string) =>
     t('session.tabsSheet.closeTab', 'Close {{title}}', { title })
@@ -256,14 +257,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       >
         {({ pressed }) => (
           <MotionView style={[styles.foldRow, rowPress(pressed)]}>
-            <View style={sidebarRowStyles.mark}>
-              <DisclosureChevron expanded={olderOpen} collapsedDeg={0} expandedDeg={90}>
-                <ChevronRight size={15} color={colors.textMuted} />
-              </DisclosureChevron>
-            </View>
             <Text style={styles.quiet}>
               {t('session.tabsSheet.olderCount', '{{count}} older', { count: older.length })}
             </Text>
+            <DisclosureChevron expanded={olderOpen} collapsedDeg={0} expandedDeg={90}>
+              <ChevronRight size={15} color={colors.textMuted} />
+            </DisclosureChevron>
           </MotionView>
         )}
       </Pressable>
@@ -315,15 +314,43 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   )
 })
 
+function FoldOutRow({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  const frameRef = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+      }
+    },
+    []
+  )
+  return (
+    <Presence>
+      {open ? (
+        <View
+          onLayout={() => {
+            if (frameRef.current === null) {
+              frameRef.current = requestAnimationFrame(() => setOpen(false))
+            }
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
+    </Presence>
+  )
+}
+
 const stylesSheet = themedStyleSheet((colors) => ({
   loneGroup: { height: spacing.lg },
-  // Agents list's fold: chevron, then "3 older", lined up with the row text.
+  // Indented to the tab-title rail: "3 older" followed by its disclosure chevron.
   foldRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     minHeight: 44,
-    paddingLeft: spacing.md,
+    paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
     borderRadius: radii.control
   },
   quiet: { ...type.rowTitle, color: colors.textSecondary },

@@ -1,3 +1,4 @@
+import type { AgentSessionCompactionTokens } from '../agent-session/conversation-context/agent-session-compaction'
 import type { StructuredAgentContextUsage } from '../agent-session/conversation-context/structured-agent-session-context-usage'
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
@@ -9,6 +10,14 @@ export type NativeChatContextUsageSummary = {
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
   rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
+}
+
+export type NativeChatKnownContextUsage = NativeChatContextUsageSummary & { percentage: number }
+
+export function hasKnownContextUsage(
+  usage: NativeChatContextUsageSummary | null | undefined
+): usage is NativeChatKnownContextUsage {
+  return usage != null && usage.percentage !== null
 }
 
 export type NativeChatMeasuredContextUsage = NativeChatContextUsageSummary & {
@@ -32,22 +41,29 @@ export function hasMeasuredContextUsage(
 const CRITICAL_PERCENTAGE = 90
 
 /** What a ring draws: its fill clamped to 0-100, the red state, and the token counts as shown. */
-export function contextUsageRingReadout(usage: NativeChatMeasuredContextUsage): {
+export function contextUsageRingReadout(usage: NativeChatKnownContextUsage): {
   filled: number
   critical: boolean
-  used: string
-  window: string
+  /** Null when the provider states only a percentage. */
+  tokens: { used: string; window: string } | null
 } {
   return {
     filled: Math.min(Math.max(usage.percentage, 0), 100),
     critical: usage.percentage >= CRITICAL_PERCENTAGE,
-    used: formatContextTokenCount(usage.usedTokens),
-    window: formatContextTokenCount(usage.windowTokens)
+    tokens:
+      usage.usedTokens === null || usage.windowTokens === null
+        ? null
+        : {
+            used: formatContextTokenCount(usage.usedTokens),
+            window: formatContextTokenCount(usage.windowTokens)
+          }
   }
 }
 
-function rowPercentage(tokens: number, windowTokens: number): number {
-  return windowTokens > 0 ? Math.round((tokens / windowTokens) * 1000) / 10 : 0
+function rowPercentage(tokens: number, windowTokens: number | null): number {
+  return windowTokens !== null && windowTokens > 0
+    ? Math.round((tokens / windowTokens) * 1000) / 10
+    : 0
 }
 
 export function summarizeContextUsage(
@@ -98,4 +114,18 @@ export function formatContextTokenCount(tokens: number): string {
 
 function trimZero(value: string): string {
   return value.endsWith('.0') ? value.slice(0, -2) : value
+}
+
+/** Which sizes line a compaction row shows, with its formatted values; null when none was reported. */
+export function nativeChatCompactionSizes({
+  tokensBefore,
+  tokensAfter
+}: AgentSessionCompactionTokens): {
+  copy: 'tokens' | 'tokensBefore' | 'tokensAfter'
+  values: { before?: string; after?: string }
+} | null {
+  const before = tokensBefore ? formatContextTokenCount(tokensBefore) : undefined
+  const after = tokensAfter ? formatContextTokenCount(tokensAfter) : undefined
+  const copy = before ? (after ? 'tokens' : 'tokensBefore') : after ? 'tokensAfter' : null
+  return copy ? { copy, values: { before, after } } : null
 }

@@ -98,7 +98,8 @@ export function useChecksPanelCommentResolution(model: ChecksPanelCommentResolut
             iid: activeGitLabReview.number,
             discussionId: threadId,
             resolved: resolve,
-            repoOwnerExecutionHostId
+            repoOwnerExecutionHostId,
+            projectRef: activeGitLabReview.gitlabProject
           })
         } catch (error) {
           result = { ok: false, error: errorMessage(error) }

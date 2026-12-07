@@ -2,6 +2,8 @@ import '../../orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { getCurrentLocalPlatform } from '../../execution-host/execution-host'
+import { isHttpDefaultLocalHostname } from './http-default-local-host'
+import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
 const LOCAL_ADDRESS_PATTERN =
@@ -9,9 +11,9 @@ const LOCAL_ADDRESS_PATTERN =
 
 // Treat dotted domain-like inputs as navigation; bare prose such as react hooks remains search.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
-// Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search.
+// Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
 const SINGLE_LABEL_HOST_URL_PATTERN =
-  /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]*)$/i
+  /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[A-Za-z]:[\\/].*$/
 const WINDOWS_UNC_PATH_PATTERN = /^\\\\[^\s\\/]+[\\/][^\\/]+(?:[\\/].*)?$/
 const UNIX_ABSOLUTE_PATH_PATTERN = /^\/.*$/
@@ -68,11 +70,7 @@ function isValidDnsName(name: string): boolean {
     )
 }
 
-function isHttpDefaultLocalHostname(hostname: string): boolean {
-  return hostname.endsWith('.localhost') || hostname.endsWith('.local')
-}
-
-/** Avoids parsing a dotted host and port as a scheme; .localhost and .local default to HTTP. */
+/** Avoids parsing a dotted host and port as a scheme; local names and private IPv4 default to HTTP. */
 function classifySchemeLessDomainPortAddress(input: string): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match || !match[1].includes('.')) {
@@ -84,27 +82,18 @@ function classifySchemeLessDomainPortAddress(input: string): URL | null {
     if (!isValidDnsName(hostname)) {
       return null
     }
-    return isHttpDefaultLocalHostname(hostname) ? new URL(`http://${input}`) : url
+    // The parser drops a default port, so an empty one here means the input named 443.
+    return url.port !== '' && isHttpDefaultLocalHostname(hostname)
+      ? new URL(`http://${input}`)
+      : url
   } catch {
     return null
   }
 }
 
-function isIpv4Loopback(hostname: string): boolean {
-  const octets = hostname.split('.')
-  if (octets.length !== 4 || octets.some((octet) => !/^\d{1,3}$/.test(octet))) {
-    return false
-  }
-  const values = octets.map(Number)
-  return (
-    values[0] === 127 &&
-    values.every((value, index) => value >= 0 && value <= 255 && octets[index] === String(value))
-  )
-}
-
 export function isEligibleLocalCertificateHost(hostname: string): boolean {
   const normalized = normalizeCertificateHostname(hostname)
-  if (normalized === '::1' || isIpv4Loopback(normalized)) {
+  if (normalized === '::1' || isCanonicalIpv4Loopback(normalized)) {
     return true
   }
   if (!isValidDnsName(normalized)) {

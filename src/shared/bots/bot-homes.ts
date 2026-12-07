@@ -1,9 +1,9 @@
 import type { Bot } from '../bot-types'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
-import { getFolderWorkspaceChildWorktrees } from '../folder-workspace-child-worktrees'
 import type { Worktree } from '../worktree/types'
 import { getWorktreeHostIdentity } from '../worktree/host-qualified-identity'
+import { lineageStoreKeyOfRow } from '../worktree/lineage/cross-store-lineage-resolution'
 import { getFolderWorkspaceHostIdentity } from '../folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 
@@ -40,15 +40,20 @@ export function isHome(workspace: BotHomeWorkspace, candidates: readonly BotHome
   return false
 }
 
+/** When a row joined this list, if not when its bot was made: a shared agent's Accept here. */
+export type BotPlacedAt<B> = (bot: B) => number | undefined
+
 /** New bots on top, newest first, as Manual sort stamps a new workspace; then the bots a drag placed, in that order. */
 export function sortBotsBySidebarOrder<B extends Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'>>(
-  bots: readonly B[]
+  bots: readonly B[],
+  placedAt?: BotPlacedAt<B>
 ): B[] {
   // A drop saves an order for every row, so a row without one is newer than the last drag.
   const placedOrder = (bot: B): number =>
     typeof bot.sidebarOrder === 'number' ? bot.sidebarOrder : Number.NEGATIVE_INFINITY
   const createdAt = (bot: B): number =>
-    typeof bot.createdAt === 'number' ? bot.createdAt : Number.NEGATIVE_INFINITY
+    placedAt?.(bot) ??
+    (typeof bot.createdAt === 'number' ? bot.createdAt : Number.NEGATIVE_INFINITY)
   const byKey = (left: number, right: number): number =>
     left === right ? 0 : left < right ? -1 : 1
   return bots
@@ -65,30 +70,87 @@ export function sortBotsBySidebarOrder<B extends Pick<BotHomeOwner, 'sidebarOrde
 /** Each bot with its loaded home, in sidebar order; a bot whose home is not loaded yet has nothing to open. */
 export function getBotHomes<B extends BotHomeOwner, W extends BotHomeWorkspace>(
   bots: readonly B[],
-  folderWorkspaces: readonly W[]
+  folderWorkspaces: readonly W[],
+  placedAt?: BotPlacedAt<B>
 ): { bot: B; home: W }[] {
-  return sortBotsBySidebarOrder(bots).flatMap((bot) => {
+  return sortBotsBySidebarOrder(bots, placedAt).flatMap((bot) => {
     const home = folderWorkspaces.find((workspace) => isBotHome(workspace, bot))
     return home ? [{ bot, home }] : []
   })
 }
 
-/** Host identities of the worktrees the Bots section lists: its workers' workspaces and their own children. */
+export type BotOwnerMatchTarget = {
+  botId: string
+  hostId: ExecutionHostId
+  installationId?: string
+}
+
+/** Matches `row.botOwner` by `(installationId, botId)`, or same-store `botId` before installationId loads. */
+export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
+  targets: readonly T[]
+): (row: Pick<Worktree, 'botOwner' | 'hostId'>) => T | undefined {
+  const byQualified = new Map<string, T>()
+  const byStore = new Map<string, T>()
+  for (const t of targets) {
+    if (t.installationId) {
+      byQualified.set(`${t.installationId}\0${t.botId}`, t)
+    } else {
+      const store = lineageStoreKeyOfRow({ id: '', hostId: t.hostId })
+      if (store !== undefined) {
+        byStore.set(`${store}\0${t.botId}`, t)
+      }
+    }
+  }
+  return (row) => {
+    const owner = row.botOwner
+    if (!owner) {
+      return undefined
+    }
+    const exact = byQualified.get(`${owner.installationId}\0${owner.botId}`)
+    if (exact) {
+      return exact
+    }
+    const store = lineageStoreKeyOfRow({ id: '', hostId: row.hostId })
+    return store !== undefined ? byStore.get(`${store}\0${owner.botId}`) : undefined
+  }
+}
+
+/** Host identities of the worktrees the Bots section lists: stamped owners first, then the legacy chain walk. */
 export function getBotListedWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  stamped?: { rows: readonly Worktree[]; owners: readonly BotOwnerMatchTarget[] }
 ): ReadonlySet<string> {
   const identities = new Set<string>()
+  const matchOwner = stamped ? createBotOwnerMatcher(stamped.owners) : undefined
+  const addSubtree = (root: Worktree): void => {
+    const queue = [root]
+    for (let i = 0; i < queue.length; i += 1) {
+      const row = queue[i]!
+      const id = getWorktreeHostIdentity(row)
+      if (row.isArchived || identities.has(id)) {
+        continue
+      }
+      identities.add(id)
+      for (const child of childrenByParentIdentity.get(id) ?? []) {
+        if (!child.botOwner || matchOwner?.(child)) {
+          queue.push(child)
+        }
+      }
+    }
+  }
+  if (stamped && matchOwner) {
+    for (const row of stamped.rows) {
+      if (matchOwner(row)) {
+        addSubtree(row)
+      }
+    }
+  }
   for (const home of homes) {
-    const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
-      getFolderWorkspaceHostIdentity(home),
-      childrenByParentIdentity
-    )
-    for (const worktree of [
-      ...childWorktrees,
-      ...[...lineageChildrenByParentIdentity.values()].flat()
-    ]) {
-      identities.add(getWorktreeHostIdentity(worktree))
+    for (const child of childrenByParentIdentity.get(getFolderWorkspaceHostIdentity(home)) ?? []) {
+      if (!matchOwner || !child.botOwner || matchOwner(child)) {
+        addSubtree(child)
+      }
     }
   }
   return identities

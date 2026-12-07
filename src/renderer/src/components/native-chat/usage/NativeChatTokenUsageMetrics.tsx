@@ -3,6 +3,7 @@ import { cn } from '@/lib/class-names'
 import {
   formatContextTokenCount,
   hasMeasuredContextUsage,
+  hasKnownContextUsage,
   type NativeChatContextUsageSummary
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import {

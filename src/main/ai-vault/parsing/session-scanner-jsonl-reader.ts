@@ -47,6 +47,8 @@ export type JsonlPrefixCheckpoints = {
 export async function consumeCompleteJsonlLines(args: {
   path: string
   start: number
+  /** Inclusive raw-file byte bound (for compressed snapshots whose cursor is fixed to stat size). */
+  end?: number
   onLine: (line: string) => void
   drain?: () => Promise<void>
   onLineBytes?: (line: Buffer) => void
@@ -54,6 +56,8 @@ export async function consumeCompleteJsonlLines(args: {
   prefixHash?: Hash | null
   prefixCheckpoints?: JsonlPrefixCheckpoints
   shouldStop?: () => boolean
+  /** Concatenated standalone Zstd frames (DSH v4) can resume from a frame boundary byte offset. */
+  allowCompressedFrameResume?: boolean
   signal?: AbortSignal
 }): Promise<JsonlReadResult> {
   throwIfAiVaultScanCancelled(args.signal)
@@ -79,9 +83,8 @@ export async function consumeCompleteJsonlLines(args: {
   let discarding = false
   const skippedRecords: SkippedTranscriptRecord[] = []
 
-  // Compressed transcripts are immutable archives; every read starts from zero and decodes.
   const compressed = isZstdTranscriptPath(args.path)
-  if (compressed && args.start !== 0) {
+  if (compressed && args.start !== 0 && !args.allowCompressedFrameResume) {
     throw new Error(`compressed transcript cannot resume at byte ${args.start}: ${args.path}`)
   }
   let rawStream: ReturnType<typeof openTranscriptReadStream>
@@ -89,7 +92,10 @@ export async function consumeCompleteJsonlLines(args: {
   try {
     rawStream = openTranscriptReadStream(
       args.path,
-      { start: compressed ? 0 : args.start },
+      {
+        start: compressed && !args.allowCompressedFrameResume ? 0 : args.start,
+        ...(args.end !== undefined ? { end: args.end } : {})
+      },
       'scan',
       args.signal
     )

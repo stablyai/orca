@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
-  hasMeasuredContextUsage,
+  hasKnownContextUsage,
   summarizeContextUsage
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { NativeChatContextUsageRing } from './NativeChatContextUsageRing'
@@ -26,7 +26,27 @@ export const deferredTools = defineFixture({
   width: 360,
   render: () => (
     <div className="flex h-96 items-end justify-end bg-background p-4">
-      {hasMeasuredContextUsage(usage) ? <NativeChatContextUsageRing usage={usage} /> : null}
+      {hasKnownContextUsage(usage) ? <NativeChatContextUsageRing usage={usage} /> : null}
+    </div>
+  ),
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')?.click()
+  }
+})
+
+export const percentOnly = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="flex h-40 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing
+        usage={summarizeContextUsage({
+          usedTokens: null,
+          windowTokens: null,
+          percentage: 37,
+          estimated: false,
+          categories: []
+        })}
+      />
     </div>
   ),
   interact: (frame) => {

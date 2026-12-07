@@ -28,6 +28,9 @@ type BrowserWheelQueueArgs = {
   zoomRef: { current: BrowserZoomState }
 }
 
+// Remember per host client whether browser.mouseWheel honors inline x/y coordinates (false on older hosts).
+const positionedWheelSupportByClient = new WeakMap<RpcClient, boolean>()
+
 // Retires queued wheel work with its pane/client so departed owners cannot drain into a live one.
 export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
   const { client, frameMetadataRef, layoutRef, pageParams, setError, zoomRef } = args
@@ -35,9 +38,11 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
   const wheelCommandInFlightRef = useRef(false)
   const commandGenerationRef = useRef(0)
   const commandsMountedRef = useRef(false)
+  const lastMovedGestureIdRef = useRef<number | null>(null)
 
   useLayoutEffect(() => {
     commandsMountedRef.current = true
+    lastMovedGestureIdRef.current = null
     return () => {
       commandsMountedRef.current = false
       commandGenerationRef.current += 1
@@ -59,21 +64,39 @@ export function useMobileBrowserWheelQueue(args: BrowserWheelQueueArgs) {
     const generation = commandGenerationRef.current
     void (async () => {
       try {
-        const moveReply = await browserPointerMove.request(client, {
-          ...pending.base,
-          x: pending.point.x,
-          y: pending.point.y
-        })
-        browserPointerMove.interpret(moveReply)
-        if (generation !== commandGenerationRef.current) {
-          return
+        // Position the cursor before scrolling until this host confirms inline x/y support so older hosts never scroll a stale target.
+        if (
+          positionedWheelSupportByClient.get(client) !== true &&
+          lastMovedGestureIdRef.current !== pending.gestureId
+        ) {
+          const moveReply = await browserPointerMove.request(client, {
+            ...pending.base,
+            x: pending.point.x,
+            y: pending.point.y
+          })
+          browserPointerMove.interpret(moveReply)
+          lastMovedGestureIdRef.current = pending.gestureId
+          if (generation !== commandGenerationRef.current) {
+            return
+          }
         }
         const wheelReply = await browserPointerWheel.request(client, {
           ...pending.base,
+          x: pending.point.x,
+          y: pending.point.y,
           dx: pending.dx,
           dy: pending.dy
         })
-        browserPointerWheel.interpret(wheelReply)
+        const wheelResult: unknown = browserPointerWheel.interpret(wheelReply)
+        if (!positionedWheelSupportByClient.has(client)) {
+          positionedWheelSupportByClient.set(
+            client,
+            typeof wheelResult === 'object' &&
+              wheelResult !== null &&
+              'positioned' in wheelResult &&
+              wheelResult.positioned === true
+          )
+        }
         if (generation === commandGenerationRef.current) {
           setError(null)
         }

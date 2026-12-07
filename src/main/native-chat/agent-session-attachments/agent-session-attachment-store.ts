@@ -1,9 +1,11 @@
 // Per-upload directories preserve original filenames without collisions; atomic commit hides partial bytes.
 
+import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
+import type { InFlightUpload } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
 import { createHash, randomUUID } from 'node:crypto'
-import { access, appendFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { appendFile, rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import {
   sanitizeAgentSessionAttachmentName,
@@ -12,6 +14,11 @@ import {
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { readAuthorizedDocPreviewFile } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import {
+  createUploadFolder,
+  removeOwnedUpload,
+  writeContent
+} from './agent-session-attachment-folder-ownership'
 import { IMAGE_FILE_MIME_TYPES } from '../../../shared/file-preview/image-mime-types'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
@@ -34,17 +41,10 @@ function isTooLarge(error: unknown): boolean {
   return error instanceof Error && error.message === PREVIEW_TOO_LARGE
 }
 
-type InFlightUpload = {
-  callerKey: string
-  uploadDir: string
-  name: string
-  expectedLength: number
-  receivedLength: number
-  writing: boolean
-}
-
 export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
+  /** The chats whose messages claim an upload; absent where no journal holds claims. */
+  claimingSessions?: (uploadId: string) => Promise<readonly string[]>
 }
 
 export class AgentSessionAttachmentStore {
@@ -53,12 +53,15 @@ export class AgentSessionAttachmentStore {
     ttlMs: UPLOAD_IDLE_TTL_MS,
     tooManyMessage: 'Too many attachment uploads are in progress',
     notFoundMessage: NOT_FOUND,
-    onExpire: (upload) => void removeQuietly(upload.uploadDir)
+    onExpire: (upload) => void removeOwnedUpload(upload)
   })
 
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  // The chat each upload this launch was made for: it reads its file back before any message claims it
+  // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
+  private readonly uploadedFor = new AttachmentUploaderChats()
 
   constructor(
     readonly rootDir: string,
@@ -84,6 +87,7 @@ export class AgentSessionAttachmentStore {
   /** Only after the caller has verified the destination on this host. */
   async stageUpload(args: {
     callerKey: string
+    sessionId?: string
     name: string
     byteLength: number
   }): Promise<{ uploadId: string }> {
@@ -92,19 +96,24 @@ export class AgentSessionAttachmentStore {
       callerKey: args.callerKey,
       uploadDir: join(this.rootDir, id),
       name,
+      sessionId: args.sessionId ?? null,
       expectedLength: args.byteLength,
       receivedLength: 0,
-      writing: false
+      owned: false,
+      part: false
     }))
-    const uploadDir = join(this.rootDir, uploadId)
+    const upload = this.uploads.peek(uploadId)!
+    this.uploads.begin(uploadId)
     try {
-      await mkdir(uploadDir, { recursive: true })
-      await writeFile(join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), '', { flag: 'wx' })
+      await createUploadFolder(this.rootDir, upload.uploadDir)
+      upload.owned = true
+      const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+      await writeFile(partPath, '', { flag: 'wx' })
+      upload.part = true
     } catch (error) {
-      this.uploads.delete(uploadId)
-      await removeQuietly(uploadDir)
-      throw error
+      await this.settleFailed(uploadId, upload, error)
     }
+    await this.settle(uploadId, upload, 'idle')
     return { uploadId }
   }
 
@@ -115,7 +124,7 @@ export class AgentSessionAttachmentStore {
     contentBase64: string
   }): Promise<{ receivedBytes: number }> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
-    if (upload.writing) {
+    if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is already being written')
     }
     const bytes = Buffer.from(args.contentBase64, 'base64')
@@ -123,14 +132,18 @@ export class AgentSessionAttachmentStore {
       outOfOrder: 'Attachment chunk offset is out of order',
       exceeded: 'Attachment upload exceeded its declared size'
     })
-    upload.writing = true
+    this.uploads.begin(args.uploadId)
+    let failure: { error: unknown } | undefined
     try {
       await appendFile(join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE), bytes)
       upload.receivedLength = nextLength
-    } finally {
-      upload.writing = false
+    } catch (error) {
+      failure = { error }
     }
-    this.uploads.touch(args.uploadId)
+    await this.settle(args.uploadId, upload, 'idle')
+    if (failure) {
+      throw failure.error
+    }
     return { receivedBytes: upload.receivedLength }
   }
 
@@ -139,28 +152,30 @@ export class AgentSessionAttachmentStore {
     uploadId: string
   }): Promise<AgentSessionAttachmentUploadCommitResult> {
     const upload = this.requireOwned(args.uploadId, args.callerKey)
-    if (upload.writing) {
+    if (this.uploads.isWorking(args.uploadId)) {
       throw new Error('Attachment chunk is still being written')
     }
+    const finalPath = join(upload.uploadDir, upload.name)
     // Keep uploads in flight until rename so slow commits cannot race part-file sweeping.
-    upload.writing = true
+    this.uploads.begin(args.uploadId)
     try {
       if (upload.receivedLength !== upload.expectedLength) {
         throw new Error('Attachment upload is incomplete')
       }
-      const finalPath = join(upload.uploadDir, upload.name)
       // Retry transient Windows antivirus/indexer holds instead of discarding the upload.
       await renameFileWithWindowsRetryAsync(
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
-      return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
+      if (upload.sessionId !== null) {
+        this.uploadedFor.remember(args.uploadId, upload.sessionId)
+      }
     } catch (error) {
-      await removeQuietly(upload.uploadDir)
-      throw error
-    } finally {
-      this.uploads.delete(args.uploadId)
+      await this.settleFailed(args.uploadId, upload, error)
     }
+    // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
+    await this.settle(args.uploadId, upload, 'done')
+    return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
   }
 
   /** Fresh files rely on the sweep's one-hour grace rather than in-flight tracking. */
@@ -171,16 +186,18 @@ export class AgentSessionAttachmentStore {
   /** One committed upload whose hidden part file `write` fills, renamed into place; returns its
    *  path. Not in flight meanwhile: the sweep leaves a folder this new alone for an hour. */
   async storeWith(name: string, write: (partPath: string) => Promise<void>): Promise<string> {
-    const uploadDir = join(this.rootDir, randomUUID())
-    const finalPath = join(uploadDir, sanitizeAgentSessionAttachmentName(name))
+    const upload = { uploadDir: join(this.rootDir, randomUUID()), owned: false, part: false }
+    const finalPath = join(upload.uploadDir, sanitizeAgentSessionAttachmentName(name))
     try {
-      await mkdir(uploadDir, { recursive: true })
-      const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+      await createUploadFolder(this.rootDir, upload.uploadDir)
+      upload.owned = true
+      upload.part = true
+      const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
       await write(partPath)
       // Rename is the commit: nothing fallible may follow it.
       await renameFileWithWindowsRetryAsync(partPath, finalPath)
     } catch (error) {
-      await removeQuietly(uploadDir)
+      await removeOwnedUpload(upload)
       throw error
     }
     return finalPath
@@ -233,8 +250,10 @@ export class AgentSessionAttachmentStore {
       if (upload.callerKey !== args.callerKey) {
         throw new Error(NOT_FOUND)
       }
-      this.uploads.delete(args.uploadId)
-      await removeQuietly(upload.uploadDir)
+      // Mid-I/O, the undo waits for that I/O to settle; the upload keeps its slot until then.
+      if (this.uploads.retire(args.uploadId)) {
+        await removeOwnedUpload(upload)
+      }
     }
     return { aborted: true }
   }
@@ -242,6 +261,18 @@ export class AgentSessionAttachmentStore {
   /** Refuse out-of-store paths and previews exceeding the remote reply budget. */
   readTextChunk(request: AttachmentTextRequest, maxContentBytes?: number) {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
+  }
+
+  /** The chats whose messages claim the stored file at `filePath`, and the one it was uploaded for this
+   *  launch; none for a path outside the store. */
+  async claimingSessions(filePath: string): Promise<readonly string[]> {
+    const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
+    if (!stored) {
+      return []
+    }
+    const claimed = (await this.options.claimingSessions?.(stored.uploadId)) ?? []
+    const uploader = this.uploadedFor.chatOf(stored.uploadId)
+    return uploader && !claimed.includes(uploader) ? [...claimed, uploader] : claimed
   }
 
   async readPreview(filePath: string, maxContentBytes?: number): Promise<RuntimeFilePreviewResult> {
@@ -283,6 +314,29 @@ export class AgentSessionAttachmentStore {
     this.uploads.clear()
   }
 
+  /** Ends `uploadId`'s I/O; one aborted meanwhile is undone now and reported gone. */
+  private async settle(
+    uploadId: string,
+    upload: InFlightUpload,
+    next: 'idle' | 'done'
+  ): Promise<void> {
+    if (this.uploads.settle(uploadId, next)) {
+      await removeOwnedUpload(upload)
+      throw new Error(NOT_FOUND)
+    }
+  }
+
+  /** Ends `uploadId` after failed I/O; one aborted meanwhile reports gone, as a success would. */
+  private async settleFailed(
+    uploadId: string,
+    upload: InFlightUpload,
+    error: unknown
+  ): Promise<never> {
+    const aborted = this.uploads.settle(uploadId, 'done')
+    await removeOwnedUpload(upload)
+    throw aborted ? new Error(NOT_FOUND) : error
+  }
+
   private requireOwned(uploadId: string, callerKey: string): InFlightUpload {
     const upload = this.uploads.require(uploadId)
     // Do not reveal another caller's upload existence.
@@ -290,30 +344,6 @@ export class AgentSessionAttachmentStore {
       throw new Error(NOT_FOUND)
     }
     return upload
-  }
-}
-
-async function writeContent(uploadDir: string, path: string, bytes: Buffer): Promise<void> {
-  if (
-    await access(path).then(
-      () => true,
-      () => false
-    )
-  ) {
-    return
-  }
-  const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-  try {
-    await mkdir(uploadDir, { recursive: true })
-    await writeFile(partPath, bytes)
-    await renameFileWithWindowsRetryAsync(partPath, path)
-  } catch (error) {
-    // Leave no part-only folder for a later write of the same bytes to reuse while the sweep removes it.
-    const entries = await readdir(uploadDir).catch(() => [])
-    if (entries.every((entry) => entry === AGENT_SESSION_ATTACHMENT_PART_FILE)) {
-      await removeQuietly(uploadDir)
-    }
-    throw error
   }
 }
 

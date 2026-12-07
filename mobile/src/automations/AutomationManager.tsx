@@ -75,7 +75,16 @@ export function AutomationManager(props: {
   const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
   const [tab, setTab] = useState<'automations' | 'runs'>('automations')
   const stack = useAutomationPageStack(() => setTab('automations'))
-  const { opened, openedRun, openDetail, closeDetail, openRun, closeRun } = stack
+  const {
+    opened,
+    openedRun,
+    detailVisit,
+    openDetail,
+    closeDetail,
+    openRun,
+    openDetailRun,
+    closeRun
+  } = stack
   // Kept while the sheet slides away, so it leaves with what it showed.
   const [editor, setEditor] = useState<AutomationEditorRequest | null>(
     props.startInEditor ? { key: 0 } : null
@@ -173,6 +182,7 @@ export function AutomationManager(props: {
   }
   async function runNow(selected: MobileAutomationRow): Promise<boolean> {
     let accepted = false
+    const visit = detailVisit()
     await catalog.perform(
       async (client) =>
         automationRunWrite.interpret(
@@ -180,7 +190,7 @@ export function AutomationManager(props: {
         ),
       ({ run }) => {
         accepted = true
-        openRun(run, scopeOf(selected))
+        openDetailRun(visit, run, scopeOf(selected))
       }
     )
     return accepted
@@ -357,7 +367,7 @@ export function AutomationManager(props: {
           history={history}
           connected={catalog.connected}
           live={!stack.detailCovered}
-          onSelect={(run) => openRun(run, rowScope)}
+          onSelect={(run) => openDetailRun(detailVisit(), run, rowScope)}
         />
       </ScrollView>
       <AutomationRunNowBar

@@ -320,4 +320,25 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     expect(legacy.listProcessesMock).not.toHaveBeenCalled()
     newRouter.dispose()
   })
+
+  it('does not schedule periodic rechecks when a primary legacy daemon with an empty inventory refuses retirement as busy', async () => {
+    vi.useFakeTimers()
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const busyLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0,
+      retirementResult: { state: 'busy', liveSessions: 0, admissionReopened: true }
+    })
+
+    const router = new DaemonPtyRouter({ current, legacy: [busyLegacy] })
+    await router.discoverLegacySessions()
+    await flushMicrotasks()
+    expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(4 * 60 * 60_000)
+    expect(busyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(router.getLegacyAdapters()).toEqual([busyLegacy])
+    router.dispose()
+  })
 })

@@ -90,9 +90,23 @@ export async function downloadAndOpenRemoteTerminalFile(
     }
   }
   try {
-    await openRuntimeFileWithDefaultApp(linkFileReadSource(fileContext, filePath, grant))
+    const opened = await openRuntimeFileWithDefaultApp(
+      linkFileReadSource(fileContext, filePath, grant),
+      { isCurrent }
+    )
+    if (!opened && isCurrent()) {
+      toast.error(
+        translate(
+          'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
+          "Failed to open '{{value0}}'.",
+          { value0: linkName(filePath) }
+        )
+      )
+    }
   } catch (error) {
-    showDownloadFailedToast(error, linkName(filePath))
+    if (isCurrent()) {
+      showDownloadFailedToast(error, linkName(filePath))
+    }
   }
   return true
 }

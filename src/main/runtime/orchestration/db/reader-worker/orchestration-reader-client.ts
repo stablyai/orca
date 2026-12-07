@@ -14,6 +14,14 @@ import type {
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
+import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import {
+  readDispatchWorkerListing,
+  readWorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -45,7 +53,20 @@ const IN_PLACE: {
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
-  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId)
+  workerReportWaitRows: (connection, args) => readWorkerReportWaitRows(connection, args.runId),
+  workerCreatedWorktrees: (connection, args) =>
+    listWorkerCreatedWorktrees(connection, args.worktreeIds),
+  botOrchestrationRows: (connection, args) =>
+    queryBotOrchestrationRows(connection, args.worktreeIds),
+  dispatchWorkerListing: (connection, args) =>
+    readDispatchWorkerListing(connection, args.dispatchIds),
+  dispatchWorkerRows: (connection, args) =>
+    batchReadDispatchWorkerRows(connection, args.dispatchIds, {
+      structuredHandlesToFetch: args.structuredHandles
+    }),
+  workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  workerAttentionInputs: (connection, args) =>
+    readWorkerAttentionInputs(connection, args.dispatchIds)
 }
 
 /** The file a connection reads; empty for an in-memory database. */

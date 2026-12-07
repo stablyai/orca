@@ -22,7 +22,7 @@ export type AgentJournalMessageItem = {
    * goal's objective, and the provider pursues it without a turn of its own. */
   sentAs?: AgentJournalMessageSendMode
   /** A conversation command and its instructions, kept separate from the person's text. */
-  command?: { name: string; instructions?: string }
+  command?: { name: string; instructions?: string; idle?: true }
   skills?: AgentJournalSkillRef[]
   /** Host-written sender and input ownership, never provider content. */
   from?: AgentMessageSource

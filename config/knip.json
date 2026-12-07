@@ -6,6 +6,7 @@
     "src/preload/browser-guest.ts",
     "src/preload/browser-system-dialogs.ts",
     "src/main/daemon/daemon-entry.ts",
+    "src/main/daemon/daemon-relay-entry.ts",
     "src/main/plugins/workers/plugin-host-entry.ts",
     "src/main/computer/computer-sidecar.ts",
     "src/main/speech/stt-worker.ts",

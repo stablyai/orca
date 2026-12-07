@@ -89,8 +89,8 @@ export class OrcaJournalSqliteWorkerClient {
         kind: 'scope',
         path: args.dbPath,
         ...(err instanceof OrcaJournalWorkerUnavailableError
-          ? aiVaultScanIssueText('openCodeScannerUnavailable')
-          : aiVaultScanIssueText('openCodeScanIncomplete', { detail: errorMessage(err) }))
+          ? aiVaultScanIssueText('orcaJournalScannerUnavailable')
+          : aiVaultScanIssueText('orcaJournalScanIncomplete', { detail: errorMessage(err) }))
       })
       return []
     }

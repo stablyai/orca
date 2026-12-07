@@ -18,7 +18,7 @@ export type KeptToolGrantsConfig = {
 let config: KeptToolGrantsConfig | null = null
 let serving: Promise<void> | null = null
 
-/** Desktop startup on macOS and Linux, where agents can outlive the app; elsewhere nothing is kept. */
+/** Desktop startup, where agents can outlive the app; elsewhere nothing is kept. */
 export function configureKeptToolGrants(installed: KeptToolGrantsConfig): void {
   config = installed
 }

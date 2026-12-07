@@ -1,4 +1,3 @@
-import { GitHubBodyImageUrlsContext } from './comment-markdown-github-image-urls'
 import React from 'react'
 import { isTrustedCompactImageSrc } from './comment-markdown-sanitize'
 import type { Components } from 'react-markdown'
@@ -8,11 +7,11 @@ import {
   CommentMarkdownDocumentPre
 } from './comment-markdown-code-renderers'
 import {
-  GitHubUserAttachmentImage,
   GitHubUserAttachmentVideo,
-  isGitHubUserAttachmentUrl,
+  InsideMarkdownAnchorContext,
   isGitHubUserAttachmentVideoLink
 } from './comment-markdown-github-attachment-media'
+import { DocumentMarkdownImage } from './comment-markdown-document-image'
 import { ExpandableMarkdownImage } from './MarkdownImageLightbox'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
 import { readGitHubCalloutKind } from '../../../../shared/github/markdown/github-callouts'
@@ -99,18 +98,6 @@ function handleMarkdownAnchorAuxClick(
   if (event.button === 1) {
     handleMarkdownAnchorClick(event, href, onLinkClick)
   }
-}
-
-function handleMarkdownImageClick(
-  event: React.MouseEvent<HTMLImageElement>,
-  src: string | undefined,
-  onLinkClick: CommentMarkdownLinkClickHandler | undefined
-): void {
-  if (!onLinkClick) {
-    return
-  }
-  event.stopPropagation()
-  onLinkClick(event, src)
 }
 
 export function createCompactCommentMarkdownComponents(
@@ -262,57 +249,6 @@ export function createCompactCommentMarkdownComponents(
   } satisfies Components
 }
 
-function DocumentMarkdownImage({
-  alt,
-  src,
-  onLinkClick
-}: {
-  alt?: string
-  src?: string
-  onLinkClick?: CommentMarkdownLinkClickHandler
-}): React.JSX.Element | null {
-  const imageUrls = React.useContext(GitHubBodyImageUrlsContext)
-
-  const mapped = Boolean(src && imageUrls?.[src])
-  const [attachment, setAttachment] = React.useState({ src, mapped })
-  if (attachment.src !== src || (mapped && !attachment.mapped)) {
-    setAttachment({ src, mapped })
-  }
-  // Removing access data must not unmount an already-loaded attachment with the same identity.
-  if (
-    src &&
-    (isGitHubUserAttachmentUrl(src) || mapped || (attachment.src === src && attachment.mapped))
-  ) {
-    return <GitHubUserAttachmentImage src={src} alt={alt} />
-  }
-  if (!src) {
-    return alt ? <span>{alt}</span> : null
-  }
-  // Show document screenshots in a viewport lightbox rather than constraining them to the drawer.
-  if (onLinkClick) {
-    const imageClassName = [
-      'my-3 max-h-96 max-w-full rounded-md object-contain',
-      'outline outline-1 outline-black/10 dark:outline-white/10',
-      'cursor-pointer'
-    ].join(' ')
-    return (
-      <img
-        src={src}
-        alt={alt ?? ''}
-        className={imageClassName}
-        onClick={(e) => handleMarkdownImageClick(e, src, onLinkClick)}
-      />
-    )
-  }
-  return (
-    <ExpandableMarkdownImage
-      src={src}
-      alt={alt}
-      className="max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-black/10 dark:outline-white/10"
-    />
-  )
-}
-
 export function createDocumentCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   renderCodeBlock?: DocumentCodeBlockRenderer,
@@ -327,7 +263,9 @@ export function createDocumentCommentMarkdownComponents(
     a: ({ node, href, children }) =>
       embedMedia && isGitHubUserAttachmentVideoLink(href, children) ? (
         // GitHub APIs return uploaded videos as links; embed them as GitHub’s renderer does.
-        <GitHubUserAttachmentVideo href={href}>{children}</GitHubUserAttachmentVideo>
+        <GitHubUserAttachmentVideo href={href} onLinkClick={onLinkClick}>
+          {children}
+        </GitHubUserAttachmentVideo>
       ) : (
         <a
           dir={markdownNodeDirection(node)}
@@ -338,7 +276,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          {children}
+          <InsideMarkdownAnchorContext value={true}>{children}</InsideMarkdownAnchorContext>
         </a>
       ),
     code: CommentMarkdownDocumentCode,
