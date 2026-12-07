@@ -154,6 +154,22 @@ export function botChatTreeWorkerOpen(
   return undefined
 }
 
+async function archiveWorkRow(bot: Bot, dispatchId: string): Promise<boolean> {
+  const work = await callBotRpc<BotWorkListResult>(bot, 'bots.work.list', { botId: bot.id })
+  const matches = work.items.filter(
+    (row) => row.dispatchId === dispatchId && (row.state === 'failed' || row.state === 'stopped')
+  )
+  if (matches.length !== 1) {
+    return false
+  }
+  const result = await callBotRpc<{ archived: boolean }>(bot, 'bots.work.archive', {
+    botId: bot.id,
+    rowId: matches[0]!.id,
+    expectedDispatchId: dispatchId
+  })
+  return result.archived
+}
+
 export function BotChatTreeWorkerRow({
   bot,
   worker,
@@ -190,30 +206,17 @@ export function BotChatTreeWorkerRow({
   const onOpen = botChatTreeWorkerOpen(bot, worker)
   const running = botChatTreeWorkerRunning(worker)
   const [archiving, setArchiving] = useState(false)
-  const archive = async (): Promise<void> => {
-    setArchiving(true)
-    try {
-      const work = await callBotRpc<BotWorkListResult>(bot, 'bots.work.list', { botId: bot.id })
-      const matches = work.items.filter(
-        (row) =>
-          row.dispatchId === dispatchId && (row.state === 'failed' || row.state === 'stopped')
-      )
-      if (matches.length !== 1) {
-        throw new Error('work row changed')
-      }
-      const result = await callBotRpc<{ archived: boolean }>(bot, 'bots.work.archive', {
-        botId: bot.id,
-        rowId: matches[0]!.id,
-        expectedDispatchId: dispatchId
-      })
-      if (!result.archived) {
-        throw new Error('work row changed')
-      }
-    } catch {
+  const archive = (id: string): void => {
+    const failed = () =>
       toast.error(t('bots.activity.archiveWorkerFailed', 'Could not archive this work row'))
-    } finally {
-      setArchiving(false)
-    }
+    setArchiving(true)
+    void archiveWorkRow(bot, id)
+      .then((archived) => {
+        if (!archived) {
+          failed()
+        }
+      }, failed)
+      .finally(() => setArchiving(false))
   }
   return (
     <WorkerActivityRow
@@ -226,7 +229,7 @@ export function BotChatTreeWorkerRow({
       workspaceId={worktreeId ?? null}
       worker={null}
       canStop={running && Boolean(dispatchId)}
-      onArchive={dispatchId && worker.workRowArchivable ? () => void archive() : undefined}
+      onArchive={dispatchId && worker.workRowArchivable ? () => archive(dispatchId) : undefined}
       archiving={archiving}
       target={botTarget(bot)}
       agent={worker.agent}

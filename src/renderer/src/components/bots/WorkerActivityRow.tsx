@@ -219,19 +219,20 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
           </span>
         ) : null}
         {props.onArchive ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="mr-1 self-center opacity-0 group-hover/worker:opacity-100 focus-visible:opacity-100"
-            aria-label={t('bots.activity.archiveWorker', 'Archive {{title}}', {
-              title: props.title
-            })}
-            onClick={props.onArchive}
-            disabled={props.archiving}
-          >
-            {t('bots.activity.archive', 'Archive')}
-          </Button>
+          <span className="mr-1 self-center opacity-0 group-hover/worker:opacity-100 focus-within:opacity-100">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={t('bots.activity.archiveWorker', 'Archive {{title}}', {
+                title: props.title
+              })}
+              onClick={props.onArchive}
+              disabled={props.archiving}
+            >
+              {t('bots.activity.archive', 'Archive')}
+            </Button>
+          </span>
         ) : null}
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">
