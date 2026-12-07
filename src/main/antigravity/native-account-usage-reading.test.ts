@@ -11,7 +11,7 @@ const signedOut: ProviderRateLimits = {
   provider: 'antigravity',
   session: null,
   weekly: null,
-  updatedAt: Date.now() + 60_000,
+  updatedAt: 4_000_000_000_000,
   status: 'error',
   error: 'Sign in again',
   usageMetadata: { failureKind: 'missing-credentials' }
