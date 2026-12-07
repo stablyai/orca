@@ -3,7 +3,7 @@
 import React, { useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
-import { useManageHostsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
+import { useBotDialogLeaveGuards } from './use-bot-dialog-leave-guards'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -169,10 +169,16 @@ export function NewBotDialog({
     () => new Set(template?.skills ?? [])
   )
 
-  const hasUnsavedDraft = hasUnsavedNewBotDraft(
-    { typedName, draft, setupDirty: picture.dirty || agentSetup.dirty, skills: kept },
+  const hasUnsavedFormDraft = hasUnsavedNewBotDraft(
+    {
+      typedName,
+      draft,
+      setupDirty: picture.dirty || agentSetup.dirty || Boolean(hostChoice.dirty) || intake.reading,
+      skills: kept
+    },
     { proposal, fromShare: fromShare !== undefined, initialName, initialPurpose }
   )
+  const hasUnsavedDraft = hasUnsavedFormDraft || Boolean(fromShare && fromShare.toolIds.length > 0)
 
   const close = (made?: Bot): void => {
     setSubmitted(false)
@@ -187,7 +193,12 @@ export function NewBotDialog({
     hostChoice.reset()
     onOpenChange(false, made)
   }
-  const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft, close)
+  const { handleManageHosts, confirmIfIdle, leaveDialog } = useBotDialogLeaveGuards({
+    createInFlight,
+    hasUnsavedManageHostsDraft: hasUnsavedDraft,
+    hasUnsavedInDialogDraft: hasUnsavedFormDraft,
+    close
+  })
   const handleOpenChange = (next: boolean): void => {
     if (createInFlight.current) {
       return
@@ -336,13 +347,7 @@ export function NewBotDialog({
           <div className="-mx-5 -mt-1 min-h-0 space-y-4 overflow-x-hidden overflow-y-auto px-5 pt-1 scrollbar-sleek">
             {/* The nudge reads this computer's other apps, so it shows only while this computer is picked. */}
             {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
-              <BotImportNudge
-                open={open}
-                onImport={() => {
-                  close()
-                  onImport()
-                }}
-              />
+              <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
             ) : null}
             <div className="space-y-3 pt-1">
               <NewBotPictureButton {...pictureButton}>
@@ -388,6 +393,7 @@ export function NewBotDialog({
               chatDefault={agentSetup.chatDefault}
               onAddHost={hosts || offerAcceptance ? undefined : setAddHostMode}
               onManageHosts={handleManageHosts}
+              disabled={creating}
               showSubmitFeedback={submitted}
               agentAsked={
                 agentAskedBy && initialAgent && agentSetup.initial
@@ -418,15 +424,9 @@ export function NewBotDialog({
             ) : null}
           </div>
           <NewBotDialogFooter
-            onTemplate={
-              showTemplateLink
-                ? () => {
-                    close()
-                    openBotTemplates()
-                  }
-                : undefined
-            }
+            onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
             shareSource={fromShare}
+            onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
             creating={creating}
             hostBusy={hostChoice.busy}
           />
