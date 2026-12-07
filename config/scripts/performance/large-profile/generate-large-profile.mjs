@@ -15,13 +15,16 @@ import {
   buildWorkspaceSessionPartition,
   deterministicUuid
 } from './profile-data-builder.mjs'
+import { assertSafeGeneratedDir, makePerRunTempDir, safeResetGeneratedDir } from './rig-safety.mjs'
 
 const execFileAsync = promisify(execFile)
 const GENERATOR_FORMAT = 1
+const SEED_MARKERS = ['.orca-large-profile-seed-marker', '.large-profile-seed.json']
+const CORPUS_MARKERS = ['.orca-large-profile-corpus-marker', '.corpus-receipt.json']
 
 function parseArgs(argv) {
   const opts = {
-    output: path.join(os.tmpdir(), 'orca-large-profile-seed'),
+    output: makePerRunTempDir('orca-large-profile-seed'),
     corpus: null,
     repos: 366,
     localRepos: 166,
@@ -86,6 +89,8 @@ async function git(cwd, args) {
     cwd,
     env: {
       ...process.env,
+      GIT_CONFIG_GLOBAL: os.devNull,
+      GIT_CONFIG_NOSYSTEM: '1',
       GIT_DIR: undefined,
       GIT_WORK_TREE: undefined,
       GIT_INDEX_FILE: undefined,
@@ -110,8 +115,7 @@ async function ensureLocalCorpus(corpusDir, { localRepos, localWorktrees, force 
     } catch {}
   }
 
-  fs.rmSync(corpusDir, { recursive: true, force: true })
-  fs.mkdirSync(corpusDir, { recursive: true })
+  safeResetGeneratedDir(corpusDir, CORPUS_MARKERS, { label: 'corpus' })
   const realCorpusDir = fs.realpathSync(corpusDir)
 
   const heavyCount = Math.min(10, localRepos)
@@ -286,6 +290,9 @@ async function main() {
     } catch {}
   }
 
+  // Fail before generating the git corpus if --output points at a non-empty unowned directory.
+  assertSafeGeneratedDir(opts.output, SEED_MARKERS, { label: 'seed output' })
+
   const corpus = await ensureLocalCorpus(opts.corpus, {
     localRepos: opts.localRepos,
     localWorktrees: opts.localWorktrees,
@@ -439,6 +446,7 @@ async function main() {
     worktreeLineageById: {},
     workspaceLineageByChildKey: {},
     settings: {
+      agentStatusHooksEnabled: false,
       telemetry: {
         optedIn: false,
         installId: '00000000-0000-4000-8000-000000000000',
@@ -489,8 +497,7 @@ async function main() {
     onboarding: { flowVersion: 2, closedAt: 1, outcome: 'completed', lastCompletedStep: 3 }
   }
 
-  fs.rmSync(opts.output, { recursive: true, force: true })
-  fs.mkdirSync(opts.output, { recursive: true })
+  safeResetGeneratedDir(opts.output, SEED_MARKERS, { label: 'seed output' })
   const dataJsonPath = path.join(opts.output, 'orca-data.json')
   fs.writeFileSync(dataJsonPath, JSON.stringify(profileData))
 
@@ -513,11 +520,13 @@ async function main() {
 
   if (opts.seedBoot) {
     const pidLog = path.join(opts.output, 'seed-boot-pids.ndjson')
+    const seedSandboxHome = path.join(opts.output, '.sandbox-home')
     console.log(
       '[gen] Booting hidden test app once to initialize SQLite stores & pop-out windows...'
     )
     const app = await launchHiddenOrca({
       userDataDir: opts.output,
+      sandboxHome: seedSandboxHome,
       pidLog,
       label: 'seed-boot',
       bootTimeoutMs: 90_000
@@ -553,6 +562,7 @@ async function main() {
       }
     } finally {
       await app.close({ graceful: true })
+      fs.rmSync(seedSandboxHome, { recursive: true, force: true })
     }
     const stray = verifyNoStrayPids(pidLog)
     if (stray.alive.length > 0) {
@@ -587,6 +597,13 @@ async function main() {
   }
   fs.writeFileSync(receiptFile, `${JSON.stringify(receipt, null, 2)}\n`)
   console.log('[gen] Large profile ready:', JSON.stringify(receipt, null, 2))
+  console.log(`[gen] Seed path: ${opts.output}`)
+  console.log(
+    `[gen] Run rig: node config/scripts/performance/large-profile/run-large-profile-rig.mjs --seed ${JSON.stringify(opts.output)}`
+  )
+  console.log(
+    `[gen] Cleanup when done: rm -rf ${JSON.stringify(opts.output)} ${JSON.stringify(opts.corpus)}`
+  )
   process.exit(0)
 }
 

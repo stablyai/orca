@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-// Large-profile perf measurement rig for Orca (multiwindow / ORCA_LAYOUT_OWNER_IS_MAIN=true).
+// Large-profile perf measurement rig for Orca (multiwindow / ORCA_LAYOUT_OWNER=main).
 // Runs in a hidden test app copy on an APFS-cloned copy of a generated large profile, with hard
 // timeouts and verified PID cleanup. Captures main & renderer busy time, event-loop stalls,
 // long tasks/frames, heap, RSS, IPC volume, disk writes, and V8 CPU profiles across all 9 scenarios.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import {
   copyProfile,
@@ -25,6 +24,7 @@ import {
   runScenarioWorkspaceSwitch,
   runScenarioWorktreeRefresh
 } from './rig-scenarios.mjs'
+import { makePerRunTempDir, safeResetGeneratedDir } from './rig-safety.mjs'
 
 const ALL_SCENARIOS = [
   'cold-start',
@@ -40,8 +40,8 @@ const ALL_SCENARIOS = [
 
 function parseArgs(argv) {
   const opts = {
-    seed: path.join(os.tmpdir(), 'orca-large-profile-seed'),
-    out: path.join(os.tmpdir(), `orca-large-profile-run-${Date.now()}`),
+    seed: null,
+    out: makePerRunTempDir('orca-large-profile-run'),
     scenarios: [...ALL_SCENARIOS],
     idleSec: 60,
     timeoutSec: 300,
@@ -216,6 +216,11 @@ async function main() {
   }, opts.timeoutSec * 1000)
   hardTimeout.unref?.()
 
+  if (!opts.seed) {
+    throw new Error(
+      'Missing required --seed <dir>. Each generator run writes to its own per-run seed path; run generate-large-profile.mjs first and pass its seed path via --seed.'
+    )
+  }
   if (!fs.existsSync(opts.seed)) {
     throw new Error(`Seed directory not found: ${opts.seed}. Run generate-large-profile.mjs first.`)
   }
@@ -225,8 +230,19 @@ async function main() {
 
   fs.mkdirSync(opts.out, { recursive: true })
   const runCopyDir = path.join(opts.out, 'profile-copy')
+  const sandboxHome = path.join(opts.out, 'sandbox-home')
   const pidLog = path.join(opts.out, 'pids.ndjson')
 
+  if (fs.existsSync(runCopyDir)) {
+    safeResetGeneratedDir(
+      runCopyDir,
+      ['.orca-large-profile-seed-marker', '.large-profile-seed.json'],
+      {
+        label: 'profile-copy'
+      }
+    )
+    fs.rmSync(runCopyDir, { recursive: true, force: true })
+  }
   console.log(`[rig] Cloning seed profile to ${runCopyDir}...`)
   copyProfile(opts.seed, runCopyDir)
 
@@ -240,6 +256,7 @@ async function main() {
     )
     app = await launchHiddenOrca({
       userDataDir: runCopyDir,
+      sandboxHome,
       pidLog,
       label: 'rig-run',
       bootTimeoutMs: 120_000
@@ -326,6 +343,7 @@ async function main() {
     }
     if (!opts.keepCopy) {
       fs.rmSync(runCopyDir, { recursive: true, force: true })
+      fs.rmSync(sandboxHome, { recursive: true, force: true })
     }
   }
 

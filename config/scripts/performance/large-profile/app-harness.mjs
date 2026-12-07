@@ -11,6 +11,7 @@ import {
   stopCopyDaemons
 } from '../fleet-gate/fleet-gate-copies.mjs'
 import { CdpClient, waitForTarget } from './cdp-client.mjs'
+import { prepareIsolatedAppEnv } from './rig-safety.mjs'
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..')
 
@@ -62,26 +63,6 @@ function killIfSameIdentity(pid, expectedIdentity, signal) {
     return true
   } catch {
     return false
-  }
-}
-
-function cleanEnv(userDataDir, extraEnv = {}) {
-  const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) =>
-        !key.startsWith('ORCA_') &&
-        !['ELECTRON_RUN_AS_NODE', 'NODE_OPTIONS', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR'].includes(key)
-    )
-  )
-  return {
-    ...inherited,
-    NODE_ENV: 'development',
-    ORCA_BACKGROUND_LAUNCH: '1',
-    ORCA_LAYOUT_OWNER: 'main',
-    ORCA_DEV_USER_DATA_PATH: userDataDir,
-    ORCA_DAEMON_MAX_HOST_TERMINALS: '2048',
-    ORCA_STARTUP_DIAGNOSTICS: '1',
-    ...extraEnv
   }
 }
 
@@ -142,6 +123,7 @@ export function measureProfileDiskBytes(userDataDir) {
 
 export async function launchHiddenOrca({
   userDataDir,
+  sandboxHome,
   pidLog,
   label = 'large-profile',
   extraEnv = {},
@@ -151,6 +133,8 @@ export async function launchHiddenOrca({
   if (!fs.existsSync(outMain)) {
     throw new Error(`Missing built app at ${outMain}. Build with electron-vite --mode e2e first.`)
   }
+  // Fail before spawning Electron if env isolation would touch real user hooks or profile.
+  const launchEnv = prepareIsolatedAppEnv(userDataDir, extraEnv, { sandboxHome })
   const executablePath = createRequire(path.join(REPO_ROOT, 'package.json'))('electron')
   const cdpPort = await findFreePort()
   const inspectPort = await findFreePort()
@@ -170,7 +154,7 @@ export async function launchHiddenOrca({
   // stdio:'ignore' prevents crashpad-handler/daemon inherited pipes from keeping Node alive.
   const child = spawn(executablePath, args, {
     cwd: REPO_ROOT,
-    env: cleanEnv(userDataDir, extraEnv),
+    env: launchEnv,
     stdio: 'ignore',
     detached: false
   })
