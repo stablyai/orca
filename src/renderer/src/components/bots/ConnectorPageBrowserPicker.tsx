@@ -1,12 +1,13 @@
 // @protected-copy: used in security-surface setup dialogs
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, ExternalLink, Globe, Monitor, Server } from 'lucide-react'
+import { ChevronDown, Copy, ExternalLink, Globe, Monitor, Server } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,7 +32,8 @@ export function ConnectorPageBrowserPicker({
   disabled,
   ariaLabel,
   onOpened,
-  onBeforeOpen
+  onBeforeOpen,
+  onCopyLink
 }: {
   bot: BotRef
   service: string
@@ -48,6 +50,8 @@ export function ConnectorPageBrowserPicker({
     opening: Promise<boolean>,
     cancel: () => void
   ) => { beforeWorkspaceReveal: () => void } | void
+  /** A last menu item that copies the page's link, to open it in another browser or device. */
+  onCopyLink?: () => void
 } & (
   | { url: string; getUrl?: never }
   | { url?: never; getUrl: () => Promise<string | null> }
@@ -133,7 +137,8 @@ export function ConnectorPageBrowserPicker({
   }
 
   const primary = choices[0] ?? 'regular'
-  if (isPairedWebClientWindow() || choices.length <= 1) {
+  const shown = isPairedWebClientWindow() ? [primary] : choices
+  if (shown.length <= 1 && !onCopyLink) {
     return (
       <Button
         type="button"
@@ -194,7 +199,7 @@ export function ConnectorPageBrowserPicker({
     <DropdownMenu
       modal={false}
       onOpenChange={(open) => {
-        if (open && choices.includes('paired')) {
+        if (open && shown.includes('paired')) {
           setMenuHost(readHostLabel())
         }
       }}
@@ -238,7 +243,7 @@ export function ConnectorPageBrowserPicker({
         surface="security"
         className="w-[min(28.875rem,calc(100vw-5.125rem))]"
       >
-        {choices.map((destination) => {
+        {shown.map((destination) => {
           const { label: browserLabel, description, Icon } = options[destination]
           return (
             <DropdownMenuItem key={destination} onSelect={() => open(destination)}>
@@ -247,14 +252,28 @@ export function ConnectorPageBrowserPicker({
                 <span className="block font-medium">{browserLabel}</span>
                 <span className="block text-xs text-muted-foreground">{description}</span>
               </span>
-              {destination === primary && (
-                <span className="text-2xs text-muted-foreground">
-                  {t('bots.connectorBrowser.defaultBrowser', 'Default')}
-                </span>
-              )}
             </DropdownMenuItem>
           )
         })}
+        {onCopyLink ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onCopyLink}>
+              <Copy />
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="block font-medium">
+                  {t('bots.connectorBrowser.copyLink', 'Copy link')}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {t(
+                    'bots.connectorBrowser.copyLinkDetail',
+                    'Open it in another browser or on another device.'
+                  )}
+                </span>
+              </span>
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

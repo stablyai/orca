@@ -33,6 +33,7 @@ import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from './worker-terminal/worker-
 import { installWorkerDockSchema } from './schema/worker-dock-schema'
 import { installOrchestrationCacheRevisions } from './cache-revisions/orchestration-cache-revisions'
 import { installUnreadWorkerReportDispatchesSchema } from './messages/unread-worker-report-dispatches-schema'
+import { installOpenBotRequestsSchema } from './bot-requests/bot-request-open-index'
 import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from './messages/approval-reason-mail'
 import { WorkerDockSourcePresence } from './worker-dock-source-presence'
 
@@ -227,6 +228,7 @@ class OrchestrationDbCore {
       ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
     `)
     installUnreadWorkerReportDispatchesSchema(this.db)
+    installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
     createCoordinatorMailRoutingTrigger.call(this as unknown as OrchestrationDb)
     rememberCurrentRunCoordinatorHandles.call(this as unknown as OrchestrationDb)

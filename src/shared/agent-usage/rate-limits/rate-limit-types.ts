@@ -116,6 +116,8 @@ export type UsageRateLimitMetadata = {
   authFailureAccount?: UsageReadingAccount & { accountId: string }
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
+  /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */
+  unsupportedUsage?: boolean
 }
 
 export type ProviderRateLimits = {
@@ -213,6 +215,8 @@ export type GrokAccountStatus = {
   email: string | null
   teamId: string | null
   tokenFresh: boolean
+  /** False when signed in via Grok Build 2.0 (`cursor::session`), whose usage endpoint is not yet supported. */
+  usageSupported?: boolean
   error: string | null
 }
 

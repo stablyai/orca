@@ -45,6 +45,7 @@ import {
   GitHubFinishInBrowser,
   GitHubInstallBrowserPicker,
   GitHubInstalledRepositories,
+  useGitHubInstallDismiss,
   useGitHubInstallTrip
 } from './github-install-trip'
 
@@ -66,13 +67,13 @@ function BotGitHubSetupFlow({
   bot,
   record,
   title,
-  onClose
+  onSignInStart
 }: {
   bot: Bot
   record: GitHubInstallRecord
   /** The dialog's title while setting up; done says the bot is on GitHub. */
   title: string
-  onClose: () => void
+  onSignInStart: (attempt: Promise<void>) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const view = useBotGitHub(bot.hostId)
@@ -88,8 +89,7 @@ function BotGitHubSetupFlow({
     }
   })
   const connect = signIn.connect
-  const githubAwait = useGitHubAwait(bot.hostId)
-  const awaiting = githubAwait === 'checking'
+  const awaiting = useGitHubAwait(bot.hostId) === 'checking'
   const [saving, setSaving] = useState(false)
   // A bot already on GitHub is done, unless a fresh sign-in needs its identity shown first.
   const on = record.turnedOn || (bot.github !== null && connect.status === 'idle')
@@ -119,7 +119,7 @@ function BotGitHubSetupFlow({
   }
 
   const cancelButton = (
-    <Button variant="outline" onClick={onClose}>
+    <Button variant="outline" onClick={closeGitHubInstall}>
       {t('bots.github.setup.cancel', 'Cancel')}
     </Button>
   )
@@ -174,10 +174,13 @@ function BotGitHubSetupFlow({
       <OrcaCloudSignInDialogBody
         title={title}
         reason={orcaCloudSignInReason('github')}
-        onCancel={onClose}
+        onCancel={closeGitHubInstall}
         onSignedIn={() => refreshBotGitHub(bot.hostId)}
+        onSignInStart={onSignInStart}
         // A trip to GitHub still followed keeps its Minimize; otherwise Cancel is the way out.
-        corner={record.waiting ? <GitHubSetupCorner minimize onEnd={onClose} /> : undefined}
+        corner={
+          record.waiting ? <GitHubSetupCorner minimize onEnd={closeGitHubInstall} /> : undefined
+        }
       />
     )
   }
@@ -206,7 +209,7 @@ function BotGitHubSetupFlow({
             record.waiting ||
             awaiting
           }
-          onEnd={onClose}
+          onEnd={closeGitHubInstall}
         />
       }
     />
@@ -228,14 +231,14 @@ function BotGitHubSetupFlow({
             </p>
             <DialogFooter>
               {step.code === 'github_off' ? (
-                <Button variant="outline" onClick={onClose}>
+                <Button variant="outline" onClick={closeGitHubInstall}>
                   {t('bots.github.setup.close', 'Close')}
                 </Button>
               ) : (
                 cancelButton
               )}
               {step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
-                <BotHostSignInButton bot={bot} onClose={onClose} />
+                <BotHostSignInButton bot={bot} onClose={closeGitHubInstall} />
               ) : step.code === 'github_off' ? null : (
                 <Button onClick={() => void refreshBotGitHub(bot.hostId)}>
                   {t('bots.github.setup.retry', 'Try again')}
@@ -353,7 +356,7 @@ function BotGitHubSetupFlow({
                   {t('bots.github.setup.retry', 'Try again')}
                 </Button>
               ) : null}
-              <Button onClick={onClose}>{t('bots.github.setup.finish', 'Done')}</Button>
+              <Button onClick={closeGitHubInstall}>{t('bots.github.setup.finish', 'Done')}</Button>
             </DialogFooter>
           </div>
         )
@@ -378,12 +381,12 @@ export function BotGitHubSetupDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const open = record.surface === 'dialog'
+  const { dismiss, ...orcaSignIn } = useGitHubInstallDismiss(record)
   const title = record.wasOn
     ? t('bots.github.setup.titleOn', '{{name}} in GitHub', { name: bot.name })
     : t('bots.github.setup.addTitle', 'Add {{name}}', { name: bot.name })
   return (
-    // Escape and a click outside minimize to the pill; Cancel, Done, the pill's ✕ and the corner × end setup.
-    <Dialog open={open} onOpenChange={(next) => (next ? undefined : minimizeGitHubInstall())}>
+    <Dialog open={open} onOpenChange={(next) => (next ? undefined : dismiss())}>
       {/* It ends on who signed in and who gets access: a trust decision. */}
       <DialogContent
         surface="security"
@@ -401,6 +404,7 @@ export function BotGitHubSetupDialog({
         {open ? (
           <div className="flex min-w-0 flex-col gap-4">
             <OrcaCloudSignInGate
+              {...orcaSignIn}
               hostId={bot.hostId}
               title={title}
               reason={orcaCloudSignInReason('github')}
@@ -412,12 +416,7 @@ export function BotGitHubSetupDialog({
                 ) : undefined
               }
             >
-              <BotGitHubSetupFlow
-                bot={bot}
-                record={record}
-                title={title}
-                onClose={closeGitHubInstall}
-              />
+              <BotGitHubSetupFlow bot={bot} record={record} title={title} {...orcaSignIn} />
             </OrcaCloudSignInGate>
           </div>
         ) : null}

@@ -23,6 +23,9 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-daemon-entry.cjs')
 const {
+  verifyPackagedRustTerminalHostBoots
+} = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
+const {
   verifyPackagedMainChunks
 } = require('./scripts/desktop-distribution/runtime-verification/verify-packaged-main-chunks.cjs')
 const {
@@ -603,6 +606,17 @@ module.exports = {
         'orca_menu_dead_key.node'
       )
       await signMacStandaloneHelper(menuDeadKeyAddon, 'Menu dead-key guard', context.packager)
+      const historySwipeAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-history-swipe',
+        'orca_history_swipe.node'
+      )
+      await signMacStandaloneHelper(
+        historySwipeAddon,
+        'History swipe lift monitor',
+        context.packager
+      )
       const version = context.packager.appInfo.version
       let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
@@ -794,6 +808,15 @@ module.exports = {
       )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
+    const packagedArch = normalizeElectronArchitecture(context.arch)
+    verifyPackagedRustTerminalHostBoots(resourcesDir, {
+      platform: context.electronPlatformName,
+      arch: packagedArch,
+      required:
+        context.electronPlatformName === 'darwin'
+          ? isMacRelease || process.env.CI === 'true'
+          : context.electronPlatformName === process.platform && packagedArch === process.arch
+    })
     if (context.electronPlatformName === 'linux') {
       // Strip group/world write bits so deb/rpm/AppImage never unpack 0777/0666 runtime binaries or chrome-sandbox.
       stripGroupWorldWritePermissions(context.appOutDir)

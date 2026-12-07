@@ -1054,7 +1054,6 @@ import {
   RewindParams,
   SleepWorkspaceParams,
   SubscribeTurnCompletionsParams,
-  SwitchProviderParams,
   ThreadGoalParams,
   ToolCallerParams,
   UnsubscribeParams
@@ -1349,7 +1348,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
-  'agentSession.switchProvider': SwitchProviderParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,
@@ -1359,6 +1357,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSessionAttachment.uploadAppend': AttachmentUploadAppendParams,
   'agentSessionAttachment.uploadCommit': AttachmentUploadIdParams,
   'agentSessionAttachment.uploadStart': AttachmentUploadStartParams,
+  'agentSessionAttachment.uploadStream': AttachmentUploadIdParams,
   'agentTeams.prepareLaunch': AgentTeamsPrepareLaunch,
   'agentTeams.tmuxCompat': AgentTeamsTmuxCompat,
   'aiVault.deleteSession': AiVaultDeleteSessionParams,

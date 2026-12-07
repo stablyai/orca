@@ -226,6 +226,9 @@ export type WorktreeCreateBaseFallback = {
 export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
+  /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
+   *  absent: an existing branch Git refused to delete. Additive, older hosts omit it. */
+  reason?: 'detached-commits'
 }
 
 export type RemoveWorktreeResult = {
@@ -241,6 +244,9 @@ export type RemoveWorktreeResult = {
   archiveHookSkipped?: ArchiveHookSkipped
   /** Non-fatal host warning returned on removal. */
   warning?: string
+  /** The detached HEAD whose unpushed commits Orca could not save on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
   /** Legacy clients receive acceptance before deletion finishes; capable clients wait for completion. */
   removing?: true
   /** Git lists a registration at the vacated path (or one could not be ruled out), so host purge was skipped. */

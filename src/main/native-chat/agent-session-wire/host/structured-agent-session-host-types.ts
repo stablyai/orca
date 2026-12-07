@@ -161,8 +161,6 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
 
 /** Conversation state outlives its provider children. */
 export type StructuredAgentSessionHostSession = {
-  /** The claimed send whose agent pick is resolving its account; delivery waits until it lands. */
-  pickResolving?: string
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: {
@@ -355,6 +353,8 @@ export type StructuredAgentSessionConversationNaming = {
   /** Saves the user's name for the chat; null when the host has no such chat. `name` is what the
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
+  /** Applies an automatic provider title unless auto-naming is off or a user, worker, or bot/Home chat owns the name. */
+  setProviderName: (sessionId: string, name: string) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
@@ -370,6 +370,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Clears record.providerHandoff once the new harness accepts a turn carrying its context. */
   clearProviderHandoff?: () => Promise<void>
+  /** Told once, as a picked message is first handed over: its one admission notice. */
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
   captureTurnBaseline?: (id: string, signal?: AbortSignal, skip?: boolean) => Promise<void>
   /** Re-checks account selection after pre-dispatch waits so a switch moves the send before dispatch. */

@@ -1,4 +1,7 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionProviderConversationTitle,
+  AgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
@@ -40,23 +43,27 @@ import {
 } from './agent-session-record-options'
 import {
   setAgentSessionRecordConversationName,
+  setAgentSessionRecordProviderConversationTitle,
   setAgentSessionRecordUserName,
   type AgentSessionUserNameExpectation,
   type AgentSessionUserNameWrite
 } from './agent-session-record-conversation-name'
 import {
-  clearAgentSessionPendingProviderSwitch,
   clearAgentSessionProviderHandoff,
   commitAgentSessionProviderSwitch,
-  stageAgentSessionPendingProviderSwitch,
   type AgentSessionProviderSwitchCommit
 } from './agent-session-record-provider-switch'
-import type { AgentSessionPendingProviderSwitch } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
   | { kind: 'name'; name: string | null; now: number }
+  | {
+      kind: 'provider-title'
+      title: AgentSessionProviderConversationTitle | null
+      provider?: string
+      now: number
+    }
   | {
       kind: 'user-name'
       name: string
@@ -67,7 +74,7 @@ export type AgentSessionRecordCommand =
   | {
       kind: 'name-if-current'
       name: string | null
-      expected: string | null
+      expected?: string | null
       contextId: string | null
       now: number
     }
@@ -109,15 +116,13 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
-  | { kind: 'stage-provider-switch'; pending: AgentSessionPendingProviderSwitch; now: number }
-  | { kind: 'clear-pending-provider-switch'; now: number }
   | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
   | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
   kind: 'user-name'
 }
-  ? { record: AgentSessionRecord; applied: boolean }
+  ? { record: AgentSessionRecord; applied: boolean; changed: boolean }
   : C extends { kind: 'name-if-current' | 'sleep' }
     ? AgentSessionRecord | null
     : AgentSessionRecord
@@ -134,6 +139,14 @@ export function applyAgentSessionRecordCommand(
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
+    case 'provider-title':
+      next = setAgentSessionRecordProviderConversationTitle(
+        record,
+        command.title,
+        command.now,
+        command.provider
+      )
+      break
     case 'user-name': {
       const result = setAgentSessionRecordUserName(
         record,
@@ -147,7 +160,8 @@ export function applyAgentSessionRecordCommand(
     case 'name-if-current':
       if (
         record.conversationNameSource === 'user' ||
-        (record.conversationName ?? null) !== command.expected ||
+        (command.expected !== undefined &&
+          (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId
       ) {
         return { record, result: null }
@@ -242,12 +256,6 @@ export function applyAgentSessionRecordCommand(
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
-      break
-    case 'stage-provider-switch':
-      next = stageAgentSessionPendingProviderSwitch(record, command.pending, command.now)
-      break
-    case 'clear-pending-provider-switch':
-      next = clearAgentSessionPendingProviderSwitch(record, command.now)
       break
     case 'commit-provider-switch':
       next = commitAgentSessionProviderSwitch(record, command.commit)

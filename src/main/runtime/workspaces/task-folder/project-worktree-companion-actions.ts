@@ -123,11 +123,13 @@ function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
   }
 }
 
+async function readGitConfigValue(checkoutPath: string, key: string): Promise<string> {
+  return (await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')).trim()
+}
+
 async function resolveFirstPublishRemote(checkoutPath: string, branch: string): Promise<string> {
   for (const key of [`branch.${branch}.pushRemote`, 'remote.pushDefault']) {
-    const val = (
-      await runTaskFolderGit(checkoutPath, ['config', '--get', key]).catch(() => '')
-    ).trim()
+    const val = await readGitConfigValue(checkoutPath, key)
     if (val === '.') {
       throw new Error(
         'Push destination is configured to the local repository ("."); configure a remote to publish.'
@@ -137,18 +139,10 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
       return val
     }
   }
-  const branchRemote = (
-    await runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.remote`]).catch(
-      () => ''
-    )
-  ).trim()
-  if (branchRemote === '.') {
+  if ((await readGitConfigValue(checkoutPath, `branch.${branch}.remote`)) === '.') {
     throw new Error(
       'Branch remote is configured to the local repository ("."); configure a remote to publish.'
     )
-  }
-  if (branchRemote) {
-    return branchRemote
   }
   const remotes = (await runTaskFolderGit(checkoutPath, ['remote']).catch(() => ''))
     .split(/\r?\n/)
@@ -165,10 +159,10 @@ async function resolveFirstPublishRemote(checkoutPath: string, branch: string): 
 
 async function hasConfiguredUpstream(checkoutPath: string, branch: string): Promise<boolean> {
   const [remote, merge] = await Promise.all([
-    runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.remote`]).catch(() => ''),
-    runTaskFolderGit(checkoutPath, ['config', '--get', `branch.${branch}.merge`]).catch(() => '')
+    readGitConfigValue(checkoutPath, `branch.${branch}.remote`),
+    readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
   ])
-  return Boolean(remote.trim() && merge.trim())
+  return Boolean(remote && merge)
 }
 
 function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
@@ -204,15 +198,18 @@ export async function pushCompanionMember(args: {
     throw new Error('Cannot push detached HEAD; checkout a branch first')
   }
 
-  const configuredTarget = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
+  const resolution = await resolveConfiguredGitPushTarget(async (gitArgs) => ({
     stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
   }))
+  if (resolution.kind === 'rejected') {
+    throw new Error(resolution.message)
+  }
 
   let effectiveRemote: string
   let destinationBranch = assertSafeGitArg(branch, 'branch')
-  if (configuredTarget) {
-    effectiveRemote = assertSafeGitArg(configuredTarget.remote, 'remote')
-    const safeRefspec = assertSafeGitArg(configuredTarget.refspec, 'refspec')
+  if (resolution.kind === 'target') {
+    effectiveRemote = assertSafeGitArg(resolution.remote, 'remote')
+    const safeRefspec = assertSafeGitArg(resolution.refspec, 'refspec')
     destinationBranch = extractDestinationBranch(safeRefspec, destinationBranch)
     await runTaskFolderGit(member.checkoutPath, [
       'push',
@@ -222,13 +219,16 @@ export async function pushCompanionMember(args: {
     ])
   } else {
     effectiveRemote = assertSafeGitArg(
-      await resolveFirstPublishRemote(member.checkoutPath, destinationBranch),
+      resolution.remote ??
+        (await resolveFirstPublishRemote(member.checkoutPath, destinationBranch)),
       'remote'
     )
-    const alreadyHasUpstream = await hasConfiguredUpstream(member.checkoutPath, destinationBranch)
-    const pushArgs = alreadyHasUpstream
-      ? ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
-      : ['push', '-u', '--end-of-options', effectiveRemote, destinationBranch]
+    const shouldSetUpstream =
+      Boolean(resolution.remote) ||
+      !(await hasConfiguredUpstream(member.checkoutPath, destinationBranch))
+    const pushArgs = shouldSetUpstream
+      ? ['push', '-u', '--end-of-options', effectiveRemote, `HEAD:refs/heads/${destinationBranch}`]
+      : ['push', '--end-of-options', effectiveRemote, `HEAD:${destinationBranch}`]
     await runTaskFolderGit(member.checkoutPath, pushArgs)
   }
 

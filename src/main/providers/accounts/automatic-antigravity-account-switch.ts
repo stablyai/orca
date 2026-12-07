@@ -22,7 +22,7 @@ import {
   reserveAntigravityAutomaticLoginWrite
 } from '../../antigravity/antigravity-chat-sign-in'
 import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from '../../antigravity/antigravity-transcript-import'
+import { findAntigravitySessionTranscript } from '../../antigravity/antigravity-transcript-import'
 import { getAntigravityAccountService } from '../../antigravity/native-account-host'
 import {
   AntigravitySelectionSuperseded,
@@ -190,18 +190,12 @@ export async function switchAntigravityAfterLimit(
       continue
     }
     const current = () => stillValid() && input.isCurrent(trigger)
-    const store = ANTIGRAVITY_TRANSCRIPT_IMPORT.conversationStore({
+    const transcript = await findAntigravitySessionTranscript({
+      sessionId: trigger.id,
+      providerSessionId: handle.nativeId,
       accountHome: home,
       launchEnv: env
     })
-    const transcript = store
-      ? await ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript({
-          providerSessionId: handle.nativeId,
-          store,
-          launchEnv: env,
-          workspaceCwd: ''
-        })
-      : null
     if (!transcript || !current()) {
       continue
     }

@@ -151,6 +151,9 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
   ]
 ])
 
+// Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
+
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
   call: NativeChatToolCallBlock,
@@ -250,7 +253,7 @@ export function nativeChatToolLineLabel(
   } else if (category === 'listFiles') {
     verb = phaseVerb(phase, { running: 'listing', completed: 'listed', failed: 'triedList' })
   } else if (category === 'webSearch') {
-    if (call.name.trim().toLowerCase() === 'webfetch') {
+    if (WEB_FETCH_ROW_WORDS.has(call.name.trim().toLowerCase())) {
       const url = nativeChatToolInputText(call.input, 'url') ?? target
       target = url.replace(/^[a-z][a-z\d+.-]*:\/\//i, '')
       title = url
