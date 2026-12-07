@@ -52,8 +52,16 @@ it('searches spaced unknown-scheme prose only when search is enabled and keeps U
   expect(normalizeBrowserNavigationUrl('error:contact alice@example.com for help', 'google')).toBe(
     'https://www.google.com/search?q=error%3Acontact%20alice%40example.com%20for%20help'
   )
+  expect(
+    normalizeBrowserNavigationUrl('error:contact alice@example.com:3000 for help', 'google')
+  ).toBe(
+    'https://www.google.com/search?q=error%3Acontact%20alice%40example.com%3A3000%20for%20help'
+  )
   expect(normalizeBrowserNavigationUrl('TypeError: cannot resolve @scope/pkg', 'google')).toBe(
     'https://www.google.com/search?q=TypeError%3A%20cannot%20resolve%20%40scope%2Fpkg'
+  )
+  expect(normalizeBrowserNavigationUrl('TypeError:cannot resolve @scope/pkg', 'google')).toBe(
+    'https://www.google.com/search?q=TypeError%3Acannot%20resolve%20%40scope%2Fpkg'
   )
   expect(normalizeBrowserNavigationUrl(`line:42${'\u00a0'.repeat(30)}at foo`, 'google')).toBe(
     `https://www.google.com/search?q=line%3A42${'%C2%A0'.repeat(30)}at%20foo`

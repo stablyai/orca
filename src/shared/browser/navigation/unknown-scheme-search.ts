@@ -12,9 +12,13 @@ const SEARCH_OPERATOR_PROTOCOLS = new Set([
 const OBFUSCATED_SEPARATOR =
   '(?:[\\s\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\ufeff]|%[0-9a-f]{2})*'
 const PORT_GUARD_PATTERN = new RegExp(`^\\d+${OBFUSCATED_SEPARATOR}(?:[/\\\\?#]|$)`, 'i')
-const AUTHORITY_HOST = '(?:[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\\.?|\\[[0-9a-f:.]+\\])'
+const HOST_LABEL = '[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?'
+const IPV4_HOST = '(?:\\d{1,3}\\.){3}\\d{1,3}'
+const DOTTED_DOMAIN_HOST = `(?:${HOST_LABEL}\\.)+(?=[a-z0-9_-]*[a-z])${HOST_LABEL}\\.?`
+const PORT_HOST = `(?:${HOST_LABEL}(?:\\.${HOST_LABEL})*\\.?|\\[[0-9a-f:.]+\\])`
+// Spaced userinfo must end at an explicit network host (domain, IPv4, localhost, IPv6, or host:port) so prose like `TypeError:cannot resolve @scope/pkg` stays searchable.
 const AUTHORITY_HOST_PATTERN = new RegExp(
-  `^${AUTHORITY_HOST}(?::\\d+(?:${OBFUSCATED_SEPARATOR}$|\\s)|${OBFUSCATED_SEPARATOR}$)`,
+  `^(?:${DOTTED_DOMAIN_HOST}|${IPV4_HOST}|localhost|\\[[0-9a-f:.]+\\]|${PORT_HOST}:\\d+)${OBFUSCATED_SEPARATOR}$`,
   'i'
 )
 
