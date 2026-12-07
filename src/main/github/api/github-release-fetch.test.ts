@@ -165,4 +165,34 @@ describe('fetchGitHubPublicApiJson', () => {
       }
     )
   })
+
+  it('fails a secondary-limit 403 without an anonymous retry, keeping the token', async () => {
+    let rejections = 0
+    registerGitHubReleaseApiAuthHooks({
+      resolveToken: async () => ({ token: 'busy-token', rateLimitScope: NATIVE_SCOPE }),
+      rejectToken: () => {
+        rejections += 1
+      },
+      noteCoreSpend: () => {}
+    })
+    const auths: (string | undefined)[] = []
+    await withServer(
+      (req, res) => {
+        auths.push(req.headers.authorization)
+        if (req.headers.authorization) {
+          res.writeHead(403, { 'x-ratelimit-remaining': '4999', 'retry-after': '60' })
+          res.end(JSON.stringify({ message: 'You have exceeded a secondary rate limit.' }))
+          return
+        }
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ tag_name: 'v5.0.0' }))
+      },
+      async (baseUrl) => {
+        await expect(fetchGitHubPublicApiJson(`${baseUrl}/secondary`)).rejects.toThrow('403')
+        expect(auths).toEqual(['Bearer busy-token'])
+        expect(rejections).toBe(0)
+        expect(getGhRateLimitBlockedUntilMs('core', CHECK_NOW_MS, NATIVE_SCOPE)).toBeNull()
+      }
+    )
+  })
 })
