@@ -118,6 +118,14 @@ export async function drainFeishuOutbox(
     await removeFeishuAckReaction(api, inbox, b.account, mid)
     await journal.sent([{ account: b.account, deliveryId: mid }])
   }
+  // Why: a revoked sender/chat must not leave its owed answer unreadable forever; drop it unposted.
+  const dismiss = async (mid: string): Promise<void> => {
+    const state = await inbox.replyState(b.account, mid)
+    if (state && !state.done) {
+      await inbox.finishReply(b.account, mid, false)
+    }
+    await journal.sent([{ account: b.account, deliveryId: mid }])
+  }
   let after: string | null = null
   let retry = false
   let uploadDenied = false
@@ -146,20 +154,22 @@ export async function drainFeishuOutbox(
         if (
           !group &&
           row.conversation.source === 'feishu-local' &&
-          row.conversation.externalId === dmKey(b, dm).externalId &&
-          (dmSender === b.owner || Boolean(dm && b.dmAllowlist.includes(dm.sender)))
+          row.conversation.externalId === dmKey(b, dm).externalId
         ) {
-          await settle(deliveryId, fill, dmChat)
+          await (dmSender === b.owner || Boolean(dm && b.dmAllowlist.includes(dm.sender))
+            ? settle(deliveryId, fill, dmChat)
+            : dismiss(deliveryId))
         } else if (
           row.conversation.source === 'feishu-group' &&
           b.profile === null &&
-          b.group &&
           group &&
-          b.group.chatIds.includes(group.chatId) &&
-          b.group.senders.includes(group.sender) &&
           groupKey(b, group).externalId === row.conversation.externalId
         ) {
-          await settle(deliveryId, fill, group.chatId, group)
+          await (b.group &&
+          b.group.chatIds.includes(group.chatId) &&
+          b.group.senders.includes(group.sender)
+            ? settle(deliveryId, fill, group.chatId, group)
+            : dismiss(deliveryId))
         }
       } catch (error) {
         if (error instanceof DeliveryPaused || !active()) {

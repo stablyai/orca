@@ -498,7 +498,12 @@ it('does not send a queued group reply after its sender is removed from the rule
   const [cleared] = await inbox.bindings('scope')
   await drain(undefined, cleared)
   expect(api.reply).not.toHaveBeenCalled()
-  expect(owed).toHaveLength(1)
+  expect(owed).toEqual([])
+  expect((await inbox.replyState(cleared.account, group.message_id))?.done).toBe(true)
+
+  await drain(undefined, cleared)
+  expect(api.reply).not.toHaveBeenCalled()
+  expect(owed).toEqual([])
 })
 
 it('does not send a queued DM reply after its sender is removed from the allowlist', async () => {
@@ -536,6 +541,34 @@ it('does not send a queued DM reply after its sender is removed from the allowli
   const [cleared] = await inbox.bindings('scope')
 
   await drain(undefined, cleared)
+
+  expect(api.reply).not.toHaveBeenCalled()
+  expect(owed).toEqual([])
+  expect((await inbox.replyState(cleared.account, message.message_id))?.done).toBe(true)
+
+  await drain(undefined, cleared)
+  expect(api.reply).not.toHaveBeenCalled()
+  expect(owed).toEqual([])
+})
+
+it('keeps an owed reply when its Feishu route is not available yet', async () => {
+  owed.push({
+    account: binding.account,
+    conversation: { source: 'feishu-local', externalId: 'missing-route' },
+    deliveryId: 'om_missing',
+    sessionId: 'dm-session',
+    epoch: 'one',
+    messageId: 'om_missing',
+    queued: false,
+    fill: {
+      outcome: 'answered',
+      answerDeliveryId: 'om_missing',
+      filledAt: 1,
+      prose: 'Answer'
+    }
+  })
+
+  await drain()
 
   expect(api.reply).not.toHaveBeenCalled()
   expect(owed).toHaveLength(1)
