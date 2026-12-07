@@ -29394,8 +29394,6 @@
         "note": "1 回だけ使用できます。そこで自分のアカウントで Slack にサインインしてください。承認は Orca Cloud が {{host}} に伝えます。",
         "noteUntilHere": "{{time}} まで 1 回だけ使用できます。そこで自分のアカウントで Slack にサインインしてください。",
         "noteHere": "1 回だけ使用できます。そこで自分のアカウントで Slack にサインインしてください。",
-        "openOn": "{{host}} で Slack を開く",
-        "otherDevice": "別のデバイスで承認",
         "linkLabel": "Slack の承認リンク",
         "copied": "コピーしました"
       }

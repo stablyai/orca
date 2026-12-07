@@ -30250,8 +30250,6 @@
         "note": "Funciona una vez. Inicia sesión en Slack con tu propia cuenta allí; Orca Cloud devuelve la aprobación a {{host}}.",
         "noteUntilHere": "Funciona una vez, hasta {{time}}. Inicia sesión en Slack con tu propia cuenta allí.",
         "noteHere": "Funciona una vez. Inicia sesión en Slack con tu propia cuenta allí.",
-        "openOn": "Abrir Slack en {{host}}",
-        "otherDevice": "Aprobar en otro dispositivo",
         "linkLabel": "Enlace de aprobación de Slack",
         "copied": "Copiado"
       }
