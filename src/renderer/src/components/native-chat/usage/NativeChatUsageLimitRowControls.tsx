@@ -232,9 +232,9 @@ function UsageLimitResumeMenuTool({
               'components.native-chat.usageLimitActions.switchingAutomatically',
               'Switching accounts automatically'
             )
-          : ownResetTime
+          : (autoTime ?? ownResetTime)
             ? t('components.native-chat.usageLimitActions.continuesAt', 'Continues at {{time}}', {
-                time: ownResetTime
+                time: autoTime ?? ownResetTime
               })
             : defaultLabel
   const resumeLabel = ownResetTime

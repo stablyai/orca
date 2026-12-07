@@ -258,12 +258,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       isEnabled: () => continuesAfterUsageLimit(settings()),
       isAccountSwitchingEnabled: () => true,
       isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
-      earliestOtherAccountResetAt: (provider, now) =>
+      earliestOtherAccountResetAt: (provider, now, model) =>
         earliestOtherCoolingDownAccountResetAt(
           provider,
           settings(),
           now,
-          this.accounts.usageRateLimits()
+          this.accounts.usageRateLimits(),
+          model
         ),
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>

@@ -173,12 +173,16 @@ export class StructuredAgentSessionUsageLimitContinue {
       published.limitedAccount === undefined &&
       !hold.unknownReset &&
       record?.location.wslDistro === null
-        ? this.deps.host.usageLimitAutoContinue?.earliestOtherAccountResetAt?.(record.provider, now)
+        ? this.deps.host.usageLimitAutoContinue?.earliestOtherAccountResetAt?.(
+            record.provider,
+            now,
+            record.options?.model
+          )
         : undefined
     return earlier !== undefined &&
       earlier > now &&
       earlier < (published!.continueAt ?? published!.resetsAt)
-      ? { ...published!, continueAt: earlier }
+      ? { ...published!, switchResetAt: earlier }
       : published
   }
 

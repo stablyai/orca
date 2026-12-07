@@ -14,6 +14,7 @@ import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycl
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
+import { agyCooldownKey, agyQuotaGroup } from '../../../antigravity/agy-quota-group'
 import { agyUsageLimitAccounts } from '../../../antigravity/agy-usage-limit-accounts'
 import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat-backend'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -199,7 +200,8 @@ export function earliestOtherCoolingDownAccountResetAt(
     >
   >,
   now: number,
-  rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null
+  rateLimits?: Pick<RateLimitService, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
+  model?: string
 ): number | undefined {
   if (settings.automaticAccountSwitching !== true) {
     return undefined
@@ -260,20 +262,26 @@ export function earliestOtherCoolingDownAccountResetAt(
     if (others.length === 0) {
       return undefined
     }
+    const group = agyQuotaGroup(model)
     const cooldowns = settings.accountCooldowns?.antigravity
     let earliest = Number.POSITIVE_INFINITY
     for (const account of others) {
-      let until: number | undefined
-      for (const [key, value] of Object.entries(cooldowns ?? {})) {
-        if (
-          (key === account.accountId || key.startsWith(`${account.accountId}:`)) &&
-          Number.isFinite(value) &&
-          value > now
-        ) {
-          until = until === undefined ? value : Math.min(until, value)
+      const keys =
+        group === 'all'
+          ? [
+              agyCooldownKey(account.accountId, 'all'),
+              agyCooldownKey(account.accountId, 'gemini'),
+              agyCooldownKey(account.accountId, '3p')
+            ]
+          : [agyCooldownKey(account.accountId, 'all'), agyCooldownKey(account.accountId, group)]
+      let until = 0
+      for (const key of keys) {
+        const value = cooldowns?.[key]
+        if (value !== undefined && Number.isFinite(value) && value > now) {
+          until = Math.max(until, value)
         }
       }
-      if (until === undefined) {
+      if (until === 0) {
         return undefined
       }
       if (until < earliest) {

@@ -249,11 +249,8 @@ export type StructuredAgentSessionHostDeps = {
     subscribeAccounts?: (changed: () => void) => () => void
     /** Called when the set of providers with an open usage-limited chat changes. */
     setUsageLimitedProviders?: (providers: ReadonlySet<AgentSessionRecord['provider']>) => void
-    /** Earliest reset time among other switchable accounts when automatic switching is on and all are cooling down. */
-    earliestOtherAccountResetAt?: (
-      provider: AgentSessionRecord['provider'],
-      now: number
-    ) => number | undefined
+    /** Earliest reset among other cooling-down accounts when switching is on. */
+    earliestOtherAccountResetAt?: (agent: string, now: number, model?: string) => number | undefined
     /** Whether automatic account switching is currently enabled on this host. */
     isAutomaticAccountSwitchingOn?: () => boolean
   }

@@ -122,11 +122,55 @@ describe('earliestOtherCoolingDownAccountResetAt', () => {
         NOW
       )
     ).toBe(NOW + 1_800_000)
+    // Antigravity cooldowns match the chat's model quota group, not unrelated families.
+    const agyRateLimits = {
+      cachedAccountUsage: () => new Map(),
+      cachedAntigravityAccounts: () => [
+        {
+          accountId: 'ag-1',
+          email: 'a@example.test',
+          active: true,
+          selected: true,
+          rateLimits: null
+        },
+        {
+          accountId: 'ag-2',
+          email: 'b@example.test',
+          active: false,
+          selected: false,
+          rateLimits: null
+        }
+      ]
+    }
+    expect(
+      earliestOtherCoolingDownAccountResetAt(
+        'antigravity',
+        {
+          automaticAccountSwitching: true,
+          accountCooldowns: { antigravity: { 'ag-2:gemini': NOW + 900_000 } }
+        },
+        NOW,
+        agyRateLimits,
+        'anthropic/claude-sonnet-4'
+      )
+    ).toBeUndefined()
+    expect(
+      earliestOtherCoolingDownAccountResetAt(
+        'antigravity',
+        {
+          automaticAccountSwitching: true,
+          accountCooldowns: { antigravity: { 'ag-2:3p': NOW + 900_000 } }
+        },
+        NOW,
+        agyRateLimits,
+        'anthropic/claude-sonnet-4'
+      )
+    ).toBe(NOW + 900_000)
   })
 })
 
 describe('clearAgentSessionUsageLimitContinue', () => {
-  it('clears a matching cancel and leaves a non-matching cancel untouched', () => {
+  it('clears a matching cancel (including switched cuts whose resetsAt shifted) and leaves other turns untouched', () => {
     const base = { sessionId: 's1', updatedAt: 1 } as AgentSessionRecord
     const cut = { turnItemId: 'turn-1', resetsAt: NOW + 60_000 }
     const cancelled = cancelAgentSessionUsageLimitContinue(base, cut)
@@ -140,5 +184,11 @@ describe('clearAgentSessionUsageLimitContinue', () => {
 
     const rearmed = clearAgentSessionUsageLimitContinue(cancelled, cut)
     expect(rearmed.usageLimitContinueCancel).toBeUndefined()
+
+    const rearmedSwitched = clearAgentSessionUsageLimitContinue(cancelled, {
+      turnItemId: 'turn-1',
+      resetsAt: NOW + 120_000
+    })
+    expect(rearmedSwitched.usageLimitContinueCancel).toBeUndefined()
   })
 })

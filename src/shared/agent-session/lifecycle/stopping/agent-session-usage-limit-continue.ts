@@ -32,10 +32,7 @@ export function clearAgentSessionUsageLimitContinue(
   record: AgentSessionRecord,
   cut: UsageLimitContinueIdentity
 ): AgentSessionRecord {
-  if (
-    record.usageLimitContinueCancel?.turnItemId !== cut.turnItemId ||
-    record.usageLimitContinueCancel.resetsAt !== cut.resetsAt
-  ) {
+  if (record.usageLimitContinueCancel?.turnItemId !== cut.turnItemId) {
     return record
   }
   const { usageLimitContinueCancel: _cleared, ...rest } = record
