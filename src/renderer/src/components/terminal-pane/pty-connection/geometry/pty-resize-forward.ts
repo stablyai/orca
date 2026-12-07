@@ -108,7 +108,7 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
         }
         const reattachCols = session.pane.terminal.cols
         const reattachRows = session.pane.terminal.rows
-        // Skip redundant same-size resize/SIGWINCH when a full host snapshot already painted this exact grid; ptySizeReassertion still repairs host drift.
+        // Skip redundant same-size resize/SIGWINCH when a full host snapshot already painted this exact grid.
         const snapshotMatchesReattachGrid =
           paintedSnapshotDimensions !== null &&
           paintedSnapshotDimensions.cols === reattachCols &&
