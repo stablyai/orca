@@ -169,20 +169,24 @@ export function getWorkerTerminalResourceFormerlyOwnedBy(
 /**
  * Records bounded recovery bookkeeping without changing ownership or release intent. `owner`, when given,
  * charges the attempt only to that dispatch's custody: a row transferred meanwhile is left alone.
+ * `expectedAttempt`, when given, charges it only while that keep-open revision still holds.
  */
 export function recordWorkerTerminalRecoveryAttempt(
   this: OrchestrationDb,
   resourceId: string,
-  owner?: string
+  owner?: string,
+  expectedAttempt?: number
 ): WorkerTerminalResourceRow | undefined {
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
           SET recovery_attempt_count = MIN(recovery_attempt_count + 1, 32),
               last_recovery_at = datetime('now'), updated_at = datetime('now')
-        WHERE id = ? AND (? IS NULL OR owner_dispatch_id = ?)`
+        WHERE id = ? AND (? IS NULL OR owner_dispatch_id = ?)
+          AND (? IS NULL OR COALESCE((SELECT attempt FROM worker_terminal_release_attempts
+                 WHERE resource_id = worker_terminal_resources.id), 0) = ?)`
     )
-    .run(resourceId, owner ?? null, owner ?? null)
+    .run(resourceId, owner ?? null, owner ?? null, expectedAttempt ?? null, expectedAttempt ?? null)
   return this.getWorkerTerminalResource(resourceId)
 }
 

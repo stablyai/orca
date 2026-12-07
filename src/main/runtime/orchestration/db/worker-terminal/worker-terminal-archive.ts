@@ -9,6 +9,7 @@ import type {
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
+import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
 
 export function storeWorkerTerminalArchive(
   this: OrchestrationDb,
@@ -61,17 +62,40 @@ export function storeWorkerTerminalArchiveBeforeStop(
   }
 }
 
+type ReleaseCommitParams = {
+  dispatchId: string
+  resourceId: string
+  kind?: WorkerTerminalArchiveKind
+  content?: string
+  archiveSource: 'transcript' | 'terminal'
+  archiveStatus: WorkerTerminalArchiveStatus
+}
+
+export type AdmittedReleaseCommit = {
+  outcome: 'committed' | 'retry_releasing' | 'refused'
+  resource: WorkerTerminalResourceRow
+}
+
 export function commitWorkerTerminalArchiveForRelease(
   this: OrchestrationDb,
-  params: {
-    dispatchId: string
-    resourceId: string
-    kind?: WorkerTerminalArchiveKind
-    content?: string
-    archiveSource: 'transcript' | 'terminal'
-    archiveStatus: WorkerTerminalArchiveStatus
-  }
+  params: ReleaseCommitParams
 ): WorkerTerminalResourceRow {
+  return commitArchiveForRelease.call(this, params).resource
+}
+
+/** The commit of a release admitted at `expectedAttempt`: a keep-open since refuses it in any state, so a refusal never reads as a retry. */
+export function commitAdmittedWorkerTerminalRelease(
+  this: OrchestrationDb,
+  params: ReleaseCommitParams & { expectedAttempt: number }
+): AdmittedReleaseCommit {
+  return commitArchiveForRelease.call(this, params, params.expectedAttempt)
+}
+
+function commitArchiveForRelease(
+  this: OrchestrationDb,
+  params: ReleaseCommitParams,
+  expectedAttempt?: number
+): AdmittedReleaseCommit {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const resource = this.getWorkerTerminalResource(params.resourceId)
@@ -81,11 +105,13 @@ export function commitWorkerTerminalArchiveForRelease(
         `Worker terminal resource ${params.resourceId} was not found.`
       )
     }
-    if (
+    const admitted =
       resource.owner_dispatch_id === params.dispatchId &&
       resource.ownership_state === 'owned' &&
-      resource.release_state === 'requested'
-    ) {
+      (expectedAttempt === undefined ||
+        readWorkerTerminalReleaseAttempt(this, resource.id) === expectedAttempt)
+    let outcome: AdmittedReleaseCommit['outcome'] = 'refused'
+    if (admitted && resource.release_state === 'requested') {
       if (params.kind && params.content !== undefined) {
         this.storeWorkerTerminalArchive({
           dispatchId: params.dispatchId,
@@ -110,10 +136,15 @@ export function commitWorkerTerminalArchiveForRelease(
              AND release_state = 'requested'`
         )
         .run(params.archiveSource, params.archiveStatus, params.resourceId, params.dispatchId)
+      outcome = 'committed'
+    } else if (admitted && resource.release_state === 'releasing') {
+      outcome = 'retry_releasing'
     }
-    const updated = this.getWorkerTerminalResource(params.resourceId) as WorkerTerminalResourceRow
+    // Nothing is written unless committed, so the locked row is current for the other outcomes.
+    const updated =
+      outcome === 'committed' ? this.getWorkerTerminalResource(params.resourceId) : undefined
     this.db.exec('COMMIT')
-    return updated
+    return { outcome, resource: updated ?? resource }
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error
@@ -276,6 +307,7 @@ export type WorkerTerminalArchiveMethods = {
   storeWorkerTerminalArchive: typeof storeWorkerTerminalArchive
   storeWorkerTerminalArchiveBeforeStop: typeof storeWorkerTerminalArchiveBeforeStop
   commitWorkerTerminalArchiveForRelease: typeof commitWorkerTerminalArchiveForRelease
+  commitAdmittedWorkerTerminalRelease: typeof commitAdmittedWorkerTerminalRelease
   getWorkerTerminalArchive: typeof getWorkerTerminalArchive
   hasWorkerTerminalArchive: typeof hasWorkerTerminalArchive
   settleWorkerTerminalRelease: typeof settleWorkerTerminalRelease
@@ -290,6 +322,7 @@ export function attachWorkerTerminalArchive(ctor: { prototype: object }): void {
     storeWorkerTerminalArchive,
     storeWorkerTerminalArchiveBeforeStop,
     commitWorkerTerminalArchiveForRelease,
+    commitAdmittedWorkerTerminalRelease,
     getWorkerTerminalArchive,
     hasWorkerTerminalArchive,
     settleWorkerTerminalRelease,

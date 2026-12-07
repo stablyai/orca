@@ -20,7 +20,12 @@ export function requestWorkerTerminalRelease(
   this: OrchestrationDb,
   dispatchId: string
 ):
-  | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
+  | {
+      disposition: 'requested'
+      resource: WorkerTerminalResourceRow
+      /** The keep-open revision this request was admitted at; a later keep-open supersedes it. */
+      attempt: number
+    }
   | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
   | {
       disposition: 'retained'
@@ -91,10 +96,12 @@ export function requestWorkerTerminalRelease(
          WHERE id = ? AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL}`
       )
       .run(resource.id)
+    const attempt = readWorkerTerminalReleaseAttempt(this, resource.id)
     this.db.exec('COMMIT')
     return {
       disposition: 'requested',
-      resource: this.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
+      resource: this.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow,
+      attempt
     }
   } catch (error) {
     this.db.exec('ROLLBACK')
