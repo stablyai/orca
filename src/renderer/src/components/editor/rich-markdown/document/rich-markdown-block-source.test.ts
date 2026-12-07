@@ -38,6 +38,28 @@ function appendToText(editor: Editor, text: string, suffix: string): void {
   editor.view.dispatch(editor.state.tr.insertText(suffix, position))
 }
 
+function insertBeforeText(editor: Editor, text: string, prefix: string): number {
+  let position = -1
+  editor.state.doc.descendants((node, offset) => {
+    if (position === -1 && node.isText && node.text === text) {
+      position = offset
+    }
+    return position === -1
+  })
+  editor.view.dispatch(editor.state.tr.insertText(prefix, position))
+  return position
+}
+
+function commitFirstEdit(editor: Editor, source: string, apply: () => void): string {
+  const refs = {
+    originalSourceRef: { current: source },
+    baseCanonicalRef: { current: editor.getMarkdown() },
+    lastCommittedMarkdownRef: { current: source }
+  }
+  apply()
+  return commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+}
+
 const sections = Array.from(
   { length: 600 },
   (_, index) =>
@@ -159,5 +181,40 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
   } finally {
     backtickEditor.destroy()
     tildeEditor.destroy()
+  }
+})
+
+// An escaped block marker has to come back when the edit that dropped it is undone by Backspace.
+it.each([
+  ['bullet', '\\- not a bullet here', '- not a bullet here'],
+  ['ordered item', '1\\. not a list', '1. not a list'],
+  ['heading', '\\# not a heading', '# not a heading']
+])('restores the escaped %s marker when the prefix is typed and deleted', (_, paragraph, text) => {
+  const source = ['Intro', '', paragraph, ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    const position = insertBeforeText(editor, text, 'X')
+    commitRichMarkdownSerialization(editor, refs, roundTrip)
+    editor.view.dispatch(editor.state.tr.delete(position, position + 1))
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(source)
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('does not escape a marker after ordinary text on the same line', () => {
+  const source = ['Intro', '', 'not a bullet - here', ''].join('\n')
+  const editor = createEditor(source)
+  try {
+    expect(
+      commitFirstEdit(editor, source, () => appendToText(editor, 'not a bullet - here', '!'))
+    ).toBe(['Intro', '', 'not a bullet - here!', ''].join('\n'))
+  } finally {
+    editor.destroy()
   }
 })
