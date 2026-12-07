@@ -144,6 +144,7 @@ import {
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
+import { AiVaultBookmarkMutationParam } from './ai-vault/ai-vault-bookmark-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
@@ -2426,8 +2427,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
   'ui.get': null,
+  'ui.getAiVaultBookmarks': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,
+  'ui.mutateAiVaultBookmarks': AiVaultBookmarkMutationParam,
   'ui.mutateJiraSavedFilters': JiraSavedFilterMutationParam,
   'ui.recordFeatureInteraction': FeatureInteractionIdParam,
   'ui.set': UiUpdate,

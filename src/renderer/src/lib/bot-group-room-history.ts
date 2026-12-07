@@ -25,6 +25,14 @@ export function botGroupRoomOfRow(
     : null
 }
 
+// A placed row shows the group's home; a bookmark must keep the folder its session lives in.
+const sourceCwdOfPlacedRow = new WeakMap<object, AiVaultSession['cwd']>()
+
+/** The session's own folder for a row placed in its group's home, else the row's folder. */
+export function botGroupRoomRowSourceCwd(row: Pick<AiVaultSession, 'cwd'>): AiVaultSession['cwd'] {
+  return sourceCwdOfPlacedRow.has(row) ? (sourceCwdOfPlacedRow.get(row) ?? null) : row.cwd
+}
+
 /** A room's member rows belong where the room lives, the group's home, so a workspace-scoped
  *  history there lists them; a member's other sessions stay in the bot's own home. */
 export function placeBotGroupRoomRows<T extends Pick<AiVaultSession, 'structuredSession' | 'cwd'>>(
@@ -43,7 +51,9 @@ export function placeBotGroupRoomRows<T extends Pick<AiVaultSession, 'structured
       return session
     }
     moved = true
-    return { ...session, cwd: home, cwdAliases: undefined }
+    const row = { ...session, cwd: home, cwdAliases: undefined }
+    sourceCwdOfPlacedRow.set(row, session.cwd)
+    return row
   })
   return moved ? placed : sessions
 }
