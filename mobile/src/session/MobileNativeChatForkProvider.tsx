@@ -82,7 +82,7 @@ async function prepareMessageDraft(
   }
   return {
     draft: {
-      attachmentIdPrefix: `forked-${message.id}`,
+      attachmentIdPrefix: `copied-${message.id}`,
       blocks,
       ...(uncopyableImages > 0 ? { uncopyableImages } : {})
     },
@@ -121,15 +121,8 @@ export function MobileNativeChatForkProvider({
     }
   }, [controller.hostId, worktreeId, draftTarget, tab?.id])
   const createFork = useCallback(
-    (agent: TuiAgent, from: StructuredAgentSessionForkSource, msg?: NativeChatMessage) => {
-      const c = latestController.current
-      return forkMobileStructuredChat(
-        c,
-        agent,
-        from,
-        msg ? () => prepareMessageDraft(c, msg) : undefined
-      )
-    },
+    (agent: TuiAgent, forkFrom: StructuredAgentSessionForkSource) =>
+      forkMobileStructuredChat(latestController.current, agent, forkFrom),
     []
   )
   const createFreshChat = useCallback(
@@ -146,7 +139,6 @@ export function MobileNativeChatForkProvider({
     agent: chat.nativeChatAgent,
     sessionId: resolveMobileNativeChatSessionId(controller.activeSessionTab),
     messages: chat.nativeChatSession.messages,
-    hasOlder: chat.nativeChatSession.hasOlder ?? chat.nativeChatSession.hasMore,
     turnJournal: chat.nativeChatTurnJournal,
     agentWorking: chat.nativeChatTurnActive,
     sessionForkSupport: chat.nativeChatForkSupport,

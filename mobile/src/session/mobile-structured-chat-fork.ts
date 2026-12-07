@@ -61,7 +61,7 @@ function finishLaunchedSurface(
   scope: ForkScope,
   lock: string,
   target: { sessionId: string } | { handle: string },
-  draft?: MobileCreatedSessionMessageDraft,
+  draft: MobileCreatedSessionMessageDraft,
   skipAttach = false
 ): void {
   const isSession = 'sessionId' in target
@@ -72,13 +72,12 @@ function finishLaunchedSurface(
   )?.id
   const targetId = isSession ? target.sessionId : `terminal:${target.handle}`
   const blocked =
-    draft &&
     !skipAttach &&
     attachMobileCreatedChatDraft(scope.hostId, scope.worktreeId, tabId, targetId, draft) ===
       'blocked'
   const toast = blocked
     ? mobileCreatedChatDraftBlockedMessage()
-    : draft?.uncopyableImages
+    : draft.uncopyableImages
       ? translate('chat.fork.imagesNotCopied', "Some images couldn't be copied to the new chat.")
       : null
   if (toast) {
@@ -112,8 +111,7 @@ export function mobileChatForkTabPlacement(
 export async function forkMobileStructuredChat(
   scope: ForkScope,
   agent: TuiAgent,
-  forkFrom: StructuredAgentSessionForkSource,
-  prepareDraft?: () => Promise<PreparedDraft | null>
+  forkFrom: StructuredAgentSessionForkSource
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[agent]
   const report = (message: string): void => {
@@ -132,10 +130,6 @@ export async function forkMobileStructuredChat(
   // Arm before requesting so later user tab picks supersede the fork.
   scope.pendingSelectionRef.current = launchedSelection(lock, {}, null)
   try {
-    const prepared = prepareDraft ? await prepareDraft() : undefined
-    if (prepared === null) {
-      return
-    }
     const result = await forkMobileStructuredAgentSession(
       client,
       scope.worktreeId,
@@ -144,7 +138,10 @@ export async function forkMobileStructuredChat(
       tabPlacement
     )
     if (result.kind === 'created') {
-      finishLaunchedSurface(scope, lock, { sessionId: result.sessionId }, prepared?.draft)
+      scope.pendingSelectionRef.current = withLaunchReply(scope.pendingSelectionRef.current, lock, {
+        sessionId: result.sessionId
+      })
+      void scope.fetchSessionTabs()
     } else if (result.kind === 'unknown') {
       report(mobileChatForkCopy.unconfirmed(agentName))
     } else {

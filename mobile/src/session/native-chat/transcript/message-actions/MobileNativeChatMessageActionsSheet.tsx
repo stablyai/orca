@@ -64,16 +64,19 @@ export function MobileNativeChatMessageActionsSheet({
   const isOwnUserMessage = message.role === 'user' && !message.from
   // Whether Fork is listed is read once, so rows never move under the finger; its enabled state stays live.
   const [forkListed] = useState(() => {
+    if (isOwnUserMessage) {
+      return false
+    }
     const offer = fork?.offerFor(message)
     return offer === 'available' || offer === 'disabled'
   })
   const forkOffer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
-    () => fork?.offerFor(message) ?? 'hidden'
+    fork && !isOwnUserMessage ? fork.subscribe : NO_SUBSCRIBE,
+    () => (!isOwnUserMessage ? (fork?.offerFor(message) ?? 'hidden') : 'hidden')
   )
   const freshOffer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
-    () => fork?.freshChatOffer() ?? 'hidden'
+    fork && isOwnUserMessage ? fork.subscribe : NO_SUBSCRIBE,
+    () => (isOwnUserMessage ? (fork?.freshChatOffer() ?? 'hidden') : 'hidden')
   )
   const showEditAndResend = isOwnUserMessage && rewindable === true
   const rewindDisabledReason = !showEditAndResend
@@ -86,9 +89,7 @@ export function MobileNativeChatMessageActionsSheet({
   const showFallbackNewChat =
     isOwnUserMessage &&
     (!showEditAndResend || rewindDisabledReason !== null) &&
-    (forkOffer === 'hidden'
-      ? freshOffer !== 'hidden'
-      : forkOffer !== 'available' && freshOffer === 'available') &&
+    freshOffer !== 'hidden' &&
     (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
   const editAndResendLabel = t('chat.messageActionsSheet.editAndResend', 'Edit & resend')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
@@ -120,18 +121,6 @@ export function MobileNativeChatMessageActionsSheet({
             )
         }
       : null
-  const forkAction: ActionSheetAction | null =
-    fork && forkListed
-      ? {
-          id: 'fork',
-          label: isOwnUserMessage
-            ? t('chat.messageActionsSheet.forkFromHere', 'Fork from here')
-            : t('chat.message.forkFromResponse', 'Fork from this response'),
-          icon: GitFork,
-          disabled: forkOffer !== 'available',
-          onPress: () => fork.fork(message)
-        }
-      : null
 
   return (
     <>
@@ -160,7 +149,6 @@ export function MobileNativeChatMessageActionsSheet({
           onClose={closeSheet}
           actions={[
             ...(showEditAndResend ? [editAction] : []),
-            ...(isOwnUserMessage && forkAction ? [forkAction] : []),
             ...(fallbackAction ? [fallbackAction] : []),
             {
               id: 'copyMessage',
@@ -192,7 +180,17 @@ export function MobileNativeChatMessageActionsSheet({
                 afterCloseAction.current = 'select'
               }
             },
-            ...(!isOwnUserMessage && forkAction ? [forkAction] : []),
+            ...(fork && forkListed
+              ? [
+                  {
+                    id: 'fork',
+                    label: t('chat.message.forkFromResponse', 'Fork from this response'),
+                    icon: GitFork,
+                    disabled: forkOffer !== 'available',
+                    onPress: () => fork.fork(message)
+                  }
+                ]
+              : []),
             ...(mirror && posted
               ? [
                   {
