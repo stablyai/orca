@@ -1464,7 +1464,7 @@ const ORCA_CLI_PLUGINS_REFERENCE_MARKDOWN = [
   "plugin's own code in `error.data.failed`; updates that installed stay installed.",
   "",
   "`plugin uninstall` deletes the plugin and its saved data in `plugins-data/<plugin-key>` on the Orca host.",
-  "The desktop app and servers running Electron also clear the plugin’s frame storage",
+  "The desktop app and servers running Electron also try to clear the plugin’s frame storage",
   "(localStorage, IndexedDB, cookies and cache).",
   "Like `plugin catalog rm`, it never needs approval. `plugin catalog add` always",
   "does: a catalog decides which repositories Orca installs and auto-updates from, so the first run",
