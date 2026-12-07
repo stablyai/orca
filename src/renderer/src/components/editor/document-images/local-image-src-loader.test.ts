@@ -153,3 +153,55 @@ it('serves seeded uploaded image blobs to transcript tiles with zero remote read
   expect(transcriptUrl).toMatch(/^blob:/)
   expect(readLocalImagePreview).not.toHaveBeenCalled()
 })
+
+it('fences SSH identity on committed attachments while still sharing local non-SSH entries across worktrees', async () => {
+  vi.mocked(readLocalImagePreview)
+    .mockResolvedValueOnce({ content: 'AAAA', isBinary: true, mimeType: 'image/png' })
+    .mockResolvedValueOnce({ content: 'BBBB', isBinary: true, mimeType: 'image/png' })
+    .mockResolvedValueOnce({ content: 'CCCC', isBinary: true, mimeType: 'image/png' })
+
+  const sshHostA = await loadLocalImageAbsolutePath(
+    COMMITTED_PATH,
+    'ssh-conn-a',
+    {
+      target: { kind: 'client' },
+      connectionId: 'ssh-conn-a',
+      expectedSshTargetId: 'target-a',
+      worktreeId: 'wt-1',
+      worktreePath: '/srv/a'
+    },
+    chatImageAccess()
+  )
+  const sshHostB = await loadLocalImageAbsolutePath(
+    COMMITTED_PATH,
+    'ssh-conn-b',
+    {
+      target: { kind: 'client' },
+      connectionId: 'ssh-conn-b',
+      expectedSshTargetId: 'target-b',
+      worktreeId: 'wt-1',
+      worktreePath: '/srv/b'
+    },
+    chatImageAccess()
+  )
+  expect(sshHostA).toMatch(/^blob:/)
+  expect(sshHostB).toMatch(/^blob:/)
+  expect(sshHostB).not.toBe(sshHostA)
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(2)
+
+  // Local non-SSH reads across composer (worktreeId: null) and transcript still share one entry.
+  const localComposer = await loadLocalImageAbsolutePath(
+    COMMITTED_PATH,
+    null,
+    { target: { kind: 'client' }, worktreeId: null, worktreePath: null },
+    chatImageAccess()
+  )
+  const localTranscript = await loadLocalImageAbsolutePath(
+    COMMITTED_PATH,
+    null,
+    { target: { kind: 'client' }, worktreeId: 'wt-9', worktreePath: '/local/repo' },
+    chatImageAccess()
+  )
+  expect(localTranscript).toBe(localComposer)
+  expect(readLocalImagePreview).toHaveBeenCalledTimes(3)
+})

@@ -97,6 +97,8 @@ export async function saveNativeChatClipboardImage(
           ? { ...target.args, eventImage }
           : target.args
     )
+    // Only seed bytes that this call actually saved; a native desktop clipboard read may hold different bytes than eventImage.
+    let savedEventImage: Blob | undefined = web ? eventImage : undefined
     if (!tempPath && !report.png && !web && eventImage) {
       // The native clipboard can hold no picture the event did (another app replaced it, or an unread format): save the event's own.
       assertClipboardImageByteLengthWithinLimit(eventImage.size)
@@ -104,12 +106,13 @@ export async function saveNativeChatClipboardImage(
         ...target.args,
         eventImageBytes: new Uint8Array(await eventImage.arrayBuffer())
       })
+      savedEventImage = eventImage
     }
     if (tempPath) {
       if (owner.kind === 'runtime-session') {
         const localBlob = report.png
           ? new Blob([new Uint8Array(report.png)], { type: 'image/png' })
-          : eventImage
+          : savedEventImage
         if (localBlob) {
           seedCommittedAttachmentImageBlob({
             storedPath: tempPath,

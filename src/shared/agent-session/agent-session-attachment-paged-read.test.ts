@@ -108,3 +108,50 @@ it('pipelines up to 4 range reads concurrently while reassembling exact bytes in
   expect(peak).toBe(4)
   expect(Buffer.from(base64!, 'base64').equals(bytes)).toBe(true)
 })
+
+it('propagates a later prefetched range rejection without emitting an unhandledRejection while an earlier range is pending', async () => {
+  const bytes = Buffer.alloc(600_000, 3)
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  const unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown): void => {
+    unhandled.push(reason)
+  }
+  process.on('unhandledRejection', onUnhandled)
+  let releaseFirst!: () => void
+  try {
+    const read = async (request: AttachmentTextRequest) => {
+      if (request.length === 1 && !request.expectedSnapshot) {
+        return {
+          snapshot: digest,
+          size: bytes.length,
+          contentBase64: bytes.subarray(0, 1).toString('base64'),
+          bytesRead: 1,
+          eof: false
+        }
+      }
+      if (request.offset === 0) {
+        await new Promise<void>((resolve) => {
+          releaseFirst = resolve
+        })
+        const slice = bytes.subarray(0, request.length)
+        return {
+          snapshot: digest,
+          size: bytes.length,
+          contentBase64: slice.toString('base64'),
+          bytesRead: slice.length,
+          eof: false
+        }
+      }
+      throw new Error('range 2 failed early')
+    }
+
+    const run = readAttachmentBase64InRanges(read, '/store/id/fail.png', 1_000_000)
+    // Let range 2 reject and turn the event loop before range 1 resolves.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    releaseFirst()
+    await expect(run).rejects.toThrow('range 2 failed early')
+    expect(unhandled).toEqual([])
+  } finally {
+    process.off('unhandledRejection', onUnhandled)
+  }
+})

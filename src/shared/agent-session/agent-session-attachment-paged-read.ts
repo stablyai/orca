@@ -35,10 +35,11 @@ export async function* attachmentBase64Ranges(
     while (nextOffset < size && pending.length < ATTACHMENT_RANGE_READ_CONCURRENCY) {
       const offset = nextOffset
       nextOffset += CHUNK_BYTES
-      pending.push({
-        offset,
-        promise: read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
-      })
+      const promise = read({ path, offset, length: CHUNK_BYTES, expectedSnapshot: snapshot })
+      // Attach a separate rejection handler immediately so a later prefetched range failing while
+      // an earlier range is still awaited never triggers an unhandled rejection before propagation.
+      void promise.catch(() => {})
+      pending.push({ offset, promise })
     }
   }
   try {

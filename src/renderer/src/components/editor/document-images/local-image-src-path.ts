@@ -48,19 +48,29 @@ export function getLocalImageCacheKey(
   const runtimeEnvironmentId = runtimeContext
     ? (runtimeTargetEnvironmentId(runtimeContext.target) ?? 'client')
     : 'client'
-  // Committed chat attachments are immutable per-upload paths served directly by their owning host,
-  // independent of worktree or SSH routing; canonicalize so composer chips and transcript tiles share one cache entry.
+  // Committed chat attachments are immutable per-upload paths served directly by their owning host.
+  // Canonicalize worktree fields so composer chips and transcript tiles share one cache entry,
+  // while keeping SSH identity fenced for non-environment SSH reads.
   if (isCommittedAgentSessionAttachmentPath(absolutePath)) {
-    const pairingRevision =
-      runtimeContext?.target.kind === 'environment'
-        ? captureRuntimeEnvironmentRequestRevision(
-            runtimeContext.target.environmentId,
-            runtimeContext.expectedEnvironmentPairingRevision
-          )
-        : runtimeContext?.expectedEnvironmentPairingRevision
+    const isEnvironment = runtimeContext?.target.kind === 'environment'
+    const pairingRevision = isEnvironment
+      ? captureRuntimeEnvironmentRequestRevision(
+          runtimeContext.target.environmentId,
+          runtimeContext.expectedEnvironmentPairingRevision
+        )
+      : runtimeContext?.expectedEnvironmentPairingRevision
+    const sshScope = isEnvironment
+      ? ['', '', '', '']
+      : [
+          runtimeContext?.connectionId ?? connectionId ?? 'local',
+          runtimeContext?.expectedSshTargetId ?? '',
+          runtimeContext?.expectedSshConnectionGeneration?.toString() ?? '',
+          runtimeContext?.expectedExternalSshTargetId ?? ''
+        ]
     return [
       runtimeEnvironmentId,
       pairingRevision?.toString() ?? '',
+      ...sshScope,
       'committed-attachment',
       // Why: an image read under one access kind must never answer a request made under another.
       access?.kind ?? 'roots',
