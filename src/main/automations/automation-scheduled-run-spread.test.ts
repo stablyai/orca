@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
@@ -10,8 +13,15 @@ import {
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { earliestWslHostAutomationDue } from '../wsl/host-lifecycle/wsl-host-automation-wake'
+import {
+  closeTestStores,
+  createStore,
+  makeRepo,
+  testState
+} from '../persistence/persistence-test-harness'
 import { restartCatchUpDecision } from './dispatch/automation-restart-catch-up'
 import { automationIsDue } from './automation-due-runs'
+import { AutomationService } from './automation-service'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
 const DTSTART = Date.UTC(2026, 0, 1)
@@ -110,17 +120,88 @@ describe('restart inside a newer occurrence spread', () => {
         heldSpreadMs: hourlySpread(LATE_SPREAD_ID)
       })
     ).toBe('strand')
-    expect(
-      restartCatchUpDecision({
-        automation: hourly(HOUR_START),
-        run,
-        now,
-        wakeGateDelayMs: 0,
-        latestOccurrence: HOUR_START,
-        latestOccurrenceSkippedForOverlap: true,
-        heldSpreadMs: hourlySpread(LATE_SPREAD_ID)
+  })
+})
+
+describe('restart with a newer overlap skip in history', () => {
+  beforeEach(() => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automation-overlap-restart-'))
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  })
+
+  afterEach(async () => {
+    await closeTestStores()
+    vi.useRealTimers()
+    rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it.each([false, true])('launches only the older pending run (folded: %s)', async (folded) => {
+    const hour = 3_600_000
+    const heldAt = HOUR_START - (folded ? 2 : 1) * hour
+    vi.setSystemTime(heldAt - 60_000)
+    const store = createStore()
+    store.addRepo(makeRepo())
+    const automation = store.createAutomation({
+      name: 'Hourly review',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      timezoneExplicit: true,
+      rrule: 'FREQ=HOURLY;BYMINUTE=0',
+      dtstart: DTSTART,
+      skipIfRunning: true
+    })
+    const saveOccurrence = (at: number) => {
+      vi.setSystemTime(at)
+      return store.createAutomationRun(automation, at, 'scheduled', undefined, {
+        admit: true
       })
-    ).toBe('launch')
+    }
+    const held = saveOccurrence(heldAt)
+    store.advanceAutomationNextRun(automation.id, heldAt)
+    if (folded) {
+      saveOccurrence(HOUR_START - hour)
+      store.advanceAutomationNextRun(automation.id, HOUR_START - hour)
+    }
+    const skipped = saveOccurrence(HOUR_START)
+    // The process exited after persisting the skip and before moving the schedule past it.
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+
+    vi.setSystemTime(HOUR_START + MAX_SCHEDULE_SPREAD_MS)
+    const restored = createStore()
+    const launched: string[] = []
+    const service = new AutomationService(restored, {
+      terminalLauncher: {
+        available: () => true,
+        launch: async ({ run }) => {
+          launched.push(run.id)
+          return { workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }
+        }
+      }
+    })
+    service.start()
+    try {
+      await vi.waitFor(() => {
+        const runs = restored.listAutomationRuns(automation.id)
+        expect(runs.map(({ id, status }) => [id, status])).toEqual([
+          [skipped.id, 'skipped_unavailable'],
+          [held.id, 'dispatched']
+        ])
+        expect(restored.listAutomations()[0]?.nextRunAt).toBe(HOUR_START + hour)
+      })
+      expect(launched).toEqual([held.id])
+      expect(restored.listAutomationRuns(automation.id)[0]).toMatchObject({
+        scheduledFor: folded ? HOUR_START - hour : HOUR_START,
+        errorCode: 'earlierRunActive',
+        ...(folded ? { occurrenceCount: 2, lastOccurrenceAt: HOUR_START } : {})
+      })
+    } finally {
+      service.stop()
+    }
   })
 })
 

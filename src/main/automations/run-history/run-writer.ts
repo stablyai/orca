@@ -31,6 +31,7 @@ export function createAutomationRunWriter(
   store: Pick<
     Store,
     | 'createAutomationRun'
+    | 'listAutomationRuns'
     | 'updateAutomationRun'
     | 'recordRepeatedAutomationSkip'
     | 'foldAutomationEvent'
@@ -74,6 +75,34 @@ export function createAutomationRunWriter(
     }
     return { run, committed }
   }
+  const persistCreation = async (
+    run: AutomationRun,
+    ownsClaim: boolean
+  ): Promise<AutomationRun> => {
+    try {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    } catch (error) {
+      if (ownsClaim) {
+        const current = store.listAutomationRuns(run.automationId).find((row) => row.id === run.id)
+        if (current?.status === 'pending' && current.startedAt === null) {
+          await commitRun({
+            runId: run.id,
+            expectedAutomationId: run.automationId,
+            status: 'dispatch_failed',
+            error: 'Orca could not save this run before launch.'
+          }).catch((cleanupError: unknown) =>
+            console.error('[automations] could not persist the failed run claim', cleanupError)
+          )
+        }
+      }
+      throw error
+    }
+    announce(run.automationId, 'run')
+    return run
+  }
+  // Callers deduped onto a new pending claim must wait on its one launch acknowledgement.
+  const pendingCreations = new Map<string, Promise<AutomationRun>>()
+
   return {
     advanceNextRun: async (id, now) => {
       const automation = store.advanceAutomationNextRun(id, now)
@@ -87,10 +116,25 @@ export function createAutomationRunWriter(
       event,
       options
     ): Promise<AutomationRun> => {
-      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, options)
-      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-      announce(automation.id, 'run')
-      return run
+      const claim = { inserted: false }
+      const run = store.createAutomationRun(automation, scheduledFor, trigger, event, {
+        ...options,
+        claim
+      })
+      const inFlight = pendingCreations.get(run.id)
+      if (inFlight) {
+        return await inFlight
+      }
+      const writing = persistCreation(run, claim.inserted)
+      if (!claim.inserted) {
+        return await writing
+      }
+      pendingCreations.set(run.id, writing)
+      try {
+        return await writing
+      } finally {
+        pendingCreations.delete(run.id)
+      }
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> =>
       (await commitRun(result)).run,

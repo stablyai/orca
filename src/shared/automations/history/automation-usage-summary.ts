@@ -18,6 +18,8 @@ export type AutomationUsageSummary = {
   /** Newest retained run's status, so list filters never fetch run history. Optional: older projections omit it. */
   lastRunStatus?: AutomationRunStatus | null
   lastRunErrorCode?: string
+  /** When the latest run was an overlap skip, keep the preceding run's status for attention. */
+  lastNonOverlapRunStatus?: AutomationRunStatus
   lastRunAt?: number | null
   /** The newest run's listed time (its scheduled slot); older projections omit it. */
   lastRunListedAt?: number | null
@@ -41,10 +43,17 @@ export function summarizeAutomationRunUsage(
   let estimatedCostUsd = 0
   let hasKnownCost = false
   let latest: AutomationRun | null = null
+  let latestNonOverlap: AutomationRun | null = null
 
   for (const run of runs) {
     if (!latest || run.createdAt > latest.createdAt) {
       latest = run
+    }
+    if (
+      run.errorCode !== 'earlierRunActive' &&
+      (!latestNonOverlap || run.createdAt > latestNonOverlap.createdAt)
+    ) {
+      latestNonOverlap = run
     }
     const usage = run.usage
     if (!usage || usage.status !== 'known') {
@@ -74,6 +83,9 @@ export function summarizeAutomationRunUsage(
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     lastRunStatus: latest?.status ?? null,
     ...(latest?.errorCode ? { lastRunErrorCode: latest.errorCode } : {}),
+    ...(latest?.errorCode === 'earlierRunActive' && latestNonOverlap
+      ? { lastNonOverlapRunStatus: latestNonOverlap.status }
+      : {}),
     lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
     lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,
     ...(latest?.setupSkippedReason === 'setup-changed'

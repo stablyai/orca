@@ -107,15 +107,14 @@ export function createAutomationRun(
   scheduledFor: number,
   trigger: AutomationRunTrigger = 'scheduled',
   event?: AutomationRunEvent,
-  options?: { id?: string; admit?: true }
+  options?: { id?: string; admit?: true; claim?: { inserted: boolean } }
 ): AutomationRun {
   const current = options?.admit
     ? operations.state.automations.find((entry) => entry.id === automation.id)
     : undefined
   const checkOverlap = current?.skipIfRunning === true && !current.once
-  const previousRuns = (operations.state.automationRuns ?? []).filter(
-    (run) => run.automationId === automation.id
-  )
+  const prev = operations.state.automationRuns
+  const previousRuns = (prev ?? []).filter((run) => run.automationId === automation.id)
   const existing = findRunOccurrence(previousRuns, scheduledFor, trigger, event, checkOverlap)
   if (existing) {
     return existing
@@ -178,9 +177,11 @@ export function createAutomationRun(
         }
       : {})
   }
-  const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next
+  if (!skipped && options?.claim) {
+    options.claim.inserted = true
+  }
   operations.recordAutomationRunsDelta?.(
     computeCreatedAutomationRunDelta(prev, next, run),
     prev,
