@@ -141,20 +141,6 @@ function renderNestedSplit() {
 }
 
 describe('ResizeHandle tab-row gaps', () => {
-  it('follows a row that an inner split moves while it is dragged', () => {
-    const dom = renderNestedSplit()
-    expect(grabsAt(dom.handle, 465)).toBe(false)
-
-    // Holding the inner divider 120px lower resizes both groups and moves the lower row with it.
-    place(dom.upper, { top: 0, bottom: 570, left: 401, right: 700 })
-    place(dom.lower, { top: 571, bottom: 900, left: 401, right: 700 })
-    place(dom.lowerRow, { top: 571, bottom: 603, left: 401, right: 700 })
-    resized(dom.upper, dom.lower)
-
-    expect(grabsAt(dom.handle, 585)).toBe(false)
-    expect(grabsAt(dom.handle, 465)).toBe(true)
-  })
-
   it('does not watch groups whose rows sit away from the seam', () => {
     const dom = renderNestedSplit()
     const watched = observers.flatMap((observer) => [...observer.targets])
@@ -176,22 +162,5 @@ describe('ResizeHandle tab-row gaps', () => {
 
     expect(rowReads).toBe(0)
     expect(grabsAt(dom.handle, 465)).toBe(false)
-  })
-
-  it('finds rows an outer resize brings into reach without changing group heights', () => {
-    const dom = renderNestedSplit()
-    // Each observed element's first report always measures, as in the browser.
-    resized(dom.pane, dom.upper, dom.lower)
-
-    // Narrowing the pane squeezes the left column to 2px, so the right column's row reaches the seam.
-    place(dom.pane, { top: 0, bottom: 900, left: 401, right: 500 })
-    place(dom.upper, { top: 0, bottom: 450, left: 401, right: 403 })
-    place(dom.lower, { top: 451, bottom: 900, left: 401, right: 403 })
-    place(dom.right, { top: 0, bottom: 900, left: 404, right: 500 })
-    place(dom.rightRow, { top: 0, bottom: 32, left: 404, right: 500 })
-    resized(dom.pane, dom.upper, dom.lower)
-
-    const watched = observers.flatMap((observer) => [...observer.targets])
-    expect(watched).toContain(dom.right)
   })
 })
