@@ -12,14 +12,8 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
-import {
-  readLocalHostAntigravitySnapshot,
-  subscribeLocalHostAntigravityEvidence
-} from './local-host-antigravity-evidence'
 
 const NOOP = (): void => undefined
-const NOOP_SUBSCRIBE = (): (() => void) => NOOP
-const FALSE = (): boolean => false
 const localClaudeCache = new WeakMap<readonly ClaudeManagedAccount[], boolean>()
 let pendingClaude: { roster: readonly ClaudeManagedAccount[]; promise: Promise<boolean> } | null =
   null
@@ -129,7 +123,7 @@ export function useSwitchableAccountEvidence({
   rateLimits?: RateLimitState | null
 }): boolean {
   const isLocal = target.kind === 'local'
-  const envId = isLocal ? null : target.environmentId
+  const environmentId = isLocal ? null : target.environmentId
   const localClaudeAccounts = useAppStore((s) =>
     enabled && isLocal && (provider === undefined || provider === 'claude')
       ? s.settings?.claudeManagedAccounts
@@ -149,13 +143,18 @@ export function useSwitchableAccountEvidence({
       : null
   )
   const subscribeRemote = useCallback(
-    (cb: () => void) =>
-      enabled && envId && ownerAccounts === undefined ? subscribeOwnerAccounts(envId, cb) : NOOP,
-    [enabled, envId, ownerAccounts]
+    (listener: () => void) =>
+      enabled && environmentId && ownerAccounts === undefined
+        ? subscribeOwnerAccounts(environmentId, listener)
+        : NOOP,
+    [enabled, environmentId, ownerAccounts]
   )
   const readRemote = useCallback(
-    () => (enabled && envId && ownerAccounts === undefined ? readOwnerAccounts(envId) : null),
-    [enabled, envId, ownerAccounts]
+    () =>
+      enabled && environmentId && ownerAccounts === undefined
+        ? readOwnerAccounts(environmentId)
+        : null,
+    [enabled, environmentId, ownerAccounts]
   )
   const remoteOwnerState = useSyncExternalStore(subscribeRemote, readRemote, readRemote)
   const [loadedClaude, setLoadedClaude] = useState<{
@@ -164,17 +163,6 @@ export function useSwitchableAccountEvidence({
   } | null>(null)
 
   const effectiveLocalRates = rateLimits ?? localRateLimits
-  const localAntigravityTargetsWsl =
-    enabled &&
-    isLocal &&
-    provider === 'antigravity' &&
-    effectiveLocalRates?.antigravityTarget?.runtime === 'wsl'
-  const loadedHostAntigravity = useSyncExternalStore(
-    localAntigravityTargetsWsl ? subscribeLocalHostAntigravityEvidence : NOOP_SUBSCRIBE,
-    localAntigravityTargetsWsl ? readLocalHostAntigravitySnapshot : FALSE,
-    FALSE
-  )
-
   const localAntigravityProven =
     enabled &&
     isLocal &&
@@ -228,9 +216,6 @@ export function useSwitchableAccountEvidence({
         ? hasMultipleSwitchableAccountsFromSnapshot(remoteSnapshot, provider)
         : hasMultipleSwitchableAntigravityFromRateLimits(remoteRates) ||
           hasMultipleSwitchableAccountsFromSnapshot(remoteSnapshot)
-  }
-  if (localAntigravityTargetsWsl) {
-    return loadedHostAntigravity
   }
   if (localAntigravityProven || localCodexProven) {
     return true
