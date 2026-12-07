@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
@@ -36,19 +37,16 @@ type KeptCodexRestartSession = {
 
 function isPtyOpenInStore(ptyId: string): boolean {
   const state = useAppStore.getState()
-  for (const tabs of Object.values(state.tabsByWorktree ?? {})) {
-    if (tabs.some((tab) => tab.ptyId === ptyId)) {
-      return true
-    }
-  }
-  for (const ids of Object.values(state.ptyIdsByTabId ?? {})) {
-    if (ids?.includes(ptyId)) {
-      return true
-    }
-  }
-  for (const layout of Object.values(state.terminalLayoutsByTabId ?? {})) {
-    if (Object.values(layout?.ptyIdsByLeafId ?? {}).includes(ptyId)) {
-      return true
+  for (const [, tabs] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
+    for (const tab of tabs) {
+      const leafPtyIds = state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId
+      if (
+        tab.ptyId === ptyId ||
+        (state.ptyIdsByTabId?.[tab.id] ?? []).includes(ptyId) ||
+        (leafPtyIds !== undefined && Object.values(leafPtyIds).includes(ptyId))
+      ) {
+        return true
+      }
     }
   }
   return false
