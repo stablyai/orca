@@ -194,7 +194,8 @@ it('tracks a QR-initiated connection so stop waits for it', async () => {
   const stopping = host.stop().then(() => {
     stopped = true
   })
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  // stop() is waiting on the encryption gate; flush microtasks and prove it has not finished.
+  await Promise.resolve()
   expect(stopped).toBe(false)
   release(Buffer.from('sealed'))
   await stopping

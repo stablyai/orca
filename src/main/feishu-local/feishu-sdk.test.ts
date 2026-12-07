@@ -1,5 +1,5 @@
 import { defaultHttpInstance } from '@larksuiteoapi/node-sdk'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { openFeishuSdk } from './feishu-sdk'
 
 type Request = { url: string; aborted: boolean }
@@ -57,16 +57,6 @@ function installAdapter(options: { delayReactionMs?: number } = {}): Request[] {
   return requests
 }
 
-async function until(predicate: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (predicate()) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error('The expected Feishu request was not sent')
-}
-
 it('removes a reaction with a live signal after the connection signal aborted', async () => {
   const requests = installAdapter()
   const connection = new AbortController()
@@ -92,7 +82,9 @@ it('cancels a reaction removal when its own cleanup signal aborts', async () => 
   const cleanup = new AbortController()
   const removal = transport.removeReaction!('om_message', 'reaction_1', cleanup.signal)
 
-  await until(() => requests.some((request) => request.url.includes('/reactions/')))
+  await vi.waitFor(() =>
+    expect(requests.some((request) => request.url.includes('/reactions/'))).toBe(true)
+  )
   cleanup.abort()
 
   await expect(removal).rejects.toThrow()
