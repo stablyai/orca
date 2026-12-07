@@ -10,6 +10,7 @@ import type {
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
+import { settleEndedProviderRelayTree } from '../../provider-relay/provider-relay-ended-tree-proof'
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 import {
   ACP_KEPT_TEMP_OWNER_FILE,
@@ -42,6 +43,19 @@ function matches(client: DaemonClient, daemon: AcpKeptTempOwner['daemon']): bool
 
 function exitUnproven(relay: ProviderRelayInfo): boolean {
   return relay.exit === null || relay.treeCloseUnproven === true
+}
+
+/** An exited server its daemon can never prove, which left nothing running on this host. */
+async function leftNothingRunning(relay: ProviderRelayInfo, owner: AcpKeptTempOwner) {
+  const agent = owner.agentProcess
+  const settled =
+    agent &&
+    (await settleEndedProviderRelayTree(
+      relay,
+      { pid: agent.pid, processStartTimeMs: agent.startedAtMs },
+      PROBE_WAIT_MS
+    ))
+  return settled !== undefined && !exitUnproven(settled)
 }
 
 async function closeRelayOnStart(
@@ -209,7 +223,10 @@ function readExitEvidence(deps: Evidence) {
           if (!relay.exit || relay.attached) {
             return false
           }
-          return closeRelayOnStart(client, daemon, relay.relayId)
+          return (
+            (await closeRelayOnStart(client, daemon, relay.relayId)) ||
+            leftNothingRunning(relay, owner)
+          )
         }
         if (spawnDeadlineAtMs === undefined || inventory.through < spawnDeadlineAtMs) {
           return false
