@@ -1,17 +1,19 @@
+import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
-import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
 
 /** The account a launch runs under is the current selection; the receipt records what it used. */
 export async function prepareClaudeLaunchAccount(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  followDesktopSelection = false
 ): Promise<ClaudeAccountRecipe> {
   if (!router) {
-    return { route: 'system', home: recordHome, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
+    return { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
   }
   const preparation = await router.prepareLaunch()
   const home =
@@ -33,7 +35,8 @@ export async function prepareClaudeLaunchAccount(
 export async function withClaudeLaunchAccountPin(
   router: ClaudeProfileRouter | undefined,
   env: Record<string, string>,
-  recordHome: string
+  recordHome: string,
+  followDesktopSelection = false
 ): Promise<Record<string, string>> {
   const home = router
     ? await resolveStructuredClaudeAccountHomePath({
@@ -42,6 +45,8 @@ export async function withClaudeLaunchAccountPin(
         purpose: 'identity',
         getClaudeConfigDirectory: () => router.systemDefaultHome()
       })
-    : recordHome
+    : followDesktopSelection
+      ? defaultClaudeConfigDir(env)
+      : recordHome
   return { ...env, ...claudeConfigDirEnvPatch(home, { env }) }
 }
