@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
+import { nativeChatBotUpdateLine } from './native-chat-bot-update-line'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
@@ -267,17 +268,22 @@ it('renders each update kind icon inside a neutral round badge', () => {
     [automation, 'automation', false],
     [toolAdded, 'tool', false],
     [memoryUpdated, 'memory', false],
-    [sentRequest, 'request', false, 'Handed to Search: PR 892: review fixes'],
+    [sentRequest, 'request', false, 'Handed to Search · PR 892: review fixes'],
     [sentSessionRequest, 'request', false, 'Handed to Audit · Check logs'],
     [importDone, 'item', false, 'Import finished']
   ]
 
-  for (const [newest, expectedKind, expectsAgentMark, expectedLine] of cases) {
-    const view = renderFold([mail('m1'), newest])
-    const badge = view.container.querySelector('[data-native-chat-bot-fold-mark]')!
-    expect(badge.getAttribute('data-native-chat-bot-fold-mark')).toBe(expectedKind)
+  // Same-kind fold renders a single icon; mixed fold stacks distinct kinds oldest-to-newest.
+  for (const [sample, expectedKind, expectsAgentMark, expectedLine] of cases) {
+    const view = renderFold([sample, { ...sample, id: `${sample.id}-b` }])
+    const marks = [...view.container.querySelectorAll('[data-native-chat-bot-fold-mark]')]
+    expect(marks.map((node) => node.getAttribute('data-native-chat-bot-fold-mark'))).toEqual([
+      expectedKind
+    ])
+    const badge = marks[0]!
     expect(badge.className).toContain('rounded-full')
-    expect(badge.className).toContain('size-[18px]')
+    expect(badge.className).toContain('size-4.5')
+    expect(badge.className).not.toContain('-ml-1')
     expect(Boolean(badge.querySelector('[data-mark]'))).toBe(expectsAgentMark)
     if (!expectsAgentMark) {
       expect(badge.querySelector('svg')).not.toBeNull()
@@ -289,4 +295,50 @@ it('renders each update kind icon inside a neutral round badge', () => {
     }
     view.unmount()
   }
+
+  // Stacks up to 3 most recent distinct kinds, de-duplicated by kind, newest rightmost on top.
+  const mixed = renderFold([memoryUpdated, toolAdded, automation, sentRequest])
+  const stacked = [...mixed.container.querySelectorAll('[data-native-chat-bot-fold-mark]')]
+  expect(stacked.map((node) => node.getAttribute('data-native-chat-bot-fold-mark'))).toEqual([
+    'tool',
+    'automation',
+    'request'
+  ])
+  expect(stacked[0]!.className).not.toContain('-ml-1')
+  expect(stacked[1]!.className).toContain('-ml-1')
+  expect(stacked[2]!.className).toContain('-ml-1')
+  expect(stacked.map((node) => (node instanceof HTMLElement ? node.style.zIndex : null))).toEqual([
+    '1',
+    '2',
+    '3'
+  ])
+  mixed.unmount()
+
+  // Repeated older kinds deduplicate in favor of the newest occurrence.
+  const deduped = renderFold([
+    sentRequest,
+    automation,
+    mail('m-mid'),
+    { ...sentRequest, id: 'req2' }
+  ])
+  expect(
+    [...deduped.container.querySelectorAll('[data-native-chat-bot-fold-mark]')].map((node) =>
+      node.getAttribute('data-native-chat-bot-fold-mark')
+    )
+  ).toEqual(['automation', 'agent', 'request'])
+  deduped.unmount()
+
+  // Translates request headings via t for both botRequest and sentSessionRequest.
+  const germanT = (key: string, fallback: string) =>
+    key === 'components.native-chat.botRequest.handedTo'
+      ? 'Übergeben an'
+      : key === 'components.native-chat.botRequest.asked'
+        ? 'Gefragt'
+        : fallback
+  expect(nativeChatBotUpdateLine(sentRequest, germanT).line).toBe(
+    'Übergeben an Search · PR 892: review fixes'
+  )
+  expect(nativeChatBotUpdateLine(sentSessionRequest, germanT).line).toBe(
+    'Übergeben an Audit · Check logs'
+  )
 })

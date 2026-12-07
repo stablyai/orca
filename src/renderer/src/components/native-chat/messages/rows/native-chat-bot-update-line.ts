@@ -5,7 +5,10 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
-import { botRequestCardText } from '../../../../../../shared/bots/bot-request-card'
+import {
+  BOT_REQUEST_CARD_COPY,
+  sentRequestHeading
+} from '../../../../../../shared/bots/bot-request-card-view'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf
@@ -23,6 +26,20 @@ export type NativeChatBotUpdateLine = {
 
 function firstLine(text: string): string {
   return agentMessagePreviewLine(text).line
+}
+
+function sentRequestLine(
+  purpose: 'question' | 'handoff',
+  recipient: string,
+  subject: string,
+  t: Translate,
+  computer?: string
+): string {
+  const heading =
+    sentRequestHeading(purpose) === 'asked'
+      ? t('components.native-chat.botRequest.asked', BOT_REQUEST_CARD_COPY.asked)
+      : t('components.native-chat.botRequest.handedTo', BOT_REQUEST_CARD_COPY.handedTo)
+  return firstLine([`${heading} ${recipient}`, computer, subject].filter(Boolean).join(' · '))
 }
 
 function cardLine(kind: string, t: Translate): string {
@@ -92,11 +109,24 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
   const noticeCard = cardBlock && cardBlock.type === 'text' ? nativeChatBotCardOf(cardBlock) : null
   if (noticeCard) {
     if (noticeCard.kind === 'botRequest') {
-      return { sender: null, line: firstLine(botRequestCardText(noticeCard.value)), mark: 'orca' }
+      const card = noticeCard.value
+      const computer = card.client
+        ? card.client.computer.trim() ||
+          t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
+        : undefined
+      return {
+        sender: null,
+        line: sentRequestLine(card.purpose, card.toBotName, card.subject, t, computer),
+        mark: 'orca'
+      }
     }
     if (noticeCard.kind === 'sentSessionRequest') {
-      const text = cardBlock && cardBlock.type === 'text' ? cardBlock.text : ''
-      return { sender: null, line: firstLine(text), mark: 'orca' }
+      const card = noticeCard.value
+      return {
+        sender: null,
+        line: sentRequestLine(card.purpose, card.recipient, card.subject, t),
+        mark: 'orca'
+      }
     }
     return { sender: null, line: cardLine(noticeCard.kind, t), mark: 'orca' }
   }
