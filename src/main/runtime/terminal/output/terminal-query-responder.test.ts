@@ -386,3 +386,65 @@ describe('per-PTY OSC color SET layering', () => {
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:1010/2020/3030\x1b\\'])
   })
 })
+
+describe('restore color state (#58726)', () => {
+  it('reports the sets and resets the program made since the last theme push, in order', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-restore')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData(
+      'pty-restore',
+      '\x1b]11;#204060\x07\x1b]4;1;#00ff00\x07\x1b]4;2;#0000ff\x07\x1b]12;#ffffff\x07',
+      Date.now()
+    )
+    runtime.onPtyData(
+      'pty-restore',
+      '\x1b]11;#406020\x07\x1b]104\x07\x1b]4;3;#123456\x07\x1b]112\x07',
+      Date.now()
+    )
+    await settle(runtime, 'pty-restore')
+
+    // The renderer replays this onto a pane that still holds 4;1, 4;2 and 12 from before it hid.
+    expect(
+      runtime.readHeadlessTerminalColorState(
+        'pty-restore',
+        runtime.getPtyOutputSequence('pty-restore')
+      )
+    ).toEqual({
+      ansiReset: true,
+      ansi: [[3, [0x12, 0x34, 0x56]]],
+      special: [
+        ['background', [0x40, 0x60, 0x20]],
+        ['cursor', null]
+      ]
+    })
+  })
+
+  it('leaves slots unknown after a changed theme push, like the pane rebuilding its palette', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-theme')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData('pty-theme', '\x1b]11;#204060\x07\x1b]111\x07', Date.now())
+    await settle(runtime, 'pty-theme')
+
+    setTerminalViewAttributes(viewAttributes({ background: [0x10, 0x20, 0x30] }))
+
+    expect(
+      runtime.readHeadlessTerminalColorState('pty-theme', runtime.getPtyOutputSequence('pty-theme'))
+    ).toBeUndefined()
+  })
+
+  it('reports nothing while the model still has bytes the pane may have painted unparsed', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-lag')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData('pty-lag', '\x1b]11;#204060\x07', Date.now())
+    await settle(runtime, 'pty-lag')
+    // The pane may already show this newer color; replaying the older one would overwrite it.
+    runtime.onPtyData('pty-lag', '\x1b]11;#406020\x07', Date.now())
+
+    expect(
+      runtime.readHeadlessTerminalColorState('pty-lag', runtime.getPtyOutputSequence('pty-lag'))
+    ).toBeUndefined()
+  })
+})
