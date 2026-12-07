@@ -31058,7 +31058,12 @@
       "youAndOthers_one": "나 외 {{count}}명",
       "youAndOthers_other": "나 외 {{count}}명",
       "shareAction": "공유",
-      "sharingOn": "켜짐"
+      "sharingOn": "켜짐",
+      "project": "프로젝트",
+      "boundProject": "연결된 프로젝트",
+      "boundProjectDetail": "선택 사항입니다. 연결하지 않으면 프로젝트 없이 자체 폴더로 동작합니다.",
+      "standaloneBot": "연결 안 함",
+      "secretGrantDetail": "봇 소유자가 승인한 실행에서 이 봇이 이 프로젝트 시크릿을 사용할 수 있게 합니다."
     },
     "failures": {
       "lookUnfinished": "마지막 둘러보기가 끝나지 않았습니다.",
