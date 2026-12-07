@@ -37,51 +37,56 @@ export function ConnectorSetupPill({
   const t = useTranslate()
   const textId = useId()
   const highlightResume = resumeLabel !== undefined
-  const truncateText = aboveWorkspace || highlightResume
   return createPortal(
     <div
       role="status"
       aria-labelledby={textId}
       data-connector-setup-surface=""
       className={cn(
-        'fixed bottom-9 left-1/2 flex w-[min(372px,calc(100vw-24px))] -translate-x-1/2 items-center gap-1.5 rounded-xl border pr-1 text-[13px] text-popover-foreground',
+        'fixed bottom-9 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-xl border pr-1 text-[13px] text-popover-foreground',
         highlightResume
-          ? 'min-h-[42px] border-(--notice-border) bg-(--notice-surface) py-1 pl-1.5 shadow-notice [--accent:var(--notice-accent)] [--accent-foreground:var(--notice-accent-foreground)]'
-          : 'h-9 border-floating-border bg-popover pl-0.5 shadow-floating',
+          ? 'min-h-[42px] w-max max-w-[calc(100vw-24px)] flex-wrap border-(--notice-border) bg-(--notice-surface) py-1 pl-1.5 shadow-notice [--accent:var(--notice-accent)] [--accent-foreground:var(--notice-accent-foreground)]'
+          : 'h-9 w-[min(372px,calc(100vw-24px))] border-floating-border bg-popover pl-0.5 shadow-floating',
         aboveWorkspace ? 'z-[47]' : 'z-40'
       )}
     >
-      <span aria-hidden className="relative shrink-0">
-        <BotAppBrandLogo app={connector} />
-        {badge ? <BotAppLogoBadge kind={badge} size="sm" /> : null}
-      </span>
-      <p
-        id={textId}
-        className={cn(
-          'ml-0.5 min-w-0 flex-1 font-medium',
-          truncateText ? 'truncate' : 'flex whitespace-pre'
-        )}
-        title={truncateText && typeof text === 'string' ? text : undefined}
+      <div
+        className={
+          highlightResume ? 'flex max-w-full min-w-0 flex-auto items-center gap-1.5' : 'contents'
+        }
       >
-        {text}
-      </p>
-      <Button
-        size={highlightResume ? 'sm-wrap' : 'sm'}
-        variant={highlightResume ? 'notice-primary' : 'ghost'}
-        className={highlightResume ? 'max-w-[45%]' : undefined}
-        onClick={onExpand}
-      >
-        {resumeLabel ??
-          (done ? t('bots.github.pill.review', 'Review') : t('bots.github.pill.expand', 'Expand'))}
-      </Button>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button size="icon-sm" variant="ghost" aria-label={stopLabel} onClick={onStop}>
-            <X />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top">{t('bots.github.pill.stopTip', 'Stop')}</TooltipContent>
-      </Tooltip>
+        <span aria-hidden className="relative shrink-0">
+          <BotAppBrandLogo app={connector} />
+          {badge ? <BotAppLogoBadge kind={badge} size="sm" /> : null}
+        </span>
+        <p
+          id={textId}
+          className={cn(
+            'ml-0.5 min-w-0 flex-1 font-medium',
+            highlightResume && 'line-clamp-3 wrap-anywhere',
+            !highlightResume && (aboveWorkspace ? 'truncate' : 'flex whitespace-pre')
+          )}
+          title={(aboveWorkspace || highlightResume) && typeof text === 'string' ? text : undefined}
+        >
+          {text}
+        </p>
+      </div>
+      <div className={highlightResume ? 'ml-auto flex items-center gap-1.5' : 'contents'}>
+        <Button size="sm" variant={highlightResume ? 'notice-primary' : 'ghost'} onClick={onExpand}>
+          {resumeLabel ??
+            (done
+              ? t('bots.github.pill.review', 'Review')
+              : t('bots.github.pill.expand', 'Expand'))}
+        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button size="icon-sm" variant="ghost" aria-label={stopLabel} onClick={onStop}>
+              <X />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t('bots.github.pill.stopTip', 'Stop')}</TooltipContent>
+        </Tooltip>
+      </div>
     </div>,
     document.body
   )
