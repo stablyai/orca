@@ -3,6 +3,7 @@ import { ChevronDown, Loader2, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
+import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { MOBILE_SETTING_ANCHORS } from '../mobile-pane-search'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -53,6 +54,8 @@ export function MobilePairingSetupSection({
   onGenerateQr
 }: MobilePairingSetupSectionProps): React.JSX.Element {
   const t = useTranslate()
+  // Named beside Generate so a remote Settings host is not mistaken for the paired computer.
+  const pickedHostName = usePickedSettingsHostName()
   const usingRelay = connectionMode === 'automatic'
   const [addressDisclosureOpen, setAddressDisclosureOpen] = useState(false)
   const addressRevealRef = useSettingsTargetReveal<HTMLDivElement>(() =>
@@ -210,6 +213,15 @@ export function MobilePairingSetupSection({
                   'Generate QR code'
                 )}
           </Button>
+          {pickedHostName !== null ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'components.settings.mobile.pairingLocalOnlyNotice',
+                'This QR code is for this computer, not {{host}}.',
+                { host: pickedHostName }
+              )}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>

@@ -7,7 +7,7 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
-import { ipynbImageDataUri, ipynbMimeValueText } from './ipynb-mime-value'
+import { ipynbImageDataUri, ipynbMimeValueText, ipynbOutputItemText } from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -102,7 +102,7 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
   if (item.mime === 'text/markdown') {
     return <IpynbMarkdownCell source={ipynbMimeValueText(item.value)} />
   }
-  return <TextOutput text={ipynbMimeValueText(item.value)} />
+  return <TextOutput text={ipynbOutputItemText(item.mime, item.value)} />
 }
 
 function Output({ output }: { output: IpynbOutput }): React.JSX.Element | null {

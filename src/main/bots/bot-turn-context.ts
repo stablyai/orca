@@ -108,7 +108,10 @@ export function createBotTurnContext(
           files,
           delivered,
           memoryRecord: record.version(botId),
-          skillProjects: linkedProjectsKey(linkedSkills.launchScanned(sessionId)),
+          skillProjects: linkedProjectsKey(
+            linkedSkills.launchScanned(sessionId),
+            linkedSkills.launchDisabledSkills?.(sessionId)
+          ),
           orcaRules,
           prior: given.get(sessionId)
         })

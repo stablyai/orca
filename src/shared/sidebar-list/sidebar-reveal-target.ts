@@ -2,9 +2,8 @@
 // Derived on demand from state that already exists; nothing here is stored.
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { getRepoExecutionHostId } from '../execution-host/execution-host'
-import { getFolderWorkspaceChildWorktrees } from '../folder-workspace-child-worktrees'
+import { getBotWorkerWorktrees } from '../bots/bot-homes'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostIdentity } from '../folder-workspaces/folder-workspace-worktree'
 import type { Worktree } from '../worktree/types'
 import {
   composeWorktreeHostIdentity,
@@ -50,6 +49,10 @@ export type SidebarRevealOwner = {
   kind: 'bot' | 'group'
   entryKey: string
   home: Pick<FolderWorkspace, 'id' | 'connectionId' | 'executionHostId'>
+  /** Optional bot identity for matching stamped `row.botOwner` before falling back to lineage. */
+  botId?: string
+  hostId?: ExecutionHostId
+  installationId?: string
   /** Left out of the list by Bot options (paused and hidden). */
   hidden: boolean
   hostDown: boolean
@@ -58,34 +61,49 @@ export type SidebarRevealOwner = {
 /** The bot row a worker line sits under, and the lines between them. */
 export type BotWorkerOwnership = { entryKey: string; ancestors: readonly WorkerRef[] }
 
-/** Each worker line's bot, by host identity, over the bots' homes and the sidebar's lineage;
- *  nested workers (a worker's own children) included. Groups list no workers. */
+/** Each worker line's bot, by host identity, matching the exact tree the Bots section renders
+ *  (`getBotWorkerWorktrees`). Groups list no workers. */
 export function buildBotWorkerOwners(
   owners: readonly SidebarRevealOwner[],
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  rows: readonly Worktree[] = []
 ): ReadonlyMap<string, BotWorkerOwnership> {
   const result = new Map<string, BotWorkerOwnership>()
   for (const owner of owners) {
     if (owner.kind !== 'bot') {
       continue
     }
-    const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
-      getFolderWorkspaceHostIdentity(owner.home),
-      childrenByParentIdentity
+    const stamped = owner.botId
+      ? {
+          rows,
+          owner: {
+            botId: owner.botId,
+            hostId: owner.hostId ?? getRepoExecutionHostId(owner.home),
+            installationId: owner.installationId
+          }
+        }
+      : undefined
+    const { childWorktrees, lineageChildrenByParentIdentity } = getBotWorkerWorktrees(
+      owner.home,
+      childrenByParentIdentity,
+      stamped
     )
     const queue: { line: Worktree; ancestors: readonly WorkerRef[] }[] = childWorktrees.map(
       (line) => ({ line, ancestors: [] })
     )
-    for (let index = 0; index < queue.length; index += 1) {
-      const { line, ancestors } = queue[index]!
-      const identity = getWorktreeHostIdentity(line)
-      // The sidebar nests each workspace under one parent; a repeat is a cycle, not a second owner.
-      if (result.has(identity)) {
+    const visited = new Set<string>()
+    for (let i = 0; i < queue.length; i += 1) {
+      const { line, ancestors } = queue[i]!
+      const id = getWorktreeHostIdentity(line)
+      if (visited.has(id)) {
         continue
       }
-      result.set(identity, { entryKey: owner.entryKey, ancestors })
+      visited.add(id)
+      if (!result.has(id)) {
+        result.set(id, { entryKey: owner.entryKey, ancestors })
+      }
       const below = [...ancestors, { id: line.id, hostId: line.hostId }]
-      for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
+      for (const child of lineageChildrenByParentIdentity.get(id) ?? []) {
         queue.push({ line: child, ancestors: below })
       }
     }
