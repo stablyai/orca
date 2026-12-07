@@ -180,6 +180,27 @@ describe('Pi relay launch and reattach invariants', () => {
     })
     let env: Record<string, string> | undefined
     let note: string | undefined
+    const req = async (m: string, p?: Record<string, unknown>) => {
+      if (m === 'probeProviderCwd') {
+        return { outcome: 'ok' }
+      }
+      if (m === 'relayList') {
+        return { relays: [] }
+      }
+      if (m !== 'relaySpawn') {
+        return m === 'relayAttach' ? attachOf() : {}
+      }
+      const s = p?.spec
+      const k = p?.keep
+      if (typeof s === 'object' && s !== null && 'env' in s) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spec.env is a string map.
+        env = s.env as Record<string, string>
+      }
+      if (typeof k === 'object' && k !== null && 'note' in k && typeof k.note === 'string') {
+        note = k.note
+      }
+      return { relayId: 'r-new', pid: 5555, daemonInstance: 'n1' }
+    }
     const route = (typed: boolean) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test DaemonClient stub.
       const client = {
@@ -196,27 +217,7 @@ describe('Pi relay launch and reattach invariants', () => {
         }),
         onEvent: () => () => {},
         onConnectionClosed: () => () => {},
-        request: async (m: string, p?: Record<string, unknown>) => {
-          if (m === 'probeProviderCwd') {
-            return { outcome: 'ok' }
-          }
-          if (m === 'relayList') {
-            return { relays: [] }
-          }
-          if (m === 'relaySpawn') {
-            const s = p?.spec
-            const k = p?.keep
-            if (typeof s === 'object' && s !== null && 'env' in s) {
-              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spec.env is a string map.
-              env = s.env as Record<string, string>
-            }
-            if (typeof k === 'object' && k !== null && 'note' in k && typeof k.note === 'string') {
-              note = k.note
-            }
-            return { relayId: 'r-new', pid: 5555, daemonInstance: 'n1' }
-          }
-          return m === 'relayAttach' ? attachOf() : {}
-        }
+        request: req
       } as unknown as DaemonClient
       installProviderRelayRoute({
         current: async () => client,
@@ -230,21 +231,17 @@ describe('Pi relay launch and reattach invariants', () => {
       backgroundWork: { extension: '/ext.ts', directory: join(probes, `${process.pid}-abc123`) }
     })
     const spec = { command: 'pi', args: ['--mode', 'rpc'], cwd: tmpdir(), env: {} }
-    try {
-      route(false)
-      const v70 = await launchRelayedPiAgent(
-        { acquire: { identity: idOf('v70') }, abandoned: () => false },
+    const run = (id: string, managedExtensionsEnabled?: boolean) =>
+      launchRelayedPiAgent(
+        { acquire: { identity: idOf(id) }, abandoned: () => false, managedExtensionsEnabled },
         launch,
         spec
       )
-      expect(v70).toBeNull()
+    try {
+      route(false)
+      expect(await run('v70')).toBeNull()
       route(true)
-      const v72Input = {
-        acquire: { identity: idOf('v72') },
-        abandoned: () => false,
-        managedExtensionsEnabled: true
-      }
-      const relayed = await launchRelayedPiAgent(v72Input, launch, spec)
+      const relayed = await run('v72', true)
       expect(relayed).not.toBeNull()
       expect(env?.[PI_BACKGROUND_WORK_DIR_ENV]).toBe(join(probes, '8888-abc123'))
       expect(parsePiLaunchNote(note)).toEqual({

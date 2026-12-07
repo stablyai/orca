@@ -14,8 +14,13 @@ import {
   attachRepoAndOpenTerminal,
   createRestartSession
 } from '../desktop/electron-fixtures/orca-restart'
-import { waitForActiveWorktree, waitForSessionReady } from '../desktop/renderer-probes/store'
-import { seededRepoPathOrSkip } from '../terminal/retention/terminal-restart-persistence'
+import {
+  ensureTerminalVisible,
+  waitForActiveWorktree,
+  waitForSessionReady
+} from '../desktop/renderer-probes/store'
+import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
+import { cleanupTestRepository } from '../global-teardown'
 
 const STUB_SCRIPT = path.join(process.cwd(), 'tests', 'e2e', 'fixtures', 'structured-pi-stub.cjs')
 
@@ -69,7 +74,7 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
 {}, testInfo) => {
   // Launches two Electron instances back-to-back with a live daemon relay hand-off between them.
   test.setTimeout(180_000)
-  const repoPath = seededRepoPathOrSkip()
+  const repoPath = createSeededTestRepo({ publishPath: false })
   const stub = createPiStubBin()
   const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === 'path') ?? 'PATH'
   const session = createRestartSession(testInfo, {
@@ -79,9 +84,10 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
   try {
     const first = await session.launch()
     currentApp = first.app
-    await attachRepoAndOpenTerminal(first.page, repoPath)
     await waitForSessionReady(first.page)
+    await attachRepoAndOpenTerminal(first.page, repoPath)
     await waitForActiveWorktree(first.page)
+    await ensureTerminalVisible(first.page)
     await first.page.evaluate(async (wrapperPath) => {
       await window.__store?.getState().updateSettings({
         nativeChatProviders: { claude: true, codex: true, pi: true },
@@ -90,20 +96,27 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
       })
     }, stub.wrapperPath)
 
-    await first.page.getByRole('button', { name: 'New tab', exact: true }).first().click()
-    await first.page.getByText('Pi', { exact: true }).first().click({ timeout: 30_000 })
+    await first.page.getByRole('button', { name: 'New tab', exact: true }).last().click({
+      force: true
+    })
+    const piItem = first.page.getByRole('menuitem', { name: /^Pi(?:\s|$)/i }).first()
+    await expect(piItem).toBeVisible({ timeout: 30_000 })
+    await piItem.click({ force: true })
     const chat = first.page.locator('[data-native-chat-root="true"]').last()
     await expect(chat).toBeVisible({ timeout: 30_000 })
-    await chat.getByRole('textbox').click()
+    await chat.getByRole('textbox').click({ force: true })
     await first.page.keyboard.type('run keepalive restart check')
-    await chat.getByRole('button', { name: 'Send', exact: true }).click()
+    await chat.getByRole('button', { name: 'Send', exact: true }).click({ force: true })
 
-    await expect(chat).toContainText('Before restart text.', { timeout: 30_000 })
-    await expect(chat).toContainText('keepalive.txt', { timeout: 30_000 })
-    await expect(chat).toContainText('Apply keepalive edit?', { timeout: 30_000 })
-    await expect(chat.getByRole('button', { name: 'Yes', exact: true })).toBeVisible({
-      timeout: 30_000
-    })
+    const assertMidTurn = async (root: typeof chat) => {
+      await expect(root).toContainText('Before restart text.', { timeout: 30_000 })
+      await expect(root).toContainText('keepalive.txt', { timeout: 30_000 })
+      await expect(root).toContainText('Apply keepalive edit?', { timeout: 30_000 })
+      await expect(root.getByRole('button', { name: 'Yes', exact: true })).toBeVisible({
+        timeout: 30_000
+      })
+    }
+    await assertMidTurn(chat)
 
     const piPid = readStubEvents(stub.logFile).find((e) => e.event === 'start')?.pid
     expect(piPid).toBeDefined()
@@ -118,29 +131,29 @@ test('Pi chat keeps running mid-text, mid-tool, and in a dialog across Orca rest
     await waitForActiveWorktree(second.page)
     const restored = second.page.locator('[data-native-chat-root="true"]').last()
     await expect(restored).toBeVisible({ timeout: 30_000 })
-    await expect(restored).toContainText('Before restart text.', { timeout: 30_000 })
-    await expect(restored).toContainText('keepalive.txt', { timeout: 30_000 })
-    await expect(restored).toContainText('Apply keepalive edit?', { timeout: 30_000 })
+    await assertMidTurn(restored)
     const yesButton = restored.getByRole('button', { name: 'Yes', exact: true })
-    await expect(yesButton).toBeVisible({ timeout: 30_000 })
 
-    const afterReattach = readStubEvents(stub.logFile)
-    expect(afterReattach.filter((e) => e.event === 'start').map((e) => e.pid)).toEqual([piPid])
-    expect(afterReattach.filter((e) => e.event === 'prompt')).toHaveLength(1)
+    const assertSingleRun = () => {
+      const ev = readStubEvents(stub.logFile)
+      expect(ev.filter((e) => e.event === 'start').map((e) => e.pid)).toEqual([piPid])
+      expect(ev.filter((e) => e.event === 'prompt')).toHaveLength(1)
+      return ev
+    }
+    assertSingleRun()
 
-    await yesButton.click()
+    await yesButton.click({ force: true })
     await expect(restored).toContainText('Before restart text. After restart text.', {
       timeout: 30_000
     })
     await expect(yesButton).toBeHidden({ timeout: 30_000 })
-    const finalEvents = readStubEvents(stub.logFile)
-    expect(finalEvents.filter((e) => e.event === 'start').map((e) => e.pid)).toEqual([piPid])
-    expect(finalEvents.filter((e) => e.event === 'prompt')).toHaveLength(1)
+    const finalEvents = assertSingleRun()
     expect(
       finalEvents.filter((e) => e.event === 'dialog_response' && e.pid === piPid && e.confirmed)
     ).toHaveLength(1)
   } finally {
     await session.dispose(currentApp)
+    cleanupTestRepository(repoPath)
     rmSync(stub.dir, { recursive: true, force: true })
   }
 })

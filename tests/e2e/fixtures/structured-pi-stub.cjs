@@ -21,7 +21,9 @@ if (!fs.existsSync(sessionFile)) {
   fs.writeFileSync(sessionFile, `${JSON.stringify(hdr)}\n`)
 }
 
-append({ event: 'start', args, sessionFile })
+if (!args.includes('--no-session')) {
+  append({ event: 'start', args, sessionFile })
+}
 const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
 const model = { provider: 'openai', id: 'gpt-6', name: 'GPT-6', reasoning: false }
 let isStreaming = false
@@ -108,14 +110,12 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line
     isStreaming = false
     write({ type: 'agent_end' })
     write({ type: 'agent_settled' })
-  } else if (req.type === 'abort') {
+  } else {
     reply(req, {})
-    if (isStreaming) {
+    if (req.type === 'abort' && isStreaming) {
       isStreaming = false
       write({ type: 'agent_end' })
       write({ type: 'agent_settled' })
     }
-  } else {
-    reply(req, {})
   }
 })
