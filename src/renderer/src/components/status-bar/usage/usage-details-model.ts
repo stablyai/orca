@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { extractUsageReadingWindows } from '../../../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
@@ -23,6 +24,7 @@ const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000
 
 export type UsageDetailsAccountWindow = {
   key: string
+  readingWindowKey: string
   label: string
   usedPercent: number
   windowMinutes: number
@@ -43,6 +45,7 @@ export type UsageDetailsAccountRow = {
 
 export type UsageDetailsWindowPool = {
   key: string
+  readingWindowKey: string
   label: string
   windowMinutes: number
   pool: AccountWindowPool | null
@@ -76,12 +79,19 @@ export function buildAccountRowFromLimits(options: {
 }): UsageDetailsAccountRow {
   const { id, label, sub, active, limits, isFetching, now, t } = options
   const sections = limits ? usedSections(limits, t) : []
+  const readingKeys = new Map(
+    (limits ? extractUsageReadingWindows(limits) : []).map((entry) => [
+      entry.window,
+      entry.windowKey
+    ])
+  )
   const seenLabels = new Map<string, number>()
   const windows: UsageDetailsAccountWindow[] = sections.map((section) => {
     const occurrence = seenLabels.get(section.label) ?? 0
     seenLabels.set(section.label, occurrence + 1)
     return {
       key: occurrence === 0 ? section.label : `${section.label}#${occurrence}`,
+      readingWindowKey: readingKeys.get(section.window) ?? section.label,
       label: section.label,
       usedPercent: section.window.usedPercent,
       windowMinutes: section.window.windowMinutes,
@@ -187,7 +197,7 @@ export function buildUsageDetailsSection(
   const windowOrder: string[] = []
   const byKey = new Map<
     string,
-    { label: string; windowMinutes: number; members: AccountPoolMember[] }
+    { readingWindowKey: string; label: string; windowMinutes: number; members: AccountPoolMember[] }
   >()
   for (const account of orderedAccounts) {
     if (account.status !== 'ok') {
@@ -197,7 +207,12 @@ export function buildUsageDetailsSection(
       const key = win.key
       let bucket = byKey.get(key)
       if (!bucket) {
-        bucket = { label: win.label, windowMinutes: win.windowMinutes, members: [] }
+        bucket = {
+          readingWindowKey: win.readingWindowKey,
+          label: win.label,
+          windowMinutes: win.windowMinutes,
+          members: []
+        }
         byKey.set(key, bucket)
         windowOrder.push(key)
       }
@@ -226,6 +241,7 @@ export function buildUsageDetailsSection(
     })
     return {
       key,
+      readingWindowKey: entry.readingWindowKey,
       label: entry.label,
       windowMinutes: entry.windowMinutes,
       pool,
