@@ -57,7 +57,9 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   let resourcePublic: Promise<boolean> | null = null
   const checkAddress = async (url: URL): Promise<void> => {
     resourcePublic ??= hostAddresses(new URL(options.resource), resolve).then(
-      (addresses) => addresses.length > 0 && addresses.every(isPublicIpAddress),
+      // Why: any public record makes the app public; otherwise one private record added beside it
+      // would switch off every endpoint check below.
+      (addresses) => addresses.some(isPublicIpAddress),
       () => {
         throw new OAuthFetchRefused('lookup-failed', new URL(options.resource).origin)
       }
