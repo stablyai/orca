@@ -156,16 +156,14 @@ function readPublishedChatMailAdmitFacts(sessionId: string): ChatMailAdmitFacts 
   const summary = host.readStatusSummary(sessionId)
   const turnRunning = work ? work.activeTurn !== null : summary?.status === 'working'
   const ul = summary?.usageLimitContinue
-  const failed =
-    !turnRunning &&
-    (!!ul || summary?.turnOutcome === 'failure' || work?.latestTurn?.turn.outcome === 'failure')
   return {
     attached: true,
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work ? work.actionablePrompts.length > 0 : summary?.status === 'attention',
     turnRunning,
-    ...(failed ? { failedTurn: ul ? { usageLimit: ul } : {} } : {})
+    // Only a usage-limit pause holds other agents' mail; ordinary failed turns let agent mail run.
+    ...(!turnRunning && ul ? { failedTurn: { usageLimit: ul } } : {})
   }
 }
 

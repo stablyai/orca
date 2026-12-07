@@ -31,19 +31,27 @@ import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 
 const CHAT_ASSIGNEE = `orca_session_id:${HOST_TEST_SESSION}`
 
-async function providerTurn(rig: QueuedMessageTestRig, id: string, state: 'running' | 'completed') {
+async function providerTurn(
+  rig: QueuedMessageTestRig,
+  id: string,
+  state: 'running' | 'completed',
+  outcome?: 'failure'
+) {
   const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
   const fence = rig.host.deps.store.getConversation(HOST_TEST_SESSION)?.currentFence ?? 1
-  const turn = {
-    kind: 'turn' as const,
-    turnId: `turn-of-${id}`,
-    startedAt: HOST_TEST_NOW,
-    userItemId: agentJournalSubmissionKey(id),
-    ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
-  }
+  const done =
+    state === 'running'
+      ? { state }
+      : { state, completedAt: HOST_TEST_NOW, ...(outcome ? { outcome } : {}) }
   await journal.appendItem(
-    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: turn.turnId, ordinal: 0 },
-    turn,
+    { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: `turn-of-${id}`,
+      startedAt: HOST_TEST_NOW,
+      userItemId: agentJournalSubmissionKey(id),
+      ...done
+    },
     { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
 }
@@ -188,25 +196,21 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     const to = `dispatch:${createRootDispatch(s.db, s.db.createTask({ spec: 'chat' }).id, CHAT_ASSIGNEE).id}`
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')
+    const status = () => rig!.host.readStatusSummary(HOST_TEST_SESSION)
     await providerTurn(rig, working, 'running')
-    await eventually(() =>
-      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).toBe('working')
-    )
+    await eventually(() => expect(status()?.status).toBe('working'))
     await expectRefused(
       send(s, to, 'Stop now', { delivery: 'immediate' }),
       'recipient_busy',
       'busy'
     )
     expect(mailCount(s, to)).toBe(0)
-    await providerTurn(rig, working, 'completed')
-    await eventually(() =>
-      expect(rig!.host.readStatusSummary(HOST_TEST_SESSION)?.status).not.toBe('working')
-    )
-    expect(await send(s, to, 'Now idle', { delivery: 'immediate' })).toMatchObject({
+    expect(await send(s, to, 'Normal follow-up')).toMatchObject({
       message: { id: expect.any(String) }
     })
-    await providerTurn(rig, 'queued-turn', 'running')
-    expect(await send(s, to, 'Normal follow-up')).toMatchObject({
+    await providerTurn(rig, working, 'completed', 'failure')
+    await eventually(() => expect(status()?.turnOutcome).toBe('failure'))
+    expect(await send(s, to, 'Now idle', { delivery: 'immediate' })).toMatchObject({
       message: { id: expect.any(String) }
     })
     expect(mailCount(s, to)).toBe(2)
@@ -215,6 +219,7 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     armStrandedDispatchMailCheck(s.runtime, s.db, to)
     await tick(STRANDED_WORKER_MAIL_BOUNCE_MS + 100)
     expect(workSpy).not.toHaveBeenCalled()
+    expect(bouncesFor(s, 'Queued mail has not reached the worker')).toHaveLength(0)
     disposeStrandedWorkerMailMonitor(s.runtime)
   })
 
