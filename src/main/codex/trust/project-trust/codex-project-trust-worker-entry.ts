@@ -8,6 +8,7 @@ import {
   recoverInterruptedGuardedFileOperation,
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
+import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
 import {
   grantCodexProjectTrust,
   listCodexProjectTrustOwnedConfigs,
@@ -34,6 +35,9 @@ export function handleCodexProjectTrustRequest(
         return { id: request.id, ok: true }
       case 'recoverSqliteHome':
         recoverInterruptedGuardedFileOperation(request.configPath)
+        return { id: request.id, ok: true }
+      case 'guardDaemonSocket':
+        ensureCodexDaemonSocketGuard(request.runtimeHomePath)
         return { id: request.id, ok: true }
       case 'publishSqliteHome':
         return {

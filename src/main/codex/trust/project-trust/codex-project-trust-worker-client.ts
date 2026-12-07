@@ -1,7 +1,10 @@
 import { join } from 'node:path'
 import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-request-queue'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
-import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
+import {
+  isCodexTrustConfigMutationBusy,
+  runExclusivelyForCodexTrustConfig
+} from '../toml/codex-trust-config-mutation-queue'
 import { writeSharedSqliteHome } from '../../history/shared-store/codex-account-sqlite-home-config'
 import { getGuardedOperationHeldPath } from '../../../filesystem/atomic-file-publication'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
@@ -129,6 +132,22 @@ export function writeSharedSqliteHomeOffMain(
     } catch (error) {
       await recoverSqliteHomeIfHeld(configPath)
       throw error
+    }
+  })
+}
+
+export function deferCodexDaemonSocketGuardIfBusy(
+  runtimeHomePath: string
+): Promise<void> | undefined {
+  const configPath = join(runtimeHomePath, 'config.toml')
+  if (!isCodexTrustConfigMutationBusy(configPath)) {
+    return undefined
+  }
+  return runExclusivelyForCodexTrustConfig(configPath, async () => {
+    try {
+      await request((id) => ({ id, kind: 'guardDaemonSocket', runtimeHomePath }))
+    } catch (error) {
+      console.warn('[codex-config] Failed to apply the Codex daemon socket guard:', error)
     }
   })
 }

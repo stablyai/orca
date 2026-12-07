@@ -10,6 +10,7 @@ import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
+import { deferCodexDaemonSocketGuardIfBusy } from '../../trust/project-trust/codex-project-trust-worker-client'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
@@ -27,6 +28,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
+    let deferredDaemonGuard: Promise<void> | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
       pendingMirror: () => (mirrorHomes && !configResult ? mirrorHomes : null),
       settle: (result) => {
@@ -38,7 +40,10 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
         if (!configResult) {
           try {
-            configResult = { value: syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
+            deferredDaemonGuard = deferCodexDaemonSocketGuardIfBusy(mirrorHomes.runtimeHomePath)
+            configResult = {
+              value: !deferredDaemonGuard && syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+            }
           } catch (error) {
             configResult = { error }
           }
@@ -109,6 +114,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         configPreparation.run()
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
+        if (deferredDaemonGuard) {
+          await deferredDaemonGuard
+        }
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath)
       }
       return runtimeHomePath

@@ -15,6 +15,7 @@ export type CodexProjectTrustWorkerRequest =
   | { id: number; kind: 'removeOwned'; configPath: string; projectPath: string; ledgerPath: string }
   | { id: number; kind: 'removeAntigravityOwned'; workspacePath: string; ledgerPath: string }
   | { id: number; kind: 'recoverSqliteHome'; configPath: string }
+  | { id: number; kind: 'guardDaemonSocket'; runtimeHomePath: string }
   | {
       id: number
       kind: 'publishSqliteHome'
