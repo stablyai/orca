@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
+import type { AcpConversationBackendSelection } from './acp-conversation-backend-selection'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
@@ -27,6 +28,16 @@ import type {
   McpServer
 } from '../generated/acp-protocol.generated'
 
+/** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
+export type AcpSessionStoreLaunchFields = {
+  sessionId?: string
+  dataDirectory?: string
+  preparedDirectLoginRevision?: number
+  sessionStoreArgs?: readonly string[]
+  commitSessionMigration?: () => Promise<void>
+  discardSessionMigration?: () => Promise<void>
+}
+
 export type AcpConversationBackendLaunch = Pick<
   AcpStructuredLaunch,
   'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
@@ -34,7 +45,7 @@ export type AcpConversationBackendLaunch = Pick<
 
 export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
 
-export type AcpConversationBackend = {
+export type AcpConversationBackend = AcpConversationBackendSelection & {
   record(
     launch: AcpConversationBackendLaunch,
     response: AcpSessionStarted['response'],
@@ -48,22 +59,9 @@ export type AcpConversationBackend = {
     launch: AcpConversationBackendLaunch
   ): AcpConversationBackendReplacementReason | undefined
   movedAfterResume?(cursor: string | undefined, response: AcpSessionStarted['response']): boolean
-  /** Whether the cursor recorded its MCP servers: a takeover over one that didn't is the one-time
-   *  migration to recording them, not a change of servers. */
-  recordsMcpServers?(cursor: string | undefined): boolean
   offeredResumeModel?(
     cursor: string | undefined,
     response: AcpSessionStarted['response']
-  ): string | undefined
-  /** The model a cursor recorded, and the one a paused or unconfirmed chat still owes. */
-  recordedSelection?(cursor: string | undefined): {
-    model?: string
-    intended?: { model: string; effort?: string }
-  }
-  /** The cursor with the owed model set, or cleared by null; undefined when that changes nothing. */
-  withIntendedModel?(
-    cursor: string | undefined,
-    intended: { model: string; effort?: string } | null
   ): string | undefined
 }
 
@@ -79,6 +77,24 @@ export type AcpSharedServerRetireScope =
   | 'all'
   | { accountKey: string }
   | { exceptAccountKey: string }
+
+/** Whether a process login identity falls under a login-invalidation retirement scope. */
+export function matchesSharedServerRetireIdentity(
+  accountKey: string | undefined,
+  hasLoginRevision: boolean,
+  scope: AcpSharedServerRetireScope
+): boolean {
+  if (scope === 'direct') {
+    return hasLoginRevision
+  }
+  if (scope === 'all') {
+    return accountKey !== undefined || hasLoginRevision
+  }
+  if ('accountKey' in scope) {
+    return accountKey === scope.accountKey
+  }
+  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
+}
 
 export type AcpSharedServerArgsResolver = (input: {
   command: string
@@ -293,6 +309,39 @@ export type AcpLaunchSpec = {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
+   *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
+  prepareSessionStore?(input: {
+    sessionId: string
+    dataDirectory: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    resumeNativeId?: string
+    assertCurrent: () => void
+  }): Promise<
+    | {
+        args?: readonly string[]
+        commitMigration?: () => Promise<void>
+        discardMigration?: () => Promise<void>
+      }
+    | undefined
+  >
+  /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
+  prepareCopyStore?(input: {
+    dataDirectory: string
+    sourceSessionId: string
+    targetSessionId?: string
+    providerSessionId: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    assertCurrent: () => void
+  }): Promise<{
+    args: readonly string[]
+    finalize: (copiedSessionId: string) => Promise<void>
+    cleanup: () => Promise<void>
+  }>
 }
 
 export type AcpChildSessionObserver = {

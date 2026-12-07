@@ -11,6 +11,8 @@ import { withPresentationCompletionSource } from './dispatch-context/presentatio
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
+import { installProjectionInvalidations } from '../crew/orchestration-projection-invalidations'
+import { readProjectionDebt } from '../crew/orchestration-projection-debt'
 import {
   approvalReportId,
   recentOpenApprovalReports
@@ -58,6 +60,16 @@ describe('orchestration db perf contracts', () => {
     vi.useRealTimers()
     dbs.splice(0).forEach((db) => db.close())
     tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  it('reads warm projection debt and its external revision in one SQLite statement', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    installProjectionInvalidations(db)
+    const { result, queries } = captureSelectPlans(db, () => readProjectionDebt(db))
+    expect(result.queued).toBe(false)
+    expect(queries).toHaveLength(1)
+    expect(queries[0]?.sql).toContain('orchestration_cache_revisions')
   })
 
   it('configures a 32 MiB SQLite page cache and drops the superseded handle index without recreating it', () => {

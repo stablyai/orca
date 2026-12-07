@@ -679,6 +679,7 @@
     "accounts.selectCodex",
     "accounts.selectCodexForTarget",
     "accounts.selectData",
+    "accounts.useClaudeResetGrant",
     "accounts.setHostLaunchEnv",
     "accounts.subscribe",
     "accounts.unsubscribe",

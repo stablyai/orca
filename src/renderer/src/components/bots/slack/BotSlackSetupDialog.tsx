@@ -7,7 +7,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { toast } from 'sonner'
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botSlackErrorMessage } from './bot-slack-copy'
@@ -76,7 +76,24 @@ function BotSlackSetupFlow({
     forgetTokenDraft()
     void setup.submitToken(token)
   }
-  const { approved, openNewLink, copyLink } = setup
+  const { approved } = setup
+  // The clipboard refused the last copy: the field's button offers Copy link again, not Copied.
+  const [copyFailed, setCopyFailed] = useState(false)
+  const copyLink = async (byHand?: boolean): Promise<void> => {
+    const copied = await setup.copyLink(byHand)
+    if (copied === null) {
+      return
+    }
+    setCopyFailed(!copied)
+    if (!copied) {
+      toast.error(
+        t(
+          'bots.slack.approve.copyFailed',
+          'Couldn’t copy the link. Copy it from the field instead.'
+        )
+      )
+    }
+  }
   const approve = (url: string, autoFocus = false): React.JSX.Element => (
     <ConnectorPageBrowserPicker
       bot={bot}
@@ -96,6 +113,7 @@ function BotSlackSetupFlow({
           return tokenBrowser.onLocalBrowserOpen?.(opening, cancel)
         }
       }}
+      onCopyLink={() => void copyLink()}
     />
   )
   const offer = useSlackHandOffOffer(bot, step)
@@ -176,11 +194,6 @@ function BotSlackSetupFlow({
       hostName={hostName}
       onClose={onClose}
       onNewLink={(newLinkTeam) => void setUp(newLinkTeam)}
-      onOpenNewLink={
-        bot.hostId === LOCAL_EXECUTION_HOST_ID
-          ? undefined
-          : (newLinkTeam) => void openNewLink(newLinkTeam)
-      }
       onReplaceToken={pasteToken}
     />
   ) : null
@@ -230,7 +243,6 @@ function BotSlackSetupFlow({
       case 'token':
         return step.reconnect ? (
           <SlackReconnectStep
-            bot={bot}
             hostName={hostName}
             offer={reconnectOffer}
             mine={step.mine === true}
@@ -250,7 +262,6 @@ function BotSlackSetupFlow({
         ) : (
           <div onFocus={() => setAnotherWay((way) => way || 'in-use')}>
             <SlackConfigTokenForm
-              hostId={bot.hostId}
               browser={tokenBrowser}
               aside={
                 offer && offer.teamIds.length > 1 ? (
@@ -285,13 +296,14 @@ function BotSlackSetupFlow({
           />
         )
       case 'waiting':
-        // A paired computer's link copied for another device: the same step, waiting on Slack.
-        if (bot.hostId !== LOCAL_EXECUTION_HOST_ID && step.copied && step.link) {
+        // A link copied for another device: the same step, waiting on Slack.
+        if (step.copied && step.link) {
           return (
             <SlackApproveStep
               hostName={hostName}
               link={step.link}
               copied
+              copyFailed={copyFailed}
               openAction={approve(step.link.authorizeUrl, true)}
               onCopy={copyLink}
               onNewLink={() => void setUp(step.teamId)}

@@ -85,22 +85,21 @@ export function useBotSlackSetup(
   )
 
   // This computer's own bots open Slack's page at once, as before. A paired computer's wait for
-  // Open Slack, so Copy link stays in reach before the dialog folds into the pill, unless the
-  // owner already asked to open it.
+  // the owner to pick a browser, so Copy link stays in reach before the dialog folds into the pill.
   const install = useCallback(
-    async (teamId: string, link: SlackInstallLink, mount: SetupMount | null, openNow = false) => {
+    async (teamId: string, link: SlackInstallLink, mount: SetupMount | null) => {
       // The wait reads this attempt's state, never the last one's refusal.
       const fresh = refreshBotSlack(bot)
       const current = (): boolean => mount !== null && mounted.current === mount
       if (!current()) {
         return
       }
-      const shouldOpen = bot.hostId === LOCAL_EXECUTION_HOST_ID || openNow
-      const opened = shouldOpen
-        ? await openConnectorPageByDefault('cloud', bot, link.authorizeUrl, {
-            signal: mount?.admission.signal
-          })
-        : false
+      const opened =
+        bot.hostId === LOCAL_EXECUTION_HOST_ID
+          ? await openConnectorPageByDefault('cloud', bot, link.authorizeUrl, {
+              signal: mount?.admission.signal
+            })
+          : false
       await fresh
       if (!current()) {
         return
@@ -116,7 +115,7 @@ export function useBotSlackSetup(
 
   const setUp = useCallback(
     // `mount` is the one the action began in.
-    async (teamId: string, mount: SetupMount | null, openNow = false, sharedAccountId?: string) => {
+    async (teamId: string, mount: SetupMount | null, sharedAccountId?: string) => {
       if (mount === null || mounted.current !== mount) {
         return
       }
@@ -133,7 +132,7 @@ export function useBotSlackSetup(
         return
       }
       if (result.ok) {
-        await install(teamId, installLink(result.value), mount, openNow)
+        await install(teamId, installLink(result.value), mount)
         return
       }
       if (sharedAccountId && result.error === CONNECT_ACCOUNT_CHANGED) {
@@ -264,18 +263,26 @@ export function useBotSlackSetup(
     [step, wait, onStepAside]
   )
 
+  // False when the clipboard refused: the link still shows, to copy by hand. Null once another link
+  // replaced it, so a late result never marks the new link.
   const copyLink = useCallback(
-    async (byHand = false) => {
-      if ((step.kind === 'ready' || step.kind === 'waiting') && step.link) {
-        if (!byHand) {
-          await window.api.ui.writeClipboardText(step.link.authorizeUrl)
-        }
-        // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
-        const now = latestStep.current
-        if ((now.kind === 'ready' || now.kind === 'waiting') && now.link === step.link) {
-          wait(step.teamId, step.link, true)
-        }
+    async (byHand = false): Promise<boolean | null> => {
+      if ((step.kind !== 'ready' && step.kind !== 'waiting') || !step.link) {
+        return null
       }
+      const copied =
+        byHand ||
+        (await window.api.ui.writeClipboardText(step.link.authorizeUrl).then(
+          () => true,
+          () => false
+        ))
+      // A new link got meanwhile stays: the copied one is no longer the attempt on screen.
+      const now = latestStep.current
+      if ((now.kind !== 'ready' && now.kind !== 'waiting') || now.link !== step.link) {
+        return null
+      }
+      wait(step.teamId, step.link, true)
+      return copied
     },
     [step, wait]
   )
@@ -317,12 +324,11 @@ export function useBotSlackSetup(
     view,
     retry: start,
     setUp: (setupTeam: string, sharedAccountId?: string) =>
-      setUp(setupTeam, mounted.current, false, sharedAccountId),
+      setUp(setupTeam, mounted.current, sharedAccountId),
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,
     approved,
-    openNewLink: (newLinkTeam: string) => setUp(newLinkTeam, mounted.current, true),
     copyLink
   }
 }

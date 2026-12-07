@@ -28,7 +28,7 @@ import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { ConversationWorkersDeps } from './external-conversation-workers'
+import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
 import type { ProviderTurnReads } from './external-conversation-chat-turns-deps'
 import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
 import {
@@ -81,7 +81,7 @@ export type ConversationEvent =
       resumes?: true
     })
   // Whether orchestration workers the chat started still run, told on each change.
-  | (ConversationPane & { kind: 'workers'; running: boolean })
+  | (ConversationPane & { kind: 'workers'; running: boolean; open: number; active: number })
   // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
   | ActivityEvent
 
@@ -95,11 +95,9 @@ export type ConversationSnapshot = {
     turnId: number | null
     /** When the conversation last showed activity: its link, or its agent's latest status report. */
     activeAt: number
-    /** Once the chat's workers were read. */
-    workersRunning?: boolean
     /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
     trace?: SnapshotEntryTrace
-  })[]
+  } & WorkersSnapshot)[]
 }
 
 export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void
