@@ -141,8 +141,8 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
   }
   if (hasDomainMethod(prototype, 'requestWorkerTerminalRelease')) {
     const request = prototype.requestWorkerTerminalRelease
-    prototype.requestWorkerTerminalRelease = function (this: OrchestrationDb, dispatchId) {
-      const result = request.call(this, dispatchId)
+    prototype.requestWorkerTerminalRelease = function (this: OrchestrationDb, dispatchId, options) {
+      const result = request.call(this, dispatchId, options)
       if (result.disposition === 'released') {
         this.crewChanges.notify(
           scopedCrewChange(['topology'], { dispatchIds: new Set([dispatchId]) })

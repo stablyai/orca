@@ -119,10 +119,42 @@ function remoteAttachmentOnlyReusedAgentTerminal(effectsJson: string): boolean {
   }
 }
 
+/** Extracts the structured session id recorded on a worker's terminal effect for `handle`. */
+export function structuredWorkerEffectSessionId(
+  effectsJson: string,
+  handle: string
+): string | null {
+  try {
+    const effects: unknown = JSON.parse(effectsJson)
+    if (!Array.isArray(effects)) {
+      return null
+    }
+    let fallback: string | null = null
+    for (const effect of effects) {
+      if (
+        typeof effect === 'object' &&
+        effect !== null &&
+        'sessionId' in effect &&
+        typeof effect.sessionId === 'string' &&
+        effect.sessionId.length > 0
+      ) {
+        if ('id' in effect && effect.id === handle) {
+          return effect.sessionId
+        }
+        fallback ??= effect.sessionId
+      }
+    }
+    return fallback
+  } catch {
+    return null
+  }
+}
+
 /** Whether a settled local worker without a custody row owns no terminal and can mark itself released. */
 export function canReleaseWorkerWithoutOwnedTerminal(
   dispatch: DispatchContextRow,
-  worker: WorkerDispatchRow
+  worker: WorkerDispatchRow,
+  options?: { structuredSessionClosed?: boolean }
 ): boolean {
   if (!SETTLED_DISPATCH_STATUSES.has(dispatch.status)) {
     return false
@@ -139,12 +171,14 @@ export function canReleaseWorkerWithoutOwnedTerminal(
   if (worker.agent_terminal_handle === null) {
     return TERMINAL_LESS_RELEASABLE_STATES.has(worker.state)
   }
-  // Failed pre-handover chat sessions were torn down on failure; unbound reused terminals were never owned.
-  return (
-    worker.state === 'failed' &&
-    (isStructuredWorkerHandle(worker.agent_terminal_handle) ||
-      startOptionsReusedTerminal(worker.start_options))
-  )
+  if (worker.state !== 'failed') {
+    return false
+  }
+  // Pre-handover chat sessions require caller-confirmed close/absence before clearing their handle.
+  if (isStructuredWorkerHandle(worker.agent_terminal_handle)) {
+    return options?.structuredSessionClosed === true
+  }
+  return startOptionsReusedTerminal(worker.start_options)
 }
 
 /** Whether a settled remote attachment without a custody row owns no terminal and can mark itself released. */
@@ -158,8 +192,6 @@ export function canReleaseRemoteAttachmentWithoutOwnedTerminal(
     return TERMINAL_LESS_RELEASABLE_STATES.has(attachment.state)
   }
   return (
-    attachment.state === 'failed' &&
-    (isStructuredWorkerHandle(attachment.terminal_handle) ||
-      remoteAttachmentOnlyReusedAgentTerminal(attachment.effects))
+    attachment.state === 'failed' && remoteAttachmentOnlyReusedAgentTerminal(attachment.effects)
   )
 }

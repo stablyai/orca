@@ -19,7 +19,8 @@ import { listSettledWorkerTerminalsStillOwned } from './worker-terminal-still-ow
 
 export function requestWorkerTerminalRelease(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { structuredSessionClosed?: boolean }
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
   | { disposition: 'released'; resource: null }
@@ -64,7 +65,7 @@ export function requestWorkerTerminalRelease(
           ? { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
           : { disposition: 'already_released', resource: null }
       }
-      if (!canReleaseWorkerWithoutOwnedTerminal(dispatch, worker)) {
+      if (!canReleaseWorkerWithoutOwnedTerminal(dispatch, worker, options)) {
         this.db.exec('COMMIT')
         return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
       }
