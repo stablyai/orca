@@ -91,7 +91,11 @@ export async function buildRuntimePtySpawnOptions(
     ? undefined
     : await prepareAntigravityAccountForSpawnOptions({
         launchAgent: args.launchAgent,
-        command: launch.spawnOptions.command ?? args.command ?? launch.launchCommand,
+        command:
+          launch.spawnOptions.command ??
+          args.command ??
+          launch.launchCommand ??
+          args.launchConfig?.agentCommand,
         connectionId: args.connectionId,
         isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
         env: launch.env,
