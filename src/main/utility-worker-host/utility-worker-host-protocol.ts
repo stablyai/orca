@@ -22,6 +22,8 @@ export type UtilityWorkerSpawn = {
   inProcessWorkerData?: Record<string, unknown>
   /** Where the worker logs sends big enough to take down a receiver; set only with log consent. */
   largeSendLog?: string
+  /** Optional per-worker reply relay budget when the host itself runs without a shared limit. */
+  relayBudgetBytes?: number
 }
 
 /** Main to host over the process channel; each spawn carries its worker's port and id. */
@@ -31,6 +33,7 @@ export type UtilityWorkerHostRequest =
   | { type: 'budget'; bytes: number }
   /** Main consumed the reply relayed with this seq; on this channel, since a worker's port closes at exit. */
   | { type: 'ack'; seq: number }
+  | { type: 'ack'; seqs: number[] }
 
 /** Committed heap of the host isolate and of each worker by its spawn id; null when unknown. */
 export type UtilityWorkerHeapReport = {

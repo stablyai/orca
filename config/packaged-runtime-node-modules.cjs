@@ -1,14 +1,18 @@
+const { execFileSync } = require('node:child_process')
 const {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   readdirSync,
   realpathSync,
   rmSync
 } = require('node:fs')
 const { basename, dirname, join, resolve } = require('node:path')
-const { builtinModules, createRequire } = require('node:module')
+const { createRequire } = require('node:module')
 const {
   PE_MACHINE,
   readPeMachine
@@ -16,6 +20,13 @@ const {
 const { adoptPackagedNativeBuildEntries } = require('./packaged-native-build-entries.cjs')
 const { runtimePackageExcludeFilter } = require('./packaged-windows-only-runtime-files.cjs')
 const { missingTranscribeCppPackages } = require('./packaged-transcribe-cpp.cjs')
+const {
+  JS_MODULE_FILE_RE,
+  isPackagedExternalSpecifier,
+  packageNameFromSpecifier,
+  prunedRuntimeModuleReferences,
+  snapshotRuntimeModulePaths
+} = require('./packaged-runtime-module-references.cjs')
 const {
   missingBareImports
 } = require('./scripts/runtime-verification/packaged-main/packaged-main-bare-imports.cjs')
@@ -32,13 +43,12 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@linear/sdk',
   '@orca/process-host',
   '@parcel/watcher',
-  'electron-updater',
   'i18next',
+  'iconv-lite',
+  'jschardet',
   'jsonc-parser',
   'node-pty',
-  'posthog-node',
   'proper-lockfile',
-  'qrcode',
   'smol-toml',
   'ssh2',
   'tweetnacl',
@@ -87,28 +97,15 @@ const PACKAGED_MAIN_REQUIRED_FILES = [
 const PACKAGED_MAIN_SOURCE_RE = /^out\/main\/.+\.js$/
 const TYPE_DECLARATION_ARTIFACT_RE = /\.d\.(?:c|m)?ts(?:\.map)?$/
 const JS_SOURCE_MAP_ARTIFACT_RE = /\.(?:c|m)?js\.map$/
-
-const NODE_BUILTINS = new Set([
-  ...builtinModules,
-  ...builtinModules.map((moduleName) => `node:${moduleName}`)
-])
-
-function packageNameFromSpecifier(specifier) {
-  if (specifier.startsWith('@')) {
-    const [scope, name] = specifier.split('/')
-    return scope && name ? `${scope}/${name}` : specifier
-  }
-  return specifier.split('/')[0]
-}
-
-function isPackagedExternalSpecifier(specifier) {
-  return (
-    !specifier.startsWith('.') &&
-    !specifier.startsWith('/') &&
-    specifier !== 'electron' &&
-    !NODE_BUILTINS.has(specifier)
-  )
-}
+const NATIVE_DEBUG_AND_LINK_ARTIFACT_RE = /\.(?:pdb|lib|exp|iobj|ipdb)$/i
+const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
+  join('@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'),
+  join('@anthropic-ai', 'claude-agent-sdk', 'bridge.mjs'),
+  join('@anthropic-ai', 'claude-agent-sdk', 'core.mjs'),
+  join('@anthropic-ai', 'claude-agent-sdk', 'extractFromBunfs.js')
+]
+// Package entry points prunePackagedBuildOnlyArtifacts deletes on purpose; the import guard skips them.
+const PRUNED_UNUSED_RUNTIME_ENTRIES = [...CLAUDE_AGENT_SDK_UNUSED_ENTRIES]
 
 function findPackageRootJsonPath(packageName, startDir) {
   let dir = startDir
@@ -451,20 +448,92 @@ function conptyTargetsArch(nodePtyDir, electronArch) {
   return readPeMachine(releaseAddon) === PE_MACHINE[normalizeNodePtyWindowsArch(electronArch)]
 }
 
+const ELF_MACHINE_BY_ARCH = { x64: 0x3e, arm64: 0xb7 }
+const DARWIN_LIPO_ARCH_BY_ARCH = { x64: 'x86_64', arm64: 'arm64' }
+
+/** Whether a compiled Unix node-pty addon matches the target slice architecture. */
+function unixPtyAddonMatchesArch(addonPath, electronPlatformName, architecture) {
+  if (!existsSync(addonPath)) {
+    return false
+  }
+  if (electronPlatformName === 'darwin') {
+    const expected = DARWIN_LIPO_ARCH_BY_ARCH[architecture]
+    if (!expected) {
+      return false
+    }
+    try {
+      const archs = execFileSync('/usr/bin/lipo', ['-archs', addonPath], { encoding: 'utf8' })
+        .trim()
+        .split(/\s+/)
+      return archs.includes(expected)
+    } catch {
+      return false
+    }
+  }
+  if (electronPlatformName === 'linux') {
+    const expected = ELF_MACHINE_BY_ARCH[architecture]
+    if (!expected) {
+      return false
+    }
+    const fd = openSync(addonPath, 'r')
+    try {
+      const header = Buffer.alloc(20)
+      if (readSync(fd, header, 0, 20, 0) < 20) {
+        return false
+      }
+      if (header[0] !== 0x7f || header[1] !== 0x45 || header[2] !== 0x4c || header[3] !== 0x46) {
+        return false
+      }
+      // Require 64-bit ELF (ELFCLASS64) and a loadable object type (ET_DYN for .node, ET_EXEC/ET_DYN otherwise).
+      if (header[4] !== 2) {
+        return false
+      }
+      const isBigEndian = header[5] === 2
+      const type = isBigEndian ? header.readUInt16BE(16) : header.readUInt16LE(16)
+      const isValidType = addonPath.endsWith('.node') ? type === 3 : type === 2 || type === 3
+      if (!isValidType) {
+        return false
+      }
+      const machine = isBigEndian ? header.readUInt16BE(18) : header.readUInt16LE(18)
+      return machine === expected
+    } finally {
+      closeSync(fd)
+    }
+  }
+  return false
+}
+
 function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) {
   const nodePtyDir = join(resourcesDir, 'node_modules', 'node-pty')
   if (!existsSync(nodePtyDir)) {
     return
   }
+  const architecture = normalizeElectronArchitecture(electronArch)
+  const hasVerifiedRelease =
+    electronPlatformName === 'win32'
+      ? conptyTargetsArch(nodePtyDir, architecture)
+      : unixPtyAddonMatchesArch(
+          join(nodePtyDir, 'build', 'Release', 'pty.node'),
+          electronPlatformName,
+          architecture
+        ) &&
+        (electronPlatformName !== 'darwin' ||
+          unixPtyAddonMatchesArch(
+            join(nodePtyDir, 'build', 'Release', 'spawn-helper'),
+            electronPlatformName,
+            architecture
+          ))
 
   // Remove only conpty.node/pdb fallbacks when PE machine proves source addon matches target, preventing silent fallback to unpatched teardown.
   // Keep other prebuilds: source builds omit console-list/winpty binaries, needed for membership probing and Windows <18309.
   // Host/target arch equality is insufficient: foreign or cross-built build/Release contents can differ from host architecture.
-  if (electronPlatformName === 'win32' && conptyTargetsArch(nodePtyDir, electronArch)) {
-    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${electronArch}`)
+  if (electronPlatformName === 'win32' && hasVerifiedRelease) {
+    const prebuildDir = join(nodePtyDir, 'prebuilds', `win32-${architecture}`)
     for (const staleFallback of ['conpty.node', 'conpty.pdb']) {
       rmSync(join(prebuildDir, staleFallback), { force: true })
     }
+    // build/Release/conpty carries the active ConPTY runtime; prebuilds/.../conpty is a duplicate.
+    rmSync(join(prebuildDir, 'conpty'), { recursive: true, force: true })
   }
 
   const allowedPrebuildPrefix = NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM[electronPlatformName]
@@ -486,12 +555,31 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
 
   if (electronPlatformName === 'win32') {
     ensurePackagedNodePtyConptyRuntime(nodePtyDir, electronArch)
-  } else {
-    // Why: conpty is Windows-only and node-pty resolves runtime binaries from
-    // build/Release or prebuilds/<platform>-<arch>, not third_party/conpty.
-    rmSync(join(nodePtyDir, 'third_party', 'conpty'), { recursive: true, force: true })
-    rmSync(join(nodePtyDir, 'deps', 'winpty'), { recursive: true, force: true })
+  } else if (hasVerifiedRelease) {
+    // build/Release/pty.node matches the target slice and loads ahead of prebuilds/ and bin/ on Unix.
+    rmSync(join(nodePtyDir, 'prebuilds'), { recursive: true, force: true })
+    rmSync(join(nodePtyDir, 'bin'), { recursive: true, force: true })
   }
+  const nodePtyBuildDir = join(nodePtyDir, 'build')
+  if (existsSync(nodePtyBuildDir)) {
+    // Remove node-gyp intermediates (obj.target/*.o, .deps, Makefile, config.gypi, *.mk);
+    // only drop build/Debug once build/Release is verified for the target platform/arch.
+    const keepBuildDirs = hasVerifiedRelease ? new Set(['Release']) : new Set(['Release', 'Debug'])
+    for (const keepDir of keepBuildDirs) {
+      rmSync(join(nodePtyBuildDir, keepDir, 'obj.target'), { recursive: true, force: true })
+      rmSync(join(nodePtyBuildDir, keepDir, '.deps'), { recursive: true, force: true })
+    }
+    for (const entry of readdirSync(nodePtyBuildDir)) {
+      if (!keepBuildDirs.has(entry)) {
+        rmSync(join(nodePtyBuildDir, entry), { recursive: true, force: true })
+      }
+    }
+  }
+  // Why: node-pty resolves runtime binaries from build/Release or prebuilds/<platform>-<arch>,
+  // never from third_party/conpty (copied into build/Release/conpty above on win32), deps/winpty, or src.
+  rmSync(join(nodePtyDir, 'third_party', 'conpty'), { recursive: true, force: true })
+  rmSync(join(nodePtyDir, 'deps', 'winpty'), { recursive: true, force: true })
+  rmSync(join(nodePtyDir, 'src'), { recursive: true, force: true })
 }
 
 function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electronArch) {
@@ -524,9 +612,13 @@ function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electron
   }
 }
 
-// Declarations are compile-only; dependency maps embed unused sources (megabytes for Linear). Orca main maps ship separately.
+// Declarations, maps, and Windows MSVC debug/link files (.pdb/.lib/.exp) are never loaded at runtime.
 function isPrunableTypeOrSourceMapArtifact(filename) {
-  return TYPE_DECLARATION_ARTIFACT_RE.test(filename) || JS_SOURCE_MAP_ARTIFACT_RE.test(filename)
+  return (
+    TYPE_DECLARATION_ARTIFACT_RE.test(filename) ||
+    JS_SOURCE_MAP_ARTIFACT_RE.test(filename) ||
+    NATIVE_DEBUG_AND_LINK_ARTIFACT_RE.test(filename)
+  )
 }
 
 // File-deletion passes commute; one traversal avoids seconds of redundant walks.
@@ -542,6 +634,138 @@ function prunePackagedZodSources(resourcesDir) {
   // Why: Zod's src tree is TypeScript source only selected by the @zod/source
   // condition; packaged runtime import/require paths resolve to built JS.
   rmSync(join(resourcesDir, 'node_modules', 'zod', 'src'), { recursive: true, force: true })
+}
+
+function prunePackagedBuildOnlyArtifacts(resourcesDir) {
+  const nodeModulesDir = join(resourcesDir, 'node_modules')
+  // koffi loads @koromix/koffi-<platform>-<arch> at runtime; its C++ sources, vendor libs, docs, and build tool are compile-only.
+  const koffiDir = join(nodeModulesDir, 'koffi')
+  if (existsSync(koffiDir)) {
+    for (const entry of ['doc', 'lib', 'vendor', 'cnoke.cjs']) {
+      rmSync(join(koffiDir, entry), { recursive: true, force: true })
+    }
+    // Why keep the JS: src/koffi/index.js imports its static addon loader from this C++ source dir.
+    const koffiSourceDir = join(koffiDir, 'src', 'koffi', 'src')
+    for (const entry of existsSync(koffiSourceDir) ? readdirSync(koffiSourceDir) : []) {
+      if (!JS_MODULE_FILE_RE.test(entry)) {
+        rmSync(join(koffiSourceDir, entry), { recursive: true, force: true })
+      }
+    }
+  }
+  // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) is never loaded in Node.
+  rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
+  // yaml/browser is browser-only.
+  rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
+  // ssh2 native crypto C++ source, tests, and README are compile-only/docs.
+  rmSync(join(nodeModulesDir, 'ssh2', 'lib', 'protocol', 'crypto', 'src'), {
+    recursive: true,
+    force: true
+  })
+  rmSync(join(nodeModulesDir, 'ssh2', 'test'), { recursive: true, force: true })
+  rmSync(join(nodeModulesDir, 'ssh2', 'README.md'), { force: true })
+  // Desktop runtime only imports the root sdk.mjs export; browser/bridge/core/extract subpaths and core-*.mjs chunks are unused.
+  for (const unusedEntry of CLAUDE_AGENT_SDK_UNUSED_ENTRIES) {
+    rmSync(join(nodeModulesDir, unusedEntry), { force: true })
+  }
+  const claudeSdkDir = join(nodeModulesDir, '@anthropic-ai', 'claude-agent-sdk')
+  if (existsSync(claudeSdkDir)) {
+    for (const entry of readdirSync(claudeSdkDir)) {
+      if (/^core-.*\.mjs$/.test(entry)) {
+        rmSync(join(claudeSdkDir, entry), { force: true })
+      }
+    }
+  }
+  // i18next Node exports resolve to dist/cjs and dist/esm; UMD and root bundles are browser-only.
+  const i18nextDir = join(nodeModulesDir, 'i18next')
+  if (existsSync(i18nextDir)) {
+    for (const entry of [join('dist', 'umd'), 'i18next.js', 'i18next.min.js', 'typescript']) {
+      rmSync(join(i18nextDir, entry), { recursive: true, force: true })
+    }
+  }
+  // serve-sim Swift/Obj-C build sources and tests are compile-only (keep src/ for ./state export).
+  const serveSimDir = join(nodeModulesDir, 'serve-sim')
+  if (existsSync(serveSimDir)) {
+    for (const entry of ['Sources', 'Tests', 'scripts', 'Package.swift']) {
+      rmSync(join(serveSimDir, entry), { recursive: true, force: true })
+    }
+  }
+}
+
+const RELATIVE_MODULE_LOAD_RE = /\b(?:require|import)\(\s*['"](\.[^'"]+)['"]\s*\)/g
+
+function collectJsFiles(directory, acc = []) {
+  if (!existsSync(directory)) {
+    return acc
+  }
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const entryPath = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      collectJsFiles(entryPath, acc)
+    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      acc.push(resolve(entryPath))
+    }
+  }
+  return acc
+}
+
+function removeEmptyDirs(directory) {
+  if (!existsSync(directory)) {
+    return false
+  }
+  let hasEntries = false
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const entryPath = join(directory, entry.name)
+    if (entry.isDirectory()) {
+      if (!removeEmptyDirs(entryPath)) {
+        rmSync(entryPath, { recursive: true, force: true })
+      } else {
+        hasEntries = true
+      }
+    } else {
+      hasEntries = true
+    }
+  }
+  return hasEntries
+}
+
+/** Prune tsc-emitted out/shared/*.js files unreachable from unpacked CLI/main entries. */
+function prunePackagedUnusedSharedFiles(resourcesDir) {
+  const unpackedOutDir = join(resourcesDir, 'app.asar.unpacked', 'out')
+  const sharedDir = join(unpackedOutDir, 'shared')
+  if (!existsSync(sharedDir)) {
+    return
+  }
+  const pending = [
+    ...collectJsFiles(join(unpackedOutDir, 'cli')),
+    ...collectJsFiles(join(unpackedOutDir, 'main'))
+  ]
+  const visited = new Set()
+  while (pending.length > 0) {
+    const file = pending.pop()
+    if (visited.has(file)) {
+      continue
+    }
+    visited.add(file)
+    const source = readFileSync(file, 'utf8')
+    for (const match of source.matchAll(RELATIVE_MODULE_LOAD_RE)) {
+      const base = resolve(dirname(file), match[1])
+      for (const candidate of [base, `${base}.js`, join(base, 'index.js')]) {
+        if (existsSync(candidate) && candidate.endsWith('.js')) {
+          if (!visited.has(candidate)) {
+            pending.push(candidate)
+          }
+          break
+        }
+      }
+    }
+  }
+  for (const sharedFile of collectJsFiles(sharedDir)) {
+    if (!visited.has(sharedFile)) {
+      rmSync(sharedFile, { force: true })
+    }
+  }
+  removeEmptyDirs(sharedDir)
 }
 
 // Fail missing target natives: electron-builder only warns for absent extraResources and could ship host-only installs as foreign slices.
@@ -612,13 +836,28 @@ function assertPackagedNativeVariantsInstalled(electronPlatformName, electronArc
 
 function prunePackagedRuntimeNodeModules(resourcesDir, electronPlatformName, electronArch) {
   const architecture = normalizeElectronArchitecture(electronArch)
+  const nodeModulesDir = join(resourcesDir, 'node_modules')
+  const pathsBeforePrune = existsSync(nodeModulesDir)
+    ? snapshotRuntimeModulePaths(nodeModulesDir)
+    : null
   // Before the node-pty prune, which judges build/Release.
   adoptPackagedNativeBuildEntries(resourcesDir, electronPlatformName, architecture)
   prunePackagedNodePty(resourcesDir, electronPlatformName, architecture)
   prunePackagedParcelWatcher(resourcesDir, electronPlatformName, architecture)
   // Why before the filename walk: zod/src is deleted wholesale, so walking it first is wasted work.
   prunePackagedZodSources(resourcesDir)
+  prunePackagedBuildOnlyArtifacts(resourcesDir)
   prunePackagedRuntimeTypeAndSourceMapArtifacts(resourcesDir)
+  // Why: a prune that deletes a file some entry point imports ships an app that fails only when
+  // that module first loads (#52890: koffi's static.js broke dictation).
+  const brokenReferences = pathsBeforePrune
+    ? prunedRuntimeModuleReferences(nodeModulesDir, pathsBeforePrune, PRUNED_UNUSED_RUNTIME_ENTRIES)
+    : []
+  if (brokenReferences.length > 0) {
+    throw new Error(
+      `Pruning packaged node_modules deleted files these imports load:\n${brokenReferences.join('\n')}`
+    )
+  }
 }
 
 function pruneMatchingFiles(directory, shouldPrune) {
@@ -647,6 +886,7 @@ module.exports = {
   prunePackagedParcelWatcher,
   prunePackagedRuntimeNodeModules,
   prunePackagedRuntimeTypeAndSourceMapArtifacts,
+  prunePackagedUnusedSharedFiles,
   prunePackagedZodSources,
   readPackage,
   verifyPackagedMainRuntimeDeps

@@ -7,8 +7,10 @@ import {
   parseExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { enrichRepoGitUsernames } from '../../workspaces/catalog/repo-git-username-enrichment'
-import { enrichMissingRepoGitRemoteIdentities } from '../../workspaces/catalog/repo-git-remote-identity-enrichment'
+import {
+  scheduleMissingRepoGitRemoteIdentityEnrichment,
+  scheduleRepoGitUsernameEnrichment
+} from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
@@ -40,9 +42,9 @@ export function registerRepoCatalogHandlers(
   const broadcastReposChanged = (): void => notifyReposChanged(mainWindow)
 
   ipcMain.handle('repos:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     // Git/gh username discovery must not block synchronous listing; completion triggers a refresh (#7225).
-    enrichRepoGitUsernames(store, { onChanged: broadcastReposChanged })
+    scheduleRepoGitUsernameEnrichment(store, { onChanged: broadcastReposChanged })
     return visibleRepos(store)
   })
 
@@ -62,7 +64,7 @@ export function registerRepoCatalogHandlers(
   )
 
   ipcMain.handle('projects:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     return store.getProjects()
   })
 
@@ -74,11 +76,15 @@ export function registerRepoCatalogHandlers(
     )
     const project = store.getProjects().find((entry) => entry.id === args.projectId)
     assertWslMoveReposWritable(store, project?.sourceRepoIds ?? [])
-    return store.updateProject(args.projectId, args.updates)
+    const updated = store.updateProject(args.projectId, args.updates)
+    if (updated) {
+      notifyReposChanged(mainWindow)
+    }
+    return updated
   })
 
   ipcMain.handle('projectHostSetups:list', () => {
-    enrichMissingRepoGitRemoteIdentities(store, { onChanged: broadcastReposChanged })
+    scheduleMissingRepoGitRemoteIdentityEnrichment(store, { onChanged: broadcastReposChanged })
     return visibleProjectHostSetups(store)
   })
 

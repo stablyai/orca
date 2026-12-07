@@ -12,6 +12,7 @@ import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
+import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
@@ -42,7 +43,8 @@ type CodexAccountSelectionDependencies = {
   /** Host homes only: `list` reads them synchronously, and never a WSL home. */
   readIdentityFromHostHome: (
     managedHomePath: string,
-    expectedAccountId: string
+    expectedAccountId: string,
+    validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
@@ -152,11 +154,13 @@ export class CodexAccountSelection {
 
   async select(
     accountId: string | null,
-    target?: CodexAccountSelectionTarget
+    target?: CodexAccountSelectionTarget,
+    beforeCommit?: () => void
   ): Promise<CodexRateLimitAccountsState> {
     let effectiveTarget = target
     if (accountId !== null) {
-      const accountTarget = getCodexSelectionTargetForAccount(this.requireAccount(accountId))
+      const account = this.requireAccount(accountId)
+      const accountTarget = getCodexSelectionTargetForAccount(account)
       const requestedTarget = normalizeCodexAccountSelectionTarget(target ?? accountTarget)
       const normalizedAccountTarget = normalizeCodexAccountSelectionTarget(accountTarget)
       if (
@@ -166,9 +170,23 @@ export class CodexAccountSelection {
       ) {
         throw new Error('That Codex account belongs to a different runtime.')
       }
+      if (beforeCommit) {
+        const identity = this.dependencies.readIdentityFromHostHome(
+          account.managedHomePath,
+          account.id,
+          hasStoredCodexSubscription
+        )
+        const matches = account.providerAccountId
+          ? identity.providerAccountId === account.providerAccountId
+          : identity.email?.toLowerCase() === account.email.toLowerCase()
+        if (!matches) {
+          throw new Error('The selected Codex account no longer has a subscription sign-in.')
+        }
+      }
       effectiveTarget = accountTarget
     }
 
+    beforeCommit?.()
     const previousSettings = this.dependencies.store.getSettings()
     const outgoingAccountId = getSelectedCodexAccountIdForTarget(previousSettings, effectiveTarget)
     const nextSelection = setSelectedCodexAccountIdForTarget(
@@ -176,11 +194,12 @@ export class CodexAccountSelection {
       accountId,
       effectiveTarget
     )
-    this.saveSettings({
+    const patch = {
       activeCodexManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
-    })
+    }
+    this.saveSettings(patch)
     await this.dependencies.configMirror.safeSyncToManagedHomes()
     this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
     if (

@@ -19,6 +19,8 @@ type RuntimeRpcCallOptions = {
   reuseRecentCompatibilityFailure?: boolean
   skipCompatibilityCheck?: boolean
   signal?: AbortSignal
+  /** Opt-in: route a local call through runtime:subscribe so aborting `signal` cancels main-process work. */
+  abortableLocal?: boolean
   /** Stops waiting for compatibility without changing how the admitted RPC is transported. */
   admissionSignal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
@@ -29,6 +31,9 @@ type RuntimeRpcCallOptions = {
   background?: boolean
   /** The user asked for it: it may wake a WSL host Orca stopped idle. Defaults to a recent gesture. */
   wake?: boolean
+  /** A paired host keeps this orchestration write's receipt under this key, as local IPC does.
+   *  Not with `signal`: an abortable call carries none. */
+  orchestrationRequestId?: string
 }
 
 export async function callRuntimeRpc<TResult>(
@@ -38,6 +43,60 @@ export async function callRuntimeRpc<TResult>(
   options: RuntimeRpcCallOptions = {}
 ): Promise<TResult> {
   return (await callRuntimeRpcResponse<TResult>(target, method, params, options)).result
+}
+
+async function callLocalRuntimeRpcAbortable(
+  method: string,
+  params: unknown,
+  signal: AbortSignal
+): Promise<RuntimeRpcResponse<unknown>> {
+  if (signal.aborted) {
+    throw createRuntimeRpcAbortError()
+  }
+  return new Promise<RuntimeRpcResponse<unknown>>((resolve, reject) => {
+    let settled = false
+    let handle: { unsubscribe: () => void } | null = null
+    const cleanup = () => {
+      signal.removeEventListener('abort', onAbort)
+      handle?.unsubscribe()
+      handle = null
+    }
+    const onAbort = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cleanup()
+      reject(createRuntimeRpcAbortError())
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    void window.api.runtime
+      .subscribe({ method, params }, (response) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        cleanup()
+        resolve(response)
+      })
+      .then(
+        (opened) => {
+          if (settled) {
+            opened.unsubscribe()
+            return
+          }
+          handle = opened
+        },
+        (error) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          cleanup()
+          reject(error)
+        }
+      )
+  })
 }
 
 export async function callRuntimeRpcResponse<TResult>(
@@ -86,7 +145,11 @@ export async function callRuntimeRpcResponse<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? await window.api.runtime.call({ method, params: nextParams })
+      ? options.abortableLocal &&
+        options.signal &&
+        typeof window.api.runtime.subscribe === 'function'
+        ? await callLocalRuntimeRpcAbortable(method, nextParams, options.signal)
+        : await window.api.runtime.call({ method, params: nextParams })
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,
@@ -98,8 +161,18 @@ export async function callRuntimeRpcResponse<TResult>(
             options.expectedEnvironmentRuntimeId ??
             (options.paramsForStatus ? compatibilityStatus?.runtimeId : undefined),
           background,
-          wake
+          wake,
+          ...(options.orchestrationRequestId
+            ? { orchestrationRequestId: options.orchestrationRequestId }
+            : {})
         })
+  return successOf<TResult>(response, target)
+}
+
+function successOf<TResult>(
+  response: unknown,
+  target: RuntimeClientTarget
+): RuntimeRpcSuccess<TResult> {
   const envelope = response as RuntimeRpcResponse<TResult>
   if (!envelope.ok) {
     throw new RuntimeRpcCallError(envelope, target)

@@ -2,11 +2,73 @@
 
 /** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair. */
 export function sliceAtCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
   if (value.length <= limit) {
     return value
   }
-  const end = limit > 0 && isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit
+  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit
   return value.slice(0, end)
+}
+
+let graphemeSegmenter: Intl.Segmenter | null | undefined
+
+function getGraphemeSegmenter(): Intl.Segmenter | null {
+  if (graphemeSegmenter === undefined) {
+    graphemeSegmenter =
+      typeof Intl.Segmenter === 'function'
+        ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+        : null
+  }
+  return graphemeSegmenter
+}
+
+/** Cut to at most `limit` UTF-16 code units without splitting a grapheme cluster (or surrogate pair). */
+export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
+  if (value.length <= limit) {
+    return value
+  }
+  const segmenter = getGraphemeSegmenter()
+  if (!segmenter) {
+    return sliceAtCodeUnitLimit(value, limit)
+  }
+  let end = 0
+  for (const { index, segment } of segmenter.segment(value)) {
+    const nextEnd = index + segment.length
+    if (nextEnd > limit) {
+      break
+    }
+    end = nextEnd
+  }
+  // A first cluster longer than the limit (stacked combining marks) would otherwise clip to nothing.
+  return end === 0 ? sliceAtCodeUnitLimit(value, limit) : value.slice(0, end)
+}
+
+/** Cut from `start` without stranding a leading low surrogate from a split pair. */
+export function sliceFromCodeUnitStart(value: string, start: number): string {
+  if (start <= 0) {
+    return value
+  }
+  if (start >= value.length) {
+    return ''
+  }
+  const from = isLowSurrogate(value.charCodeAt(start)) ? start + 1 : start
+  return value.slice(from)
+}
+
+/** Keep at most the last `limit` UTF-16 code units without splitting a leading surrogate pair. */
+export function sliceTailAtCodeUnitLimit(value: string, limit: number): string {
+  if (limit <= 0) {
+    return ''
+  }
+  if (value.length <= limit) {
+    return value
+  }
+  return sliceFromCodeUnitStart(value, value.length - limit)
 }
 
 /** Cut to `limit` code units, then append an ellipsis past the limit only when the text was longer. */
@@ -14,14 +76,50 @@ export function ellipsizeCodeUnits(value: string, limit: number): string {
   return value.length > limit ? `${sliceAtCodeUnitLimit(value, limit)}\u2026` : value
 }
 
-function isHighSurrogate(code: number): boolean {
+export function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff
+}
+
+export function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff
+}
+
+const SHORT_CLIP_INPUT = 160
+
+/** Collapse whitespace into single spaces up to `limit + 1` code units to bound output allocation on large inputs. */
+function collapsedPrefix(value: string, limit: number): string {
+  if (value.length <= SHORT_CLIP_INPUT) {
+    return value.replace(/\s+/g, ' ').trim()
+  }
+  let collapsed = ''
+  let pendingSpace = false
+  const whitespace = /\s+/y
+  for (let index = 0; index < value.length;) {
+    whitespace.lastIndex = index
+    if (whitespace.test(value)) {
+      index = whitespace.lastIndex
+      pendingSpace = collapsed.length > 0
+      continue
+    }
+    if (pendingSpace) {
+      collapsed += ' '
+      pendingSpace = false
+      if (collapsed.length > limit) {
+        return collapsed
+      }
+    }
+    collapsed += value[index++]
+    if (collapsed.length > limit) {
+      return collapsed
+    }
+  }
+  return collapsed
 }
 
 /** At most `limit` code units, cut at the last word break with "…" when it doesn't fit; a single
  *  word longer than the limit is cut inside it. Whitespace is folded so it reads as one line. */
 export function clipAtWord(value: string, limit: number): string {
-  const line = value.replace(/\s+/g, ' ').trim()
+  const line = collapsedPrefix(value, limit)
   if (line.length <= limit) {
     return line
   }

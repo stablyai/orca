@@ -111,6 +111,7 @@ export type ComposerCardActionProps = {
   baseBranchLinkedPrNumber: number | null
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
+  defaultSetupDecision?: 'run' | 'skip' | null
   onSetupDecisionChange: ComposerModel['setSetupDecision']
   onSetupAgentStartupPolicyChange: ComposerModel['handleSetupAgentStartupPolicyChange']
   canUseSparseCheckout: boolean

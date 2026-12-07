@@ -20,6 +20,7 @@ import {
   agentSessionAttachmentReferences
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
+import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -107,7 +108,10 @@ const notedSelfEchoes = new WeakMap<object, Set<number>>()
 function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
   return (
     changes.length > 0 &&
-    changes.every(({ event }) => event.actor.kind === 'bot' && event.actor.botId === botId)
+    changes.every(
+      ({ event }) =>
+        event.kind !== 'reassigned' && event.actor.kind === 'bot' && event.actor.botId === botId
+    )
   )
 }
 
@@ -183,6 +187,7 @@ export async function sendBotItemMail(
     const images = botItemMailImages(deliveredChanges)
     const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
     const asker = answerAskedIn(owed)
+    const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     const payload = JSON.stringify({
       botItems: owed.changes.map(({ event, item }) => ({
         uid: item.uid,
@@ -190,6 +195,7 @@ export async function sendBotItemMail(
         eventId: botItemEventId(event.id),
         kind: event.kind
       })),
+      ...(itemOwner ? { itemOwner } : {}),
       // Delivered as the chat's image blocks, as chat sends a pasted image.
       ...(images.length > 0 ? { images } : {}),
       // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
@@ -231,7 +237,8 @@ export async function sendBotItemMail(
       ...change,
       links: views.get(change.item.uid)?.links
     }))
-    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes))
+    const owner = selfEcho ? null : normalizeBotItemOwner(bot.id, bot.name)
+    const noted = await appendBotItemNote(sessionId, botItemNote(`m${owed.id}`, by, changes, owner))
     if (!noted && selfEcho) {
       return false
     }

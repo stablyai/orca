@@ -2,6 +2,11 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  createPoolGroupLabelIndex,
+  isGroupedUsagePool,
+  type PoolGroupLabelIndex
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
@@ -11,10 +16,13 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
+  hasUsageData,
   type UsageWindowSection
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
+  formatKimiSessionExpired,
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -22,7 +30,9 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
+import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatPoolCardLabel } from './usage-pool-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
@@ -64,32 +74,41 @@ export function formatResetCreditExpiry(
       })
 }
 
-export function ProviderIcon({ provider }: { provider: string }): React.JSX.Element {
+const AGENT_ICON_PROVIDERS = [
+  'gemini',
+  'kimi',
+  'antigravity',
+  'grok',
+  'zcode',
+  'muse',
+  'cursor',
+  'copilot'
+] as const
+
+export function ProviderIcon({
+  provider,
+  size = 13
+}: {
+  provider: string
+  size?: number
+}): React.JSX.Element {
   if (provider === 'codex') {
-    return <OpenAIIcon size={13} />
+    return <OpenAIIcon size={size} />
   }
   if (provider === 'opencode-go') {
-    return <OpenCodeGoIcon size={13} />
-  }
-  if (provider === 'kimi') {
-    return <AgentIcon agent="kimi" size={13} />
+    return <OpenCodeGoIcon size={size} />
   }
   if (provider === 'minimax') {
-    return <MiniMaxIcon size={13} />
+    return <MiniMaxIcon size={size} />
   }
-  if (provider === 'grok') {
-    return <AgentIcon agent="grok" size={13} />
+  if (provider === 'deepseek') {
+    return <AgentIcon agent="dsh" size={size} />
   }
-  if (provider === 'zcode') {
-    return <AgentIcon agent="zcode" size={13} />
+  const agent = AGENT_ICON_PROVIDERS.find((entry) => entry === provider)
+  if (agent) {
+    return <AgentIcon agent={agent} size={size} />
   }
-  if (provider === 'muse') {
-    return <AgentIcon agent="muse" size={13} />
-  }
-  if (provider === 'cursor') {
-    return <AgentIcon agent="cursor" size={13} />
-  }
-  return <ClaudeIcon size={13} />
+  return <ClaudeIcon size={size} />
 }
 
 function ErrorMessage({
@@ -132,16 +151,23 @@ export function getWindowSections(
   p: ProviderRateLimits,
   t?: Translate
 ): { label: string; window: RateLimitWindow | null }[] {
+  const poolLabels = createPoolGroupLabelIndex(p.buckets ?? [])
   return getUsageWindowSections(p).map((section) => ({
-    label: getWindowSectionLabel(section, t),
+    label: getWindowSectionLabel(section, poolLabels, t),
     window: section.window
   }))
 }
 
-function getWindowSectionLabel(section: UsageWindowSection, t: Translate = translate): string {
+function getWindowSectionLabel(
+  section: UsageWindowSection,
+  poolLabels: PoolGroupLabelIndex,
+  t: Translate = translate
+): string {
   switch (section.kind) {
     case 'bucket':
-      return section.name
+      return isGroupedUsagePool(section.window)
+        ? formatPoolCardLabel(section.window, poolLabels, t)
+        : section.name
     case 'session':
       // Why: name the window by its length ("5h") when known, matching the roster and status bar.
       return section.window && section.window.windowMinutes > 0
@@ -219,6 +245,7 @@ export function ProviderPanel({
   usagePercentageDisplay = 'used',
   embedded = false,
   headerAction,
+  refreshButton,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
@@ -230,6 +257,7 @@ export function ProviderPanel({
   embedded?: boolean
   /** Rendered at the right of the provider name line, e.g. the Used/Left column toggle. */
   headerAction?: React.ReactNode
+  refreshButton?: React.ReactNode
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -262,22 +290,23 @@ export function ProviderPanel({
           </div>
         )}
         <div className={mutedClass}>
-          {p.error ?? t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
+          {formatRateLimitUserFacingError(p.error, t) ||
+            t('auto.components.status.bar.tooltip.1292d4f2ee', 'Unavailable')}
         </div>
       </div>
     )
   }
 
-  if (
-    p.status === 'error' &&
-    (signInRequired || (!p.session && !p.weekly && !p.fableWeekly && !p.monthly))
-  ) {
+  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
+          <div className="flex items-center justify-between gap-2">
+            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+              <ProviderIcon provider={p.provider} />
+              {name}
+            </div>
+            {refreshButton}
           </div>
         )}
         <div className={embedded ? undefined : 'mt-2'}>
@@ -321,7 +350,10 @@ export function ProviderPanel({
             </div>
             {headerAction}
           </div>
-          <div className={faintClass}>{updatedAgo}</div>
+          <div className={`flex items-center gap-1 ${faintClass}`}>
+            {updatedAgo}
+            {refreshButton}
+          </div>
           {resetCreditCount !== null && resetCreditCount !== undefined ? (
             <div className={mutedClass}>
               {t(
@@ -365,10 +397,29 @@ export function ProviderPanel({
         />
       ) : null}
 
+      {p.prepaidBalance ? (
+        <PrepaidBalanceDetails
+          balance={p.prepaidBalance}
+          textClass={textClass}
+          mutedClass={mutedClass}
+          faintClass={faintClass}
+        />
+      ) : null}
+
       {p.error ? (
         <ErrorMessage
-          message={p.error}
-          stale={!!(p.session || p.weekly || p.fableWeekly || p.monthly)}
+          label={
+            p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageStatusLabel(p, t)
+              : undefined
+          }
+          message={
+            formatKimiSessionExpired(p, t) ??
+            (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
+              ? getProviderUsageErrorMessage(p, t)
+              : p.error)
+          }
+          stale={hasUsageData(p)}
           inverted={inverted}
         />
       ) : null}

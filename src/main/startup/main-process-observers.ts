@@ -12,6 +12,9 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
+import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import {
   listCapableSharedControlSockets,
@@ -20,6 +23,11 @@ import {
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, track } from '../telemetry/client'
 import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
+import {
+  setCodexServerLaunchTelemetry,
+  setCodexSharedServerProblemTelemetry,
+  type CodexSharedServerProblemReason
+} from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { reportPreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
@@ -51,7 +59,9 @@ export function initializeMainProcessObservers(store: Store): void {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }
   // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine.
-  installBackgroundRunAwakeHold(() => holdPowerSaveBlocker('prevent-app-suspension'))
+  installBackgroundRunAwakeHold(() =>
+    isKeepAwakeBlockedByTeam() ? () => {} : holdPowerSaveBlocker('prevent-app-suspension')
+  )
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
     readAway: () => readDesktopAwayState(powerMonitor),
     listTargets: listCapableSharedControlSockets,
@@ -68,7 +78,17 @@ export function initializeMainProcessObservers(store: Store): void {
       }
     }
   })
+  if (process.platform === 'linux') {
+    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
+    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
+    try {
+      powerMonitor.getSystemIdleTime()
+    } catch {
+      // Best-effort warmup must never fail startup.
+    }
+  }
   state.agentAwakeService = new AgentAwakeService()
+  state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   state.agentAwakeService.setMode(
     normalizeComputerAwakeMode(
       store.getSettings().computerAwakeMode,
@@ -78,6 +98,10 @@ export function initializeMainProcessObservers(store: Store): void {
   // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
   const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
+  const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
+    (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
+  )
   // WSL-host agents never reach the hook server; their host's own stream reports them on Windows.
   let stopWslHostAgentAwake: (() => void) | null = null
   let wslAwakeDisposed = false
@@ -97,6 +121,7 @@ export function initializeMainProcessObservers(store: Store): void {
   state.unsubscribeAgentAwakeStatusChanges = () => {
     wslAwakeDisposed = true
     unsubscribeHookStatus()
+    unsubscribeKeepAwakePolicy()
     stopWslHostAgentAwake?.()
     stopWslHostAgentAwake = null
   }
@@ -105,6 +130,22 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  const codexModesTracked = new Set<string>()
+  setCodexServerLaunchTelemetry((mode, reason) => {
+    const key = reason ? `${mode}:${reason}` : mode
+    if (
+      !codexModesTracked.has(key) &&
+      track('codex_server_launched', reason ? { mode, reason } : { mode })
+    ) {
+      codexModesTracked.add(key)
+    }
+  })
+  const codexProblemsTracked = new Set<CodexSharedServerProblemReason>()
+  setCodexSharedServerProblemTelemetry((reason) => {
+    if (!codexProblemsTracked.has(reason) && track('codex_shared_server_problem', { reason })) {
+      codexProblemsTracked.add(reason)
+    }
+  })
   const profileStateStartup = state.profileStateStartup
   if (profileStateStartup) {
     track('profile_state_authority_selected', {

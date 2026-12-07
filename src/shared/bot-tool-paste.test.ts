@@ -114,5 +114,61 @@ describe('parseMcpServersPaste', () => {
     ).toThrow(/\$VARIABLES/)
     expect(() => paste('{"mcpServers": ')).toThrow(/doesn’t parse/)
     expect(() => paste('claude mcp add onlyname')).toThrow(/mcp add command/)
+    expect(() => paste('claude mcp add srv https://x.dev/mcp -e')).toThrow(/mcp add command/)
+    expect(() => paste('claude mcp add srv https://x.dev/mcp -H')).toThrow(/mcp add command/)
+    expect(() => paste('claude mcp add-json srv \'{"command":"x"}\' -s')).toThrow(/mcp add command/)
+    expect(() => paste("claude mcp add-json srv '[]'")).toThrow(/mcp add command/)
+    expect(() => paste('codex mcp add gh --env TOKEN=1 --url https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() =>
+      paste('claude mcp add --transport http gh https://x.dev/mcp -H "X-Note: it\'s $TOKEN"')
+    ).toThrow(/\$VARIABLES/)
+  })
+
+  it('handles --env=FOO=bar, escaped dollar signs, and leading ! values in mcp-json', () => {
+    expect(paste('claude mcp add --env=FOO=bar=1 srv -- npx server')).toEqual([
+      { name: 'srv', command: 'npx', args: ['server'], env: { FOO: 'bar=1' } }
+    ])
+    expect(
+      paste('claude mcp add --transport http gh https://x.dev/mcp -H "X-Key: \\$LITERAL"')
+    ).toEqual([{ name: 'gh', url: 'https://x.dev/mcp', headers: { 'X-Key': '$LITERAL' } }])
+    expect(
+      paste(
+        '{"mcpServers": {"bang": {"url": "https://x.dev/mcp", "headers": {"X-Pass": "!secret"}}}}'
+      )
+    ).toEqual([{ name: 'bang', url: 'https://x.dev/mcp', headers: { 'X-Pass': '!secret' } }])
+  })
+
+  it('handles --, OAuth flags, unknown flags, and empty inline values in mcp add commands', () => {
+    expect(
+      paste('claude mcp add-json -s user -- weather \'{"type":"stdio","command":"/bin/weather"}\'')
+    ).toEqual([{ name: 'weather', command: '/bin/weather', args: [] }])
+    expect(
+      paste(
+        'claude mcp add-json weather \'{"type":"stdio","command":"/bin/weather"}\' --scope=user'
+      )
+    ).toEqual([{ name: 'weather', command: '/bin/weather', args: [] }])
+    expect(() =>
+      paste('claude mcp add-json --unknown \'{"type":"stdio","command":"/bin/weather"}\'')
+    ).toThrow(/mcp add command/)
+    expect(() =>
+      paste('claude mcp add-json --client-id abc srv \'{"type":"http","url":"https://x.dev/mcp"}\'')
+    ).toThrow(/OAuth/)
+    expect(() =>
+      paste(
+        'claude mcp add-json --callback-port=8080 srv \'{"type":"http","url":"https://x.dev/mcp"}\''
+      )
+    ).toThrow(/OAuth/)
+    expect(() => paste('claude mcp add-json srv \'{"command":"x"}\' --scope=')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('claude mcp add --transport= sentry https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('claude mcp add --scope= sentry https://x.dev/mcp')).toThrow(
+      /mcp add command/
+    )
+    expect(() => paste('codex mcp add gh --url=')).toThrow(/mcp add command/)
   })
 })

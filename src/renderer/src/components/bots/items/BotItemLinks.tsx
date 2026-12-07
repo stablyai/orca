@@ -46,6 +46,7 @@ import {
 } from '../../../../../shared/bots/bot-item-link-rows'
 import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
+import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
 import {
   checksLabel,
   GITHUB_RETRY_KEY,
@@ -261,7 +262,6 @@ function GitHubRow({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Eleme
       githubFallback={fallback.pending}
       githubFailedFallback={fallback.failed}
       retryKey={GITHUB_RETRY_KEY}
-      overPopover
     >
       {line}
     </NativeChatLinkPeek>
@@ -343,19 +343,26 @@ function Row({
         />
       )
     case 'automation':
-      return (
-        <LinkRow
-          icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-          title={row.name ?? t('bots.items.link.automation', 'Automation')}
-          tip={
-            row.active
-              ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-              : t('bots.items.link.automationEnded', 'Ended')
-          }
-          disabled={!row.active}
-        />
-      )
+      return <AutomationRow bot={bot} row={row} />
   }
+}
+
+function AutomationRow({
+  bot,
+  row
+}: {
+  bot: Bot
+  row: Extract<BotItemLinkRow, { kind: 'automation' }>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { facts } = useItemAutomation(bot, row.ref)
+  return (
+    <LinkRow
+      icon={<Hourglass className="size-3.5 text-muted-foreground" />}
+      title={itemAutomationLabel(row, facts, t)}
+      tip={t('bots.items.link.automationOn', 'Will wake the agent for this item')}
+    />
+  )
 }
 
 export function BotItemLinks({

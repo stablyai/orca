@@ -59,7 +59,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'activate'],
-    summary: 'Open a worktree on its host, waking a sleeping recipe VM behind it',
+    summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
@@ -203,12 +203,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'switch'],
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
-    summary: 'Switch to a terminal tab in the UI',
+    summary: 'Ask Orca to show a terminal tab',
     usage: 'orca terminal switch [--terminal <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
-      'It changes the terminal the user is looking at; agents should run it only when the user asked to switch.',
-      "With --environment, the desktop app on this machine switches to that server's terminal; a server has no window of its own."
+      'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },

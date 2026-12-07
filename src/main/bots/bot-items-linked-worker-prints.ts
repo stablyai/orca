@@ -1,6 +1,9 @@
 // One batched fingerprint of the rows a finished worker's read rests on, so a kept read is checked in
 // one query instead of walked again.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { readOrchestrationCacheExternalVersion } from '../runtime/orchestration/db/cache-revisions/orchestration-cache-revisions'
+import { batchReadTaskResults } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
+import type { LinkedWorkerState } from './bot-items-linked-worker-states'
 import {
   DISPATCH_CONTEXT_COLUMNS,
   TASK_COLUMNS,
@@ -48,6 +51,7 @@ const PRINT_SQL = `SELECT j.key AS i,
   || char(30) || ifnull((SELECT ${rowPrint('t', TASK_COLUMNS)} FROM dispatch_contexts td JOIN tasks t ON t.id = td.task_id WHERE td.id = json_extract(j.value, '$.d')), '-')
   || char(30) || EXISTS(SELECT 1 FROM dispatch_contexts f WHERE f.follow_up_of_dispatch_id = json_extract(j.value, '$.d'))
   || char(30) || EXISTS(SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = json_extract(j.value, '$.d')) AS print,
+  EXISTS(SELECT 1 FROM dispatch_contexts f WHERE f.follow_up_of_dispatch_id = json_extract(j.value, '$.d')) AS has_follow_up,
   (SELECT reason FROM worker_dock_facts WHERE dispatch_id = json_extract(j.value, '$.d')) AS reason
   FROM json_each(?) j`
 
@@ -59,7 +63,7 @@ export function printKey(kept: PrintedRows): string {
 export function readPrints(
   db: OrchestrationDb,
   kept: readonly PrintedRows[]
-): Map<string, { print: number; reason: string | null }> {
+): Map<string, { print: number; reason: string | null; hasFollowUp: boolean }> {
   const keys = [...new Set(kept.map(printKey))]
   if (keys.length === 0) {
     return new Map()
@@ -70,12 +74,13 @@ export function readPrints(
   })
   try {
     const rows = db.db.prepare(PRINT_SQL).all(JSON.stringify(asked))
-    const prints = new Map<string, { print: number; reason: string | null }>()
+    const prints = new Map<string, { print: number; reason: string | null; hasFollowUp: boolean }>()
     for (const row of rows) {
       if (typeof row.print === 'string') {
         prints.set(keys[Number(row.i)], {
           print: hashText(row.print),
-          reason: typeof row.reason === 'string' ? row.reason : null
+          reason: typeof row.reason === 'string' ? row.reason : null,
+          hasFollowUp: Number(row.has_follow_up) === 1
         })
       }
     }
@@ -109,12 +114,88 @@ export function dockRevision(db: OrchestrationDb): number | null {
   }
 }
 
-/** SQLite's count of commits other connections made to this database; null when unreadable. */
-export function dataVersion(db: OrchestrationDb): number | null {
+/** Logical external revision for linked-worker tables; null when unreadable. */
+export function linkedWorkerRevision(db: OrchestrationDb): string | null {
   try {
-    const row = db.db.prepare('PRAGMA data_version').get()
-    return typeof row?.data_version === 'number' ? row.data_version : null
+    return readOrchestrationCacheExternalVersion(db.db, 'linked_worker_states')
   } catch {
     return null
   }
+}
+
+/** Bound per-dispatch write sequence tracking; older sequences conservatively reject stale admission. */
+const MAX_TRACKED_WRITE_SEQS = 4_096
+
+/** Monotonic per-dispatch write log covering the full read -> deferred keep -> keepLater window. */
+export class DispatchWriteSequenceTracker {
+  private seq = 0
+  private evictedSeq = 0
+  private readonly lastSeqByDispatchId = new Map<string, number>()
+
+  current(): number {
+    return this.seq
+  }
+
+  record(dispatchId: string): void {
+    this.seq += 1
+    this.lastSeqByDispatchId.delete(dispatchId)
+    this.lastSeqByDispatchId.set(dispatchId, this.seq)
+    if (this.lastSeqByDispatchId.size > MAX_TRACKED_WRITE_SEQS) {
+      const oldest = this.lastSeqByDispatchId.entries().next()
+      if (!oldest.done) {
+        this.lastSeqByDispatchId.delete(oldest.value[0])
+        this.evictedSeq = Math.max(this.evictedSeq, oldest.value[1])
+      }
+    }
+  }
+
+  hasWriteSince(ids: readonly string[], sinceSeq: number): boolean {
+    if (this.seq === sinceSeq) {
+      return false
+    }
+    if (sinceSeq < this.evictedSeq) {
+      return true
+    }
+    for (const id of ids) {
+      const seq = this.lastSeqByDispatchId.get(id)
+      if (seq !== undefined && seq > sinceSeq) {
+        return true
+      }
+    }
+    return false
+  }
+}
+
+/** Batch-read task reports for a set of tasks in one query; unreadable DB leaves entries undefined. */
+export function batchTaskReports(
+  db: OrchestrationDb,
+  taskIds: readonly string[]
+): Map<string, LinkedWorkerState['report']> {
+  const out = new Map<string, LinkedWorkerState['report']>()
+  try {
+    const results = batchReadTaskResults(db, taskIds)
+    for (const id of taskIds) {
+      out.set(id, taskReport(results.get(id) ?? null))
+    }
+  } catch {
+    // Unreadable tasks stay absent so finishedOf does not cache incomplete reads.
+  }
+  return out
+}
+
+/** A Task's result: a worker's `{ subject, body }` report, or plain text. */
+export function taskReport(result: string | null): LinkedWorkerState['report'] {
+  if (!result?.trim()) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(result)
+    if (parsed && typeof parsed === 'object' && 'subject' in parsed) {
+      const body = 'body' in parsed && typeof parsed.body === 'string' ? parsed.body : null
+      return { subject: String(parsed.subject ?? ''), body }
+    }
+  } catch {
+    // Plain text is its own report.
+  }
+  return { subject: result.trim(), body: null }
 }

@@ -52,7 +52,7 @@ export function BotWhoCanAskInsetList({
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
           return (
-            <div key={request.requestId} className={cn(ROW, 'items-start')}>
+            <div key={request.requestId} data-inset-row="" className={cn(ROW, 'items-start')}>
               <AttentionDot />
               <span className="mt-px size-5.5 shrink-0">
                 <BotMemberAvatar
@@ -76,7 +76,7 @@ export function BotWhoCanAskInsetList({
             </div>
           )
         })}
-        <div className={ROW}>
+        <div data-inset-row="" className={ROW}>
           <span className="size-5.5 shrink-0">
             <BotOwnerAvatar />
           </span>
@@ -86,7 +86,11 @@ export function BotWhoCanAskInsetList({
           </span>
         </div>
         {listed.map((member) => (
-          <div key={`${botMemberSource(member)}:${member.id}`} className={cn(ROW, 'group/person')}>
+          <div
+            key={`${botMemberSource(member)}:${member.id}`}
+            data-inset-row=""
+            className={cn(ROW, 'group/person')}
+          >
             <span className="size-5.5 shrink-0">
               <BotMemberAvatar member={member} />
             </span>
@@ -110,6 +114,7 @@ export function BotWhoCanAskInsetList({
           <PopoverTrigger asChild>
             <button
               type="button"
+              data-inset-row=""
               disabled={addDisabled}
               title={
                 capped

@@ -163,14 +163,19 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     },
     [openLinearDetailPage]
   )
+  const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
+  const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
+    null
+  )
+  const setSelectedJiraIssue = useCallback((issue: JiraIssue | null) => {
+    setSelectedJiraIssueKey(issue?.key ?? null)
+    setSelectedJiraIssueFallback(issue)
+  }, [])
   // It's a Plan detail is page-local, not a nav-history entry.
   const { selectedItsaplanIssue, openItsaplanDetailPage, clearItsaplanDetailPage } =
     useItsaplanDetailSelection()
-  const closeTaskDetailPage = useCallback(() => {
-    if (taskSource === 'itsaplan' && selectedItsaplanIssue) {
-      clearItsaplanDetailPage()
-      return
-    }
+  const closeTrackerDetailPage = useCallback(() => {
+    setSelectedJiraIssue(null)
     const state = useAppStore.getState()
     const currentEntry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
     if (
@@ -197,17 +202,11 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
         openJiraSourceContext: undefined
       }
     }))
-  }, [
-    clearItsaplanDetailPage,
-    clearSelectedLinearIssue,
-    selectedItsaplanIssue,
-    setDialogWorkItem,
-    taskSource
-  ])
-  const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
-  const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(
-    null
-  )
+  }, [clearSelectedLinearIssue, setDialogWorkItem, setSelectedJiraIssue])
+  const closeTaskDetailPage =
+    taskSource === 'itsaplan' && selectedItsaplanIssue
+      ? clearItsaplanDetailPage
+      : closeTrackerDetailPage
   const selectedJiraIssueKey = pageData.openJiraIssue?.key ?? selectedJiraIssueKeyState
   const selectedJiraIssueFallback = pageData.openJiraIssue ?? selectedJiraIssueFallbackState
   const jiraCacheSnapshot = useAppStore(
@@ -255,10 +254,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     pageData.openJiraSourceContext,
     selectedJiraIssue
   ])
-  const setSelectedJiraIssue = useCallback((issue: JiraIssue | null) => {
-    setSelectedJiraIssueKey(issue?.key ?? null)
-    setSelectedJiraIssueFallback(issue)
-  }, [])
   const openJiraDetailPage = useCallback(
     (issue: JiraIssue) => {
       openTaskPage(

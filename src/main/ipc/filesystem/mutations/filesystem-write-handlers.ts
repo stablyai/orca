@@ -1,6 +1,7 @@
 import { ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { lstat, rm, writeFile } from 'node:fs/promises'
+import { lstat, writeFile } from 'node:fs/promises'
+import { rm } from '../../../filesystem/asar-transparent-fs'
 import type { SshMutationExpectation } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { assertSshMutationExpectation } from '../../../ssh/connection/authority/ssh-connection-generation'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'

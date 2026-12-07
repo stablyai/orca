@@ -4,7 +4,7 @@ import type {
 } from '../repositories/runtime-remote-fetch-controller'
 import type { WorktreeBaseStatusEvent } from '../../../shared/worktree/base-refs/base-ref-drift-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushTarget, WorkspaceBotOwner } from '../../../shared/worktree/types'
 import {
   persistRuntimeManagedWorktreeSortOrder,
   updateRuntimeManagedWorktreeMetadata
@@ -19,6 +19,8 @@ import {
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { WORKSPACE_RECORD_DOMAINS } from '../../persistence/profile-save-domains'
 import { countUnreadWorkspaces } from './metadata/unread-workspace-count'
+import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 
 function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean {
   return domains === undefined || WORKSPACE_RECORD_DOMAINS.some((d) => domains.includes(d))
@@ -27,16 +29,6 @@ function writesWorkspaceRecords(domains: readonly string[] | undefined): boolean
 export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase {
   countUnreadWorkspaces(): number {
     return countUnreadWorkspaces(this.store)
-  }
-
-  onWorkspaceRecordsWritten(listener: () => void): () => void {
-    return (
-      this.store?.onStateWritten?.((domains) => {
-        if (writesWorkspaceRecords(domains)) {
-          listener()
-        }
-      }) ?? (() => {})
-    )
   }
 
   /** Every unread write (window, phone, CLI, activation) lands in a workspace record; activity stamps that keep the flags are skipped. */
@@ -93,10 +85,13 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     })
   }
 
+  /** A teammate's write leaves the owner's unread mark (rule 6). */
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
-    updates: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+    requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
       pushTarget?: GitPushTarget | null
+      /** Paired Hand to bot owner stamp; verified against this store's installationId. */
+      handedOverBotOwner?: WorkspaceBotOwner
       lineage?: {
         parentWorktree?: string
         matchFolderWorkspaces?: boolean
@@ -104,20 +99,30 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
         crossStoreParentIsBotHome?: true
         noParent?: boolean
       }
-    }
+    },
+    writer: RpcCallerScope | undefined
   ) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
+    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
     // A folder workspace's only lineage is its workspace link; other fields stay git-only as before.
-    const { lineage, ...rest } = updates
+    const { lineage, handedOverBotOwner, ...rest } = updates
     const folder =
-      lineage?.noParent === true && Object.values(rest).every((value) => value === undefined)
+      (lineage?.noParent === true || handedOverBotOwner !== undefined) &&
+      Object.values(rest).every((value) => value === undefined)
         ? this.resolveFolderWorkspaceSelector(worktreeSelector)
         : null
     if (folder) {
-      const folderKey = folderWorkspaceKey(folder.id)
-      this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+      if (lineage?.noParent === true) {
+        const folderKey = folderWorkspaceKey(folder.id)
+        this.store.removeWorkspaceLineage?.((link) => link.childWorkspaceKey === folderKey)
+      }
+      if (handedOverBotOwner) {
+        this.store.updateFolderWorkspace?.(folder.id, {
+          botOwner: { ...handedOverBotOwner, how: 'handed-over' }
+        })
+      }
       this.invalidateResolvedWorktreeCache()
       this.notifyFolderWorkspaceChanged()
       return this.showManagedWorktree(worktreeSelector)

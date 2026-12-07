@@ -24,7 +24,7 @@ import {
 } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import type { ClaudeUsageLimitEvidence } from '../journal/claude-usage-limits'
-import type { ClaudeStartedSend } from '../claude-structured-session-state'
+import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 /** The ending a person's Stop at the write position would record instead. */
@@ -54,6 +54,11 @@ export type ClaudeOpenTurnDeps = {
   /** Ends what the ending turn left open, at the instant it ended; no later frame will. */
   endOpenWork: (sessionId: string | null, completedAt: number, settles?: boolean) => void
   onOpen?: () => void
+  /** Fold any throttled mid-turn context reading into this turn's terminal revision. */
+  takePendingContextUsage?: (
+    identity: AgentJournalItemIdentity
+  ) => AgentSessionContextUsage | undefined
+  onContextUsagePersisted?: () => void
 }
 
 export class ClaudeOpenTurn {
@@ -156,20 +161,7 @@ export class ClaudeOpenTurn {
 
   /** Supersede the previous turn before opening another; a missing result must not leave old work live. */
   open(turn: ClaudeCurrentTurn, observedAt: number): void {
-    this.steerHandoffEnd = null
-    this.usageLimitEvidence = null
-    this.deps.onOpen?.()
-    if (this.current) {
-      this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, observedAt)
-      this.publish(this.current, {
-        state: 'interrupted',
-        completedAt: observedAt,
-        outcome: 'superseded'
-      })
-    }
-    this.current = turn
-    this.cycleTurn = turn
+    this.startTurn(turn, observedAt)
     this.publish(turn)
     this.deps.sink.setActivity?.(null)
     // Every open clears, since a relaunch can leave the host holding the last process's guess.
@@ -188,22 +180,26 @@ export class ClaudeOpenTurn {
 
   /** The host already wrote the command row; only publish its eventual end. */
   beginCommand(turn: ClaudeCurrentTurn): void {
+    this.startTurn(turn, turn.startedAt)
+    this.deps.sink.setActivity?.(null)
+    this.deps.sink.setPromptSuggestion?.(null)
+  }
+
+  private startTurn(turn: ClaudeCurrentTurn, observedAt: number): void {
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
     this.deps.onOpen?.()
     if (this.current) {
       this.deps.turnSuperseded()
-      this.deps.endOpenWork(this.current.sessionId, turn.startedAt)
+      this.deps.endOpenWork(this.current.sessionId, observedAt)
       this.publish(this.current, {
         state: 'interrupted',
-        completedAt: turn.startedAt,
+        completedAt: observedAt,
         outcome: 'superseded'
       })
     }
     this.current = turn
     this.cycleTurn = turn
-    this.deps.sink.setActivity?.(null)
-    this.deps.sink.setPromptSuggestion?.(null)
   }
 
   commandInterruptRequested(turnId: string): void {
@@ -297,10 +293,17 @@ export class ClaudeOpenTurn {
     stopped?: ClaudeStoppedTurnEnd & { quotaEnd: boolean }
   ): void {
     const item = claudeTurnLifecycleItem(turn, end)
-    const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
+    const pending = end ? this.deps.takePendingContextUsage?.(item.identity) : undefined
+    const usage = pending || contextUsage ? { ...pending, ...contextUsage } : undefined
+    const write = { lifecycle: item.body, ...(usage ? { contextUsage: usage } : {}) }
+    const finishWrite = () => {
+      if (end) {
+        this.deps.onContextUsagePersisted?.()
+      }
+    }
     if (end && stopped) {
-      const ran = claudeTurnEndResolution(turn, end, contextUsage, quotaEnd)
-      const other = claudeTurnEndResolution(turn, stopped.end, contextUsage, stopped.quotaEnd)
+      const ran = claudeTurnEndResolution(turn, end, usage, quotaEnd)
+      const other = claudeTurnEndResolution(turn, stopped.end, usage, stopped.quotaEnd)
       const readings = {
         ran: ran.resolution,
         stopped: other.resolution,
@@ -313,10 +316,12 @@ export class ClaudeOpenTurn {
         })
       ) {
         this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+        finishWrite()
         return
       }
     }
     if (quotaEnd && refineClaudeQuotaTurnEnd(this.deps.sink, item.identity, write)) {
+      finishWrite()
       return
     }
     writeAgentJournalTurnRow(this.deps.sink, { identity: item.identity }, write, {
@@ -325,6 +330,7 @@ export class ClaudeOpenTurn {
     })
     // Separate keys preserve a queued start publication when the end arrives.
     this.deps.sink.publish({ coalescingKey: item.publishCoalescingKey })
+    finishWrite()
   }
 }
 

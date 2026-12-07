@@ -22,16 +22,14 @@ import {
   withStructuredLiveness,
   type SessionWorkersRuntime
 } from './session-workers-method'
+import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
 import { sessionWorkerState } from './session-worker-state'
 
 /** What a connector conversation's activity needs of each worker that may still run. */
 export type SessionWorkerActivityFacts = Pick<
   OrchestrationSessionWorker,
-  'state' | 'activity' | 'pendingQuestion'
-> & {
-  /** Workers it started are still open: an idle lead waiting on them still has work running. */
-  helpersRunning: boolean
-}
+  'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+>
 
 /**
  * The connector-started workers of each of these chats that may still run, by chat: their database
@@ -63,9 +61,6 @@ export async function readConnectorWorkerActivity(
   const sessionOf = new Map(
     candidates.map((candidate) => [candidate.row.dispatchId, candidate.sessionId])
   )
-  const helpersOf = new Set(
-    candidates.flatMap((candidate) => (candidate.openChildren ? [candidate.row.dispatchId] : []))
-  )
   // Projected in as few passes as keep each conversation's status owners its own (see packConversations),
   // one after another: a later pass then finds a paired host that missed its deadline marked overdue
   // instead of queueing behind its unanswered read.
@@ -96,6 +91,10 @@ export async function readConnectorWorkerActivity(
       }
       const worker = await withStructuredLiveness(runtime, db, projected, durable)
       const state = sessionWorkerState(worker, durable)
+      const chatSessionId =
+        state === 'working' && worker.liveness.verdict === 'live'
+          ? workerChatSessionId(db, worker.dispatchId, durable)
+          : null
       facts.push({
         state,
         // Only a live worker's activity is read, and only its chat's row needs the structured identity.
@@ -103,14 +102,12 @@ export async function readConnectorWorkerActivity(
           state === 'working'
             ? sessionWorkerActivity(
                 worker,
-                worker.liveness.verdict === 'live' && worker.stage.activity === 'unknown'
-                  ? workerChatSessionId(db, worker.dispatchId, durable)
-                  : null,
+                worker.stage.activity === 'unknown' ? chatSessionId : null,
                 chatStatusRows
               )
             : 'unknown',
         pendingQuestion: hasPendingQuestion(worker),
-        helpersRunning: helpersOf.has(projected.dispatchId)
+        ...sessionWorkerBackgroundWait(worker, state, chatSessionId, chatStatusRows)
       })
     }
   }

@@ -24,6 +24,7 @@ import {
   readProjectionAttention,
   readProjectionMobileSnapshots
 } from './agent-status-projection-reads'
+import { classifyPaneKeyLiveness } from '../live-status/agent-status-capacity-eviction'
 import { projectionEvictionKeys } from './agent-status-projection-capacity'
 import { captureProjectionState } from './agent-status-projection-capture'
 import { stageProjectionTopology } from './agent-status-projection-topology'
@@ -41,19 +42,13 @@ import { notifyProjectionListeners } from './agent-status-projection-notify'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
+const NOOP_COMMIT = (): void => {}
 
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
   private changes = new KeyedChangeJournal()
   private worktreeJournal = new KeyedChangeJournal()
-  private pendingNoopInputs: AppState | null = null
-  private readonly commitNoop = (): void => {
-    if (this.pendingNoopInputs !== null) {
-      this.data.inputs = this.pendingNoopInputs
-      this.pendingNoopInputs = null
-    }
-  }
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
   readonly worktreeChanges: Pick<KeyedChangeJournal, 'cursor' | 'since'> = this.worktreeJournal
   changeCursor(): number {
@@ -184,14 +179,26 @@ export class AgentStatusProjection {
   ): ReadonlyMap<string, ReadonlyMap<string, AgentStatusEntry>> {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
+  isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
+    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+  }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
     layouts: AppState['terminalLayoutsByTabId'],
     protectedKey: string,
     now: number,
-    max: number
+    max: number,
+    activeWorktreeId: string | null = null
   ): string[] {
-    return projectionEvictionKeys(this.data, statuses, layouts, protectedKey, now, max)
+    return projectionEvictionKeys(
+      this.data,
+      statuses,
+      layouts,
+      protectedKey,
+      now,
+      max,
+      activeWorktreeId
+    )
   }
   capture(): AgentStatusProjection {
     const captured = new AgentStatusProjection()
@@ -206,8 +213,7 @@ export class AgentStatusProjection {
   ): () => void {
     const data = this.data
     if (isAgentStatusProjectionNoop(data, state, changes, refreshKeys, fullResync)) {
-      this.pendingNoopInputs = state
-      return this.commitNoop
+      return NOOP_COMMIT
     }
     const topology = stageProjectionTopology(data, state, changes, refreshKeys)
     const publishTerminalTypes = stageTerminalLeafAgentTypes(data, state, topology.changedKeys)

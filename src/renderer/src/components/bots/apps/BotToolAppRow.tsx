@@ -14,12 +14,14 @@ import { retryBotToolCheck } from '../bot-tools-revision'
 import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
 import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '../BotToolKeyEntry'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo } from './BotAppRow'
 import type { BotToolApp } from './bot-tool-apps'
 import { botAppLogoSource } from './bot-app-logo-source'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
 import { botToolAppSignsIn } from '../../../../../shared/bots/bot-connector-entries'
+import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
 
 /** A tool's or app's tile: its brand or Composio logo when one is known, else the generic tool icon. */
 export function BotToolLogo({
@@ -98,27 +100,34 @@ export function BotToolAppRow({
   const signsIn = botToolAppSignsIn(entry)
   const signInAction = useBotToolSignInAction(bot, tool, problem)
   const { started } = signInAction
-  const face: { line: string; fix: BotConnectorFix | null } = signInAction.line
-    ? {
-        line: signInAction.line,
-        fix: signInAction.action && {
-          label: signInAction.action.label,
-          onClick: signInAction.action.run,
-          disabled: busy || signInAction.action.busy,
-          opensRow: true
-        }
-      }
-    : problem?.kind === 'failed'
-      ? { line: t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
-      : problem?.kind === 'unconfirmed' && problem.detail
-        ? { line: t('bots.toolApp.unconfirmed', 'Not confirmed'), fix: checkAgain }
-        : {
-            line:
-              !problem && signsIn && app?.signIn === 'browser'
-                ? t('bots.toolApp.signedIn', 'Signed in')
-                : line,
-            fix: null
+  const keyFix = useBotToolKeyFix(tool, busy)
+  const problemText = botToolProblemText(problem, t)
+  // Orca's own sentence is the row's line; the mono body is for host text only.
+  const reasonLine =
+    problem?.kind === 'failed' && botToolProblemOwnWords(problem) ? problemText : undefined
+  const face: { line: string; fix: BotConnectorFix | null } = keyFix
+    ? keyFix
+    : signInAction.line
+      ? {
+          line: signInAction.line,
+          fix: signInAction.action && {
+            label: signInAction.action.label,
+            onClick: signInAction.action.run,
+            disabled: busy || signInAction.action.busy,
+            opensRow: true
           }
+        }
+      : problem?.kind === 'failed'
+        ? { line: reasonLine || t('bots.toolApp.wontStart', 'Won’t start'), fix: checkAgain }
+        : problem?.kind === 'unconfirmed' && problem.detail
+          ? { line: t('bots.toolApp.unconfirmed', 'Not confirmed'), fix: checkAgain }
+          : {
+              line:
+                !problem && signsIn && app?.signIn === 'browser'
+                  ? t('bots.toolApp.signedIn', 'Signed in')
+                  : line,
+              fix: null
+            }
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -126,8 +135,9 @@ export function BotToolAppRow({
       name={title ?? name}
       description={face.line}
       status={null}
-      checking={!owned && problem?.kind === 'unconfirmed' && !problem.detail}
+      checking={!owned && !keyFix && problem?.kind === 'unconfirmed' && !problem.detail}
       fix={face.fix}
+      wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{
         link:
@@ -175,9 +185,12 @@ export function BotToolAppRow({
               ])
         ]}
       />
+      {keyFix?.entering ? (
+        <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
+      ) : null}
       {signInAction.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
-      {!owned && problem?.detail ? (
-        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{problem.detail}</p>
+      {!owned && !keyFix && problemText && !botToolProblemOwnWords(problem) ? (
+        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{problemText}</p>
       ) : null}
     </BotConnectorRowFrame>
   )

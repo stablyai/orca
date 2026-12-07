@@ -36,17 +36,20 @@ import {
   aiVaultScanWorkload,
   noteAiVaultScanWorkChanged
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import type {
-  AiVaultScanOptions,
-  FileWithMtime,
-  SessionFileCandidate,
-  SessionFileDiscovery
+import {
+  fileVersionStamp,
+  type AiVaultScanOptions,
+  type FileWithMtime,
+  type SessionFileCandidate,
+  type SessionFileDiscovery
 } from '../session-scanner-types'
 import {
   AI_VAULT_SCOPE_CWD_SOURCES,
+  matchesScopeCwd,
   scopeOnlyScan,
   scopeWalksAgentFiles
 } from './session-scope-cwd'
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { sidecarUnchanged } from '../parse-cache/session-sidecar-stat'
 import { prioritizeAntigravityTranscriptCandidates } from '../scanners/antigravity/antigravity-transcript-candidates'
 
@@ -159,7 +162,7 @@ async function walkInventory(
   const seenPaths = new Set<string>()
   let index = 0
   for (const discovery of args.discoveries) {
-    if (!scopeWalksAgentFiles(discovery.agent, scopePaths)) {
+    if (!discovery.orcaJournal && !scopeWalksAgentFiles(discovery.agent, scopePaths)) {
       continue
     }
     const files: FileWithMtime[] = []
@@ -227,7 +230,7 @@ export async function prepareScopeScan(
       source.layout,
       {
         rootDirs: args.discoveries
-          .filter((discovery) => discovery.agent === source.layout.agent)
+          .filter((discovery) => discovery.agent === source.layout.agent && !discovery.orcaJournal)
           .map((discovery) => discovery.rootDir),
         scopePaths,
         limit: args.limit,
@@ -283,13 +286,13 @@ async function mayBeInScope(
     resolveSessionScopeCwd(file.path, (stamp) => stampMatchesFile(stamp, file, platform))
   let known = resolve()
   const source = AI_VAULT_SCOPE_CWD_SOURCES[candidate.agent]
-  if (known === 'read' && source.kind === 'read') {
+  if (known === 'read' && source.kind === 'read' && !isOrcaJournalSessionPath(file.path)) {
     const read = await source.readCwd(candidate, signal)
     throwIfAiVaultScanCancelled(signal)
     if (read !== null) {
       storeSessionScopeCwd(file.path, {
         mtimeMs: file.mtimeMs,
-        sizeBytes: file.sizeBytes ?? null,
+        sizeBytes: fileVersionStamp(file) ?? null,
         platform,
         cwd: read.cwd,
         ...(file.sidecar === undefined ? {} : { sidecar: file.sidecar })
@@ -297,7 +300,7 @@ async function mayBeInScope(
     }
     known = resolve()
   }
-  return typeof known === 'string' || (known.cwd !== null && inScope(known.cwd, file.path))
+  return typeof known === 'string' || matchesScopeCwd(candidate, known.cwd, inScope, signal)
 }
 
 function stampMatchesFile(
@@ -305,12 +308,11 @@ function stampMatchesFile(
   file: FileWithMtime,
   platform: NodeJS.Platform
 ): boolean {
+  const fileStamp = fileVersionStamp(file)
   return (
     stamp.platform === platform &&
     stamp.mtimeMs === file.mtimeMs &&
-    (stamp.sizeBytes === null ||
-      file.sizeBytes === undefined ||
-      stamp.sizeBytes === file.sizeBytes) &&
+    (stamp.sizeBytes === null || fileStamp === undefined || stamp.sizeBytes === fileStamp) &&
     sidecarUnchanged(stamp.sidecar, file.sidecar)
   )
 }
