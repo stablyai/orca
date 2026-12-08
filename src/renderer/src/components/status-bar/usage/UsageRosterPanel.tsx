@@ -28,7 +28,7 @@ import { DetailMetric } from './usage-roster-metrics'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
-import { USAGE_ROSTER_FOOTER_ROW_CLASS, UsageDetailsSubmenu } from './UsageDetailsSubmenu'
+import { UsageDetailsSubmenu } from './UsageDetailsSubmenu'
 import { getAccountOwnerKey } from '../accounts/owner-account-rows'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 
@@ -379,7 +379,7 @@ export function UsageRosterPanel({
           onManageAccounts={onManageAccounts}
         />
       ) : (
-        <DropdownMenuItem disabled className={USAGE_ROSTER_FOOTER_ROW_CLASS}>
+        <DropdownMenuItem disabled variant="roster-row">
           {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
           <ChevronRight size={14} className="text-muted-foreground" />
         </DropdownMenuItem>
@@ -387,7 +387,7 @@ export function UsageRosterPanel({
       <DropdownMenuItem
         disabled={!actionsAvailable}
         onSelect={onManageAccounts}
-        className={USAGE_ROSTER_FOOTER_ROW_CLASS}
+        variant="roster-row"
       >
         {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
         <ChevronRight size={14} className="text-muted-foreground" />

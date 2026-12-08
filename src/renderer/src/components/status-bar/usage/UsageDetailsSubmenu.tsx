@@ -73,9 +73,6 @@ const EMPTY_CODEX_LIMITS: ProviderRateLimits = {
 }
 
 /** Submenu trigger + popover mounted at the bottom of UsageRosterPanel. */
-export const USAGE_ROSTER_FOOTER_ROW_CLASS =
-  'w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground'
-
 export function UsageDetailsSubmenu({
   providers,
   ownerUsage,
@@ -367,12 +364,7 @@ export function UsageDetailsSubmenu({
 
   return (
     <DropdownMenuSub open={open} onOpenChange={handleOpenChange}>
-      <DropdownMenuSubTrigger
-        ref={triggerRef}
-        disabled={disabled}
-        hideChevron
-        className={USAGE_ROSTER_FOOTER_ROW_CLASS}
-      >
+      <DropdownMenuSubTrigger ref={triggerRef} disabled={disabled} variant="roster-row" hideChevron>
         {t('auto.components.status.bar.UsageDetails.title', 'Usage details')}
         <ChevronRight size={14} className="text-muted-foreground" />
       </DropdownMenuSubTrigger>
