@@ -55,8 +55,8 @@ export class RewindCheckpointCleaner {
     this.retryAfter.set(key, until)
   }
 
-  /** Without a repo, drop ref-less `missing` rows and requeue the rest as `deleting` debt behind newer debt. */
-  private async retainWithoutRepository(
+  /** Drop ref-less `missing` rows and requeue the rest as `deleting` debt behind newer debt. */
+  private async requeueCleanupDebt(
     sessionId: string,
     itemIds: readonly string[],
     rowsByItemId: ReadonlyMap<string, RewindCheckpointRow>,
@@ -178,15 +178,13 @@ export class RewindCheckpointCleaner {
     for (const group of groupCheckpointRefsByWorkspace(rows)) {
       const wsKey = workspaceLockKey(group.cwd, group.wslDistro)
       if (this.isBackedOff(wsKey)) {
-        await this.storage
-          .write({
-            kind: 'mark-deleting',
-            sessionId,
-            itemIds: group.itemIds,
-            capturedAt: this.now(),
-            ...(options.onlyDeleting ? { onlyDeleting: true } : {})
-          })
-          .catch(() => {})
+        // Drop ref-less rows; marked `deleting`, they would become debt that a folder with no repo never clears.
+        await this.requeueCleanupDebt(
+          sessionId,
+          group.itemIds,
+          rowsByItemId,
+          options.onlyDeleting === true
+        )
         continue
       }
       let cleaned = false
@@ -255,9 +253,10 @@ export class RewindCheckpointCleaner {
         budget.cleanup()
       }
       if (noRepository) {
-        // Back off this chat only; a folder-wide backoff would make other chats there rewrite their rows every turn.
+        // Back off the folder as well, so other chats there skip the lock, probe and write until the retry.
         this.noteRetryBackoff(sessionId)
-        await this.retainWithoutRepository(
+        this.noteRetryBackoff(wsKey)
+        await this.requeueCleanupDebt(
           sessionId,
           group.itemIds,
           rowsByItemId,

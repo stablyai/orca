@@ -364,6 +364,71 @@ describe('RewindCheckpointService', () => {
     expect(warnings).toEqual([])
   })
 
+  it('skips other chats in a folder with no repo while that folder backs off', async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'orca-nongit-shared-'))
+    cleanupDirs.push(folder)
+    const { storage } = createSqliteStorage()
+    const calls: string[] = []
+    const counted: RewindCheckpointStorage = {
+      get readOnly() {
+        return storage.readOnly
+      },
+      get isClosed() {
+        return storage.isClosed
+      },
+      read: (operation, signal) => {
+        calls.push(operation.kind)
+        return storage.read(operation, signal)
+      },
+      write: (operation) => {
+        calls.push(operation.kind)
+        return storage.write(operation)
+      }
+    }
+    let now = 1_000
+    const service = new RewindCheckpointService(counted, silentLogger, () => now)
+    let capturedAt = 0
+    const seed = (sessionId: string, count: number, status: 'deleting' | 'missing') =>
+      Promise.all(
+        Array.from({ length: count }, (_, index) =>
+          storage.write({
+            kind: 'upsert',
+            row: {
+              sessionId,
+              itemId: `orca:send:${index}`,
+              checkpointRef: turnCheckpointRef(sessionId, `orca:send:${index}`),
+              cwd: folder,
+              wslDistro: null,
+              gitCommonDir: null,
+              status,
+              capturedAt: capturedAt++
+            }
+          })
+        )
+      )
+    await seed('sess-a', 50, 'deleting')
+    await seed('sess-b', 14, 'deleting')
+    await seed('sess-c', 1, 'deleting')
+    await seed('sess-d', 1, 'missing')
+    const listSession = (sessionId: string) => storage.read({ kind: 'list-session', sessionId })
+
+    // The first page holds only the first two chats; one probe backs off the whole folder.
+    await service.drainDeletingCheckpoints()
+    const [rowC] = await listSession('sess-c')
+    expect(rowC).toMatchObject({ status: 'deleting', capturedAt: 64 })
+
+    // The next page reaches the third chat, which skips the lock, revalidation and write.
+    now += 30_000
+    calls.length = 0
+    await service.drainDeletingCheckpoints()
+    expect(calls).toEqual(['list-deleting'])
+    expect(await listSession('sess-c')).toEqual([rowC])
+
+    // Under the folder backoff, a ref-less row is dropped instead of becoming cleanup debt.
+    await service.deleteSessionCheckpoints('sess-d')
+    expect(await listSession('sess-d')).toEqual([])
+  })
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'still tries Git when repository discovery hits a permission error',
     async () => {
