@@ -6,6 +6,10 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
+import {
+  acpPromptRequestedRenameTitle,
+  type AcpRequestedRename
+} from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
@@ -77,6 +81,9 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: () => this.notifyIdle()
     })
+    if (deps.dialect?.promptSteers) {
+      deps.lane.translator.beforeUpdate = (update) => this.flight.observeUpdate(update)
+    }
     if (deps.steeringSessionId !== undefined) {
       deps.lane.onTurnOpened(() => {
         if (this.steers.held && joinableTurn()) {
@@ -101,6 +108,16 @@ export class AcpStructuredTurns {
 
   get running(): boolean {
     return this.flight.running
+  }
+
+  requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
+    for (const flight of [this.flight.steering, this.flight.active]) {
+      const title = acpPromptRequestedRenameTitle(flight?.send.prompt, availableCommands)
+      if (flight && title !== null) {
+        return { requestId: flight.send.clientMessageId, title }
+      }
+    }
+    return null
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */

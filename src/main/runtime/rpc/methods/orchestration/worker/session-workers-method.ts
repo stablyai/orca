@@ -9,17 +9,16 @@ import {
   type OrchestrationSessionWorkersResult
 } from '../../../../../../shared/orchestration-session-workers'
 import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
-import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
-import { projectWorkerAttentionInputs } from '../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'
 import {
-  readSessionParties,
+  prefetchedSessionParties,
   type SessionPartyReader
 } from '../../../../orchestration/addressing/session-party-reader'
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
@@ -41,6 +40,7 @@ import {
   type TerminalPresenceReads
 } from './session-worker-terminal-presence'
 import {
+  filterDispatchFleetStatusRows,
   hasPendingQuestion,
   projectSessionWorker,
   sessionWorkerActivity,
@@ -108,32 +108,35 @@ export async function readDispatchWorkers(
     return []
   }
   const db = runtime.getOrchestrationDb()
-  // Off the runtime's thread: wide worker, Task and observation rows for every listed Dispatch.
+  const now = Date.now()
+  // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
-  const { rows, attention } = await reader.read(db, 'dispatchWorkerListing', { dispatchIds })
+  const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
+    db,
+    'dispatchWorkerListing',
+    { dispatchIds, now }
+  )
   if (rows.length === 0) {
     return []
   }
-  const now = Date.now()
   const rowIds = rows.map((row) => row.dispatchId)
-  const chatSessionIds = rows.flatMap((row) => chatAssigneeSessionId(row.agentTerminalHandle) ?? [])
-  const parties = chatSessionIds.length > 0 ? readSessionParties(db, chatSessionIds) : undefined
-  const { fleet, chatStatusRows } = await projectDispatchFleet(
-    runtime,
-    rows,
-    projectWorkerAttentionInputs(attention, now),
-    now,
-    {
-      ...(options.prefetched
-        ? { federatedRows: [...options.prefetched.federatedDispatches.values()] }
-        : {}),
-      ...(parties ? { parties } : {})
-    }
-  )
+  const parties = chatParties.length > 0 ? prefetchedSessionParties(db, chatParties) : undefined
+  const { fleet, chatStatusRows } = await projectDispatchFleet(runtime, rows, attentionFacts, now, {
+    federatedRows: options.prefetched
+      ? [...options.prefetched.federatedDispatches.values()]
+      : federatedDispatches,
+    ...(parties ? { parties } : {})
+  })
   // Read dispatch metadata after async fleet observation when not prefetched so writes that landed
   // while waiting on a host (e.g. note/state transitions) are reflected in the projection.
   const batch =
     options.prefetched ?? (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }))
+  const resourcesFromListing = new Map<string, NonNullable<(typeof rows)[number]['resource']>>()
+  for (const row of rows) {
+    if (row.resource && isStructuredWorkerHandle(row.resource.terminal_handle)) {
+      resourcesFromListing.set(row.resource.terminal_handle, row.resource)
+    }
+  }
   const uncachedHandles = rows.flatMap((row) => {
     const h =
       batch.workerDispatches.get(row.dispatchId)?.agent_terminal_handle ??
@@ -141,11 +144,12 @@ export async function readDispatchWorkers(
     return h &&
       isStructuredWorkerHandle(h) &&
       !structuredWorkerIdentities.get(h) &&
-      !batch.resourcesByHandle.has(h)
+      !batch.resourcesByHandle.has(h) &&
+      !resourcesFromListing.has(h)
       ? [h]
       : []
   })
-  const resourcesByHandle =
+  const fetchedResourcesByHandle =
     uncachedHandles.length > 0
       ? (
           await reader.read(db, 'dispatchWorkerRows', {
@@ -154,6 +158,10 @@ export async function readDispatchWorkers(
           })
         ).resourcesByHandle
       : batch.resourcesByHandle
+  const resourcesByHandle =
+    resourcesFromListing.size > 0
+      ? new Map([...resourcesFromListing, ...fetchedResourcesByHandle])
+      : fetchedResourcesByHandle
   const reads: { read: OrchestrationSessionWorker; candidate: TerminalPresenceCandidate }[] = []
   for (const worker of fleet.workers) {
     const durable = fleet.durable.get(worker.dispatchId)
@@ -183,8 +191,8 @@ export async function projectDispatchFleet(
   } = {}
 ) {
   const db = runtime.getOrchestrationDb()
-  const { statuses, chatStatusRows } = read.evidence ?? readDispatchFleetEvidence(runtime)
   await ensureSessionWorkerRecords(runtime, rows)
+  const { statuses, chatStatusRows } = read.evidence ?? readDispatchFleetEvidence(runtime, rows)
   const fleet = projectWorkerFleet({
     rows,
     attentionFacts,
@@ -220,8 +228,11 @@ export type DispatchFleetEvidence = {
   chatStatusRows: ReturnType<typeof latestLiveAgentStatusRowsByPaneKey>
 }
 
-export function readDispatchFleetEvidence(runtime: SessionWorkersRuntime): DispatchFleetEvidence {
-  const rows = runtime.getAgentStatusSnapshotFn?.() ?? []
+export function readDispatchFleetEvidence(
+  runtime: SessionWorkersRuntime,
+  workerRows?: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+): DispatchFleetEvidence {
+  const rows = filterDispatchFleetStatusRows(runtime.getAgentStatusSnapshotFn?.() ?? [], workerRows)
   return {
     statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
     chatStatusRows: latestLiveAgentStatusRowsByPaneKey(rows)
@@ -240,7 +251,20 @@ export async function withStructuredLiveness(
   durable: FleetDurableWorker
 ): Promise<OrchestrationFleetWorker> {
   const handle = durable.agentTerminalHandle
-  if (worker.liveness.verdict !== 'unverifiable' || !handle || !isStructuredWorkerHandle(handle)) {
+  if (
+    worker.liveness.verdict !== 'unverifiable' ||
+    worker.host.kind === 'remote' ||
+    !handle ||
+    !isStructuredWorkerHandle(handle)
+  ) {
+    return worker
+  }
+  // Already observed against an installed structured host by createSessionWorkerLivenessReader.
+  if (
+    worker.liveness.reason === 'host_unavailable' &&
+    worker.liveness.detail !== undefined &&
+    getStructuredAgentSessionHost() !== null
+  ) {
     return worker
   }
   const observed = await inspectSessionWorker(runtime, db, worker.dispatchId, handle)

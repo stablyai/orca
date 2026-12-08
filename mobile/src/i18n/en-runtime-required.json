@@ -591,6 +591,7 @@
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
       "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
+      "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
       "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
       "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now."
