@@ -113,7 +113,7 @@ export async function probeExactRefsViaForEachRef(
   }
 }
 
-/** Stop scheduling exact lookups once any requested ref is present. */
+/** Stop scheduling exact lookups once any requested ref is present, preserving input-order precedence. */
 export async function probeFirstExactRef(
   runGit: ExactRefProbeExec,
   refs: readonly string[],
@@ -121,19 +121,19 @@ export async function probeFirstExactRef(
 ): Promise<{ foundRef: string | null; unknown: boolean }> {
   const uniqueRefs = [...new Set(refs)]
   let nextIndex = 0
-  let foundRef: string | null = null
+  let foundIndex = uniqueRefs.length
   let unknown = false
 
   async function probeNext(): Promise<void> {
-    while (foundRef === null) {
+    while (nextIndex < foundIndex) {
       const index = nextIndex++
-      if (index >= uniqueRefs.length) {
+      if (index >= foundIndex) {
         return
       }
       const ref = uniqueRefs[index]
       const state = await probeExactRef(runGit, ref, options)
-      if (state === 'present' && foundRef === null) {
-        foundRef = ref
+      if (state === 'present' && index < foundIndex) {
+        foundIndex = index
       }
       unknown ||= state === 'unknown'
     }
@@ -141,7 +141,7 @@ export async function probeFirstExactRef(
 
   const workerCount = Math.min(EXACT_REF_PROBE_CONCURRENCY, uniqueRefs.length)
   await Promise.all(Array.from({ length: workerCount }, () => probeNext()))
-  return { foundRef, unknown }
+  return { foundRef: foundIndex < uniqueRefs.length ? uniqueRefs[foundIndex] : null, unknown }
 }
 
 /** Stop scheduling exact lookups once any requested ref is present. */
