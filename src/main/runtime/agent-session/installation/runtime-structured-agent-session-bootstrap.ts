@@ -126,6 +126,8 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
+  /** One bounded pass at host start to close finished task side chats. */
+  closeFinishedBotChatsOnStart?: () => void
   /** Mail restored before chats could be resolved; run once per install. */
   redriveRestoredStructuredMail: () => void
 }
@@ -241,10 +243,13 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         null,
       autoVersionFallback: acpAutoVersionFallbackAllowed
     }
-  }, request).then(() => {
+  }, request).then(async () => {
     if (installs) {
       context.redriveRestoredStructuredMail()
     }
-    return context.backfillBotBackgroundChats()
+    await context.backfillBotBackgroundChats()
+    if (installs) {
+      context.closeFinishedBotChatsOnStart?.()
+    }
   })
 }
