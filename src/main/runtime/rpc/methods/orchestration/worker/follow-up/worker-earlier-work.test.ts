@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { formatOrcaSessionAddress } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { earlierWork } from './worker-earlier-work'
+import { earlierWork, parseStartOptions } from './worker-earlier-work'
 
 it('does not cut the earlier task inside an emoji', () => {
   const db = new OrchestrationDb(':memory:')
@@ -24,4 +24,10 @@ it('does not cut the earlier task inside an emoji', () => {
   expect(earlierWork(db, dispatch)).toBe(
     `Earlier work on this worker (its conversation could not be reopened):\nEarlier task: ${'a'.repeat(1999)}…`
   )
+})
+
+it('starts a fresh follow-up of a copy worker as that copy, and a plain worker as its agent', () => {
+  const copy = JSON.stringify({ agent: 'claude', agentCopy: 'claude.quick' })
+  expect(parseStartOptions(copy).agent).toBe('claude.quick')
+  expect(parseStartOptions(JSON.stringify({ agent: 'claude' })).agent).toBe('claude')
 })
