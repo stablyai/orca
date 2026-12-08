@@ -1,7 +1,8 @@
 import {
   hasReachedAppVersion,
   isPerfPrereleaseAppVersion,
-  isPrereleaseAppVersion
+  isPrereleaseAppVersion,
+  isValidAppVersion
 } from '../../app-lifecycle/identity/app-version'
 import type {
   RemoteServerUpdateInstallResult,
@@ -77,11 +78,18 @@ export async function downloadRemoteServerUpdate(
       from?.status.state === 'downloaded'
     if (!from || !resumable) {
       onProgress(next)
+      const targetTag =
+        from?.pinnedVersionSupported &&
+        entry.targetVersion !== null &&
+        isValidAppVersion(entry.targetVersion)
+          ? `v${entry.targetVersion.replace(/^v/i, '')}`
+          : undefined
       const inferredCheckOptions = {
         includePrerelease:
           entry.targetVersion !== null && isPrereleaseAppVersion(entry.targetVersion),
         includePerfPrerelease:
-          entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion)
+          entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion),
+        ...(targetTag ? { targetTag } : {})
       }
       const first = await transport.check(
         entry.environmentId,

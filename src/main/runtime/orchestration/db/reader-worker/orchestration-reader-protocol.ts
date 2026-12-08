@@ -6,6 +6,12 @@ import type {
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
 import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import type {
+  DispatchWorkerListing,
+  WorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
 import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
@@ -29,6 +35,22 @@ export type OrchestrationReads = {
   botOrchestrationRows: {
     args: { worktreeIds: readonly string[] }
     value: BotOrchestrationRawRows | null
+  }
+  dispatchWorkerListing: {
+    args: { dispatchIds: readonly string[] }
+    value: DispatchWorkerListing
+  }
+  dispatchWorkerRows: {
+    args: { dispatchIds: readonly string[]; structuredHandles?: readonly string[] }
+    value: BatchedDispatchWorkerRows
+  }
+  workerLineageRows: {
+    args: { dispatchIds: readonly string[] }
+    value: WorkerLineageRows
+  }
+  workerAttentionInputs: {
+    args: { dispatchIds: readonly string[] }
+    value: Map<string, WorkerAttentionInput>
   }
 }
 

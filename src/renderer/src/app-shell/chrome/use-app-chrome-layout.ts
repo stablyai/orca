@@ -10,8 +10,8 @@ import { useAppStore } from '../../store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { selectActiveTerminalChromeState } from './active-terminal-chrome-selector'
 import {
-  APP_RAIL_WIDTH,
   selectAppRailVisible,
+  selectAppRailWidth,
   selectRailPageHidesWorkspaceList
 } from '../../components/app-rail/app-rail-layout'
 import {
@@ -35,6 +35,8 @@ export function useAppChromeLayout() {
   const isFullScreen = useAppStore((s) => s.isFullScreen)
   const settings = useAppStore((s) => s.settings)
   const appRailVisible = useAppStore(selectAppRailVisible)
+  // Zero while the rail auto-hides: it floats over the content instead of taking a column.
+  const appRailWidth = useAppStore(selectAppRailWidth)
   const activePendingCreationId = useAppStore((s) => s.activePendingCreationId)
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
   const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
@@ -91,7 +93,7 @@ export function useAppChromeLayout() {
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(SYNC_FIT_PANES_EVENT))
-  }, [sidebarOpen, rightSidebarOpen])
+  }, [sidebarOpen, rightSidebarOpen, appRailWidth])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
   const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
@@ -124,10 +126,9 @@ export function useAppChromeLayout() {
     activePendingCreationId,
     activeTabCanExpand,
     appRailVisible,
+    appRailWidth,
     // Tab strips start right of the rail, so they only reserve the header's overhang past it.
-    collapsedSidebarHeaderWidth: appRailVisible
-      ? Math.max(0, collapsedSidebarHeaderWidth - APP_RAIL_WIDTH)
-      : collapsedSidebarHeaderWidth,
+    collapsedSidebarHeaderWidth: Math.max(0, collapsedSidebarHeaderWidth - appRailWidth),
     creationLayoutActive,
     hasActiveWorktree,
     isFullScreen,

@@ -144,10 +144,14 @@ export function useNativeChatComposerKeyDown({
         }
         return
       }
-      // An open picker keeps Shift+Tab for focus and Enter for its own choice.
-      // markdownKeyEdit takes code fences, Shift+Enter, and a Tab that can nest. List shortcuts cover the rest.
+      // An open picker keeps Shift+Tab for focus and Enter for its own choice; active recall keeps ArrowDown.
+      // markdownKeyEdit takes fences, Shift+Enter, a nesting Tab, and arrows off a trailing fence. List shortcuts cover the rest.
+      const recallingDown =
+        event.key === 'ArrowDown' &&
+        Boolean(recallRef.current && isNativeChatRecallActive(recallRef.current.position, draft))
       const input = inputRef?.current ?? null
-      const markdown = autocomplete.mode === 'none' ? markdownKeyOutcome(event, input) : null
+      const markdown =
+        autocomplete.mode === 'none' && !recallingDown ? markdownKeyOutcome(event, input) : null
       if (markdown === 'applied') {
         event.preventDefault()
         return
@@ -242,7 +246,10 @@ function markdownKeyOutcome(
   input: NativeChatComposerInput | null
 ): 'applied' | 'blocked' | null {
   const { key, shiftKey } = event
-  if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
+  if (key !== 'Enter' && key !== 'Tab' && key !== 'ArrowDown' && key !== 'ArrowRight') {
+    return null
+  }
+  if (!input?.applyTextEdit || input.disabled) {
     return null
   }
   if (event.altKey || event.metaKey || event.ctrlKey) {

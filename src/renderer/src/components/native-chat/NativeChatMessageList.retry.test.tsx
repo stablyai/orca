@@ -21,6 +21,11 @@ import { selectStructuredAgentTurnActivity } from '../../../../shared/native-cha
 import { NativeChatMessageList } from './NativeChatMessageList'
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 
+// The window is active: these checks cover retry lines, not the New divider's away state.
+vi.mock('@/lib/window-activity/use-window-active', () => ({
+  useWindowActive: (enabled: boolean) => enabled
+}))
+
 const BASE_TIME = 1_700_000_000_000
 const TURN_ID = 'turn-1'
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
@@ -7,11 +7,16 @@ import {
   automationScheduleSpreadMs,
   MAX_SCHEDULE_SPREAD_MS
 } from '../../shared/automations/scheduling/automation-schedule-spread'
+import { WAIT_EXPIRY_MS } from '../../shared/automation-once'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { earliestWslHostAutomationDue } from '../wsl/host-lifecycle/wsl-host-automation-wake'
-import { restartCatchUpDecision } from './dispatch/automation-restart-catch-up'
-import { automationIsDue } from './automation-due-runs'
+import {
+  pickRestartCatchUpRuns,
+  restartCatchUpDecision
+} from './dispatch/automation-restart-catch-up'
+import { automationIsDue, runOnceDue } from './automation-due-runs'
+import type { AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
 const DTSTART = Date.UTC(2026, 0, 1)
@@ -149,5 +154,194 @@ describe('WSL host wake during a run spread', () => {
     expect(due!.wakeUntil).toBeGreaterThan(
       HOUR_START + 3_600_000 + 720 * 60_000 + MAX_SCHEDULE_SPREAD_MS
     )
+  })
+})
+
+describe('runOnceDue expiry without a deadline', () => {
+  function waitContext(automation: Automation) {
+    const runs: AutomationRun[] = []
+    const expire = vi.fn(async () => undefined)
+    let refusal: { error: string } | null = null
+    const dispatched: AutomationRun[] = []
+    const ctx: AutomationTriggerRunContext = {
+      store: {
+        listAutomations: () => [automation],
+        listAutomationRuns: () => runs,
+        getLatestAutomationOccurrence: () => null,
+        getAutomationScheduleSpreadMs: () => 0
+      },
+      runs: {
+        createRun: async (_automation, scheduledFor, trigger = 'scheduled') => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue and onceClaimed read only these fields
+          const run = {
+            id: `run-${runs.length + 1}`,
+            automationId: automation.id,
+            trigger,
+            scheduledFor,
+            status: 'pending'
+          } as AutomationRun
+          runs.push(run)
+          return run
+        },
+        repeatSkip: async (_id, error) => {
+          const last = runs.at(-1)
+          return last?.status.startsWith('skipped_') && last.error === error ? last : null
+        },
+        updateRun: async () => {
+          throw new Error('unexpected updateRun')
+        },
+        commitRun: async () => {
+          throw new Error('unexpected commitRun')
+        },
+        advanceNextRun: async () => automation,
+        foldEvent: async () => null
+      },
+      wakeGateDelayMs: 0,
+      inLane: (_id, operation) => operation(),
+      resolveTarget: () =>
+        refusal
+          ? { ok: false, error: refusal.error }
+          : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue passes target straight to describeRefusal/dispatch
+            ({ ok: true, cwd: '/bot' } as ReturnType<AutomationTriggerRunContext['resolveTarget']>),
+      describeRefusal: async () => refusal,
+      dispatch: async (_automation, run) => {
+        if (refusal) {
+          run.status = 'skipped_unavailable'
+          run.error = refusal.error
+          return run
+        }
+        run.status = 'completed'
+        dispatched.push(run)
+        return run
+      },
+      launch: () => undefined,
+      once: { expire, remove: async () => undefined }
+    }
+    return {
+      ctx,
+      runs,
+      expire,
+      dispatched,
+      setRefusal: (next: { error: string } | null) => {
+        refusal = next
+      }
+    }
+  }
+
+  function noByWait(withBot: boolean): Automation {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runOnceDue reads only these fields
+    return {
+      id: 'wait-1',
+      enabled: true,
+      createdAt: DTSTART,
+      once: {},
+      ...(withBot ? { bot: { botId: 'b1', runsIn: 'chat', resultsTo: 'chat' } } : {})
+    } as Automation
+  }
+
+  it('wakes a bot wait with no --by once at 30-day expiry instead of expiring silently', async () => {
+    const automation = noByWait(true)
+    const { ctx, runs, expire, dispatched } = waitContext(automation)
+    const expiryAt = DTSTART + WAIT_EXPIRY_MS
+
+    await runOnceDue(ctx, automation.id, expiryAt - 1)
+    expect(runs).toHaveLength(0)
+    expect(expire).not.toHaveBeenCalled()
+
+    await runOnceDue(ctx, automation.id, expiryAt)
+    await runOnceDue(ctx, automation.id, expiryAt + 60_000)
+
+    expect(expire).not.toHaveBeenCalled()
+    expect(dispatched).toHaveLength(1)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({ trigger: 'scheduled', scheduledFor: expiryAt })
+  })
+
+  it('folds repeated refusals on a dead target and retries once the target recovers', async () => {
+    const automation = noByWait(true)
+    const { ctx, runs, expire, dispatched, setRefusal } = waitContext(automation)
+    const expiryAt = DTSTART + WAIT_EXPIRY_MS
+
+    setRefusal({ error: 'Bot is paused.' })
+    await runOnceDue(ctx, automation.id, expiryAt)
+    await runOnceDue(ctx, automation.id, expiryAt + 60_000)
+    await runOnceDue(ctx, automation.id, expiryAt + 120_000)
+
+    expect(expire).not.toHaveBeenCalled()
+    expect(dispatched).toHaveLength(0)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.status).toBe('skipped_unavailable')
+
+    setRefusal(null)
+    await runOnceDue(ctx, automation.id, expiryAt + 180_000)
+    await runOnceDue(ctx, automation.id, expiryAt + 240_000)
+
+    expect(dispatched).toHaveLength(1)
+    expect(runs).toHaveLength(2)
+    expect(runs[1]).toMatchObject({
+      trigger: 'scheduled',
+      scheduledFor: expiryAt,
+      status: 'completed'
+    })
+  })
+
+  it('still expires a non-bot wait with no --by unrun, unless claimed before lane entry', async () => {
+    const automation = noByWait(false)
+    const { ctx, runs, expire, dispatched } = waitContext(automation)
+
+    // A stale empty snapshot must not expire a wait claimed by an event before lane entry.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: onceClaimed reads only trigger and status
+    runs.push({
+      id: 'event-run-1',
+      automationId: automation.id,
+      trigger: 'event',
+      status: 'pending'
+    } as AutomationRun)
+    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS, [])
+    expect(expire).not.toHaveBeenCalled()
+
+    runs.length = 0
+    await runOnceDue(ctx, automation.id, DTSTART + WAIT_EXPIRY_MS, [])
+
+    expect(expire).toHaveBeenCalledTimes(1)
+    expect(runs).toHaveLength(0)
+    expect(dispatched).toHaveLength(0)
+  })
+
+  it('catches up an unclaimed pending scheduled run for an enabled once wait across restart', () => {
+    const enabledWait = noByWait(true)
+    const disabledWait = { ...enabledWait, id: 'wait-disabled', enabled: false }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restart catch-up reads only these fields
+    const pendingRun = {
+      id: 'run-pending',
+      automationId: enabledWait.id,
+      trigger: 'scheduled',
+      status: 'pending',
+      scheduledFor: DTSTART + WAIT_EXPIRY_MS
+    } as AutomationRun
+    const disabledRun = { ...pendingRun, id: 'run-disabled', automationId: disabledWait.id }
+
+    const picked = pickRestartCatchUpRuns([enabledWait, disabledWait], [pendingRun, disabledRun])
+    expect([...picked.keys()]).toEqual([enabledWait.id])
+    expect(
+      restartCatchUpDecision({
+        automation: enabledWait,
+        run: pendingRun,
+        now: DTSTART + WAIT_EXPIRY_MS + 60_000,
+        wakeGateDelayMs: 0,
+        latestOccurrence: null,
+        heldSpreadMs: 0
+      })
+    ).toBe('launch')
+    expect(
+      restartCatchUpDecision({
+        automation: disabledWait,
+        run: disabledRun,
+        now: DTSTART + WAIT_EXPIRY_MS + 60_000,
+        wakeGateDelayMs: 0,
+        latestOccurrence: null,
+        heldSpreadMs: 0
+      })
+    ).toBe('strand')
   })
 })

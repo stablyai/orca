@@ -7,6 +7,7 @@ import {
   extractOscScanTail
 } from '../../../daemon/emulation/osc7-uri-extraction'
 import { parseFileUriPathParts } from '../../../daemon/emulation/osc7-file-uri'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
@@ -50,13 +51,17 @@ export abstract class OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector
     const uri = extractLastOsc7Uri(input)
     const pty = this.ptysById.get(ptyId)
     const pathFlavor = this.pathFlavorForPty(pty)
+    const worktreePath = pty?.worktreeId
+      ? splitWorktreeIdForFilesystem(pty.worktreeId)?.worktreePath
+      : undefined
     return uri
       ? parseFileUriPathParts(uri, {
           pathFlavor,
           remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
           wslDistro: pty?.connectionId
             ? undefined
-            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined)
+            : (this.wslDistroByPtyId.get(ptyId) ?? pty?.wslDistro ?? undefined),
+          uncHost: worktreePath ? extractUncShareHost(worktreePath) : undefined
         })
       : null
   }

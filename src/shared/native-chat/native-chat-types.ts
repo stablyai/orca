@@ -75,6 +75,8 @@ export type NativeChatTextBlock = {
   failure?: AgentSessionFailureFact
   /** Host also published live retry activity for this root retry row; transcript hides it. */
   liveRetryShown?: true
+  /** On a CI result line: when Orca recorded the result, shown as the line's time. */
+  ciResultAt?: number
   /** On the line about a reply Orca's own stop cut off: why, and the turn it cut. */
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
@@ -335,6 +337,9 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   /** Client-derived submission facts; never persisted and independent of transcript placement. */
   deliveryState?: 'pending' | 'unknown'
   queuedMessageId?: string
+  /** A person's steer the host holds, under `queuedMessageId`, until the running turn takes it in:
+   *  drawn as sent, though still queued, and read by a question card as its queue card. */
+  steers?: true
   /** Unsent rows belong to no turn. Draw at journal position, or after the conversation when unplaced. */
   unsent?: true
   /** This client's send, made while the chat read Stopping, that the host has not recorded yet. */

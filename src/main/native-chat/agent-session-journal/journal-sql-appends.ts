@@ -227,8 +227,10 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'stop-accept', ...input }, receipted(receipt)))
   }
 
-  /** Return the physical handover position only when this receipt newly accepts the send. */
-  settleLateDispatch(input: JournalLateDispatchInput): Promise<AgentJournalCursor | undefined> {
+  /** Return the physical handover position and fence only when this receipt newly accepts the send. */
+  settleLateDispatch(
+    input: JournalLateDispatchInput
+  ): Promise<(AgentJournalCursor & { fence?: number }) | undefined> {
     return this.answerOf(this.write({ kind: 'late-dispatch', input }))
   }
 

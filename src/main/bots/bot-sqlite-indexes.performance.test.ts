@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import type { BotItemBotActor } from './bot-items-input'
-import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
+import { readBotActiveWork } from './bot-active-work-read'
+import { BOT_ITEMS_MIGRATIONS, type BotItemRecord, migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-items-writes'
 import { BotWorkStore } from './bot-work-store'
@@ -31,6 +32,7 @@ describe('bot SQLite partial/covering index query plans', () => {
   }
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     for (const item of disposables.splice(0)) {
       item.dispose()
@@ -325,5 +327,123 @@ describe('bot SQLite partial/covering index query plans', () => {
     expect(
       plan.some((line) => line.includes('USING COVERING INDEX idx_items_needs_you_snoozed'))
     ).toBe(true)
+  })
+
+  it('seeks stale Planned items via partial planned-activity indexes without temp B-tree sorting', () => {
+    const path = tempDbPath('bot-items-planned.sqlite')
+    const store = BotItemsStore.open(path)
+    disposables.push(store)
+
+    const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+    store.list({
+      botId: BOT.botId,
+      statuses: ['planned'],
+      order: 'asc',
+      activeAtMost: 1_000,
+      skipCounts: true,
+      limit: 12
+    })
+    const everyoneSql = String(prepare.mock.calls.at(-1)?.[0])
+    store.list({
+      botId: BOT.botId,
+      statuses: ['planned'],
+      actsForAccounts: null,
+      order: 'asc',
+      activeAtMost: 1_000,
+      skipCounts: true,
+      limit: 12
+    })
+    const ownerSql = String(prepare.mock.calls.at(-1)?.[0])
+    prepare.mockRestore()
+
+    const db = new SyncDatabase(path)
+    disposables.push({ dispose: () => db.close() })
+    const everyonePlan = explainPlan(db, everyoneSql, BOT.botId, 1_000, 12)
+    expect(
+      everyonePlan.some((line) => line.includes('USING INDEX idx_items_planned_activity'))
+    ).toBe(true)
+    expect(everyonePlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+
+    const ownerPlan = explainPlan(db, ownerSql, BOT.botId, 1_000, 12)
+    expect(
+      ownerPlan.some((line) => line.includes('USING INDEX idx_items_planned_owner_activity'))
+    ).toBe(true)
+    expect(ownerPlan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+  })
+
+  it('#59325: skips view hydration and extra recounts for quiet Planned backlog', async () => {
+    const store = BotItemsStore.open(':memory:')
+    disposables.push(store)
+    const day = 24 * 60 * 60_000
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+
+    store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Stale planned',
+        status: 'planned',
+        links: []
+      },
+      BOT,
+      now - 20 * day
+    )
+    for (let i = 0; i < 12; i += 1) {
+      store.add(
+        {
+          ownerBotId: BOT.botId,
+          chatId: BOT.chatId,
+          source: { kind: 'home', title: null },
+          title: `Fresh planned ${i}`,
+          status: 'planned',
+          links: []
+        },
+        BOT,
+        now - i * 60_000
+      )
+    }
+
+    const viewed: number[] = []
+    const queries: Parameters<BotItemsStore['list']>[0][] = []
+    const makeRuntime = (itemsStale: 5 | 'never') =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
+      ({
+        bots: { list: () => [{ id: BOT.botId, itemsStale }] },
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => {
+              queries.push(query)
+              return store.list(query)
+            }
+          }),
+          views: async (records: BotItemRecord[]) => {
+            viewed.push(...records.map((record) => record.number))
+            return records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId, kind: 'home' as const, title: 'Home Chat' }
+            }))
+          }
+        },
+        botWork: { listActive: async () => [] }
+      }) as never
+
+    const scope = { items: { kind: 'everyone' as const }, workers: false }
+    await readBotActiveWork(makeRuntime(5), BOT.botId, scope)
+    expect(viewed).toEqual([1])
+    expect(queries.find((q) => q.statuses[0] === 'planned')).toMatchObject({
+      order: 'asc',
+      skipCounts: true
+    })
+
+    viewed.length = 0
+    queries.length = 0
+    await readBotActiveWork(makeRuntime('never'), BOT.botId, scope)
+    expect(viewed).toEqual([])
+    expect(queries.some((q) => q.statuses[0] === 'planned')).toBe(false)
   })
 })

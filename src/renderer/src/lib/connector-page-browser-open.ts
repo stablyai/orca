@@ -10,9 +10,14 @@ import type { BrowserOpenResult } from './browser/navigation/browser-link-destin
 import { captureBrowserLinkReveal } from './browser/navigation/browser-link-reveal'
 import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-link-routing'
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
+import { resolveSshWorkspaceBrowserRouteEligibility } from './browser/workspace/ssh-workspace-browser-route-eligibility'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
-import type { ConnectorBrowser } from './connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser,
+  type ConnectorPageReturn
+} from './connector-page-browser-policy'
 
 const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open')
 
@@ -38,18 +43,32 @@ async function openInBotWorkspace(
   }
   const listed = readBots().find((candidate) => isSameBot(candidate, bot))
   const host = parseRoutableExecutionHostId(bot.hostId)
-  if (!listed || !host || host.kind === 'runtime') {
+  if (!host) {
     return null
   }
-  const workspaceId = folderWorkspaceKey(listed.folderWorkspaceId)
-  const route = resolveWorktreeOperationRoute(useAppStore.getState(), workspaceId)
-  if (route?.executionHostId !== host.id || route.runtimeEnvironmentId !== null) {
+  const state = useAppStore.getState()
+  const workspaceId = listed ? folderWorkspaceKey(listed.folderWorkspaceId) : null
+  const route = workspaceId ? resolveWorktreeOperationRoute(state, workspaceId) : null
+  if (!workspaceId || !route) {
+    return host.kind === 'runtime' ? openInFloatingWorkspace(url, signal) : null
+  }
+  const environmentId = host.kind === 'runtime' ? host.environmentId : null
+  if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
     return null
+  }
+  // An SSH deployment with routing on has no desktop-egress browser route in its workspace.
+  if (
+    host.kind === 'runtime' &&
+    resolveSshWorkspaceBrowserRouteEligibility(host.id, state.settings, state.runtimeEnvironments)
+      ?.eligible
+  ) {
+    return openInFloatingWorkspace(url, signal)
   }
   const opened = await openWorkspaceBrowserTabForLink({
     workspaceId,
     url,
     intent: { kind: 'url' },
+    ...(host.kind === 'runtime' ? { browseFromThisDevice: true } : {}),
     ...(host.kind === 'ssh'
       ? { expectedSshConnectionId: host.targetId, allowSshDeviceBrowser: true }
       : {}),
@@ -62,19 +81,18 @@ async function openInBotWorkspace(
   if (opened.status !== 'opened') {
     return null
   }
-  const state = useAppStore.getState()
+  const current = useAppStore.getState()
   const { worktreeId, groupId, unifiedTabId } = opened.result
-  const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
-  return state.activeView === 'terminal' &&
-    state.activeWorktreeId === worktreeId &&
-    state.activeGroupIdByWorktree[worktreeId] === groupId &&
+  const group = current.groupsByWorktree[worktreeId]?.find((entry) => entry.id === groupId)
+  return current.activeView === 'terminal' &&
+    current.activeWorktreeId === worktreeId &&
+    current.activeGroupIdByWorktree[worktreeId] === groupId &&
     group?.activeTabId === unifiedTabId
     ? opened.result
     : null
 }
 
-// Paired desktops can have no local workspace. Keep their temporary local browser path here.
-async function openPairedBotPageOnThisComputer(
+async function openInFloatingWorkspace(
   url: string,
   signal: AbortSignal
 ): Promise<BrowserOpenResult | null> {
@@ -128,13 +146,16 @@ function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<b
 
 export async function openConnectorPageIn(
   destination: ConnectorBrowser,
-  bot: BotRef,
+  bot: BotRef | null,
   url: string,
   signal: AbortSignal,
   {
+    keepView,
     onOpenedInOrca,
     onBeforeWorkspaceReveal
   }: {
+    /** Some setup dialogs belong to the current view and must survive opening the local browser. */
+    keepView?: boolean
     onOpenedInOrca?: (localPage?: BrowserOpenResult) => void
     onBeforeWorkspaceReveal?: () => void
   } = {}
@@ -142,36 +163,68 @@ export async function openConnectorPageIn(
   if (signal.aborted) {
     return false
   }
-  if (destination === 'regular') {
-    return openSystemHttpLinkReportingOutcome(url)
-  }
-  if (destination === 'paired') {
-    const opened = bot.hostId !== 'local' && (await openOnBotHost(bot, url, signal))
-    if (opened && !signal.aborted) {
-      onOpenedInOrca?.()
-      return true
-    }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    showBrowserOpenFailure(null)
     return false
   }
-  let localPage: BrowserOpenResult | null
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    showBrowserOpenFailure(null)
+    return false
+  }
+  if (destination === 'regular') {
+    return openSystemHttpLinkReportingOutcome(parsed.href)
+  }
+  if (!bot) {
+    return false
+  }
   try {
-    localPage =
-      parseRoutableExecutionHostId(bot.hostId)?.kind === 'runtime'
-        ? await openPairedBotPageOnThisComputer(url, signal)
-        : await openInBotWorkspace(bot, url, signal, onBeforeWorkspaceReveal)
+    if (destination === 'paired') {
+      if (bot.hostId === 'local') {
+        return false
+      }
+      // The host opener brings workspace tabs forward before requesting the remote page.
+      if (useAppStore.getState().activeView !== 'terminal') {
+        onBeforeWorkspaceReveal?.()
+      }
+      const opened = await openOnBotHost(bot, parsed.href, signal)
+      if (opened && !signal.aborted) {
+        onOpenedInOrca?.()
+        return true
+      }
+      return false
+    }
+    const localPage = await (keepView
+      ? openInFloatingWorkspace(parsed.href, signal)
+      : openInBotWorkspace(bot, parsed.href, signal, onBeforeWorkspaceReveal))
+    if (signal.aborted) {
+      return false
+    }
+    if (!localPage) {
+      showBrowserOpenFailure(null)
+      return false
+    }
+    onOpenedInOrca?.(localPage)
+    return true
   } catch (error) {
     if (!signal.aborted) {
       showBrowserOpenFailure(error)
     }
     return false
   }
-  if (signal.aborted) {
-    return false
-  }
-  if (!localPage) {
-    showBrowserOpenFailure(null)
-    return false
-  }
-  onOpenedInOrca?.(localPage)
-  return true
+}
+
+export function openConnectorPageByDefault(
+  returnKind: ConnectorPageReturn,
+  bot: BotRef | null,
+  url: string,
+  { googleBacked, signal }: { googleBacked?: boolean; signal?: AbortSignal } = {}
+): Promise<boolean> {
+  const [destination] = connectorBrowserChoices(returnKind, {
+    hostId: bot?.hostId ?? 'local',
+    googleBacked
+  })
+  return openConnectorPageIn(destination, bot, url, signal ?? new AbortController().signal)
 }

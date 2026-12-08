@@ -23,6 +23,7 @@ export type NativeChatRowContentMetrics = {
   toolCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
+  backgroundTaskCount: number
 }
 
 export type NativeChatRowChromeMetrics = {
@@ -40,6 +41,9 @@ export type NativeChatRowTypography = {
   charsPerLine: number
   /** Spacing and controls relative to the default; bounded separately from message text. */
   spacingScale: number
+  /** No pointer hovers here (touch), so every reply keeps its action row in flow; elsewhere only
+   *  the latest does and earlier ones show theirs over the gap below. */
+  noHover?: boolean
 }
 export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   lineHeightPx: 22,
@@ -47,7 +51,10 @@ export const DEFAULT_ROW_TYPOGRAPHY: NativeChatRowTypography = {
   spacingScale: 1
 }
 const PROSE_MIN_LINES = 1
-const USER_BUBBLE_CHROME_PX = 32
+/** The bubble's padding; its hover-only copy and time row takes no height where a pointer hovers. */
+const USER_BUBBLE_CHROME_PX = 20
+/** That row in flow where nothing hovers: its 24px buttons and the 2px gap above them. */
+const USER_META_ROW_PX = 26
 const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
@@ -59,14 +66,16 @@ const COMPACT_AGENT_MESSAGE_PX = 24
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
+/** A turn's "Worked for" bar (`min-h-6`). */
+const TURN_BAR_PX = 24
 const TURN_DIFF_PX = 28
 const RECEIPT_PX = 56
-/** How far assistant prose's controls hang below the row (`-mb-1`) when they may; a row that keeps
- *  them in flow is that much taller. */
-const AGENT_CONTROLS_OVERHANG_PX = 4
+/** The response's action row under its words (`h-5`). */
+const AGENT_CONTROLS_PX = 20
 const ROW_MIN_PX = 24
-/** Charge internal gap-5 only; the virtualizer owns inter-row gaps, which would otherwise compound drift. */
-export const NATIVE_CHAT_ROW_GAP_PX = 20
+/** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
+ *  gaps, which would otherwise compound drift. */
+export const NATIVE_CHAT_ROW_GAP_PX = 16
 // Cap estimates to keep scrolling usable; mounted measurements may legitimately exceed this limit.
 const ROW_MAX_PX = 1600
 
@@ -132,7 +141,8 @@ export function nativeChatRowContentMetrics(
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
-    subagentGroupCount: content.subagentGroups.length
+    subagentGroupCount: content.subagentGroups.length,
+    backgroundTaskCount: content.backgroundTasks.length
   }
   metricsCache.set(message, {
     charsPerLine: typography.charsPerLine,
@@ -154,19 +164,41 @@ export function nativeChatWorkRunContentMetrics(
     userFolds: false,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
-    subagentGroupCount: 0
+    subagentGroupCount: 0,
+    backgroundTaskCount: 0
   }
 }
 
-/** A row estimate with its response controls in flow, for a row estimated with them hanging. */
-export function nativeChatRowHeightWithControlsInFlow(
+/** A row estimate with its response's action row under it. */
+export function nativeChatRowHeightWithControls(
   estimatedHeight: number,
   typography = DEFAULT_ROW_TYPOGRAPHY
 ): number {
-  return Math.min(
-    ROW_MAX_PX,
-    estimatedHeight + AGENT_CONTROLS_OVERHANG_PX * typography.spacingScale
+  return Math.min(ROW_MAX_PX, estimatedHeight + AGENT_CONTROLS_PX * typography.spacingScale)
+}
+
+/** Whether the row draws work (thoughts, tool runs, subagent or task rows) and no words or images. */
+export function nativeChatMetricsDrawOnlyWork(metrics: NativeChatRowContentMetrics): boolean {
+  return (
+    metrics.role === 'reasoning' || (!nativeChatMetricsDrawProse(metrics) && drawsWork(metrics))
   )
+}
+
+/** Whether the row's last drawn part is work: an assistant row draws its tool run after its words,
+ *  and the journal writes task and subagent rows as system rows. */
+export function nativeChatMetricsEndOnWork(metrics: NativeChatRowContentMetrics): boolean {
+  return (
+    metrics.role === 'reasoning' ||
+    ((metrics.role === 'assistant' || metrics.role === 'system') && drawsWork(metrics))
+  )
+}
+
+export function nativeChatMetricsDrawProse(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.role !== 'reasoning' && (metrics.textLines > 0 || metrics.imageCount > 0)
+}
+
+function drawsWork(metrics: NativeChatRowContentMetrics): boolean {
+  return metrics.toolCount + metrics.subagentGroupCount + metrics.backgroundTaskCount > 0
 }
 
 export function estimateNativeChatRowHeight(
@@ -181,7 +213,8 @@ export function estimateNativeChatRowHeight(
     height = RECEIPT_PX * scale
     partCount = 1
   } else if (chrome.folded === true) {
-    height = content.subagentGroupCount * STATUS_ROW_PX * scale
+    // A folded row still draws the subagent and task rows it keeps.
+    height = (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   } else if (content.compactAgentMessage) {
     height = COMPACT_AGENT_MESSAGE_PX * scale
@@ -196,7 +229,7 @@ export function estimateNativeChatRowHeight(
           ? (NATIVE_CHAT_USER_MESSAGE_FOLDED_PX + USER_FOLD_TOGGLE_PX) * scale
           : content.textLines * typography.lineHeightPx
     if (content.role === 'user' && content.textLines > 0) {
-      height += USER_BUBBLE_CHROME_PX * scale
+      height += (USER_BUBBLE_CHROME_PX + (typography.noHover ? USER_META_ROW_PX : 0)) * scale
     }
     if (content.imageCount > 0) {
       height += IMAGE_STRIP_PX * scale
@@ -205,11 +238,11 @@ export function estimateNativeChatRowHeight(
       // A run is one collapsed header by default; its members only exist while open.
       height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
     }
-    height += content.subagentGroupCount * STATUS_ROW_PX * scale
+    height += (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0
   }
   if (chrome.hasStatus) {
-    height += STATUS_ROW_PX * scale
+    height += TURN_BAR_PX * scale
     partCount += 1
   }
   if (chrome.hasTurnDiff) {

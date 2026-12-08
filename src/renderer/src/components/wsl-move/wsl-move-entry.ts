@@ -1,7 +1,7 @@
 /**
  * The move dialog's entry points (host row, project menu, project runtime setting). Each is
  * offered only where WSL hosts are: the internal gate open (the preload omits the API otherwise)
- * and the Experimental switch on. Main refuses every call with the gate closed regardless.
+ * and the WSL hosts switch on. Main refuses every call with the gate closed regardless.
  */
 import { useAppStore } from '@/store'
 import {

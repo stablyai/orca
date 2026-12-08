@@ -14,16 +14,23 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { canonicalPath, readRecoveryHistory } from './account-recovery-history'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
+import {
+  pickAutomaticSwitchSkipReason,
+  type AutomaticAccountSwitchSkipReason
+} from './automatic-switch-reason'
 
 export type AccountCandidateSettings = Partial<
   Pick<
@@ -31,6 +38,7 @@ export type AccountCandidateSettings = Partial<
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
+    | 'pausedAccounts'
     | 'managedAccountDisplayNames'
   >
 >
@@ -50,15 +58,27 @@ export function hostCooldownAccountKey(
     : accountId
 }
 
-function freshAccountReading(
+function latestAccountReading(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
-  accountId: string | null,
-  now: number
+  accountId: string | null
 ) {
-  const reading =
-    observations &&
-    getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
-  return reading && now - reading.updatedAt <= STALE_THRESHOLD_MS ? reading : null
+  return (
+    (observations &&
+      getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })) ??
+    null
+  )
+}
+
+/** A confirmed sign-out holds until the account signs in again, however old. A `stale-token` 401
+ *  may be a lapsed access token the CLI renews on its next run, so it vetoes only while fresh. */
+function readingNeedsSignIn(
+  provider: OrderedAccountProvider,
+  reading: ProviderRateLimits
+): boolean {
+  const failure = reading.usageMetadata?.failureKind
+  return provider === 'claude'
+    ? failure === 'missing-credentials'
+    : reading.status === 'error' && failure !== 'stale-token' && isCodexUsageSignInRequired(reading)
 }
 
 const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =>
@@ -66,9 +86,14 @@ const recoveryModelWindow = (chats: readonly { record: AgentSessionRecord }[]) =
     ? 'fableWeekly'
     : undefined
 
+export type NextHostAccountResolution =
+  | { candidate: AccountCandidate }
+  | { reason: AutomaticAccountSwitchSkipReason }
+
 /** First later saved signed-in account in order that can open history and is not cooling down.
- *  A fresh existing observation may veto when it shows spent; unknown is eligible. */
-export async function selectNextHostAccount(input: {
+ *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
+ *  one vetoes until the account signs in again. */
+export async function resolveNextHostAccount(input: {
   provider: OrderedAccountProvider
   settings: AccountCandidateSettings
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
@@ -78,15 +103,16 @@ export async function selectNextHostAccount(input: {
   affectedChats: readonly { record: AgentSessionRecord; transcriptPath?: string }[]
   now: number
   assertCurrent?: () => void
-}): Promise<AccountCandidate | undefined> {
+}): Promise<NextHostAccountResolution> {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
   const candidates = accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
-    return undefined
+    return { reason: 'no-other-account' }
   }
+  const paused = readPausedAccountIds(settings, provider)
   let history: Awaited<ReturnType<typeof readRecoveryHistory>> | undefined
   let currentHome: string | undefined
   const sourceKey = hostCooldownAccountKey(
@@ -99,6 +125,7 @@ export async function selectNextHostAccount(input: {
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const modelWindow = recoveryModelWindow(input.affectedChats)
   const names = settings.managedAccountDisplayNames
+  const flags = { historyBlocked: false, coolingDown: false, notSignedIn: false, paused: false }
 
   for (const account of candidates) {
     input.assertCurrent?.()
@@ -111,6 +138,10 @@ export async function selectNextHostAccount(input: {
     if (!canReadLogin) {
       continue
     }
+    if (paused.has(account.id)) {
+      flags.paused = true
+      continue
+    }
     const login =
       'managedHomePath' in account
         ? {
@@ -120,10 +151,11 @@ export async function selectNextHostAccount(input: {
           }
         : await readClaudeLogin?.(account)
     if (!login) {
+      flags.notSignedIn = true
       continue
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
-    if (candidateKey === sourceKey || (cooldowns?.[candidateKey] ?? 0) > now) {
+    if (candidateKey === sourceKey) {
       continue
     }
     currentHome ??=
@@ -135,33 +167,51 @@ export async function selectNextHostAccount(input: {
     ) {
       continue
     }
-    const reading = freshAccountReading(observations, login.covered ? null : account.id, now)
-    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+    if ((cooldowns?.[candidateKey] ?? 0) > now) {
+      flags.coolingDown = true
       continue
     }
-    const failure = reading?.usageMetadata?.failureKind
+    const latest = latestAccountReading(observations, login.covered ? null : account.id)
+    const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
+    if (subscriptionSpentUntil(reading, modelWindow, now) !== undefined) {
+      flags.coolingDown = true
+      continue
+    }
     const authRejected =
-      (failure === 'stale-token' || failure === 'missing-credentials') &&
-      reading !== null &&
-      account.lastAuthenticatedAt <= reading.updatedAt
+      (latest !== null &&
+        readingNeedsSignIn(provider, latest) &&
+        account.lastAuthenticatedAt <= latest.updatedAt) ||
+      (reading?.usageMetadata?.failureKind === 'stale-token' &&
+        account.lastAuthenticatedAt <= reading.updatedAt)
     if (authRejected || (await login.checkLogin?.()) !== true) {
+      flags.notSignedIn = true
       continue
     }
     history ??= await readRecoveryHistory(provider, input.affectedChats, input.assertCurrent)
     if (history === 'blocked') {
-      return undefined
+      return { reason: 'history-cannot-move' }
     }
     const canOpen =
       history === 'reachable' ||
       (typeof history === 'object' &&
         history.projects === (await resolveHome(join(login.home, 'projects'))))
     if (!canOpen) {
+      flags.historyBlocked = true
       continue
     }
     return {
-      id: account.id,
-      label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+      candidate: {
+        id: account.id,
+        label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
+      }
     }
   }
-  return undefined
+  return { reason: pickAutomaticSwitchSkipReason(flags) }
+}
+
+export async function selectNextHostAccount(
+  input: Parameters<typeof resolveNextHostAccount>[0]
+): Promise<AccountCandidate | undefined> {
+  const result = await resolveNextHostAccount(input)
+  return 'candidate' in result ? result.candidate : undefined
 }

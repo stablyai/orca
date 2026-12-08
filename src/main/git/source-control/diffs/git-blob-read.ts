@@ -16,6 +16,7 @@ import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 
 export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
 
@@ -141,19 +142,34 @@ async function readGitBlob(
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
   const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
-  let raw: Buffer
-  try {
-    // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
-    raw = (await gitExecFileAsyncBuffer(['cat-file', 'blob', '--', spec], readOptions)).stdout
-  } catch (error) {
-    if (isMaxBufferOverflowError(error)) {
-      return TOO_LARGE_BLOB
-    }
-    return {
-      content: '',
-      isBinary: false,
-      exists: false,
-      failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, rev))
+  let raw: Buffer | null = null
+  const batched = await tryReadGitBlobFromBatchPool({
+    worktreePath,
+    oid,
+    spec,
+    maxBytes: MAX_GIT_SHOW_BYTES,
+    options
+  })
+  if (batched.kind === 'too-large') {
+    return TOO_LARGE_BLOB
+  }
+  if (batched.kind === 'blob') {
+    raw = batched.buffer
+  }
+  if (raw === null) {
+    try {
+      // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
+      raw = (await gitExecFileAsyncBuffer(['cat-file', 'blob', '--', spec], readOptions)).stdout
+    } catch (error) {
+      if (isMaxBufferOverflowError(error)) {
+        return TOO_LARGE_BLOB
+      }
+      return {
+        content: '',
+        isBinary: false,
+        exists: false,
+        failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, rev))
+      }
     }
   }
   if (selectedConversion.mode === 'raw') {

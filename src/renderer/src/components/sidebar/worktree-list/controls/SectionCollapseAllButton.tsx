@@ -5,8 +5,12 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import {
+  SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE,
+  SIDEBAR_HEADER_FOLD_REVEAL_CLASS
+} from '../../sidebar-header-reveal'
 
-/** A section header's collapse-all toggle, shown while the header is hovered or holds focus. */
+/** A section header's collapse-all toggle, revealed together with the header's fold chevron. */
 export function SectionCollapseAllButton({
   allCollapsed,
   onToggle,
@@ -36,13 +40,11 @@ export function SectionCollapseAllButton({
       <Tooltip>
         <span
           {...toggleAttributes}
+          {...(announcing ? { [SIDEBAR_HEADER_FOLD_PIN_ATTRIBUTE]: '' } : {})}
           className={cn(
             // Why: the slot keeps its width at rest so revealing it on hover never shifts the title.
             'flex w-6 shrink-0 text-muted-foreground/80 transition-opacity',
-            'can-hover:pointer-events-none can-hover:opacity-0',
-            'can-hover:group-hover/sidebar-header:pointer-events-auto can-hover:group-hover/sidebar-header:opacity-100',
-            'can-hover:focus-within:pointer-events-auto can-hover:focus-within:opacity-100',
-            announcing && 'can-hover:pointer-events-auto can-hover:opacity-100'
+            SIDEBAR_HEADER_FOLD_REVEAL_CLASS
           )}
         >
           <TooltipTrigger asChild>

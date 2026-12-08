@@ -287,7 +287,7 @@ function promptTextPositions(
 /** Puts prompt content in place of the selection as a paste, which undoes on its own. */
 export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {
   const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))
-  view.dispatch(tr.setMeta('uiEvent', 'paste'))
+  view.dispatch(tr.scrollIntoView().setMeta('uiEvent', 'paste'))
 }
 
 /** List shortcuts pass `edits` in walk order. Equal starts keep the earlier edit first, so a number
