@@ -38,16 +38,40 @@ const liveEffort: SessionOptionDescriptor = {
   }
 }
 
+const liveFastMode: SessionOptionDescriptor = {
+  id: 'fastMode',
+  category: 'mode',
+  label: 'Fast mode',
+  transport: 'agent-session',
+  settable: true,
+  valueSource: 'reported',
+  kind: { type: 'boolean', currentValue: true }
+}
+
+const liveServiceTier: SessionOptionDescriptor = {
+  id: 'serviceTier',
+  category: 'mode',
+  label: 'Speed',
+  transport: 'agent-session',
+  settable: true,
+  valueSource: 'reported',
+  kind: {
+    type: 'select',
+    currentValue: 'fast',
+    choices: [
+      { value: 'default', label: 'Standard' },
+      { value: 'fast', label: 'Fast' }
+    ]
+  }
+}
+
 describe('buildHarnessSwitcherChatEntries', () => {
-  it('populates all live model choices on a stub active entry when the launcher has no row for it', () => {
-    const result = buildHarnessSwitcherChatEntries(
-      [],
-      'claude',
-      'claude',
-      'high',
-      liveModel,
-      liveEffort
-    )
+  it('populates live choices on a stub active entry, scoping efforts and Fast/Speed metadata to the current model', () => {
+    const result = buildHarnessSwitcherChatEntries([], 'claude', 'claude', 'high', liveModel, [
+      liveEffort,
+      liveFastMode,
+      liveServiceTier
+    ])
     const active = result.find((entry) => entry.agent === 'claude')
     expect(active?.catalogRead).toBe('settled')
     expect(active?.catalog.origin).toBe('live-session')
@@ -55,7 +79,14 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(models.map((item) => item.id)).toEqual(['claude-sonnet-4-6', 'claude-custom-remote'])
     expect(models[0]?.efforts.map((choice) => choice.value)).toEqual(['medium', 'high'])
     expect(models[0]?.defaultEffort).toBe('high')
+    expect(models[0]?.supportsFastMode).toBe(true)
+    expect(models[0]?.defaultFastMode).toBe(true)
+    expect(models[0]?.serviceTiers).toEqual([{ value: 'fast', label: 'Fast' }])
     expect(models[1]?.description).toBe('Host-only')
+    expect(models[1]?.efforts).toEqual([])
+    expect(models[1]?.defaultEffort).toBeUndefined()
+    expect(models[1]?.supportsFastMode).toBeUndefined()
+    expect(models[1]?.serviceTiers).toBeUndefined()
   })
 
   it('appends missing live model choices without duplicating or overwriting existing catalog entries', () => {
@@ -95,7 +126,7 @@ describe('buildHarnessSwitcherChatEntries', () => {
       'claude',
       'high',
       liveModel,
-      liveEffort
+      [liveEffort, liveFastMode, liveServiceTier]
     )
     const active = result[0]
     expect(active?.catalog.origin).toBe('probe')
@@ -113,7 +144,8 @@ describe('buildHarnessSwitcherChatEntries', () => {
       expect(active?.catalog.models[2]).toMatchObject({
         id: 'claude-custom-remote',
         label: 'Custom Remote Model',
-        description: 'Host-only'
+        description: 'Host-only',
+        efforts: []
       })
     }
   })
