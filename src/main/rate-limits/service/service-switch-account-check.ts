@@ -15,13 +15,6 @@ import {
 const SWITCH_CHECK_RETRY_DELAY_MS = 2_000
 const MAX_SWITCH_ACCOUNT_CHECKS = 64
 
-export type SwitchAccountClaudeReadContext = {
-  allowUsagePanelSupplement: boolean
-  networkProxySettings?: NetworkProxySettings
-  readsByHome: Map<string, Promise<ProviderRateLimits>>
-  rejectedTokensByHome: Map<string, ClaudeRejectedToken>
-}
-
 export type SwitchAccountCheckHost = {
   checks: Map<string, SwitchAccountCheckEntry>
   isEnabled: (provider: 'claude' | 'codex') => boolean
@@ -31,7 +24,12 @@ export type SwitchAccountCheckHost = {
   beginCycle: (provider: 'claude' | 'codex') => { controller: AbortController; signal: AbortSignal }
   finishCycle: (controller: AbortController) => void
   setFetching: (provider: 'claude' | 'codex', accountId: string, active: boolean) => void
-  claudeReadContext: () => SwitchAccountClaudeReadContext
+  claudeReadContext: () => {
+    allowUsagePanelSupplement: boolean
+    networkProxySettings?: NetworkProxySettings
+    readsByHome: Map<string, Promise<ProviderRateLimits>>
+    rejectedTokensByHome: Map<string, ClaudeRejectedToken>
+  }
   networkProxySettings: () => NetworkProxySettings | undefined
   getCachedClaude: (accountId: string) => ProviderRateLimits | null
   applyClaudeReading: (
@@ -53,16 +51,14 @@ function classifySwitchCheckReading(
   reading: ProviderRateLimits
 ): SwitchAccountCheckResult {
   const failure = reading.usageMetadata?.failureKind
-  const rejected =
-    provider === 'codex'
-      ? (reading.status === 'error' &&
-          failure !== 'stale-token' &&
-          isCodexUsageSignInRequired(reading)) ||
-        (reading.status === 'unavailable' &&
-          failure !== 'usage-unavailable' &&
-          /not signed in/i.test(reading.error ?? ''))
-      : failure === 'missing-credentials'
-  if (rejected) {
+  const codexRejected =
+    (reading.status === 'error' &&
+      failure !== 'stale-token' &&
+      isCodexUsageSignInRequired(reading)) ||
+    (reading.status === 'unavailable' &&
+      failure !== 'usage-unavailable' &&
+      /not signed in/i.test(reading.error ?? ''))
+  if (provider === 'codex' ? codexRejected : failure === 'missing-credentials') {
     return { kind: 'rejected', signedOutAt: reading.updatedAt }
   }
   if (
@@ -75,11 +71,10 @@ function classifySwitchCheckReading(
   return { kind: 'unchecked' }
 }
 
-function recordSwitchCheck(
+function setBoundedSwitchCheck(
   checks: Map<string, SwitchAccountCheckEntry>,
   key: string,
-  lastAuthenticatedAt: number,
-  result: SwitchAccountCheckResult
+  entry: SwitchAccountCheckEntry
 ): void {
   checks.delete(key)
   while (checks.size >= MAX_SWITCH_ACCOUNT_CHECKS) {
@@ -89,7 +84,7 @@ function recordSwitchCheck(
     }
     checks.delete(oldest)
   }
-  checks.set(key, { status: 'settled', lastAuthenticatedAt, result, settledAt: Date.now() })
+  checks.set(key, entry)
 }
 
 async function readSingleCodex(
@@ -238,21 +233,18 @@ export function runSwitchAccountCheck(
         if (result.kind === 'skipped' || aborted) {
           host.checks.delete(key)
         } else {
-          recordSwitchCheck(host.checks, key, lastAuthenticatedAt, result)
+          setBoundedSwitchCheck(host.checks, key, {
+            status: 'settled',
+            lastAuthenticatedAt,
+            result,
+            settledAt: Date.now()
+          })
         }
       }
     }
   })()
   if (!settled) {
-    host.checks.delete(key)
-    while (host.checks.size >= MAX_SWITCH_ACCOUNT_CHECKS) {
-      const oldest = host.checks.keys().next().value
-      if (oldest === undefined) {
-        break
-      }
-      host.checks.delete(oldest)
-    }
-    host.checks.set(key, { status: 'in-flight', lastAuthenticatedAt, promise })
+    setBoundedSwitchCheck(host.checks, key, { status: 'in-flight', lastAuthenticatedAt, promise })
     registered = true
   }
   return promise

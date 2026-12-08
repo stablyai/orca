@@ -10,9 +10,9 @@ const ACCOUNT_SETTINGS = {
   activeCodexManagedAccountIdsByRuntime: 'codex'
 } satisfies Partial<Record<keyof GlobalSettings, string>>
 
-function onlySignedOutAtChanged<T extends { signedOutAt?: number }>(
-  before: readonly T[] | undefined,
-  after: readonly T[] | undefined
+function onlySignedOutAtChanged(
+  before: readonly { signedOutAt?: number }[] | undefined,
+  after: readonly { signedOutAt?: number }[] | undefined
 ): boolean {
   if (!before || !after || before.length !== after.length) {
     return false
@@ -40,17 +40,8 @@ export function expireAgentModelCatalogFailuresForSettings(
         if (!(key in updates)) {
           return false
         }
-        if (key === 'claudeManagedAccounts') {
-          return !onlySignedOutAtChanged(
-            previous?.claudeManagedAccounts,
-            updates.claudeManagedAccounts
-          )
-        }
-        if (key === 'codexManagedAccounts') {
-          return !onlySignedOutAtChanged(
-            previous?.codexManagedAccounts,
-            updates.codexManagedAccounts
-          )
+        if (key === 'claudeManagedAccounts' || key === 'codexManagedAccounts') {
+          return !onlySignedOutAtChanged(previous?.[key], updates[key])
         }
         return true
       })
