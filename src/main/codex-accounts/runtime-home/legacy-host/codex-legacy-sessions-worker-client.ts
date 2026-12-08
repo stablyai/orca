@@ -1,6 +1,9 @@
 import { access, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  withTimeout,
+  withTimeoutResult
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import { spawnHeavyWorker } from '../../../utility-worker-host/heavy-worker-spawn'
 import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
 import {
@@ -42,17 +45,19 @@ async function removeCreatedConflictsBounded(
   budgetMs: number,
   removeFile: (path: string) => Promise<void>
 ): Promise<void> {
-  const deadline = Date.now() + budgetMs
+  const deadline = performance.now() + budgetMs
   for (const path of paths) {
-    const remainingMs = deadline - Date.now()
+    const remainingMs = deadline - performance.now()
     if (remainingMs <= 0) {
       break
     }
-    await withTimeout(
+    const result = await withTimeoutResult(
       removeFile(path).catch(() => undefined),
-      remainingMs,
-      undefined
+      remainingMs
     )
+    if (!result.ok) {
+      break
+    }
   }
 }
 
