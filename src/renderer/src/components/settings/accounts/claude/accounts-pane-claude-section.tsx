@@ -32,6 +32,7 @@ import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
+import { getClaudeSystemDefaultSignInWarning } from './claude-account-auth-warning'
 import { getClaudeAccountRuntimeLabel } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
@@ -61,6 +62,17 @@ export function renderClaudeAccountsSection(
     visibleClaudeAccounts,
     wslCapabilitiesLoading
   } = model
+  const { claudeSignInPoll } = model
+  const systemClaudeNeedsSignIn = claudeSignInPoll
+    ? claudeSignInPoll[0] &&
+      getClaudeSystemDefaultSignInWarning({
+        limits: isRemoteAccountScope ? null : claudeSignInPoll[1],
+        target: claudeSignInPoll[2],
+        runtime: accountRuntime,
+        accounts: claudeAccounts,
+        defaultWslDistro: model.wslDistros[0] ?? null
+      }) !== null
+    : false
   // Remote Claude has no targeted select, so System default resets only the shown lane and says so.
   const skipsWslLanes = clearsHiddenWslLanes(
     getSystemDefaultLanes(
@@ -228,6 +240,10 @@ export function renderClaudeAccountsSection(
                     wslDistro: accountRuntime.wslDistro
                   })
                 )
+              }
+              attention={
+                systemClaudeNeedsSignIn &&
+                t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
               }
               selectDisabled={
                 claudeAction !== 'idle' || accountRuntimeUnavailable || shownLaneBlocked
