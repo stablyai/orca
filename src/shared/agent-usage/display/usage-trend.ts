@@ -5,61 +5,26 @@ import {
   type UsageReadingsSnapshot
 } from '../rate-limits/usage-readings-types'
 import { clampUsedPercent, type UsagePercentageDisplay } from './usage-percentage-display'
+import type {
+  UsagePaceBucket,
+  UsageRefillInfo,
+  UsageTrendAccountInput,
+  UsageTrendSample,
+  UsageWindowTrend
+} from './usage-details-view'
+export type {
+  UsagePaceBucket,
+  UsageRefillInfo,
+  UsageTrendAccountInput,
+  UsageTrendSample,
+  UsageWindowTrend
+} from './usage-details-view'
 
 const MIN_MS = 60_000
 const HOUR_MS = 60 * MIN_MS
 const REFILL_CLUSTER_MS = 5 * MIN_MS
 const DAY_ONE_THRESHOLD_SHARE = 0.05
 const TREND_SAMPLES = 24
-
-export type UsageTrendAccountInput = {
-  id: string
-  label: string
-  usedPercent: number | null
-  resetsAt: number | null
-  updatedAt: number
-  stale: boolean
-}
-
-export type UsageTrendSample = {
-  tMs: number
-  pooled: number
-  evenPace: number
-  projected: boolean
-  recorded: boolean
-  perAccount: { id: string; label: string; value: number }[]
-}
-
-export type UsagePaceBucket = {
-  index: number
-  startMs: number
-  endMs: number
-  recorded: boolean
-  future: boolean
-  pooledBurn: number
-  perAccount: { id: string; label: string; burn: number }[]
-}
-
-export type UsageRefillInfo = {
-  inMs: number
-  gainPercent: number
-}
-
-export type UsageWindowTrend = {
-  startMs: number
-  endMs: number
-  nowMs: number
-  windowMinutes: number
-  recordedSinceMs: number | null
-  isDayOne: boolean
-  dottedOrigin: UsageTrendSample | null
-  samples: UsageTrendSample[]
-  projection: UsageTrendSample[]
-  paceBuckets: UsagePaceBucket[]
-  evenPacePerBucket: number
-  nextRefill: UsageRefillInfo | null
-  accountOrder: { id: string; label: string }[]
-}
 
 function toDisplayValue(usedPercent: number, display: UsagePercentageDisplay): number {
   const clamped = clampUsedPercent(usedPercent)
@@ -101,6 +66,29 @@ function interpolateUsedAt(points: readonly [number, number][], tMs: number): nu
     }
   }
   return last[1]
+}
+
+function computeBucketBurn(
+  points: readonly [number, number][],
+  fromMs: number,
+  toMs: number
+): number {
+  if (points.length === 0 || toMs <= fromMs) {
+    return 0
+  }
+  const interior = points.filter(([t]) => t > fromMs && t < toMs)
+  const samples: number[] = [
+    interpolateUsedAt(points, fromMs),
+    ...interior.map(([, u]) => u),
+    interpolateUsedAt(points, toMs)
+  ]
+  let burn = 0
+  for (let i = 1; i < samples.length; i += 1) {
+    const prev = samples[i - 1]
+    const next = samples[i]
+    burn += next >= prev ? next - prev : next < prev - 10 ? next : 0
+  }
+  return burn
 }
 
 function resolveAccountSeries(
@@ -278,17 +266,14 @@ export function buildUsageWindowTrend(input: {
     const bEnd = startMs + bucketSpanMs * (i + 1)
     const future = bStart > nowMs
     const sinceMs = recordedSinceMs
-    const recorded = !future && sinceMs !== null && bEnd >= sinceMs
+    const recorded = !future && sinceMs !== null && bEnd > sinceMs
     const perAccount = accountSeries.map(({ account, all }) => {
       if (!recorded || sinceMs === null) {
         return { id: account.id, label: account.label, burn: 0 }
       }
       const fromMs = Math.max(bStart, sinceMs)
       const toMs = Math.min(bEnd, nowMs)
-      if (toMs <= fromMs) {
-        return { id: account.id, label: account.label, burn: 0 }
-      }
-      const delta = Math.max(0, interpolateUsedAt(all, toMs) - interpolateUsedAt(all, fromMs))
+      const delta = computeBucketBurn(all, fromMs, toMs)
       return { id: account.id, label: account.label, burn: +(delta / denom).toFixed(1) }
     })
     const pooledBurn = +perAccount.reduce((sum, item) => sum + item.burn, 0).toFixed(1)

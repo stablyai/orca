@@ -21,7 +21,7 @@ const SERIES_STROKE = [
   'stroke-chart-4',
   'stroke-chart-5'
 ] as const
-const SERIES_DOT = ['bg-chart-2', 'bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
+const SERIES_DOT = ['bg-chart-1', 'bg-chart-3', 'bg-chart-4', 'bg-chart-5'] as const
 
 export function fmtUsageAxisTime(tMs: number, windowMinutes: number, compact = false): string {
   const date = new Date(tMs)
@@ -139,11 +139,20 @@ export function UsageTrendChart({
         aria-label={ariaLabel}
         className="h-[120px] w-full select-none overflow-visible"
         onMouseMove={(e) => {
-          const rect = e.currentTarget.getBoundingClientRect()
-          if (rect.width <= 0 || allPoints.length === 0) {
+          if (allPoints.length === 0) {
             return
           }
-          const svgX = ((e.clientX - rect.left) / rect.width) * VB_W
+          const ctm = e.currentTarget.getScreenCTM()
+          let svgX: number
+          if (ctm) {
+            svgX = new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()).x
+          } else {
+            const rect = e.currentTarget.getBoundingClientRect()
+            if (rect.width <= 0) {
+              return
+            }
+            svgX = ((e.clientX - rect.left) / rect.width) * VB_W
+          }
           let best = 0
           let bestD = Number.POSITIVE_INFINITY
           for (let i = 0; i < allPoints.length; i += 1) {

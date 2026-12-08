@@ -101,4 +101,44 @@ describe('buildUsageWindowTrend', () => {
     expect(trend.evenPacePerBucket).toBeCloseTo(14.3, 1)
     expect(trend.nextRefill).toEqual({ inMs: 2 * DAY_MS, gainPercent: 50 })
   })
+
+  it('accumulates burn across a mid-bucket account reset instead of dropping to zero', () => {
+    const resetMs = NOW_MS + 3 * DAY_MS
+    const startMs = resetMs - 7 * DAY_MS
+    const key = buildUsageReadingSeriesKey('local', 'codex', 'acct-reset', 'weekly')
+    const trend = buildUsageWindowTrend({
+      hostId: 'local',
+      provider: 'codex',
+      readingWindowKey: 'weekly',
+      windowMinutes: 10_080,
+      display: 'used',
+      nowMs: NOW_MS,
+      accounts: [
+        {
+          id: 'acct-reset',
+          label: 'ben@example.test',
+          usedPercent: 25,
+          resetsAt: resetMs,
+          updatedAt: NOW_MS,
+          stale: false
+        }
+      ],
+      readings: {
+        version: 1,
+        series: {
+          [key]: {
+            windowMinutes: 10_080,
+            points: [
+              [Math.floor((startMs + HOUR_MS) / 1000), 80, null],
+              [Math.floor((startMs + 6 * HOUR_MS) / 1000), 95, null],
+              [Math.floor((startMs + 12 * HOUR_MS) / 1000), 25, null]
+            ]
+          }
+        }
+      }
+    })
+
+    // First day bucket saw 80 -> 95 (+15) then reset -> 25 (+25) = 40% total burn.
+    expect(trend.paceBuckets[0]?.pooledBurn).toBe(40)
+  })
 })
