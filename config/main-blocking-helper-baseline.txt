@@ -284,8 +284,7 @@
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
 9 src/main/codex/history/index/codex-session-index-heal.ts
 3 src/main/codex/history/index/codex-state-db-backfill-recovery-process.ts
-5 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
-5 src/main/codex/history/index/codex-state-db.ts
+2 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 1 src/main/codex/history/journal-views/codex-cli-conversations.ts
 2 src/main/codex/history/resume/codex-legacy-session-resume.ts
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
@@ -316,7 +315,7 @@
 1 src/main/codex/structured/session-lifecycle/codex-session-account-usage.ts
 1 src/main/codex/structured/session-lifecycle/codex-session-mcp.ts
 1 src/main/codex/structured/session-lifecycle/codex-structured-session-adapter.ts
-5 src/main/codex/trust/grants/codex-hook-trust-grant.ts
+4 src/main/codex/trust/grants/codex-hook-trust-grant.ts
 4 src/main/codex/trust/grants/codex-managed-trust-grant-plan.ts
 11 src/main/codex/trust/grants/codex-managed-trust-reconciliation.ts
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
@@ -1046,7 +1045,7 @@
 2 src/main/qoder/workspace-trust.ts
 3 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 1 src/main/rate-limits/providers/antigravity/antigravity-usage-fetcher.ts # Restored opt-in WSL usage probe calls runWslProcess (which resolves wsl.exe via wsl-executable-path.ts)
-8 src/main/rate-limits/providers/codex/codex-fetcher.ts
+7 src/main/rate-limits/providers/codex/codex-fetcher.ts
 4 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
 3 src/main/rate-limits/providers/cursor/cursor-auth.ts
 1 src/main/rate-limits/providers/cursor/cursor-fetcher.ts
