@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { buildQuickComposerStartup, type QuickComposerStartupInput } from './quick-startup-plan'
+import {
+  buildQuickComposerStartup,
+  resolveQuickCreatePromptForAgent,
+  type QuickComposerStartupInput
+} from './quick-startup-plan'
 
 function input(overrides: Partial<QuickComposerStartupInput>): QuickComposerStartupInput {
   return {
@@ -38,5 +42,21 @@ describe('buildQuickComposerStartup', () => {
     const { startupPlan } = buildQuickComposerStartup(input({}))
     expect(startupPlan?.launchCommand).toContain("'--model' 'haiku'")
     expect(startupPlan?.sessionOptions).toBeUndefined()
+  })
+})
+
+describe('resolveQuickCreatePromptForAgent', () => {
+  it('types a plugin task’s start prompt as a draft when an agent launches', () => {
+    const { draftPrompt } = resolveQuickCreatePromptForAgent(null, '', 'claude', {
+      agentDraft: 'Fix the bug.'
+    })
+    expect(draftPrompt).toContain('Fix the bug.')
+  })
+
+  it('drops the start prompt when no agent launches', () => {
+    const { draftPrompt } = resolveQuickCreatePromptForAgent(null, '', null, {
+      agentDraft: 'Fix the bug.'
+    })
+    expect(draftPrompt).toBeNull()
   })
 })

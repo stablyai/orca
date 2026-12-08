@@ -8,6 +8,7 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import { useAppStore } from '@/store/index'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import type { ComposerModel } from '../composer-model'
+import type { QuickSubmitOptions } from './quick-creation-request'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -125,8 +126,8 @@ export async function prepareQuickComposerStartup(
     note: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
     ephemeralVm?: boolean
-    /** Appended after the linked-item draft, e.g. a plugin task's start prompt. */
-    agentDraft?: string | null
+    /** A plugin task's start prompt (appended after the linked-item draft) and model/effort. */
+    pluginTask?: Pick<QuickSubmitOptions, 'agentDraft' | 'sessionOptions'>
   }
 ): Promise<QuickComposerStartup & { prompt: string; draftPrompt: string | null }> {
   const preferences = input.agent
@@ -136,10 +137,11 @@ export async function prepareQuickComposerStartup(
         executionHostId: input.executionHostId ?? undefined
       })
     : undefined
-  const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
+  const { prompt, draftPrompt } = resolveQuickCreatePromptForAgent(
     input.agent ? input.linkedWorkItem : null,
     input.note,
-    input.agentDraft
+    input.agent,
+    input.pluginTask
   )
   const settings = input.settings
     ? {
@@ -153,7 +155,8 @@ export async function prepareQuickComposerStartup(
       prompt: text ?? prompt,
       draftPrompt: text !== undefined ? (delivery === 'draft' ? text : null) : draftPrompt,
       settings,
-      launchInputs: input.legacyLaunchInputs ?? input.launchInputs
+      launchInputs: input.legacyLaunchInputs ?? input.launchInputs,
+      sessionOptionOverrides: input.pluginTask?.sessionOptions
     })
   const host = parseExecutionHostId(input.executionHostId)
   const hostComposes =
@@ -198,4 +201,16 @@ export async function prepareQuickComposerStartup(
     }),
     creationStartup: { legacy, ...(seed ? { sessionOptions: seed } : {}) }
   }
+}
+
+/** The quick-create prompt, with a plugin task's start prompt appended when an agent runs it. */
+export function resolveQuickCreatePromptForAgent(
+  linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
+  note: string,
+  agent: TuiAgent | null,
+  pluginTask: Pick<QuickSubmitOptions, 'agentDraft'> | undefined
+): ReturnType<typeof resolveQuickCreateLinkedWorkItemPrompt> {
+  // Why: without an agent there is nothing to type a plugin task's prompt into.
+  const agentDraft = agent ? pluginTask?.agentDraft : null
+  return resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, note, agentDraft)
 }

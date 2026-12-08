@@ -1,6 +1,5 @@
 import type { QuickCreationExecutionInput } from '../composer-model'
 
-import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import { useCallback, useState } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -11,7 +10,7 @@ import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { createRepeatCreateTracker } from '@/lib/workspace/creation/create-more-telemetry'
 import { translate } from '@/i18n/i18n'
-import { prepareQuickComposerStartup } from './quick-startup-plan'
+import { prepareQuickComposerStartup, resolveQuickCreatePromptForAgent } from './quick-startup-plan'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberBaseBranches
@@ -106,11 +105,9 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       } = prepared
 
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
-      // Why: without an agent there is nothing to type a plugin task's prompt into.
-      const agentDraft = agent ? options?.agentDraft : null
 
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, agentDraft)
+        resolveQuickCreatePromptForAgent(promptLinkedWorkItem, trimmedNote, agent, options)
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
@@ -180,8 +177,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         launchInputs: options?.launchInputs,
         legacyLaunchInputs: options?.legacyLaunchInputs,
         ephemeralVm: Boolean(ephemeralVmRecipe),
-        agentDraft,
-        sessionOptionOverrides: options?.sessionOptions
+        pluginTask: options
       })
 
       if (isSubmissionCancelled()) {
