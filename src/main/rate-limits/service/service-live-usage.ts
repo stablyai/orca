@@ -193,7 +193,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
             ...inherited.claudeResetGrants,
             exhausted: inherited.claudeResetGrants.exhausted.filter((limit) => {
               const pair = liveByLimit.get(limit)
-              return !pair || (pair[0] ? pair[0].usedPercent >= 100 : !pair[1])
+              return !pair || (pair[0] ? Math.round(pair[0].usedPercent) >= 100 : !pair[1])
             })
           }
         : undefined
