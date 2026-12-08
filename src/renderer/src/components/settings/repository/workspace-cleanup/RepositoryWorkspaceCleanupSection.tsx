@@ -11,8 +11,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
-import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import {
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
@@ -69,7 +71,7 @@ export function RepositoryWorkspaceCleanupSection({
   const ownerKey = owner?.kind === 'environment' ? owner.environmentId : 'local'
   const { hostRules, readLatest } = useWorkspaceCleanupHostRules(owner, settings, updateSettings)
   const [unsupportedOwner, setUnsupportedOwner] = useState<string | null>(null)
-  const policySelectRef = useRef<HTMLButtonElement | null>(null)
+  const policyControlRef = useRef<HTMLDivElement | null>(null)
   const repoOverrideSupported = unsupportedOwner !== ownerKey
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
   const policy = repo.workspaceCleanupPolicy
@@ -142,12 +144,19 @@ export function RepositoryWorkspaceCleanupSection({
     ruleTitle: search.keepIgnoredFiles.title
   }
 
-  const choose = (next: string): void => {
+  const choose = (next: PolicyChoice): void => {
     if (next === choice) {
       return
     }
+    const activeEl =
+      document.activeElement instanceof HTMLElement &&
+      policyControlRef.current?.contains(document.activeElement)
+        ? document.activeElement
+        : (policyControlRef.current?.querySelector<HTMLButtonElement>(
+            '[role="radio"][aria-checked="true"]'
+          ) ?? null)
     void flow.applyChange({
-      returnFocusEl: policySelectRef.current,
+      returnFocusEl: activeEl,
       buildNext: ({ currentPolicy: p, globalRules: g }) =>
         next === 'off'
           ? { mode: 'off' }
@@ -197,97 +206,99 @@ export function RepositoryWorkspaceCleanupSection({
         'Rules for {{name}} only. Use global follows Settings / Workspace Cleanup.',
         { name: repo.displayName }
       )}
-    >
-      <SearchableSetting {...entry} className="space-y-2 py-3" forceVisible={forceVisible}>
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <p className="text-sm font-semibold">{entry.title}</p>
-            <p className="text-xs text-muted-foreground">
-              {choice === 'global'
-                ? t(
-                    'components.settings.repository.workspaceCleanup.usingGlobal',
-                    'Using global: {{rules}}',
-                    { rules: globalSummary }
-                  )
-                : t(
-                    'components.settings.repository.workspaceCleanup.globalDefault',
-                    'Global default: {{rules}}',
-                    { rules: globalSummary }
-                  )}
-            </p>
-          </div>
-          <Select value={choice} onValueChange={choose} disabled={flow.busy}>
-            <SelectTrigger
-              ref={policySelectRef}
-              size="sm"
-              className="h-8 w-[132px]"
-              aria-label={entry.title}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="global">
-                {t('components.settings.repository.workspaceCleanup.useGlobal', 'Use global')}
-              </SelectItem>
-              <SelectItem value="off">
-                {t('components.settings.repository.workspaceCleanup.off', 'Off')}
-              </SelectItem>
-              <SelectItem value="custom">
-                {t('components.settings.repository.workspaceCleanup.custom', 'Custom')}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        {policy?.mode === 'custom' ? (
-          <div className="ml-4 border-l border-border pl-4">
-            <WorkspaceCleanupRuleRows
-              rules={policy.rules}
-              botRule={supportsBotWorkspaces ? 'included' : 'hidden'}
-              forceVisible
-              previewRule={repoOverrideSupported ? rulePreviews : undefined}
-              operation={flow.operation}
-              inactiveDraftKey={flow.unsavedChanges}
-              onToggle={(key) => {
-                const enabled = !policy.rules[key].enabled
-                void applyCustomChange(
-                  (r) => setWorkspaceCleanupRuleEnabled(r, key, enabled),
-                  () => (enabled ? { kind: 'enable', ruleTitle: search[key].title } : null),
-                  key,
-                  enabled ? 'checking' : 'saving'
-                ).then((o) => flow.settleFocus(key, o))
-              }}
-              onChange={(change) =>
-                void applyCustomChange(
-                  change,
-                  (p, n) =>
-                    n.inactive.afterDays < p.inactive.afterDays ||
-                    (n.inactive.action === 'delete' && p.inactive.action !== 'delete')
-                      ? { kind: 'change', ruleTitle: search.inactive.title }
-                      : null,
-                  'inactive'
-                )
+      wrapAction
+      action={
+        <div ref={policyControlRef}>
+          <SettingsSegmentedControl<PolicyChoice>
+            size="sm"
+            value={choice}
+            onChange={choose}
+            ariaLabel={entry.title}
+            options={[
+              {
+                value: 'off',
+                disabled: flow.busy,
+                label: t('components.settings.repository.workspaceCleanup.off', 'Off')
+              },
+              {
+                value: 'global',
+                disabled: flow.busy,
+                label: t('components.settings.repository.workspaceCleanup.useGlobal', 'Use global')
+              },
+              {
+                value: 'custom',
+                disabled: flow.busy,
+                label: t('components.settings.repository.workspaceCleanup.custom', 'Custom')
               }
+            ]}
+          />
+        </div>
+      }
+    >
+      {policy?.mode === 'custom' ? (
+        <SearchableSetting {...entry} forceVisible={forceVisible}>
+          <WorkspaceCleanupRuleRows
+            rules={policy.rules}
+            botRule={supportsBotWorkspaces ? 'included' : 'hidden'}
+            flushAdvanced
+            forceVisible
+            previewRule={repoOverrideSupported ? rulePreviews : undefined}
+            operation={flow.operation}
+            inactiveDraftKey={flow.unsavedChanges}
+            onToggle={(key) => {
+              const enabled = !policy.rules[key].enabled
+              void applyCustomChange(
+                (r) => setWorkspaceCleanupRuleEnabled(r, key, enabled),
+                () => (enabled ? { kind: 'enable', ruleTitle: search[key].title } : null),
+                key,
+                enabled ? 'checking' : 'saving'
+              ).then((o) => flow.settleFocus(key, o))
+            }}
+            onChange={(change) =>
+              void applyCustomChange(
+                change,
+                (p, n) =>
+                  n.inactive.afterDays < p.inactive.afterDays ||
+                  (n.inactive.action === 'delete' && p.inactive.action !== 'delete')
+                    ? { kind: 'change', ruleTitle: search.inactive.title }
+                    : null,
+                'inactive'
+              )
+            }
+          />
+          <SearchableSetting {...search.keepIgnoredFiles} forceVisible>
+            <SettingsSwitchRow
+              label={search.keepIgnoredFiles.title}
+              description={search.keepIgnoredFiles.description}
+              checked={policy.rules.keepWhen === 'any-local-files'}
+              disabled={flow.busy}
+              onChange={() => {
+                const keep = policy.rules.keepWhen !== 'any-local-files'
+                void applyCustomChange(
+                  (r) => ({ ...r, keepWhen: keep ? 'any-local-files' : 'uncommitted' }),
+                  () => (keep ? null : ignoreReq)
+                )
+              }}
             />
-            <div className="border-t border-border">
-              <SearchableSetting {...search.keepIgnoredFiles} forceVisible>
-                <SettingsSwitchRow
-                  label={search.keepIgnoredFiles.title}
-                  description={search.keepIgnoredFiles.description}
-                  checked={policy.rules.keepWhen === 'any-local-files'}
-                  disabled={flow.busy}
-                  onChange={() => {
-                    const keep = policy.rules.keepWhen !== 'any-local-files'
-                    void applyCustomChange(
-                      (r) => ({ ...r, keepWhen: keep ? 'any-local-files' : 'uncommitted' }),
-                      () => (keep ? null : ignoreReq)
-                    )
-                  }}
-                />
-              </SearchableSetting>
-            </div>
+          </SearchableSetting>
+        </SearchableSetting>
+      ) : (
+        <SearchableSetting {...entry} className="py-3" forceVisible={forceVisible}>
+          <div className="rounded-lg bg-muted/35 px-3.5 py-2.5 text-xs text-muted-foreground ring-1 ring-border/60">
+            {choice === 'off'
+              ? t(
+                  'components.settings.repository.workspaceCleanup.paused',
+                  'Automatic cleanup is paused for {{name}}.',
+                  { name: repo.displayName }
+                )
+              : t(
+                  'components.settings.repository.workspaceCleanup.followingGlobal',
+                  'Following Global rules: {{rules}}.',
+                  { rules: globalSummary }
+                )}
           </div>
-        ) : null}
-      </SearchableSetting>
+        </SearchableSetting>
+      )}
       <WorkspaceCleanupRuleChangeDialog {...flow.dialogProps} />
     </SettingsGroup>
   )

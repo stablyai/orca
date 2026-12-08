@@ -999,7 +999,6 @@
       "description": "Tu compañero de IA con nombre, memoria y automatizaciones.",
       "slackConnected": "Conectado",
       "permissionSameAsChats": "Igual que los chats",
-      "permissionSameAsChatsDescription": "Empieza como cualquier chat nuevo, según tu ajuste de permisos de chat.",
       "enable": "Activar bots",
       "enableDescription": "Muestra los bots en este equipo, incluidos los de tus servidores, y permite que los bots de este equipo reciban mensajes y ejecuten automatizaciones. Al desactivarlo se ocultan; sus carpetas, memoria y chats siguen donde están.",
       "slackStatus": {
@@ -23665,9 +23664,6 @@
           "deleteDescription": "Eliminar quita el espacio de trabajo y su carpeta.",
           "archive": "Archivar",
           "delete": "Eliminar",
-          "matchesCount": "Coincide ahora con {{count}} espacios de trabajo",
-          "hideMatches": "Ocultar",
-          "showMatches": "Mostrar",
           "merged": "Eliminar espacios de trabajo fusionados",
           "mergedDescription": "El pull request está fusionado y todo lo del espacio de trabajo está incluido en él.",
           "unchanged": "Eliminar espacios de trabajo sin cambios",
@@ -23681,9 +23677,6 @@
           "inactiveDescription_one": "Sin actividad durante 1 día.",
           "inactiveDescription_other": "Sin actividad durante {{count}} días.",
           "inactiveDescription_many": "Sin actividad durante {{count}} días.",
-          "matchesCount_one": "Coincide ahora con 1 espacio de trabajo",
-          "matchesCount_other": "Coincide ahora con {{count}} espacios de trabajo",
-          "matchesCount_many": "Coincide ahora con {{count}} espacios de trabajo",
           "checking": "Comprobando qué espacios de trabajo coinciden…",
           "checkFailed": "No se pudo comprobar qué espacios de trabajo coinciden."
         },
@@ -23841,8 +23834,7 @@
         },
         "pinAndKeep": {
           "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
-          "named": "Fijar y conservar {{name}}",
-          "label": "Fijar y conservar"
+          "named": "Fijar y conservar {{name}}"
         },
         "chatHistory": {
           "title": "Historial de chat"
@@ -23867,8 +23859,6 @@
         "workspaceCleanup": {
           "title": "Limpieza de espacios de trabajo",
           "description": "Reglas solo para {{name}}. Usar global sigue Ajustes / Limpieza de espacios de trabajo.",
-          "usingGlobal": "Usando global: {{rules}}",
-          "globalDefault": "Valor global predeterminado: {{rules}}",
           "useGlobal": "Usar global",
           "off": "Desactivado",
           "custom": "Personalizado",

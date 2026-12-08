@@ -1128,7 +1128,6 @@
       "description": "名前、メモリー、オートメーションを持つ、あなたの AI チームメイトです。",
       "slackConnected": "接続済み",
       "permissionSameAsChats": "チャットと同じ",
-      "permissionSameAsChatsDescription": "チャットの権限設定に従い、新規チャットと同じ状態で開始します。",
       "enable": "ボットを有効にする",
       "enableDescription": "サーバー上のボットも含め、このコンピュータにボットを表示します。このコンピュータ上のボットはメッセージの受信とオートメーションの実行ができるようになります。オフにすると非表示になりますが、フォルダー、メモリー、チャットはそのまま残ります。",
       "slackStatus": {
@@ -23205,9 +23204,6 @@
           "deleteDescription": "削除するとワークスペースとそのフォルダーを削除します。",
           "archive": "アーカイブ",
           "delete": "削除",
-          "matchesCount": "現在 {{count}} 個のワークスペースが一致",
-          "hideMatches": "非表示",
-          "showMatches": "表示",
           "merged": "マージ済みのワークスペースを削除",
           "mergedDescription": "PR がマージされ、ワークスペースのすべての内容がそれに含まれています。",
           "unchanged": "変更のないワークスペースを削除",
@@ -23219,7 +23215,6 @@
           "orchestrationWorkers": "解放されたオーケストレーションワーカーのワークスペースを削除",
           "orchestrationWorkersDescription": "オーケストレーションのワーカーが使用したワークスペース（コーディネーターが解放した後）。",
           "inactiveDescription_other": "{{count}} 日間アクティビティがありません。",
-          "matchesCount_other": "現在 {{count}} 個のワークスペースが一致",
           "checking": "一致するワークスペースを確認中…",
           "checkFailed": "一致するワークスペースを確認できませんでした。"
         },
@@ -23318,8 +23313,7 @@
         },
         "pinAndKeep": {
           "description": "確定すると、選択したワークスペースがピン留めされます。ピン留めしたワークスペースは、ピン留めを解除するまで自動クリーンアップの対象外になります。",
-          "named": "{{name}} をピン留めして保持",
-          "label": "ピン留めして保持"
+          "named": "{{name}} をピン留めして保持"
         },
         "chatHistory": {
           "title": "チャット履歴"
@@ -23383,8 +23377,6 @@
         "workspaceCleanup": {
           "title": "ワークスペースのクリーンアップ",
           "description": "{{name}} 専用のルールです。「グローバルを使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
-          "usingGlobal": "グローバルを使用中: {{rules}}",
-          "globalDefault": "グローバルのデフォルト: {{rules}}",
           "useGlobal": "グローバルを使用",
           "off": "オフ",
           "custom": "カスタム",

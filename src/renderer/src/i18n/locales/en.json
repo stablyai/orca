@@ -1881,7 +1881,18 @@
       "description": "Your AI teammate with a name, memory and automations.",
       "slackConnected": "Connected",
       "permissionSameAsChats": "Same as chats",
-      "permissionSameAsChatsDescription": "Starts like any new chat, from your chat permission setting.",
+      "permissionDefaultShort": "Default",
+      "permissionDefaultTooltip": "From Settings → Agents",
+      "permissionDefaultTooltipOnHost": "From Settings → Agents on {{host}}",
+      "permissionDefaultTooltipFallback": "From Settings → Agents. {{agent}} has no {{configured}}, so it starts in {{mode}}.",
+      "permissionDefaultTooltipFallbackOnHost": "From Settings → Agents on {{host}}. {{agent}} has no {{configured}}, so it starts in {{mode}}.",
+      "permissionOwnDescription": "Uses {{agent}}’s own permission settings",
+      "permissionPinned": "{{name}} always starts in {{mode}}",
+      "permissionReset": "Reset to default",
+      "permissionHostOffline": "{{host}} offline",
+      "permissionUnknown": "Unknown",
+      "permissionHostUnreadable": "Default: can’t read {{host}} right now · From {{link}}",
+      "permissionHostUnreadableOnHost": "Default: can’t read {{host}} right now · From {{link}} on {{host}}",
       "enable": "Enable bots",
       "enableDescription": "Shows bots on this computer, including bots on your servers, and lets this computer’s bots take messages and run automations. Turning this off hides them; their folders, memory and chats stay where they are.",
       "slackStatus": {
@@ -25314,9 +25325,6 @@
           "deleteDescription": "Delete removes the workspace and its folder.",
           "archive": "Archive",
           "delete": "Delete",
-          "matchesCount": "Matches {{count}} workspaces now",
-          "hideMatches": "Hide",
-          "showMatches": "Show",
           "merged": "Delete merged workspaces",
           "mergedDescription": "The pull request is merged and everything in the workspace is in it.",
           "unchanged": "Delete unchanged workspaces",
@@ -25329,15 +25337,25 @@
           "orchestrationWorkersDescription": "Workspaces an orchestration worker used, once the coordinator has released it.",
           "inactiveDescription_one": "No activity for 1 day.",
           "inactiveDescription_other": "No activity for {{count}} days.",
-          "matchesCount_one": "Matches 1 workspace now",
-          "matchesCount_other": "Matches {{count}} workspaces now",
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
           "botWorkspaces": "Delete finished bot workspaces",
           "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.",
           "previewRuleAria": "Preview {{rule}}",
-          "preview": "Preview",
-          "matchesZero": "Matches 0 workspaces now"
+          "workspaceCountWithSize_one": "1 workspace · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} workspaces · {{size}}",
+          "workspaceCount_one": "1 workspace",
+          "workspaceCount_other": "{{count}} workspaces",
+          "matchingNowWithSize": "{{count}} matching now · {{size}}",
+          "matchingNow": "{{count}} matching now",
+          "workspaceCountWithSizeHide_one": "1 workspace · {{size}} · Hide",
+          "workspaceCountWithSizeHide_other": "{{count}} workspaces · {{size}} · Hide",
+          "workspaceCountHide_one": "1 workspace · Hide",
+          "workspaceCountHide_other": "{{count}} workspaces · Hide",
+          "previewMatches": "Preview matches",
+          "previewEmpty": "No workspaces match this rule right now.",
+          "dryRunNote": "Dry run only. Nothing is deleted until you turn this rule on.",
+          "nextRunNote": "Will be removed on the next cleanup run."
         },
         "protection": {
           "title": "Protection",
@@ -25491,7 +25509,9 @@
         "pinAndKeep": {
           "description": "Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.",
           "named": "Pin and keep {{name}}",
-          "label": "Pin and keep"
+          "keptWithFolder": "Kept with folder",
+          "pinned": "Pinned",
+          "short": "Pin & keep"
         },
         "chatHistory": {
           "title": "Chat history"
@@ -25510,14 +25530,17 @@
           "off": "Off",
           "runningButton": "Running…",
           "runNow": "Run rules now"
+        },
+        "folderCluster": {
+          "label": "Folder workspace",
+          "wholeFolderKept": "Whole folder kept",
+          "deleteTogether": "All members delete together"
         }
       },
       "repository": {
         "workspaceCleanup": {
           "title": "Workspace cleanup",
           "description": "Rules for {{name}} only. Use global follows Settings / Workspace Cleanup.",
-          "usingGlobal": "Using global: {{rules}}",
-          "globalDefault": "Global default: {{rules}}",
           "useGlobal": "Use global",
           "off": "Off",
           "custom": "Custom",
@@ -25526,7 +25549,9 @@
           "keywordCleanup": "cleanup",
           "keywordDelete": "delete",
           "keywordMerged": "merged",
-          "dialogRuleTitle": "cleanup rules for {{name}}"
+          "dialogRuleTitle": "cleanup rules for {{name}}",
+          "paused": "Automatic cleanup is paused for {{name}}.",
+          "followingGlobal": "Following Global rules: {{rules}}."
         }
       },
       "bitbucket": {
@@ -30384,7 +30409,7 @@
       "reachComputer": "Your files, commands and accounts on {{computer}}",
       "reachComputerDetail": "As you, as far as the permission below allows.",
       "reachPermission": "New conversations start in {{mode}}",
-      "reachPermissionUnknown": "New conversations start from your chat permission setting",
+      "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "permissionFellBack": "{{agent}} has no {{mode}} mode, so {{name}} uses Ask for approval.",
       "codexAsk": "Codex sandbox: read-only until a request is approved.",
       "codexOwnSandbox": "Codex uses its configured sandbox.",
