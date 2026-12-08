@@ -241,6 +241,82 @@ describe('HermesHookService', () => {
     warn.mockRestore()
   })
 
+  it("covers the sibling profile the Arguments run from a HERMES_HOME pinned to a profile, not the root's sticky one", async () => {
+    const root = makeTempHome()
+    const profile = (name: string) => join(root, 'profiles', name)
+    const plugin = (name: string) => join(profile(name), 'plugins', HERMES_PLUGIN_NAME)
+    for (const name of ['sticky', 'work', 'other']) {
+      mkdirSync(profile(name), { recursive: true })
+      writeFileSync(join(profile(name), 'config.yaml'), 'model: x\n')
+    }
+    writeFileSync(join(root, 'active_profile'), 'other\n')
+    process.env.HERMES_HOME = profile('sticky')
+    const launchSettings = { agentDefaultArgs: { hermes: '-p work' } }
+
+    await new HermesHookService().install({ launchSettings })
+
+    expect(parse(readFileSync(join(profile('work'), 'config.yaml'), 'utf-8'))).toMatchObject({
+      plugins: { enabled: [HERMES_PLUGIN_NAME] }
+    })
+    expect(readFileSync(join(plugin('work'), '__init__.py'), 'utf-8')).toContain(
+      HERMES_PLUGIN_MARKER
+    )
+    expect(existsSync(join(profile('sticky'), 'profiles'))).toBe(false)
+    expect(existsSync(plugin('other'))).toBe(false)
+
+    new HermesHookService().remove({ launchSettings })
+    expect(existsSync(plugin('work'))).toBe(false)
+    expect(existsSync(plugin('sticky'))).toBe(false)
+  })
+
+  it("covers the Hermes root the agent's own launch env pins, and removes those copies under the same settings", async () => {
+    const processHome = makeTempHome()
+    const pinnedRoot = makeTempHome()
+    process.env.HERMES_HOME = processHome
+    const work = join(pinnedRoot, 'profiles', 'work')
+    mkdirSync(work, { recursive: true })
+    writeFileSync(join(work, 'config.yaml'), 'model: x\n')
+    const launchSettings = {
+      agentDefaultArgs: { hermes: '-p work' },
+      agentDefaultEnv: { hermes: { HERMES_HOME: pinnedRoot } }
+    }
+    const homes = [processHome, pinnedRoot, work]
+    const readHomes = () =>
+      homes.flatMap((home) =>
+        [join(home, 'config.yaml'), join(home, 'plugins', HERMES_PLUGIN_NAME, '__init__.py')].map(
+          (path) => readFileSync(path, 'utf-8')
+        )
+      )
+
+    await new HermesHookService().install({ launchSettings })
+    const files = readHomes()
+    for (const home of homes) {
+      expect(parse(readFileSync(join(home, 'config.yaml'), 'utf-8'))).toMatchObject({
+        plugins: { enabled: [HERMES_PLUGIN_NAME] }
+      })
+    }
+    await new HermesHookService().install({ launchSettings })
+    expect(readHomes()).toEqual(files)
+
+    new HermesHookService().remove({ launchSettings })
+    for (const home of homes) {
+      expect(existsSync(join(home, 'plugins', HERMES_PLUGIN_NAME))).toBe(false)
+      expect(
+        parse(readFileSync(join(home, 'config.yaml'), 'utf-8'))?.plugins?.enabled ?? []
+      ).not.toContain(HERMES_PLUGIN_NAME)
+    }
+  })
+
+  it('creates nothing where the launch env pins a Hermes home that does not exist', async () => {
+    const processHome = makeTempHome()
+    const missing = join(processHome, 'missing-hermes')
+    await new HermesHookService().install({
+      launchSettings: { agentDefaultEnv: { hermes: { HERMES_HOME: missing } } }
+    })
+    expect(existsSync(join(processHome, 'plugins', HERMES_PLUGIN_NAME))).toBe(true)
+    expect(existsSync(missing)).toBe(false)
+  })
+
   it('installs the plugin files into an active profile that already enables orca-status', async () => {
     const root = makeTempHome()
     const home = join(root, 'profiles', 'soros')

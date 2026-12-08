@@ -392,6 +392,32 @@ describe('useFileExplorerHostBrowser', () => {
       expect(latest.listing?.resolvedPath).toBe('/elsewhere')
     })
 
+    it('drops a pending page and filter request when Host mode is left, even on the next visit', async () => {
+      vi.useFakeTimers()
+      try {
+        await render({ active: true, source: runtime })
+        fetchListingMock.mockResolvedValueOnce(page(['a', 'b'], true))
+        await run(() => latest.navigate('/big'))
+        const more = Promise.withResolvers<HostDirectoryListing>()
+        fetchListingMock.mockImplementationOnce(() => more.promise)
+        await run(() => latest.loadMore())
+        await render({ active: true, source: runtime, query: 'x' })
+        const calls = fetchListingMock.mock.calls.length
+
+        await render({ active: false, source: runtime })
+        await act(async () => {
+          vi.advanceTimersByTime(1000)
+        })
+        expect(fetchListingMock.mock.calls.length, 'no filter request after leaving').toBe(calls)
+        await render({ active: true, visit: '2', source: runtime })
+        await run(() => more.resolve(page(['a', 'b', 'c', 'd'], true)))
+
+        expect(latest.listing?.resolvedPath).toBe('/home/allen/codes')
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('asks the host to filter a partial listing once typing pauses, keeping only the latest answer', async () => {
       vi.useFakeTimers()
       try {

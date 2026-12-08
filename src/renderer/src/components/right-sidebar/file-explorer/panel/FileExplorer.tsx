@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react'
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -34,14 +34,14 @@ import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
 import {
   FileExplorerHostAwareToolbar,
-  FileExplorerHostInertBoundary,
+  FileExplorerHostCover,
   FileExplorerHostModeProvider,
-  FileExplorerHostOverlay,
   FileExplorerProjectOnly
 } from '../host-mode/file-explorer-host-mode-context'
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
@@ -97,6 +97,32 @@ function FileExplorerFiles(): React.JSX.Element {
   const searchActive = useAppStore((s) =>
     activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
   )
+  const hasPendingSearchTrigger = useAppStore((s) => {
+    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
+    return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
+  })
+  const hasActiveSearchFilters = useAppStore((s) => {
+    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
+    return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
+  })
+  const [searchOpenState, setSearchOpenState] = useState<{
+    worktreeId: string | null
+    open: boolean
+  }>(() => ({ worktreeId: activeWorktreeId, open: searchActive || hasPendingSearchTrigger }))
+  if (searchOpenState.worktreeId !== activeWorktreeId) {
+    setSearchOpenState({
+      worktreeId: activeWorktreeId,
+      open: searchActive || hasPendingSearchTrigger
+    })
+  } else if (hasPendingSearchTrigger && !searchOpenState.open) {
+    setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
+  }
+  const searchOpen =
+    searchOpenState.worktreeId === activeWorktreeId
+      ? searchOpenState.open || hasPendingSearchTrigger
+      : searchActive || hasPendingSearchTrigger
+  const searchRegionId = useId()
+  const searchToggleRef = useRef<HTMLButtonElement>(null)
   const treeView = searchActive ? 'search' : 'files'
   const visibleFilesWorktreePath = getVisibleFileExplorerWorktreePath({
     explorerView: treeView,
@@ -128,6 +154,34 @@ function FileExplorerFiles(): React.JSX.Element {
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
+  // Set by the Host mode provider while Host mode covers the search pane.
+  const exitHostModeRef = useRef<(() => void) | null>(null)
+  const openSearch = useCallback(
+    (options?: OpenExplorerSearchOptions) => {
+      // Why: workspace search must open visibly, never behind the Host overlay.
+      exitHostModeRef.current?.()
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
+      searchControlRef.current?.open(options)
+    },
+    [activeWorktreeId]
+  )
+  const closeSearch = useCallback(
+    (restoreFocus = true) => {
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
+      if (restoreFocus) {
+        searchToggleRef.current?.focus({ preventScroll: true })
+      }
+    },
+    [activeWorktreeId]
+  )
+  const toggleSearch = useCallback(() => {
+    if (searchOpen && !exitHostModeRef.current) {
+      searchControlRef.current?.clear()
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
+    } else {
+      openSearch()
+    }
+  }, [activeWorktreeId, openSearch, searchOpen])
   const hasNameFilter = searchActive
 
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
@@ -175,6 +229,7 @@ function FileExplorerFiles(): React.JSX.Element {
     openFiles,
     hasNameFilterQuery: searchActive,
     clearNameFilter: clearSearch,
+    onOpenSearch: openSearch,
     tree,
     selection,
     selectedNode,
@@ -239,6 +294,7 @@ function FileExplorerFiles(): React.JSX.Element {
       activeWorktreeId={activeWorktreeId}
       worktreePath={worktreePath}
       showDotfiles={showDotfiles}
+      exitHostModeRef={exitHostModeRef}
     >
       <div
         ref={rowScrolling.setExplorerShellRef}
@@ -265,6 +321,11 @@ function FileExplorerFiles(): React.JSX.Element {
           onToggleGitIgnoredFiles={toggleGitIgnoredFiles}
           showDotfiles={showDotfiles}
           onToggleDotfiles={handleToggleDotfiles}
+          searchOpen={searchOpen}
+          hasActiveSearchFilters={hasActiveSearchFilters}
+          searchRegionId={searchRegionId}
+          searchToggleRef={searchToggleRef}
+          onToggleSearch={toggleSearch}
         />
         {activeWorktree?.isSparse && (
           <FileExplorerProjectOnly>
@@ -290,48 +351,47 @@ function FileExplorerFiles(): React.JSX.Element {
             />
           </FileExplorerProjectOnly>
         )}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <FileExplorerHostOverlay showDotfiles={showDotfiles} />
-          {/* Why: Host mode overlays instead of unmounting so tree caches and listeners survive. */}
-          <FileExplorerHostInertBoundary className="flex min-h-0 flex-1 flex-col">
-            <FileExplorerSearchPane
-              // Local worktrees share one owner key, so the draft is owned per worktree here.
-              key={activeWorktreeId ?? ''}
-              controlRef={searchControlRef}
-              activeWorktreeId={activeWorktreeId}
-              worktreePath={worktreePath}
-              displayRootPath={displayRootPath}
-              showDotfiles={showDotfiles}
-              showGitIgnoredFiles={showGitIgnoredFiles}
-              activeRepoSupportsGit={activeRepoSupportsGit}
-              scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
-              rowActions={nameRowActions}
-              tree={
-                // Kept mounted under results so clearing the query restores its scroll and caches.
-                <FileExplorerFilesTreePane
-                  displayRootPath={displayRootPath}
-                  activeRepo={activeRepo}
-                  worktreePath={worktreePath}
-                  explorerView={treeView}
-                  activeFileId={activeFileId}
-                  tree={tree}
-                  selection={selection}
-                  paneState={paneState}
-                  rowProjection={rowProjection}
-                  ignoredByRelativePath={ignoredByRelativePath}
-                  rowExpandedPaths={rowExpandedPaths}
-                  visibleRowCount={visibleRowCount}
-                  handleExplorerBackgroundContextMenuCapture={
-                    handleExplorerBackgroundContextMenuCapture
-                  }
-                  handleExplorerBackgroundDoubleClick={handleExplorerBackgroundDoubleClick}
-                  wslHostUnavailable={wslHostUnavailable}
-                  stoppedWslHost={stoppedWslHost}
-                />
-              }
-            />
-          </FileExplorerHostInertBoundary>
-        </div>
+        <FileExplorerHostCover showDotfiles={showDotfiles}>
+          <FileExplorerSearchPane
+            // Local worktrees share one owner key, so the draft is owned per worktree here.
+            key={activeWorktreeId ?? ''}
+            controlRef={searchControlRef}
+            activeWorktreeId={activeWorktreeId}
+            worktreePath={worktreePath}
+            displayRootPath={displayRootPath}
+            showDotfiles={showDotfiles}
+            showGitIgnoredFiles={showGitIgnoredFiles}
+            activeRepoSupportsGit={activeRepoSupportsGit}
+            scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
+            searchOpen={searchOpen}
+            searchRegionId={searchRegionId}
+            onCloseSearch={closeSearch}
+            rowActions={nameRowActions}
+            tree={
+              // Kept mounted under results so clearing the query restores its scroll and caches.
+              <FileExplorerFilesTreePane
+                displayRootPath={displayRootPath}
+                activeRepo={activeRepo}
+                worktreePath={worktreePath}
+                explorerView={treeView}
+                activeFileId={activeFileId}
+                tree={tree}
+                selection={selection}
+                paneState={paneState}
+                rowProjection={rowProjection}
+                ignoredByRelativePath={ignoredByRelativePath}
+                rowExpandedPaths={rowExpandedPaths}
+                visibleRowCount={visibleRowCount}
+                handleExplorerBackgroundContextMenuCapture={
+                  handleExplorerBackgroundContextMenuCapture
+                }
+                handleExplorerBackgroundDoubleClick={handleExplorerBackgroundDoubleClick}
+                wslHostUnavailable={wslHostUnavailable}
+                stoppedWslHost={stoppedWslHost}
+              />
+            }
+          />
+        </FileExplorerHostCover>
       </div>
 
       {readOnly ? null : (

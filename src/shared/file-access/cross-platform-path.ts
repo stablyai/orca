@@ -14,6 +14,22 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   )
 }
 
+/** macOS spells one folder `/tmp/x` and `/private/tmp/x`; comparison keys use the short form. */
+export function foldDarwinPrivateTmp(
+  normalizedPosixPath: string,
+  platform: NodeJS.Platform
+): string {
+  if (platform !== 'darwin') {
+    return normalizedPosixPath
+  }
+  if (normalizedPosixPath === '/private/tmp') {
+    return '/tmp'
+  }
+  return normalizedPosixPath.startsWith('/private/tmp/')
+    ? normalizedPosixPath.slice('/private'.length)
+    : normalizedPosixPath
+}
+
 /** Git Bash/MSYS `/c/...` drive spelling as a native Windows path; other paths stay unchanged. */
 export function msysDrivePathToWindows(path: string): string {
   const match = path.match(/^\/([A-Za-z])(?:\/(.*))?$/)
@@ -141,11 +157,17 @@ export function resolveRuntimePath(
   )
 }
 
+/** One leading slash only: `//server/share` and WSL UNC are Windows roots. Backslash is a literal name character here; relative paths stay ambiguous. */
+export function isPosixAbsolutePath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//')
+}
+
 export function getRuntimePathBasename(value: string): string {
+  const backslashSeparates = !isPosixAbsolutePath(value)
   let end = value.length
   while (end > 0) {
     const code = value.charCodeAt(end - 1)
-    if (code !== SLASH_CHAR_CODE && code !== 92) {
+    if (code !== SLASH_CHAR_CODE && (code !== 92 || !backslashSeparates)) {
       break
     }
     end -= 1
@@ -153,7 +175,8 @@ export function getRuntimePathBasename(value: string): string {
   if (end === 0) {
     return ''
   }
-  const separator = Math.max(value.lastIndexOf('/', end - 1), value.lastIndexOf('\\', end - 1))
+  const slash = value.lastIndexOf('/', end - 1)
+  const separator = backslashSeparates ? Math.max(slash, value.lastIndexOf('\\', end - 1)) : slash
   return value.slice(separator + 1, end)
 }
 

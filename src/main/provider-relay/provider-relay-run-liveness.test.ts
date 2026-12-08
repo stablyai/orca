@@ -223,12 +223,12 @@ describe('targeted provider relay liveness lookup', () => {
     // Observer read updates providerRelayListedIdleStopped (used by restart-candidate filtering) without mutating idleStoppedThisRun.
     expect(await relays.providerRelayRunLiveness(record, { observe: true })).toBe('gone')
     expect(inventory.providerRelayListedIdleStopped(instance, 'r-idle')).toBe(true)
-    expect(inventory.providerRelayRunIdleStoppedThisRun('chat-idle', 'r-idle')).toBe(false)
+    expect(inventory.providerRelayChatsIdleStoppedThisRun().has('chat-idle')).toBe(false)
 
     // Non-observer read records idleStoppedThisRun as well.
     expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
     expect(inventory.providerRelayListedIdleStopped(instance, 'r-idle')).toBe(true)
-    expect(inventory.providerRelayRunIdleStoppedThisRun('chat-idle', 'r-idle')).toBe(true)
+    expect(inventory.providerRelayChatsIdleStoppedThisRun().has('chat-idle')).toBe(true)
 
     // A later targeted reply where the relay is absent clears providerRelayListedIdleStopped.
     currentRelay = null
@@ -422,36 +422,5 @@ describe('targeted provider relay liveness lookup', () => {
     expect(inventory.providerRelayListedIdleStopped(instanceC, 'r-idle-c')).toBe(true)
     releaseC.full!()
     await fullPendingC
-  })
-
-  it('marks a run idle-stopped by its own relay, never by another relay of its chat', async () => {
-    const startedAtMs = (await readProcessStartTimeMs(process.pid)) ?? 1
-    const instance = 'daemon-idle-newest'
-    const idleStop = { exit: { code: 0, signal: null, idleStopped: true as const } }
-    // An earlier run's relay its daemon still lists (its tree close unproven), beside a later run.
-    const earlier = makeRelay('r-earlier', 'chat-two-runs', {
-      ...idleStop,
-      spawnedAtMs: 1,
-      treeCloseUnproven: true
-    })
-    const later = makeRelay('r-later', 'chat-two-runs', { spawnedAtMs: 2 })
-    const alone = makeRelay('r-alone', 'chat-one-run', idleStop)
-    const client = makeFakeClient({
-      instance,
-      startedAtMs,
-      onRelayList: () => ({
-        daemonInstance: instance,
-        relays: [earlier, later, alone],
-        listsChats: true,
-        closesFinishedRelays: true
-      })
-    })
-    const { inventory } = await loadFreshModules(client)
-
-    await inventory.listProviderRelayInstance(client, instance, true)
-    expect(inventory.providerRelayRunIdleStoppedThisRun('chat-one-run', 'r-alone')).toBe(true)
-    // The earlier run's idle stop says nothing about the chat's later run.
-    expect(inventory.providerRelayRunIdleStoppedThisRun('chat-two-runs', 'r-earlier')).toBe(true)
-    expect(inventory.providerRelayRunIdleStoppedThisRun('chat-two-runs', 'r-later')).toBe(false)
   })
 })

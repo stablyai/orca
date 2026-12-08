@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isLoopbackAddress, isLoopbackEndpoint } from './loopback-address'
+import { sshLoopbackPortForwardHost } from '../workspace/ports/port-forward-loopback-host'
 
 describe('loopback addresses', () => {
   it('recognizes IPv4 127/8, ::1, IPv4-mapped loopback and localhost', () => {
@@ -38,5 +39,30 @@ describe('loopback addresses', () => {
     expect(isLoopbackEndpoint('ws://[::1]:6768')).toBe(true)
     expect(isLoopbackEndpoint('ws://192.168.1.5:6768')).toBe(false)
     expect(isLoopbackEndpoint('not a url')).toBe(false)
+  })
+
+  it('normalizes SSH loopback forward targets to localhost or exact 127/8 and rejects everything else', () => {
+    expect(sshLoopbackPortForwardHost('localhost')).toBe('localhost')
+    expect(sshLoopbackPortForwardHost('LOCALHOST.')).toBe('localhost')
+    expect(sshLoopbackPortForwardHost('127.0.0.1')).toBe('localhost')
+    expect(sshLoopbackPortForwardHost('::1')).toBe('localhost')
+    expect(sshLoopbackPortForwardHost('[::1]')).toBe('localhost')
+    expect(sshLoopbackPortForwardHost('127.0.0.2')).toBe('127.0.0.2')
+    expect(sshLoopbackPortForwardHost('127.0.1.1')).toBe('127.0.1.1')
+
+    for (const bad of [
+      '',
+      '10.0.0.5',
+      '169.254.169.254',
+      '0.0.0.0',
+      '::',
+      'app.localhost',
+      '127.0.0.01',
+      '127.0.0.256',
+      '[127.0.0.2]',
+      '127.0.0.2.'
+    ]) {
+      expect(sshLoopbackPortForwardHost(bad)).toBeNull()
+    }
   })
 })
