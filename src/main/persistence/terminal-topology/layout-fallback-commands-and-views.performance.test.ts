@@ -16,7 +16,8 @@ import {
 import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
 import {
   buildFreshSessionRefsForSession,
-  cachedSessionRefsForSession
+  cachedSessionRefsForSession,
+  MAX_ADAPTIVE_SLICED_WORKSPACES
 } from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import {
   readLayoutFallbackCounter,
@@ -427,9 +428,31 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(readLayoutFallbackCounter('window_view_fence.partition_ids_whole_load')).toBe(0)
       expect(readLayoutFallbackCounter('window_view_fence.split_whole_load')).toBe(0)
 
-      // 2. Legitimate > MAX_SLICED_WORKSPACES (65 workspaces) triggers bounded whole loads (1 each)
+      // 2. 65 workspaces (> MAX_SLICED_WORKSPACES) stays sliced under adaptive cap for view record/save/fence,
+      //    while > MAX_ADAPTIVE_SLICED_WORKSPACES (513) triggers bounded whole loads (1 each).
       resetLayoutFallbackCounters()
-      const overflowWorkspaces = localWts.slice(0, MAX_SLICED_WORKSPACES + 1)
+      const adaptiveWorkspaces = localWts.slice(0, MAX_SLICED_WORKSPACES + 1)
+      const adaptiveView = windowViewRecordOf(
+        LOCAL_EXECUTION_HOST_ID,
+        localSession,
+        adaptiveWorkspaces
+      )
+      windowViewPatchForMain(localSession, {}, LOCAL_EXECUTION_HOST_ID, adaptiveView)
+      collectPartitionedTabAndLeafIds(
+        localSession,
+        {
+          workspaces: adaptiveWorkspaces,
+          panes: { [tabId]: { activeLeafId: 'leaf-local-0', expandedLeafId: null } }
+        },
+        (key) => key === ws,
+        LOCAL_EXECUTION_HOST_ID
+      )
+      expect(readLayoutFallbackCounter('window_view_record.whole_loader_load')).toBe(0)
+      expect(readLayoutFallbackCounter('window_view_save.whole_partition_load')).toBe(0)
+      expect(readLayoutFallbackCounter('window_view_fence.partition_ids_whole_load')).toBe(0)
+
+      resetLayoutFallbackCounters()
+      const overflowWorkspaces = localWts.slice(0, MAX_ADAPTIVE_SLICED_WORKSPACES + 1)
       const overflowView = windowViewRecordOf(
         LOCAL_EXECUTION_HOST_ID,
         localSession,
@@ -456,7 +479,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       resetLayoutFallbackCounters()
       fenceSplitWorkspaceViews(
         localSession,
-        overflowView,
+        adaptiveView,
         { workspaces: [] },
         LOCAL_EXECUTION_HOST_ID,
         'window-popout-1',
