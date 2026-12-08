@@ -236,14 +236,15 @@ export async function writeRealManifestFile(
 
 /** A hard-linked loose entry is ours only while it still shares its anchor file's inode. */
 async function isSameFile(targetPath: string, sourcePath: string): Promise<boolean> {
+  // Windows file IDs exceed Number precision, so compare them as BigInt.
   const [target, source] = await Promise.all([
-    fs.stat(targetPath).catch(() => null),
-    fs.stat(sourcePath).catch(() => null)
+    fs.stat(targetPath, { bigint: true }).catch(() => null),
+    fs.stat(sourcePath, { bigint: true }).catch(() => null)
   ])
   return (
     target !== null &&
     source !== null &&
-    target.ino !== 0 &&
+    target.ino !== 0n &&
     target.dev === source.dev &&
     target.ino === source.ino
   )
