@@ -37,6 +37,7 @@ import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-sc
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
 import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
+import { gitProxyBypassConfigArgs } from './git-environment/git-proxy-bypass-args'
 
 export type { GitStreamResult, GitStreamOptions } from './git-exec-options'
 
@@ -90,10 +91,16 @@ function streamInSpan(
       gitOptions.env = await environmentReady
     }
     resolved = resolveGitCommand(args, gitOptions)
+    const network = classifyGitCommand(args) === 'network'
     // A WSL guest cannot reach this computer's proxy; it uses the distro's own settings.
-    if (classifyGitCommand(args) === 'network' && !resolved.wsl) {
+    if (network && !resolved.wsl) {
       gitOptions.env = withSettingsProxyEnv(gitOptions.env)
     }
+    const proxyBypassArgs = network && !resolved.wsl ? gitProxyBypassConfigArgs() : []
+    if (proxyBypassArgs.length > 0) {
+      resolved = { ...resolved, args: [...proxyBypassArgs, ...resolved.args] }
+    }
+    const spawnArgs = proxyBypassArgs.length > 0 ? [...proxyBypassArgs, ...args] : args
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
@@ -138,7 +145,7 @@ function streamInSpan(
           reject(error)
           return
         }
-        const spawned = spawnGitStreamChild(command, args, spawnOptions)
+        const spawned = spawnGitStreamChild(command, spawnArgs, spawnOptions)
         const { child } = spawned
         let stopping = false
         const lifecycle = attachGitStreamChildTermination(spawned, () => stopping)
@@ -283,7 +290,7 @@ function streamInSpan(
         ) {
           await terminationState.current
           const wasMissing = invalidateMissingDirectWslGit(error, resolved)
-          resolved = resolveGitCommandWithoutProbe(args, gitOptions)
+          resolved = resolveGitCommandWithoutProbe(spawnArgs, gitOptions)
           const result = await stream(resolved)
           disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
           return result

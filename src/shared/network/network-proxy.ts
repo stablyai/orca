@@ -152,30 +152,86 @@ export function buildConfiguredProxyEnv(
 /** Loopback stays direct even though Chromium never lists its implicit bypass in Settings. */
 export const LOOPBACK_NO_PROXY_ENTRIES = ['localhost', '127.0.0.1', '127.0.0.0/8', '::1'] as const
 
-/** Chromium's bypass syntax as `NO_PROXY` entries (curl matching), dropping tokens NO_PROXY cannot express. */
-export function chromiumBypassRulesToNoProxyEntries(rules: string | null | undefined): string[] {
-  const entries: string[] = []
+/** A bypass rule NO_PROXY cannot express exactly: an empty per-URL proxy applies it to Git instead. */
+export type ChromiumBypassExactTarget = {
+  scheme: string | null
+  host: string
+  port: string | null
+}
+
+type ParsedChromiumBypassRule =
+  | { kind: 'no-proxy'; entry: string }
+  | { kind: 'exact'; target: ChromiumBypassExactTarget }
+
+/** `*`, CIDR, IP and domain patterns are safe NO_PROXY entries; bare hosts widen to subdomains there. */
+function parseChromiumBypassRules(rules: string | null | undefined): ParsedChromiumBypassRule[] {
+  const parsed: ParsedChromiumBypassRule[] = []
   for (const rule of normalizeProxyBypassRules(rules).split(';')) {
     // `<local>` and `<-loopback>` have no NO_PROXY equivalent; loopback is always added separately.
     if (!rule || rule.startsWith('<')) {
       continue
     }
-    // NO_PROXY is scheme-agnostic; widening a scheme-scoped rule would bypass the host for other schemes.
-    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(rule)) {
+    if (rule === '*') {
+      parsed.push({ kind: 'no-proxy', entry: '*' })
       continue
     }
-    let entry = rule
-    if (entry.startsWith('*.')) {
-      entry = entry.slice(1)
+    const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(rule)?.[1]?.toLowerCase() ?? null
+    const withoutScheme = scheme ? rule.slice(scheme.length + 3) : rule
+    if (/^\[?[0-9a-f:.]+\]?\/\d{1,3}$/i.test(withoutScheme)) {
+      if (!scheme) {
+        parsed.push({ kind: 'no-proxy', entry: withoutScheme })
+      }
+      continue
     }
-    if (entry.startsWith('[') && entry.endsWith(']')) {
-      entry = entry.slice(1, -1)
+    const bracketed = /^(\[[^\]]+\])(?::(\d+))?$/.exec(withoutScheme)
+    const hostPort = bracketed ? null : /^([^:]+):(\d+)$/.exec(withoutScheme)
+    const host = bracketed?.[1] ?? hostPort?.[1] ?? withoutScheme
+    const port = bracketed?.[2] ?? hostPort?.[2] ?? null
+    if (!host) {
+      continue
     }
-    if (entry) {
-      entries.push(entry)
+    if (bracketed || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+      if (scheme || port) {
+        parsed.push({ kind: 'exact', target: { scheme, host, port } })
+      } else {
+        parsed.push({ kind: 'no-proxy', entry: bracketed ? host.slice(1, -1) : host })
+      }
+      continue
     }
+    if (host.startsWith('*.')) {
+      if (!scheme) {
+        parsed.push({ kind: 'no-proxy', entry: host.slice(1) })
+      }
+      continue
+    }
+    if (host.includes('*') || host.includes(':')) {
+      continue
+    }
+    if (host.startsWith('.')) {
+      if (!scheme) {
+        parsed.push({ kind: 'no-proxy', entry: host })
+      }
+      continue
+    }
+    parsed.push({ kind: 'exact', target: { scheme, host, port } })
   }
-  return entries
+  return parsed
+}
+
+/** Chromium rules as `NO_PROXY` entries; exact hosts and ports are left to target-aware callers. */
+export function chromiumBypassRulesToNoProxyEntries(rules: string | null | undefined): string[] {
+  return parseChromiumBypassRules(rules).flatMap((rule) =>
+    rule.kind === 'no-proxy' ? [rule.entry] : []
+  )
+}
+
+/** Chromium rules that need exact host (and optional scheme/port) matching. */
+export function chromiumBypassRulesToExactTargets(
+  rules: string | null | undefined
+): ChromiumBypassExactTarget[] {
+  return parseChromiumBypassRules(rules).flatMap((rule) =>
+    rule.kind === 'exact' ? [rule.target] : []
+  )
 }
 
 export function redactProxyUrl(value: string): string {

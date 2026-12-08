@@ -20,6 +20,7 @@ import {
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { withSettingsProxyEnv } from '../../network/configured-proxy-child-env'
+import { gitProxyBypassConfigArgs } from './git-environment/git-proxy-bypass-args'
 
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
@@ -57,8 +58,9 @@ export async function gitSpawnAfterWindowsEnvironmentReady(
   const policyEnv = network
     ? (await buildNetworkSshPolicyEnv({ ...options, env: proxiedEnv }, args)).env
     : proxiedEnv
+  const proxyBypassArgs = network && !resolved.wsl ? gitProxyBypassConfigArgs() : []
   return withGitAdmission(
-    args,
+    proxyBypassArgs.length ? [...proxyBypassArgs, ...args] : args,
     policyEnv === options.env ? options : { ...options, env: policyEnv }
   )
 }
