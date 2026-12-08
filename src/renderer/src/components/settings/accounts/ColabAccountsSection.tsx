@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -16,6 +17,8 @@ import type { ColabAccount, ColabUsage } from '../../../../../shared/colab/accou
 import type { ColabRun, RunDetail, MetricResult } from '../../../../../shared/colab/history'
 
 export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) {
+  const t = useTranslate()
+  const locale = useIntlLocale()
   const [accounts, setAccounts] = useState<ColabAccount[]>([])
   const [usage, setUsage] = useState<Record<string, ColabUsage>>({})
   const [label, setLabel] = useState('')
@@ -27,6 +30,17 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
   const [metric, setMetric] = useState<MetricResult>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
+  const phaseLabels = {
+    provisioning: t('colabSettings.provisioning', 'Provisioning'),
+    uploading: t('colabSettings.uploading', 'Uploading'),
+    training: t('colabSettings.training', 'Training'),
+    evaluating: t('colabSettings.evaluating', 'Evaluating'),
+    downloading: t('colabSettings.downloading', 'Downloading'),
+    releasing: t('colabSettings.releasing', 'Releasing'),
+    completed: t('colabSettings.completed', 'Completed'),
+    stopped: t('colabSettings.stopped', 'Stopped'),
+    interrupted: t('colabSettings.interrupted', 'Interrupted')
+  }
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   const call = useCallback(
     <T,>(params: Record<string, unknown>) =>
@@ -94,7 +108,7 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
     }
   }
   return (
-    <SettingsGroup id="accounts-colab" title="Google Colab">
+    <SettingsGroup id="accounts-colab" title={t('colabSettings.title', 'Google Colab')}>
       <div className="space-y-3 py-3">
         <Tabs
           defaultValue="accounts"
@@ -106,10 +120,10 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
         >
           <TabsList size="sm">
             <TabsTrigger value="accounts" disabled={busy}>
-              Accounts
+              {t('colabSettings.accounts', 'Accounts')}
             </TabsTrigger>
             <TabsTrigger value="runs" disabled={busy}>
-              Runs
+              {t('colabSettings.runs', 'Runs')}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="accounts" className="space-y-3">
@@ -124,7 +138,7 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                     disabled={busy}
                     onClick={() => void perform(() => refreshUsage(a.id))}
                   >
-                    Refresh credits
+                    {t('colabSettings.refreshCredits', 'Refresh credits')}
                   </Button>
                   <Button
                     variant="ghost"
@@ -142,18 +156,26 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                       })
                     }
                   >
-                    Forget profile
+                    {t('colabSettings.forget', 'Forget profile')}
                   </Button>
                 </div>
                 {usage[a.id] ? (
                   <p className="text-xs text-muted-foreground">
-                    {usage[a.id].balance} CU remaining · {usage[a.id].unitsPerHour} CU/hour across{' '}
-                    {usage[a.id].runtimes} active{' '}
-                    {usage[a.id].runtimes === 1 ? 'runtime' : 'runtimes'} ·{' '}
-                    {new Date(usage[a.id].checkedAt).toLocaleTimeString()}
+                    {t(
+                      'colabSettings.usage',
+                      '{{balance}} CU remaining · {{rate}} CU/hour · Active runtimes: {{runtimes}} · {{time}}',
+                      {
+                        balance: usage[a.id].balance.toLocaleString(locale),
+                        rate: usage[a.id].unitsPerHour.toLocaleString(locale),
+                        runtimes: usage[a.id].runtimes.toLocaleString(locale),
+                        time: new Date(usage[a.id].checkedAt).toLocaleTimeString(locale)
+                      }
+                    )}
                   </p>
                 ) : (
-                  <p className="text-xs text-muted-foreground">No credit reading available yet.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('colabSettings.noUsage', 'No credit reading available yet.')}
+                  </p>
                 )}
               </div>
             ))}
@@ -173,27 +195,27 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                 }}
               >
                 <label className="grid gap-1 text-sm">
-                  Account label
+                  {t('colabSettings.label', 'Account label')}
                   <Input
                     required
                     maxLength={80}
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
-                    placeholder="University"
+                    placeholder={t('colabSettings.example', 'University')}
                   />
                 </label>
                 <label className="grid gap-1 text-sm">
-                  Google user ADC file on this host
+                  {t('colabSettings.credentials', 'Google user ADC file on this host')}
                   <Input
                     required
                     value={file}
                     onChange={(e) => setFile(e.target.value)}
-                    placeholder="Absolute path to credentials file"
+                    placeholder={t('colabSettings.path', 'Absolute path to credentials file')}
                   />
                 </label>
                 <div className="flex gap-2">
                   <Button size="sm" disabled={busy} type="submit">
-                    Verify and save
+                    {t('colabSettings.verify', 'Verify and save')}
                   </Button>
                   <Button
                     type="button"
@@ -202,13 +224,13 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                     disabled={busy}
                     onClick={() => setAdding(false)}
                   >
-                    Cancel
+                    {t('common.cancel', 'Cancel')}
                   </Button>
                 </div>
               </form>
             ) : (
               <Button size="sm" variant="outline" disabled={busy} onClick={() => setAdding(true)}>
-                Add Colab account
+                {t('colabSettings.add', 'Add Colab account')}
               </Button>
             )}
           </TabsContent>
@@ -223,11 +245,11 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                   setMetric(undefined)
                 }}
               >
-                <SelectTrigger aria-label="Filter runs by workspace">
+                <SelectTrigger aria-label={t('colabSettings.filter', 'Filter runs by workspace')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All workspaces</SelectItem>
+                  <SelectItem value="all">{t('colabSettings.all', 'All workspaces')}</SelectItem>
                   {[...new Set(runs.map((r) => r.workspace))].map((w) => (
                     <SelectItem key={w} value={w}>
                       {w}
@@ -241,11 +263,13 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                 disabled={busy}
                 onClick={() => void perform(refreshRuns)}
               >
-                Refresh runs
+                {t('colabSettings.refreshRuns', 'Refresh runs')}
               </Button>
             </div>
             {runs.length === 0 && !busy && (
-              <p className="text-sm text-muted-foreground">No recorded Colab runs on this host.</p>
+              <p className="text-sm text-muted-foreground">
+                {t('colabSettings.empty', 'No recorded Colab runs on this host.')}
+              </p>
             )}
             {runs
               .filter((r) => !workspace || r.workspace === workspace)
@@ -263,16 +287,19 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                     })
                   }
                 >
-                  <span className="font-medium">{r.scripts.join(' → ')}</span> · {r.phase}
+                  <span className="font-medium">{r.scripts.join(' → ')}</span> ·{' '}
+                  {phaseLabels[r.phase]}
                   <span className="block text-xs text-muted-foreground">
-                    {r.email} · {r.hardware} · {new Date(r.startedAt).toLocaleString()} ·{' '}
+                    {r.email} · {r.hardware} · {new Date(r.startedAt).toLocaleString(locale)} ·{' '}
                     {r.workspace}
                   </span>
                 </button>
               ))}
             {selected && (
               <div className="space-y-2 rounded-md border border-border p-3 text-sm">
-                <p className="font-medium">Run {selected.id}</p>
+                <p className="font-medium">
+                  {t('colabSettings.run', 'Run {{id}}', { id: selected.id })}
+                </p>
                 {selected.log && (
                   <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs">
                     {selected.log}
@@ -293,7 +320,7 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                           })
                         }
                       >
-                        Read metrics
+                        {t('colabSettings.metrics', 'Read metrics')}
                       </Button>
                     )}
                   </div>
@@ -301,7 +328,10 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
                 {metric && (
                   <div>
                     <p>
-                      {metric.file} · {metric.source}
+                      {metric.file} ·{' '}
+                      {metric.source === 'runtime'
+                        ? t('colabSettings.runtime', 'Runtime')
+                        : t('colabSettings.workspace', 'Workspace')}
                     </p>
                     <pre className="max-h-48 overflow-auto text-xs">
                       {JSON.stringify(metric.value, null, 2)}
@@ -314,7 +344,7 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
         </Tabs>
         {busy && (
           <p role="status" className="text-xs text-muted-foreground">
-            Loading Colab data…
+            {t('colabSettings.loading', 'Loading Colab data…')}
           </p>
         )}
         {error && (
