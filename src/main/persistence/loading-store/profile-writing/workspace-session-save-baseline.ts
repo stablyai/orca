@@ -59,6 +59,7 @@ export type CachedWorktreeMetaEntry = {
  */
 export class WorkspaceSessionSaveBaseline {
   private epoch = 0
+  private skipEntryHashingDepth = 0
   private readonly savesSinceAuditByDomain = new Map<string, number>()
   private readonly seededEntryHashDomains = new Set<string>()
   private verifyMode: 'throw' | 'heal'
@@ -96,6 +97,16 @@ export class WorkspaceSessionSaveBaseline {
 
   get currentEpoch(): number {
     return this.epoch
+  }
+
+  /** Run a synchronous capture pass without computing leaf entry hashes (marks domains unseeded). */
+  withoutEntryHashing<T>(run: () => T): T {
+    this.skipEntryHashingDepth += 1
+    try {
+      return run()
+    } finally {
+      this.skipEntryHashingDepth -= 1
+    }
   }
 
   hasAcknowledged(domain: string): boolean {
@@ -269,7 +280,7 @@ export class WorkspaceSessionSaveBaseline {
     }
     const operations: ProfileStateDomainPatchOperation[] = []
     const trackEntryHashes = reuseUnchanged && this.verifyMode === 'heal' && !content
-    const skipEntryHashing = options?.skipEntryHashing === true
+    const skipEntryHashing = options?.skipEntryHashing === true || this.skipEntryHashingDepth > 0
     const entryHashState: EntryHashDiffState | undefined =
       trackEntryHashes && !skipEntryHashing
         ? { hashLeaf: structuralEntryHash, hasUnseededContainer: false }

@@ -149,13 +149,10 @@ function beginWrite(
   skipEntryHashing: boolean
 ) {
   const baseline = serialization.sessionSaveBaseline
-  const selective = prepareSelectiveProfileStateWrite(
-    authority,
-    serialization,
-    dirtyDomains,
-    automationRuns,
-    true,
-    skipEntryHashing
+  const runCapture = <T>(capture: () => T): T =>
+    skipEntryHashing ? baseline.withoutEntryHashing(capture) : capture()
+  const selective = runCapture(() =>
+    prepareSelectiveProfileStateWrite(authority, serialization, dirtyDomains, automationRuns, true)
   )
   if (selective) {
     if (!isCurrent()) {
@@ -182,11 +179,8 @@ function beginWrite(
   }
   // Session and tracked automation-run domains travel as keyed patches unless a replacement is required.
   const omitAutomationRuns = automationRuns.kind === 'patch'
-  const complete = serialization.buildStateToSave(
-    true,
-    wholeSessions ? 'whole' : 'patch',
-    omitAutomationRuns,
-    skipEntryHashing
+  const complete = runCapture(() =>
+    serialization.buildStateToSave(true, wholeSessions ? 'whole' : 'patch', omitAutomationRuns)
   )
   if (!isCurrent()) {
     return undefined

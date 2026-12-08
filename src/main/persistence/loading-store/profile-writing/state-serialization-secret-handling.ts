@@ -17,7 +17,7 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from '../profile-loading/legacy-openc
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import { PATCHED_SAVE_DOMAINS, withDependentSaveDomains } from '../../profile-save-domains'
+import { PATCHED_SAVE_DOMAINS, WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
 
 import {
   applySecretSentinelSubstitutions,
@@ -43,6 +43,30 @@ const PROJECTED_SAVE_DOMAINS = [
   'ui'
 ] as const
 
+/** Saved domains derived from another domain's state must be written with it. */
+const DEPENDENT_SAVE_DOMAINS = new Map<string, readonly string[]>([
+  ['folderWorkspaces', ['folderWorkspaceDiffComments']],
+  ...WORKTREE_METADATA_DOMAINS.map((domain): [string, readonly string[]] => [
+    domain,
+    WORKTREE_METADATA_DOMAINS
+  ])
+])
+
+function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<string> {
+  const saved = new Set<string>()
+  for (const domain of domains) {
+    // Memory-only state never reaches disk.
+    if (domain === 'githubCache') {
+      continue
+    }
+    saved.add(domain)
+    for (const dependent of DEPENDENT_SAVE_DOMAINS.get(domain) ?? []) {
+      saved.add(dependent)
+    }
+  }
+  return saved
+}
+
 type StateSerializationSecretHandlingOperationsRuntime = Pick<
   StoreRuntimeState,
   'protectedSecrets' | 'state' | 'originalExperimentalNativeChat'
@@ -65,8 +89,7 @@ export class StateSerializationSecretHandlingOperations {
    *  written whole but still recorded as the writer's new copy. */
   buildStateDomainsToSave(
     domains: ReadonlySet<string>,
-    sessionSaves?: 'patch' | 'whole',
-    skipEntryHashing = false
+    sessionSaves?: 'patch' | 'whole'
   ):
     | {
         replacements: ProfileStateDomainReplacement[]
@@ -97,7 +120,6 @@ export class StateSerializationSecretHandlingOperations {
         baseline: this.sessionSaveBaseline,
         domain,
         sessionSaves,
-        skipEntryHashing,
         state: this.runtime.state,
         projectDomain: () => this.projectDomainToSave(domain, encrypt)
       })
@@ -126,8 +148,7 @@ export class StateSerializationSecretHandlingOperations {
   buildStateToSave(
     serializeDomains = false,
     sessionSaves?: 'patch' | 'whole',
-    omitRuns = false,
-    skipEntryHashing = false
+    omitRuns = false
   ): {
     domains?: readonly ProfileStateDomainReplacement[]
     payload: Buffer
@@ -170,9 +191,7 @@ export class StateSerializationSecretHandlingOperations {
         const { patch, candidate } = this.sessionSaveBaseline.capture(
           domain,
           stateToSave[domain],
-          sessionSaves ?? 'whole',
-          undefined,
-          skipEntryHashing ? { skipEntryHashing: true } : undefined
+          sessionSaves ?? 'whole'
         )
         sessionCandidates.push(candidate)
         if (patch) {

@@ -51,7 +51,6 @@ export function captureSelectiveDomainSave(args: {
   baseline: WorkspaceSessionSaveBaseline
   domain: string
   sessionSaves: 'patch' | 'whole' | undefined
-  skipEntryHashing?: boolean
   state: Pick<PersistedState, 'worktreeMeta' | 'worktreeMetaByIdentity' | 'worktreeIdentityAliases'>
   projectDomain: () => unknown
 }): {
@@ -59,7 +58,7 @@ export function captureSelectiveDomainSave(args: {
   candidate?: WorkspaceSessionSaveCandidate
   wholeValue?: unknown
 } {
-  const { baseline, domain, sessionSaves, skipEntryHashing, state, projectDomain } = args
+  const { baseline, domain, sessionSaves, state, projectDomain } = args
   if (
     sessionSaves === 'patch' &&
     (domain === 'worktreeMeta' || domain === 'worktreeMetaByIdentity') &&
@@ -80,13 +79,7 @@ export function captureSelectiveDomainSave(args: {
   }
   const value = projectDomain()
   if (sessionSaves && isPatchedSaveDomain(domain)) {
-    const { patch, candidate } = baseline.capture(
-      domain,
-      value,
-      sessionSaves,
-      undefined,
-      skipEntryHashing ? { skipEntryHashing: true } : undefined
-    )
+    const { patch, candidate } = baseline.capture(domain, value, sessionSaves)
     return patch ? { patch, candidate } : { candidate, wholeValue: value }
   }
   return { wholeValue: value }
