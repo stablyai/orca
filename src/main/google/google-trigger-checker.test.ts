@@ -83,6 +83,75 @@ it('keeps the actual reminder deadline after a slow Calendar read', async () => 
 })
 
 describe('Calendar timers follow their rule', () => {
+  it('revalidates reminders that become due during their read without losing current reminders', async () => {
+    for (const change of ['delay changed', 'checker stopped', 'unchanged']) {
+      vi.useFakeTimers()
+      vi.setSystemTime(NOW)
+      let current = rule('r1', 'a@x.com', 10)
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const api = calendarApi('a@x.com')
+      const readPage = api.get
+      api.get = async (service, url, read) => {
+        const result = await readPage(service, url, read)
+        if (new URL(url).searchParams.has('timeMin')) {
+          entered.resolve()
+          await release.promise
+        }
+        return result
+      }
+      const delivered: { at: number; dueAt: number }[] = []
+      let state: GoogleTriggerState = { accounts: {}, listeners: {} }
+      const checker = new GoogleTriggerChecker({
+        automations: () => [
+          {
+            id: 'auto',
+            enabled: true,
+            bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+            on: [current]
+          }
+        ],
+        bots: () => [{ id: 'b1', google: true }],
+        accounts: () => ['a@x.com'],
+        defaultAccount: async () => ({ email: 'a@x.com' }),
+        api: () => api,
+        runForEvent: async (_automationId, event) => {
+          delivered.push({ at: Date.now(), dueAt: event.occurredAt })
+        },
+        readState: () => state,
+        writeState: (next) => {
+          state = next
+        },
+        now: () => Date.now(),
+        tickMs: 60_000
+      })
+      try {
+        const checking = checker.tick()
+        await entered.promise
+        vi.setSystemTime(NOW + 60_000)
+        if (change === 'delay changed') {
+          current = rule('r1', 'a@x.com', 5)
+        } else if (change === 'checker stopped') {
+          checker.stop()
+        }
+        release.resolve()
+        await checking
+        expect(delivered).toEqual(
+          change === 'unchanged' ? [{ at: NOW + 60_000, dueAt: NOW + 50_000 }] : []
+        )
+        if (change === 'delay changed') {
+          vi.setSystemTime(NOW + 350_000)
+          await checker.tick()
+          expect(delivered).toEqual([{ at: NOW + 350_000, dueAt: NOW + 350_000 }])
+        }
+      } finally {
+        release.resolve()
+        checker.stop()
+        vi.useRealTimers()
+      }
+    }
+  })
+
   it("drops a moved rule's timer even while another rule still listens on its old account", async () => {
     let rules = [rule('r1', 'a@x.com', 10), rule('r2', 'a@x.com', 9)]
     const created: ReturnType<typeof setTimeout>[] = []

@@ -276,26 +276,28 @@ export class GoogleTriggerChecker {
     event: UpcomingEvent
   ): Promise<void> {
     const now = this.deps.now()
-    if (now >= event.startMs) {
+    if (this.stopped || now >= event.startMs) {
       return
     }
     const dueAt = calendarDueAt(target.rule, event)
     const runEvent = calendarRunEvent(target, event)
+    const expected = timerTarget(target)
+    const run = () =>
+      runCurrentCalendarTimer(this.deps, expected, () =>
+        this.stopped ? undefined : this.fire(target, runEvent)
+      )
     if (dueAt <= now) {
-      await this.fire(target, runEvent)
+      await run()
       return
     }
     // Per rule, so moving one rule never cancels a sibling's timer for the same meeting.
     const id = `${target.automationId} ${target.rule.id} ${runEvent.key}`
-    if (this.stopped || dueAt - now > this.deps.tickMs || this.timers.has(id)) {
+    if (dueAt - now > this.deps.tickMs || this.timers.has(id)) {
       return
     }
-    const expected = timerTarget(target)
     const timer = (this.deps.setTimer ?? setTimeout)(() => {
       this.timers.delete(id)
-      return runCurrentCalendarTimer(this.deps, expected, () =>
-        this.stopped ? undefined : this.fire(target, runEvent)
-      )
+      return run()
     }, dueAt - now)
     timer.unref?.()
     this.timers.set(id, { timer, target: expected })
