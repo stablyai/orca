@@ -278,6 +278,12 @@ export function createStructuredMailboxPointerHost(
             delivery: 'queue',
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
+            admitting: () => {
+              if (!input.stillOwed()) {
+                throw new StructuredMailObsoleteError()
+              }
+              owner?.beforeAdmission?.(input.sessionId)
+            },
             beforeRun: () => {
               const running =
                 host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)

@@ -1,3 +1,4 @@
+import { recordTurnError } from './bot-group-delivery-error'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import {
@@ -9,7 +10,7 @@ import {
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { runRetirementAwareGroupOperation } from './bot-group-retiring'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -21,6 +22,9 @@ import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-g
 import { requireStructuredHost } from './bot-chat-session'
 import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-run-message-body'
 import { requireGroupBots } from './bot-group-membership'
+import { repairBotGroupMembers } from './bot-group-agent-repair'
+import { assertBotGroupMemberAgent } from './bot-group-session-access'
+import { botGroupRoom } from '../../shared/bots/bot-group'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
@@ -42,7 +46,7 @@ export async function sendBotGroupMessage(
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
-  const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+  const message = await runRetirementAwareGroupOperation(groups, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
       if (
@@ -55,10 +59,11 @@ export async function sendBotGroupMessage(
       }
       return existing
     }
-    const group = groups.store.room(input.groupId, input.threadId)
-    if (group.revision !== input.revision) {
+    const previous = groups.store.room(input.groupId, input.threadId)
+    if (previous.revision !== input.revision) {
       throw new BotFailureError('groupChangedBeforeSend')
     }
+    const group = botGroupRoom(await repairBotGroupMembers(groups, input.groupId), input.threadId)
     if (group.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeSend')
     }
@@ -186,6 +191,7 @@ function assertTurnActive(
   if (
     !group.members.some(
       (member) =>
+        !member.retiring &&
         member.sessionId === turn.sessionId &&
         (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
     )
@@ -196,28 +202,9 @@ function assertTurnActive(
   if (!bot || bot.paused || !groups.runtime.bots.enabled()) {
     throw new BotFailureError('groupBotUnavailable')
   }
-}
-
-function recordTurnError(
-  groups: BotGroupRuntime,
-  messageId: string,
-  operationId: string,
-  error: unknown
-): void {
-  const current = groups.store.message(messageId)
-  if (current) {
-    groups.store.update({
-      ...current,
-      turns: current.turns.map((item) =>
-        item.operationId === operationId
-          ? {
-              ...item,
-              error: error instanceof Error ? error.message : String(error),
-              ...(error instanceof BotFailureError ? { failure: error.data.botFailure } : {})
-            }
-          : item
-      )
-    })
+  assertBotGroupMemberAgent(groups, turn.sessionId)
+  if (turn.agent !== bot.agent) {
+    throw new Error('The group member session does not match the bot agent')
   }
 }
 
@@ -266,7 +253,8 @@ export async function deliverTurn(
         delivery: 'queue',
         personsMessage: true,
         beforeRun,
-        ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
+        ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body),
+        admitting: beforeRun
       }
     })
     if (outcome.kind === 'refused') {

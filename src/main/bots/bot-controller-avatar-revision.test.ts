@@ -8,6 +8,15 @@ import { BOT_AVATAR_FILE, mascotAvatar } from '../../shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
 import { BotController } from './bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { runtimeBotGroups } from './bot-group-runtime'
+import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 /** A PNG header for a square image; `salt` changes the bytes without changing the size. */
 function squarePng(size: number, salt = 0): Uint8Array {
@@ -34,9 +43,13 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 describe('BotController', () => {
   let store: Store
   let bots: BotController
+  let leaveBotGroups: (
+    botId: string
+  ) => Promise<void | ((committed?: boolean) => void | Promise<void>)>
   const botsRoot = () => botsRootFolder()
 
   beforeEach(() => {
+    leaveBotGroups = async () => {}
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-bots-profile-'))
     osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
     store = createStore()
@@ -57,12 +70,169 @@ describe('BotController', () => {
         (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
       deleteFolderWorkspace: vi.fn(async () => undefined),
       deleteBotAutomations: vi.fn(async () => undefined),
-      leaveBotGroups: vi.fn(async () => {}),
+      leaveBotGroups: (botId) => leaveBotGroups(botId),
       botsRoot: () => botsRootFolder(),
       slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
     })
+  })
+
+  it('does not block other bot updates while a deleted member is still acquiring', async () => {
+    const sessionId = 'bot-group-member-00000000-0000-4000-8000-000000000009'
+    let release = () => {}
+    let hold = false
+    let acquiring = false
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const rig = await createQueuedMessageTestRig({
+      sessionId,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => {
+          if (hold) {
+            acquiring = true
+            await gate
+          }
+          return adapter.acquire(input)
+        }
+      })
+    })
+    const db = new OrchestrationDb(':memory:')
+    setStructuredAgentSessionHost(rig.host)
+    try {
+      const deleted = await bots.create({ name: 'Leaving' })
+      const other = await bots.create({ name: 'Staying' })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these ports cover group retirement.
+      const runtime = {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db,
+        ensureStructuredAgentSessionHost: async () => {},
+        bots,
+        notifyBotGroupsChanged: () => {},
+        captureStructuredAgentSessionPresentation: () => null,
+        chatTabPersonOf: () => 'no-one',
+        chatTabPeople: () => [],
+        closeChatTabs: async () => ({ hostList: false })
+      } as unknown as OrcaRuntimeService
+      const groups = runtimeBotGroups(runtime)
+      leaveBotGroups = (botId) => groups.removeBot(botId)
+      groups.store.put({
+        id: 'room',
+        name: 'Room',
+        hostId: 'local',
+        revision: 1,
+        folder: '/room',
+        folderWorkspaceId: 'folder:room',
+        createdAt: 0,
+        members: [{ botId: deleted.id, sessionId, agent: 'codex' }],
+        replyMode: { kind: 'all' }
+      })
+      await rig.host.close(sessionId, 'evict')
+      hold = true
+      const send = rig.send('Start', undefined, {
+        fence: rig.store.getConversation(sessionId)!.currentFence
+      })
+      await vi.waitFor(() => expect(acquiring).toBe(true))
+      const deletion = bots.delete({ botId: deleted.id, deleteFolder: false })
+      const update = bots.update(other.id, { name: 'Updated' })
+      await expect(deletion).resolves.toEqual({ deleted: true })
+      await expect(update).resolves.toMatchObject({ name: 'Updated' })
+      expect(groups.store.get('room').members[0]).toMatchObject({
+        retiring: true,
+        retirementRemoval: true
+      })
+      release()
+      await send.result
+      await vi.waitFor(() => expect(groups.store.get('room').members).toEqual([]))
+    } finally {
+      release()
+      setStructuredAgentSessionHost(null)
+      await rig.dispose()
+      db.close()
+    }
+  })
+
+  it('rolls back a failed bot deletion before admitting group messages', async () => {
+    const sessionId = 'bot-group-member-00000000-0000-4000-8000-000000000012'
+    const otherSessionId = 'bot-group-member-00000000-0000-4000-8000-000000000013'
+    const rig = await createQueuedMessageTestRig({ sessionId })
+    const db = new OrchestrationDb(':memory:')
+    setStructuredAgentSessionHost(rig.host)
+    try {
+      const bot = await bots.create({ name: 'Leaving', agent: 'codex' })
+      const other = await bots.create({ name: 'Staying', agent: 'codex' })
+      await rig.host.attach(
+        { callerKey: 'client-1' },
+        hostTestAttachParams(null, {
+          envelope: {
+            sessionId: otherSessionId,
+            clientOperationId: hostTestOperationId(),
+            expectedRuntimeFence: null,
+            payloadFingerprint: ''
+          }
+        })
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these ports cover deletion and delivery.
+      const runtime = {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db,
+        ensureStructuredAgentSessionHost: async () => {},
+        bots,
+        notifyBotGroupsChanged: () => {}
+      } as unknown as OrcaRuntimeService
+      const groups = runtimeBotGroups(runtime)
+      leaveBotGroups = (botId) => groups.removeBot(botId)
+      groups.store.put({
+        id: 'room',
+        name: 'Room',
+        hostId: 'local',
+        revision: 1,
+        folder: '/room',
+        folderWorkspaceId: 'folder:room',
+        createdAt: 0,
+        members: [
+          { botId: bot.id, sessionId, agent: 'codex' },
+          { botId: other.id, sessionId: otherSessionId, agent: 'codex' }
+        ],
+        replyMode: { kind: 'all' }
+      })
+      vi.spyOn(localBotHomeFilesystem, 'removeTree').mockRejectedValueOnce(new Error('disk error'))
+      await expect(bots.delete({ botId: bot.id, deleteFolder: true })).rejects.toThrow('disk error')
+      expect(bots.list().map((entry) => entry.id)).toContain(bot.id)
+      expect(groups.store.get('room').members[0]).toEqual({
+        botId: bot.id,
+        sessionId,
+        agent: 'codex'
+      })
+      const message = await groups.send({
+        groupId: 'room',
+        revision: 1,
+        messageId: '8c270fcc-830a-44ce-b641-22758c3ba094',
+        text: 'After failed deletion'
+      })
+      expect(message.turns.map((turn) => turn.botId)).toEqual([bot.id, other.id])
+      await vi.waitFor(() => expect(rig.dispatch).toHaveBeenCalledTimes(2), { timeout: 10_000 })
+      for (const turn of message.turns) {
+        await rig.host.settleLateDispatch({
+          sessionId: turn.sessionId,
+          clientMessageId: turn.operationId,
+          providerIdentity: {
+            provider: 'codex',
+            threadId: 'test-thread',
+            turnId: `turn-${turn.operationId}`,
+            ordinal: 0
+          }
+        })
+      }
+      await vi.waitFor(() => expect(groups.deliveries.size).toBe(0), { timeout: 10_000 })
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await rig.dispose()
+      db.close()
+    }
   })
 
   afterEach(async () => {

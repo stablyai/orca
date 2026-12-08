@@ -23,6 +23,11 @@ import { StructuredAgentSessionLeaseRenewer } from './structured-agent-session-l
 import { resolveStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-resolution'
 import { recordAgentSessionStartup } from '../../../observability/agent-session-instrumentation'
 import { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
+import { StructuredAgentSessionWriteWitness } from '../journal-ingress/structured-agent-session-write-failure'
+import {
+  probeStructuredAgentSessionOwner,
+  probeStructuredAgentSessionRecord
+} from './structured-agent-session-owner-probe'
 
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -33,6 +38,7 @@ import {
 
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
+  private readonly writeWitness: StructuredAgentSessionWriteWitness
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
   readonly acquireAborts: StructuredAgentSessionAcquireAborts
   readonly startFlights: StructuredAgentSessionStartFlights
@@ -53,6 +59,7 @@ export class StructuredAgentSessionHostRuntimeState {
       'childWorkOpen' | 'drainChildWork'
     >
   ) {
+    this.writeWitness = new StructuredAgentSessionWriteWitness(deps.journalDatabase.stateDirectory)
     this.acquireAborts = new StructuredAgentSessionAcquireAborts((id) => this.refreshActivity(id))
     this.startFlights = new StructuredAgentSessionStartFlights((id) => this.refreshActivity(id))
     this.startupAttempts = new StructuredAgentSessionStartupAttempts({
@@ -203,17 +210,17 @@ export class StructuredAgentSessionHostRuntimeState {
     return this.leaseRenewer.stop()
   }
 
-  eventSinkFor(sessionId: string): DeferredStructuredAgentSessionEventSink {
-    const existing = this.currentEventSink(sessionId)
-    if (existing) {
-      return existing
-    }
-    const created = this.mintEventSink(sessionId)
-    this.eventSinks.set(sessionId, created)
-    return created
+  eventSinkFor(sessionId: string): Promise<DeferredStructuredAgentSessionEventSink> {
+    return this.writeWitness.eventSinkFor(sessionId, {
+      current: () => this.currentEventSink(sessionId),
+      mint: () => this.mintEventSink(sessionId),
+      install: (sink) => this.eventSinks.set(sessionId, sink)
+    })
   }
 
   sealEventSink = (sessionId: string): void => this.eventSinks.get(sessionId)?.seal()
+
+  existingEventSink = (sessionId: string) => this.eventSinks.get(sessionId)
 
   /** Failed sinks retain permanent barrier errors; discard instead of reusing them. */
   currentEventSink(sessionId: string): DeferredStructuredAgentSessionEventSink | undefined {
@@ -236,6 +243,7 @@ export class StructuredAgentSessionHostRuntimeState {
         onFailed: (error) => {
           // Attempt sinks cannot force down the session’s adopted provider.
           if (this.eventSinks.get(sessionId) === minted) {
+            this.writeWitness.fail(sessionId)
             this.onEventSinkFailure?.(sessionId, error)
           }
         }
@@ -243,18 +251,22 @@ export class StructuredAgentSessionHostRuntimeState {
     return minted
   }
 
-  adoptEventSink(sessionId: string, sink: DeferredStructuredAgentSessionEventSink): void {
+  async adoptEventSink(sessionId: string, sink: DeferredStructuredAgentSessionEventSink) {
+    await this.writeWitness.begin(sessionId)
     const replaced = this.eventSinks.get(sessionId)
     if (replaced && replaced !== sink) {
+      this.writeWitness.fail(sessionId)
       replaced.close()
     }
     this.eventSinks.set(sessionId, sink)
     this.refreshActivity(sessionId)
   }
 
-  discardEventSink(sessionId: string): void {
+  async discardEventSink(sessionId: string): Promise<void> {
+    const sink = this.eventSinks.get(sessionId)
     this.eventSinks.delete(sessionId)
     this.refreshActivity(sessionId)
+    await this.writeWitness.end(sessionId, sink, () => !this.eventSinks.has(sessionId))
   }
 
   /** `landed` waits only for admitted writes, and is false while streamed text is still unsaved. */
@@ -310,24 +322,10 @@ export class StructuredAgentSessionHostRuntimeState {
   }
 
   probeOwner(sessionId: string): Promise<AgentSessionOwnerProbe> {
-    const record = this.deps.store.getRecord(sessionId)
-    if (
-      !record ||
-      (record.lease.ownerProcess === null && record.lease.claimStatus !== 'reserved')
-    ) {
-      return Promise.resolve({ outcome: 'reservation-unused' })
-    }
-    // Live reservations require strict processless proof before another writer can spawn.
-    return this.probeRecord(record)
+    return probeStructuredAgentSessionOwner(this.deps, sessionId)
   }
 
   probeRecord(record: AgentSessionRecord): Promise<AgentSessionOwnerProbe> {
-    return (
-      this.deps.probeOwner?.(record) ??
-      Promise.resolve({
-        outcome: 'indeterminate',
-        reason: 'This host cannot probe structured session owners.'
-      })
-    )
+    return probeStructuredAgentSessionRecord(this.deps, record)
   }
 }

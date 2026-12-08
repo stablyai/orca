@@ -34,6 +34,7 @@ import {
 } from '../termination/structured-agent-session-quit-keeps-agent'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import { readStructuredAgentSessionWriteWitness } from '../journal-ingress/structured-agent-session-write-failure'
 
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
@@ -43,7 +44,7 @@ type ReadContext = {
   clientDelivery: Pick<StructuredAgentSessionClientDelivery, 'readCommandsSettled' | 'subscribers'>
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
-  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights'>
+  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'existingEventSink'>
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
@@ -91,6 +92,27 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
   return {
+    captureStreamedEventWrites: (id: string): (() => Promise<void>) => {
+      const sink = context().runtimeState.existingEventSink(id)
+      return async () => {
+        const witness = await readStructuredAgentSessionWriteWitness(
+          context().deps.journalDatabase.stateDirectory,
+          id
+        )
+        if (witness === 'failed') {
+          throw new Error('Group member history could not be verified: journal writes failed')
+        }
+        if (witness === 'unsettled') {
+          throw new Error(
+            'Group member history could not be verified: journal writes are unsettled'
+          )
+        }
+        const result = await (sink?.sink.written?.() ?? Promise.resolve({ ok: true } as const))
+        if (!result.ok) {
+          throw result.error
+        }
+      }
+    },
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()

@@ -88,11 +88,17 @@ class OrcaRuntimeService extends OrcaRuntimeWithClosedTabReopen {
   }
 
   // Runs only when a bot is deleted, before its workspace goes.
-  protected override async leaveBotGroups(botId: string): Promise<void> {
+  protected override async leaveBotGroups(
+    botId: string
+  ): Promise<(committed?: boolean) => Promise<void>> {
     const { forgetPairedServerAsksOf } =
       await import('./orchestration/federation/paired-server-asks/paired-server-ask-removal')
     forgetPairedServerAsksOf(this, botId)
     return botGroups.runtimeBotGroups(this).removeBot(botId)
+  }
+
+  protected override repairBotGroups(botId: string): Promise<void> {
+    return botGroups.runtimeBotGroups(this).repairBot(botId)
   }
 
   /** Moves a bot's saved tool values out of its folder and Claude's config before its CLI runs. */

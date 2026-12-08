@@ -58,17 +58,20 @@ export function botMailSessionStillCurrent(
  *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
 export async function closeMemberChat(
   runtime: OrcaRuntimeService,
-  member: BotGroupMember
+  member: BotGroupMember,
+  options: { preserveAutomations?: boolean; alreadyStopped?: boolean } = {}
 ): Promise<void> {
   // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
   const suppressed = isBotHandoverSuppressed(member.botId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
-  const closed = await closeStructuredAgentSessionChild(member.sessionId, {
-    runtime,
-    skipBotHandover: true
-  })
+  const closed = options.alreadyStopped
+    ? { stopped: true, whenStartEnds: undefined }
+    : await closeStructuredAgentSessionChild(member.sessionId, {
+        runtime,
+        skipBotHandover: true
+      })
   if (suppressed || isBotHandoverSuppressed(member.botId)) {
     return
   }
@@ -81,7 +84,8 @@ export async function closeMemberChat(
       sessionIds: [member.sessionId],
       chatId: member.sessionId,
       chatTitle,
-      reason: 'closed'
+      reason: 'closed',
+      ...(options.preserveAutomations ? { preserveAutomations: true } : {})
     })
   }
   if (closed.stopped) {

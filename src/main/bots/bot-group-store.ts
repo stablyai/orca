@@ -226,6 +226,23 @@ export class BotGroupStore {
     return null
   }
 
+  automationMemberOf(sessionId: string, botId: string) {
+    for (const group of this.list()) {
+      for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
+        const room = botGroupRoom(group, threadId)
+        const member = room.members.find(
+          (entry) =>
+            entry.botId === botId &&
+            (entry.sessionId === sessionId || entry.automationSessionIds?.includes(sessionId))
+        )
+        if (member) {
+          return { group: room, member, threadId }
+        }
+      }
+    }
+    return null
+  }
+
   room(groupId: string, threadId: string | undefined): BotGroup {
     return botGroupRoom(this.get(groupId), threadId)
   }

@@ -1,7 +1,8 @@
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { InvalidArgumentError } from '../runtime/rpc/core'
-import { runtimeBotGroups } from './bot-group-runtime'
+import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** True for every non-group session, and for a group member session while it is still a member. */
 export function botGroupSessionMembershipCurrent(
@@ -10,7 +11,8 @@ export function botGroupSessionMembershipCurrent(
 ): boolean {
   return (
     !isBotGroupMemberSession(sessionId) ||
-    runtimeBotGroups(runtime).store.memberOf(sessionId) !== null
+    (runtimeBotGroups(runtime).store.memberOf(sessionId)?.member.retiring === undefined &&
+      runtimeBotGroups(runtime).store.memberOf(sessionId) !== null)
   )
 }
 
@@ -18,6 +20,22 @@ export function botGroupSessionMembershipCurrent(
 export function assertBotGroupSessionAccess(runtime: OrcaRuntimeService, sessionId: string): void {
   if (!botGroupSessionMembershipCurrent(runtime, sessionId)) {
     throw new Error('This bot is no longer a member of the group.')
+  }
+}
+
+export function assertBotGroupSessionAgent(runtime: OrcaRuntimeService, sessionId: string): void {
+  if (!isBotGroupMemberSession(sessionId)) {
+    return
+  }
+  assertBotGroupMemberAgent(runtimeBotGroups(runtime), sessionId)
+}
+
+export function assertBotGroupMemberAgent(groups: BotGroupRuntime, sessionId: string): void {
+  const found = groups.store.memberOf(sessionId)
+  const bot = groups.runtime.bots.list().find((entry) => entry.id === found?.member.botId)
+  const record = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+  if (!bot || !record || found?.member.retiring || record.provider !== bot.agent) {
+    throw new Error('The group member session does not match the bot agent')
   }
 }
 

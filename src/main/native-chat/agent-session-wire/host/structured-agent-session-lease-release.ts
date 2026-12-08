@@ -141,7 +141,7 @@ export async function releaseExitedStructuredAgentSessionOwner(
     const { runtimeState, acknowledgeRelease } = context.route
     await evictStructuredAgentSession({
       sessionId,
-      eventSink: runtimeState.eventSinkFor(sessionId),
+      eventSink: await runtimeState.eventSinkFor(sessionId),
       logger: context.logger,
       discardSink: () => runtimeState.discardEventSink(sessionId),
       acknowledgeRelease: () => acknowledgeRelease(sessionId)

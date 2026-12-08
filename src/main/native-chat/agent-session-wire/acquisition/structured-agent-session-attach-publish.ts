@@ -128,7 +128,7 @@ export async function publishAttachedChild(
   if (!candidate || !conversation) {
     return false
   }
-  context.runtimeState.adoptEventSink(sessionId, candidate.sink)
+  await context.runtimeState.adoptEventSink(sessionId, candidate.sink)
   attempt.committed = candidate.sink === input.attemptSink
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)

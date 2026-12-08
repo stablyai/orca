@@ -46,12 +46,21 @@ import {
   withoutBotHandover
 } from './bot-side-chat-handover'
 import { BotItemsStore } from './bot-items-store'
+import { closeMemberChat } from './bot-mail-chat'
+import { createSqliteTestStore, closeTestStores } from '../persistence/persistence-test-harness'
+import { Store } from '../persistence/loading-store/store'
+import { runtimeBotGroups } from './bot-group-runtime'
+import { sendBotGroupAutomationRun } from './bot-group-automation-run'
+import { retireMembers } from './bot-group-membership'
+import { runRetirementAwareGroupOperation } from './bot-group-retiring'
 import type { BotItemsRemote } from './bot-items-ops'
 
 const HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1200')
 const SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1201')
 const IDLE_SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1202')
 const OTHER_CHAT = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1203')
+const OLD_GROUP = testOrcaSessionId('bot-group-member-7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1204')
+const NEW_GROUP = testOrcaSessionId('bot-group-member-7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1205')
 const HOME_FOLDER_ID = 'fw-bot-1200'
 const makeBot = (chatSessionId: string = HOME, agent: 'codex' | 'claude' = 'codex'): Bot => ({
   id: 'bot-1200',
@@ -243,6 +252,155 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     }
     return { rig: r, db: d, store, bot, botLocation, notified, baseRt }
   }
+
+  it('preserves saved automation targets when a group member chat is replaced', async () => {
+    const { bot, baseRt, rig: r, botLocation } = await setupDeleteRig(OLD_GROUP, 'thread-home')
+    const path = join(tmpDir!, 'state.json')
+    const store = createSqliteTestStore(Store, { dataFile: path })
+    try {
+      store.addRepo({
+        id: 'r1',
+        path: '/repo',
+        displayName: 'test',
+        badgeColor: '#fff',
+        addedAt: 1
+      })
+      const automation = store.createAutomation({
+        name: 'Room run',
+        prompt: 'Check',
+        agentId: 'codex',
+        projectId: 'r1',
+        workspaceMode: 'existing',
+        workspaceId: 'r1::wt1',
+        timezone: 'UTC',
+        rrule: '*/30 * * * *',
+        dtstart: 1_800_000_000_000,
+        bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat', chat: { sessionId: OLD_GROUP } }
+      })
+      const runtime = asRuntime({
+        ...baseRt,
+        bots: { list: () => [bot], enabled: () => true },
+        notifyBotGroupsChanged: () => {},
+        listAutomations: () => store.listAutomations(),
+        updateAutomation: async (id: string, updates: Parameters<Store['updateAutomation']>[1]) =>
+          store.updateAutomation(id, updates)
+      })
+      await closeMemberChat(
+        runtime,
+        { botId: bot.id, sessionId: OLD_GROUP },
+        { preserveAutomations: true }
+      )
+      await closeTestStores()
+      const reopened = createSqliteTestStore(Store, { dataFile: path })
+      const saved = reopened.listAutomations().find((entry) => entry.id === automation.id)
+      expect(saved?.bot?.chat?.sessionId).toBe(OLD_GROUP)
+      expect(await attachRig(r.host, NEW_GROUP, 'thread-new', botLocation)).toMatchObject({
+        ok: true
+      })
+      const groups = runtimeBotGroups(runtime)
+      groups.store.put({
+        id: 'room',
+        name: 'Room',
+        hostId: 'local',
+        revision: 2,
+        folder: '/room',
+        folderWorkspaceId: 'folder:room',
+        createdAt: 1,
+        members: [
+          {
+            botId: bot.id,
+            sessionId: NEW_GROUP,
+            agent: bot.agent,
+            automationSessionIds: [OLD_GROUP]
+          }
+        ],
+        formerSessionIds: [OLD_GROUP],
+        replyMode: { kind: 'all' }
+      })
+      const run = sendBotGroupAutomationRun(groups, bot, saved!.bot!.chat!.sessionId, 'Run in room')
+      await eventually(() => expect(r.dispatch).toHaveBeenCalled())
+      const op = r.dispatch.mock.calls.at(-1)![0].clientMessageId
+      await r.host.settleLateDispatch({
+        sessionId: NEW_GROUP,
+        clientMessageId: op,
+        providerIdentity: { provider: 'codex', threadId: 'thread-new', turnId: 'run', ordinal: 0 }
+      })
+      expect(await run).toMatchObject({ sessionId: NEW_GROUP, clientMessageId: op })
+    } finally {
+      await closeTestStores()
+    }
+  })
+
+  it('keeps current and historical room automation targets after membership removal', async () => {
+    const { bot, baseRt } = await setupDeleteRig(NEW_GROUP, 'thread-home')
+    const path = join(tmpDir!, 'state.json')
+    const store = createSqliteTestStore(Store, { dataFile: path })
+    try {
+      store.addRepo({
+        id: 'r1',
+        path: '/repo',
+        displayName: 'test',
+        badgeColor: '#fff',
+        addedAt: 1
+      })
+      for (const sessionId of [NEW_GROUP, OLD_GROUP]) {
+        store.createAutomation({
+          name: sessionId,
+          prompt: 'Check',
+          agentId: 'codex',
+          projectId: 'r1',
+          workspaceMode: 'existing',
+          workspaceId: 'r1::wt1',
+          timezone: 'UTC',
+          rrule: '*/30 * * * *',
+          dtstart: 1_800_000_000_000,
+          bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'chat', chat: { sessionId } }
+        })
+      }
+      const runtime = asRuntime({
+        ...baseRt,
+        bots: { list: () => [bot], enabled: () => true },
+        notifyBotGroupsChanged: () => {},
+        listAutomations: () => store.listAutomations(),
+        updateAutomation: async (id: string, updates: Parameters<Store['updateAutomation']>[1]) =>
+          store.updateAutomation(id, updates)
+      })
+      const groups = runtimeBotGroups(runtime)
+      const group = {
+        id: 'room',
+        name: 'Room',
+        hostId: 'local' as const,
+        revision: 1,
+        folder: '/room',
+        folderWorkspaceId: 'folder:room',
+        createdAt: 1,
+        members: [
+          {
+            botId: bot.id,
+            sessionId: NEW_GROUP,
+            agent: bot.agent,
+            automationSessionIds: [OLD_GROUP]
+          }
+        ],
+        replyMode: { kind: 'all' as const }
+      }
+      groups.store.put(group)
+      await runRetirementAwareGroupOperation(groups, group.id, () =>
+        retireMembers(groups, { ...group, members: [] })
+      )
+      await closeTestStores()
+      const reopened = createSqliteTestStore(Store, { dataFile: path })
+      for (const automation of reopened.listAutomations()) {
+        expect(automation.bot?.chat?.sessionId).toBe(automation.name)
+        await expect(
+          sendBotGroupAutomationRun(groups, bot, automation.bot!.chat!.sessionId, 'Run')
+        ).rejects.toThrow('no longer a member')
+      }
+      expect(reopened.listAutomations()).toHaveLength(2)
+    } finally {
+      await closeTestStores()
+    }
+  })
 
   it('keeps custody intact on refused delete, then hands over Runs, mail, items, and automations once delete commits', async () => {
     const {

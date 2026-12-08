@@ -1,3 +1,4 @@
+import { withFormerSessions } from './bot-group-former-sessions'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
@@ -11,11 +12,15 @@ import {
 import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { requireStructuredHost, startBotSession } from './bot-chat-session'
+import { startBotSession } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
-import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import {
+  closeSessions,
+  stopRetiringMembers,
+  runRetirementAwareGroupOperation
+} from './bot-group-retiring'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -75,7 +80,7 @@ export async function updateBotGroup(
   input: z.infer<typeof BotGroupUpdate>
 ): Promise<BotGroup> {
   const computers = await remote.checkRemoteComputers(groups, input)
-  return runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+  return runRetirementAwareGroupOperation(groups, input.groupId, async () => {
     const previous = groups.store.get(input.groupId)
     if (previous.revision !== input.revision) {
       throw new BotFailureError('groupChanged')
@@ -130,28 +135,6 @@ export async function updateBotGroup(
   })
 }
 
-/** A deleted bot leaves every room as a membership removal would. */
-export async function removeBotFromGroups(groups: BotGroupRuntime, botId: string): Promise<void> {
-  const staying = (member: BotGroupMember) => member.botId !== botId
-  for (const { id } of groups.store.list()) {
-    await runKeyedSerializedOperation(groups.queues, id, async () => {
-      const previous = groups.store.get(id)
-      if (!previous.members.every(staying)) {
-        await retireMembers(groups, {
-          ...previous,
-          members: previous.members.filter(staying),
-          ...(previous.threads && {
-            threads: previous.threads.map((thread) => ({
-              ...thread,
-              members: thread.members.filter(staying)
-            }))
-          })
-        })
-      }
-    })
-  }
-}
-
 /** Another room in the group: every current member on a fresh session, as a new chat starts. */
 export function createBotGroupThread(
   groups: BotGroupRuntime,
@@ -200,7 +183,11 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
 
 /** Saves `next` as the following revision; members it dropped keep their turns frozen as
  *  they stood, and their sessions close. A default that left falls back to mentions only. */
-async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<BotGroup> {
+export async function retireMembers(
+  groups: BotGroupRuntime,
+  next: BotGroup,
+  verify?: () => void
+): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
   const { replyMode } = next
   const group: BotGroup = {
@@ -220,11 +207,13 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     .flat()
     .filter((old) => !kept.has(old.sessionId))
   if (leaving.length === 0) {
+    verify?.()
     groups.store.put(group)
     groups.changed()
     return group
   }
-  const host = await requireStructuredHost(groups.runtime)
+  verify?.()
+  const host = await stopRetiringMembers(groups, previous, leaving)
   const frozen = new Map<string, ReturnType<typeof indexFrozenBotGroupJournal>>()
   const messages = groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)
   for (const { sessionId } of leaving) {
@@ -237,6 +226,7 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     ).operationWindow({ operationIds })
     frozen.set(sessionId, indexFrozenBotGroupJournal(snapshot))
   }
+  verify?.()
   groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
@@ -262,43 +252,20 @@ async function retireMembers(groups: BotGroupRuntime, next: BotGroup): Promise<B
     }
   })
   publishMembershipRevocation(leaving)
-  await closeSessions(groups, leaving)
+  await closeSessions(groups, leaving, true)
   groups.changed()
   return group
 }
 
-/** Each room remembers the sessions that left it, so its Session History rows still open it. */
-function withFormerSessions(previous: BotGroup, next: BotGroup): BotGroup {
-  type Room = Pick<BotGroup, 'members' | 'formerSessionIds'>
-  const remember = <T extends Room>(room: T, before: Room | undefined): T => {
-    const left = (before?.members ?? [])
-      .map((member) => member.sessionId)
-      .filter((sessionId) => !room.members.some((member) => member.sessionId === sessionId))
-    return left.length === 0
-      ? room
-      : { ...room, formerSessionIds: [...(room.formerSessionIds ?? []), ...left] }
-  }
-  return {
-    ...remember(next, previous),
-    ...(next.threads && {
-      threads: next.threads.map((thread) =>
-        remember(
-          thread,
-          previous.threads?.find((entry) => entry.id === thread.id)
-        )
-      )
-    })
-  }
-}
-
 /** One background native session per bot; if any fails to start, the others close. */
-async function startMembers(
+export async function startMembers(
   groups: BotGroupRuntime,
   bots: readonly Bot[]
 ): Promise<BotGroupMember[]> {
   const started = await Promise.allSettled(
     bots.map(async (bot) => ({
       botId: bot.id,
+      agent: bot.agent,
       sessionId: await startBotSession(groups.runtime, bot, {
         sessionId: `bot-group-member-${randomUUID()}`,
         background: true
@@ -312,12 +279,4 @@ async function startMembers(
     throw failed.reason
   }
   return members
-}
-
-async function closeSessions(
-  groups: BotGroupRuntime,
-  sessions: readonly BotGroupMember[]
-): Promise<void> {
-  // Settled, so one session that will not close never leaves the others open.
-  await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
 }

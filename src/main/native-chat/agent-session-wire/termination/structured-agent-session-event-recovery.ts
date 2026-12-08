@@ -23,6 +23,7 @@ import {
 } from './structured-agent-session-child-exit'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'
+import { recordStructuredAgentSessionWriteFailure } from '../journal-ingress/structured-agent-session-write-failure'
 import {
   openStructuredAgentSessionProviderChild,
   type StructuredAgentSessionFailStartingChild
@@ -100,6 +101,16 @@ export class StructuredAgentSessionEventRecovery {
     endExitedStructuredAgentSessionChildUnderSerialize(this.exitContext, sessionId, child, exit)
 
   recoverAfterSinkFailure(sessionId: string, error: unknown): void {
+    void recordStructuredAgentSessionWriteFailure(
+      this.context.deps.journalDatabase.stateDirectory,
+      sessionId
+    ).catch((markerError: unknown) => {
+      this.context.deps.logger.warn('recording a journal write failure failed', {
+        scope: 'sink-failure-recovery',
+        sessionId,
+        error: markerError
+      })
+    })
     const child = this.context.sessions.get(sessionId)?.child
     const heldAtFailure = new Set(child?.heldSends?.())
     if (!child || this.sinkFailures.has(sessionId)) {
