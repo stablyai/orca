@@ -103,7 +103,7 @@ export function createRichMarkdownKeyHandler(
         editor: ctx.editorRef.current,
         event,
         isEditing: ctx.isEditingLinkRef.current,
-        isMac: ctx.isMac,
+        platform: getShortcutPlatform(),
         root: ctx.rootRef.current,
         setEditing: ctx.setIsEditingLink,
         setLinkBubble: ctx.setLinkBubble

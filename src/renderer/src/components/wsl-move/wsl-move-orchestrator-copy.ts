@@ -42,8 +42,9 @@ export function wslMoveOrchestratorLine(
         )
       }
     case 'declined':
-      // A removed host has no row to show this on; re-adding it clears the decline.
-      if (state.cause === 'removed') {
+      // A removed host has no row to show this on; re-adding it clears the decline. "Don't ask
+      // again" is a choice the user just made, and the row's own Move still offers the move.
+      if (state.cause === 'removed' || state.cause === 'not-asked') {
         return null
       }
       return state.stateLost
