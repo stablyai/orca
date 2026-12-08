@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { useAppStore } from '../../index'
+import { noteLiveRepoCatalogApplied } from '../../repos/saved-host-catalog-rows'
+import { createTestStore } from '../../testing/app-store-test-fixture'
+import { makeTab } from '../testing/terminal-tab.test-fixture'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
 
 const HOST = toRuntimeExecutionHostId('wsl:ubuntu')
@@ -32,59 +34,103 @@ describe('runtime session placeholders', () => {
     expect(built.staleSessionKeys).toEqual([])
   })
 
-  it('makes no row for a project the host’s known list lacks, and names its binding stale', () => {
+  it('keeps the workspace but makes no row for a project the saved list lacks', () => {
     const built = buildRuntimeSessionPlaceholders({
       repos: [hostRepo('other')],
       runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
       worktreesByRepo: {},
-      isRepoCatalogKnown: (hostId) => hostId === HOST
+      repoCatalogSource: () => 'saved'
+    })
+    expect(built.repos.map((repo) => repo.id)).toEqual(['other'])
+    expect(built.worktreesByRepo['repo-p1']).toMatchObject([{ id: KEY, hostId: HOST }])
+    expect(built.staleSessionKeys).toEqual([])
+  })
+
+  it('drops the workspace and names its binding stale when the live list lacks the project', () => {
+    const built = buildRuntimeSessionPlaceholders({
+      repos: [hostRepo('other')],
+      runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
+      worktreesByRepo: {},
+      repoCatalogSource: () => 'live'
     })
     expect(built.repos.map((repo) => repo.id)).toEqual(['other'])
     expect(built.worktreesByRepo).toEqual({})
     expect(built.staleSessionKeys).toEqual([KEY])
   })
 
-  it('still restores the workspace of a project the known list has', () => {
+  it('restores the workspace of a project the live list has', () => {
     const built = buildRuntimeSessionPlaceholders({
       repos: [hostRepo('repo-p1')],
       runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
       worktreesByRepo: {},
-      isRepoCatalogKnown: () => true
+      repoCatalogSource: () => 'live'
     })
     expect(built.worktreesByRepo['repo-p1']?.map((worktree) => worktree.id)).toEqual([KEY])
     expect(built.staleSessionKeys).toEqual([])
   })
 })
 
-describe('session hydration after a WSL host’s saved list is seeded', () => {
+describe('session hydration once a WSL host’s project list is known', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
   const session: WorkspaceSessionState = {
-    activeRepoId: null,
-    activeWorktreeId: null,
-    activeTabId: null,
-    tabsByWorktree: {},
+    activeRepoId: 'repo-p1',
+    activeWorktreeId: KEY,
+    activeTabId: 'tab-1',
+    tabsByWorktree: { [KEY]: [makeTab({ id: 'tab-1', worktreeId: KEY })] },
     terminalLayoutsByTabId: {}
   }
 
-  // The QA ghost: a replaced distro's host no longer has p1, but p1's old session names that host.
-  it('brings back no addedAt-0 row for a project the saved list lacks, and drops the binding', async () => {
+  async function hydrateAfterSeed(savedRepos: Repo[], live = false) {
     vi.stubGlobal('api', {
       ...window.api,
       repos: {
         ...window.api?.repos,
-        listHostCatalogSnapshots: async () => ({ 'wsl:ubuntu': { repos: [hostRepo('other')] } })
+        listHostCatalogSnapshots: async () => ({ 'wsl:ubuntu': { repos: savedRepos } })
       }
     })
-    useAppStore.setState({ repos: [], worktreesByRepo: {} })
-    await useAppStore.getState().seedReposFromHostCatalogSnapshots()
-    useAppStore
+    const store = createTestStore()
+    store.setState({ repos: [], worktreesByRepo: {} })
+    await store.getState().seedReposFromHostCatalogSnapshots()
+    if (live) {
+      noteLiveRepoCatalogApplied(store.getState, HOST)
+    }
+    store
       .getState()
       .hydrateWorkspaceSession(session, { runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST } })
-    const state = useAppStore.getState()
+    return store.getState()
+  }
+
+  function expectWorkspaceKept(state: Awaited<ReturnType<typeof hydrateAfterSeed>>): void {
+    expect(state.repos.some((repo) => repo.addedAt === 0)).toBe(false)
+    expect(state.tabsByWorktree[KEY]?.map((tab) => tab.id)).toEqual(['tab-1'])
+    expect(state.activeWorktreeId).toBe(KEY)
+    expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({ [KEY]: HOST })
+  }
+
+  // A saved list can be stale, so it hides the ghost row but keeps everything the user had open.
+  it('keeps tabs, the active workspace and the binding when the saved list lacks the project', async () => {
+    expectWorkspaceKept(await hydrateAfterSeed([hostRepo('other')]))
+  })
+
+  it('keeps them when the saved list is empty', async () => {
+    expectWorkspaceKept(await hydrateAfterSeed([]))
+  })
+
+  // A move seeds the target's saved list and reloads at once, before the project reaches that list.
+  it('keeps a just-moved project’s workspace until the live list lands with it', async () => {
+    const state = await hydrateAfterSeed([hostRepo('other')])
+    expectWorkspaceKept(state)
+    const worktree = state.worktreesByRepo['repo-p1']?.[0]
+    expect(worktree).toMatchObject({ id: KEY, hostId: HOST })
+  })
+
+  it('drops the binding and the workspace when the live list lacks the project', async () => {
+    const state = await hydrateAfterSeed([hostRepo('other')], true)
     expect(state.repos.map((repo) => repo.id)).toEqual(['other'])
+    expect(state.tabsByWorktree[KEY]).toBeUndefined()
     expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({})
   })
 })

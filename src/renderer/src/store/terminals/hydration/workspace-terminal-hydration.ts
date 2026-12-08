@@ -19,7 +19,7 @@ import {
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
-import { hasKnownRepoCatalog } from '../../repos/saved-host-catalog-rows'
+import { repoCatalogSource } from '../../repos/saved-host-catalog-rows'
 import {
   markFullWorkspaceHydration,
   targetScopedWorkspaceHydrationPatch,
@@ -58,7 +58,7 @@ export function createWorkspaceTerminalHydrationActions(
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
           worktreesByRepo: priorWorktreesByRepo,
-          isRepoCatalogKnown: (hostId) => hasKnownRepoCatalog(get, hostId)
+          repoCatalogSource: (hostId) => repoCatalogSource(get, hostId)
         })
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           {
@@ -186,7 +186,7 @@ export function createWorkspaceTerminalHydrationActions(
           activeWorkspaceExecutionHostId,
           activeTabId,
           activeTabIdByWorktree,
-          // A stale binding (its host lacks the project) is dropped, so it is not written back.
+          // A binding whose host's live list lacks the project is dropped, so it is not written back.
           restoredRuntimeHostIdByWorkspaceSessionKey: withoutSessionKeys(
             options?.runtimeHostIdByWorkspaceSessionKey ?? {},
             runtimeSessionPlaceholders.staleSessionKeys

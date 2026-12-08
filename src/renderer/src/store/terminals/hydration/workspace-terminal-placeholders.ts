@@ -30,17 +30,17 @@ export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
   worktreesByRepo,
-  isRepoCatalogKnown = () => false
+  repoCatalogSource = () => null
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
-  /** The host's whole project list is in `repos` (live, or its saved last answer). */
-  isRepoCatalogKnown?: (hostId: ExecutionHostId) => boolean
+  /** Where the host's whole project list in `repos` came from; null while none has landed. */
+  repoCatalogSource?: (hostId: ExecutionHostId) => 'live' | 'saved' | null
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
-  /** Session keys whose host no longer has their project: their bindings are not restored. */
+  /** Session keys whose host's live list lacks their project: their bindings are not restored. */
   staleSessionKeys: string[]
 } {
   const staleSessionKeys: string[] = []
@@ -63,19 +63,18 @@ export function buildRuntimeSessionPlaceholders({
     if (!parsed) {
       continue
     }
-    // A host whose list is known and lacks the project no longer has it (a replaced WSL distro):
-    // its old session must not bring back a row for it (an `addedAt: 0` ghost).
-    if (
-      isRepoCatalogKnown(hostId) &&
-      !nextRepos.some(
-        (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
-      )
-    ) {
+    const listed = nextRepos.some(
+      (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
+    )
+    const source = listed ? null : repoCatalogSource(hostId)
+    // Only the host's live list proves the project gone (a replaced WSL distro): drop the binding.
+    if (source === 'live') {
       staleSessionKeys.push(workspaceSessionKey)
       continue
     }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
-    if (!existingRepo) {
+    // A saved list may be stale: keep the workspace (its owner routes saves) but no `addedAt: 0` row.
+    if (!existingRepo && source !== 'saved') {
       // Why: remote catalogs load after hydration but host-split session writes need owner metadata; skip if the repo id already exists to avoid duplicates.
       nextRepos = [
         ...nextRepos,

@@ -39,12 +39,10 @@ export function noteSavedRepoCatalogSeeded(get: () => AppState, hostId: string):
   hosts.add(hostId)
 }
 
-/**
- * Whether the store holds the host's whole project list (live, or its saved last answer), so a
- * project missing from it is one the host does not have, not one still loading.
- */
-export function hasKnownRepoCatalog(get: () => AppState, hostId: string): boolean {
-  return (
-    hasLiveRepoCatalogApplied(get, hostId) || savedListHostsByStore.get(get)?.has(hostId) === true
-  )
+/** Where the store's whole project list for the host came from; null while none has landed. */
+export function repoCatalogSource(get: () => AppState, hostId: string): 'live' | 'saved' | null {
+  if (hasLiveRepoCatalogApplied(get, hostId)) {
+    return 'live'
+  }
+  return savedListHostsByStore.get(get)?.has(hostId) === true ? 'saved' : null
 }
