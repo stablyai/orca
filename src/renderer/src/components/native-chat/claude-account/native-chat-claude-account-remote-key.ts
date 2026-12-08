@@ -14,6 +14,8 @@ export function remoteClaudeAccountsKey(state: OwnerAccountsState | null): strin
     activeAccountId,
     activeAccountIdsByRuntime?.host ?? null,
     systemDefaultEmail ?? null,
+    // The host matches a saved account to System default's login by organization as well as email.
+    state.snapshot.claude.systemDefaultOrganizationUuid ?? null,
     state.snapshot.claude.systemDefaultHome ?? null,
     accounts.map((account) => [
       account.id,
