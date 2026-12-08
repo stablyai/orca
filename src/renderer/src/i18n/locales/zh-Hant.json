@@ -26770,7 +26770,8 @@
       "confirm": "在 Windows 上執行",
       "lineEndings": "同時在此存放庫中儲存 core.autocrlf=true，讓 WSL shell 中的 Git 與 Git for Windows 的換行處理一致。",
       "lineEndingsFailed": "Orca 無法在此存放庫中設定 core.autocrlf。",
-      "wslFolder": "{{name}} 的一部分位於 {{distro}} 中，因此無法整體切換到 Windows。請將其 Windows 磁碟機上的存放庫複製到 {{distro}}，或先從專案中移除該 WSL 資料夾。"
+      "wslFolder": "{{name}} 的一部分位於 {{distro}} 中，因此無法整體切換到 Windows。請將其 Windows 磁碟機上的存放庫複製到 {{distro}}，或先從專案中移除該 WSL 資料夾。",
+      "repairOneWay": "修復無法復原：之後這些工作區只能搭配 Git for Windows 使用。"
     }
   },
   "wslDriveUnc": {

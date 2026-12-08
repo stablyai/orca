@@ -28729,7 +28729,8 @@
       "confirm": "Run on Windows",
       "lineEndings": "Also save core.autocrlf=true in this repo, so Git run from a WSL shell agrees with Git for Windows on line endings.",
       "lineEndingsFailed": "Orca could not set core.autocrlf in this repo.",
-      "wslFolder": "Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first."
+      "wslFolder": "Part of {{name}} is inside {{distro}}, so it can’t switch to Windows as a whole. Clone its Windows-drive repository into {{distro}}, or remove the WSL folder from the project first.",
+      "repairOneWay": "Repair can’t be undone: those workspaces then work only with Git for Windows."
     }
   },
   "wslDriveUnc": {

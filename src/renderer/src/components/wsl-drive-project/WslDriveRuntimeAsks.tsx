@@ -4,10 +4,17 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import {
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
+  type AskRepo,
   type DriveShares
 } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import { planGlobalSwitchToWindows } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {
@@ -18,8 +25,8 @@ import {
 } from './wsl-drive-runtime-ask-actions'
 import { switchGlobalDefaultToWindows } from './wsl-drive-runtime-ask-writes'
 
-/** The clock and main's last-known mapped drives, read at mount and again on every window focus. */
-function useAskClockAndDrives(): { now: number; driveShares: DriveShares | null } {
+/** The clock and the drive answers for `letters`, read at mount and again on every window focus. */
+function useAskClockAndDrives(letters: string): { now: number; driveShares: DriveShares | null } {
   const [now, setNow] = useState(() => Date.now())
   const [driveShares, setDriveShares] = useState<DriveShares | null>(null)
   useEffect(() => {
@@ -27,7 +34,7 @@ function useAskClockAndDrives(): { now: number; driveShares: DriveShares | null 
     const refresh = (): void => {
       setNow(Date.now())
       void window.api.wslDriveProject
-        .mappedDrives()
+        .mappedDrives(letters ? letters.split(',') : [])
         .then((answers) => {
           if (live) {
             setDriveShares(
@@ -43,8 +50,20 @@ function useAskClockAndDrives(): { now: number; driveShares: DriveShares | null 
       live = false
       window.removeEventListener('focus', refresh)
     }
-  }, [])
+  }, [letters])
   return { now, driveShares }
+}
+
+/** Drive letters (not C:) of local repos, as one stable string so the effect re-runs only when they change. */
+function localDriveLetters(repos: readonly AskRepo[]): string {
+  const letters = new Set<string>()
+  for (const repo of repos) {
+    const letter = /^([A-Za-z]):[\\/]/.exec(repo.path)?.[1]?.toUpperCase()
+    if (letter && letter !== 'C' && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+      letters.add(letter)
+    }
+  }
+  return [...letters].sort().join(',')
 }
 
 function GlobalDefaultAsk(): React.JSX.Element {
@@ -102,11 +121,24 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
   const projects = useAppStore((s) => s.projects)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
-  const { now, driveShares } = useAskClockAndDrives()
-  const askGlobal = useMemo(
-    () => wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now }),
-    [settings, now]
-  )
+  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
+  const letters = useMemo(() => localDriveLetters(repos), [repos])
+  const { now, driveShares } = useAskClockAndDrives(letters)
+  const askGlobal = useMemo(() => {
+    if (!wslDriveRuntimeAsksGlobalDefault({ isWindows: true, settings, now })) {
+      return false
+    }
+    // A project no single runtime keeps as it is gets its own ask first.
+    const plan = planGlobalSwitchToWindows({
+      projects,
+      repos,
+      settings,
+      worktreePathsByRepo: Object.fromEntries(
+        Object.entries(worktreesByRepo).map(([id, list]) => [id, list.map((w) => w.path)])
+      )
+    })
+    return plan !== null && plan.conflicts.length === 0
+  }, [projects, repos, settings, worktreesByRepo, now])
   const project = useMemo(
     () =>
       driveShares

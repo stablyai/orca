@@ -2,72 +2,135 @@
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import {
   normalizeGlobalWindowsRuntimeDefault,
-  type GlobalWindowsRuntimeDefault,
   type LocalWindowsRuntimePreference
 } from '../execution-host/project-runtime-preference'
 import { parseWslUncPath } from '../file-access/wsl-paths'
 import type { GlobalSettings } from '../settings/global-settings-types'
-import type { AskProject, AskRepo } from './wsl-drive-runtime-ask'
+import {
+  wslDistroOf,
+  type AskProject,
+  type AskRepo,
+  type WslDriveRuntimeAskState
+} from './wsl-drive-runtime-ask'
 
 export type GlobalSwitchPin = { projectId: string; preference: LocalWindowsRuntimePreference }
+
+type AccountSettings = Pick<
+  GlobalSettings,
+  'localWindowsRuntimeDefault' | 'localAccountRuntime' | 'localAccountWslDistro'
+> & { wslDriveRuntimeAsk?: WslDriveRuntimeAskState }
 
 export type GlobalSwitchPlan = {
   /** Each local project inheriting WSL keeps its distro explicitly, and gets its own ask later. */
   pins: GlobalSwitchPin[]
-  /** Saved with the flip: the account target 'auto' followed, held where it was. */
-  settings: Partial<
-    Pick<
-      GlobalSettings,
-      'localWindowsRuntimeDefault' | 'localAccountRuntime' | 'localAccountWslDistro'
-    >
-  >
+  /** No single runtime keeps these as they are (workspaces in another distro): asked one by one first. */
+  conflicts: string[]
+  /** Saved in one write with the flip: an 'auto' account target held where it was, and that we held it. */
+  settings: Partial<AccountSettings>
 }
 
-/** Null when the default isn't WSL with a distro, which has nothing to switch from. */
-export function planGlobalSwitchToWindows(input: {
+type SwitchInput = {
   projects: readonly AskProject[]
   repos: readonly AskRepo[]
   /** Paths of each repo's workspaces, which a project with no saved runtime may run by their own distro. */
   worktreePathsByRepo: Readonly<Record<string, readonly string[]>>
-  globalDefault: GlobalWindowsRuntimeDefault | undefined
-  localAccountRuntime: GlobalSettings['localAccountRuntime'] | undefined
-}): GlobalSwitchPlan | null {
-  const normalized = normalizeGlobalWindowsRuntimeDefault(input.globalDefault)
+  settings: Partial<AccountSettings> | null | undefined
+}
+
+function localRepos(project: AskProject, reposById: ReadonlyMap<string, AskRepo>): AskRepo[] {
+  return project.sourceRepoIds
+    .map((id) => reposById.get(id))
+    .filter(
+      (repo): repo is AskRepo => !!repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    )
+}
+
+/** Null when the default isn't WSL with a distro, which has nothing to switch from. */
+export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan | null {
+  const normalized = normalizeGlobalWindowsRuntimeDefault(
+    input.settings?.localWindowsRuntimeDefault
+  )
   if (normalized.kind !== 'wsl' || !normalized.distro) {
     return null
   }
   const distro = normalized.distro
   const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
   const pins: GlobalSwitchPin[] = []
+  const conflicts: string[] = []
+  let explicitWsl = false
   for (const project of input.projects) {
+    const local = localRepos(project, reposById)
     const kind = project.localWindowsRuntimePreference?.kind
-    if (kind !== undefined && kind !== 'inherit-global') {
-      continue
-    }
-    const local = project.sourceRepoIds
-      .map((id) => reposById.get(id))
-      .filter(
-        (repo): repo is AskRepo =>
-          !!repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-      )
     if (local.length === 0) {
       continue
     }
+    if (kind === 'wsl') {
+      explicitWsl = true
+      continue
+    }
+    if (kind !== undefined && kind !== 'inherit-global') {
+      continue
+    }
     if (kind === undefined && infersOtherDistro(local, input.worktreePathsByRepo, distro)) {
-      // Pinning would override the `\\wsl.localhost` paths that pick another distro today.
+      // A pin would override paths that infer another distro; with a C:\ checkout too, it is asked first.
+      if (local.some((repo) => !parseWslUncPath(repo.path))) {
+        conflicts.push(project.id)
+      }
       continue
     }
     pins.push({ projectId: project.id, preference: { kind: 'wsl', distro } })
   }
-  const holdAccounts = (input.localAccountRuntime ?? 'auto') === 'auto' && pins.length > 0
+  const auto = (input.settings?.localAccountRuntime ?? 'auto') === 'auto'
+  const hold = auto && (pins.length > 0 || explicitWsl)
   return {
     pins,
+    conflicts,
     settings: {
-      ...(holdAccounts
-        ? { localAccountRuntime: 'wsl' as const, localAccountWslDistro: distro }
+      ...(hold
+        ? {
+            localAccountRuntime: 'wsl' as const,
+            localAccountWslDistro: distro,
+            wslDriveRuntimeAsk: {
+              ...input.settings?.wslDriveRuntimeAsk,
+              accountHold: {
+                distro,
+                previousWslDistro: input.settings?.localAccountWslDistro ?? null
+              }
+            }
+          }
         : {}),
       localWindowsRuntimeDefault: { kind: 'windows-host' }
     }
+  }
+}
+
+/** Once no local project runs in WSL, a target this switch held returns to 'auto' (unless the user changed it since). */
+export function releaseAccountHold(
+  input: Omit<SwitchInput, 'worktreePathsByRepo'> & { windowsProjectId?: string }
+): Partial<AccountSettings> | null {
+  const hold = input.settings?.wslDriveRuntimeAsk?.accountHold
+  if (!hold) {
+    return null
+  }
+  const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
+  const stillWsl = input.projects.some(
+    (project) =>
+      project.id !== input.windowsProjectId &&
+      localRepos(project, reposById).length > 0 &&
+      wslDistroOf(project, input.settings?.localWindowsRuntimeDefault) !== undefined
+  )
+  if (stillWsl) {
+    return null
+  }
+  const { accountHold: _released, ...askState } = input.settings?.wslDriveRuntimeAsk ?? {}
+  const untouched =
+    input.settings?.localAccountRuntime === 'wsl' &&
+    input.settings.localAccountWslDistro === hold.distro
+  return {
+    wslDriveRuntimeAsk: askState,
+    ...(untouched
+      ? { localAccountRuntime: 'auto' as const, localAccountWslDistro: hold.previousWslDistro }
+      : {})
   }
 }
 

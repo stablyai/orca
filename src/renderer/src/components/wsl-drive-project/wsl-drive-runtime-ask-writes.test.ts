@@ -53,7 +53,7 @@ describe('switchGlobalDefaultToWindows', () => {
     expect(calls).toEqual([
       'project:a:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}',
       'project:b:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}',
-      'settings:{"localAccountRuntime":"wsl","localAccountWslDistro":"Ubuntu","localWindowsRuntimeDefault":{"kind":"windows-host"}}'
+      'settings:{"localAccountRuntime":"wsl","localAccountWslDistro":"Ubuntu","wslDriveRuntimeAsk":{"accountHold":{"distro":"Ubuntu","previousWslDistro":null}},"localWindowsRuntimeDefault":{"kind":"windows-host"}}'
     ])
   })
 
@@ -78,6 +78,24 @@ describe('saveWindowsRuntime', () => {
       'project:a:{"localWindowsRuntimePreference":{"kind":"windows-host"}}',
       'settings:{"wslDriveLegacyGitRepoIds":["other"]}'
     ])
+  })
+
+  it('releases a held account target with the cleanup once no project runs in WSL', async () => {
+    const { deps: d, calls } = deps()
+    d.projects = [
+      { ...d.projects[0]!, localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' } }
+    ]
+    d.settings = {
+      localWindowsRuntimeDefault: { kind: 'windows-host' },
+      localAccountRuntime: 'wsl',
+      localAccountWslDistro: 'Ubuntu',
+      wslDriveLegacyGitRepoIds: [],
+      wslDriveRuntimeAsk: { accountHold: { distro: 'Ubuntu', previousWslDistro: null } }
+    }
+    expect(await saveWindowsRuntime(d, 'a')).toBe(true)
+    expect(calls[1]).toBe(
+      'settings:{"wslDriveRuntimeAsk":{},"localAccountRuntime":"auto","localAccountWslDistro":null}'
+    )
   })
 
   it('reports a failed legacy cleanup without undoing the saved runtime', async () => {

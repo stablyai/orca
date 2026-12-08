@@ -16,7 +16,11 @@ import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-
 import { getProjectRuntimeSessionSummary } from '../settings/repository/runtime/repository-runtime-session-summary'
 import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
 import { allocateEntryRequestId } from '../sidebar/project-admission/menu/launch-add-project-menu-action'
-import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import {
+  WslDriveProjectBlockers,
+  wslDriveProjectBlockerRepairable
+} from './WslDriveProjectBlockers'
+import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
 import {
   reportWslWorktreeRepair,
   reportWslWorktreeRepairThrew
@@ -69,6 +73,8 @@ export function WslDriveRuntimeProjectAsk({
   const [step, setStep] = useState<Step>({ kind: 'ask' })
   // Off by default: once on Windows, only a WSL shell in this repo would read the setting.
   const [alignLineEndings, setAlignLineEndings] = useState(false)
+  // An open review keeps the sidebar slot, so a newly eligible card can't unmount it mid-decision.
+  useHoldWslSidebarAsk('wsl-drive-runtime', step.kind !== 'ask')
   const hostId = useWslHostIdForDistro(ask.distro)
   const { projectId, displayName: name, cloneUrl, hasWslFolder } = ask
   const repoIds = useAppStore(
@@ -196,6 +202,14 @@ export function WslDriveRuntimeProjectAsk({
                     'To keep working in {{distro}}, add it as a WSL host in Settings and clone the repository there. Uncommitted work is not copied over.',
                     { distro }
                   )}
+            </p>
+          ) : null}
+          {preview?.blockers.some(wslDriveProjectBlockerRepairable) ? (
+            <p className="text-muted-foreground">
+              {t(
+                'wslDriveRuntimeAsk.project.repairOneWay',
+                'Repair can’t be undone: those workspaces then work only with Git for Windows.'
+              )}
             </p>
           ) : null}
           {preview && preview.blockers.length > 0 ? (

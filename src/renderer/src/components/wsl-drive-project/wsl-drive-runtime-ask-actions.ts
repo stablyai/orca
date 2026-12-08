@@ -29,9 +29,10 @@ export function storeAskWriteDeps(): AskWriteDeps {
 
 /** "Not now" writes only the snooze, which holds every one of these asks back. */
 export async function notNowWslDriveRuntimeAsk(): Promise<void> {
-  await useAppStore
-    .getState()
-    .updateSettingsOrThrow({ wslDriveRuntimeAsk: snoozeWslDriveRuntimeAsk(Date.now()) })
+  const { settings, updateSettingsOrThrow } = useAppStore.getState()
+  await updateSettingsOrThrow({
+    wslDriveRuntimeAsk: snoozeWslDriveRuntimeAsk(settings?.wslDriveRuntimeAsk, Date.now())
+  })
 }
 
 export function askSaveFailedToast(): void {

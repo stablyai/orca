@@ -6,15 +6,24 @@ import {
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
 import type { AskProject, AskRepo } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { planGlobalSwitchToWindows } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+import {
+  planGlobalSwitchToWindows,
+  releaseAccountHold
+} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
 
 export type AskWriteDeps = {
   projects: readonly AskProject[]
   repos: readonly AskRepo[]
   worktreePathsByRepo: Readonly<Record<string, readonly string[]>>
-  settings: Pick<
-    GlobalSettings,
-    'localWindowsRuntimeDefault' | 'localAccountRuntime' | 'wslDriveLegacyGitRepoIds'
+  settings: Partial<
+    Pick<
+      GlobalSettings,
+      | 'localWindowsRuntimeDefault'
+      | 'localAccountRuntime'
+      | 'localAccountWslDistro'
+      | 'wslDriveLegacyGitRepoIds'
+      | 'wslDriveRuntimeAsk'
+    >
   > | null
   updateProject: (
     projectId: string,
@@ -27,14 +36,8 @@ export type AskWriteDeps = {
 
 /** Pins first and stops at the first failed pin, so the default never flips over an unpinned project. */
 export async function switchGlobalDefaultToWindows(deps: AskWriteDeps): Promise<boolean> {
-  const plan = planGlobalSwitchToWindows({
-    projects: deps.projects,
-    repos: deps.repos,
-    worktreePathsByRepo: deps.worktreePathsByRepo,
-    globalDefault: deps.settings?.localWindowsRuntimeDefault,
-    localAccountRuntime: deps.settings?.localAccountRuntime
-  })
-  if (!plan) {
+  const plan = planGlobalSwitchToWindows(deps)
+  if (!plan || plan.conflicts.length > 0) {
     return false
   }
   try {
@@ -57,7 +60,7 @@ export async function switchGlobalDefaultToWindows(deps: AskWriteDeps): Promise<
   }
 }
 
-/** Saves the explicit Windows runtime, then drops the project's pre-rollout Git split, which no longer applies. */
+/** Saves the explicit Windows runtime, then drops the stale legacy Git entry and any account hold no longer needed. */
 export async function saveWindowsRuntime(deps: AskWriteDeps, projectId: string): Promise<boolean> {
   const saved = await deps.updateProject(
     projectId,
@@ -69,14 +72,18 @@ export async function saveWindowsRuntime(deps: AskWriteDeps, projectId: string):
   }
   const repoIds = deps.projects.find((project) => project.id === projectId)?.sourceRepoIds ?? []
   const legacy = deps.settings?.wslDriveLegacyGitRepoIds ?? []
-  if (legacy.some((id) => repoIds.includes(id))) {
+  const followUp: Partial<GlobalSettings> = {
+    ...(legacy.some((id) => repoIds.includes(id))
+      ? { wslDriveLegacyGitRepoIds: legacy.filter((id) => !repoIds.includes(id)) }
+      : {}),
+    ...releaseAccountHold({ ...deps, windowsProjectId: projectId })
+  }
+  if (Object.keys(followUp).length > 0) {
     try {
-      await deps.updateSettingsOrThrow({
-        wslDriveLegacyGitRepoIds: legacy.filter((id) => !repoIds.includes(id))
-      })
+      await deps.updateSettingsOrThrow(followUp)
     } catch (error) {
-      // Harmless left behind: the router ignores a Windows-runtime project's entry.
-      deps.warn('[wsl-drive-runtime-ask] Clearing the legacy Git entry failed', error)
+      // Harmless left behind: the router ignores a Windows project's entry, and the hold is released next time.
+      deps.warn('[wsl-drive-runtime-ask] Follow-up settings save failed', error)
     }
   }
   return true

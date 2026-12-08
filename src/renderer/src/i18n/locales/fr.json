@@ -27533,7 +27533,8 @@
       "confirm": "Exécuter sous Windows",
       "lineEndings": "Enregistrer aussi core.autocrlf=true dans ce dépôt, pour que Git dans un shell WSL soit d’accord avec Git pour Windows sur les fins de ligne.",
       "lineEndingsFailed": "Orca n’a pas pu définir core.autocrlf dans ce dépôt.",
-      "wslFolder": "Une partie de {{name}} se trouve dans {{distro}} ; le projet ne peut donc pas passer entièrement à Windows. Clonez son dépôt du lecteur Windows dans {{distro}}, ou retirez d’abord le dossier WSL du projet."
+      "wslFolder": "Une partie de {{name}} se trouve dans {{distro}} ; le projet ne peut donc pas passer entièrement à Windows. Clonez son dépôt du lecteur Windows dans {{distro}}, ou retirez d’abord le dossier WSL du projet.",
+      "repairOneWay": "La réparation est irréversible : ces espaces de travail ne fonctionnent ensuite qu’avec Git pour Windows."
     }
   },
   "wslDriveUnc": {

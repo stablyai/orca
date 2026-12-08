@@ -13,7 +13,11 @@ import type { Repo } from '../repository/repo-types'
 export const WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000
 
 /** One snooze for all the asks, so a "Not now" never just reveals the next card. */
-export type WslDriveRuntimeAskState = { notNowUntil?: number }
+export type WslDriveRuntimeAskState = {
+  notNowUntil?: number
+  /** Set when the global switch held an 'auto' account target in WSL, so only we release it. */
+  accountHold?: { distro: string; previousWslDistro: string | null }
+}
 
 export type WslDriveRuntimeAskSetting = {
   /** "Not now" on the ask to move WSL-runtime Windows-drive projects to Windows. */
@@ -80,7 +84,8 @@ export function wslDriveRuntimeAskSnoozed(
   return typeof until === 'number' && now < until && until - now <= WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS
 }
 
-function wslDistroOf(
+/** The WSL distro the project runs in (null: none named), or undefined when it isn't WSL. */
+export function wslDistroOf(
   project: AskProject,
   globalDefault: GlobalWindowsRuntimeDefault | undefined
 ): string | null | undefined {
@@ -154,6 +159,9 @@ export function wslDriveRuntimeAsksGlobalDefault(input: {
 }
 
 /** "Not now": the only write is the snooze itself. */
-export function snoozeWslDriveRuntimeAsk(now: number): WslDriveRuntimeAskState {
-  return { notNowUntil: now + WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS }
+export function snoozeWslDriveRuntimeAsk(
+  state: WslDriveRuntimeAskState | undefined,
+  now: number
+): WslDriveRuntimeAskState {
+  return { ...state, notNowUntil: now + WSL_DRIVE_RUNTIME_ASK_SNOOZE_MS }
 }

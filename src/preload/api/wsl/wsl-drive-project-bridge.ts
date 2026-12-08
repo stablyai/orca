@@ -25,8 +25,8 @@ export type WslDriveProjectApi = {
   ) => Promise<WslWorktreeRepairResult>
   /** After a `windows` conversion is saved: the opt-in `core.autocrlf` write; returns aligned repo ids. */
   alignLineEndings: (projectId: string) => Promise<string[]>
-  /** Each drive letter's last-known share; main never reads a drive for this. */
-  mappedDrives: () => Promise<{ letter: string; share: string | null }[]>
+  /** Each drive letter's known share (null: a local disk); `letters` not yet known are classified without reading them. */
+  mappedDrives: (letters: readonly string[]) => Promise<{ letter: string; share: string | null }[]>
 }
 
 export const wslDriveProjectApi: WslDriveProjectApi = {
@@ -35,5 +35,5 @@ export const wslDriveProjectApi: WslDriveProjectApi = {
   repairWorktrees: (request) => ipcRenderer.invoke('wslDriveProject:repairWorktrees', request),
   alignLineEndings: (projectId) =>
     ipcRenderer.invoke('wslDriveProject:alignLineEndings', projectId),
-  mappedDrives: () => ipcRenderer.invoke('wslDriveProject:mappedDrives')
+  mappedDrives: (letters) => ipcRenderer.invoke('wslDriveProject:mappedDrives', letters)
 }

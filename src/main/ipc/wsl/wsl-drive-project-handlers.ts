@@ -18,6 +18,7 @@ import {
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
+import { classifyDriveLetters } from '../../wsl/filesystem/drive-letter-kinds'
 import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
@@ -67,10 +68,14 @@ function registerWindowsTargetHandlers(store: Store): void {
   ipcMain.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
     alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))
   )
-  // Last-known answers only: reading a drive mapped to a distro share would boot the distro.
-  ipcMain.handle('wslDriveProject:mappedDrives', () =>
-    wslMappedDriveAnswers().map(({ letter, share }) => ({ letter, share }))
-  )
+  // Never reads a drive: reading one mapped to a distro share would boot the distro.
+  ipcMain.handle('wslDriveProject:mappedDrives', async (_event, letters: unknown) => {
+    const known = wslMappedDriveAnswers().map(({ letter, share }) => ({ letter, share }))
+    const unknown = (Array.isArray(letters) ? letters : [])
+      .filter((letter): letter is string => typeof letter === 'string')
+      .filter((letter) => !known.some((answer) => answer.letter === letter.toUpperCase()))
+    return [...known, ...(unknown.length > 0 ? await classifyDriveLetters(unknown) : [])]
+  })
 }
 
 function requireId(value: unknown): string {
