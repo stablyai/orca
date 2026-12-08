@@ -1877,7 +1877,6 @@
       "description": "Dein KI-Teammitglied mit Namen, Gedächtnis und Automatisierungen.",
       "slackConnected": "Verbunden",
       "permissionSameAsChats": "Wie bei Chats",
-      "permissionSameAsChatsDescription": "Startet wie jeder neue Chat, mit deiner Chat-Berechtigungseinstellung.",
       "enable": "Bots aktivieren",
       "enableDescription": "Zeigt Bots auf diesem Computer an, auch Bots auf deinen Servern, und lässt die Bots dieses Computers Nachrichten annehmen und Automatisierungen ausführen. Wenn du das ausschaltest, werden sie ausgeblendet; ihre Ordner, ihr Gedächtnis und ihre Chats bleiben erhalten.",
       "slackStatus": {

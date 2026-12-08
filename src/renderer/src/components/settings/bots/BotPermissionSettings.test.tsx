@@ -11,12 +11,17 @@ import {
 import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
 import { BotPermissionSettings, useBotPermissionRowValue } from './BotGeneralSettings'
 
-const { hostOffline, hostLabel, readHostSettings } = vi.hoisted(() => ({
-  hostOffline: { current: false },
-  hostLabel: { current: null as string | null },
-  readHostSettings:
-    vi.fn<(owner: unknown, signal: AbortSignal) => Promise<{ agentPermission?: unknown } | null>>()
-}))
+const { hostOffline, hostLabel, readHostSettings } = vi.hoisted(() => {
+  const label: { current: string | null } = { current: null }
+  return {
+    hostOffline: { current: false },
+    hostLabel: label,
+    readHostSettings:
+      vi.fn<
+        (owner: unknown, signal: AbortSignal) => Promise<{ agentPermission?: unknown } | null>
+      >()
+  }
+})
 
 vi.mock('@/lib/bot-host-views', () => ({
   useBotHostOffline: () => hostOffline.current

@@ -1830,7 +1830,6 @@
       "description": "Your AI teammate with a name, memory and automations.",
       "slackConnected": "Connected",
       "permissionSameAsChats": "Same as chats",
-      "permissionSameAsChatsDescription": "Starts like any new chat, from your chat permission setting.",
       "permissionDefaultShort": "Default",
       "permissionDefaultTag": "Default permission",
       "permissionOwnDescription": "Uses {{agent}}’s own permission settings",
