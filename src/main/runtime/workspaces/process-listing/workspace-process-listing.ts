@@ -1,7 +1,11 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/bot-background-chat-backfill'
-import { closeFinishedBotChatsOnStart } from '../../../bots/bot-finished-chat-close'
+import {
+  closeFinishedBotChatsOnStart,
+  createDailyQuietBotChatSweep,
+  QUIET_BOT_CHAT_SWEEP_INTERVAL_MS
+} from '../../../bots/bot-finished-chat-close'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
@@ -25,7 +29,7 @@ import {
 import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
-import { worktreePsView } from './worktree-ps-viewer'
+import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 
 export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -67,24 +71,8 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       includeSidebarHidden
     )
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
-    const [
-      { collectRuntimeWorktreeAgentSources },
-      { buildRuntimeWorktreePsSummaries },
-      { applyRuntimeWorktreePsSessionActivity, applyRuntimeWorktreePsTerminalActivity },
-      { applyRuntimeWorktreePsUnverifiableTerminals },
-      { attachRuntimeWorktreeAgentRows },
-      { attachRuntimeWorktreeAgentRowWaits },
-      { compareWorktreePs }
-    ] = await Promise.all([
-      import('./runtime-worktree-agent-sources'),
-      import('./runtime-worktree-ps-summaries'),
-      import('./runtime-worktree-ps-activity'),
-      import('./runtime-worktree-ps-unverifiable-terminals'),
-      import('./runtime-worktree-agent-rows'),
-      import('./runtime-worktree-agent-row-waits'),
-      import('./runtime-worktree-status-projection')
-    ])
-    const summaries = buildRuntimeWorktreePsSummaries({
+    const ps = await loadWorktreePsHelpers()
+    const summaries = ps.buildRuntimeWorktreePsSummaries({
       store: this.store,
       resolvedWorktrees,
       platformByRepoId,
@@ -95,7 +83,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     const session = this.store?.getWorkspaceSession?.()
     const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
     const countedPtyIds = new Set<string>()
-    const terminalTitleEvidenceByRow = applyRuntimeWorktreePsTerminalActivity({
+    const terminalTitleEvidenceByRow = ps.applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
       countedPtyIds,
       leaves: this.leaves.values(),
@@ -107,7 +95,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
       getSummary
     })
-    applyRuntimeWorktreePsUnverifiableTerminals({
+    ps.applyRuntimeWorktreePsUnverifiableTerminals({
       countedPtyIds,
       leaves: this.leaves.values(),
       ptysById,
@@ -115,7 +103,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       getSummary
     })
     const { mirroredWorktreeIdByTabId, connectedPtyEvidence, savedAgentRecords } =
-      applyRuntimeWorktreePsSessionActivity({
+      ps.applyRuntimeWorktreePsSessionActivity({
         store: this.store,
         summaries,
         repoById: new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo])),
@@ -132,13 +120,13 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         summary.isActive = true
       }
     }
-    const rowSources = collectRuntimeWorktreeAgentSources({
+    const rowSources = ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
       readStructuredSummary
     })
-    attachRuntimeWorktreeAgentRows({
+    ps.attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
@@ -150,11 +138,11 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
     const page = buildWorktreeListingPage(
-      [...summaries.values()].sort(compareWorktreePs),
+      [...summaries.values()].sort(ps.compareWorktreePs),
       limit,
       withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
     )
-    return includeAgentWait ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
+    return includeAgentWait ? ps.attachRuntimeWorktreeAgentRowWaits(page, rowSources, this) : page
   }
 
   /**
@@ -318,6 +306,17 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
               console.warn('[bots] could not close finished task chats at host start', error)
           )
         },
+        onIdleSweepTick: (() => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
+          const sweep = createDailyQuietBotChatSweep(
+            this as unknown as OrcaRuntimeService,
+            QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
+            Date.now()
+          )
+          return async (now: number) => {
+            await sweep(now)
+          }
+        })(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

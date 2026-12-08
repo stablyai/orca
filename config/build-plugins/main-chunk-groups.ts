@@ -5,9 +5,11 @@ import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import {
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+  MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
+  UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
@@ -21,6 +23,7 @@ export {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
+  UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
   UNPACKED_MAIN_WORKER_ENTRY_NAMES,
   ZOD_FREE_WORKER_ENTRY_NAMES,
@@ -28,51 +31,15 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const UNPACKED_CHUNK_PREFIX = 'node-'
-
-export const MAX_UNPACKED_MAIN_CHUNKS = 19
-export const MAX_PRE_WHEN_READY_CHUNKS = 17
-export const MAX_TOTAL_MAIN_CHUNKS = 35
+export const MAX_UNPACKED_MAIN_CHUNKS = 23
+export const MAX_PRE_WHEN_READY_CHUNKS = 20
+export const MAX_TOTAL_MAIN_CHUNKS = 38
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 const PACKED_GUARDED_ENTRY_NAMES = GUARDED_ENTRY_NAMES.filter(
   (name) => !UNPACKED_ENTRY_SET.has(name)
 )
-
-// Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
-// inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
-const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
-  { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
-  { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
-  { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
-  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
-  { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
-  { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
-  { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`, priority: 54.8 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 54.5 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 54 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-zod`, priority: 53 },
-  { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
-  { name: `${UNPACKED_CHUNK_PREFIX}cli`, priority: 45 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers-startup`, priority: 40 },
-  { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
-  { name: 'packed-worker-light', priority: 32 },
-  { name: 'packed-worker-zodfree', priority: 31 },
-  { name: 'packed-workers-pdf', priority: 30 },
-  { name: 'packed-workers-startup', priority: 28 },
-  { name: 'packed-workers', priority: 25 },
-  { name: 'main-startup', priority: 20 },
-  ...MAIN_LAZY_DOMAIN_RULES.map((rule, index) => ({
-    name: rule.chunk,
-    priority: 19 - index
-  })),
-  { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 5 }
-]
 
 function normalizeModulePath(id: string): string {
   return id.replaceAll('\\', '/')
@@ -195,6 +162,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const zodFreeWorkerIds = reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES)
       const zodLightWorkerIds = reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES)
       const zodIsolatedWorkerIds = reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES)
+      const zodIsolatedStaticIds = collectReachableModules(
+        idsFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
+        getModuleInfo,
+        false
+      )
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
       const unpackedWorkerIds = reachableFor(
@@ -214,9 +186,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         }
         const isMainStatic = rawMainStaticIds.has(id)
 
-        if (workerCoreIds.has(id)) {
+        const normalizedId = normalizeModulePath(id)
+        if (
+          workerCoreIds.has(id) ||
+          normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
+          normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts')
+        ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-core`)
-        } else if (normalizeModulePath(id).includes('/node_modules/zod/')) {
+        } else if (
+          normalizedId.includes('/node_modules/zod/') ||
+          normalizedId.endsWith('/src/shared/schema/lazy-zod-schema.ts')
+        ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}zod`)
         } else if (lightweightWorkerIds.has(id) && daemonIds.has(id)) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
@@ -242,15 +222,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           (daemonIds.has(id) || cliIds.has(id) || unpackedWorkerIds.has(id))
         ) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-zodfree`)
-        } else if (daemonIds.has(id)) {
-          chunkNameByModuleId.set(
-            id,
-            isMainStatic
-              ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
-              : `${UNPACKED_CHUNK_PREFIX}daemon`
-          )
-        } else if (cliIds.has(id) && (zodLightWorkerIds.has(id) || zodIsolatedWorkerIds.has(id))) {
-          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`)
+        } else if (zodLightWorkerIds.has(id) && daemonIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-light`)
+        } else if (zodLightWorkerIds.has(id) && cliIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-light`)
         } else if (zodLightWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
@@ -258,12 +233,25 @@ export function createMainChunkGrouping(): MainChunkGrouping {
               ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
               : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
           )
+        } else if (daemonIds.has(id) && zodIsolatedWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`)
+        } else if (daemonIds.has(id)) {
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+              : `${UNPACKED_CHUNK_PREFIX}daemon`
+          )
+        } else if (cliIds.has(id) && zodIsolatedWorkerIds.has(id)) {
+          chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`)
         } else if (zodIsolatedWorkerIds.has(id)) {
           chunkNameByModuleId.set(
             id,
             isMainStatic
               ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-              : `${UNPACKED_CHUNK_PREFIX}workers-zod`
+              : zodIsolatedStaticIds.has(id)
+                ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
+                : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
           )
         } else if (cliIds.has(id)) {
           chunkNameByModuleId.set(
@@ -299,7 +287,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
   return {
     plugin,
     codeSplitting: {
-      groups: CHUNK_TIERS.map(({ name, priority }) => ({
+      groups: MAIN_CHUNK_TIERS.map(({ name, priority }) => ({
         name,
         priority,
         test: (id: string) => chunkNameByModuleId.get(id) === name
