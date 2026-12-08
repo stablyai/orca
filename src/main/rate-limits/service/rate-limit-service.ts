@@ -16,6 +16,7 @@ import {
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
+  type CodexBackendUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
@@ -130,6 +131,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     if (!this.lastClaudeAuthSnapshot) {
       void this.fetchClaudeOnly({ force: true })
     }
+  }
+
+  setCodexBackendUsageEnabledResolver(resolver: CodexBackendUsageEnabledResolver): void {
+    this.codexBackendUsageEnabledResolver = resolver
   }
 
   setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {

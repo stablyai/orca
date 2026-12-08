@@ -44,6 +44,23 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+export function getCodexBackendUsageSearchEntry(t = translate) {
+  return {
+    title: t('accounts.codex.backendUsage.title', 'Codex usage from ChatGPT'),
+    description: t(
+      'accounts.codex.backendUsage.description',
+      'Uses your Codex sign-in to read usage windows, reset credits, and inactive accounts from ChatGPT. Turn off to read usage through the Codex CLI only.'
+    ),
+    keywords: translateSearchKeyword(
+      'auto.components.settings.accounts.search.e949b08ffb',
+      'rate limit',
+      { aliases: ['codex', 'chatgpt', 'usage', 'credentials', 'reset credits'] },
+      t
+    ),
+    targetSectionId: ACCOUNTS_SECTION_IDS.codex
+  }
+}
+
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
@@ -94,7 +111,8 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.accounts.search.f2d666a886', 'optional'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.35b461d817', 'sign in')
     ]
-  }
+  },
+  getCodexBackendUsageSearchEntry()
 ])
 
 export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [

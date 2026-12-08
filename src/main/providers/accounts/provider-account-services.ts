@@ -131,6 +131,11 @@ export function createProviderAccountServices(
           )
         })
     }
+    if ('codexBackendUsageEnabled' in updates) {
+      void rateLimits.applyCodexBackendUsageSetting().catch((error: unknown) => {
+        console.warn('[rate-limits] Failed to refresh Codex usage after a backend switch:', error)
+      })
+    }
     if (updates.geminiCliOAuthEnabled === true) {
       void rateLimits.refresh().catch((error: unknown) => {
         console.warn('[rate-limits] Failed to refresh Gemini usage after enabling it:', error)
@@ -230,6 +235,9 @@ export function createProviderAccountServices(
   })
   rateLimits.setGeminiCliOAuthEnabledResolver(() => store.getSettings().geminiCliOAuthEnabled)
   rateLimits.setClaudeOAuthUsageEnabledResolver(() => store.getSettings().claudeOAuthUsageEnabled)
+  rateLimits.setCodexBackendUsageEnabledResolver(
+    () => store.getSettings().codexBackendUsageEnabled !== false
+  )
   // Cache the two status-bar fields so policy lookups never rebuild full persisted UI maps.
   const initialUI = store.getUI()
   let lastStatusBarVisible = initialUI?.statusBarVisible !== false

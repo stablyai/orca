@@ -13,6 +13,7 @@ import {
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { RateLimitServiceFetchControl } from './service-fetch-control'
 import type { CopilotUsageHost } from './service-copilot-usage-fetch'
+import { withoutCodexResetCredits } from '../providers/codex/codex-rate-limit-fetch-result'
 import {
   INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   LONG_STALE_THRESHOLD_MS,
@@ -110,7 +111,11 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
       return fresh
     }
 
-    const current = withoutResetWindows(previous, now)
+    const previousUsage =
+      fresh.provider === 'codex' && !this.isCodexBackendUsageEnabled()
+        ? withoutCodexResetCredits(previous)
+        : previous
+    const current = withoutResetWindows(previousUsage, now)
     if (!hasUsageWindows(current)) {
       return fresh
     }

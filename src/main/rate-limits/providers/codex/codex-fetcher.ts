@@ -1,7 +1,4 @@
-import type {
-  CodexRateLimitResetOutcome,
-  ProviderRateLimits
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
@@ -24,21 +21,14 @@ import {
 } from '../../../codex/history/index/codex-state-db-backfill-recovery'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { buildConfiguredProxyEnv } from '../../../../shared/network/network-proxy'
-import { getMainHttpClient } from '../../../network/http-client'
 import { probeCodexAuthPresence } from './codex-auth-presence'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
-import {
-  fetchCodexRateLimitsViaBackend,
-  supplementCodexUsageWindows
-} from './codex-backend-usage-client'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { readCodexBackendOnlyUsage } from './codex-backend-only-usage'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
-import {
-  consumeCodexRateLimitResetCreditFromBackend,
-  supplementCodexRateLimitResetCredits
-} from './codex-reset-credit-client'
+import { fetchBackendUsage, supplementBackendMetadata } from './codex-backend-requests'
+export { consumeCodexRateLimitResetCredit } from './codex-backend-requests'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 import {
   getHiddenProbeWslCwdSetupCommands,
@@ -108,11 +98,6 @@ function processEnvWithoutCodexHome(): NodeJS.ProcessEnv {
   return env
 }
 
-function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
-  // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
-}
-
 async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<ProviderRateLimits> {
   if (options?.signal?.aborted) {
     return abortedCodexRateLimitResult()
@@ -165,21 +150,6 @@ async function fetchViaRpc(options?: CodexRateLimitFetchOptions): Promise<Provid
   return recoveredCwd !== null ? (await runRpcProbe(recoveredCwd)).result : first.result
 }
 
-export function consumeCodexRateLimitResetCredit(options: {
-  codexHomePath?: string | null
-  idempotencyKey: string
-}): Promise<CodexRateLimitResetOutcome> {
-  return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
-}
-
-async function supplementBackendMetadata(
-  limits: ProviderRateLimits,
-  options?: CodexRateLimitFetchOptions
-): Promise<ProviderRateLimits> {
-  const withWindows = await supplementCodexUsageWindows(limits, requestCodexBackend, options)
-  return supplementCodexRateLimitResetCredits(withWindows, requestCodexBackend, options)
-}
-
 function codexUnavailable(error: string, status: 'error' | 'unavailable'): ProviderRateLimits {
   return {
     provider: 'codex',
@@ -188,23 +158,6 @@ function codexUnavailable(error: string, status: 'error' | 'unavailable'): Provi
     updatedAt: Date.now(),
     error,
     status
-  }
-}
-
-async function fetchBackendUsage(
-  options: CodexRateLimitFetchOptions | undefined,
-  readUsage = fetchCodexRateLimitsViaBackend
-): Promise<ProviderRateLimits | null> {
-  try {
-    const result = await readUsage(requestCodexBackend, options)
-    if (options?.signal?.aborted) {
-      return abortedCodexRateLimitResult()
-    }
-    return result?.status === 'ok'
-      ? await supplementCodexRateLimitResetCredits(result, requestCodexBackend, options)
-      : result
-  } catch {
-    return options?.signal?.aborted ? abortedCodexRateLimitResult() : null
   }
 }
 
@@ -239,6 +192,9 @@ async function readCodexRateLimits(
   }
 
   if (options?.backendUsageOnly) {
+    if (options.backendRequestsDisabled) {
+      return codexUnavailable('Codex usage from ChatGPT is turned off in settings', 'unavailable')
+    }
     return (
       (await fetchBackendUsage(options, readCodexBackendOnlyUsage)) ??
       codexUnavailable('Codex usage is unavailable', 'error')

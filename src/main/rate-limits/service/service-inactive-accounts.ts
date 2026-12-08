@@ -184,6 +184,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         codexHomePath: home.managedHomePath,
         readingAccount: account.readingAccount,
         backendUsageOnly: home.backendUsageOnly,
+        backendRequestsDisabled: !this.isCodexBackendUsageEnabled(),
         networkProxySettings: this.networkProxySettingsResolver?.(),
         signal
       })
@@ -249,5 +250,32 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
     this.pushToRenderer()
+  }
+
+  protected codexResetSignal(): AbortSignal {
+    return AbortSignal.any([
+      this.providerUsageAbortSignal('codex'),
+      this.codexBackendSettingsAbortController.signal
+    ])
+  }
+
+  // Readings and reset credits from the old mode must not outlive a switch flip.
+  async applyCodexBackendUsageSetting(): Promise<void> {
+    this.abortProviderUsage('codex')
+    this.codexBackendSettingsAbortController.abort()
+    this.codexBackendSettingsAbortController = new AbortController()
+    this.codexFetchGeneration += 1
+    this.inactiveCodexAccountsGeneration += 1
+    this.inactiveCodexCache.clear()
+    this.inactiveCodexFetching.clear()
+    this.lastInactiveCodexFetchAt = 0
+    this.providerUsageGate.clearSuspendedReading('codex')
+    if (this.state.codex && !this.isCodexBackendUsageEnabled()) {
+      // Readings do not record which windows came from ChatGPT, so reread through the CLI.
+      this.updateState({ ...this.state, codex: this.withFetchingStatus(null, 'codex') })
+    } else {
+      this.pushToRenderer()
+    }
+    await this.fetchCodexOnly({ force: true })
   }
 }

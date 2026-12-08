@@ -247,27 +247,28 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceIna
   }): Promise<CodexRateLimitResetResult> {
     const codexTarget = normalizeCodexAccountSelectionTarget(options.target)
     const codexHomePath = options.codexHomePath
+    const signal = this.codexResetSignal()
     const scopedStateBeforeReset = await this.getState()
-    const missingWslCodexHome = codexHomePath
-      ? null
-      : this.getMissingWslCodexHomeResult(codexTarget)
-    if (missingWslCodexHome) {
+    const missingHome = codexHomePath ? null : this.getMissingWslCodexHomeResult(codexTarget)
+    if (missingHome) {
       if (this.isSameCodexTarget(this.codexFetchTarget, codexTarget)) {
         await this.fetchCodexOnly({ force: true })
       }
-      throw new Error(missingWslCodexHome.error ?? 'Codex home unavailable')
+      throw new Error(missingHome.error ?? 'Codex home unavailable')
     }
     try {
       const { consumeCodexRateLimitResetCredit } = await import('../providers/codex/codex-fetcher')
       const outcome = await consumeCodexRateLimitResetCredit({
         codexHomePath,
-        idempotencyKey: options.idempotencyKey
+        backendRequestsDisabled: !this.isCodexBackendUsageEnabled(),
+        idempotencyKey: options.idempotencyKey,
+        signal
       })
       const state = await this.fetchCodexResetResultState(
         codexTarget,
         codexHomePath,
         scopedStateBeforeReset,
-        outcome
+        { outcome, signal }
       )
       return { outcome, state }
     } catch (error) {

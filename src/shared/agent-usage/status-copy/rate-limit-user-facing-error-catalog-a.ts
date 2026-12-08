@@ -197,6 +197,11 @@ export const KNOWN_RATE_LIMIT_ERRORS_A: RateLimitKnownError[] = [
     fallback: 'Codex not signed in'
   },
   {
+    test: 'Codex usage from ChatGPT is turned off in settings',
+    key: 'auto.lib.rateLimits.errors.codexBackendUsageDisabled',
+    fallback: 'Codex usage from ChatGPT is turned off in settings'
+  },
+  {
     test: 'Codex home unavailable',
     key: 'auto.lib.rateLimits.errors.codexHomeUnavailable',
     fallback: 'Codex home unavailable'

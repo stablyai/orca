@@ -18,6 +18,7 @@ import {
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
+  type CodexBackendUsageEnabledResolver,
   type ZcodePlanRateLimitConfig,
   type DeepSeekRateLimitConfig,
   type GeminiCliOAuthEnabledResolver,
@@ -167,6 +168,9 @@ export abstract class RateLimitServiceState {
     | (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>)
     | null = null
   protected claudeOAuthUsageEnabledResolver: ClaudeOAuthUsageEnabledResolver | null = null
+  protected codexBackendUsageEnabledResolver: CodexBackendUsageEnabledResolver | null = null
+  // Aborted on every backend switch flip, even for reads that bypass the provider gate.
+  protected codexBackendSettingsAbortController = new AbortController()
   protected readonly providerUsageGate = new ProviderUsageGate()
   protected readonly antigravityTargetUsageReads = new AntigravityTargetUsageCoordinator()
   protected antigravityFetchTarget: LocalAccountRuntimeTarget = { runtime: 'host', wslDistro: null }
@@ -190,6 +194,10 @@ export abstract class RateLimitServiceState {
 
   protected abstract getState(): Promise<RateLimitState>
   protected abstract pushToRenderer(): void
+
+  protected isCodexBackendUsageEnabled(): boolean {
+    return this.codexBackendUsageEnabledResolver?.() ?? true
+  }
 
   protected buildInactiveArray(
     cache: Map<string, ProviderRateLimits>,

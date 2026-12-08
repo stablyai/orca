@@ -42,6 +42,14 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 - Expanding the account list in the status bar's Claude account switcher, which fetches your other saved Claude accounts. The list opens expanded when an account needs sign-in.
 - Orca Mobile or the web client connecting to this host or refreshing usage, which also fetches your other saved Claude accounts.
 
+### Codex usage from ChatGPT
+
+Orca reads Codex usage through a short-lived Codex CLI app-server, then fills in usage windows and rate-limit reset credits from ChatGPT's `https://chatgpt.com/backend-api/wham/*` endpoints using your Codex sign-in. It also uses those endpoints when the app-server read fails, for WSL Codex homes, and for saved accounts that are not selected.
+
+**Settings → Accounts → Codex → Codex usage from ChatGPT** is on by default. Turn it off to read usage through the Codex CLI app-server only. Orca then sends no requests to those endpoints, cancels pending ones, and hides reset credits because spending one needs them. Saved accounts that can only be read from ChatGPT show usage as unavailable.
+
+The persisted setting is `codexBackendUsageEnabled: false`. It applies on the host running the agents; configure each host separately.
+
 ## Multi-account accounting
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
