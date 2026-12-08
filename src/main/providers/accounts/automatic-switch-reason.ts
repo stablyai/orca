@@ -2,8 +2,127 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
+import {
+  automaticAccountSwitchAfter,
+  readAutomaticAccountSwitchHandledCuts,
+  restoreAutomaticAccountSwitchProviderMap,
+  type AutomaticAccountSwitchProvider,
+  type AutomaticAccountSwitchSettings
+} from '../../../shared/settings/host-owned-settings'
+import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
+
+const MAX_HANDLED_SWITCH_CUTS = 64
+
+export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
+  Pick<
+    AutomaticAccountSwitchSettings,
+    'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  > &
+  Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
+
+export type ManagedAccountLane = {
+  provider: OrderedAccountProvider
+  accounts: (
+    settings: AccountSwitchSettings
+  ) => readonly (ClaudeManagedAccount | CodexManagedAccount)[] | undefined
+  hostId: (settings: AccountSwitchSettings) => string | null
+}
+
+export function sameAutomaticSwitchSettings(
+  provider: AutomaticAccountSwitchProvider,
+  before: AccountSwitchSettings,
+  latest: AccountSwitchSettings,
+  lane?: ManagedAccountLane
+): boolean {
+  if (before === latest) {
+    return true
+  }
+  const shared =
+    latest.automaticAccountSwitching === before.automaticAccountSwitching &&
+    automaticAccountSwitchAfter(latest, provider) ===
+      automaticAccountSwitchAfter(before, provider) &&
+    latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
+    latest.automaticAccountSwitchHandledCuts?.[provider] ===
+      before.automaticAccountSwitchHandledCuts?.[provider] &&
+    samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
+    latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
+    latest.httpProxyUrl === before.httpProxyUrl &&
+    latest.httpProxyBypassRules === before.httpProxyBypassRules
+  if (!shared || !lane) {
+    return shared
+  }
+  return (
+    lane.hostId(latest) === lane.hostId(before) &&
+    lane.accounts(latest) === lane.accounts(before) &&
+    latest.providerAccountOrder?.[lane.provider] === before.providerAccountOrder?.[lane.provider]
+  )
+}
+
+export function recordHandledSwitchCuts(
+  settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,
+  provider: AutomaticAccountSwitchProvider,
+  handledCutIds: readonly string[]
+): Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'> {
+  const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
+  for (const id of handledCutIds) {
+    seen.add(id)
+  }
+  return {
+    automaticAccountSwitchHandledCuts: {
+      ...settings.automaticAccountSwitchHandledCuts,
+      [provider]: [...seen].slice(-MAX_HANDLED_SWITCH_CUTS)
+    }
+  }
+}
+
+export function restoreAutomaticSwitchStatePatch(
+  latest: Pick<
+    AutomaticAccountSwitchSettings,
+    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  >,
+  before: Pick<
+    AutomaticAccountSwitchSettings,
+    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  >,
+  recorded: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
+  provider: AutomaticAccountSwitchProvider
+): Pick<
+  AutomaticAccountSwitchSettings,
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+> | null {
+  if (latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider]) {
+    return null
+  }
+  return {
+    accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
+      latest.accountCooldowns,
+      provider,
+      before.accountCooldowns?.[provider]
+    ),
+    automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
+      latest.automaticAccountSwitchHandledCuts,
+      provider,
+      before.automaticAccountSwitchHandledCuts?.[provider]
+    )
+  }
+}
+
+export async function persistRejectedSwitchAccounts(
+  rejected: readonly { id: string; signedOutAt: number }[] | undefined,
+  markSignedOut: ((accountId: string, signedOutAt: number) => Promise<void> | void) | undefined
+): Promise<void> {
+  if (!rejected?.length || !markSignedOut) {
+    return
+  }
+  for (const entry of rejected) {
+    await markSignedOut(entry.id, entry.signedOutAt)
+  }
+}
 
 const translate = (key: string, fallback: string, values: Record<string, string>) =>
   getRuntimeDesktopSurface().translateNotification?.(key, fallback, values) ??
@@ -14,23 +133,27 @@ export type AutomaticAccountSwitchSkipReason =
   | 'all-cooling-down'
   | 'all-paused'
   | 'not-signed-in'
+  | 'could-not-check'
   | 'history-cannot-move'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
   coolingDown?: boolean
   notSignedIn?: boolean
+  couldNotCheck?: boolean
   paused?: boolean
 }): AutomaticAccountSwitchSkipReason =>
   flags.historyBlocked
     ? 'history-cannot-move'
     : flags.coolingDown
       ? 'all-cooling-down'
-      : flags.paused
-        ? 'all-paused'
-        : flags.notSignedIn
-          ? 'not-signed-in'
-          : 'no-other-account'
+      : flags.couldNotCheck
+        ? 'could-not-check'
+        : flags.paused
+          ? 'all-paused'
+          : flags.notSignedIn
+            ? 'not-signed-in'
+            : 'no-other-account'
 
 export function otherHostAccountsSkipReason(
   accounts: readonly (ClaudeManagedAccount | CodexManagedAccount)[],
@@ -77,6 +200,12 @@ export function automaticAccountSwitchReasonText(
       return translate(
         'accounts.automaticSwitchReason.notSignedIn',
         '{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.',
+        { agent }
+      )
+    case 'could-not-check':
+      return translate(
+        'accounts.automaticSwitchReason.couldNotCheck',
+        "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
         { agent }
       )
     case 'history-cannot-move':
