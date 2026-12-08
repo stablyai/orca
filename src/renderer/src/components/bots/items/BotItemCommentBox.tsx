@@ -88,7 +88,7 @@ function BotItemCommentField({
   onSend,
   hidden = false,
   nav,
-  question,
+  question = null,
   replyMark = NO_REPLY_MARK,
   onShowQuestion,
   ref
@@ -172,13 +172,12 @@ function BotItemCommentField({
     pendingChips: attachments.pendingChips,
     setNotice
   })
-  const { blocked } = access
   const ownerOfSession = fileDrops.resolveAttachmentOwner
   // Pastes say why nothing attaches where the item's chat can't take files.
   const resolveAttachmentOwner = useCallback(
     (): NativeChatAttachmentOwner =>
-      blocked ? { kind: 'not-ready', notice: blocked } : ownerOfSession(),
-    [blocked, ownerOfSession]
+      access.blocked ? { kind: 'not-ready', notice: access.blocked } : ownerOfSession(),
+    [access.blocked, ownerOfSession]
   )
   const handlePaste = useNativeChatComposerHandle(composer, {
     attachmentScopeKey: scopeKey,
@@ -224,14 +223,7 @@ function BotItemCommentField({
   }, [draft, ime])
 
   const field = useRef<HTMLDivElement | null>(null)
-  const reply = useBotItemReplyMark(
-    box,
-    field,
-    question ?? null,
-    scopeKey,
-    replyMark,
-    onShowQuestion
-  )
+  const reply = useBotItemReplyMark(box, field, question, scopeKey, replyMark, onShowQuestion)
   const images = attachments.imageAttachments
   const leads = !reply.quote && images.length + mentions.notices.length === 0
   const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
@@ -251,11 +243,9 @@ function BotItemCommentField({
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
+  const sendDisabled = empty || pending || mentions.sendHeld
   const sendComment = (): void => {
-    if (empty || pending || mentions.sendHeld) {
-      return
-    }
-    if (!admitNativeChatPastedText(scopeKey, draft, setNotice)) {
+    if (sendDisabled || !admitNativeChatPastedText(scopeKey, draft, setNotice)) {
       return
     }
     const submitted = readNativeChatComposerDraft(scopeKey)
@@ -271,13 +261,20 @@ function BotItemCommentField({
       return
     }
     // Refused, the comment stays in the box, saying why.
-    const limit = onSend(text, paths, reply.quote?.id ?? null, skills)
-    if (limit) {
-      setNotice(botItemHeldAnswersLimitNotice(t, limit))
+    const result = onSend(text, paths, reply.quote?.id ?? null, skills)
+    if (result && 'kind' in result) {
+      setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
     if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
+      if (result) {
+        // The next question must not undo the clear and inherit this answer.
+        input.current?.clearValueAndResetUndoHistory?.()
+      }
       attachments.clearImageAttachments()
+    }
+    if (result) {
+      onShowQuestion?.(result.heldAskId)
     }
     setNotice(null)
   }
@@ -422,7 +419,7 @@ function BotItemCommentField({
           </span>
           <NativeChatComposerPrimaryButton
             aria-label={t('bots.items.comment.submit', 'Comment')}
-            disabled={empty || pending || mentions.sendHeld}
+            disabled={sendDisabled}
             onClick={() => send()}
           >
             <ArrowUp className="size-4" />

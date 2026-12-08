@@ -153,9 +153,9 @@ export function useBotItemQuestionSteps(
   const holdOrSend = (
     index: number,
     answer: BotItemHeldAnswer,
-    fromBox = false,
-    holdOnly = false
-  ): BotItemHeldAnswersLimit | null => {
+    fromBox?: boolean,
+    holdOnly?: boolean
+  ) => {
     const next = picks.map((pick, at) => (at === index ? answer : pick))
     const drafting = boxEmpty || target.hidden ? null : target.line?.id
     const settled = (at: number): boolean =>
@@ -170,8 +170,9 @@ export function useBotItemQuestionSteps(
     setSkipped(index, false)
     if (comment && lines.every((at) => next[at] && settled(at))) {
       post(comment)
+      return null
     }
-    return null
+    return { heldAskId: askId }
   }
   const pick = useLatestHandler(
     (index: number, words: string, holdOnly?: boolean): BotItemHeldAnswersLimit | null => {
@@ -179,10 +180,11 @@ export function useBotItemQuestionSteps(
         return null
       }
       // Its pick again on a reopened line keeps it, and settles the line as a new answer would.
-      const over =
+      const result =
         words && (!botItemHeldAnswerIsReply(held[index], words) || index === reopened)
           ? holdOrSend(index, botItemHeldAnswer(words), false, holdOnly === true)
           : null
+      const over = result && 'kind' in result ? result : null
       if (!over && index === reopened) {
         setReopenedAt(null)
       }
@@ -246,7 +248,7 @@ export function useBotItemQuestionSteps(
       paths: readonly string[],
       replyingTo: string | null,
       skills?: readonly BotItemCommentSkill[]
-    ): BotItemHeldAnswersLimit | null => {
+    ): BotItemHeldAnswersLimit | { heldAskId: string } | null => {
       if (!waiting) {
         const over = botItemLoneCommentOverLimit(text, paths, skills)
         if (over) {
@@ -255,8 +257,7 @@ export function useBotItemQuestionSteps(
         target.release()
         // Naming the question it answers, so a reply that lands after the agent asked anew is
         // refused; else a comment of its own, never left for the host to take as an answer.
-        const questionId =
-          oneLine !== null && replyingTo === oneLine.id ? oneLine.eventId : undefined
+        const questionId = oneLine?.id === replyingTo ? oneLine.eventId : undefined
         // Answering the one question: what it answers stays with the send.
         const intent =
           questionId !== undefined
@@ -268,17 +269,17 @@ export function useBotItemQuestionSteps(
       const answer = botItemHeldAnswer(text, paths, skills)
       const line = shape.decisions.findIndex((_, index) => replyingTo === `${askId}:${index}`)
       // The reply target decides which line the box names; it names only open lines.
-      const answering = line !== -1 && lines.includes(line)
-      if (answering) {
+      if (lines.includes(line)) {
         // Words, files and skills alike count as a pick: the line folds to them and the box names the
         // next open line, or, on the last open line, they all go.
-        const over = holdOrSend(line, answer, true)
-        if (over) {
-          return over
+        const result = holdOrSend(line, answer, true)
+        if (result && 'kind' in result) {
+          return result
         }
         target.release()
         // Its line folds to the box's words, over any Other… words; another reopened line still waits.
         settle(line)
+        return result
       } else if (picks.some(Boolean)) {
         // The picks name their lines; the words ride along answering none.
         const comment = botItemHeldAnswersComment(shape, picks, answer)

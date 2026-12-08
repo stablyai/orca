@@ -282,7 +282,11 @@ it("holds a typed answer as its line's pick, and names the next open line", () =
   const { hook, posted } = steps('typed')
   const first = hook.result.current.waitingLine!
   expect(first.line).toBe(HOSTS)
-  act(() => hook.result.current.fromBox('the internal ones', [], first.id))
+  act(() => {
+    expect(hook.result.current.fromBox('the internal ones', [], first.id)).toEqual({
+      heldAskId: 'e2'
+    })
+  })
   expect(posted).toEqual([])
   expect(hook.result.current.steps!.picks.map((pick) => pick?.words ?? null)).toEqual([
     'the internal ones',
@@ -770,7 +774,7 @@ it('retains staged uploads for held multi-question answers when the comment box 
     const { hook } = steps(uid)
     // Hold answer for question 0 with a staged image before the box clears.
     act(() => {
-      expect(hook.result.current.fromBox('See [Image #1]', [localPath], 'e2:0')).toBeNull()
+      hook.result.current.fromBox('See [Image #1]', [localPath], 'e2:0')
     })
     // Simulating BotItemCommentBox clearing the draft must NOT prune the held answer's staged file.
     reconcileNativeChatStagedDraft(scope, { text: '', images: [], pastedTextFiles: {} })
@@ -794,7 +798,9 @@ it('keeps an older ask staged file held when a newer ask becomes active and rele
   stageNativeChatDraftFile(scope, fileA)
   try {
     const { hook } = steps(uid)
-    act(() => expect(hook.result.current.fromBox('See [Image #1]', [fileA], 'e2:0')).toBeNull())
+    act(() => {
+      hook.result.current.fromBox('See [Image #1]', [fileA], 'e2:0')
+    })
     reconcileNativeChatStagedDraft(scope, empty)
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
@@ -807,7 +813,9 @@ it('keeps an older ask staged file held when a newer ask becomes active and rele
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
     stageNativeChatDraftFile(scope, fileB)
-    act(() => expect(hook.result.current.fromBox('Other [Image #1]', [fileB], 'e4:0')).toBeNull())
+    act(() => {
+      hook.result.current.fromBox('Other [Image #1]', [fileB], 'e4:0')
+    })
     reconcileNativeChatStagedDraft(scope, empty)
     expect(hasNativeChatStagedFiles(scope)).toBe(true)
 
