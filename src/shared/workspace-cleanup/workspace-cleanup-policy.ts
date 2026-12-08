@@ -75,7 +75,7 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     botWorkspaces: { enabled: true },
     merged: { enabled: false },
     unchanged: { enabled: false, afterDays: 1 },
-    inactive: { enabled: false, afterDays: 30, action: 'archive' },
+    inactive: { enabled: false, afterDays: 30, action: 'delete' },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
     keepWhen: 'any-local-files'

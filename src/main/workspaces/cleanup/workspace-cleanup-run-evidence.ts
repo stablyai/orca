@@ -248,8 +248,11 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       )
       const folderSiblings = membership.siblingsOf(summary)
       const localFolderKey = membership.localFolderKeyOf(summary)
+      // Fresh scan reads Git directly, so catch a HEAD that detached inside getWorktreePs's short cache window.
+      const freshSummary =
+        candidate?.branch === 'HEAD' && summary.branch !== '' ? { ...summary, branch: '' } : summary
       const input = applyBotWorkspaceEvidence({
-        summary,
+        summary: freshSummary,
         repo,
         store,
         runtime,
