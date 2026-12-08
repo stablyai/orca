@@ -62,6 +62,11 @@ export function wslMoveAutoMovesBridgeProjectsForInstall(installId: string | und
   )
 }
 
+/** The percent this run allows after any live narrowing: 0 is off, 100 everyone. */
+export function wslMoveAutoMoveEffectivePercent(): number {
+  return Math.min(percentOf(atLaunch), liveCap ?? 100)
+}
+
 /** This install's answer; a percent rollout buckets by the anonymous telemetry install id. */
 export function wslMoveAutoMovesBridgeProjectsFor(store: Store): boolean {
   return wslMoveAutoMovesBridgeProjectsForInstall(readInstallId(store))

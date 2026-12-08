@@ -56,7 +56,7 @@ function readWslPackageVersion(): string | null {
 }
 
 export type WslUsageStore = Pick<Store, 'getRepos' | 'getProjects'> & {
-  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>
+  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
 }
 
 export function collectWslProjects(
@@ -198,7 +198,7 @@ export async function gatherWslUsageSnapshotInput(
     wslHostsPolicy: wslHostsAppliedPolicyState(),
     wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
-    autoMoveState: wslMoveAutoMoveState()
+    autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId)
   }
 }
 

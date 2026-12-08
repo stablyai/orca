@@ -4,6 +4,7 @@ import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '../../shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -34,6 +35,14 @@ export function wslUsageBridgeMoveState(
   record: WslMoveOrchestratorRecord | undefined
 ): WslUsageBridgeMoveState {
   const state = record?.state
+  // The prompt answer outlives later states (#60251); a lost-record hold is Orca's guess, not one.
+  const answer =
+    record && !(state?.kind === 'parked' && state.stateLost)
+      ? wslMoveOrchestratorAnswerOf(record)
+      : undefined
+  if (answer) {
+    return answer.choice === 'not-asked' ? 'declined' : 'parked'
+  }
   switch (state?.kind) {
     case undefined:
     case 'idle':

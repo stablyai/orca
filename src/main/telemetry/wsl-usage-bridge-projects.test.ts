@@ -65,7 +65,8 @@ describe('wsl_usage_snapshot bridge projects', () => {
       autoMoveState: 'rollout_in',
       moveRecords: [
         record('Ubuntu', { kind: 'pending' }),
-        record('Debian', { kind: 'parked', reason: 'declined', cause: 'not-asked' }),
+        // "Don't ask again" kept as the answer through a later state (#60251) still reads declined.
+        { ...record('Debian', { kind: 'pending' }), answer: { choice: 'not-asked' } },
         record('Legacy', { kind: 'parked', reason: 'attempts-exhausted' }),
         record('Arch', { kind: 'deferred', blockers: [], rechecks: 0 })
       ]
