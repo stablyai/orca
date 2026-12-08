@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   Brain,
   CheckCircle2,
@@ -14,10 +14,8 @@ import {
   XCircle
 } from 'lucide-react'
 import type { AiMemoryMaintenanceAction } from '../../../../shared/ai-memory/ai-memory-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { consumePendingAiMemoryHostTarget } from '@/runtime/ai-memory/ai-memory-client'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { Badge } from '@/components/ui/badge'
@@ -32,7 +30,7 @@ import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
 } from '@/components/settings/host-scope/SettingsHostScopePicker'
-import { resolveSettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import { useAiMemoryHostScope } from './ai-memory-request-guards'
 import { AiMemoryCreatePageDialog } from './AiMemoryCreatePageDialog'
 import { AiMemoryExportDialog } from './AiMemoryExportDialog'
 import { AiMemoryImportDialog } from './AiMemoryImportDialog'
@@ -61,21 +59,7 @@ export default function AiMemoryPage(): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(() =>
-    consumePendingAiMemoryHostTarget()
-  )
-
-  const hostScope = useMemo(
-    () =>
-      resolveSettingsHostScope({
-        choice: hostChoice,
-        defaultEnvironmentId: null,
-        savedEnvironmentIds: runtimeEnvironments.map((env) => env.id),
-        catalogHydrated: true
-      }),
-    [hostChoice, runtimeEnvironments]
-  )
+  const { hostScope, availableEnvironments, setHostChoice } = useAiMemoryHostScope()
 
   const openAiMemorySettings = (): void => {
     openSettingsTarget({ pane: 'ai-memory', repoId: null })
@@ -112,10 +96,10 @@ export default function AiMemoryPage(): React.JSX.Element {
           <h1 className="truncate text-sm font-medium text-foreground">
             {t('aiMemory.page.title', 'AI Memory')}
           </h1>
-          {shouldShowSettingsHostScopePicker(hostScope, runtimeEnvironments) ? (
+          {shouldShowSettingsHostScopePicker(hostScope, availableEnvironments) ? (
             <SettingsHostScopePicker
               scope={hostScope}
-              environments={runtimeEnvironments}
+              environments={availableEnvironments}
               onChoose={setHostChoice}
             />
           ) : null}

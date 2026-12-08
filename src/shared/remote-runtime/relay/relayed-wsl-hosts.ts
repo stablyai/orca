@@ -9,13 +9,26 @@ import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 let views: ReadonlyMap<string, RelayedWslHostView> = new Map()
+let snapshot: readonly RelayedWslHostView[] = []
+const listeners = new Set<() => void>()
 
 export function setRelayedWslHosts(next: readonly RelayedWslHostView[]): void {
   views = new Map(next.map((view) => [view.environmentId, view]))
+  snapshot = [...views.values()]
+  for (const listener of listeners) {
+    listener()
+  }
 }
 
 export function readRelayedWslHosts(): readonly RelayedWslHostView[] {
-  return [...views.values()]
+  return snapshot
+}
+
+export function subscribeRelayedWslHosts(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 /** The listed relayed WSL host `hostId` names; null for every other host. */

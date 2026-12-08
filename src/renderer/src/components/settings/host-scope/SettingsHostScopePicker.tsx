@@ -13,15 +13,17 @@ import type { SettingsHostScope } from './settings-host-scope'
 const LOCAL_VALUE = 'local'
 const ENVIRONMENT_VALUE_PREFIX = 'environment:'
 
+type SettingsHostScopeEnvironmentOption = Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'>
+
 type SettingsHostScopePickerProps = {
   scope: SettingsHostScope
-  environments: readonly PublicKnownRuntimeEnvironment[]
+  environments: readonly SettingsHostScopeEnvironmentOption[]
   onChoose: (choice: RuntimeClientTarget) => void
 }
 
 export function shouldShowSettingsHostScopePicker(
   scope: SettingsHostScope,
-  environments: readonly PublicKnownRuntimeEnvironment[]
+  environments: readonly SettingsHostScopeEnvironmentOption[]
 ): boolean {
   return environments.length > 0 || scope.target.kind === 'environment'
 }

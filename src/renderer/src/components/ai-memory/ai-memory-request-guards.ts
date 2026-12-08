@@ -1,11 +1,24 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type {
   AiMemoryBootstrapSnapshot,
   AiMemorySearchResult
 } from '../../../../shared/ai-memory/ai-memory-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { searchAiMemory } from '@/runtime/ai-memory/ai-memory-client'
+import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import {
+  readRelayedWslHosts,
+  subscribeRelayedWslHosts
+} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { useTranslate } from '@/i18n/use-translate'
+import type { Translate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import {
+  consumePendingAiMemoryHostTarget,
+  searchAiMemory
+} from '@/runtime/ai-memory/ai-memory-client'
+import { resolveSettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
 
 export type SelectedMemoryScope = {
   workspace: string
@@ -43,6 +56,66 @@ export function pickDefaultMemoryScope(
 
 export function formatErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+export function buildAiMemoryHostEnvironments(
+  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'>[],
+  relayedWslHosts: readonly RelayedWslHostView[],
+  t: Translate
+): { id: string; name: string }[] {
+  const seen = new Set(runtimeEnvironments.map((env) => env.id))
+  const relayedEntries: { id: string; name: string }[] = []
+  for (const host of relayedWslHosts) {
+    if (seen.has(host.environmentId)) {
+      continue
+    }
+    seen.add(host.environmentId)
+    const machine =
+      runtimeEnvironments.find((env) => env.id === host.pairedEnvironmentId)?.name.trim() ||
+      host.pairedName
+    relayedEntries.push({
+      id: host.environmentId,
+      name: t('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+        distro: host.distro,
+        machine
+      })
+    })
+  }
+  return [...runtimeEnvironments.map((env) => ({ id: env.id, name: env.name })), ...relayedEntries]
+}
+
+export function useAiMemoryHostScope() {
+  const t = useTranslate()
+  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironmentCatalogHydrated = useAppStore(
+    (state) => state.runtimeEnvironmentCatalogHydrated
+  )
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    readRelayedWslHosts,
+    readRelayedWslHosts
+  )
+  const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(() =>
+    consumePendingAiMemoryHostTarget()
+  )
+
+  const availableEnvironments = useMemo(
+    () => buildAiMemoryHostEnvironments(runtimeEnvironments, relayedWslHosts, t),
+    [runtimeEnvironments, relayedWslHosts, t]
+  )
+
+  const hostScope = useMemo(
+    () =>
+      resolveSettingsHostScope({
+        choice: hostChoice,
+        defaultEnvironmentId: null,
+        savedEnvironmentIds: availableEnvironments.map((env) => env.id),
+        catalogHydrated: runtimeEnvironmentCatalogHydrated
+      }),
+    [hostChoice, availableEnvironments, runtimeEnvironmentCatalogHydrated]
+  )
+
+  return { hostScope, availableEnvironments, setHostChoice }
 }
 
 export function useAiMemorySearch(
