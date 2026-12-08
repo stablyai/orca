@@ -9,7 +9,8 @@
 // (`intent`), so its lines show as sent and can't be sent twice, whatever its words.
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { useBotItemAnswerSend } from './bot-item-answer-sent'
+import { botItemAskedIntent, useBotItemAnswerSend } from './bot-item-answer-sent'
+import { useBotItemSkippedLines } from './use-bot-item-skipped-lines'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   BotItem,
@@ -18,7 +19,6 @@ import type {
 } from '../../../../../shared/bots/bot-items'
 import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import type { BotItemQuestionStepsSend } from '../../../../../shared/bots/use-bot-item-question-steps'
-import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import {
   botItemCommentOverLimit,
   botItemHeldAnswer,
@@ -111,8 +111,9 @@ export function useBotItemQuestionSteps(
   const picks = shape.decisions.map((_, at) => (lines.includes(at) ? (held[at] ?? null) : null))
   const [reopenedAt, setReopenedAt] = useState<{ askId: string; index: number } | null>(null)
   const reopened = reopenedAt?.askId === askId && picks[reopenedAt.index] ? reopenedAt.index : null
+  const { skipped, setSkipped } = useBotItemSkippedLines(askId, lines, picks)
   const eligible = (index: number): boolean =>
-    lines.includes(index) && (!picks[index] || index === reopened)
+    lines.includes(index) && !skipped.includes(index) && (!picks[index] || index === reopened)
   // The line the box's draft answers, taken when its first words arrived (typed, pasted, dictated or
   // restored alike: the box's draft store says). A one-question ask's line goes once its answer is
   // on its way.
@@ -164,6 +165,7 @@ export function useBotItemQuestionSteps(
       return over
     }
     hold(stored(index, answer))
+    setSkipped(index, false)
     if (comment && lines.every((at) => next[at] && settled(at))) {
       post(comment)
     }
@@ -198,6 +200,7 @@ export function useBotItemQuestionSteps(
   })
   const bind = useLatestHandler((index: number) => {
     setReopenedAt(null)
+    setSkipped(index, false)
     target.bind(`${askId}:${index}`)
     if (held[index]) {
       hold(stored(index, null))
@@ -228,16 +231,7 @@ export function useBotItemQuestionSteps(
       return lines.length > 0 ? 'empty' : 'none'
     }
   )
-  const askedIntent = (words: string) =>
-    asked
-      ? {
-          askId: asked.askId,
-          shape: asked.shape,
-          answers: asked.shape.decisions.map((_, index) =>
-            botItemAnswerWords(asked.shape, index, { text: words })
-          )
-        }
-      : undefined
+  const askedIntent = (words: string) => botItemAskedIntent(asked, words)
   const fromBox = useLatestHandler(
     (
       text: string,
@@ -317,6 +311,8 @@ export function useBotItemQuestionSteps(
         bind,
         reopened,
         reopen,
+        skipped,
+        skip: setSkipped,
         send: sendPicks,
         sending:
           lines.length === 0 &&
