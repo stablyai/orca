@@ -68,10 +68,64 @@ async function fetchThroughProxy(
   return fetchFromSession(proxySession, url, init)
 }
 
+type PartitionProxyApplyResult = Awaited<ReturnType<typeof applyProxySettingsToSession>>
+
+const pendingPartitionProxy = new WeakMap<
+  Session,
+  { key: string; promise: Promise<PartitionProxyApplyResult> }
+>()
+
+function applyPartitionProxyCoalesced(
+  targetSession: Session,
+  proxy: NetworkProxySettings | undefined,
+  probeUrl: string
+): Promise<PartitionProxyApplyResult> {
+  const key = `${proxy?.httpProxyUrl ?? ''}\0${proxy?.httpProxyBypassRules ?? ''}`
+  const existing = pendingPartitionProxy.get(targetSession)
+  if (existing?.key === key) {
+    return existing.promise
+  }
+  const promise = applyProxySettingsToSession(targetSession, proxy ?? {}, { probeUrl })
+  const entry = { key, promise }
+  pendingPartitionProxy.set(targetSession, entry)
+  const cleanup = (): void => {
+    if (pendingPartitionProxy.get(targetSession) === entry) {
+      pendingPartitionProxy.delete(targetSession)
+    }
+  }
+  void promise.then(cleanup, cleanup)
+  return promise
+}
+
+async function fetchFromPartition(
+  partition: string,
+  url: string,
+  init?: RequestInit,
+  proxy?: NetworkProxySettings
+): Promise<Response> {
+  const signal = init?.signal ?? undefined
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+  const targetSession = session.fromPartition(partition)
+  const applied = await waitForPromiseWithSignal(
+    applyPartitionProxyCoalesced(targetSession, proxy, url),
+    signal
+  )
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+  if (proxy?.httpProxyUrl?.trim() && applied.source !== 'settings') {
+    throw new Error('Proxy settings are invalid')
+  }
+  return fetchFromSession(targetSession, url, init)
+}
+
 /** Chromium honors session/proxy state; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
   fetch: fetchFromDefaultSession,
   fetchThroughProxy,
+  fetchFromPartition,
   proxySession: () => session.defaultSession,
   partitionSession: (partition) => session.fromPartition(partition)
 }

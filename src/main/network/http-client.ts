@@ -12,6 +12,13 @@ export type MainHttpClient = {
     url: string,
     init?: RequestInit
   ): Promise<Response>
+  /** Desktop only: fetch using an isolated partition with Orca's proxy + proxy-login policy applied. */
+  fetchFromPartition?(
+    partition: string,
+    url: string,
+    init?: RequestInit,
+    proxy?: NetworkProxySettings
+  ): Promise<Response>
   proxySession(): Session | null
   partitionSession?(partition: string): Session
 }
