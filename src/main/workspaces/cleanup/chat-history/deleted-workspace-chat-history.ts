@@ -9,7 +9,6 @@ import {
   normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { listAiVaultSessions } from '../../../ai-vault/listing/cached-session-list'
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
@@ -38,6 +37,7 @@ import {
   prepareCodexRolloutWriterLocks
 } from '../../../codex/history/cleanup/codex-rollout-writer-lock'
 import { createCodexRolloutStateReconciler } from '../../../codex/history/cleanup/codex-rollout-state-reconciliation'
+import { createHostChatHistorySessionLister } from '../../../codex/history/cleanup/codex-archived-rollout-discovery'
 import {
   buildChatHistorySweepSummary,
   logChatHistorySweepSummary,
@@ -63,7 +63,7 @@ export type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
   signal?: AbortSignal
-  listSessions: (scopePaths: string[], signal?: AbortSignal) => Promise<AiVaultSession[]>
+  listSessions: (scopePaths: string[], signal?: AbortSignal) => Promise<SweptSession[]>
   deleteSessions: (
     targets: ChatHistoryTarget[],
     shouldDelete: (target: ChatHistoryTarget) => Promise<boolean>,
@@ -248,21 +248,16 @@ export function deleteChatHistoryOfDeletedWorkspaces(
   const reconciler = createCodexRolloutStateReconciler()
   const codexKept = createCodexRolloutDeleteKeptCounts()
   const listCodexHomes = () => listHostCodexRolloutHomes(store.getSettings())
+  const now = Date.now()
   return sweepDeletedWorkspaceChatHistory({
     store,
-    now: Date.now(),
+    now,
     signal,
     ...options,
     codexKept,
     prepareTargets: (targets) =>
       prepareCodexRolloutWriterLocks(writerLocks, targets, listCodexHomes, signal),
-    listSessions: async (scopePaths, scanSignal) =>
-      (
-        await listAiVaultSessions(
-          { unlimited: true, scopePaths, scopeOnly: true },
-          { signal: scanSignal }
-        )
-      ).sessions,
+    listSessions: createHostChatHistorySessionLister(listCodexHomes, now),
     deleteSessions: async (targets, shouldDelete, stillGone) => {
       const isCodex = (target: ChatHistoryTarget): boolean => target.agent === 'codex'
       const others = targets.filter((target) => !isCodex(target))
