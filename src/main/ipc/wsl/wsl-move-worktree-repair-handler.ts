@@ -23,10 +23,7 @@ export const WSL_MOVE_WORKTREE_REPAIR_CHANNEL = 'wslMove:repairWindowsGitWorktre
 // Repair rewrites a few small files per worktree; a slow share still finishes well inside this.
 const REPAIR_TIMEOUT_MS = 60_000
 
-const failed = (detail: string): WslWorktreeRepairResult => ({
-  outcome: 'failed',
-  detail
-})
+const failed = (detail: string): WslWorktreeRepairResult => ({ outcome: 'failed', detail })
 
 function parseRequest(request: unknown): WslMoveWorktreeRepairRequest | null {
   if (typeof request !== 'object' || request === null) {
