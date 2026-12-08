@@ -135,3 +135,34 @@ it('steps up when a list scroller cannot show its first item whole', () => {
   height.client = 48
   expect(runNativeChatDockFit(root, dock)).toBe(0)
 })
+
+it('skips root attribute writes when starting from a fitting current level and still lifts the cap from 0', async () => {
+  let pane = 340
+  const { root, dock } = dockOf(() => pane)
+  expect(runNativeChatDockFit(root, dock)).toBe(3)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card')
+
+  let writes = 0
+  const observer = new MutationObserver((records) => {
+    writes += records.length
+  })
+  observer.observe(root, { attributes: true, attributeFilter: [NATIVE_CHAT_DOCK_FIT_ATTRIBUTE] })
+
+  expect(runNativeChatDockFit(root, dock, 3)).toBe(3)
+  await Promise.resolve()
+  expect(writes).toBe(0)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card')
+
+  // Growing beyond level 3 climbs directly from 4 without rewriting levels 0..3.
+  pane = 260
+  expect(runNativeChatDockFit(root, dock, 3)).toBe(4)
+  await Promise.resolve()
+  expect(writes).toBe(1)
+  expect(root.getAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe('queue composer card transcript')
+
+  // Room returning with from=0 still lifts the cap.
+  pane = 700
+  expect(runNativeChatDockFit(root, dock, 0)).toBe(0)
+  expect(root.hasAttribute(NATIVE_CHAT_DOCK_FIT_ATTRIBUTE)).toBe(false)
+  observer.disconnect()
+})
