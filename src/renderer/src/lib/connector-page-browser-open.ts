@@ -50,7 +50,7 @@ async function openInBotWorkspace(
   const workspaceId = listed ? folderWorkspaceKey(listed.folderWorkspaceId) : null
   const route = workspaceId ? resolveWorktreeOperationRoute(state, workspaceId) : null
   if (!workspaceId || !route) {
-    return host.kind === 'runtime' ? openPairedBotPageOnThisComputer(url, signal) : null
+    return host.kind === 'runtime' ? openInFloatingWorkspace(url, signal) : null
   }
   const environmentId = host.kind === 'runtime' ? host.environmentId : null
   if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
@@ -62,7 +62,7 @@ async function openInBotWorkspace(
     resolveSshWorkspaceBrowserRouteEligibility(host.id, state.settings, state.runtimeEnvironments)
       ?.eligible
   ) {
-    return openPairedBotPageOnThisComputer(url, signal)
+    return openInFloatingWorkspace(url, signal)
   }
   const opened = await openWorkspaceBrowserTabForLink({
     workspaceId,
@@ -92,7 +92,7 @@ async function openInBotWorkspace(
     : null
 }
 
-async function openPairedBotPageOnThisComputer(
+async function openInFloatingWorkspace(
   url: string,
   signal: AbortSignal
 ): Promise<BrowserOpenResult | null> {
@@ -150,9 +150,12 @@ export async function openConnectorPageIn(
   url: string,
   signal: AbortSignal,
   {
+    keepView,
     onOpenedInOrca,
     onBeforeWorkspaceReveal
   }: {
+    /** Some setup dialogs belong to the current view and must survive opening the local browser. */
+    keepView?: boolean
     onOpenedInOrca?: (localPage?: BrowserOpenResult) => void
     onBeforeWorkspaceReveal?: () => void
   } = {}
@@ -193,7 +196,9 @@ export async function openConnectorPageIn(
       }
       return false
     }
-    const localPage = await openInBotWorkspace(bot, parsed.href, signal, onBeforeWorkspaceReveal)
+    const localPage = await (keepView
+      ? openInFloatingWorkspace(parsed.href, signal)
+      : openInBotWorkspace(bot, parsed.href, signal, onBeforeWorkspaceReveal))
     if (signal.aborted) {
       return false
     }

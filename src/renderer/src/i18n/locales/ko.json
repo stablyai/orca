@@ -593,6 +593,7 @@
       "modelListFallback": "기본 제공 목록입니다. Orca가 이 호스트에서 모델 목록을 가져오지 못했습니다.",
       "chatUnavailableOnWindows": "{{value0}} Chat은 아직 Windows에서 사용할 수 없으므로 이 호스트에서는 {{value0}}이(가) 터미널에서 열립니다. macOS 또는 Linux 호스트의 채팅은 계속 사용할 수 있습니다.",
       "undetectedCommandHint": "{{agent}} CLI가 PATH 외부에 설치되어 있다면 이 호스트의 실행 파일 전체 경로를 입력하세요.",
+      "chatCommandTerminalOnly": "“명령” 설정은 {{agent}}을(를) CLI로 열 때만 적용됩니다. 채팅은 {{command}}(으)로 {{agent}}을(를) 실행합니다.",
       "agentActions": "{{agent}} 작업",
       "showAgentDetails": "{{agent}} 세부 정보 표시",
       "hideAgentDetails": "{{agent}} 세부 정보 숨기기",
@@ -25231,6 +25232,7 @@
         "kimiConfigInvalid": "Kimi의 구성이 잘못되었습니다. 다시 시도하기 전에 실행 호스트의 모델 및 공급자 구성을 확인하세요.",
         "kimiContinueSessionConflict": "Kimi가 충돌하는 옵션을 받았습니다: --continue, --session. 다시 시도하기 전에 텍스트 생성 레시피 또는 CLI 인수를 수정하세요.",
         "commandTemplateEmptyDictationCleanup": "받아쓰기 정리용 명령 템플릿이 비어 있습니다.",
+        "claudeCliCannotRunToolFree": "Claude Code를 업데이트해야 합니다.",
         "dictationCleanupAgentUnsupported": "설정 -> 음성 -> 정리에서 AI 정리를 지원하는 에이전트를 선택하세요. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령.",
         "agentCannotGenerateDictationCleanup": "에이전트 \"{{agent}}\"은(는) 받아쓰기 정리를 지원하지 않습니다. 지원하는 에이전트: {{agents}}, 또는 사용자 지정 명령."
       },
@@ -27551,6 +27553,18 @@
         "attemptsExhausted": "여러 번 시도했지만 완료되지 않았습니다"
       },
       "finishPending": "{{distro}} 호스트로의 이전 이동은 호스트에서 완료되었습니다. Orca가 다시 시작할 때 또는 지금 다시 확인을 누르면 여기에서 마무리합니다."
+    },
+    "bridgePrompt": {
+      "label": "프로젝트를 {{distro}} 호스트로 이동",
+      "titleOne": "프로젝트 1개를 {{distro}} 호스트로 이동",
+      "titleMany": "프로젝트 {{n}}개를 {{distro}} 호스트로 이동",
+      "why": "Git과 터미널이 더 빠르고 안정적으로 작동합니다.",
+      "waits": "이 프로젝트에서 아직 실행 중인 작업이 있으면 이동은 끝날 때까지 기다립니다. Orca가 대신 중지하지 않습니다.",
+      "move": "이동…",
+      "notNow": "나중에",
+      "dontAskAgain": "다시 묻지 않기",
+      "choiceFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "choiceBusy": "{{distro}}이(가) 사용 중이라 이 선택을 저장하지 못했습니다. 잠시 후 다시 시도하세요."
     }
   },
   "automations": {
@@ -29918,6 +29932,7 @@
           "reply": "바로 시작하겠습니다."
         },
         "connectAnother": "다른 Slack 워크스페이스 연결",
+        "continue": "설정 계속하기",
         "connect": "Slack 연결",
         "openInSlack": "Slack에서 메시지 보내기",
         "cancel": "취소"

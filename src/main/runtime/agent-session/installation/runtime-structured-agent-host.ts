@@ -31,7 +31,11 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
+import {
+  usageLimitAccountSources,
+  usageLimitAutoContinueSwitchDeps,
+  withSavedAccounts
+} from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import {
@@ -250,7 +254,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         ].map((adapter) => [adapter.provider, adapter])
       )
     return {
-      isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
+      ...usageLimitAutoContinueSwitchDeps(
+        () => this.requireStore().getSettings(),
+        () => this.accounts.usageRateLimits(),
+        (patch) => this.requireStore().updateSettings?.(patch)
+      ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>

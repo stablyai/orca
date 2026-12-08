@@ -1353,6 +1353,7 @@
       "modelListFallback": "Integrierte Liste. Orca konnte von diesem Host keine Modellliste abrufen.",
       "chatUnavailableOnWindows": "{{value0}} Chat ist unter Windows noch nicht verfügbar, daher öffnet sich {{value0}} auf diesem Host in einem Terminal. Chats auf einem macOS- oder Linux-Host funktionieren weiterhin.",
       "undetectedCommandHint": "Wenn die {{agent}}-CLI außerhalb von PATH installiert ist, gib den vollständigen Pfad zu ihrer ausführbaren Datei auf diesem Host ein.",
+      "chatCommandTerminalOnly": "Die Befehl-Einstellung gilt nur, wenn {{agent}} in der CLI geöffnet wird. Chats starten {{agent}} mit {{command}}.",
       "agentActions": "Aktionen für {{agent}}",
       "newAgentsTitle": "Neue Agenten",
       "permissionModeSurfaceDifference": "Terminals verwenden {{terminal}}; neue Chats verwenden {{mode}}.",
@@ -25276,6 +25277,7 @@
         "kimiConfigInvalid": "Die Konfiguration von Kimi ist ungültig. Vor einem erneuten Versuch die Modell- und Anbieterkonfiguration auf dem Ausführungshost prüfen.",
         "kimiContinueSessionConflict": "Kimi hat widersprüchliche Optionen erhalten: --continue, --session. Vor einem erneuten Versuch das Textgenerierungsrezept oder die CLI-Argumente korrigieren.",
         "commandTemplateEmptyDictationCleanup": "Die Befehlsvorlage für die Diktatnachbearbeitung ist leer.",
+        "claudeCliCannotRunToolFree": "Claude Code braucht ein Update.",
         "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl.",
         "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl."
       },
@@ -26886,6 +26888,18 @@
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab."
+    },
+    "bridgePrompt": {
+      "label": "Projekte auf den Host {{distro}} verschieben",
+      "titleOne": "1 Projekt auf den Host {{distro}} verschieben",
+      "titleMany": "{{n}} Projekte auf den Host {{distro}} verschieben",
+      "why": "Git und Terminals werden schneller und zuverlässiger.",
+      "waits": "Läuft in diesen Projekten noch etwas, wartet das Verschieben darauf. Orca beendet es nicht für dich.",
+      "move": "Verschieben…",
+      "notNow": "Nicht jetzt",
+      "dontAskAgain": "Nicht mehr fragen",
+      "choiceFailed": "Deine Auswahl konnte nicht gespeichert werden. Versuch es erneut.",
+      "choiceBusy": "Diese Auswahl konnte nicht gespeichert werden, solange {{distro}} beschäftigt ist. Versuch es gleich noch einmal."
     }
   },
   "onboarding": {
@@ -29342,6 +29356,7 @@
           "reply": "Bin dran."
         },
         "connectAnother": "Weiteren Slack-Workspace verbinden",
+        "continue": "Einrichtung fortsetzen",
         "connect": "Slack verbinden",
         "openInSlack": "In Slack anschreiben",
         "cancel": "Abbrechen"

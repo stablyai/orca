@@ -1016,6 +1016,7 @@
       "modelListFallback": "Liste intégrée. Orca n’a pas pu obtenir de liste de modèles depuis cet hôte.",
       "chatUnavailableOnWindows": "{{value0}} Chat n’est pas encore disponible sous Windows : {{value0}} s’ouvre donc dans un terminal sur cet hôte. Les chats sur un hôte macOS ou Linux fonctionnent toujours.",
       "undetectedCommandHint": "Si la CLI {{agent}} est installée hors de PATH, saisissez le chemin complet de son exécutable sur cet hôte.",
+      "chatCommandTerminalOnly": "Le paramètre Commande ne s’applique que lorsque {{agent}} s’ouvre dans la CLI. Les chats lancent {{agent}} avec {{command}}.",
       "agentActions": "Actions de {{agent}}",
       "showAgentDetails": "Afficher les détails de {{agent}}",
       "hideAgentDetails": "Masquer les détails de {{agent}}",
@@ -5967,7 +5968,10 @@
             "staleCodexSessions_many": "{{count}} sessions Codex utilisent encore l’ancien compte.",
             "windowWeeks": "{{value0}} sem.",
             "museUsageMenu": "Utilisation de Muse",
-            "antigravityUsageMenu": "Utilisation d’Antigravity"
+            "antigravityUsageMenu": "Utilisation d’Antigravity",
+            "resetMinuteSuffix": "min",
+            "resetHourSuffix": "h",
+            "resetDaySuffix": "j"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -15061,7 +15065,7 @@
             "provider": "nom du fournisseur",
             "plan": "forfait (Codex)",
             "windows": "pourcentage de la fenêtre",
-            "reset": "temps restant avant réinitialisation, p. ex. 3h 15m",
+            "reset": "temps restant avant réinitialisation, p. ex. 3h 15min",
             "resetAt": "heure de réinitialisation, p. ex. 20:50",
             "optional": "omis lorsqu'un espace réservé à l'intérieur est vide",
             "namedUsagePools": "groupes d’utilisation nommés, p. ex. pools Antigravity et Cursor"
@@ -25658,6 +25662,7 @@
         "kimiConfigInvalid": "La configuration de Kimi est invalide. Vérifiez la configuration du modèle et du fournisseur sur l’hôte d’exécution avant de réessayer.",
         "kimiContinueSessionConflict": "Kimi a reçu des options incompatibles : --continue, --session. Corrigez la recette de génération ou les arguments CLI avant de réessayer.",
         "commandTemplateEmptyDictationCleanup": "Le modèle de commande pour la correction de la dictée est vide.",
+        "claudeCliCannotRunToolFree": "Claude Code doit être mis à jour.",
         "dictationCleanupAgentUnsupported": "Choisissez un agent compatible pour la correction par IA dans Paramètres -> Voix -> Correction. Agents compatibles : {{agents}}, ou Commande personnalisée.",
         "agentCannotGenerateDictationCleanup": "L’agent « {{agent}} » ne prend pas en charge la correction de la dictée. Agents compatibles : {{agents}}, ou Commande personnalisée."
       },
@@ -28034,6 +28039,18 @@
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
       "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier."
+    },
+    "bridgePrompt": {
+      "label": "Déplacer les projets vers l'hôte {{distro}}",
+      "titleOne": "Déplacer 1 projet vers l'hôte {{distro}}",
+      "titleMany": "Déplacer {{n}} projets vers l'hôte {{distro}}",
+      "why": "Git et les terminaux deviennent plus rapides et plus fiables.",
+      "waits": "Si quelque chose tourne encore dans ces projets, le déplacement l'attend. Orca ne l'arrête pas à votre place.",
+      "move": "Déplacer…",
+      "notNow": "Pas maintenant",
+      "dontAskAgain": "Ne plus demander",
+      "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
+      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant."
     }
   },
   "automations": {
@@ -31227,6 +31244,7 @@
           "reply": "Je m’en occupe."
         },
         "connectAnother": "Connecter un autre espace de travail Slack",
+        "continue": "Continuer la configuration",
         "connect": "Connecter Slack",
         "openInSlack": "Lui écrire dans Slack",
         "cancel": "Annuler"

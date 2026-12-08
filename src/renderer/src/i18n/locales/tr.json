@@ -1353,6 +1353,7 @@
       "modelListFallback": "Yerleşik liste. Orca bu ana makineden model listesi alamadı.",
       "chatUnavailableOnWindows": "{{value0}} Chat henüz Windows'ta kullanılamıyor, bu nedenle {{value0}} bu ana makinede bir terminalde açılır. macOS veya Linux ana makinesindeki sohbetler çalışmaya devam eder.",
       "undetectedCommandHint": "{{agent}} CLI, PATH dışında kuruluysa bu ana makinedeki yürütülebilir dosyanın tam yolunu girin.",
+      "chatCommandTerminalOnly": "Komut ayarı yalnızca {{agent}} CLI’da açıldığında geçerlidir. Sohbetler {{agent}} aracını {{command}} ile başlatır.",
       "permissionModeSurfaceDifference": "Terminaller {{terminal}} modunu, yeni sohbetler {{mode}} modunu kullanır.",
       "choiceChipRemove": "{{flag}} seçeneğini kaldır",
       "choiceChipTooltip": "{{choice}} tarafından eklendi. Varsayılana dönmek için kaldırın.",
@@ -25286,6 +25287,7 @@
         "kimiConfigInvalid": "Kimi'nin yapılandırması geçersiz. Yeniden denemeden önce çalıştırma sunucusundaki model ve sağlayıcı yapılandırmasını kontrol edin.",
         "kimiContinueSessionConflict": "Kimi çakışan seçenekler aldı: --continue, --session. Yeniden denemeden önce metin oluşturma tarifini veya CLI argümanlarını düzeltin.",
         "commandTemplateEmptyDictationCleanup": "Dikte düzeltmesi için komut şablonu boş.",
+        "claudeCliCannotRunToolFree": "Claude Code'un güncellenmesi gerekiyor.",
         "dictationCleanupAgentUnsupported": "Yapay zekâ ile düzeltme için Ayarlar -> Ses -> Düzeltme bölümünde desteklenen bir ajan seçin. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "agentCannotGenerateDictationCleanup": "“{{agent}}” ajanı dikte düzeltmesini desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut."
       },
@@ -27507,6 +27509,18 @@
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
       "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar."
+    },
+    "bridgePrompt": {
+      "label": "Projeleri {{distro}} ana bilgisayarına taşı",
+      "titleOne": "1 projeyi {{distro}} ana bilgisayarına taşı",
+      "titleMany": "{{n}} projeyi {{distro}} ana bilgisayarına taşı",
+      "why": "Git ve terminaller daha hızlı ve daha güvenilir çalışır.",
+      "waits": "Bu projelerde hâlâ çalışan bir şey varsa taşıma onu bekler. Orca bunu sizin yerinize durdurmaz.",
+      "move": "Taşı…",
+      "notNow": "Şimdi değil",
+      "dontAskAgain": "Bir daha sorma",
+      "choiceFailed": "Seçiminiz kaydedilemedi. Yeniden deneyin.",
+      "choiceBusy": "{{distro}} meşgulken bu seçim kaydedilemedi. Birazdan yeniden deneyin."
     }
   },
   "automations": {
@@ -30468,6 +30482,7 @@
           "reply": "Hemen ilgileniyorum."
         },
         "connectAnother": "Başka bir Slack çalışma alanı bağla",
+        "continue": "Kuruluma devam et",
         "connect": "Slack’e bağlan",
         "openInSlack": "Slack’te mesaj gönder",
         "cancel": "İptal"

@@ -26,6 +26,12 @@ const GIT_DERIVED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'unknown-base'
 ])
 
+// Targeted scans also refresh open-pr from the latest PR cache without forcing Git reads for the open-pr filter.
+const EVIDENCE_REFRESHED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  ...GIT_DERIVED_BLOCKERS,
+  'open-pr'
+])
+
 const GIT_DERIVED_REASONS: ReadonlySet<WorkspaceCleanupReason> = new Set([
   'bot-workspace',
   'merged',
@@ -109,8 +115,8 @@ export function applyWorkspaceCleanupGitEvidence(
         ...evidence.reasons.filter((reason) => GIT_DERIVED_REASONS.has(reason))
       ],
       blockers: [
-        ...candidate.blockers.filter((blocker) => !GIT_DERIVED_BLOCKERS.has(blocker)),
-        ...evidence.blockers.filter((blocker) => GIT_DERIVED_BLOCKERS.has(blocker))
+        ...candidate.blockers.filter((blocker) => !EVIDENCE_REFRESHED_BLOCKERS.has(blocker)),
+        ...evidence.blockers.filter((blocker) => EVIDENCE_REFRESHED_BLOCKERS.has(blocker))
       ],
       git: evidence.git
     }

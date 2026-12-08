@@ -596,6 +596,7 @@
       "modelListFallback": "内置列表。Orca 无法从此主机获取模型列表",
       "chatUnavailableOnWindows": "{{value0}} 聊天暂不支持 Windows，因此 {{value0}} 会在此主机的终端中打开。macOS 或 Linux 主机上的聊天仍可正常使用",
       "undetectedCommandHint": "如果 {{agent}} CLI 安装在 PATH 之外，请输入其在此主机上的可执行文件完整路径",
+      "chatCommandTerminalOnly": "“命令”设置仅在 {{agent}} 以 CLI 方式打开时生效。聊天会使用 {{command}} 启动 {{agent}}",
       "permissionMixed": "混合",
       "choiceChipRemove": "移除 {{flag}}",
       "choiceChipTooltip": "由 {{choice}} 添加，移除后使用默认值",
@@ -25015,6 +25016,7 @@
         "kimiConfigInvalid": "Kimi 的配置无效。请在重试前检查执行主机上的模型和提供者配置",
         "kimiContinueSessionConflict": "Kimi 收到了冲突的选项：--continue, --session。请在重试前修正生成预设或 CLI 参数",
         "commandTemplateEmptyDictationCleanup": "听写整理的命令模板为空",
+        "claudeCliCannotRunToolFree": "Claude Code 需要更新",
         "dictationCleanupAgentUnsupported": "请在“设置 -> 语音 -> 整理”中为 AI 整理选择受支持的智能体；支持的智能体：{{agents}}，或选择“自定义命令”",
         "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”"
       },
@@ -27251,6 +27253,18 @@
         "attemptsExhausted": "多次尝试后仍未完成"
       },
       "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成"
+    },
+    "bridgePrompt": {
+      "label": "将项目移至 {{distro}} 主机",
+      "titleOne": "将 1 个项目移至 {{distro}} 主机",
+      "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
+      "why": "Git 和终端会更快、更可靠。",
+      "waits": "如果这些项目中仍有程序在运行，移动会等待其完成。Orca 不会替你停止它。",
+      "move": "移动…",
+      "notNow": "以后再说",
+      "dontAskAgain": "不再询问",
+      "choiceFailed": "无法保存你的选择。请重试。",
+      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。"
     }
   },
   "automations": {
@@ -30853,6 +30867,7 @@
           "reply": "收到，马上处理"
         },
         "connectAnother": "连接其他 Slack 工作区",
+        "continue": "继续设置",
         "connect": "连接 Slack",
         "openInSlack": "在 Slack 中给它发消息",
         "cancel": "取消"
