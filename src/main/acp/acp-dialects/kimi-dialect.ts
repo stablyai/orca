@@ -75,6 +75,8 @@ export const KIMI_ACP_DIALECT: AcpDialect = {
   // Without forms, Kimi drops every question after the first and offers no free-text answer.
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
+  // Kimi backgrounds long calls at end_turn and wakes on their later updates.
+  reactiveWakeups: true,
   request: approvalRequest,
   // User and project skills arrive as `skill:<name>`; built-in skills keep bare command names.
   skillDescription: ({ name, description }) => (name.startsWith('skill:') ? description : null)
