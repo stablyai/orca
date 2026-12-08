@@ -22,6 +22,7 @@ import {
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { botShowAllWorkersKey } from '../../../../shared/bots/bot-chat-tree'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -213,6 +214,9 @@ function BotSidebarList({
   onOpen: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const showAllWorkers = useAppStore(
+    (s) => s.botShowAllWorkers[botShowAllWorkersKey(bot.hostId, bot.id)] === true
+  )
   const chatTree = useBotOwnChatTree(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -244,6 +248,7 @@ function BotSidebarList({
         activeLine={activeLine}
         steps={chatSteps}
         onStep={setChatSteps}
+        showAllWorkers={showAllWorkers}
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
         onOpen={onOpen}
@@ -254,7 +259,7 @@ function BotSidebarList({
     return null
   }
   const capped = capBotWorkspaceLines(workspaces, activeLine)
-  const shown = showAllWorkspaces ? workspaces : capped.visible
+  const shown = showAllWorkers || showAllWorkspaces ? workspaces : capped.visible
   return (
     <>
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
@@ -279,7 +284,7 @@ function BotSidebarList({
         lineOwnerHostId={bot.hostId}
         onOpen={onOpen}
       />
-      {capped.hiddenCount > 0 ? (
+      {!showAllWorkers && capped.hiddenCount > 0 ? (
         <Button
           type="button"
           variant="ghost"

@@ -51,6 +51,7 @@ export function BotSidebarChats({
   activeLine,
   steps,
   onStep,
+  showAllWorkers = false,
   showOlder,
   onToggleOlder,
   onOpen
@@ -65,6 +66,7 @@ export function BotSidebarChats({
   activeLine: Worktree | undefined
   steps: Readonly<Record<string, number>>
   onStep: (chatId: string, steps: number) => void
+  showAllWorkers?: boolean
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
@@ -87,9 +89,10 @@ export function BotSidebarChats({
       workspaceChats,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
+      showAllWorkers,
       activeLineId: activeLine?.id ?? null
     })
-  }, [chats, listed, workspaceChats, workspaces, folds, steps, activeLine])
+  }, [chats, listed, workspaceChats, workspaces, folds, steps, showAllWorkers, activeLine])
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
