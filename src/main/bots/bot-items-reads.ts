@@ -19,6 +19,7 @@ import {
   type BotItemsCleanupHoldsQuery,
   type BotItemsCleanupHoldsResult
 } from './bot-items-cleanup-holds-read'
+import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readOpenChatBotItems } from './bot-items-open-chat-read'
 
 export type BotItemListQuery = {
@@ -80,6 +81,11 @@ export class BotItemsReads extends BotItemsTables {
   /** Active (open or owed-mail) item links matching the requested cleanup refs, plus active file links. */
   activeCleanupHolds(query: BotItemsCleanupHoldsQuery): BotItemsCleanupHoldsResult {
     return readActiveBotItemCleanupHolds(this.db, query)
+  }
+
+  /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
+  nextWaitingCheckBackAt(activeBotIds: readonly string[], skipUids: readonly string[] = []) {
+    return readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
   }
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
@@ -229,6 +235,20 @@ export class BotItemsReads extends BotItemsTables {
             .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
         : []
     return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
+  }
+
+  /** Whether `botId` has any item (open or closed) in `chatIds`, served by `idx_items_owner_chat`. */
+  hasItemsInChats(botId: string, chatIds: readonly string[]): boolean {
+    if (chatIds.length === 0) {
+      return false
+    }
+    return Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) LIMIT 1`
+        )
+        .get(botId, JSON.stringify(chatIds))
+    )
   }
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
