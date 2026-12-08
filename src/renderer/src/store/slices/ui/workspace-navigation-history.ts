@@ -197,7 +197,7 @@ export function findLastVisitedLiveWorkspaceId(
 }
 
 // Why: a closed tab of the workspace on screen is no longer a place to go back to.
-function isNavigableHistoryEntry(entry: WorktreeNavHistoryEntry, state: AppState): boolean {
+export function isNavigableHistoryEntry(entry: WorktreeNavHistoryEntry, state: AppState): boolean {
   if (
     typeof entry !== 'object' ||
     entry.kind !== 'workspace-tab' ||

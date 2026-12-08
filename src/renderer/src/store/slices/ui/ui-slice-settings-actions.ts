@@ -2,6 +2,7 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import {
   appendHistoryEntry,
   getHistoryEntryKey,
+  isNavigableHistoryEntry,
   rewindHistoryIndexPastView,
   type WorktreeNavHistoryEntry
 } from './workspace-navigation-history'
@@ -32,23 +33,30 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
           entry !== undefined &&
           left !== null &&
           getHistoryEntryKey(entry) === getHistoryEntryKey(left)
-        // Why: look past this Settings' panes for the view a replayed Settings left.
+        // Why: look past this Settings' panes and the steps Back/Forward skip for the view a replayed Settings left.
+        const shown = { ...state, activeView: state.previousViewBeforeSettings }
         const skip = (entry?: WorktreeNavHistoryEntry): boolean =>
           entry !== undefined &&
           !isLeft(entry) &&
-          typeof entry === 'object' &&
-          entry.kind === 'settings'
+          ((typeof entry === 'object' && entry.kind === 'settings') ||
+            !isNavigableHistoryEntry(entry, shown))
+        let behind = index
+        while (skip(entries[behind])) {
+          behind--
+        }
         let ahead = state.worktreeNavHistoryIndex + 1
         while (skip(entries[ahead])) {
           ahead++
         }
         // Why: a replayed Settings closes to the view it left, which need not be the entry behind it.
         const history =
-          left === null || isLeft(entries[index])
+          left === null
             ? { worktreeNavHistoryIndex: index }
-            : isLeft(entries[ahead])
-              ? { worktreeNavHistoryIndex: ahead }
-              : appendHistoryEntry(state, left)
+            : isLeft(entries[behind])
+              ? { worktreeNavHistoryIndex: behind }
+              : isLeft(entries[ahead])
+                ? { worktreeNavHistoryIndex: ahead }
+                : appendHistoryEntry(state, left)
         return {
           ...history,
           activeView: state.previousViewBeforeSettings,

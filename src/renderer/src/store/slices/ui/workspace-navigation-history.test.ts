@@ -25,6 +25,7 @@ const REPO = 'repo-1'
 const WT = `${REPO}::/tmp/wt`
 const BOT = 'folder:bot-home'
 const OTHER = 'folder:other'
+const DEAD = 'folder:deleted'
 
 function makeTab(
   worktreeId: string,
@@ -108,14 +109,46 @@ describe('app navigation history', () => {
       setWorktreeNavViewActivator(applyWorktreeNavViewEntry)
       useAppStore.setState({
         activeView: 'tasks',
-        worktreeNavHistory: [WT, pane, 'tasks', 'skills'],
-        worktreeNavHistoryIndex: 2
+        worktreeNavHistory: [WT, pane, DEAD, 'tasks', 'skills'],
+        worktreeNavHistoryIndex: 3
       })
       useAppStore.getState().goBackWorktree()
       useAppStore.getState().closeSettingsPage()
       expect(useAppStore.getState().activeView).toBe('tasks')
-      expect(useAppStore.getState().worktreeNavHistory).toEqual([WT, pane, 'tasks', 'skills'])
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([WT, pane, DEAD, 'tasks', 'skills'])
+      expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(3)
+
+      // A tab closed between Settings and the view it left must not cost the Forward history.
+      const tab = (tabId: string): WorktreeNavHistoryEntry => ({
+        kind: 'workspace-tab',
+        worktreeId: WT,
+        tabId
+      })
+      const steps = [pane, tab('B'), tab('C'), 'skills']
+      useAppStore.setState({
+        activeView: 'terminal',
+        activeWorktreeId: WT,
+        worktreesByRepo: { [REPO]: [makeWorktree({ id: WT, repoId: REPO })] },
+        unifiedTabsByWorktree: { [WT]: [makeTab(WT, 'C')] },
+        worktreeNavHistory: steps,
+        worktreeNavHistoryIndex: 2
+      })
+      useAppStore.getState().goBackWorktree()
+      useAppStore.getState().closeSettingsPage()
+      expect(useAppStore.getState().worktreeNavHistory).toEqual(steps)
       expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(2)
+
+      // The mirror: Forward into Settings over the closed tab.
+      const mirrored = [tab('C'), tab('B'), pane]
+      useAppStore.setState({
+        activeView: 'terminal',
+        worktreeNavHistory: mirrored,
+        worktreeNavHistoryIndex: 0
+      })
+      useAppStore.getState().goForwardWorktree()
+      useAppStore.getState().closeSettingsPage()
+      expect(useAppStore.getState().worktreeNavHistory).toEqual(mirrored)
+      expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
 
       // Opening Settings directly still closes back onto the entry behind it.
       useAppStore.setState({
