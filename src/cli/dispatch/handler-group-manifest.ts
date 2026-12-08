@@ -46,7 +46,18 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   },
   {
     name: 'colab',
-    keys: ['colab run', 'colab recover', 'colab stop'],
+    keys: [
+      'colab run',
+      'colab recover',
+      'colab stop',
+      'colab accounts',
+      'colab account-add',
+      'colab account-forget',
+      'colab usage',
+      'colab runs',
+      'colab status',
+      'colab results'
+    ],
     load: async () => (await import('../colab/commands.js')).COLAB_HANDLERS
   },
   AUTH_HANDLER_GROUP,
