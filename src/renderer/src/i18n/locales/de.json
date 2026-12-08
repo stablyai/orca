@@ -2704,7 +2704,6 @@
           "localBaseRefRefreshTurnedOff": "Orca aktualisiert den lokalen Branch {{value0}} nicht mehr",
           "localBaseRefRefreshTurnedOffDescription": "Unter Einstellungen › {{value0}} wieder aktivieren.",
           "localBaseRefRefreshTurnOffFailed": "{{value0}} konnte nicht deaktiviert werden",
-          "0216895fb5": "Branch konnte nicht gelöscht werden",
           "c6cf133786": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
@@ -8778,10 +8777,7 @@
                 "e61d78054f": "Lokale Branches werden gelöscht: {{value0}}",
                 "1e1a5f6763": "Lokale Branches gelöscht: {{value0}}",
                 "43d9395605": "{{value0}} gelöscht, {{value1}} nicht gelöscht",
-                "d42f1f14e0_one": "Für {{count}} Branch erneut versuchen",
-                "d42f1f14e0_other": "Für {{count}} Branches erneut versuchen",
                 "cea24c2b7d": "{{count}} Arbeitsbereiche entfernt",
-                "d42f1f14e0": "Für {{count}} Branches erneut versuchen",
                 "0e0379f24a_one": "{{count}} Branch beibehalten",
                 "0e0379f24a_other": "{{count}} Branches beibehalten",
                 "0e0379f24a": "{{count}} Branches beibehalten"
@@ -15281,7 +15277,10 @@
           "samePublisher": "Weitere unter {{value0}} aufgeführte Plugins"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet."
+          "usingEnvOnHostHelp": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Hosts „{{host}}“. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
+          "keyStoredOnHostHelpNoName": "Der Schlüssel wird auf dem Remote-Server gespeichert und zur Guthabenabfrage von dort ausschließlich an api.deepseek.com gesendet. Er hat Vorrang vor DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "Orca liest DEEPSEEK_API_KEY aus der Umgebung des Remote-Servers. Speichere unten einen Schlüssel, damit Orca diesen stattdessen verwendet.",
+          "notConfiguredOnHostHelpNoName": "Speichere unten einen DeepSeek-API-Schlüssel oder setze DEEPSEEK_API_KEY auf dem Remote-Server."
         }
       },
       "right": {
@@ -21626,7 +21625,8 @@
         "compactionTokens": "{{before}} → {{after}} Tokens",
         "compactionTokensBefore": "von {{before}} Tokens",
         "compactionTokensAfter": "jetzt {{after}} Tokens",
-        "idleCompaction": "Kontext im Leerlauf komprimiert"
+        "idleCompaction": "Kontext im Leerlauf komprimiert",
+        "harnessSwitched": "Von {{from}} zu {{to}} gewechselt"
       },
       "composer": {
         "send": "Senden",
@@ -23352,6 +23352,9 @@
         "goneNotAdded": "Die Notizen zu {{name}} wurden nicht hinzugefügt.",
         "closeAdds": "Wird beim Schließen zu deiner Nachricht hinzugefügt",
         "closeAndAdd": "Schließen und Notizen zur Nachricht hinzufügen"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Wechsel zu {{agent}} für deine nächste Nachricht"
       },
       "githubRepos": {
         "heading": "GitHub-Repositorys",
@@ -31445,6 +31448,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher konnte die Bereinigung nicht abgeschlossen werden",
       "replacementCheckoutKept": "Der Ordner blieb erhalten, da ihn jetzt ein neuer Checkout nutzt"
     }
   }

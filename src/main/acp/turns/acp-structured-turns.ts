@@ -10,11 +10,7 @@ import {
   acpPromptRequestedRenameTitle,
   type AcpRequestedRename
 } from '../timeline/acp-session-title'
-import {
-  ACP_PROMPT_REQUIRED_GRACE_MS,
-  ACP_STREAMING_STEP_HOLD_MS,
-  AcpPendingSteers
-} from './acp-pending-steers'
+import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
@@ -58,15 +54,6 @@ export class AcpStructuredTurns {
       cancel: () => this.flight.cancelForSteer(),
       canPromptSteer: () => this.flight.canPromptSteer(),
       launchPromptSteer: (send) => this.flight.launchSteer(send),
-      streamingStepWaitMs: () =>
-        this.flight.active
-          ? deps.lane.translator.ownership.streamingStepWaitMs(
-              acpPromptTurnId(this.flight.active.send.clientMessageId),
-              ACP_STREAMING_STEP_HOLD_MS,
-              () => this.resumeSteers()
-            )
-          : 0,
-      resume: () => this.resumeSteers(),
       liveWorkWaitMs: () =>
         this.flight.active
           ? deps.lane.translator.ownership.liveWorkWaitMs(
@@ -94,6 +81,9 @@ export class AcpStructuredTurns {
       advanceSteers: () => this.steers.advance(),
       notifyIdle: () => this.notifyIdle()
     })
+    if (deps.dialect?.promptSteers) {
+      deps.lane.translator.beforeUpdate = (update) => this.flight.observeUpdate(update)
+    }
     if (deps.steeringSessionId !== undefined) {
       deps.lane.onTurnOpened(() => {
         if (this.steers.held && joinableTurn()) {
@@ -268,12 +258,6 @@ export class AcpStructuredTurns {
     ) {
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
-    }
-  }
-
-  private resumeSteers(): void {
-    if (this.steers.held && !this.ended && !this.steerCancel.is('recycling')) {
-      this.steers.advance()
     }
   }
 

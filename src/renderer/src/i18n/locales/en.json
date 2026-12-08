@@ -3199,7 +3199,6 @@
           "localBaseRefRefreshTurnedOff": "Orca will no longer update local {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "Turn it back on in Settings › {{value0}}.",
           "localBaseRefRefreshTurnOffFailed": "Could not turn off {{value0}}",
-          "0216895fb5": "Failed to delete branch",
           "c6cf133786": "This workspace is no longer available.",
           "5366d13eec": "Workspace deleted, branch kept",
           "2e17f825d4": "Worktree deleted, branch kept",
@@ -6783,9 +6782,9 @@
             "25d8bbde69": "Using reset…",
             "e159fc1fd7": "Use reset",
             "retryReset": "Retry",
-            "retryResetTooltip": "Reset didn't finish. Retry won't use a second credit",
-            "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
-            "useResetTooltip_other": "Uses 1 of {{count}} reset credits",
+            "retryResetTooltip": "Reset didn't finish. Retry won't use a second reset",
+            "useResetTooltip_one": "Uses 1 of {{count}} reset",
+            "useResetTooltip_other": "Uses 1 of {{count}} resets",
             "972a1ff497": "Reset Codex limit?",
             "6d1042aa6f": "This uses one Codex rate-limit reset credit for the active account and resets its current usage limit immediately.",
             "confirmHostReset": "This uses one Codex rate-limit reset credit for {{account}} on {{host}} and resets its current usage limit immediately.",
@@ -6803,17 +6802,14 @@
             "cursorUsageMenu": "Cursor Usage",
             "hiddenUsageProviders": "Also: {{value0}}",
             "zcodeUsageMenu": "ZCode Usage",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} reset available · claim in Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} resets available · claim in Antigravity",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reset available · not in WSL yet",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
-            "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
-            "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
+            "rateLimitResetsAvailable_one": "{{count}} reset available",
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
             "resetClaudeLimitTitle": "Reset Claude limit?",
-            "claudeRetryResetTooltip": "Reset didn't finish. Retry uses the same request",
             "claudeUseSingleKindTooltip": "Uses 1 of {{count}} {{kind}}",
-            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
-            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
-            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
             "claudeResetKindSessionTitle": "5-hour reset",
             "claudeResetKindWeeklyTitle": "Weekly reset",
             "claudeResetKindFableTitle": "Fable reset",
@@ -6849,7 +6845,12 @@
             "copilotUsageMenu": "Copilot Usage",
             "resetMinuteSuffix": "m",
             "resetHourSuffix": "h",
-            "resetDaySuffix": "d"
+            "resetDaySuffix": "d",
+            "claudeRetryResetTooltip": "Reset didn't finish. Retry won't use a second reset",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
+            "claudeLimitResetsAvailable_one": "{{count}} reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} resets available"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7074,14 +7075,14 @@
             "hoursAgo": "{{hours}}h ago",
             "updatedAgo": "Updated {{time}}",
             "notYetUpdated": "Not yet updated",
-            "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
-            "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
             "unsupportedOwner": "Usage unavailable for {{server}}",
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API key was rejected. Replace it in Settings."
               }
-            }
+            },
+            "rateLimitResetsAvailable_one": "{{count}} reset available",
+            "rateLimitResetsAvailable_other": "{{count}} resets available"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -9427,10 +9428,7 @@
                 "e61d78054f": "Deleting local branches: {{value0}}",
                 "1e1a5f6763": "Local branches deleted: {{value0}}",
                 "43d9395605": "{{value0}} deleted, {{value1}} not deleted",
-                "d42f1f14e0_one": "Retry {{count}} Branch",
-                "d42f1f14e0_other": "Retry {{count}} Branches",
                 "cea24c2b7d": "{{count}} workspaces removed",
-                "d42f1f14e0": "Retry {{count}} Branches",
                 "branchesToReview_one": "{{count}} branch to review",
                 "branchesToReview_other": "{{count}} branches to review",
                 "review": "Review",
@@ -24093,6 +24091,8 @@
         "signedIn": "Signed in. Send again.",
         "notSent": "Not sent: {{agent}} isn't signed in.",
         "notSignedIn": "{{agent}} isn't signed in.",
+        "notSignedInOnAccount": "{{agent}} isn't signed in on {{account}}.",
+        "switchedAccountNotSignedIn": "Orca switched this chat to {{account}}, which isn't signed in.",
         "opensAntigravitySettings": "Opens Settings → Accounts → Antigravity",
         "signIn": "Sign in",
         "signsInClaudeAccount": "Signs in this Claude account",
@@ -24378,6 +24378,9 @@
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
+      },
+      "steer": {
+        "unread": "Steer · waiting to be read"
       },
       "githubRepos": {
         "heading": "GitHub repositories",
@@ -26981,6 +26984,7 @@
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allPaused": "{{agent}} is out of usage and your other accounts are paused. Resume one in Settings to switch.",
       "notSignedIn": "{{agent}} is out of usage. Your other accounts need signing in again before Orca can switch.",
+      "couldNotCheck": "Couldn't check the other {{agent}} accounts, so this chat stays on this one.",
       "historyCannotMove": "{{agent}} is out of usage, but this chat can't continue on another account. Start a new chat to use one."
     },
     "wslAccountNotApplied": {
@@ -27317,7 +27321,28 @@
     "detachedCommitsDescription": "Its unpushed commits are on this new branch.",
     "detachedCommitsNotSavedTitle": "Workspace deleted, but its commits weren't saved",
     "detachedCommitsNotSavedDescription": "Orca couldn't keep its unpushed commits on a branch. Recover them with: {{command}}",
-    "copyCommitId": "Copy commit ID"
+    "copyCommitId": "Copy commit ID",
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
+      "batchNoneDeleted_other": "Couldn't delete {{count}} branches",
+      "batchRow": "<branch/>: <reason/>",
+      "moreCount_one": "+{{count}} more",
+      "moreCount_other": "+{{count}} more",
+      "notPending": "No longer pending deletion.",
+      "checkedOut": "Checked out in another worktree.",
+      "moved": "Changed since the workspace was deleted.",
+      "hostAmbiguous": "Matches more than one host.",
+      "projectUnavailable": "Project not found.",
+      "runtimeUnavailable": "Host unavailable.",
+      "folderWorkspace": "Folder workspaces have no Git branches.",
+      "missingCommit": "No saved commit to compare.",
+      "invalidName": "Invalid branch name.",
+      "singleTitle": "Couldn't delete \"{{branch}}\"",
+      "hostMultiplePending": "Pending on more than one host.",
+      "unknown": "Unexpected error.",
+      "details": "Details",
+      "retry": "Retry"
+    }
   },
   "worktree": {
     "setupTrust": {
@@ -32893,8 +32918,6 @@
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
-        "back": "Back",
-        "cancel": "Cancel",
         "addToDiscord": "Add to Discord",
         "linkButton": "Link Discord"
       },
@@ -32941,6 +32964,11 @@
         "serverDefaultLabel": "Your default in {{server}}",
         "linkFromApp": "Link Discord from Orca on a computer paired to {{host}}.",
         "unlinked": "Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account."
+      },
+      "signOut": {
+        "title": "Sign out of Discord as @{{username}}?",
+        "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
+        "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
     }
   },

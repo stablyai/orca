@@ -5,6 +5,10 @@ import {
   type AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../shared/agent-session/journal/agent-session-turn-notice'
+import {
+  automaticSwitchMovedToSentence,
+  automaticSwitchNoteClientMessageId
+} from '../../../shared/agent-session/journal/automatic-switch-note'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
   AutomaticAccountSwitchCut,
@@ -43,12 +47,17 @@ export function createAutomaticSwitchNoteWriter(
       return true
     }
     try {
-      await writeStructuredAgentSessionOrcaNote(host, id, `automatic-switch:${cut.turnItemId}`, {
-        kind: 'status',
-        text,
-        tone: 'notice',
-        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-      })
+      await writeStructuredAgentSessionOrcaNote(
+        host,
+        id,
+        automaticSwitchNoteClientMessageId(cut.turnItemId),
+        {
+          kind: 'status',
+          text,
+          tone: 'notice',
+          presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+        }
+      )
       noted.set(key, { id, text })
       return true
     } catch (error) {
@@ -78,7 +87,7 @@ export function createAutomaticSwitchNoteWriter(
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
         const text = result.movedTo
-          ? `Moved to ${result.movedTo}.`
+          ? automaticSwitchMovedToSentence(result.movedTo)
           : `Switched this host to the next ${label} account automatically.`
         for (const cut of result.handled?.length ? result.handled : [result]) {
           if (isOpen(cut.id)) {

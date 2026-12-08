@@ -79,6 +79,7 @@ export const BotGitHubSetRepos = lazyZodSchema(() =>
 
 const DiscordSnowflake = lazyZodSchema(() => z.string().regex(DISCORD_SNOWFLAKE_PATTERN))
 export const BotDiscordGuild = lazyZodSchema(() => z.object({ guildId: DiscordSnowflake }))
+export const BotDiscordUnlink = lazyZodSchema(() => z.object({ userId: DiscordSnowflake }))
 export const BotDiscordPeople = lazyZodSchema(() =>
   z.object({ guildId: DiscordSnowflake, query: Query })
 )

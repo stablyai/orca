@@ -3126,7 +3126,6 @@
           "localBaseRefRefreshTurnedOff": "Orca больше не будет обновлять локальную ветку {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "Включить обновление можно в разделе «Настройки › {{value0}}».",
           "localBaseRefRefreshTurnOffFailed": "Не удалось отключить настройку «{{value0}}»",
-          "0216895fb5": "Не удалось удалить ветку",
           "c6cf133786": "Это рабочее пространство больше недоступно.",
           "5366d13eec": "Рабочее пространство удалено, ветка сохранена",
           "2e17f825d4": "Рабочее дерево удалено, ветка сохранена",
@@ -9517,12 +9516,7 @@
                 "e61d78054f": "Удаление локальных веток: {{value0}}",
                 "1e1a5f6763": "Удалено локальных веток: {{value0}}",
                 "43d9395605": "Удалено: {{value0}}, не удалено: {{value1}}",
-                "d42f1f14e0_one": "Повторить для {{count}} ветки",
-                "d42f1f14e0_other": "Повторить для веток: {{count}}",
-                "d42f1f14e0_few": "Повторить для веток: {{count}}",
-                "d42f1f14e0_many": "Повторить для веток: {{count}}",
                 "cea24c2b7d": "Удалено рабочих пространств: {{count}}",
-                "d42f1f14e0": "Повторить для веток ({{count}})",
                 "0e0379f24a_one": "Сохранена {{count}} ветка",
                 "0e0379f24a_other": "Сохранено веток: {{count}}",
                 "0e0379f24a_few": "Сохранено веток: {{count}}",
@@ -15075,10 +15069,12 @@
           "keyStored": "API-ключ сохранён",
           "keyStoredHelp": "Ключ хранится локально и отправляется только на api.deepseek.com для проверки баланса. Сохранённый ключ имеет приоритет над DEEPSEEK_API_KEY.",
           "keyStoredOnHostHelp": "Ключ хранится на сервере {{host}} и отправляется оттуда только на api.deepseek.com для проверки баланса. Сохранённый ключ имеет приоритет над DEEPSEEK_API_KEY.",
+          "keyStoredOnHostHelpNoName": "Ключ хранится на удалённом сервере и отправляется оттуда только на api.deepseek.com для проверки баланса. Сохранённый ключ имеет приоритет над DEEPSEEK_API_KEY.",
           "keyTitle": "API-ключ",
           "notConfigured": "API-ключ DeepSeek не подключён",
           "notConfiguredHelp": "Сохраните API-ключ DeepSeek ниже или задайте переменную окружения DEEPSEEK_API_KEY.",
           "notConfiguredOnHostHelp": "Сохраните API-ключ DeepSeek ниже или задайте переменную DEEPSEEK_API_KEY на сервере {{host}}.",
+          "notConfiguredOnHostHelpNoName": "Сохраните API-ключ DeepSeek ниже или задайте переменную DEEPSEEK_API_KEY на удалённом сервере.",
           "notSaved": "Не сохранено",
           "refreshBalance": "Обновить баланс",
           "replace": "Заменить",
@@ -15087,7 +15083,8 @@
           "subtitle": "Отслеживайте остаток предоплаченных средств DeepSeek API в строке состояния и на мобильном устройстве.",
           "usingEnv": "Используется переменная окружения DEEPSEEK_API_KEY",
           "usingEnvHelp": "Orca читает DEEPSEEK_API_KEY из окружения этого компьютера. Чтобы использовать другой ключ, сохраните его ниже.",
-          "usingEnvOnHostHelp": "Orca читает DEEPSEEK_API_KEY из окружения сервера {{host}}. Чтобы использовать другой ключ, сохраните его ниже."
+          "usingEnvOnHostHelp": "Orca читает DEEPSEEK_API_KEY из окружения сервера {{host}}. Чтобы использовать другой ключ, сохраните его ниже.",
+          "usingEnvOnHostHelpNoName": "Orca читает DEEPSEEK_API_KEY из окружения удалённого сервера. Чтобы использовать другой ключ, сохраните его ниже."
         },
         "CursorAccountsSection": {
           "source": {
@@ -33363,6 +33360,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Не удалось выполнить проверку через Git, поэтому очистка не завершилась",
       "replacementCheckoutKept": "Папка сохранена, поскольку её уже использует новое рабочее дерево"
     }
   },
