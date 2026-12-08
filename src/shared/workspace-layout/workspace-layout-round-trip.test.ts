@@ -71,11 +71,11 @@ describe('workspace layout Loader and Serializer', () => {
 
   it('keeps the untitled flags out of the model, since no layout command clears them', () => {
     const stored = localDesktopSession()
-    const [file] = stored.openFilesByWorktree['repo-1::/Users/dev/orca']!
+    const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
     Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
     const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
     expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
-    expect(saved.openFilesByWorktree['repo-1::/Users/dev/orca']![0]).not.toHaveProperty(
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).not.toHaveProperty(
       'isUntitled'
     )
     expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
