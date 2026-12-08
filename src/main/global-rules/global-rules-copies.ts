@@ -5,7 +5,7 @@ import {
   GLOBAL_RULES_TARGET_IDS,
   type GlobalRulesTargetId
 } from '../../shared/global-rules/global-rules-types'
-import { errorCode, isMissingError } from './global-rules-fs'
+import { errorCode, isMissingError, symlinkDirectlyTargetsCanonical } from './global-rules-fs'
 import {
   isManagedCopyHashMatch,
   readGlobalRulesManifest,
@@ -25,7 +25,6 @@ const SYMLINK_FALLBACK_CODES = new Set(['EPERM', 'EACCES', 'ENOTSUP', 'ENOSYS', 
 async function replaceManagedCopySafely(
   targetPath: string,
   canonicalContent: string,
-  newHash: string,
   record: ManagedCopyRecord,
   mode: number
 ): Promise<boolean> {
@@ -91,16 +90,6 @@ async function replaceManagedCopySafely(
     try {
       const afterHash = sha256Buffer(await readFile(snapshotPath))
       if (!isManagedCopyHashMatch(record, afterHash)) {
-        const currentEntry = await lstat(targetPath).catch(() => null)
-        const currentIsOurCopy =
-          currentEntry !== null &&
-          currentEntry.isFile() &&
-          !currentEntry.isSymbolicLink() &&
-          sha256Buffer(await readFile(targetPath)) === newHash
-        if (currentIsOurCopy) {
-          await rename(snapshotPath, targetPath)
-          return false
-        }
         throw new Error(
           `Detected concurrent edits to ${targetPath}; preserved displaced file at ${snapshotPath}.`
         )
@@ -110,7 +99,7 @@ async function replaceManagedCopySafely(
         throw error
       }
       throw new Error(
-        `Could not restore concurrent edits to ${targetPath}; preserved displaced file at ${snapshotPath}.`,
+        `Could not verify displaced copy for ${targetPath}; preserved snapshot at ${snapshotPath}.`,
         { cause: error }
       )
     }
@@ -208,7 +197,6 @@ export async function refreshManagedCopies(args: {
       const replaced = await replaceManagedCopySafely(
         record.targetPath,
         canonicalContent,
-        newHash,
         record,
         mode
       )
@@ -237,10 +225,11 @@ export async function placeLinkOrManagedCopy(args: {
   canonicalPath: string
   targetPath: string
   manifestPath: string
+  platform: NodeJS.Platform
   symlinkFn: (target: string, path: string, type: 'file') => Promise<void>
   now: Date
 }): Promise<void> {
-  const { targetId, canonicalPath, targetPath, manifestPath, symlinkFn, now } = args
+  const { targetId, canonicalPath, targetPath, manifestPath, platform, symlinkFn, now } = args
   const targetDir = dirname(targetPath)
   await mkdir(targetDir, { recursive: true })
 
@@ -256,10 +245,25 @@ export async function placeLinkOrManagedCopy(args: {
   }
 
   if (!symlinkFallback) {
-    const manifest = await readGlobalRulesManifest(manifestPath)
-    if (manifest.copies[targetId]) {
-      delete manifest.copies[targetId]
-      await writeGlobalRulesManifest(manifestPath, manifest)
+    try {
+      const manifest = await readGlobalRulesManifest(manifestPath)
+      if (manifest.copies[targetId]) {
+        delete manifest.copies[targetId]
+        await writeGlobalRulesManifest(manifestPath, manifest)
+      }
+    } catch (error) {
+      try {
+        const placedEntry = await lstat(targetPath)
+        if (
+          placedEntry.isSymbolicLink() &&
+          (await symlinkDirectlyTargetsCanonical(targetPath, canonicalPath, platform))
+        ) {
+          await rm(targetPath, { force: true })
+        }
+      } catch {
+        // Best-effort cleanup of the symlink created before manifest cleanup failed.
+      }
+      throw error
     }
     return
   }

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, Loader2, RefreshCw, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -27,6 +27,8 @@ export function GlobalRulesPane({
   const t = useTranslate()
   const [showOtherAgents, setShowOtherAgents] = useState(false)
   const [confirmReloadOpen, setConfirmReloadOpen] = useState(false)
+  const reloadButtonRef = useRef<HTMLButtonElement | null>(null)
+  const reloadTriggerRef = useRef<HTMLElement | null>(null)
   const {
     state,
     draft,
@@ -48,13 +50,17 @@ export function GlobalRulesPane({
     handleLinkAllDetected
   } = useGlobalRulesController(target, { onDirtyChange, discardSignal })
 
-  const requestReload = useCallback(() => {
-    if (isDirty) {
-      setConfirmReloadOpen(true)
-      return
-    }
-    void load()
-  }, [isDirty, load])
+  const requestReload = useCallback(
+    (event?: React.MouseEvent<HTMLElement>) => {
+      if (isDirty) {
+        reloadTriggerRef.current = event?.currentTarget ?? reloadButtonRef.current
+        setConfirmReloadOpen(true)
+        return
+      }
+      void load()
+    },
+    [isDirty, load]
+  )
 
   const handleEditorKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -152,6 +158,7 @@ export function GlobalRulesPane({
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
+                  ref={reloadButtonRef}
                   variant="ghost"
                   size="icon"
                   className="size-7"
@@ -312,6 +319,7 @@ export function GlobalRulesPane({
         open={confirmReloadOpen}
         canonicalDisplayPath={state.canonicalDisplayPath}
         busy={isMutating}
+        returnFocusRef={reloadTriggerRef}
         onClose={() => setConfirmReloadOpen(false)}
         onConfirm={() => {
           setConfirmReloadOpen(false)

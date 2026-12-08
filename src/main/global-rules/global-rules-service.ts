@@ -22,6 +22,7 @@ import {
 } from './global-rules-fs'
 import { inspectGlobalRulesTarget } from './global-rules-inspect'
 import {
+  clearPendingStash,
   isManagedCopyHashMatch,
   readGlobalRulesManifest,
   sha256Buffer,
@@ -167,6 +168,7 @@ export async function linkGlobalRulesTarget(
       platform,
       canonicalPath,
       backupDir,
+      manifestPath,
       targetPath,
       canonicalContent: canonical.content,
       canonicalExists: canonical.exists,
@@ -185,18 +187,22 @@ export async function linkGlobalRulesTarget(
           canonicalPath,
           targetPath,
           manifestPath,
+          platform,
           symlinkFn,
           now
         })
       }
     } catch (error) {
       if (resolved.stashedPath) {
-        await restoreStashedOrAnnotateError(resolved.stashedPath, targetPath, error)
+        await restoreStashedOrAnnotateError(resolved.stashedPath, targetPath, error, () =>
+          clearPendingStash(manifestPath, targetId)
+        )
       }
       throw error
     }
     if (resolved.stashedPath) {
       await rm(resolved.stashedPath, { force: true }).catch(() => undefined)
+      await clearPendingStash(manifestPath, targetId).catch(() => undefined)
     }
 
     if (onConflict === 'import-and-replace') {

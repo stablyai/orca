@@ -19,9 +19,15 @@ export function isManagedCopyHashMatch(record: ManagedCopyRecord, hash: string):
   )
 }
 
+export type PendingStashRecord = {
+  targetPath: string
+  stashedPath: string
+}
+
 export type GlobalRulesManifest = {
   version: 1
   copies: Partial<Record<GlobalRulesTargetId, ManagedCopyRecord>>
+  pendingStashes?: Partial<Record<GlobalRulesTargetId, PendingStashRecord>>
 }
 
 export function sha256Buffer(content: Buffer | string): string {
@@ -51,6 +57,16 @@ function parseCopyRecord(value: unknown): ManagedCopyRecord | null {
   return null
 }
 
+function parsePendingStashRecord(value: unknown): PendingStashRecord | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  if (typeof value.targetPath === 'string' && typeof value.stashedPath === 'string') {
+    return { targetPath: value.targetPath, stashedPath: value.stashedPath }
+  }
+  return null
+}
+
 export async function readGlobalRulesManifest(manifestPath: string): Promise<GlobalRulesManifest> {
   try {
     const raw = await readFile(manifestPath, 'utf8')
@@ -66,7 +82,23 @@ export async function readGlobalRulesManifest(manifestPath: string): Promise<Glo
           copies[key] = record
         }
       }
-      return { version: 1, copies }
+      const pendingStashes: Partial<Record<GlobalRulesTargetId, PendingStashRecord>> = {}
+      if (isPlainRecord(parsed.pendingStashes)) {
+        for (const [key, value] of Object.entries(parsed.pendingStashes)) {
+          if (!isGlobalRulesTargetId(key)) {
+            continue
+          }
+          const stash = parsePendingStashRecord(value)
+          if (stash) {
+            pendingStashes[key] = stash
+          }
+        }
+      }
+      return {
+        version: 1,
+        copies,
+        ...(Object.keys(pendingStashes).length > 0 ? { pendingStashes } : {})
+      }
     }
   } catch {
     // Missing or unreadable manifest falls back to empty ownership records.
@@ -91,4 +123,29 @@ export async function writeGlobalRulesManifest(
     await rm(tempPath, { force: true }).catch(() => undefined)
     throw error
   }
+}
+
+export async function recordPendingStash(
+  manifestPath: string,
+  targetId: GlobalRulesTargetId,
+  record: PendingStashRecord
+): Promise<void> {
+  const manifest = await readGlobalRulesManifest(manifestPath)
+  manifest.pendingStashes = { ...manifest.pendingStashes, [targetId]: record }
+  await writeGlobalRulesManifest(manifestPath, manifest)
+}
+
+export async function clearPendingStash(
+  manifestPath: string,
+  targetId: GlobalRulesTargetId
+): Promise<void> {
+  const manifest = await readGlobalRulesManifest(manifestPath)
+  if (!manifest.pendingStashes?.[targetId]) {
+    return
+  }
+  delete manifest.pendingStashes[targetId]
+  if (Object.keys(manifest.pendingStashes).length === 0) {
+    delete manifest.pendingStashes
+  }
+  await writeGlobalRulesManifest(manifestPath, manifest)
 }

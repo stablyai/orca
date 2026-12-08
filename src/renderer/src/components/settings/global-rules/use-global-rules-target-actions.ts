@@ -2,6 +2,7 @@ import { useCallback, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import {
   linkGlobalRulesTarget,
+  readGlobalRules,
   saveGlobalRules,
   unlinkGlobalRulesTarget
 } from '@/runtime/global-rules/global-rules-client'
@@ -113,6 +114,14 @@ export function useGlobalRulesTargetActions(args: {
             agent: row.displayName
           })
         )
+        try {
+          const refreshed = await readGlobalRules(stableTarget)
+          if (mountedRef.current && generationRef.current === opGeneration) {
+            applyLoadedState(refreshed, true)
+          }
+        } catch {
+          // Keep the original link error visible if refreshing canonical state also fails.
+        }
       } finally {
         finishTargetOp()
       }

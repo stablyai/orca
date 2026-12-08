@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, link, lstat, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, link, lstat, readlink, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errorCode } from './global-rules-fs'
 
@@ -47,23 +47,6 @@ export async function moveIntoEmptyPath(sourcePath: string, targetPath: string):
     await rm(sourcePath, { force: true }).catch(() => undefined)
     return true
   } catch (error) {
-    const code = errorCode(error)
-    if (code === 'EEXIST') {
-      return false
-    }
-    if (!code || !HARDLINK_FALLBACK_CODES.has(code)) {
-      throw error
-    }
-  }
-  const bytes = await readFile(sourcePath)
-  try {
-    await writeFile(targetPath, bytes, { flag: 'wx', mode: 0o600 })
-    if (process.platform !== 'win32') {
-      await chmod(targetPath, entry.mode & 0o777).catch(() => undefined)
-    }
-    await rm(sourcePath, { force: true }).catch(() => undefined)
-    return true
-  } catch (error) {
     if (errorCode(error) === 'EEXIST') {
       return false
     }
@@ -74,7 +57,8 @@ export async function moveIntoEmptyPath(sourcePath: string, targetPath: string):
 export async function restoreStashedOrAnnotateError(
   stashedPath: string,
   targetPath: string,
-  originalError: unknown
+  originalError: unknown,
+  onRestored?: () => Promise<void>
 ): Promise<never> {
   const restored = await moveIntoEmptyPath(stashedPath, targetPath).catch(() => false)
   if (!restored) {
@@ -83,6 +67,9 @@ export async function restoreStashedOrAnnotateError(
       `${message} Could not restore the displaced file to ${targetPath} without replacing the current occupant; preserved at ${stashedPath}.`,
       { cause: originalError }
     )
+  }
+  if (onRestored) {
+    await onRestored().catch(() => undefined)
   }
   throw originalError
 }

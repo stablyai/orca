@@ -13,7 +13,7 @@ import {
   stat,
   writeFile
 } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { lock } from 'proper-lockfile'
 import { sha256Buffer } from './global-rules-manifest'
 import { normalizeComparablePath, pathsEqual } from './global-rules-paths'
@@ -146,6 +146,26 @@ export async function pathsReferToSameFile(
   return pathsEqual(realLeft, realRight, platform)
 }
 
+async function resolvePathWithRealParent(filePath: string): Promise<string> {
+  const suffix = [basename(filePath)]
+  let current = dirname(filePath)
+  while (true) {
+    try {
+      return join(await realpath(current), ...suffix.toReversed())
+    } catch (error) {
+      if (!isMissingError(error)) {
+        throw error
+      }
+      const parent = dirname(current)
+      if (parent === current) {
+        return filePath
+      }
+      suffix.push(basename(current))
+      current = parent
+    }
+  }
+}
+
 export async function symlinkDirectlyTargetsCanonical(
   linkPath: string,
   canonicalPath: string,
@@ -154,7 +174,11 @@ export async function symlinkDirectlyTargetsCanonical(
   try {
     const rawTarget = await readlink(linkPath)
     const resolvedTarget = await resolveSymlinkTarget(linkPath, rawTarget)
-    return pathsEqual(resolvedTarget, canonicalPath, platform)
+    const [normalizedTarget, normalizedCanonical] = await Promise.all([
+      resolvePathWithRealParent(resolvedTarget),
+      resolvePathWithRealParent(canonicalPath)
+    ])
+    return pathsEqual(normalizedTarget, normalizedCanonical, platform)
   } catch {
     return false
   }

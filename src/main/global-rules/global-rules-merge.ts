@@ -26,10 +26,39 @@ function isFenceClose(line: string, char: '`' | '~', minLength: number): boolean
   return count >= minLength && /^[ \t]*$/.test(trimmed.slice(count))
 }
 
-function hasTopLevelImportBlock(trimmedCanonical: string, importBlock: string): boolean {
+type FenceState = { char: '`' | '~'; length: number }
+
+function updateHtmlCommentState(line: string, inComment: boolean): boolean {
+  let active = inComment
+  let index = 0
+  while (index < line.length) {
+    if (active) {
+      const closeIndex = line.indexOf('-->', index)
+      if (closeIndex === -1) {
+        return true
+      }
+      active = false
+      index = closeIndex + 3
+    } else {
+      const openIndex = line.indexOf('<!--', index)
+      if (openIndex === -1) {
+        return false
+      }
+      active = true
+      index = openIndex + 4
+    }
+  }
+  return active
+}
+
+function scanCanonicalForImport(
+  trimmedCanonical: string,
+  importBlock: string
+): { found: boolean; unclosedFence: FenceState | null } {
   const canonicalLines = trimmedCanonical.split(/\r?\n/)
   const importLines = importBlock.split(/\r?\n/)
-  let activeFence: { char: '`' | '~'; length: number } | null = null
+  let activeFence: FenceState | null = null
+  let inHtmlComment = false
 
   for (let i = 0; i < canonicalLines.length; i += 1) {
     const line = canonicalLines[i]
@@ -37,6 +66,11 @@ function hasTopLevelImportBlock(trimmedCanonical: string, importBlock: string): 
       if (isFenceClose(line, activeFence.char, activeFence.length)) {
         activeFence = null
       }
+      continue
+    }
+
+    if (inHtmlComment) {
+      inHtmlComment = updateHtmlCommentState(line, true)
       continue
     }
 
@@ -58,11 +92,13 @@ function hasTopLevelImportBlock(trimmedCanonical: string, importBlock: string): 
       endIndex <= canonicalLines.length &&
       importLines.every((expected, offset) => canonicalLines[i + offset] === expected)
     ) {
-      return true
+      return { found: true, unclosedFence: null }
     }
+
+    inHtmlComment = updateHtmlCommentState(line, false)
   }
 
-  return false
+  return { found: false, unclosedFence: activeFence }
 }
 
 export function mergeImportedRules(
@@ -82,8 +118,13 @@ export function mergeImportedRules(
     return existingCanonical
   }
   const importBlock = `<!-- Imported from ${sourceLabel} -->\n${trimmedImport}`
-  if (hasTopLevelImportBlock(trimmedCanonical, importBlock)) {
+  const scan = scanCanonicalForImport(trimmedCanonical, importBlock)
+  if (scan.found) {
     return existingCanonical
+  }
+  if (scan.unclosedFence !== null) {
+    const closingFence = scan.unclosedFence.char.repeat(scan.unclosedFence.length)
+    return `${trimmedCanonical}\n${closingFence}\n\n${importBlock}\n`
   }
   return `${trimmedCanonical}\n\n${importBlock}\n`
 }

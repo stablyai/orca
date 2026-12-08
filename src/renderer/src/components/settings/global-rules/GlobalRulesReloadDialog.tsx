@@ -14,12 +14,14 @@ export function GlobalRulesReloadDialog({
   open,
   canonicalDisplayPath,
   busy,
+  returnFocusRef,
   onClose,
   onConfirm
 }: {
   open: boolean
   canonicalDisplayPath: string
   busy: boolean
+  returnFocusRef?: React.RefObject<HTMLElement | null>
   onClose: () => void
   onConfirm: () => void
 }): React.JSX.Element {
@@ -34,7 +36,18 @@ export function GlobalRulesReloadDialog({
         }
       }}
     >
-      <DialogContent busy={busy} initialFocus="cancel" size="form">
+      <DialogContent
+        busy={busy}
+        initialFocus="cancel"
+        size="form"
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusRef?.current
+          if (target?.isConnected && !target.hasAttribute('disabled')) {
+            event.preventDefault()
+            target.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('settings.globalRules.reloadConfirm.title', 'Discard unsaved changes?')}

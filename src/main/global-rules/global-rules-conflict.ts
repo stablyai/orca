@@ -13,13 +13,15 @@ import {
   symlinkPointsToCanonical
 } from './global-rules-fs'
 import {
+  clearPendingStash,
   isManagedCopyHashMatch,
+  recordPendingStash,
   sha256Buffer,
   type GlobalRulesManifest
 } from './global-rules-manifest'
 import { mergeImportedRules } from './global-rules-merge'
 import { buildBackupFilePath, collapseHomeDisplayPath, pathsEqual } from './global-rules-paths'
-import { restoreStashedOrAnnotateError } from './global-rules-place'
+import { moveIntoEmptyPath, restoreStashedOrAnnotateError } from './global-rules-place'
 
 const BACKUP_WRITE_MAX_ATTEMPTS = 8
 
@@ -53,10 +55,50 @@ async function writeExclusiveBackup(
   throw new Error(`Could not allocate a unique backup path for ${targetId}.`)
 }
 
-async function stashExistingTarget(targetPath: string): Promise<string> {
+async function recoverPendingStash(args: {
+  spec: GlobalRulesTargetSpec
+  targetPath: string
+  platform: NodeJS.Platform
+  manifest: GlobalRulesManifest
+  manifestPath: string
+}): Promise<void> {
+  const { spec, targetPath, platform, manifest, manifestPath } = args
+  const pending = manifest.pendingStashes?.[spec.id]
+  if (!pending || !pathsEqual(pending.targetPath, targetPath, platform)) {
+    return
+  }
+  try {
+    await lstat(pending.stashedPath)
+  } catch (error) {
+    if (isMissingError(error)) {
+      await clearPendingStash(manifestPath, spec.id)
+      return
+    }
+    throw error
+  }
+  const restored = await moveIntoEmptyPath(pending.stashedPath, targetPath).catch(() => false)
+  if (!restored) {
+    throw new Error(
+      `Found an unrecovered rules file for ${spec.displayName} at ${pending.stashedPath}. Restore or remove it before retrying.`
+    )
+  }
+  await clearPendingStash(manifestPath, spec.id)
+}
+
+async function stashExistingTarget(
+  targetPath: string,
+  manifestPath: string,
+  targetId: GlobalRulesTargetId
+): Promise<string> {
   const stashedPath = join(dirname(targetPath), `.orca-replace-${process.pid}-${randomUUID()}.tmp`)
-  await rename(targetPath, stashedPath)
-  return stashedPath
+  await recordPendingStash(manifestPath, targetId, { targetPath, stashedPath })
+  try {
+    await rename(targetPath, stashedPath)
+    return stashedPath
+  } catch (error) {
+    await clearPendingStash(manifestPath, targetId).catch(() => undefined)
+    throw error
+  }
 }
 
 export async function resolveExistingTargetForLink(args: {
@@ -65,6 +107,7 @@ export async function resolveExistingTargetForLink(args: {
   platform: NodeJS.Platform
   canonicalPath: string
   backupDir: string
+  manifestPath: string
   targetPath: string
   canonicalContent: string
   canonicalExists: boolean
@@ -78,12 +121,14 @@ export async function resolveExistingTargetForLink(args: {
     platform,
     canonicalPath,
     backupDir,
+    manifestPath,
     targetPath,
     manifest,
     onConflict,
     now
   } = args
   let { canonicalContent, canonicalExists } = args
+  await recoverPendingStash({ spec, targetPath, platform, manifest, manifestPath })
   let entry
   try {
     entry = await lstat(targetPath)
@@ -104,6 +149,21 @@ export async function resolveExistingTargetForLink(args: {
     if (onConflict === 'refuse') {
       throw new Error(`A symlink already exists at ${display}.`)
     }
+    try {
+      const resolvedStat = await stat(targetPath)
+      if (!resolvedStat.isFile()) {
+        throw new Error(
+          `Cannot link ${spec.displayName}: ${display} does not point to a regular file.`
+        )
+      }
+    } catch (error) {
+      if (!isMissingError(error)) {
+        throw error
+      }
+      if (onConflict === 'import-and-replace') {
+        throw new Error(`Cannot import from ${display}: symlink target does not exist.`)
+      }
+    }
   } else if (entry.isDirectory()) {
     throw new Error(`Cannot link ${spec.displayName}: ${display} is a directory.`)
   } else if (!entry.isFile()) {
@@ -121,7 +181,7 @@ export async function resolveExistingTargetForLink(args: {
 
   let stashedPath: string
   try {
-    stashedPath = await stashExistingTarget(targetPath)
+    stashedPath = await stashExistingTarget(targetPath, manifestPath, spec.id)
   } catch (error) {
     if (isMissingError(error)) {
       return { canonicalContent, canonicalExists }
@@ -209,6 +269,8 @@ export async function resolveExistingTargetForLink(args: {
     }
     return { backupPath, stashedPath, canonicalContent, canonicalExists }
   } catch (error) {
-    return await restoreStashedOrAnnotateError(stashedPath, targetPath, error)
+    return await restoreStashedOrAnnotateError(stashedPath, targetPath, error, () =>
+      clearPendingStash(manifestPath, spec.id)
+    )
   }
 }
