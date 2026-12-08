@@ -9,19 +9,6 @@ export const keepFocusPressProps = {
   onMouseDown: (event: MouseEvent) => event.preventDefault()
 }
 
-/** Marks a control whose middle-button presses keep focus, like tabs: middle-click closes them, a left press activates them. */
-export const MIDDLE_PRESS_KEEPS_FOCUS_ATTRIBUTE = 'data-middle-press-keeps-focus'
-
-/** Spread on a control so a middle-button press leaves focus where it is (and starts no autoscroll). */
-export const keepFocusOnMiddlePressProps = {
-  [MIDDLE_PRESS_KEEPS_FOCUS_ATTRIBUTE]: '',
-  onMouseDown: (event: MouseEvent) => {
-    if (event.button === 1) {
-      event.preventDefault()
-    }
-  }
-}
-
 // Pane surfaces: the workbench (terminal hosts included), the floating terminal panel and Activity's terminal slots.
 const PANE_SURFACE_SELECTOR =
   '[data-terminal-workbench-container], [data-floating-terminal-panel], [data-activity-terminal-slot-id]'
@@ -40,11 +27,6 @@ export const keepPaneFocusPressProps = {
   }
 }
 
-export function isFocusKeepingPress(press: Pick<PointerEvent, 'target' | 'button'>): boolean {
-  const { target } = press
-  return (
-    target instanceof Element &&
-    (target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null ||
-      (press.button === 1 && target.closest(`[${MIDDLE_PRESS_KEEPS_FOCUS_ATTRIBUTE}]`) !== null))
-  )
+export function isFocusKeepingPress(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(`[${KEEPS_FOCUS_ATTRIBUTE}]`) !== null
 }

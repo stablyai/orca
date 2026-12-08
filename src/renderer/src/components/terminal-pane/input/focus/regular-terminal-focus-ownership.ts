@@ -92,7 +92,7 @@ export function getPaneOwnedActiveHelperTextarea(
 export function releaseTerminalFocusForOutsidePointerDown(args: {
   container: HTMLElement
   activeElement: Element | null
-  press: Pick<PointerEvent, 'target' | 'button'>
+  pointerTarget: EventTarget | null
   syncFocused: TerminalInputFocusSync
 }): boolean {
   const activeHelper = getPaneOwnedActiveHelperTextarea(args.container, args.activeElement)
@@ -101,8 +101,8 @@ export function releaseTerminalFocusForOutsidePointerDown(args: {
   }
 
   if (
-    (isNode(args.press.target) && args.container.contains(args.press.target)) ||
-    isFocusKeepingPress(args.press)
+    (isNode(args.pointerTarget) && args.container.contains(args.pointerTarget)) ||
+    isFocusKeepingPress(args.pointerTarget)
   ) {
     return false
   }

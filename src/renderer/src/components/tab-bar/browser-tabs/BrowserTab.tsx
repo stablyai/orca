@@ -9,10 +9,7 @@ import '../../../../../shared/orca-profiles/constants'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import {
-  keepFocusOnMiddlePressProps,
-  keepFocusPressProps
-} from '@/lib/overlay-interaction/focus-keeping-press'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import {
   getDropIndicatorClasses,
@@ -150,7 +147,11 @@ export default function BrowserTab({
           listeners?.onPointerDown as ((event: React.PointerEvent<Element>) => void) | undefined
         )
       }}
-      {...keepFocusOnMiddlePressProps}
+      onMouseDown={(e) => {
+        if (e.button === 1) {
+          e.preventDefault()
+        }
+      }}
       onMouseUp={preventMiddleButtonDefault}
       onAuxClick={(e) => {
         if (e.button === 1) {

@@ -75,7 +75,7 @@ export function useRegularTerminalInputFocus({
       releaseTerminalFocusForOutsidePointerDown({
         container,
         activeElement: document.activeElement,
-        press: event,
+        pointerTarget: event.target,
         syncFocused
       })
     }

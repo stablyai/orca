@@ -19,7 +19,6 @@ import { STATUS_LABELS } from '../../../../../shared/git/status/git-status-label
 import { getUntitledFileRoot } from '@/components/editor/panel/untitled-rename/untitled-file-rename-path'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
-import { keepFocusOnMiddlePressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
@@ -229,7 +228,11 @@ export default function EditorFileTab({
           onMakePermanent()
         }
       }}
-      {...keepFocusOnMiddlePressProps}
+      onMouseDown={(e) => {
+        if (e.button === 1) {
+          e.preventDefault()
+        }
+      }}
       onMouseUp={preventMiddleButtonDefault}
       onAuxClick={(e) => {
         if (e.button === 1) {

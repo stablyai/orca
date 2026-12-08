@@ -215,8 +215,8 @@ export default function TabGroupPanel({
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
-        // Why: a press that keeps focus elsewhere (a close button, a middle-click close) must not hand focus to this pane first.
-        if (!isFocusKeepingPress(event)) {
+        // Why: a press that keeps focus elsewhere (a background tab's close button) must not hand focus to this pane first.
+        if (!isFocusKeepingPress(event.target)) {
           focusGroup()
         }
       }}
