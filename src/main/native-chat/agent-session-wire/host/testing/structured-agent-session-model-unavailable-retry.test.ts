@@ -115,12 +115,10 @@ it('returns a modelUnavailable failed start without stale model options and retr
     })
   })
 
-  // Nothing ran on any fallback model, old handle link stays the head, and stale model/effort are stripped.
+  // Nothing ran on any fallback model, old handle link stays the head, and the message is returned.
   expect(current.dispatch).not.toHaveBeenCalled()
   expect(current.store.getRecord(SESSION)!.providerHandleChain.at(-1)).toEqual(priorHead)
   expect(returnedCard?.returnedRejection?.kind).toBe('modelUnavailable')
-  expect(returnedCard?.options?.model).toBeUndefined()
-  expect(returnedCard?.options?.effort).toBeUndefined()
 
   // Pick a new model and Retry: dispatch uses the new model, never the stale refused model.
   await current.store.replaceSessionOptions({

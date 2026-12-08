@@ -11,16 +11,6 @@ import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/re
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 
-function withoutModelOptions<T extends Readonly<Record<string, string | undefined>>>(
-  options: T | null | undefined
-): Omit<T, 'model' | 'effort'> | undefined {
-  if (!options) {
-    return undefined
-  }
-  const { model: _model, effort: _effort, ...rest } = options
-  return Object.keys(rest).length > 0 ? rest : undefined
-}
-
 /** A failed start returns only the person's direct text; dispatch still owns its rejection. */
 export function applyJournalDomainLifecycleDispatches(
   db: Database.Database,
@@ -83,15 +73,6 @@ export function applyJournalDomainLifecycleDispatches(
             ? handle.agent
             : handle.kind
           : undefined
-        const dropModel = dispatch.rejection?.kind === 'modelUnavailable'
-        const selection = attempt.submission.targetSelection
-        const targetSelection =
-          dropModel && selection?.options
-            ? { ...selection, options: withoutModelOptions(selection.options) ?? {} }
-            : selection
-        const cardOptions = dropModel
-          ? withoutModelOptions(attempt.admission.options)
-          : attempt.admission.options
         const card = {
           messageId: dispatch.clientMessageId,
           body,
@@ -105,14 +86,18 @@ export function applyJournalDomainLifecycleDispatches(
           queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
-          ...(!(targetSelection?.options && Object.keys(targetSelection.options).length > 0) &&
-          cardOptions
+          ...(!(
+            attempt.submission.targetSelection?.options &&
+            Object.keys(attempt.submission.targetSelection.options).length > 0
+          ) && attempt.admission.options
             ? {
-                options: cardOptions,
+                options: attempt.admission.options,
                 ...(handleAgent ? { optionsAgent: handleAgent } : {})
               }
             : {}),
-          ...(targetSelection ? { targetSelection } : {})
+          ...(attempt.submission.targetSelection
+            ? { targetSelection: attempt.submission.targetSelection }
+            : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = result.cursor.sequence + 1

@@ -642,6 +642,7 @@ describe('Antigravity backend-changed model restoration', () => {
   async function runSignInReplacement(input: {
     cursor?: string
     intendedOptions?: { model?: string; effort?: string }
+    emptyCatalog?: boolean
   }) {
     const writes: [string, string][] = []
     let currentConfig = apiKeyCatalog().configOptions
@@ -660,11 +661,11 @@ describe('Antigravity backend-changed model restoration', () => {
         onAccepted?: (accepted: {
           kind: 'new'
           sessionId: string
-          response: ReturnType<typeof apiKeyCatalog>
+          response: ReturnType<typeof apiKeyCatalog> | Record<string, never>
         }) => void
       ) => {
-        const response = apiKeyCatalog()
-        currentConfig = response.configOptions
+        const response = input.emptyCatalog ? {} : apiKeyCatalog()
+        currentConfig = input.emptyCatalog ? [] : apiKeyCatalog().configOptions
         const accepted = { kind: 'new' as const, sessionId: 'replacement-session', response }
         onAccepted?.(accepted)
         return accepted
@@ -790,5 +791,15 @@ describe('Antigravity backend-changed model restoration', () => {
     })
     expect(writes).toEqual([])
     expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3.1-pro', effort: 'high' })
+  })
+
+  it('does not gate when the new session reports an empty model listing', async () => {
+    const { opened, writes } = await runSignInReplacement({
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      intendedOptions: { model: 'gemini-4-neon', effort: 'high' },
+      emptyCatalog: true
+    })
+    expect(writes).toEqual([])
+    expect(opened.link?.handle.nativeId).toBe('replacement-session')
   })
 })
