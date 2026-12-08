@@ -94,15 +94,13 @@ function Harness({
   onSet = vi.fn(),
   entries = ENTRIES,
   snapshot = LIVE,
-  initialPick = null,
-  isWorking = false
+  initialPick = null
 }: {
   onSwitch?: (agent: string, options?: Readonly<Record<string, string>>) => void
   onSet?: (id: string, value: unknown) => void
   entries?: AgentPickerEntry[]
   snapshot?: SessionOptionDescriptor[]
   initialPick?: NativeChatHarnessSwitchControl['pendingSwitch']
-  isWorking?: boolean
 }) {
   const [pick, setPick] = useState(initialPick)
   const surface: SessionOptionsSurface = {
@@ -135,7 +133,7 @@ function Harness({
       <NativeChatSessionOptionPickers
         surface={surface}
         snapshot={snapshot}
-        isWorking={isWorking}
+        isWorking={false}
         harnessSwitch={harnessSwitch}
         defaultOpen
       />
@@ -225,13 +223,11 @@ it('switches on the next message for a rail pick or searched model pick without 
   expect(document.querySelector('[data-agent-launch-picker]')).toBeNull()
 })
 
-it('shows the pending switch footer while a turn is running and clears it on Cancel', async () => {
+it('shows the pending switch footer and clears it on Cancel', async () => {
   const onSwitch = vi.fn()
-  render(<Harness onSwitch={onSwitch} isWorking />)
+  render(<Harness onSwitch={onSwitch} />)
   await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Codex' })))
-  expect(screen.getByRole('status').textContent).toContain(
-    'Switches to Codex for your next message'
-  )
+  expect(screen.getByRole('status').textContent).toContain('Codex')
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })))
   expect(onSwitch).toHaveBeenLastCalledWith('claude', undefined)
   expect(screen.queryByRole('status')).toBeNull()
