@@ -277,7 +277,9 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       )
     }
     // Why: handlers read `--enter=true` as absent and `--all=false` as present.
-    if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
+    // An optional-number flag (`--wait 300`) keeps the count parseArgs consumed for it.
+    const optionalNumber = spec.optionalNumberFlags?.includes(flag) && /^\d+$/.test(String(value))
+    if (typeof value === 'string' && isBooleanFlag(flag, spec) && !optionalNumber) {
       throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
     if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {
