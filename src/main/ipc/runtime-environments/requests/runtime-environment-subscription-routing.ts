@@ -5,7 +5,7 @@ import { openRelayHostLink } from '../connections/runtime-environment-relay-host
 import { desktopRuntimeClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
-  resolveSubscribedRuntimeEnvironment,
+  resolveManagedRuntimeEnvironment,
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
@@ -27,6 +27,7 @@ import {
   subscribeSupportRoutedRuntimeEnvironment
 } from './runtime-environment-support-routing'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
+import { holdSubscriptionForRecipeVmWake } from '../managed-orcad/runtime-environment-subscribed-wake'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 // A browser pane on a host's page or dev server is use the host's idle probes cannot see.
@@ -59,7 +60,8 @@ export async function subscribeRuntimeEnvironment(
   executionHost?: `runtime:${string}`
 ): Promise<RemoteRuntimeTransportSubscription> {
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
-  const environment = await resolveSubscribedRuntimeEnvironment(
+  await holdSubscriptionForRecipeVmWake(userDataPath, selector, preparation, method, signal)
+  const environment = await resolveManagedRuntimeEnvironment(
     userDataPath,
     selector,
     preparation,
