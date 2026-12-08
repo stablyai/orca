@@ -20,7 +20,10 @@ import {
 } from '../profile-writing/write-scheduling'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
-import { migrateLegacyWorktreeMetadata, type MetadataRuntime } from './worktree-identity-metadata'
+import {
+  migrateLegacyWorktreeMetadata,
+  type MetadataRuntime
+} from './worktree-identity-metadata-migration'
 
 export type WorktreeMetaUpdateInput = Partial<WorktreeMeta> &
   WorkspaceAttachmentMutation &
