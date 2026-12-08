@@ -219,15 +219,14 @@ export async function unlinkVerifiedRolloutNames(args: {
     if (!state) {
       continue
     }
-    const targetReconciled =
-      !original.isHardLink &&
-      original.content !== null &&
-      args.reconciledContents?.has(original.content) === true
-    if (
-      targetReconciled
-        ? state.content !== null || state.entryVersion !== original.entryVersion
-        : state.version !== args.versions.get(name.path)
-    ) {
+    const unchanged =
+      state.version === args.versions.get(name.path) ||
+      (!original.isHardLink &&
+        original.content !== null &&
+        args.reconciledContents?.has(original.content) === true &&
+        state.content === null &&
+        state.entryVersion === original.entryVersion)
+    if (!unchanged) {
       return { removed, outcome: 'changedMidCheck' }
     }
     if (await args.isOpen()) {

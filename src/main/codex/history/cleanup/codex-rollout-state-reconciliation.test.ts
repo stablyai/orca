@@ -27,6 +27,11 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
+const ZERO = { deleted: 0, failed: 0, freedBytes: 0 }
+const DEL = { outcome: 'deleted' as const }
+const ok = <T>(v: T) => Promise.resolve(v)
+const esc = (p: string) => p.replace(/'/g, "''")
+const rollout = (h: string, id: string) => join(h, ...DATED, named(id))
 const write = (p: string) => {
   fs.mkdirSync(dirname(p), { recursive: true })
   fs.writeFileSync(p, BODY)
@@ -45,8 +50,13 @@ const initDb = (home: string, sql = '') => {
     `CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT, source TEXT); CREATE TABLE thread_spawn_edges (parent_thread_id TEXT, child_thread_id TEXT PRIMARY KEY);${sql}`
   )
 }
-const readStateThreadInfo = async (dbPath: string, threadId: string) =>
-  readCodexStateThreadInfo(dbPath, threadId)
+const readStateThreadInfo = (dbPath: string, threadId: string) =>
+  ok(readCodexStateThreadInfo(dbPath, threadId))
+type RecDeps = NonNullable<Parameters<typeof createCodexRolloutStateReconciler>[0]>
+const makeRec = (
+  deleteSession: NonNullable<RecDeps['deleteSession']>,
+  probeDeleteSupport?: RecDeps['probeDeleteSupport']
+) => createCodexRolloutStateReconciler({ readStateThreadInfo, deleteSession, probeDeleteSupport })
 const runDel = (
   paths: string[],
   homes: string[],
@@ -54,106 +64,85 @@ const runDel = (
   opts: {
     protectedRoots?: string[]
     kept?: ReturnType<typeof createCodexRolloutDeleteKeptCounts>
-    shouldDelete?: (filePath: string) => boolean
+    shouldDelete?: (p: string) => boolean
   } = {}
 ) =>
   deleteCodexRolloutsPermanently(
     paths.map((filePath) => ({ agent: 'codex', filePath })),
-    async (t) => opts.shouldDelete?.(t.filePath) ?? true,
-    async () => ({ homes, protectedRoots: opts.protectedRoots ?? [] }),
+    (t) => ok(opts.shouldDelete?.(t.filePath) ?? true),
+    () => ok({ homes, protectedRoots: opts.protectedRoots ?? [] }),
     undefined,
-    async () => true,
+    () => ok(true),
     { reconciler, kept: opts.kept }
   )
 
 describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
   it('never invokes codex delete on a reverted rollout sharing threadId with a live thread', async () => {
     const home = join(root, 'codex')
-    const live = write(join(home, ...DATED, named(uuid(1))))
-    const reverted = write(join(home, ...DATED, named(`${uuid(1)}_${uuid(2)}`)))
-    initDb(home, `INSERT INTO threads VALUES ('${uuid(1)}', '${live.replace(/'/g, "''")}', '');`)
+    const live = write(rollout(home, uuid(1)))
+    const reverted = write(rollout(home, `${uuid(1)}_${uuid(2)}`))
+    initDb(home, `INSERT INTO threads VALUES ('${uuid(1)}', '${esc(live)}', '');`)
     const cli: string[] = []
-    const rec = createCodexRolloutStateReconciler({
-      readStateThreadInfo,
-      deleteSession: async (a) => (cli.push(a.sessionId), { outcome: 'deleted' })
-    })
+    const rec = makeRec((a) => (cli.push(a.sessionId), ok(DEL)))
     expect(await runDel([reverted], [home], rec)).toEqual({
       deleted: 1,
       failed: 0,
       freedBytes: BODY.length
     })
-    expect(cli).toEqual([])
-    expect([fs.existsSync(live), fs.existsSync(reverted)]).toEqual([true, false])
+    expect([cli, fs.existsSync(live), fs.existsSync(reverted)]).toEqual([[], true, false])
   })
 
   it('vets spawned children (compressed .zst twin, null rolloutPath fail-closed, stale DB-only, and leaf-first)', async () => {
     const home = join(root, 'codex')
-    const parent = write(join(home, ...DATED, named(uuid(10))))
-    const childPlain = join(home, ...DATED, named(uuid(11)))
+    const parent = write(rollout(home, uuid(10)))
+    const childPlain = rollout(home, uuid(11))
     const childZst = write(`${childPlain}.zst`)
-    const stalePath = join(home, ...DATED, named(uuid(12)))
-    const orphanParent = write(join(home, ...DATED, named(uuid(15))))
+    const stalePath = rollout(home, uuid(12))
+    const orphanParent = write(rollout(home, uuid(15)))
     initDb(
       home,
-      `INSERT INTO threads VALUES ('${uuid(10)}','${parent.replace(/'/g, "''")}',''),('${uuid(11)}','${childPlain.replace(/'/g, "''")}',''),('${uuid(12)}','${stalePath.replace(/'/g, "''")}',''),('${uuid(15)}','${orphanParent.replace(/'/g, "''")}','');` +
+      `INSERT INTO threads VALUES ('${uuid(10)}','${esc(parent)}',''),('${uuid(11)}','${esc(childPlain)}',''),('${uuid(12)}','${esc(stalePath)}',''),('${uuid(15)}','${esc(orphanParent)}','');` +
         `INSERT INTO thread_spawn_edges VALUES ('${uuid(10)}','${uuid(11)}'),('${uuid(10)}','${uuid(12)}'),('${uuid(15)}','${uuid(16)}');`
     )
     const order: string[] = []
-    const rec = createCodexRolloutStateReconciler({
-      readStateThreadInfo,
-      deleteSession: async (a) => {
-        order.push(a.sessionId)
-        execDb(
-          home,
-          `DELETE FROM threads WHERE id='${a.sessionId}'; DELETE FROM thread_spawn_edges WHERE child_thread_id='${a.sessionId}';`
-        )
-        if (a.sessionId === uuid(10)) {
-          fs.rmSync(parent, { force: true })
-          fs.rmSync(childZst, { force: true })
-        }
-        return { outcome: 'deleted' }
+    const delRow = (id: string) =>
+      execDb(
+        home,
+        `DELETE FROM threads WHERE id='${id}'; DELETE FROM thread_spawn_edges WHERE child_thread_id='${id}';`
+      )
+    const rec = makeRec((a) => {
+      order.push(a.sessionId)
+      delRow(a.sessionId)
+      if (a.sessionId === uuid(10)) {
+        ;[parent, childZst].forEach((p) => fs.rmSync(p, { force: true }))
       }
+      return ok(DEL)
     })
     const kept = createCodexRolloutDeleteKeptCounts()
-    expect(
-      await runDel([parent], [home], rec, { kept, shouldDelete: (p) => p !== childZst })
-    ).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
-    expect(await runDel([orphanParent], [home], rec, { kept })).toEqual({
-      deleted: 0,
-      failed: 0,
-      freedBytes: 0
-    })
-    expect([kept.spawnedChild, order.length]).toEqual([2, 0])
+    const r1 = await runDel([parent], [home], rec, { kept, shouldDelete: (p) => p !== childZst })
+    const r2 = await runDel([orphanParent], [home], rec, { kept })
+    expect([r1, r2, kept.spawnedChild, order.length]).toEqual([ZERO, ZERO, 2, 0])
 
-    expect(await runDel([parent], [home], rec)).toEqual({
-      deleted: 1,
-      failed: 0,
-      freedBytes: BODY.length * 2
-    })
+    const r3 = await runDel([parent], [home], rec)
+    expect(r3).toEqual({ deleted: 1, failed: 0, freedBytes: BODY.length * 2 })
     expect([order, fs.existsSync(parent), fs.existsSync(childZst)]).toEqual([
       [uuid(10)],
       false,
       false
     ])
 
-    const p2 = write(join(home, ...DATED, named(uuid(13))))
-    const c2 = write(join(home, ...DATED, named(uuid(14))))
+    const p2 = write(rollout(home, uuid(13)))
+    const c2 = write(rollout(home, uuid(14)))
     execDb(
       home,
-      `INSERT INTO threads VALUES ('${uuid(13)}','${p2.replace(/'/g, "''")}',''),('${uuid(14)}','${c2.replace(/'/g, "''")}',''); INSERT INTO thread_spawn_edges VALUES ('${uuid(13)}','${uuid(14)}');`
+      `INSERT INTO threads VALUES ('${uuid(13)}','${esc(p2)}',''),('${uuid(14)}','${esc(c2)}',''); INSERT INTO thread_spawn_edges VALUES ('${uuid(13)}','${uuid(14)}');`
     )
     order.length = 0
-    const rec2 = createCodexRolloutStateReconciler({
-      readStateThreadInfo,
-      deleteSession: async (a) => {
-        order.push(a.sessionId)
-        execDb(
-          home,
-          `DELETE FROM threads WHERE id='${a.sessionId}'; DELETE FROM thread_spawn_edges WHERE child_thread_id='${a.sessionId}';`
-        )
-        fs.rmSync(a.sessionId === uuid(14) ? c2 : p2, { force: true })
-        return { outcome: 'deleted' }
-      }
+    const rec2 = makeRec((a) => {
+      order.push(a.sessionId)
+      delRow(a.sessionId)
+      fs.rmSync(a.sessionId === uuid(14) ? c2 : p2, { force: true })
+      return ok(DEL)
     })
     expect(await runDel([p2, c2], [home], rec2)).toEqual({
       deleted: 2,
@@ -165,14 +154,13 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
 
   it('skips via probe or --force mismatch and circuit-breaks repeated CLI timeouts without unlinking', async () => {
     const home = join(root, 'codex')
-    const [f1, f2, f3] = [20, 21, 22].map((n) => write(join(home, ...DATED, named(uuid(n)))))
+    const [f1, f2, f3] = [20, 21, 22].map((n) => write(rollout(home, uuid(n))))
     initDb(home)
     const probeCalls: string[] = []
-    const probed = createCodexRolloutStateReconciler({
-      readStateThreadInfo,
-      probeDeleteSupport: async () => 'cli-unsupported',
-      deleteSession: async (a) => (probeCalls.push(a.sessionId), { outcome: 'deleted' })
-    })
+    const probed = makeRec(
+      (a) => (probeCalls.push(a.sessionId), ok(DEL)),
+      () => ok('cli-unsupported')
+    )
     expect(await runDel([f1], [home], probed)).toMatchObject({
       deleted: 0,
       codexReconciliation: { skipped: 1, reasons: { 'cli-unsupported': 1 } }
@@ -180,13 +168,12 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
     expect(probeCalls).toEqual([])
 
     const calls: string[] = []
-    const unsupported = createCodexRolloutStateReconciler({
-      readStateThreadInfo,
-      deleteSession: async (a) => (
+    const unsupported = makeRec(
+      (a) => (
         calls.push(a.sessionId),
-        { outcome: 'failed', error: "error: unexpected argument '--force' found" }
+        ok({ outcome: 'failed', error: "error: unexpected argument '--force' found" })
       )
-    })
+    )
     const kept = createCodexRolloutDeleteKeptCounts()
     expect(await runDel([f1, f2], [home], unsupported, { kept })).toMatchObject({
       deleted: 0,
@@ -196,13 +183,12 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
     expect([calls.length, kept.codexReconciliationSkipped]).toEqual([1, 2])
 
     const timedCalls: string[] = []
-    const timedOut = createCodexRolloutStateReconciler({
-      readStateThreadInfo,
-      deleteSession: async (a) => (
+    const timedOut = makeRec(
+      (a) => (
         timedCalls.push(a.sessionId),
-        { outcome: 'failed', error: 'Session delete command timed out.' }
+        ok({ outcome: 'failed', error: 'Session delete command timed out.' })
       )
-    })
+    )
     expect(await runDel([f1, f2, f3], [home], timedOut)).toMatchObject({
       deleted: 0,
       failed: 3,
@@ -217,62 +203,53 @@ describe('Codex state_*.sqlite reconciliation invariants (#59100)', () => {
       const [h1, h2, prot, store, acct, bad, linkHome] = 'h1 h2 prot store acct bad linkHome'
         .split(' ')
         .map((n) => join(root, n))
-      const protF = write(join(prot, ...DATED, named(uuid(33))))
-      const h1F = write(join(h1, ...DATED, named(uuid(33))))
-      const h2F = write(join(h2, ...DATED, named(uuid(33))))
+      const [protF, h1F, h2F] = [prot, h1, h2].map((h) => write(rollout(h, uuid(33))))
       initDb(h1)
-      initDb(h2, `INSERT INTO threads VALUES ('${uuid(33)}', '${protF.replace(/'/g, "''")}', '');`)
-      const linkBypass = join(linkHome, ...DATED, named(uuid(33)))
+      initDb(h2, `INSERT INTO threads VALUES ('${uuid(33)}', '${esc(protF)}', '');`)
+      const linkBypass = rollout(linkHome, uuid(33))
       fs.mkdirSync(dirname(linkBypass), { recursive: true })
       fs.symlinkSync(protF, linkBypass)
       const bypassCli: string[] = []
-      const bypassRec = createCodexRolloutStateReconciler({
-        readStateThreadInfo,
-        deleteSession: async (a) => (bypassCli.push(a.homePath), { outcome: 'deleted' })
-      })
+      const bypassRec = makeRec((a) => (bypassCli.push(a.homePath), ok(DEL)))
       const kept = createCodexRolloutDeleteKeptCounts()
-      expect(
-        await runDel([h1F], [h1, h2, linkHome], bypassRec, { protectedRoots: [prot], kept })
-      ).toEqual({ deleted: 0, failed: 0, freedBytes: 0 })
+      const rBypass = await runDel([h1F], [h1, h2, linkHome], bypassRec, {
+        protectedRoots: [prot],
+        kept
+      })
       expect([
+        rBypass,
         bypassCli.length,
         kept.protectedRoot,
         fs.existsSync(h1F),
         fs.existsSync(h2F)
-      ]).toEqual([0, 1, true, true])
+      ]).toEqual([ZERO, 0, 1, true, true])
 
       initDb(store)
       initDb(linkHome)
       fs.mkdirSync(acct, { recursive: true })
       fs.writeFileSync(join(acct, 'config.toml'), `sqlite_home = ${JSON.stringify(store)}\n`)
-      const storeF = write(join(store, ...DATED, named(uuid(30))))
-      const acctF = write(join(acct, ...DATED, named(uuid(30))))
-      const linkF = join(linkHome, ...DATED, named(uuid(30)))
+      const storeF = write(rollout(store, uuid(30)))
+      const acctF = write(rollout(acct, uuid(30)))
+      const linkF = rollout(linkHome, uuid(30))
       fs.symlinkSync(acctF, linkF)
       const tried: string[] = []
-      const rec = createCodexRolloutStateReconciler({
-        readStateThreadInfo,
-        deleteSession: async (a) => {
-          tried.push(a.homePath)
-          if (a.homePath === store) {
-            fs.unlinkSync(storeF)
-            return { outcome: 'failed', error: 'Error: failed to delete session' }
-          }
-          fs.unlinkSync(acctF)
-          return { outcome: 'deleted' }
+      const rec = makeRec((a) => {
+        tried.push(a.homePath)
+        if (a.homePath === store) {
+          fs.unlinkSync(storeF)
+          return ok({ outcome: 'failed', error: 'Error: failed to delete session' })
         }
+        fs.unlinkSync(acctF)
+        return ok(DEL)
       })
-      expect(await runDel([storeF], [store, acct, linkHome], rec)).toEqual({
-        deleted: 1,
-        failed: 0,
-        freedBytes: BODY.length * 2
-      })
+      const rStore = await runDel([storeF], [store, acct, linkHome], rec)
+      expect(rStore).toEqual({ deleted: 1, failed: 0, freedBytes: BODY.length * 2 })
       expect([tried, [storeF, acctF].some(fs.existsSync)]).toEqual([[store, acct], false])
       expect(() => fs.lstatSync(linkF)).toThrow(/ENOENT/)
 
       fs.mkdirSync(join(bad, 'thread-writer-locks'), { recursive: true })
       fs.writeFileSync(join(bad, 'config.toml'), 'sqlite_home = """\n/bad\n"""\n')
-      const badF = write(join(bad, ...DATED, named(uuid(31))))
+      const badF = write(rollout(bad, uuid(31)))
       expect(await runDel([badF], [bad], rec)).toMatchObject({
         deleted: 0,
         failed: 1,

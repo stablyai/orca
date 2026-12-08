@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkspaceCleanupCodexReconciliationReason as Reason } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -12,6 +12,7 @@ import type { CodexStateThreadInfo } from '../../../foreign-sqlite-readers/forei
 import { readCodexStateThreadInfoFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { readName, type NameState } from './codex-rollout-name-states'
 import {
+  isPathSafeOutsideProtectedRoots,
   safeRealpathOutsideWsl,
   verifyReconcileGroupPaths,
   type ProtectedRoot
@@ -25,10 +26,13 @@ import {
   recordCodexReconciliationIssue,
   type CodexDeleteSupportProbe,
   type DbGroup,
-  type HomeStateDbStatus,
   type TrackedChildFile
 } from './codex-rollout-reconcile-checks'
-import { groupDbEntries, inspectReconcileDbGroup } from './codex-rollout-reconcile-unlink'
+import {
+  fsIdentityKey,
+  groupDbEntries,
+  inspectReconcileDbGroup
+} from './codex-rollout-reconcile-unlink'
 
 export { mergeCodexReconciliationSummaries, recordCodexReconciliationIssue }
 export type CodexSessionCliDeleter = (args: {
@@ -78,45 +82,20 @@ export function createCodexRolloutStateReconciler(
   const deleteSession = deps.deleteSession ?? deleteCodexSessionWithCli
   const probeFn = deps.probeDeleteSupport ?? (deps.deleteSession ? null : probeCodexDeleteSupport)
   const readInfo = deps.readStateThreadInfo ?? readCodexStateThreadInfoFromWorker
-  const homeCache = new Map<string, Promise<HomeStateDbStatus>>()
-  const archivedCache = new Map<string, Promise<readonly string[] | 'blocked' | null>>()
   let probePromise: Promise<CodexDeleteSupportProbe> | null = null
   let probeSettled = false
   let cliSkip: SkipReason | null = null
   let cliTrip: 'cli-timeout' | 'cli-failed' | null = null
   let timeouts = 0
   let failures = 0
-  const statusOf = (h: string): Promise<HomeStateDbStatus> => {
-    const cached = homeCache.get(h)
-    if (cached) {
-      return cached
-    }
-    const pending = readHomeStateDbStatus(h).then((st) => {
-      if (st.kind === 'absent') {
-        homeCache.delete(h)
-      }
-      return st
-    })
-    homeCache.set(h, pending)
-    return pending
+  const archivedOf = async (h: string): Promise<readonly string[] | 'blocked' | null> => {
+    const res = await safeRealpathOutsideWsl(join(h, 'archived_sessions'))
+    return res.kind === 'blocked'
+      ? 'blocked'
+      : res.kind === 'absent'
+        ? []
+        : readdir(res.realPath).catch((e: unknown) => (isDefinitiveAbsence(e) ? [] : null))
   }
-  const archivedOf = (h: string) =>
-    archivedCache.get(h) ??
-    archivedCache
-      .set(
-        h,
-        safeRealpathOutsideWsl(join(h, 'archived_sessions')).then(
-          async (res): Promise<readonly string[] | 'blocked' | null> =>
-            res.kind === 'blocked'
-              ? 'blocked'
-              : res.kind === 'absent'
-                ? []
-                : await readdir(res.realPath).catch((e: unknown) =>
-                    isDefinitiveAbsence(e) ? [] : null
-                  )
-        )
-      )
-      .get(h)!
 
   return {
     async reconcileBeforeUnlink(args): Promise<CodexRolloutReconcileResult> {
@@ -142,7 +121,7 @@ export function createCodexRolloutStateReconciler(
         ...meta()
       })
 
-      const grouped = await groupDbEntries(args.found, statusOf)
+      const grouped = await groupDbEntries(args.found, readHomeStateDbStatus)
       if (!grouped.ok) {
         return fail('state-db-unreadable', grouped.error)
       }
@@ -179,7 +158,7 @@ export function createCodexRolloutStateReconciler(
           vettedChildIds.add(id)
         }
         for (const f of res.tracked) {
-          trackedByPath.set(norm(f.path), f)
+          trackedByPath.set(process.platform === 'linux' ? f.path : norm(f.path), f)
         }
       }
       if (isReverted) {
@@ -187,18 +166,30 @@ export function createCodexRolloutStateReconciler(
       }
 
       const reconciled = new Set<string>()
-      const verify = async (g: DbGroup): Promise<Block | null> => {
-        const b = await args.beforeUnlink?.()
-        if (b) {
-          return b
-        }
-        const p = await verifyReconcileGroupPaths({
+      const checkGroupPaths = (g: DbGroup) =>
+        verifyReconcileGroupPaths({
           ...args,
           dbDir: g.dbDir,
           homes: g.homes.map((h) => h.homePath),
           readEntry: readName,
           reconciled
         })
+      const verify = async (g: DbGroup, homePath: string): Promise<Block | null> => {
+        const b = await args.beforeUnlink?.()
+        if (b) {
+          return b
+        }
+        const liveDb = await readHomeStateDbStatus(homePath)
+        const liveKey = liveDb.kind === 'present' ? await fsIdentityKey(liveDb.stateDbPath) : null
+        if (
+          liveDb.kind !== 'present' ||
+          !liveKey ||
+          liveKey !== g.sqliteKey ||
+          liveDb.dbDir !== g.dbDir
+        ) {
+          return 'changedMidCheck'
+        }
+        const p = await checkGroupPaths(g)
         if (p !== 'ok') {
           return p
         }
@@ -211,23 +202,35 @@ export function createCodexRolloutStateReconciler(
             return 'spawnedChild'
           }
         }
+        if (trackedByPath.size > 0) {
+          const ok = await Promise.all(
+            [...trackedByPath.values()].map(async (f) => {
+              const st = await lstat(f.path, { bigint: true }).catch((e: unknown) =>
+                isDefinitiveAbsence(e) ? 'absent' : null
+              )
+              if (st === 'absent') {
+                return true
+              }
+              if (!st?.isFile() || !args.shouldDeletePath) {
+                return false
+              }
+              const safe = await isPathSafeOutsideProtectedRoots(f.path, args.protectedRoots)
+              return (
+                safe.safe &&
+                (!safe.exists || (await args.shouldDeletePath(f.path).catch(() => false)))
+              )
+            })
+          )
+          if (ok.includes(false)) {
+            return 'spawnedChild'
+          }
+        }
         return args.verifyUnchanged && !(await args.verifyUnchanged())
           ? 'forkIndexIncomplete'
           : null
       }
 
-      const prePaths = await Promise.all(
-        groups.map((g) =>
-          verifyReconcileGroupPaths({
-            ...args,
-            dbDir: g.dbDir,
-            homes: g.homes.map((h) => h.homePath),
-            readEntry: readName,
-            reconciled
-          })
-        )
-      )
-      const prePathBlock = prePaths.find((p) => p !== 'ok')
+      const prePathBlock = (await Promise.all(groups.map(checkGroupPaths))).find((p) => p !== 'ok')
       if (prePathBlock) {
         return blk(prePathBlock)
       }
@@ -237,7 +240,8 @@ export function createCodexRolloutStateReconciler(
           return { outcome: 'reconciled', attemptedCli, trackedChildren: tracked() }
         }
         const group = groups[gi]
-        const b = await verify(group)
+        const homePath = group.homes[hi].homePath
+        const b = await verify(group, homePath)
         if (b) {
           return blk(b)
         }
@@ -256,7 +260,7 @@ export function createCodexRolloutStateReconciler(
             return skip((cliSkip = probe))
           }
           if (ranProbe) {
-            const postProbe = await verify(group)
+            const postProbe = await verify(group, homePath)
             if (postProbe) {
               return blk(postProbe)
             }
@@ -264,11 +268,7 @@ export function createCodexRolloutStateReconciler(
         }
         attemptedCli = true
         args.onAttemptCli?.(tracked() ?? [])
-        const cli = await deleteSession({
-          homePath: group.homes[hi].homePath,
-          sessionId,
-          signal: args.signal
-        })
+        const cli = await deleteSession({ homePath, sessionId, signal: args.signal })
         args.signal?.throwIfAborted()
         const remaining = await Promise.all(group.entries.map((e) => readName(e.name)))
         group.entries.forEach((e, i) => {

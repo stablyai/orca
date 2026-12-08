@@ -16,7 +16,7 @@ import {
   safeRealpathOutsideWsl,
   type ProtectedRoot
 } from './codex-rollout-protected-roots'
-import type { RolloutUnlinkBlock, RolloutWaitKey } from './codex-rollout-unlink-guard'
+import type { RolloutWaitKey } from './codex-rollout-unlink-guard'
 import type { CodexRolloutDeleteKeptCounts } from './codex-rollout-workspace-references'
 import type { CodexWriterLockSession } from './codex-rollout-writer-lock'
 import {
@@ -30,9 +30,19 @@ import {
   type TrackedChildFile
 } from './codex-rollout-reconcile-checks'
 import type {
+  CodexRolloutReconcileResult,
   CodexRolloutStateReconciler,
   ReconcileBeforeUnlinkArgs
 } from './codex-rollout-state-reconciliation'
+
+const pathKey = (p: string): string => (process.platform === 'linux' ? p : norm(p))
+
+/** Returns dev:ino filesystem identity, false if absent, or null on non-ENOENT error. */
+export const fsIdentityKey = (p: string): Promise<string | false | null> =>
+  lstat(p, { bigint: true }).then(
+    (st) => (st.ino !== 0n ? `${st.dev}:${st.ino}` : pathKey(p)),
+    (e: unknown) => (isDefinitiveAbsence(e) ? false : null)
+  )
 
 /** Groups real rollout entries by owning state_*.sqlite store, store home first. */
 export async function groupDbEntries(
@@ -42,23 +52,33 @@ export async function groupDbEntries(
   const realEntries = found.filter((s) => s.isHardLink && !s.name.isLegacyCopy)
   const byDb = new Map<string, DbGroup>()
   const uniqueHomes = [...new Set(realEntries.map((s) => s.name.home))]
-  for (const [homePath, st] of await Promise.all(
-    uniqueHomes.map(async (h) => [h, await statusOf(h)] as const)
-  )) {
+  const resolved = await Promise.all(
+    uniqueHomes.map(async (homePath) => {
+      const st = await statusOf(homePath)
+      const dbKey = st.kind === 'present' ? await fsIdentityKey(st.stateDbPath) : null
+      return { homePath, st, dbKey }
+    })
+  )
+  for (const { homePath, st, dbKey } of resolved) {
     if (st.kind === 'unreadable') {
       return { ok: false, error: st.error }
     }
-    if (st.kind === 'present') {
-      const g = byDb.get(st.sqliteKey) ?? {
-        dbDir: st.dbDir,
-        stateDbPath: st.stateDbPath,
-        homes: [],
-        entries: []
-      }
-      g.entries.push(...realEntries.filter((s) => s.name.home === homePath))
-      g.homes.push({ homePath, isStore: st.isStore })
-      byDb.set(st.sqliteKey, g)
+    if (st.kind !== 'present' || dbKey === false) {
+      continue
     }
+    if (!dbKey) {
+      return { ok: false, error: 'Could not stat state database.' }
+    }
+    const g = byDb.get(dbKey) ?? {
+      sqliteKey: dbKey,
+      dbDir: st.dbDir,
+      stateDbPath: st.stateDbPath,
+      homes: [],
+      entries: []
+    }
+    g.entries.push(...realEntries.filter((s) => s.name.home === homePath))
+    g.homes.push({ homePath, isStore: st.isStore })
+    byDb.set(dbKey, g)
   }
   const groups = [...byDb.values()]
   groups.forEach((g) => g.homes.sort((a, b) => Number(b.isStore) - Number(a.isStore)))
@@ -89,7 +109,9 @@ export async function inspectReconcileDbGroup(args: {
   if (entryReals.some((r) => r.kind === 'blocked')) {
     return { kind: 'blocked', block: 'protected' }
   }
-  const groupReals = new Set(entryReals.filter((r) => r.kind === 'ok').map((r) => norm(r.realPath)))
+  const groupReals = new Set(
+    entryReals.filter((r) => r.kind === 'ok').map((r) => pathKey(r.realPath))
+  )
   if (info.rolloutPath) {
     const checks = await Promise.all(
       rolloutPathWithZstTwin(info.rolloutPath).map((p) =>
@@ -97,7 +119,7 @@ export async function inspectReconcileDbGroup(args: {
       )
     )
     const inGroup = (c: { realPath: string | null }) =>
-      Boolean(c.realPath && groupReals.has(norm(c.realPath)))
+      Boolean(c.realPath && groupReals.has(pathKey(c.realPath)))
     if (checks.some((c) => !c.safe)) {
       return { kind: 'blocked', block: 'protected' }
     }
@@ -139,7 +161,7 @@ export async function inspectReconcileDbGroup(args: {
           .map((n) => safeRealpathOutsideWsl(join(homePath, 'archived_sessions', n)))
       )
       return resolved.some(
-        (r) => r.kind === 'blocked' || (r.kind === 'ok' && !groupReals.has(norm(r.realPath)))
+        (r) => r.kind === 'blocked' || (r.kind === 'ok' && !groupReals.has(pathKey(r.realPath)))
       )
         ? 'sibling'
         : 'ok'
@@ -192,51 +214,36 @@ export async function reconcileAndUnlinkRollout(
       }
     }
     const byContent = new Map<string, { size: number; nlink: bigint; count: number }>()
-    const goneChildren = await Promise.all(
+    for (const c of await Promise.all(
       (children ?? []).map((c) =>
         lstat(c.path).then(
           () => null,
           (e: unknown) => (isDefinitiveAbsence(e) ? c : null)
         )
       )
-    )
-    for (const c of goneChildren) {
+    )) {
       if (c) {
         args.deletedPaths.push(c.path)
         const e = byContent.get(c.content) ?? { size: c.size, nlink: c.nlink, count: 0 }
-        e.count += 1
-        byContent.set(c.content, e)
+        byContent.set(c.content, { ...e, count: e.count + 1 })
       }
     }
-    for (const e of byContent.values()) {
-      if (BigInt(e.count) >= e.nlink) {
-        childFreedBytes += e.size
-      }
-    }
+    byContent.forEach((e) => (childFreedBytes += BigInt(e.count) >= e.nlink ? e.size : 0))
     allRemovedByCli = remaining.length === 0 && removed.length > 0
     return { remaining, reconciledContents }
   }
-  let outcome:
-    | 'ok'
-    | 'changedMidCheck'
-    | 'openInCodex'
-    | 'protected'
-    | 'spawnedChild'
-    | RolloutUnlinkBlock = 'ok'
+  let outcome: Extract<CodexRolloutReconcileResult, { outcome: 'blocked' }>['block'] | 'ok' = 'ok'
   try {
-    const { references: refs, writerLocks, homes } = args
+    const { references: refs, writerLocks: wl, homes } = args
     let rec
     try {
       rec = await args.reconciler.reconcileBeforeUnlink({
         ...args,
         prepareChildren:
           args.prepareChildren ??
-          (writerLocks && homes
-            ? (ids) => writerLocks.prepare(homes, ids, args.signal)
-            : undefined),
+          (wl && homes ? (ids) => wl.prepare(homes, ids, args.signal) : undefined),
         isChildOpen:
-          args.isChildOpen ??
-          (writerLocks && homes ? (id) => writerLocks.isOpen(homes, id, args.signal) : undefined),
+          args.isChildOpen ?? (wl && homes ? (id) => wl.isOpen(homes, id, args.signal) : undefined),
         isChildReferenced:
           args.isChildReferenced ??
           (refs
@@ -251,11 +258,10 @@ export async function reconcileAndUnlinkRollout(
       }
       throw error
     }
-    let toUnlink: readonly NameState[] = args.found
-    let reconciledContents: Set<string> | undefined
-    if (rec.outcome !== 'no-state-db' && rec.attemptedCli) {
-      ;({ remaining: toUnlink, reconciledContents } = await observeCliRemovals(rec.trackedChildren))
-    }
+    const obs =
+      rec.outcome !== 'no-state-db' && rec.attemptedCli
+        ? await observeCliRemovals(rec.trackedChildren)
+        : { remaining: args.found, reconciledContents: undefined }
     if (rec.outcome === 'blocked') {
       outcome = rec.block
     } else if (rec.outcome === 'skipped' || rec.outcome === 'failed') {
@@ -276,12 +282,12 @@ export async function reconcileAndUnlinkRollout(
         rec.reason
       )
       return 'kept'
-    } else if (toUnlink.length > 0) {
+    } else if (obs.remaining.length > 0) {
       outcome = (
         await unlinkVerifiedRolloutNames({
           ...args,
-          found: toUnlink,
-          reconciledContents,
+          found: obs.remaining,
+          reconciledContents: obs.reconciledContents,
           onRemoved: record
         })
       ).outcome
@@ -293,11 +299,7 @@ export async function reconcileAndUnlinkRollout(
     return outcome
   }
   if (outcome !== 'ok' && outcome !== 'protected') {
-    if (allRemovedByCli) {
-      return 'deletedUnreconciled'
-    }
-    args.kept[outcome] += 1
-    return 'kept'
+    return allRemovedByCli ? 'deletedUnreconciled' : ((args.kept[outcome] += 1), 'kept')
   }
   args.kept.protectedRoot += Number(removed.length === 0 && outcome === 'protected')
   return removed.length === 0 ? 'kept' : 'deleted'
