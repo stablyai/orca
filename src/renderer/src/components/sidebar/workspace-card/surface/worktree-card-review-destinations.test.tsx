@@ -125,7 +125,7 @@ async function findUnlinkItem(row: HTMLElement): Promise<HTMLElement> {
 const hrefsIn = (row: HTMLElement): (string | null)[] =>
   [...row.querySelectorAll('a[href]')].map((a) => a.getAttribute('href'))
 
-it('shows only the live review in the Minimal title while the stored review stays in Manage links', () => {
+it('shows the live review in the Minimal title and lists both reviews in its hover', async () => {
   const container = renderCard(
     {
       fetchedAt: NOW,
@@ -137,12 +137,12 @@ it('shows only the live review in the Minimal title while the stored review stay
 
   const titleLink = container.querySelector<HTMLAnchorElement>('[data-worktree-title-pr-slot] a')
   expect(titleLink?.getAttribute('href')).toBe(LIVE_URL)
-
   expect(hrefsIn(container)).not.toContain(OLD_URL)
-  expect(container.querySelector('[data-slot="hover-card-trigger"]')).toBeNull()
-  expect(useAppStore.getState().worktreesByRepo[REPO.id][0].linkedItems).toEqual([
-    { provider: 'github', type: 'pr', number: 801, url: OLD_URL }
-  ])
+
+  const [liveRow, storedRow] = await openHoverRows(container, 2)
+  expect(hrefsIn(liveRow)).toContain(LIVE_URL)
+  expect(hrefsIn(storedRow)).toContain(OLD_URL)
+  expect(await findUnlinkItem(liveRow)).toBeTruthy()
 })
 
 it('keeps both review destinations and GitHub live unlink in the PR-focused hover', async () => {
@@ -162,20 +162,23 @@ it('keeps both review destinations and GitHub live unlink in the PR-focused hove
   expect(await findUnlinkItem(liveRow)).toBeTruthy()
 })
 
-it('offers no unlink on a live review row that has no stored link to drop', async () => {
-  const bitbucketUrl = 'https://bitbucket.org/example/sample/pull-requests/55'
-  const container = renderCard(
-    {
-      fetchedAt: NOW,
-      data: { ...review(55, bitbucketUrl, 'open'), provider: 'bitbucket' }
-    },
-    'v1'
-  )
+it.each(['v1', 'v2'] as const)(
+  'offers no unlink on a live review row that has no stored link to drop (%s)',
+  async (style) => {
+    const bitbucketUrl = 'https://bitbucket.org/example/sample/pull-requests/55'
+    const container = renderCard(
+      {
+        fetchedAt: NOW,
+        data: { ...review(55, bitbucketUrl, 'open'), provider: 'bitbucket' }
+      },
+      style
+    )
 
-  const [liveRow, storedRow] = await openHoverRows(container, 2)
-  expect(hrefsIn(liveRow)).toContain(bitbucketUrl)
-  // Bitbucket rows have no Open in Orca, so without Unlink the live row has no menu at all.
-  expect(within(liveRow).queryByRole('button', { name: 'More PR actions' })).toBeNull()
-  // The stored link keeps its own removal.
-  expect(await findUnlinkItem(storedRow)).toBeTruthy()
-})
+    const [liveRow, storedRow] = await openHoverRows(container, 2)
+    expect(hrefsIn(liveRow)).toContain(bitbucketUrl)
+    // Bitbucket rows have no Open in Orca, so without Unlink the live row has no menu at all.
+    expect(within(liveRow).queryByRole('button', { name: 'More PR actions' })).toBeNull()
+    // The stored link keeps its own removal.
+    expect(await findUnlinkItem(storedRow)).toBeTruthy()
+  }
+)

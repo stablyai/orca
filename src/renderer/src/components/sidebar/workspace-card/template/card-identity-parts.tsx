@@ -44,6 +44,7 @@ import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-r
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
 import { getWorktreeCardTitleReview } from '../review/worktree-card-title-review'
+import { isStoredLinkForReview } from '../review/workspace-hover-attachments'
 import { MetadataActionIcon } from '../metadata/WorktreeCardMetadataControls'
 import { WorktreeCardReferenceDetailsHover } from '../details/worktree-card-details-items'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
@@ -182,12 +183,18 @@ function CardTitlePrSlot({
   const label = reviewStale
     ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
     : baseLabel
+  // Why: when the title shows a live review that is not the stored link, the hover lists both so
+  // each row's Unlink acts on its own review.
+  const titleIsUnstoredLiveReview =
+    reviewItems !== null &&
+    !isStoredLinkForReview(reviewItems[0], titleReview!, card.referenceDetails)
   return (
     <WorktreeCardReferenceDetailsHover
       card={card}
       hasHoverDetails={hasHoverDetails}
       review={titleReview}
-      reviewItem={reviewItems ? singleReviewItem : null}
+      reviewItem={reviewItems && !titleIsUnstoredLiveReview ? reviewItems[0] : null}
+      linkedItems={titleIsUnstoredLiveReview ? 'reviews' : false}
     >
       <span
         {...staleProps}

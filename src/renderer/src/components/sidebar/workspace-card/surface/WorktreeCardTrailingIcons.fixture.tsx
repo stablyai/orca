@@ -272,28 +272,21 @@ function seedReviewStates(): void {
 // The card's own branch lookup found the newer PR.
 function seedBranchReview(): void {
   const worktree = worktrees.get('ti-newer-pr')!
-  const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(
-    worktree,
-    REPO,
-    useAppStore.getState().settings
-  )
+  const settings = useAppStore.getState().settings
+  const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(worktree, REPO, settings)
+  const url = 'https://github.com/example/sample/pull/812'
+  const data: HostedReviewInfo = {
+    provider: 'github',
+    number: 812,
+    title: 'Sample change 812',
+    url,
+    updatedAt: new Date(now).toISOString(),
+    mergeable: 'MERGEABLE',
+    ...PASSING
+  }
+  const entry = { fetchedAt: now, branchLookupGitHubPRNumber: 812, data }
   useAppStore.setState((s) => ({
-    hostedReviewCache: {
-      ...s.hostedReviewCache,
-      [hostedReviewCacheKey]: {
-        fetchedAt: now,
-        branchLookupGitHubPRNumber: 812,
-        data: {
-          provider: 'github',
-          number: 812,
-          title: 'Sample change 812 with a long descriptive title',
-          url: 'https://github.com/example/sample/pull/812',
-          updatedAt: new Date(now).toISOString(),
-          mergeable: 'MERGEABLE',
-          ...PASSING
-        }
-      }
-    }
+    hostedReviewCache: { ...s.hostedReviewCache, [hostedReviewCacheKey]: entry }
   }))
 }
 
