@@ -47,6 +47,25 @@ describe('worker terminal auto-release deferral bound', () => {
     }
   })
 
+  it('does not let a restarted grace period outlast the deferral bound', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const resource = seedSettledWorker(db, 'ctx-restart-near-bound')
+      const firstSuspend = T0 + MIN
+      const expiry = firstSuspend + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
+      db.armWorkerTerminalAutoReleaseStatement('ctx-restart-near-bound', T0)
+      db.suspendWorkerTerminalAutoRelease(PANE, firstSuspend)
+      db.restartWorkerTerminalAutoRelease(PANE, expiry - 1000)
+
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(expiry)
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry - 1)).toBe(0)
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry)).toBe(1)
+      expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
+    } finally {
+      db.close()
+    }
+  })
+
   it('stops yielding an automatic close to a working agent once deferral expires', () => {
     const db = new OrchestrationDb(':memory:')
     try {
@@ -130,6 +149,12 @@ describe('worker terminal auto-release deferral bound', () => {
       // The claimed row keeps a deadline, so Keep open still wins over the automatic close.
       expect(db.keepWorkerTerminalOpen(PANE)).toBe(1)
       expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('retained')
+
+      // Allow Auto-Close is a fresh countdown even after the previous bound expired.
+      const allowAt = T0 + 8 * MIN
+      expect(db.allowWorkerTerminalAutoClose(PANE, () => allowAt)).toBe(1)
+      expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBe(allowAt + 2 * MIN)
+      expect(db.claimDueWorkerTerminalAutoReleases(allowAt)).toBe(0)
     } finally {
       db.close()
     }

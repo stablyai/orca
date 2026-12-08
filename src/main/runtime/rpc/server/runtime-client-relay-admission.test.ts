@@ -61,6 +61,7 @@ function desktop(options: { relays?: boolean } = {}) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only these members of the relay.
     server['mobileDesktopRelay'] = {
       runtimeHosts: { owns: isOwnWslHost },
+      binaryLanes: { expect: () => () => {} },
       forward,
       localRequestFor: () => null,
       forwardClientCapabilities: () => {},

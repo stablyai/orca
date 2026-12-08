@@ -198,16 +198,16 @@ export function claimDueWorkerTerminalAutoReleases(
     // It is cleared on a fresh arm and when the release completes.
     claimed += changes
   }
-  // Suspended rows have no deadline for the due query to select, so an agent that keeps
-  // working never rests into a restart. Claim those whose deferral bound has expired.
-  // Restore a due deadline on the claimed row: Keep open only matches requested rows
-  // with a non-NULL deadline, and the close path treats that shape as automatic.
-  const claimSuspended = this.db.prepare(
-    `UPDATE worker_terminal_resources SET release_state = 'requested', retained_reason = NULL, auto_release_at = ?, release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now') WHERE id = ? AND ${ARMED_SQL} AND auto_release_at IS NULL AND ${OWNER_RELEASABLE_SQL}`
-  )
-  for (const [resourceId, suspendedAt] of this.autoReleaseSuspendedAtMs) {
-    if (nowMs - suspendedAt >= WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS) {
-      claimed += Number(claimSuspended.run(toSqliteUtcTimestamp(nowMs), resourceId).changes)
+  // Even a suspended or newly restarted countdown must respect its deferral bound.
+  // Set a due deadline so Keep open and the close path still recognize an automatic request.
+  if (this.autoReleaseSuspendedAtMs.size > 0) {
+    const claimExpired = this.db.prepare(
+      `UPDATE worker_terminal_resources SET release_state = 'requested', retained_reason = NULL, auto_release_at = ?, release_requested_at = datetime('now'), release_error = NULL, updated_at = datetime('now') WHERE id = ? AND ${ARMED_SQL} AND ${OWNER_RELEASABLE_SQL}`
+    )
+    for (const [resourceId, suspendedAt] of this.autoReleaseSuspendedAtMs) {
+      if (nowMs - suspendedAt >= WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS) {
+        claimed += Number(claimExpired.run(toSqliteUtcTimestamp(nowMs), resourceId).changes)
+      }
     }
   }
   return claimed
@@ -284,32 +284,34 @@ export function admitWorkerChatReleaseClose(
   return changes > 0
 }
 
+/** Reads only terminals with a deadline, through their deadline index, not every unreleased terminal. */
+export const NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL = `SELECT MIN(at) AS at FROM (
+  SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources INDEXED BY idx_worker_terminal_resources_auto_release
+   WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
+  UNION ALL
+  SELECT MIN(home_auto_release_at) FROM federated_dispatches
+   WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL
+)`
+
 export function nextWorkerTerminalAutoReleaseAtMs(this: OrchestrationDb): number | null {
   // Off: nothing is due, so no timer runs until the setting turns back on.
   if (this.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an aggregate SELECT always returns exactly this one-column row.
-  const row = this.db
-    .prepare(
-      `SELECT MIN(at) AS at FROM (SELECT MIN(auto_release_at) AS at FROM worker_terminal_resources WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} UNION ALL SELECT MIN(home_auto_release_at) FROM federated_dispatches WHERE home_auto_release_state = 'armed' AND home_auto_release_at IS NOT NULL)`
-    )
-    .get() as { at: string | null }
+  const row = this.db.prepare(NEXT_WORKER_TERMINAL_AUTO_RELEASE_SQL).get() as { at: string | null }
   const deadline = row.at ? Date.parse(exposeUtcTimestamp(row.at) ?? row.at) : null
-  // Suspended rows have no stored deadline; wake at their deferral-bound expiry instead.
+  if (this.autoReleaseSuspendedAtMs.size === 0) {
+    return deadline
+  }
+  // The bound can expire before a restarted quiet deadline, not just while suspended.
+  const eligibleForDeferralDeadline = this.db.prepare(
+    `SELECT 1 FROM worker_terminal_resources WHERE id = ? AND ${ARMED_SQL} AND ${OWNER_RELEASABLE_SQL}`
+  )
   let next = deadline
   for (const [resourceId, suspendedAt] of this.autoReleaseSuspendedAtMs) {
     const expiry = suspendedAt + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
-    if (next !== null && expiry >= next) {
-      continue
-    }
-    const resource = this.getWorkerTerminalResource(resourceId)
-    if (
-      resource?.auto_release_at === null &&
-      resource.auto_release_dispatch_id === resource.owner_dispatch_id &&
-      resource.ownership_state === 'owned' &&
-      resource.release_state === 'not_requested'
-    ) {
+    if ((next === null || expiry < next) && eligibleForDeferralDeadline.get(resourceId)) {
       next = expiry
     }
   }

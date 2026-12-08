@@ -20,6 +20,7 @@ import {
   pendingWslHostWake,
   wakeWslHostAfterIdleStop
 } from './wsl-host-idle-stop'
+import { recheckStoppedWslDistros, wasRunningReadCached } from './wsl-stopped-distro-recheck'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type WslHostRuntimeCallPort = {
@@ -64,7 +65,13 @@ export async function ensureWslHostForRuntimeCall(
   if (wslHostFirstConnectRefused(deps, generation)) {
     return refuseFirstConnect(record, port)
   }
-  const reachability = await connector.reachability(record.distro, environmentId)
+  const readAt = performance.now()
+  let reachability = await connector.reachability(record.distro, environmentId)
+  // A user's call: a list cached since a stop cannot see a start from a Windows shell.
+  const recheck = deps.recheckStoppedDistros ?? recheckStoppedWslDistros
+  if (reachability === 'stopped' && port.wake && (await recheck(wasRunningReadCached(readAt)))) {
+    reachability = await connector.reachability(record.distro, environmentId)
+  }
   if (reachability === 'available') {
     return
   }

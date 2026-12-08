@@ -95,19 +95,24 @@ export function allowWorkerTerminalAutoClose(
               updated_at = datetime('now')
         WHERE id = ? AND ${KEPT_RESOURCE_SQL}`
     )
-    let changed = 0
+    const rearmed: string[] = []
     for (const candidate of findResources(this, paneKey, KEPT_RESOURCE_SQL)) {
       const resource = this.getWorkerTerminalResource(candidate.id)
       const restMs = resource ? restAt(resource) : null
       const deadline =
         restMs === null ? null : toSqliteUtcTimestamp(restMs + WORKER_AUTO_CLOSE_GRACE_MS)
-      changed += Number(update.run(deadline, candidate.id).changes)
+      if (update.run(deadline, candidate.id).changes > 0) {
+        rearmed.push(candidate.id)
+      }
     }
     this.db.exec('COMMIT')
-    if (changed > 0) {
+    for (const id of rearmed) {
+      this.autoReleaseSuspendedAtMs.delete(id)
+    }
+    if (rearmed.length > 0) {
       this.workerTerminalAutoReleaseListener?.()
     }
-    return changed
+    return rearmed.length
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error

@@ -11,6 +11,7 @@ import type {
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { OrchestrationError } from '../../orchestration-error'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { canReleaseWorkerWithoutOwnedTerminal } from '../../terminal-authority/release/terminal-less-worker-release'
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
@@ -18,10 +19,12 @@ import { listSettledWorkerTerminalsStillOwned } from './worker-terminal-still-ow
 
 export function requestWorkerTerminalRelease(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { structuredSessionClosed?: boolean }
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
-  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow }
+  | { disposition: 'released'; resource: null }
+  | { disposition: 'already_released'; resource: WorkerTerminalResourceRow | null }
   | {
       disposition: 'retained'
       resource: WorkerTerminalResourceRow | null
@@ -56,10 +59,25 @@ export function requestWorkerTerminalRelease(
     const resource = this.getWorkerTerminalResourceByOwner(dispatchId)
     if (!resource) {
       const transferred = this.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)
+      if (transferred || worker.stage === 'released') {
+        this.db.exec('COMMIT')
+        return transferred
+          ? { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
+          : { disposition: 'already_released', resource: null }
+      }
+      if (!canReleaseWorkerWithoutOwnedTerminal(dispatch, worker, options)) {
+        this.db.exec('COMMIT')
+        return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
+      }
+      this.db
+        .prepare(
+          `UPDATE worker_dispatches
+           SET stage = 'released', agent_terminal_handle = NULL, updated_at = datetime('now')
+           WHERE dispatch_id = ? AND state = ? AND stage <> 'released'`
+        )
+        .run(dispatchId, worker.state)
       this.db.exec('COMMIT')
-      return transferred
-        ? { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
-        : { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
+      return { disposition: 'released', resource: null }
     }
     const decision = decideWorkerTerminalRelease(resource)
     if (decision.action === 'already_released') {

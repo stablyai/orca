@@ -1,6 +1,5 @@
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
-import type { KeptClaudeSourceBlock } from '../../relay/claude-kept-turn'
 import type { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
 import type { ClaudeJournalBoundDelivery } from './claude-journal-bound-delivery'
 import type { AgentSessionContextReport } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
@@ -13,7 +12,7 @@ import type { ClaudeChildToolQueries } from '../../subagents/claude-child-tool-q
 import type {
   ClaudeContextReportListener,
   ClaudeContextReportTarget
-} from '../../context-usage/claude-context-facts'
+} from '../../context-usage/claude-context-usage'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeCommandStart } from '../turns/claude-command-turn'
@@ -98,8 +97,6 @@ export type ClaudeJournalTranslator = {
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
     /** Each saved subagent's launching call, by its task id. */
     subagentLaunches: ReadonlyMap<string, string>
-    /** Unfollowed tail `block:<id>:<index>` rows eligible for in-place unacked replay completion. */
-    sourceBlocks?: readonly KeptClaudeSourceBlock[]
   }) => void
   dispose: () => void
 }
