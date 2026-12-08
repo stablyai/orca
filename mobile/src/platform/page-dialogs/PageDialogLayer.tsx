@@ -5,13 +5,15 @@ import { TextInputModal } from '../../components/sheets/TextInputModal'
 import { NativeSinglePicker } from '../../components/sheets/NativeSinglePicker'
 import { groupPickerSections } from '../../components/sheets/picker-options'
 import type { BridgeDialogShowParams } from '../../mobile-web-shell/bridge/native-capabilities/bridge-dialog-verb'
+import { recomputeOn } from '../../hooks/recompute-on'
 import { createPageDialogQueue, type PageDialogQueue } from './page-dialog-queue'
 
 // A replaced document or a covered screen must not leave its dialog up or its request pending.
 export function usePageDialogs(sessionId: string | null): PageDialogQueue {
   const navigation = useNavigation()
   const queue = useMemo(
-    () => createPageDialogQueue({ isFocused: navigation.isFocused }),
+    () =>
+      recomputeOn([sessionId], () => createPageDialogQueue({ isFocused: navigation.isFocused })),
     [navigation, sessionId]
   )
   useEffect(() => () => queue.dismissAll(), [queue])

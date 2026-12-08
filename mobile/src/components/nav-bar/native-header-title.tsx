@@ -8,12 +8,14 @@ export function NativeHeaderTitle({
   title,
   subtitle,
   onPress,
-  accessibilityHint
+  accessibilityHint,
+  accessibilityLabel
 }: {
   title: string
   subtitle?: ScreenHeaderSubtitle
   onPress?: () => void
   accessibilityHint?: string
+  accessibilityLabel?: string
 }) {
   const styles = useThemedStyles(stylesSheet)
   const body = (
@@ -41,6 +43,7 @@ export function NativeHeaderTitle({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel}
       hitSlop={8}
       style={({ pressed }) => [styles.block, pressed && pressedStyle]}
     >

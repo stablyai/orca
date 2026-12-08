@@ -34,6 +34,7 @@ export function ScreenHeader({
   largeTitle = false,
   subtitle,
   onTitlePress,
+  titleAccessibilityLabel,
   search
 }: ScreenHeaderProps) {
   return (
@@ -42,6 +43,7 @@ export function ScreenHeader({
       largeTitle={largeTitle}
       subtitle={subtitle}
       onTitlePress={onTitlePress}
+      titleAccessibilityLabel={titleAccessibilityLabel}
       search={search}
       items={actions.map((action) =>
         isMenuAction(action)

@@ -113,6 +113,11 @@ export function ConnectionDiagnosticsView({
         title={title}
         subtitle={canPickHost ? { text: hostName } : undefined}
         onTitlePress={canPickHost ? () => setHostPickerOpen(true) : undefined}
+        titleAccessibilityLabel={t(
+          'diagnostics.connectionDiagnosticsView.pickComputer',
+          'Connection log for {{name}}, choose computer',
+          { name: hostName }
+        )}
         onBack={onBack}
         actions={
           // The app's own log copies even before a computer is paired, when it matters most.

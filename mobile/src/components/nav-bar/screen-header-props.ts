@@ -40,6 +40,8 @@ export type ScreenHeaderProps = {
   subtitle?: ScreenHeaderSubtitle
   /** Makes the title a button, e.g. one that opens the item's details. */
   onTitlePress?: () => void
+  /** What a screen reader says for a pressable title, when its text alone does not say what it does. */
+  titleAccessibilityLabel?: string
   /** The native header's search field; web screens draw their own. */
   search?: ScreenHeaderSearch
 }

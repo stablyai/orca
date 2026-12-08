@@ -78,6 +78,7 @@ export function NativeStackHeader({
   subtitle,
   onTitlePress,
   titleHint,
+  titleAccessibilityLabel,
   search
 }: {
   title: string
@@ -88,6 +89,7 @@ export function NativeStackHeader({
   subtitle?: ScreenHeaderSubtitle
   onTitlePress?: () => void
   titleHint?: string
+  titleAccessibilityLabel?: string
   search?: ScreenHeaderSearch
 }) {
   // A plain title stays the system's; a status line or a pressable title needs a view of our own.
@@ -106,11 +108,21 @@ export function NativeStackHeader({
               subtitle={subtitle}
               onPress={onTitlePress}
               accessibilityHint={titleHint}
+              accessibilityLabel={titleAccessibilityLabel}
             />
           )
         : title
     }),
-    [options, title, largeTitle, customTitle, subtitle, onTitlePress, titleHint]
+    [
+      options,
+      title,
+      largeTitle,
+      customTitle,
+      subtitle,
+      onTitlePress,
+      titleHint,
+      titleAccessibilityLabel
+    ]
   )
   const all = [...leftItems, ...items]
   const androidSymbols =

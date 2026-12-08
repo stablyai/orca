@@ -182,6 +182,13 @@ export function MobileBotGroupRoom({
       ))}
       <ScreenHeader
         title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
+        subtitle={
+          workingCount > 0
+            ? { text: t('bots.groups.workingCount', '{{count}} working', { count: workingCount }) }
+            : faces.length > 0
+              ? { text: t('bots.groups.memberCount', '{{count}} bots', { count: faces.length }) }
+              : undefined
+        }
         onBack={dictation.back}
         actions={[
           ...(itemsOnPhone

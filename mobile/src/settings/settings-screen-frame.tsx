@@ -17,7 +17,13 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 type SettingsHeaderProps = Pick<
   ScreenHeaderProps,
-  'title' | 'onBack' | 'actions' | 'largeTitle' | 'subtitle' | 'onTitlePress'
+  | 'title'
+  | 'onBack'
+  | 'actions'
+  | 'largeTitle'
+  | 'subtitle'
+  | 'onTitlePress'
+  | 'titleAccessibilityLabel'
 >
 
 /** A settings screen's header, for screens that lay out their own body. */
