@@ -312,7 +312,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-      await this.resumeSlots.admit(this.deps, due, this.send.bind(this))
+      await this.resumeSlots.admit(this.deps, due, this.send)
     } catch (error) {
       this.deps.host.logger.warn('usage-limit continue sweep failed', {
         scope: 'usage-limit-continue',
@@ -327,8 +327,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
   }
 
-  private send(id: string, cut: Cut): Promise<number | 'unconfirmed' | undefined> {
-    return sendUsageLimitContinue({
+  private send = (id: string, cut: Cut): Promise<number | 'unconfirmed' | undefined> =>
+    sendUsageLimitContinue({
       deps: this.deps,
       holds: this.holds,
       cold: this.cold,
@@ -337,5 +337,4 @@ export class StructuredAgentSessionUsageLimitContinue {
       id,
       cut
     })
-  }
 }
