@@ -1,6 +1,7 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import { app, nativeTheme, shell, webContents } from 'electron'
+import { setNativeThemeSource } from '../appearance/native-theme-source'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
@@ -134,7 +135,7 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
         console.warn('[claude] Could not load Claude Code theme sync:', error)
       )
   }, fallbackMs)
-  nativeTheme.themeSource = store.getSettings().theme ?? 'system'
+  setNativeThemeSource(store.getSettings().theme ?? 'system')
 }
 
 function desktopCoreNative(store: Store): DesktopCoreNative {

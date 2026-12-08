@@ -1,4 +1,5 @@
-import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
+import { setNativeThemeSource } from '../../appearance/native-theme-source'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
@@ -121,7 +122,7 @@ export async function handleSettingsSet(
     )
   }
   if (args.theme) {
-    nativeTheme.themeSource = args.theme
+    setNativeThemeSource(args.theme)
   }
   if (sanitizedArgs.browserPasswordsFillRequiresReauth === false) {
     const { confirmBrowserPasswordOwner } =
