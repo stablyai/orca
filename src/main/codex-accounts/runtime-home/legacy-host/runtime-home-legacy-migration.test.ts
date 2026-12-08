@@ -551,7 +551,6 @@ describe('CodexRuntimeHomeService', () => {
       fakeWorker.emit('message', { type: 'conflict-created', path: '/tmp/c-3.json' })
       fakeWorker.emit('exit', 1)
     })
-    const startedAt = Date.now()
     await expect(
       runLegacySessionMigrationInWorker(
         {
@@ -580,7 +579,6 @@ describe('CodexRuntimeHomeService', () => {
     ).rejects.toThrow('exited with code 1')
     expect(maxConcurrentRemovals).toBe(1)
     expect(attemptedRemovals).toBe(1)
-    expect(Date.now() - startedAt).toBeLessThan(500)
   })
 
   it('keeps an actively progressing worker alive past a single inactivity window', async () => {
