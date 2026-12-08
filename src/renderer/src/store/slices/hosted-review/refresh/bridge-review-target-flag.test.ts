@@ -14,18 +14,19 @@ const REPOS = [
 ] as const
 
 function seeded(): AppState {
-  const repos = REPOS.map(
-    ([id, path, executionHostId]): Repo =>
-      ({
-        id,
-        path,
-        displayName: id,
-        badgeColor: '#000',
-        addedAt: 0,
-        executionHostId,
-        gitRemoteIdentity: { canonicalKey: `gitlab.com/o/${id}` }
-      }) as Repo
-  )
+  const repos = REPOS.map(([id, path, executionHostId]): Repo => ({
+    id,
+    path,
+    displayName: id,
+    badgeColor: '#000',
+    addedAt: 0,
+    executionHostId,
+    gitRemoteIdentity: {
+      canonicalKey: `gitlab.com/o/${id}`,
+      remoteName: 'origin',
+      remoteUrl: `https://gitlab.com/o/${id}.git`
+    }
+  }))
   const worktrees = repos.map((repo) =>
     makeWorktree({
       id: `${repo.id}::wt`,
@@ -44,8 +45,26 @@ function seeded(): AppState {
     visibleReviewWorktreeIds: worktrees.map((w) => w.id),
     // An open browser tab keeps each workspace awake, so its references are polled.
     browserTabsByWorktree: Object.fromEntries(
-      worktrees.map((w) => [w.id, [{ id: `${w.id}-browser` }]])
-    ) as unknown as AppState['browserTabsByWorktree']
+      worktrees.map((w) => [
+        w.id,
+        [
+          {
+            id: `${w.id}-browser`,
+            worktreeId: w.id,
+            label: 'Browser',
+            activePageId: 'page',
+            url: 'about:blank',
+            title: '',
+            loading: false,
+            faviconUrl: null,
+            canGoBack: false,
+            canGoForward: false,
+            loadError: null,
+            createdAt: 1
+          }
+        ]
+      ])
+    )
   })
   return store.getState()
 }
