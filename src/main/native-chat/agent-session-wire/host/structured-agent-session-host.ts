@@ -306,7 +306,7 @@ export class StructuredAgentSessionHost {
   sendAnswer = this.reads.sendAnswer
   mailObservation = this.reads.mailObservation
   holdMailSources = this.reads.holdMailSources
-  wakeQueuedMessages = (sessionId: string) => this.queued.refresh(sessionId)
+  wakeQueuedMessages = this.queued.refresh
 
   private readonly startJournal = structuredAgentStartJournal(() => this.deps, this.conversation)
   captureAgentStartDestination = this.startJournal.captureAgentStartDestination

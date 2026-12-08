@@ -105,7 +105,7 @@ export function sessionWorkerActivity(
   chatStatusRows: ReadonlyMap<string, Pick<AgentStatusIpcPayload, 'state'>>
 ): OrchestrationSessionWorkerActivity {
   if (worker.liveness.verdict !== 'live') {
-    return 'unknown'
+    return worker.stage.activity === 'done' ? 'done' : 'unknown'
   }
   if (worker.stage.activity !== 'unknown' || !chatSessionId) {
     return worker.stage.activity
