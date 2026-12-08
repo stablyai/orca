@@ -52,7 +52,12 @@ export class RuntimeGitStatusCommands {
   ): Promise<GitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const provider = requireRuntimeGitProvider(target)
+    // Why: shared-link filtering belongs to the workspace root repository. A nested repository has
+    // its own config, and applying the enclosing list would hide its own files that share a name.
+    const provider = requireRuntimeGitProvider(
+      target,
+      repoPath ? { nestedRepository: true } : undefined
+    )
     const root = await gitRepoRootFor(target.worktree.path, repoPath)
     return options ? provider.getStatus(root, options) : provider.getStatus(root)
   }

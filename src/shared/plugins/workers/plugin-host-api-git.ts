@@ -23,6 +23,10 @@ export const PLUGIN_GIT_MAX_LIMIT = GIT_HISTORY_MAX_LIMIT
 export const PLUGIN_GIT_MAX_SKIP = 100_000
 /** Subject length the result accepts; a longer one is cut to this before it leaves the host. */
 export const PLUGIN_GIT_SUBJECT_MAX_LENGTH = 4096
+/** Author length the result accepts; a longer one is cut to this before it leaves the host. */
+export const PLUGIN_GIT_AUTHOR_MAX_LENGTH = 512
+/** Ref-name length the result accepts; a branch is a path below `refs/heads/`, so it can be long. */
+export const PLUGIN_GIT_REF_NAME_MAX_LENGTH = 1024
 
 const workspaceId = lazyZodSchema(() => z.string().min(1).max(PLUGIN_GIT_WORKSPACE_ID_MAX_LENGTH))
 /** A workspace-root-relative repository path; the binding refuses `..` and absolute paths. */
@@ -42,7 +46,9 @@ const workspaceReposResult = lazyZodSchema(() =>
         /** Path from the workspace root; `''` is the root repository. */
         relPath: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH),
         name: z.string().max(512),
-        branch: z.string().max(512).nullable(),
+        // A branch below `refs/heads/` is a path: Git accepts names far beyond 512 characters,
+        // and a shorter cap here would fail the whole scan for one repository.
+        branch: z.string().max(PLUGIN_GIT_REF_NAME_MAX_LENGTH).nullable(),
         head: z.string().max(128).nullable()
       })
     ),
@@ -74,11 +80,13 @@ const historyResult = lazyZodSchema(() =>
         sha,
         parents: z.array(sha).max(64),
         /** Author name; absent when the host could not read it. */
-        author: z.string().max(512).nullable(),
+        author: z.string().max(PLUGIN_GIT_AUTHOR_MAX_LENGTH).nullable(),
         /** Epoch milliseconds of the commit, as the host's history rows carry it. */
         timestamp: z.number().finite().nullable(),
         subject: z.string().max(PLUGIN_GIT_SUBJECT_MAX_LENGTH),
-        refs: z.array(z.string().max(1024)).max(256),
+        // A commit can carry any number of tags and branches; a count bound here would fail the
+        // whole page rather than the one crowded commit.
+        refs: z.array(z.string().max(1024)),
         /** Diff stat; null when not requested or Git reports none (merge, empty commit). */
         statistics: z
           .object({
@@ -182,7 +190,13 @@ const diffParams = lazyZodSchema(() =>
     /** The file of the change to read; the binding refuses a call without it. */
     path: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH),
     /** With `WIP`: read the index instead of the working tree. */
-    staged: z.boolean().optional()
+    staged: z.boolean().optional(),
+    /**
+     * The rename source of `path`, when the change is a rename (`git.status` /
+     * `git.commitFiles` report it). Without it a staged rename reads its original from the
+     * new path, which does not exist in HEAD, and the file appears entirely added.
+     */
+    oldPath: z.string().max(PLUGIN_GIT_REPO_PATH_MAX_LENGTH).optional()
   })
 )
 const diffResult = lazyZodSchema(() =>

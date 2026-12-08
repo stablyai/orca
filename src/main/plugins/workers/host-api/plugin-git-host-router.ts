@@ -73,17 +73,23 @@ export function parseWorktreeIdentityKey(
  *
  * @throws PluginHostCallError `unavailable` when the workspace belongs to a host this Orca cannot
  *   read (an SSH target, a paired server without the instance id that addresses its rows), and
- *   `action_failed` for a folder workspace, which has no Git repository.
+ *   `action_failed` for a folder workspace unless the caller opts into scanning it — a folder has
+ *   no Git repository of its own, but `git.workspaceRepos` lists the repositories inside it.
  */
 export async function resolveWorkspaceAddress(
   deps: PluginGitHostDeps,
-  workspaceId: string
+  workspaceId: string,
+  options: { allowFolderWorkspace?: boolean } = {}
 ): Promise<PluginWorkspaceAddress> {
   if (workspaceId.startsWith('folder:')) {
-    throw new PluginHostCallError(
-      'action_failed',
-      'this workspace is a folder, not a Git repository'
-    )
+    if (!options.allowFolderWorkspace) {
+      throw new PluginHostCallError(
+        'action_failed',
+        'this workspace is a folder, not a Git repository'
+      )
+    }
+    // The runtime resolves `id:folder:<id>` to the folder row; only the repository scan asks this.
+    return { kind: 'local', selector: `id:${workspaceId}` }
   }
   if (!workspaceId.startsWith('identity:')) {
     // A raw worktree id embeds its path and names a row of this machine's catalog only.
@@ -161,13 +167,17 @@ export async function callGitOnWorkspace<T = unknown>(
     /** Method params beyond the worktree selector. */
     params?: Record<string, unknown>
     signal?: AbortSignal
+    /** Accept a `folder:` workspace, for a method that scans its contents instead of reading a repo. */
+    allowFolderWorkspace?: boolean
   }
 ): Promise<T> {
   try {
     if (!isWorkspaceRelativeRepo(input.repo)) {
       throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
     }
-    const address = await resolveWorkspaceAddress(deps, input.workspaceId)
+    const address = await resolveWorkspaceAddress(deps, input.workspaceId, {
+      allowFolderWorkspace: input.allowFolderWorkspace
+    })
     // The worktree selector stays the workspace itself; `repoPath` names a repository inside it, so
     // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
     const repoParams = input.repo === '' ? {} : { repoPath: input.repo }
