@@ -65,6 +65,7 @@ import {
 } from './antigravity-host-acp'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import {
+  antigravityConfiguredModel,
   antigravityOwnPermissionGrantsFullAccess,
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
@@ -117,6 +118,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
+  configuredModel: (env) => antigravityConfiguredModel(env),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },

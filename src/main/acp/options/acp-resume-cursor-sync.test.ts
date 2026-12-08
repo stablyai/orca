@@ -3,7 +3,12 @@ import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-sess
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
-import { buildAcpHandshakeLink, syncAcpResumeCursor } from './acp-resume-cursor-sync'
+import { resolveConfiguredModelSelection } from './acp-configured-model'
+import {
+  buildAcpHandshakeLink,
+  completeAcpHandshakeLink,
+  syncAcpResumeCursor
+} from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -598,5 +603,130 @@ describe('buildAcpHandshakeLink linkId', () => {
     })
     expect(link.handle.nativeId).toBe(sessionId)
     expect(appendAgentSessionProviderHandleLink([], link)).toEqual([link])
+  })
+})
+
+describe('configured default model resolution', () => {
+  it('resolves name to family+level without marking picked, and never writes level onto another model', async () => {
+    const availableModels = [
+      { modelId: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
+      { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+      { modelId: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' },
+      { modelId: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)' }
+    ]
+    const makeSessionResponse = () => ({
+      sessionId: 'native-configured',
+      models: { currentModelId: 'gemini-4-neon-medium', availableModels },
+      configOptions: [
+        {
+          id: 'model',
+          category: 'model',
+          name: 'Model',
+          type: 'select' as const,
+          currentValue: 'gemini-4-neon',
+          options: [
+            { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+            { value: 'gemini-4-carbon', name: 'Gemini 4 Carbon' }
+          ]
+        },
+        {
+          id: 'thought_level',
+          category: 'thought_level',
+          name: 'Thought Level',
+          type: 'select' as const,
+          currentValue: 'medium',
+          options: [
+            { value: 'medium', name: 'Medium' },
+            { value: 'high', name: 'High' }
+          ]
+        }
+      ]
+    })
+
+    const run = async (
+      configuredModel: string,
+      opts?: { failModelWrite?: boolean; intendedModel?: string; intendedEffort?: string }
+    ) => {
+      const response = makeSessionResponse()
+      const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+      options.adoptSession(response, 'new')
+      const writes: [string, string][] = []
+      const connection = {
+        kept: false,
+        setConfigOption: async (configId: string, value: string) => {
+          writes.push([configId, value])
+          if (opts?.failModelWrite && configId === 'model') {
+            throw new Error('model switch rejected')
+          }
+          return {
+            configOptions: options.configOptions.map((opt) =>
+              opt.id === configId && opt.type === 'select' ? { ...opt, currentValue: value } : opt
+            )
+          }
+        },
+        setModel: async () => ({})
+      }
+      await completeAcpHandshakeLink(
+        {
+          launch: {
+            spec: ANTIGRAVITY_LAUNCH_SPEC,
+            configuredModel,
+            ...(opts?.intendedModel || opts?.intendedEffort
+              ? {
+                  intendedOptions: {
+                    ...(opts.intendedModel ? { model: opts.intendedModel } : {}),
+                    ...(opts.intendedEffort ? { effort: opts.intendedEffort } : {})
+                  }
+                }
+              : {}),
+            resume: null
+          } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+          connection: connection as unknown as Parameters<
+            typeof completeAcpHandshakeLink
+          >[0]['connection'],
+          options,
+          acquire: { fence: 1 },
+          deps: { now: () => 1_000 },
+          signal: new AbortController().signal
+        },
+        { kind: 'new', sessionId: response.sessionId, response },
+        null
+      )
+      return { writes, options }
+    }
+
+    // Display name resolves to family + level, writes without notePick, and reports as configured default.
+    const applied = await run('Gemini 4 Carbon (High)')
+    expect(applied.writes).toEqual([
+      ['model', 'gemini-4-carbon'],
+      ['thought_level', 'high']
+    ])
+    expect(applied.options.configuredDefault()).toEqual({
+      modelId: 'gemini-4-carbon',
+      effort: 'high'
+    })
+
+    // Failed model write keeps agy's default and never writes Carbon's High level onto Neon.
+    const failed = await run('Gemini 4 Carbon (High)', { failModelWrite: true })
+    expect(failed.writes).toEqual([['model', 'gemini-4-carbon']])
+    expect(failed.options.read().current).toMatchObject({
+      model: 'gemini-4-neon',
+      effort: 'medium'
+    })
+
+    // Explicit model pick skips configured default completely; unlisted name does nothing.
+    expect(
+      (await run('Gemini 4 Carbon (High)', { intendedModel: 'gemini-4-neon' })).writes
+    ).toEqual([])
+    expect((await run('Unlisted Model (High)')).writes).toEqual([])
+    expect(
+      resolveConfiguredModelSelection({
+        configuredModel: 'gemini-4-carbon-high',
+        availableModels,
+        listed: applied.options.read().models,
+        listedSelection: ANTIGRAVITY_LAUNCH_SPEC.dialect.listedSelection,
+        hasSavedEffort: true
+      })
+    ).toEqual({ model: 'gemini-4-carbon' })
   })
 })

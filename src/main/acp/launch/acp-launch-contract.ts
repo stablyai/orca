@@ -151,6 +151,8 @@ export type AcpLaunchSpec = {
   ): string[]
   /** Whether `permissionMode === 'own'` launches with full-access flags per the agent's own config. */
   ownPermissionGrantsFullAccess?(env: Readonly<Record<string, string>>): Promise<boolean>
+  /** The agent's own configured default model for an unpicked new chat, if any. */
+  configuredModel?(env: Readonly<Record<string, string>>): Promise<string | undefined>
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */

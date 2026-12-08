@@ -43,16 +43,7 @@ import {
   type AcpInstructionsLaunchFields
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
-import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
-
-/** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
-export function acpProcessEnvironment(
-  launch: Pick<AcpStructuredLaunch, 'spec' | 'env' | 'envToDelete'>
-): { env: Record<string, string>; envToDelete: string[] } {
-  return launch.spec.sharedToolProcess
-    ? withoutCallerIdentity(launch.env, launch.envToDelete)
-    : { env: launch.env, envToDelete: launch.envToDelete }
-}
+export { acpProcessEnvironment } from './acp-launch-invocation'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpInstructionsLaunchFields &
@@ -79,6 +70,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     toolsKey?: string
     /** The saved model the launch line carries. */
     launchModel?: string
+    /** The agent's own configured default model for an unpicked new chat. */
+    configuredModel?: string
     /** The chat's saved model and effort picks, carried for replacement restoration. */
     intendedOptions?: { model?: string; effort?: string }
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
@@ -114,16 +107,13 @@ export type AcpStructuredLaunchPartDeps = {
   dataDirectory: string
 } & Pick<skillRoots.AcpLaunchVisualsDeps, 'logger'>
 
-export type {
-  AcpLaunchInvocation,
-  AcpLaunchInvocationDeps,
-  AcpLaunchSettings
-} from './acp-launch-invocation'
 import {
   resolveAcpLaunchUserOverrides,
   type AcpLaunchInvocation,
-  type AcpLaunchInvocationDeps
+  type AcpLaunchInvocationDeps,
+  type AcpLaunchSettings
 } from './acp-launch-invocation'
+export type { AcpLaunchInvocation, AcpLaunchInvocationDeps, AcpLaunchSettings }
 
 /** Resolve chats and probes consistently; optionally refresh once after a missing-program lookup. */
 export function resolveAcpLaunchInvocation(
@@ -216,14 +206,17 @@ export function acpStructuredLaunchPart(
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
-    const versioned = await resolveAcpVersionedSpec(
+    const {
+      probedVersion,
+      launchedVersion,
+      spec: effectiveSpec
+    } = await resolveAcpVersionedSpec(
       invocation,
       basis,
       { cwd, chat: identity.sessionId, wantVersion: roots.length > 0 },
       deps.probeVersion
     )
-    const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
+    const { userArgs, kept, fullAccess, configuredModel } = await resolveAcpLaunchUserOverrides(
       invocation,
       basis,
       deps.resolveLaunchArgs,
@@ -239,8 +232,7 @@ export function acpStructuredLaunchPart(
       envToDelete,
       inherited
     })
-    const loaded = skill?.loaded ?? []
-    const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
+    const skillLoaded = visuals && skill?.loaded.includes(visuals.skill) ? visuals : null
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
@@ -249,40 +241,38 @@ export function acpStructuredLaunchPart(
       inherited,
       launchedVersion
     })
-    const { tools, toolsOff } = mcp
-    const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
-    const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
+    const own = await basis.instructions(
+      linkedSkillsSection(
+        linked.projects,
+        linkedRoot && skill?.loaded.includes(linkedRoot) ? [] : linked.projects
+      )
+    )
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
       {
         sessionId: identity.sessionId,
-        text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
+        text: mcp.toolsOff
+          ? [own, botToolsOffInstruction(mcp.toolsOff)].filter(Boolean).join('\n\n')
+          : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
         version: probedVersion
       },
       visuals && !skillLoaded ? visuals : null
     )
-    const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
-    const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
+    const launched = overlayLaunchEnvironment(afterSkill, process.platform, delivered.launch?.env)
     const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
       spec,
       deps.dataDirectory,
       mcp,
       { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }
     )
-    const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
-    // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
-      ...userArgs,
-      ...(skill?.args ?? []),
-      ...(instructions?.args ?? [])
-    ]
+    const model =
+      spec.launchesWithModel && !agentSessionProviderHandleChainHead(record.providerHandleChain)
+        ? record.options?.model
+        : undefined
     return {
       launch: {
         spec: effectiveSpec,
@@ -291,16 +281,23 @@ export function acpStructuredLaunchPart(
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
         command,
         prefixArgs,
-        args: [...prefixArgs, ...args],
+        args: [
+          ...prefixArgs,
+          ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
+          ...userArgs,
+          ...(skill?.args ?? []),
+          ...(delivered.launch?.args ?? [])
+        ],
         fullAccess,
-        ...acpInstructionsLaunchFields(instructions),
+        ...acpInstructionsLaunchFields(delivered.launch),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
-        ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
+        ...(mcp.tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
         ...(toolsKey ? { toolsKey } : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
-        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
+        ...(mcp.tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
+        ...(configuredModel ? { configuredModel } : {}),
         ...(record.options?.model || record.options?.effort
           ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
           : {}),
@@ -319,7 +316,7 @@ export function acpStructuredLaunchPart(
       env: launchMcp.withDirectBridgedMcpEnv(
         spec,
         visualsEnv.withNativeChatVisualsEnv(
-          withSessionMcpToolsEnv(launched.env, tools),
+          withSessionMcpToolsEnv(launched.env, mcp.tools),
           visualsLoaded
         )
       ),

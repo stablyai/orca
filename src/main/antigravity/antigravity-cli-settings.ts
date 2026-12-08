@@ -22,7 +22,7 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = { toolPermission?: string }
+export type AntigravityCliUserSettings = { toolPermission?: string; model?: string }
 
 function expandHomePath(
   value: string,
@@ -76,8 +76,14 @@ export async function readAntigravityCliSettings(
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     return null
   }
-  const raw = 'toolPermission' in parsed ? parsed.toolPermission : undefined
-  return typeof raw === 'string' && raw.trim() ? { toolPermission: raw.trim() } : {}
+  const rawToolPermission = 'toolPermission' in parsed ? parsed.toolPermission : undefined
+  const rawModel = 'model' in parsed ? parsed.model : undefined
+  return {
+    ...(typeof rawToolPermission === 'string' && rawToolPermission.trim()
+      ? { toolPermission: rawToolPermission.trim() }
+      : {}),
+    ...(typeof rawModel === 'string' && rawModel.trim() ? { model: rawModel.trim() } : {})
+  }
 }
 
 /** Whether the user's host `antigravity-cli/settings.json` sets `toolPermission: "always-proceed"`. */
@@ -87,6 +93,15 @@ export async function antigravityOwnPermissionGrantsFullAccess(
 ): Promise<boolean> {
   const settings = await readAntigravityCliSettings(antigravityUserHome(env, platform))
   return settings?.toolPermission === 'always-proceed'
+}
+
+/** The model configured in the user's host `antigravity-cli/settings.json`, if any. */
+export async function antigravityConfiguredModel(
+  env: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
+  const settings = await readAntigravityCliSettings(antigravityUserHome(env, platform))
+  return settings?.model
 }
 
 function resolveLaunchPathValue(
