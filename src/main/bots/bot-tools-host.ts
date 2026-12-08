@@ -152,7 +152,9 @@ export async function botToolProblems(
     Boolean(id && (reader.oauth(id) || reader.unreadable(id)))
   const servers = candidates.filter((s) => !('url' in s && skipCred(s.credential)))
   // Another agent has no CLI check, so its rows show no problem, as a Claude or Codex row it confirmed.
-  if (!hasBotToolsCli(cli) || (cli.agent === 'codex' ? candidates : servers).length === 0) {
+  // Nothing to check starts nothing: a signed-in tool's loaded-config clash shows only from a check
+  // that starts Codex for another tool anyway.
+  if (servers.length === 0 || !hasBotToolsCli(cli)) {
     return taken
   }
   signal?.throwIfAborted()

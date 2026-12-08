@@ -19,9 +19,10 @@ import { installFakeSealingStore } from './tool-relay/bot-tool-relay.test-fixtur
 const server = vi.hoisted(() => {
   const state: {
     loaded: Record<string, unknown>
+    sessions: number
     calls: { method: string; params: Record<string, unknown> }[]
     answer: ((method: string) => unknown) | null
-  } = { loaded: {}, calls: [], answer: null }
+  } = { loaded: {}, sessions: 0, calls: [], answer: null }
   return state
 })
 
@@ -30,8 +31,9 @@ vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
   runCodexAppServerSession: async (
     _invocation: unknown,
     body: (rpc: CodexAppServerRpc) => Promise<unknown>
-  ) =>
-    body({
+  ) => {
+    server.sessions += 1
+    return body({
       notify: () => {},
       request: async (method, params = {}) => {
         server.calls.push({ method, params })
@@ -56,6 +58,7 @@ vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
         throw new Error(`Unexpected ${method}`)
       }
     })
+  }
 }))
 
 let cli: BotToolsCli
@@ -73,6 +76,7 @@ beforeEach(async () => {
     accountHome: null
   }
   server.loaded = {}
+  server.sessions = 0
   server.calls = []
   server.answer = null
   await addBotTool(cli, { name: 'notion', url: 'https://notion.example/mcp' })
@@ -91,7 +95,7 @@ const taken = (name: string) => ({
 })
 const opens = () => server.calls.filter(({ method }) => method === 'thread/start')
 
-it('checks a signed-in-only URL tool’s loaded name without opening a thread', async () => {
+it('starts no Codex for signed-in-only URL tools, and shows their clash when it starts anyway', async () => {
   await rm(cli.folder, { recursive: true, force: true })
   useBotToolCredentialsRoot(join(cli.folder, 'credentials'))
   installFakeSealingStore()
@@ -107,12 +111,15 @@ it('checks a signed-in-only URL tool’s loaded name without opening a thread', 
     grant: (current?.grant ?? 0) + 1,
     record: { resource: url, tokens: { access_token: 'fixture-token', token_type: 'bearer' } }
   }))
-  expect(await botToolProblems(cli)).toEqual({})
-  expect(server.calls.map(({ method }) => method)).toEqual(['config/read'])
-  server.calls = []
   server.loaded = { notion: { command: 'owner-server' } }
+  expect(await botToolProblems(cli)).toEqual({})
+  expect(await botToolProblems(cli, { remote: true })).toEqual({})
+  expect(server.sessions).toBe(0)
+
+  await addBotTool(cli, { name: 'docs', command: 'bot-server', args: [] })
   expect(await botToolProblems(cli)).toEqual({ notion: taken('notion') })
-  expect(server.calls.map(({ method }) => method)).toEqual(['config/read'])
+  expect(server.sessions).toBe(1)
+  expect(opens()).toHaveLength(1)
 })
 
 it('reports a loaded-config clash instead of the inherited server’s connected status', async () => {
