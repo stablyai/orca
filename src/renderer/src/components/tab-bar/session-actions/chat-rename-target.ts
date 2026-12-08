@@ -10,7 +10,20 @@ import { findRenamableUnifiedTab } from '@/store/terminals/tabs/presentation/ren
 
 export function captureChatRenameTarget(tab: Tab, returnFocus: Element | null) {
   const { owner, savedName } = resolveStructuredChatTabName(tab, useAppStore.getState())
-  return { tab, owner, initialName: savedName ?? tab.label, returnFocus }
+  const slot = returnFocus?.closest('[data-tab-strip-slot]')
+  const wasCloseButton = returnFocus?.matches('[data-tab-close-button]')
+  function getReturnFocus(): HTMLElement | null {
+    if (returnFocus instanceof HTMLElement && returnFocus.isConnected) {
+      return returnFocus
+    }
+    if (!slot?.isConnected) {
+      return null
+    }
+    // Opening the tab menu replaces the hover-card trigger, but keeps its strip slot.
+    const close = wasCloseButton ? slot.querySelector<HTMLElement>('[data-tab-close-button]') : null
+    return close ?? slot.querySelector<HTMLElement>('[data-tab-id]')
+  }
+  return { tab, owner, initialName: savedName ?? tab.label, getReturnFocus }
 }
 
 export type ChatRenameTarget = ReturnType<typeof captureChatRenameTarget>

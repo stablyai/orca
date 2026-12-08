@@ -41,9 +41,10 @@ export function ChatRenameDialog({
           inputRef.current?.select()
         }}
         onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          if (target.returnFocus instanceof HTMLElement && target.returnFocus.isConnected) {
-            target.returnFocus.focus({ preventScroll: true })
+          const element = target.getReturnFocus()
+          if (element) {
+            event.preventDefault()
+            element.focus({ preventScroll: true })
           }
         }}
       >
