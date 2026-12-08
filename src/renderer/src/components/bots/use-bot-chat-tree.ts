@@ -9,6 +9,7 @@ import {
   orderBotChats,
   type BotChatTreeChat,
   type BotChatTreeRead,
+  type BotChatWorkspaceLink,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
 import { botChatTreeCursor, mergeShownFinished } from '../../../../shared/bots/bot-chat-tree-model'
@@ -34,6 +35,7 @@ export type BotChatTree = {
   chats: BotChatTreeChat[]
   /** Each of the bot's workspaces by the chat it sits under. */
   workspaceChats: Record<string, string>
+  workspaceLinks?: BotChatWorkspaceLink[]
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
   /** Whether the chats have been read. */
@@ -253,6 +255,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   return {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
+    workspaceLinks: read?.workspaceLinks,
     loadMore,
     state,
     refreshFailed,

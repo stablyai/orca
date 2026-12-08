@@ -36,6 +36,14 @@ import { useBotSidebarPaging } from './bot-sidebar-paging'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useBotsRevealSettle } from './bots-sidebar-reveal-context'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import { placeLinkedWorkspaces } from '../../../../shared/bots/bot-linked-workspace-placement'
+import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+
+const NO_LINKED_ROOTS: Worktree[] = []
 
 // The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
 export const BOT_WORKSPACE_LINE_INDENT = 19
@@ -85,7 +93,30 @@ export function BotSidebarEntry({
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
   const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(home)
+  const tree = useBotOwnChatTree(botListsUnderRow({ folded, hostDown: offline }) ? bot : null)
+  const catalog = useAppStore((s) => (tree.workspaceLinks ? selectWorktreesByRepo(s) : undefined))
+  const { workspaceLinks, workspaceChats } = tree
+  const placement = useMemo(() => {
+    if (!catalog || !workspaceLinks?.length) {
+      return { roots: NO_LINKED_ROOTS, workspaceChats, linkedChats: undefined }
+    }
+    return placeLinkedWorkspaces(
+      workspaceLinks,
+      getIndexedAllWorktrees(catalog),
+      workspaceChats,
+      (worktree) =>
+        !worktree.isArchived &&
+        !isWorktreeRetiredByRemoval(worktree) &&
+        parseExecutionHostId(worktree.hostId)?.kind !== 'ssh' &&
+        worktreeOwnerHostIds(worktree).includes(bot.hostId)
+          ? worktree
+          : undefined
+    )
+  }, [bot.hostId, catalog, workspaceLinks, workspaceChats])
+  const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(
+    home,
+    placement.roots
+  )
   const ordered = useBotWorkspaceOrder(childWorktrees)
   // The open workspace's line, or the line it is nested under, so that line stays listed too.
   const activeLine = useMemo(() => {
@@ -103,7 +134,12 @@ export function BotSidebarEntry({
   const sleepingIds = useAppStore((s) =>
     hideSleeping
       ? ordered
-          .filter((worktree) => worktree !== activeLine && selectIsSleepingWorktree(s, worktree.id))
+          .filter(
+            (worktree) =>
+              worktree !== activeLine &&
+              !placement.roots.includes(worktree) &&
+              selectIsSleepingWorktree(s, worktree.id)
+          )
           .map((worktree) => worktree.id)
           .join('\n')
       : ''
@@ -174,6 +210,8 @@ export function BotSidebarEntry({
         >
           <BotSidebarList
             bot={bot}
+            chatTree={{ ...tree, workspaceChats: placement.workspaceChats }}
+            linkedChats={placement.linkedChats}
             workspaces={workspaces}
             allWorkspaces={ordered}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -191,6 +229,8 @@ export function BotSidebarEntry({
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
 function BotSidebarList({
   bot,
+  chatTree,
+  linkedChats,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -199,6 +239,8 @@ function BotSidebarList({
   onOpen
 }: {
   bot: Bot
+  chatTree: ReturnType<typeof useBotOwnChatTree>
+  linkedChats: ReadonlySet<string> | undefined
   workspaces: Worktree[]
   /** Every worker line, sleeping ones too, for what the fold of old chats must see. */
   allWorkspaces: readonly Worktree[]
@@ -208,7 +250,6 @@ function BotSidebarList({
   onOpen: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const chatTree = useBotOwnChatTree(bot)
   const entryKey = botSidebarEntryKey(bot)
   useEffect(() => {
     if (chatTree.state === 'ready') {
@@ -237,6 +278,7 @@ function BotSidebarList({
         allWorkspaces={allWorkspaces}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         activeLine={activeLine}
+        linkedChats={linkedChats}
         steps={chatSteps}
         onStep={setChatSteps}
         showOlder={showOlderChats}

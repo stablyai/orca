@@ -41,6 +41,9 @@ import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
 import { hostBotsKey } from './host-bots-read'
 import { hostBotTreeKey, type HostBotChatTrees } from './bot-chat-tree-reads'
+import { asHostWorktree } from '../worktree/catalog/host-worktree-from-row'
+import { placeLinkedWorkspaces } from '../../../src/shared/bots/bot-linked-workspace-placement'
+import { isWorktreeRetiredByRemoval } from '../../../src/shared/worktree/removal/removal-visibility'
 
 export type HostBotSectionInputs = {
   /** Every live row on the host page, unfiltered, so a bot's lines show whatever the filters hide. */
@@ -185,12 +188,22 @@ export function drawHostBotEntries(
       continue
     }
     const { bot } = entry
+    const tree = query || offline ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
+    const placement =
+      tree && tree !== 'loading'
+        ? placeLinkedWorkspaces(tree.workspaceLinks, hostRows, tree.workspaceChats, (row) =>
+            hostOf(row) === hostId && !row.isArchived && !isWorktreeRetiredByRemoval(row)
+              ? { id: row.worktreeId, instanceId: row.worktreeInstanceId }
+              : undefined
+          )
+        : undefined
     const { workers, allLines, lines, branches } = hostBotWorkerLines({
       listing,
       homeRow: home.row,
       lineage: lineageOf(),
       drawRow: shown,
-      paused: bot.paused
+      paused: bot.paused,
+      linkedRoots: placement?.roots.map((row) => asHostWorktree(row, hostId))
     })
     if (listing.hideBotCreated) {
       allLines.forEach((line) => listed.add(identity(line.row)))
@@ -226,13 +239,13 @@ export function drawHostBotEntries(
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
     // Searching lists the matching workspaces flat, as before chats; otherwise its chats, once read. A
     // down host's last tree is not live, and its bot lists nothing.
-    const tree = query || offline ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     // Until its first read lands it lists nothing, so its rows don't swap under you.
     const chatItems =
       tree === 'loading'
         ? []
         : hostBotChatItems({
-            tree,
+            tree: tree && placement ? { ...tree, workspaceChats: placement.workspaceChats } : tree,
+            linkedChats: placement?.linkedChats,
             branches: branches.map((branch) => ({ id: branch.id, lines: branch.lines.map(place) })),
             home: drawnHome,
             homeIdentity: identity(home.row),

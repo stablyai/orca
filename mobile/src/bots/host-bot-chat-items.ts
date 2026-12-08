@@ -13,6 +13,7 @@ import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-lis
 import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './host-bot-worker-lines'
 import type { HostBotChatTree } from './bot-chat-tree-reads'
+import { getWorktreeRowIdentity } from '../worktree/row-presentation/worktree-host-row-identity'
 
 /** A chat the list shows under its bot: one that needs a look now. */
 function listsUnderBot(chat: BotChatTreeChat): boolean {
@@ -23,6 +24,7 @@ function listsUnderBot(chat: BotChatTreeChat): boolean {
  *  so the bot keeps its flat workspace lines. */
 export function hostBotChatItems(args: {
   tree: HostBotChatTree | undefined
+  linkedChats?: ReadonlySet<string>
   /** The bot's shown workers in the list's order, placed (host pills, dimming). */
   branches: readonly HostBotWorkerBranch[]
   /** The bot's home row, which its chat and paging rows are drawn over. */
@@ -44,6 +46,7 @@ export function hostBotChatItems(args: {
     chats: tree.chats,
     workspaces: args.branches,
     workspaceChats: tree.workspaceChats,
+    linkedChats: args.linkedChats,
     foldOf: (chatId) => args.folds[keyOf(chatId)],
     stepsOf: (chatId) => args.steps[keyOf(chatId)] ?? 0,
     activeLineId: args.branches.find((branch) => branch.lines[0]?.row.isActive)?.id ?? null
@@ -56,6 +59,7 @@ export function hostBotChatItems(args: {
       row: line.row,
       view: {
         ...line.view,
+        sectionListKey: `bot-workspace:${args.homeIdentity}:${getWorktreeRowIdentity(line.row)}`,
         botChatLine: {
           depth: line.view.projectGroupDepth ?? 1,
           // The note is the worker's own; its children carry none.
@@ -69,7 +73,7 @@ export function hostBotChatItems(args: {
   const liveIds = botLiveWorkspaceIds(tree.chats)
   for (const chatView of view.chats) {
     const { chat } = chatView
-    if (!listsUnderBot(chat)) {
+    if (!listsUnderBot(chat) && !args.linkedChats?.has(chat.chatId)) {
       // A chat left out (Home Chat, or a quiet one) still lists its live and open workers, flat
       // under the bot, so one waiting on you can be reached.
       for (const branch of chatView.lines) {

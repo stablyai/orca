@@ -107,6 +107,7 @@ export function hostBotWorkerLines(args: {
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
   paused: boolean
+  linkedRoots?: readonly HostWorktree[]
 }): {
   /** The bot's own workers, which its fold counts. */
   workers: Worktree[]
@@ -120,7 +121,8 @@ export function hostBotWorkerLines(args: {
   const { rowByIdentity, hostOf } = lineage
   const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
     composeWorktreeHostIdentity(hostOf(args.homeRow), args.homeRow.worktreeId),
-    lineage.childrenByParentIdentity
+    lineage.childrenByParentIdentity,
+    args.linkedRoots
   )
   // The phone keeps an older host's lineage loops; a line is drawn once.
   const seen = new Set<string>()
@@ -162,14 +164,17 @@ export function hostBotWorkerLines(args: {
     }
     return lines
   }
+  const linkedRootIds = new Set(args.linkedRoots?.map(getWorktreeHostIdentity))
   const byRoot = childWorktrees.map((worktree) => ({
     root: rowByIdentity.get(getWorktreeHostIdentity(worktree)),
+    linked: linkedRootIds.has(getWorktreeHostIdentity(worktree)),
     lines: addLines(worktree, 1, [])
   }))
   // Hide sleeping workers drops a sleeping worker with its children, as the projects' Hide sleeping
   // does, but never the open line's branch (the drawn row's isActive is the host's or this phone's pick).
   const shown = byRoot.filter(
-    ({ root, lines }) =>
+    ({ root, lines, linked }) =>
+      linked ||
       !listing.view.hideSleepingWorkers ||
       !root ||
       isWorktreeActive(root) ||
@@ -177,7 +182,7 @@ export function hostBotWorkerLines(args: {
   )
   return {
     workers: byRoot.flatMap(({ root }) => root ?? []),
-    allLines: byRoot.flatMap(({ lines }) => lines),
+    allLines: byRoot.flatMap(({ lines, linked }) => (linked ? [] : lines)),
     lines: shown.flatMap(({ lines }) => lines),
     branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
   }

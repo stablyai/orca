@@ -22,11 +22,12 @@ export function getWorktreeActivityTime(worktree: Worktree): number {
  * sidebar's children by parent host identity (selectSidebarChildrenByParentIdentity). */
 export function getFolderWorkspaceChildWorktrees(
   folderIdentity: string,
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
+  linkedRoots: readonly Worktree[] = []
 ): FolderWorkspaceChildWorktrees {
   const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>) =>
     childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []
-  const roots = (childrenByParentIdentity.get(folderIdentity) ?? []).filter(
+  const roots = [...(childrenByParentIdentity.get(folderIdentity) ?? []), ...linkedRoots].filter(
     (child) => !child.isArchived
   )
   const { listedChildrenOf, descendantsByParentIdentity } = walkDescendants(roots, childrenOf)

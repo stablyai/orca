@@ -2,7 +2,12 @@
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentListVerdict } from '../../shared/agent-status/presentation/agent-list-status'
 import { handedAgentRows } from '../../shared/bots/bot-activity-handed-agents'
-import type { BotChatTreeRead, BotChatTreeWorker } from '../../shared/bots/bot-chat-tree'
+import type {
+  BotChatTreeChat,
+  BotChatTreeRead,
+  BotChatTreeWorker,
+  BotChatWorkspaceLink
+} from '../../shared/bots/bot-chat-tree'
 import {
   buildBotChatTree,
   placeBotChatDispatches,
@@ -32,6 +37,7 @@ import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
+import { readBotJiraWorkspaceLinks } from './bot-jira-workspace-links'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -47,6 +53,10 @@ export type BotChatTreeHost = BotActivityHost & {
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
   pairedServerCards?: (botId: string) => boolean
+  jiraWorkspaceLinks?: (
+    bot: Bot,
+    chats: readonly BotChatTreeChat[]
+  ) => Promise<BotChatWorkspaceLink[]>
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -223,6 +233,10 @@ export async function readBotChatTreeParts(
     homeWorkspaceIds: [...handedWorkspaces],
     page
   })
+  const workspaceLinks = page ? undefined : await host.jiraWorkspaceLinks?.(bot, built.chats)
+  if (workspaceLinks?.length) {
+    built.workspaceLinks = workspaceLinks
+  }
   const tree = host.pairedServerCards?.(bot.id)
     ? {
         ...built,
@@ -264,7 +278,8 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     agentListVerdicts: () => runtime.readAgentListPublication()?.verdicts,
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
     workerCache: runtime.botChatTreeWorkers,
-    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId)
+    pairedServerCards: (botId) => hasPairedServerCards(runtime.getOrchestrationDb(), botId),
+    jiraWorkspaceLinks: (bot, chats) => readBotJiraWorkspaceLinks(runtime, bot, chats)
   }
 }
 

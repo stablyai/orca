@@ -103,7 +103,11 @@ const chatSchema = lazyZodSchema(() =>
 
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
-  workspaceChats: salvagingRecord(z.string(), z.string())
+  workspaceChats: salvagingRecord(z.string(), z.string()),
+  workspaceLinks: salvagedOptional(
+    'workspaceLinks',
+    salvagingArray(z.object({ chatId: z.string(), instanceId: z.string() }))
+  )
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */
