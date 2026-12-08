@@ -5616,7 +5616,8 @@
             "ptyAllocationLimit": "Das System kann keine weiteren pty-Geräte zuweisen. Einige ungenutzte Terminals in Orca oder einem anderen Programm schließen und anschließend erneut versuchen.",
             "terminalProcessLimit": "Das System kann keinen weiteren Terminal-Prozess starten. Ungenutzte Terminals schließen oder ungenutzte Prozesse beenden und anschließend erneut versuchen.",
             "hostTerminalCap": "Auf dem Host laufen bereits so viele Terminals, wie Orca zulässt. Ein nicht mehr benötigtes Terminal schließen und anschließend erneut versuchen.",
-            "copyErrorDetails": "Fehlerdetails kopieren"
+            "copyErrorDetails": "Fehlerdetails kopieren",
+            "wslBridgeDistroMissing": "Die Dateien dieses Projekts liegen in dieser Distribution. Wenn du sie entfernt hast, installiere oder importiere sie erneut, oder entferne das Projekt aus Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Konsolenlimit von Git Bash erreicht",
@@ -13262,7 +13263,9 @@
           "runtimeSessionWarning": "Für {{value0}} wird die Ausführung in der aktuellen Laufzeitumgebung fortgesetzt. Vor dem Fortfahren Aufgaben abschließen lassen oder Terminals neu starten.",
           "pendingRuntimeChange": "Änderung der Laufzeitumgebung ausstehend. Neue Arbeiten im Projekt verwenden nach dem Anwenden die ausgewählte Laufzeitumgebung.",
           "cancel": "Abbrechen",
-          "applyRuntimeChange": "Änderung der Laufzeitumgebung anwenden"
+          "applyRuntimeChange": "Änderung der Laufzeitumgebung anwenden",
+          "distroMissingUnnamed": "Die WSL-Distribution dieses Projekts ist nicht installiert. Wähle eine installierte Distribution oder stelle dieses Projekt auf Windows um.",
+          "followsGlobalDefault": "Dieses Projekt folgt der Standardeinstellung unter Einstellungen > Projektlaufzeitumgebung."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 ist gesetzt – das Erstellen und Senden von Diagnosedateien ist deaktiviert.",
@@ -28086,9 +28089,7 @@
   },
   "wslDistroHold": {
     "terminalStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat Orca dieses Terminal nicht gestartet. Starte die Distribution und versuche es dann erneut.",
-    "terminalUnverifiable": "Orca konnte nicht prüfen, ob die WSL-Distribution {{distro}} läuft, und hat dieses Terminal daher nicht gestartet. Starte die Distribution und versuche es dann erneut.",
-    "terminalDistroMissing": "Die WSL-Distribution „{{distro}}“ ist nicht mehr installiert, daher kann Orca für dieses Projekt kein Terminal öffnen. Installiere oder importiere die Distribution erneut, oder entferne das Projekt aus Orca.",
-    "terminalDistroMissingUnnamed": "Die WSL-Distribution dieses Projekts ist nicht mehr installiert, daher kann Orca dafür kein Terminal öffnen. Installiere oder importiere die Distribution erneut, oder entferne das Projekt aus Orca."
+    "terminalUnverifiable": "Orca konnte nicht prüfen, ob die WSL-Distribution {{distro}} läuft, und hat dieses Terminal daher nicht gestartet. Starte die Distribution und versuche es dann erneut."
   },
   "bots": {
     "activity": {

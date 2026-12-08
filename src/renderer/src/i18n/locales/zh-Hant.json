@@ -5542,7 +5542,8 @@
             "ptyAllocationLimit": "系統無法再分配 pty 裝置。請在 Orca 或其他程式中關閉一些不用的終端機，然後重試。",
             "terminalProcessLimit": "系統無法再啟動終端機行程。請關閉不用的終端機或結束不用的行程，然後重試。",
             "hostTerminalCap": "主機上執行的終端機數量已達到 Orca 允許的上限。請關閉一個不再需要的終端機，然後重試。",
-            "copyErrorDetails": "複製錯誤詳細資訊"
+            "copyErrorDetails": "複製錯誤詳細資訊",
+            "wslBridgeDistroMissing": "此專案的檔案位於該發行版中。若已移除該發行版，請重新安裝或匯入，或從 Orca 移除此專案。"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已達到 Git Bash 主控台上限",
@@ -13084,7 +13085,9 @@
           "runtimeSessionWarning": "{{value0}} 會繼續在目前執行環境中執行。繼續前請等待任務完成或重新啟動終端機。",
           "pendingRuntimeChange": "執行環境變更待處理。套用後，此專案的新工作將使用所選執行環境。",
           "cancel": "取消",
-          "applyRuntimeChange": "套用執行環境變更"
+          "applyRuntimeChange": "套用執行環境變更",
+          "distroMissingUnnamed": "此專案的 WSL 發行版未安裝。請選擇已安裝的發行版，或將此專案切換到 Windows。",
+          "followsGlobalDefault": "此專案遵循「設定 > 專案執行環境」中的預設值。"
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "已設定 DO_NOT_TRACK=1，建立和傳送診斷檔案已停用。",
@@ -27688,9 +27691,7 @@
   },
   "wslDistroHold": {
     "terminalStopped": "WSL 發行版 {{distro}} 已停止，因此 Orca 沒有啟動此終端機。請啟動該發行版後重試。",
-    "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。",
-    "terminalDistroMissing": "WSL 發行版「{{distro}}」已不再安裝，因此 Orca 無法為此專案開啟終端機。請重新安裝或匯入該發行版，或從 Orca 移除此專案。",
-    "terminalDistroMissingUnnamed": "此專案的 WSL 發行版已不再安裝，因此 Orca 無法為其開啟終端機。請重新安裝或匯入該發行版，或從 Orca 移除此專案。"
+    "terminalUnverifiable": "Orca 無法確認 WSL 發行版 {{distro}} 是否正在執行，因此沒有啟動此終端機。請啟動該發行版後重試。"
   },
   "bots": {
     "whoCanAsk": {

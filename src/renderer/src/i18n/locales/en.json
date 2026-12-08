@@ -6174,7 +6174,8 @@
             "hostTerminalCap": "The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again.",
             "title": "Terminal issue",
             "errorTitle": "Terminal error",
-            "copyErrorDetails": "Copy error details"
+            "copyErrorDetails": "Copy error details",
+            "wslBridgeDistroMissing": "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash console limit reached",
@@ -13963,7 +13964,9 @@
           "runtimeSessionWarning": "{{value0}} will keep running in the current runtime. Let tasks finish or restart terminals before continuing.",
           "pendingRuntimeChange": "Runtime change pending. New project work will use the selected runtime after you apply.",
           "cancel": "Cancel",
-          "applyRuntimeChange": "Apply runtime change"
+          "applyRuntimeChange": "Apply runtime change",
+          "distroMissingUnnamed": "This project's WSL distro is not installed. Choose an installed distro or switch this project to Windows.",
+          "followsGlobalDefault": "This project follows the default in Settings > Project Runtime."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 is set — creating and sending diagnostic files is disabled.",
@@ -29426,9 +29429,7 @@
   },
   "wslDistroHold": {
     "terminalStopped": "The WSL distro {{distro}} is stopped, so Orca didn't start this terminal. Start the distro, then try again.",
-    "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again.",
-    "terminalDistroMissing": "The WSL distro \"{{distro}}\" is no longer installed, so Orca can't open a terminal for this project. Reinstall or import the distro, or remove the project from Orca.",
-    "terminalDistroMissingUnnamed": "This project's WSL distro is no longer installed, so Orca can't open a terminal for it. Reinstall or import the distro, or remove the project from Orca."
+    "terminalUnverifiable": "Orca couldn't check whether the WSL distro {{distro}} is running, so it didn't start this terminal. Start the distro, then try again."
   },
   "bots": {
     "connectorBrowser": {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A bridge project whose distro was unregistered is a user state: plain next steps, no issue link.
+// A project whose WSL distro isn't installed is a user state: the setting's next steps, no issue link.
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -8,40 +8,65 @@ import { TerminalErrorToast } from './TerminalErrorToast'
 
 afterEach(cleanup)
 
-function renderToast(error: string): HTMLElement {
+function renderToast(error: string, wslBridgeDistro: string | null = null): string {
   render(
     <TooltipProvider>
-      <TerminalErrorToast error={error} onDismiss={() => {}} />
+      <TerminalErrorToast error={error} wslBridgeDistro={wslBridgeDistro} onDismiss={() => {}} />
     </TooltipProvider>
   )
-  return screen.getByRole('alert')
+  return screen.getByRole('alert').textContent ?? ''
 }
 
-const refusal = terminalSpawnRepairRefusal({
-  projectId: 'repo-1',
-  preferredRuntime: { kind: 'wsl', distro: 'Ubuntu-24.04' },
-  reason: 'wsl-distro-missing',
-  source: 'project-override',
-  cacheKey: 'repo-1:repair:wsl-distro-missing:Ubuntu-24.04'
-})
+function refusal(source: 'project-override' | 'global-default'): string {
+  const text = terminalSpawnRepairRefusal({
+    projectId: 'p1',
+    preferredRuntime: { kind: 'wsl', distro: 'Ubuntu' },
+    reason: 'wsl-distro-missing',
+    source,
+    cacheKey: 'p1:repair:wsl-distro-missing:Ubuntu'
+  })
+  return `Error invoking remote method 'pty:spawn': Error: ${text}`
+}
 
-it('names the missing distro with its next steps and no issue link', () => {
-  const toast = renderToast(`Error invoking remote method 'pty:spawn': Error: ${refusal}`)
-  expect(toast.textContent).toContain(
-    'The WSL distro "Ubuntu-24.04" is no longer installed, so Orca can\'t open a terminal for this project. Reinstall or import the distro, or remove the project from Orca.'
-  )
-  expect(toast.textContent).not.toContain('wsl-distro-missing')
-  expect(toast.textContent).not.toContain('requires repair')
+const NOT_INSTALLED =
+  'Ubuntu is not installed in WSL. Choose an installed distro or switch this project to Windows.'
+const FOLLOWS_DEFAULT = 'This project follows the default in Settings > Project Runtime.'
+const SHARE_STEPS = 'reinstall or import it, or remove the project from Orca'
+
+it('gives a project override the setting copy, without share steps or an issue link', () => {
+  const text = renderToast(refusal('project-override'))
+  expect(text).toContain(NOT_INSTALLED)
+  expect(text).not.toContain(FOLLOWS_DEFAULT)
+  expect(text).not.toContain(SHARE_STEPS)
+  expect(text).not.toContain('wsl-distro-missing')
   expect(screen.queryByText('file an issue')).toBeNull()
 })
 
-it('explains a refusal from an older host that did not name the distro', () => {
-  const toast = renderToast(
+it('names the global default as the setting to change', () => {
+  const text = renderToast(refusal('global-default'))
+  expect(text).toContain(NOT_INSTALLED)
+  expect(text).toContain(FOLLOWS_DEFAULT)
+  expect(screen.queryByText('file an issue')).toBeNull()
+})
+
+it('adds reinstall-or-remove steps for a project opened from that distro share', () => {
+  const text = renderToast(refusal('project-override'), 'Ubuntu')
+  expect(text).toContain(NOT_INSTALLED)
+  expect(text).toContain(SHARE_STEPS)
+})
+
+it('explains the bare code from an older host', () => {
+  const text = renderToast(
     'Project runtime requires repair before terminal spawn: wsl-distro-missing'
   )
-  expect(toast.textContent).toContain("This project's WSL distro is no longer installed")
-  expect(toast.textContent).not.toContain('wsl-distro-missing')
+  expect(text).toContain("This project's WSL distro is not installed.")
+  expect(text).not.toContain('wsl-distro-missing')
   expect(screen.queryByText('file an issue')).toBeNull()
+})
+
+it('keeps the issue link when another error shares the pane', () => {
+  renderToast(`${refusal('project-override')}\nFailed to spawn shell "pwsh.exe": spawn ENOENT`)
+  expect(screen.getByText('file an issue')).toBeTruthy()
 })
 
 it('keeps the issue link for an unrelated spawn error', () => {

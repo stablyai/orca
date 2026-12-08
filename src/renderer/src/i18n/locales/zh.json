@@ -4782,7 +4782,8 @@
             "terminalProcessLimit": "系统无法再启动终端进程，请关闭不用的终端或退出不用的进程，然后重试",
             "hostTerminalCap": "主机上运行的终端数量已达到 Orca 允许的上限，请关闭一个不再需要的终端，然后重试",
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Orca 无法在此重新附加它，请打开新终端以继续",
-            "copyErrorDetails": "复制错误详情"
+            "copyErrorDetails": "复制错误详情",
+            "wslBridgeDistroMissing": "此项目的文件位于该发行版中。若已移除该发行版，请重新安装或导入，或从 Orca 中移除此项目"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已达到 Git Bash 控制台上限",
@@ -12379,7 +12380,9 @@
           "runtimeSessionWarning": "{{value0}}会继续在当前运行时中运行，继续前请等待任务完成或重启终端",
           "pendingRuntimeChange": "运行时更改待处理，应用后，新项目工作将使用所选运行时",
           "cancel": "取消",
-          "applyRuntimeChange": "应用运行时更改"
+          "applyRuntimeChange": "应用运行时更改",
+          "distroMissingUnnamed": "此项目的 WSL 发行版未安装，请选择已安装的发行版，或将此项目切换到 Windows",
+          "followsGlobalDefault": "此项目遵循“设置 > 项目运行时”中的默认值"
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "已设置 DO_NOT_TRACK=1，创建和发送诊断文件已停用",
@@ -27758,9 +27761,7 @@
   },
   "wslDistroHold": {
     "terminalStopped": "WSL 发行版 {{distro}} 已停止，因此 Orca 没有启动此终端。请启动该发行版后重试",
-    "terminalUnverifiable": "Orca 无法确认 WSL 发行版 {{distro}} 是否正在运行，因此没有启动此终端。请启动该发行版后重试",
-    "terminalDistroMissing": "WSL 发行版“{{distro}}”已不再安装，因此 Orca 无法为此项目打开终端。请重新安装或导入该发行版，或从 Orca 中移除此项目。",
-    "terminalDistroMissingUnnamed": "此项目的 WSL 发行版已不再安装，因此 Orca 无法为其打开终端。请重新安装或导入该发行版，或从 Orca 中移除此项目。"
+    "terminalUnverifiable": "Orca 无法确认 WSL 发行版 {{distro}} 是否正在运行，因此没有启动此终端。请启动该发行版后重试"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一个浏览器标签页",

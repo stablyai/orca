@@ -8994,7 +8994,9 @@
           "runtimeSessionWarning": "{{value0}} continuará em execução no runtime atual. Deixe as tarefas terminarem ou reinicie os terminais antes de continuar.",
           "pendingRuntimeChange": "Alteração de runtime pendente. O novo trabalho do projeto usará o runtime selecionado depois que você aplicar.",
           "cancel": "Cancelar",
-          "applyRuntimeChange": "Aplicar alteração de runtime"
+          "applyRuntimeChange": "Aplicar alteração de runtime",
+          "distroMissingUnnamed": "A distribuição WSL deste projeto não está instalada. Escolha uma distribuição instalada ou mude este projeto para o Windows.",
+          "followsGlobalDefault": "Este projeto segue o padrão em Configurações > Runtime do projeto."
         },
         "ssh": {
           "search": {
@@ -18619,7 +18621,8 @@
             "ptyAllocationLimit": "Seu sistema não consegue alocar mais dispositivos pty. Feche alguns terminais que você não está usando, no Orca ou em outro programa, e tente novamente.",
             "terminalProcessLimit": "Seu sistema não consegue iniciar outro processo de terminal. Feche terminais ou processos sem uso e tente novamente.",
             "hostTerminalCap": "O host já está executando o máximo de terminais permitido pelo Orca. Feche um terminal de que não precisa mais e tente novamente.",
-            "copyErrorDetails": "Copiar detalhes do erro"
+            "copyErrorDetails": "Copiar detalhes do erro",
+            "wslBridgeDistroMissing": "Os arquivos deste projeto estão nessa distribuição. Se você a removeu, reinstale ou importe-a, ou remova o projeto do Orca."
           },
           "CloseTerminalDialog": {
             "1d1a7a9c1f": "Cancelar",
@@ -28559,9 +28562,7 @@
   },
   "wslDistroHold": {
     "terminalStopped": "A distribuição WSL {{distro}} está parada, então o Orca não iniciou este terminal. Inicie a distribuição e tente novamente.",
-    "terminalUnverifiable": "O Orca não conseguiu verificar se a distribuição WSL {{distro}} está em execução, então não iniciou este terminal. Inicie a distribuição e tente novamente.",
-    "terminalDistroMissing": "A distribuição WSL \"{{distro}}\" não está mais instalada, então o Orca não pode abrir um terminal para este projeto. Reinstale ou importe a distribuição, ou remova o projeto do Orca.",
-    "terminalDistroMissingUnnamed": "A distribuição WSL deste projeto não está mais instalada, então o Orca não pode abrir um terminal para ele. Reinstale ou importe a distribuição, ou remova o projeto do Orca."
+    "terminalUnverifiable": "O Orca não conseguiu verificar se a distribuição WSL {{distro}} está em execução, então não iniciou este terminal. Inicie a distribuição e tente novamente."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} está controlando uma aba do navegador",
