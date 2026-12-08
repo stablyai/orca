@@ -188,6 +188,7 @@ export function NativeChatUserMessageRow({
                 messageId={message.id}
                 markdown={shownMarkdown}
                 drawnMarkdown={drawn}
+                quotable={replyable}
                 structuredAttachments={structuredAttachments}
                 runtimeContext={runtimeContext}
                 onRefolded={onRefolded}
