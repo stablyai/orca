@@ -1,3 +1,7 @@
+import {
+  omitWorktreeRecordKey as omitKey,
+  setBoundedWorktreeRecordEntry
+} from '../bounded-worktree-record'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
@@ -231,21 +235,13 @@ export function createGitStatusActions(
           ? s.gitStatusHugeByWorktree
           : nextHuge
             ? { ...s.gitStatusHugeByWorktree, [worktreeId]: nextHuge }
-            : (() => {
-                const copy = { ...s.gitStatusHugeByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            : omitKey(s.gitStatusHugeByWorktree, worktreeId)
 
         const nextStatusHeadMap = statusHeadUnchanged
           ? s.gitStatusHeadByWorktree
           : nextStatusHead
             ? { ...s.gitStatusHeadByWorktree, [worktreeId]: nextStatusHead }
-            : (() => {
-                const copy = { ...s.gitStatusHeadByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            : omitKey(s.gitStatusHeadByWorktree, worktreeId)
         const nextBranchCompareSummaries = shouldInvalidateBranchCompare
           ? {
               ...s.gitBranchCompareSummaryByWorktree,
@@ -258,11 +254,7 @@ export function createGitStatusActions(
 
         const nextReadErrorMap = readErrorUnchanged
           ? s.gitStatusReadErrorByWorktree
-          : (() => {
-              const copy = { ...s.gitStatusReadErrorByWorktree }
-              delete copy[worktreeId]
-              return copy
-            })()
+          : omitKey(s.gitStatusReadErrorByWorktree, worktreeId)
 
         return {
           openFiles: nextOpenFiles,
@@ -276,7 +268,13 @@ export function createGitStatusActions(
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
           gitIgnoredPathsByWorktree: ignoredUnchanged
             ? s.gitIgnoredPathsByWorktree
-            : { ...s.gitIgnoredPathsByWorktree, [worktreeId]: nextIgnored },
+            : setBoundedWorktreeRecordEntry(
+                s.gitIgnoredPathsByWorktree,
+                worktreeId,
+                nextIgnored,
+                32,
+                s.activeWorktreeId
+              ),
           gitConflictOperationByWorktree: operationUnchanged
             ? s.gitConflictOperationByWorktree
             : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },

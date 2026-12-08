@@ -26,6 +26,7 @@ export function NewBotPictureButton({
   disabled = false,
   pencil = 'always',
   readOnly,
+  onLeaveForSettings,
   children
 }: {
   picture: NewBotPicture
@@ -40,6 +41,8 @@ export function NewBotPictureButton({
   pencil?: 'always' | 'hover'
   /** Shown in place of the button, e.g. the bot an update goes to, whose picture this dialog can't change. */
   readOnly?: React.ReactNode
+  /** Closes the host dialog (with unsaved-draft guard) before navigating to Settings › Accounts. */
+  onLeaveForSettings?: (afterClose: () => void) => void
   /** The name field, on the picture's row and centred on it. */
   children: React.ReactNode
 }): React.JSX.Element {
@@ -148,6 +151,14 @@ export function NewBotPictureButton({
                 uploadLink
                 intake={intake}
                 generate={generate}
+                onOpenSignIn={(openSettings) => {
+                  setOpen(false)
+                  if (onLeaveForSettings) {
+                    onLeaveForSettings(openSettings)
+                  } else {
+                    openSettings()
+                  }
+                }}
               />
             </div>
           </PopoverContent>

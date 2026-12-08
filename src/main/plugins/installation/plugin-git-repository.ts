@@ -9,11 +9,12 @@ import {
   pluginGitCloneArgs,
   pluginGitConfigArgs,
   pluginGitFetchBlobsUpToArgs,
-  pluginGitFetchCommitArgs,
+  pluginGitFetchRevisionArgs,
   pluginGitFetchObjectsArgs,
   pluginGitResolveUrlArgs,
   pluginGitSupportsBlobFetch
 } from '../../../shared/plugins/installation/plugin-git-arguments'
+import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
@@ -184,6 +185,10 @@ export async function readPluginGitCommit<T>(
   if (PLUGIN_COMMIT_PATTERN.test(ref) && !SHA1_COMMIT_PATTERN.test(ref)) {
     throw new Error('SHA-256 plugin repositories are not supported')
   }
+  // Why: a full ref is fetched as a refspec, where `:` or `*` would map or match other refs.
+  if (ref.startsWith('refs/') && !isSafePluginGitRef(ref)) {
+    throw new Error('invalid plugin Git ref')
+  }
   if (input.blobless && (await gitSupportsBlobFetch())) {
     try {
       return await readPluginGitCommitOnce({ ...input, ref }, read, true)
@@ -205,6 +210,8 @@ async function readPluginGitCommitOnce<T>(
 ): Promise<{ commit: string; value: T }> {
   const { ref } = input
   const exactCommit = PLUGIN_COMMIT_PATTERN.test(ref)
+  // Why fetch a full ref: `clone --branch` takes only a short branch or tag name.
+  const fetchesRevision = exactCommit || ref.startsWith('refs/')
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_CLONE_TEMP_PREFIX))
   const repository = join(temporaryRoot, 'repository')
   const hooks = join(temporaryRoot, 'no-hooks')
@@ -221,10 +228,10 @@ async function readPluginGitCommitOnce<T>(
   try {
     await mkdir(hooks)
     await mkdir(repository)
-    if (exactCommit) {
+    if (fetchesRevision) {
       await runPluginGit([...config, 'init', '--quiet', '--template=', repository], temporaryRoot)
       await runPluginGit([...config, 'remote', 'add', 'origin', input.url], repository)
-      await download(pluginGitFetchCommitArgs(ref, blobless))
+      await download(pluginGitFetchRevisionArgs(ref, blobless))
     } else {
       await download(
         pluginGitCloneArgs(input.url, ref, repository, blobless),
@@ -232,7 +239,7 @@ async function readPluginGitCommitOnce<T>(
       )
     }
     const commit = await runPluginGit(
-      ['rev-parse', '--verify', `${exactCommit ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
+      ['rev-parse', '--verify', `${fetchesRevision ? 'FETCH_HEAD' : 'HEAD'}^{commit}`],
       repository
     )
     if (!SHA1_COMMIT_PATTERN.test(commit)) {

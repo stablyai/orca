@@ -42,3 +42,36 @@ it('still flags non-subject :has() with a broad subject while allowing class-sco
   expect(findHasRestyleProblems('.group:has(.active) > div { color: red; }')).toHaveLength(1)
   expect(findHasRestyleProblems('.group:has(.active) > .item { color: red; }')).toEqual([])
 })
+
+it('flags :has() anchored on document root or app-shell containers', () => {
+  const flagged = [
+    ':root:has(.dark) { color: red; }',
+    'html:has([data-modal]) .panel { opacity: 0.5; }',
+    'body:has([data-modal-overlay]) [data-sonner-toaster] { z-index: 49; }',
+    '#root:has(.active) .bar { display: none; }',
+    '.app-layout:has(.overlay) { overflow: hidden; }',
+    '.app-shell-frame[data-shell-card]:not(:has(~ [data-orca-status-bar])) :is([data-workspace-shell-content], [data-settings-card]) { margin-bottom: 6px; }',
+    '[data-shell-card] [data-workspace-shell-content]:has([data-settings-sidebar]) { border: none; }',
+    '[data-shell-card] [data-workspace-shell-content]:has([data-settings-sidebar])::before { background: transparent; }',
+    '[data-shell-card] [data-app-left-column]:has([data-sidebar-tinted]) .titlebar-left { box-shadow: none; }',
+    '[data-app-page-column]:has(.banner) { padding-top: 8px; }',
+    ':is(body, .modal):has(.x) .y { color: red; }',
+    'body { &:has(.nested) { color: red; } }'
+  ]
+  for (const css of flagged) {
+    expect(findHasRestyleProblems(css), css).toHaveLength(1)
+  }
+})
+
+it('allows scoped descendant :has() beneath root or shell ancestors', () => {
+  const allowed = [
+    ':root:not([data-reduce-effects]) body > [data-slot="dialog-content"]:has(~ [data-slot="dialog-overlay"]) { opacity: 1; }',
+    '[data-shell-card] .settings-view-shell:has(> [data-settings-sidebar]) { background: var(--worktree-sidebar); }',
+    '[data-shell-card] :is(:has(> [data-right-sidebar-panel-card]), .side-activity-bar-windows-inset) { background: transparent; }',
+    '[data-shell-card] [data-tab-group-strip-id] [data-tab-strip-slot]:has(+ [data-tab-strip-slot])::after { content: ""; }',
+    ':not(body):has(.x) { color: red; }'
+  ]
+  for (const css of allowed) {
+    expect(findHasRestyleProblems(css), css).toEqual([])
+  }
+})

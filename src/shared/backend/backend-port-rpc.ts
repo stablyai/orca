@@ -103,6 +103,13 @@ export class BackendPortRpc {
     }
   }
 
+  /** Triggers one immediate liveness probe (zero idle polling); fires `onStall` if the peer fails to reply. */
+  probeLiveness(): void {
+    if (!this.closed) {
+      this.stallWatch.probeNow(() => !this.closed)
+    }
+  }
+
   private readonly isInFlight = (): boolean =>
     !this.closed && (this.pending.size > 0 || this.activeStreams > 0)
 
