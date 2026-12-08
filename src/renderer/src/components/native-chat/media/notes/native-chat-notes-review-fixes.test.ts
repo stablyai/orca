@@ -7,7 +7,10 @@ import {
   nativeChatAnnotateReason,
   nativeChatNotesCloseBlockedText
 } from './native-chat-notes-reasons'
-import { handleNativeChatMediaViewportKey } from './native-chat-media-viewport-keys'
+import {
+  handleNativeChatMediaDialogKey,
+  handleNativeChatMediaViewportKey
+} from './native-chat-media-viewport-keys'
 import {
   useNativeChatMediaViewerFocus,
   type NativeChatMediaViewerFocusSession
@@ -68,6 +71,37 @@ it('Shift+arrow pans a larger step than arrow', () => {
     )
   }
   expect(steps[1]).toBeGreaterThan(steps[0])
+})
+
+it('C and Shift+C keep their meaning with CapsLock on', () => {
+  const calls: string[] = []
+  const press = (key: string, shiftKey: boolean, annotating: boolean): void =>
+    handleNativeChatMediaDialogKey(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of the key event.
+      {
+        key,
+        code: 'KeyC',
+        shiftKey,
+        altKey: false,
+        metaKey: false,
+        ctrlKey: false,
+        target: document.body,
+        preventDefault: () => {}
+      } as unknown as React.KeyboardEvent<HTMLDivElement>,
+      {
+        editor: { undo: () => false, redo: () => false },
+        annotating,
+        canAnnotate: true,
+        step: null,
+        startAnnotating: () => calls.push('start'),
+        finishAnnotating: () => calls.push('finish'),
+        togglePanel: () => calls.push('panel')
+      }
+    )
+  // CapsLock inverts the letter's case: C reports 'C' unshifted, Shift+C reports 'c'.
+  press('C', false, false)
+  press('c', true, true)
+  expect(calls).toEqual(['start', 'panel'])
 })
 
 it('stepping to another image keeps the opener, and closing returns focus to it', () => {

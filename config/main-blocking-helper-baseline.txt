@@ -72,6 +72,7 @@
 1 src/main/automations/launch/automation-run-setup-skip.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 5 src/main/backend/backend-entry.ts
+2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime + acquireProfileStateRuntimeAdmission
 11 src/main/backend/core-runtime-activation.ts
 2 src/main/backend/core-runtime.ts
 1 src/main/bots/bot-access-request-watch.ts
@@ -281,7 +282,7 @@
 2 src/main/codex/history/cleanup/codex-host-rollout-homes.ts
 1 src/main/codex/history/index/codex-account-session-index-heal.ts
 1 src/main/codex/history/index/codex-session-index-heal-state.ts
-13 src/main/codex/history/index/codex-session-index-heal.ts
+9 src/main/codex/history/index/codex-session-index-heal.ts
 3 src/main/codex/history/index/codex-state-db-backfill-recovery-process.ts
 5 src/main/codex/history/index/codex-state-db-backfill-recovery.ts
 5 src/main/codex/history/index/codex-state-db.ts
@@ -495,8 +496,6 @@
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
 23 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1
 16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-2 src/main/git/worktrees/catalog/worktree-git-path.ts
-1 src/main/git/worktrees/catalog/wsl-worktree-git-path.ts
 3 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
@@ -652,7 +651,7 @@
 1 src/main/ipc/worktrees/removal/remove-folder-workspace.ts
 1 src/main/ipc/worktrees/removal/remove-registered-local-worktree.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-6 src/main/ipc/worktrees/worktree-remote.ts
+5 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -661,6 +660,7 @@
 2 src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
 1 src/main/ipc/wsl/wsl-move-release-here.ts
 2 src/main/ipc/wsl/wsl-move-undo-wiring.ts
+1 src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts # runWslProcess for git worktree repair, once per user click on Repair (wsl.exe path lookup is cached)
 8 src/main/jcode/hook-service.ts
 1 src/main/jsonl-rpc/agent-connection.ts
 10 src/main/keybindings/keybinding-file.ts
@@ -1235,12 +1235,12 @@
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
-3 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
+2 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
 1 src/main/runtime/workspaces/creation/runtime-folder-worktree-setup.ts
 1 src/main/runtime/workspaces/creation/runtime-group-folder-setup.ts
 2 src/main/runtime/workspaces/creation/runtime-local-worktree-create.ts
 1 src/main/runtime/workspaces/creation/runtime-local-worktree-materialization.ts
-4 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
+3 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 4 src/main/runtime/workspaces/removal/runtime-registered-local-worktree-removal.ts
 1 src/main/runtime/workspaces/removal/workspace-registration-removal.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
@@ -1314,8 +1314,9 @@
 1 src/main/startup/main-process-preflight-failure.ts
 23 src/main/startup/main-process-preflight.ts
 13 src/main/startup/main-process-ready-foundation.ts
+7 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard for backend-owned desktop mode
 2 src/main/startup/main-process-ready-runtime.ts
-4 src/main/startup/main-process-ready.ts
+5 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady
 1 src/main/startup/main-window/main-process-i18n-menu.ts
 15 src/main/startup/main-window/main-window-controller.ts
 3 src/main/startup/main-window/main-window-core-services.ts
@@ -1402,7 +1403,7 @@
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 5 src/main/workspace-hooks/hooks.ts
 5 src/main/workspace-hooks/issue-command-file.ts
-5 src/main/workspace-hooks/worktree-runner-script.ts
+1 src/main/workspace-hooks/worktree-runner-script.ts
 8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts

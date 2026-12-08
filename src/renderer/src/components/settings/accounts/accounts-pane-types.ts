@@ -31,6 +31,7 @@ export type AccountsPaneCodexResetAction = {
   /** Account id that owns the active or failed reset so progress never appears on another card. */
   redeemingAccountId?: string | null
   failed: boolean
+  tooltip?: string
   onReset: (accountId: string) => void
 }
 
@@ -39,6 +40,7 @@ export type AccountsPaneUsageActions = {
   refreshingCodex: boolean
   refreshClaude: () => void
   refreshCodex: () => void
+  claudeReset?: AccountsPaneCodexResetAction | null
   codexReset?: AccountsPaneCodexResetAction | null
 }
 

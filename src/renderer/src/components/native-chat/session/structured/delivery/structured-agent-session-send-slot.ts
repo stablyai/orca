@@ -14,6 +14,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   StructuredAgentSessionSendOutcome,
+  StructuredAgentSessionSendSettlement,
   StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -77,6 +78,7 @@ export type StructuredAgentSessionReservedSend = {
   clientMessageId: string
   fail: (notice: string) => void
   outcome: Promise<StructuredAgentSessionSendOutcome>
+  settlement: Promise<StructuredAgentSessionSendSettlement>
   /** Older creates wait for acquisition; their send budget still begins at send. */
   legacy: () => void
   active: () => boolean

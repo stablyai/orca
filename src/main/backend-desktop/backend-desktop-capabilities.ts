@@ -20,6 +20,7 @@ import {
   DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
+import { BACKEND_RUNTIME_STREAM_EVENT_METHOD } from '../../shared/backend/backend-runtime-contract'
 import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
 import type {
   BackendConnectionPurpose,
@@ -62,11 +63,18 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
 }
 
 export function createBackendDesktopCapabilities(
-  store: UsageWorktreeSource,
-  secretsHost: DesktopSecretsHost = createDesktopSecretsHost()
+  store: UsageWorktreeSource | null,
+  secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
+  onRuntimeControl?: (method: string, params: unknown) => Promise<unknown>
 ): (method: string, params: unknown) => Promise<unknown> {
   return async (method, params) => {
+    if (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD && onRuntimeControl) {
+      return onRuntimeControl(method, params)
+    }
     if (method === 'usage.catalog') {
+      if (!store) {
+        throw new Error('Usage catalog is owned by the backend runtime.')
+      }
       return readUsageWorktreeCatalog(store)
     }
     if (method === 'usage.claudeProfileDirs') {
