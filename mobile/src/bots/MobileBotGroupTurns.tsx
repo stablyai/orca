@@ -49,6 +49,7 @@ import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wa
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import {
   deriveMobileBotGroupTurnHeader,
+  deriveMobileBotGroupTurnNoReply,
   useMobileBotGroupTurnRows
 } from './use-mobile-bot-group-turn-rows'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -203,8 +204,8 @@ export function MobileBotGroupTurn({
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const queued = session?.queued.holds(turn.operationId)
-  const preHeader = deriveMobileBotGroupTurnHeader({ turn, clock, queued, shownCount: 1, t })
-  const { working, settled } = preHeader
+  const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
+  const { working, settled } = header
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
   const rawMessages = useMemo(
     () => transcript.messages(items).filter((message) => message.role !== 'user'),
@@ -277,10 +278,9 @@ export function MobileBotGroupTurn({
       ),
     [messages, fold, undrawn, turn.operationId, turn.answer, turn.reply]
   )
-  const header = deriveMobileBotGroupTurnHeader({
+  const noReplyLabel = deriveMobileBotGroupTurnNoReply({
     turn,
     clock,
-    queued,
     shownCount: shown.length,
     t
   })
@@ -343,7 +343,7 @@ export function MobileBotGroupTurn({
                   {botCodedText(turn.error, turn.failure, t)}
                 </Text>
               ) : null}
-              {header.noReplyLabel ? (
+              {noReplyLabel ? (
                 <Text
                   style={[
                     styles.notice,
@@ -351,7 +351,7 @@ export function MobileBotGroupTurn({
                     scaledType(typography.metaSize, fontScale, 4)
                   ]}
                 >
-                  {header.noReplyLabel}
+                  {noReplyLabel}
                 </Text>
               ) : null}
               {shown.map((message) => (

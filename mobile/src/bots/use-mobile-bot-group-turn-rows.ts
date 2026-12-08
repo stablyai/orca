@@ -15,6 +15,10 @@ import { groupTurnRows } from './bot-group-operations'
 
 const NO_ITEMS: AgentJournalRenderItem[] = []
 
+function hasSettledTurnLifecycle(items: readonly AgentJournalRenderItem[]): boolean {
+  return items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+}
+
 /** Fetches an aged-out group turn's journal rows once on expand, aborting on collapse, hide or unmount. */
 export function useMobileBotGroupTurnRows({
   client,
@@ -45,37 +49,53 @@ export function useMobileBotGroupTurnRows({
   const abortRef = useRef<AbortController | null>(null)
   const inFlightRef = useRef<string | null>(null)
   const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
+  const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
 
   useEffect(() => {
-    if (!visible) {
-      abortRef.current?.abort()
-      abortRef.current = null
-      inFlightRef.current = null
-    }
+    setExpanded(false)
     return () => {
       abortRef.current?.abort()
       abortRef.current = null
       inFlightRef.current = null
     }
-  }, [client, fetchKey, visible])
+  }, [fetchKey])
+
+  useEffect(() => {
+    return () => {
+      if (abortRef.current) {
+        abortRef.current.abort()
+        abortRef.current = null
+        inFlightRef.current = null
+        setExpanded(false)
+      }
+    }
+  }, [client])
+
+  useEffect(() => {
+    if (!visible && abortRef.current) {
+      abortRef.current.abort()
+      abortRef.current = null
+      inFlightRef.current = null
+      setExpanded(false)
+    }
+  }, [visible])
 
   const toggleExpanded = useCallback(() => {
     const nextExpanded = !expanded
-    setExpanded(nextExpanded)
     if (!nextExpanded) {
+      setExpanded(false)
       abortRef.current?.abort()
       abortRef.current = null
       inFlightRef.current = null
       return
     }
-    if (
-      !visible ||
-      !groupId ||
-      hasFrozenItems ||
-      journalItems.length > 0 ||
-      fetched?.key === fetchKey ||
-      inFlightRef.current === fetchKey
-    ) {
+    const needsFetch =
+      Boolean(groupId) && !hasFrozenItems && !hasSettledJournal && fetched?.key !== fetchKey
+    if (needsFetch && !visible) {
+      return
+    }
+    setExpanded(true)
+    if (!needsFetch || !groupId || inFlightRef.current === fetchKey) {
       return
     }
     abortRef.current?.abort()
@@ -108,7 +128,7 @@ export function useMobileBotGroupTurnRows({
     fetched?.key,
     groupId,
     hasFrozenItems,
-    journalItems.length,
+    hasSettledJournal,
     operationId,
     threadId,
     visible
@@ -116,7 +136,12 @@ export function useMobileBotGroupTurnRows({
 
   const loadedItems = fetched?.key === fetchKey ? fetched.items : NO_ITEMS
   return {
-    items: journalItems.length > 0 ? journalItems : loadedItems,
+    items:
+      hasFrozenItems || hasSettledJournal
+        ? journalItems
+        : loadedItems.length > 0
+          ? loadedItems
+          : journalItems,
     expanded,
     toggleExpanded
   }
@@ -126,13 +151,11 @@ export function deriveMobileBotGroupTurnHeader({
   turn,
   clock,
   queued,
-  shownCount,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
   queued: boolean | undefined
-  shownCount: number
   t: Translate
 }) {
   const settledClock = clock && clock.state !== 'running' ? clock : null
@@ -168,14 +191,6 @@ export function deriveMobileBotGroupTurnHeader({
     : savedStatus && 'workedSeconds' in savedStatus
       ? savedStatus.verdict
       : clock?.outcome
-  const noReplyKind =
-    !settledClock && !turn.error && shownCount === 0 ? botGroupSavedTurnNoReplyKind(turn) : null
-  const noReplyLabel =
-    noReplyKind === 'stopped'
-      ? t('bots.groups.stoppedBeforeReply', 'Stopped before replying')
-      : noReplyKind === 'no-reply'
-        ? t('bots.groups.noReply', 'Ended without a reply')
-        : null
   return {
     finished,
     working,
@@ -183,7 +198,27 @@ export function deriveMobileBotGroupTurnHeader({
     hasSavedStatus: savedStatus !== null,
     pendingLabel,
     workedSeconds,
-    verdict,
-    noReplyLabel
+    verdict
   }
+}
+
+export function deriveMobileBotGroupTurnNoReply({
+  turn,
+  clock,
+  shownCount,
+  t
+}: {
+  turn: BotGroupTurn
+  clock: AgentJournalTurnItem | null
+  shownCount: number
+  t: Translate
+}): string | null {
+  const settledClock = clock && clock.state !== 'running' ? clock : null
+  const noReplyKind =
+    !settledClock && !turn.error && shownCount === 0 ? botGroupSavedTurnNoReplyKind(turn) : null
+  return noReplyKind === 'stopped'
+    ? t('bots.groups.stoppedBeforeReply', 'Stopped before replying')
+    : noReplyKind === 'no-reply'
+      ? t('bots.groups.noReply', 'Ended without a reply')
+      : null
 }

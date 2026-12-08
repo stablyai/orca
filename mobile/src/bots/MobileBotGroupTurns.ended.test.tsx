@@ -6,7 +6,7 @@ import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/j
 import type { BotGroupTurn } from '../../../src/shared/bots/bot-group'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -143,6 +143,7 @@ function renderTurn(
     groupId?: string
     threadId?: string
     visible?: boolean
+    session?: MobileBotGroupSession
   } = {}
 ): ReactTestRenderer {
   const client =
@@ -156,6 +157,7 @@ function renderTurn(
         turn,
         client,
         visible: options.visible ?? true,
+        session: options.session,
         fontScale: 1,
         onStop: () => {},
         onReply: () => {}
@@ -164,6 +166,13 @@ function renderTurn(
   })
   mounted.push(renderer)
   return renderer
+}
+
+function makeSessionWithItems(items: AgentJournalRenderItem[]): MobileBotGroupSession {
+  return {
+    queued: { holds: () => false },
+    groupTurnItems: () => items
+  } as unknown as MobileBotGroupSession
 }
 
 describe('MobileBotGroupTurn ended turns', () => {
@@ -320,6 +329,14 @@ describe('MobileBotGroupTurn ended turns', () => {
       )
     })
     expect(capturedSignal?.aborted).toBe(true)
+    expect(findHeaderToggle(renderer)?.props.accessibilityState?.expanded).toBe(false)
+
+    // Tapping expand while hidden/disconnected must not stick open.
+    act(() => {
+      findHeaderToggle(renderer)!.props.onPress()
+    })
+    expect(findHeaderToggle(renderer)?.props.accessibilityState?.expanded).toBe(false)
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
 
     // Late resolution after abort must not populate rows.
     await act(async () => {
@@ -341,5 +358,96 @@ describe('MobileBotGroupTurn ended turns', () => {
       await Promise.resolve()
     })
     expect(collectText(renderer)).not.toContain('LateTool')
+  })
+
+  it('recovers full turn rows when the journal only has partial rows and retains them across later partial snapshots', async () => {
+    const partialTool: AgentJournalRenderItem = {
+      itemId: 'tool-partial',
+      revision: 1,
+      sequence: 11,
+      observedAt: 2_000,
+      body: { kind: 'tool-call', name: 'PartialTool', input: {}, state: 'completed' }
+    }
+    const fullTurnRows: AgentJournalRenderItem[] = [
+      {
+        itemId: 'turn-1',
+        revision: 1,
+        sequence: 10,
+        observedAt: 1_000,
+        body: {
+          kind: 'turn',
+          turnId: 't-1',
+          state: 'completed',
+          outcome: 'success',
+          startedAt: 1_000,
+          completedAt: 13_000,
+          durationMs: 12_000
+        }
+      },
+      partialTool,
+      {
+        itemId: 'msg-full',
+        revision: 1,
+        sequence: 12,
+        observedAt: 13_000,
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'Complete recovered report.' }]
+        }
+      }
+    ]
+    const client = createStubClient(async () => ({
+      id: 'r1',
+      ok: true,
+      result: { items: fullTurnRows }
+    }))
+    const turn = makeTurn({
+      outcome: 'success',
+      durationMs: 12_000,
+      reply: 'Complete recovered report.'
+    })
+
+    const renderer = renderTurn(turn, {
+      client,
+      session: makeSessionWithItems([partialTool])
+    })
+
+    await act(async () => {
+      findHeaderToggle(renderer)!.props.onPress()
+      await Promise.resolve()
+    })
+
+    expect(client.sendRequest).toHaveBeenCalledTimes(1)
+    expect(collectText(renderer)).toContain('Complete recovered report.')
+
+    // Subsequent partial session snapshot (no settled turn row) must not discard recovered rows.
+    const laterPartial: AgentJournalRenderItem = {
+      itemId: 'msg-commentary',
+      revision: 1,
+      sequence: 11,
+      observedAt: 2_500,
+      body: {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Earlier commentary only.' }]
+      }
+    }
+    act(() => {
+      renderer.update(
+        createElement(MobileBotGroupTurn, {
+          groupId: 'group-1',
+          turn,
+          client,
+          visible: true,
+          session: makeSessionWithItems([laterPartial]),
+          fontScale: 1,
+          onStop: () => {},
+          onReply: () => {}
+        })
+      )
+    })
+    expect(collectText(renderer)).toContain('Complete recovered report.')
+    expect(collectText(renderer)).not.toContain('Earlier commentary only.')
   })
 })
