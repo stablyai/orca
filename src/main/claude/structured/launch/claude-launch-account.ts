@@ -1,5 +1,5 @@
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { isAbsolute, resolve } from 'node:path'
+import { isAbsolute } from 'node:path'
 import {
   claudeStateFileAsync,
   readClaudeFolderLoginAsync
@@ -91,16 +91,14 @@ export async function prepareClaudeLaunchAccount(
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
 }
 
-/** `configured` is spelled as the user set it, and an inherited value naming the same folder keeps
- *  its own spelling: Keychain lookups compare it literally, as an unpinned System default launch
- *  does. */
+/** `configured` is spelled as the user set it, which Keychain lookups compare literally; it
+ *  replaces whatever the launch env carried, even another spelling of the same folder. */
 function setSystemDefaultConfigDir(env: Record<string, string>, configured: string | undefined) {
   delete env[CLAUDE_INJECTED_CONFIG_DIR_ENV]
-  const inherited = env.CLAUDE_CONFIG_DIR?.trim()
-  if (!configured?.trim()) {
-    delete env.CLAUDE_CONFIG_DIR
-  } else if (!inherited || resolve(inherited) !== resolve(configured.trim())) {
+  if (configured?.trim()) {
     env.CLAUDE_CONFIG_DIR = configured
+  } else {
+    delete env.CLAUDE_CONFIG_DIR
   }
 }
 
