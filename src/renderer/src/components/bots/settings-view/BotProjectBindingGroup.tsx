@@ -71,7 +71,7 @@ export function BotProjectBindingGroup({
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
               {projects.map((project) => (
-                <SelectItem key={project.id} value={project.id}>
+                <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
                     <BotProjectMark project={project} />
                     <span className="truncate">{project.displayName}</span>

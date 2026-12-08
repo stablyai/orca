@@ -13,6 +13,7 @@ import {
 import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
@@ -29,11 +30,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   ) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  const existing = context.runtime.bots.list().find((entry) => entry.id === params.botId)
-  const bot = await context.runtime.bots.update(
-    params.botId,
-    normalizeBotProjectUpdate(existing?.projectId, params.updates)
-  )
+  let projectChanged = false
+  const bot = await context.runtime.bots.update(params.botId, (current) => {
+    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    projectChanged =
+      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+    return normalized
+  })
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     const repos = context.runtime.listRepos()
@@ -46,9 +49,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const disabledSkills = getBotProjectDisabledSkills(bot, projectStore)
     await relinkBotSkills({ ...bot, skillProjects: effectiveSkillProjects }, repos, disabledSkills)
   }
-  if (params.updates.projectId !== undefined && existing?.projectId !== bot.projectId) {
-    // Advance the bot's tools epoch so running chats pick up the new project's MCP servers and env on next turn.
-    advanceBotToolsEpoch(botHomeFolder(bot))
+  if (projectChanged) {
+    // Drop live host MCP reach immediately and relaunch running chats on next turn with the new project.
+    const home = botHomeFolder(bot)
+    advanceBotToolsEpoch(home)
+    await botToolRelay.revokeHostMcp(bot.id, home)
+    context.runtime.notifyMcpServersChanged()
   }
   if (params.updates.agent !== undefined) {
     void linkBotOwnSkills(botHomeFolder(bot), { agent: bot.agent }).catch(() => {})

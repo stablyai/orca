@@ -439,6 +439,8 @@
       "moreActions": "Mais ações"
     },
     "messageActionsSheet": {
+      "editAndResend": "Editar e reenviar",
+      "copyAndStartNewChat": "Copiar e abrir novo chat",
       "clipboardRejected": "A área de transferência rejeitou o texto.",
       "copyFailed": "Falha ao copiar",
       "copyMessage": "Copiar mensagem",
@@ -938,6 +940,15 @@
         "handedOff": "Repassado",
         "task": "Tarefa"
       }
+    },
+    "newChat": {
+      "busy": "Outro chat ou terminal está sendo aberto. Aguarde e tente abrir o chat com {{agent}} novamente.",
+      "fullMessageUnavailable": "Não foi possível carregar a mensagem completa.",
+      "imageCopyFailed": "Não foi possível copiar a imagem desta mensagem.",
+      "imagesNotCopied": "Não foi possível copiar algumas imagens para o novo chat.",
+      "terminalImagesNotCopied": "Não foi possível copiar as imagens para o terminal.",
+      "draftAdded": "A mensagem foi adicionada ao novo chat.",
+      "draftNotAdded": "O novo chat já tem conteúdo no campo de entrada. A mensagem não foi adicionada."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} está off-line · em {{time}}",
@@ -5054,6 +5065,7 @@
       "planModelWithoutThinking": "O modelo \"{{model}}\" não suporta um nível de esforço de raciocínio.",
       "planThinkingLevelInvalid": "O nível de raciocínio \"{{level}}\" não é válido para {{model}}.",
       "commandTemplateEmptyDictationCleanup": "O modelo de comando para a revisão do ditado está vazio.",
+      "claudeCliCannotRunToolFree": "O Claude Code precisa de uma atualização.",
       "dictationCleanupAgentUnsupported": "Escolha um agente compatível com a revisão por IA em Configurações -> Voz -> Revisão. Agentes compatíveis: {{agents}}, ou Comando personalizado.",
       "agentCannotGenerateDictationCleanup": "O agente \"{{agent}}\" não é compatível com a revisão do ditado. Agentes compatíveis: {{agents}}, ou Comando personalizado.",
       "promptTooLargeForArgument": "O prompt de {{label}} é grande demais para ser passado como um único argumento de linha de comando. Adicione menos alterações ao stage e tente novamente.",
@@ -6652,6 +6664,8 @@
         "needsYouCount_many": "{{count}} precisam de você",
         "workingCount_many": "{{count}} trabalhando"
       },
+      "closeThread": "Fechar thread",
+      "closedThreads": "Threads fechadas",
       "newThreadTab": "Nova thread",
       "newThreadHint": "recomeça do zero",
       "newThread": "Nova thread em {{name}}",

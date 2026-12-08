@@ -6,7 +6,15 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
-import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
+import {
+  acpPromptRequestedRenameTitle,
+  type AcpRequestedRename
+} from '../timeline/acp-session-title'
+import {
+  ACP_PROMPT_REQUIRED_GRACE_MS,
+  ACP_STREAMING_STEP_HOLD_MS,
+  AcpPendingSteers
+} from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
@@ -50,6 +58,15 @@ export class AcpStructuredTurns {
       cancel: () => this.flight.cancelForSteer(),
       canPromptSteer: () => this.flight.canPromptSteer(),
       launchPromptSteer: (send) => this.flight.launchSteer(send),
+      streamingStepWaitMs: () =>
+        this.flight.active
+          ? deps.lane.translator.ownership.streamingStepWaitMs(
+              acpPromptTurnId(this.flight.active.send.clientMessageId),
+              ACP_STREAMING_STEP_HOLD_MS,
+              () => this.resumeSteers()
+            )
+          : 0,
+      resume: () => this.resumeSteers(),
       liveWorkWaitMs: () =>
         this.flight.active
           ? deps.lane.translator.ownership.liveWorkWaitMs(
@@ -101,6 +118,16 @@ export class AcpStructuredTurns {
 
   get running(): boolean {
     return this.flight.running
+  }
+
+  requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
+    for (const flight of [this.flight.steering, this.flight.active]) {
+      const title = acpPromptRequestedRenameTitle(flight?.send.prompt, availableCommands)
+      if (flight && title !== null) {
+        return { requestId: flight.send.clientMessageId, title }
+      }
+    }
+    return null
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -241,6 +268,12 @@ export class AcpStructuredTurns {
     ) {
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
+    }
+  }
+
+  private resumeSteers(): void {
+    if (this.steers.held && !this.ended && !this.steerCancel.is('recycling')) {
+      this.steers.advance()
     }
   }
 

@@ -10,6 +10,7 @@ import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-t
 import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-repo-dialog-types'
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
+import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -91,24 +92,20 @@ function NewWorkspaceButton({
   )
 }
 
-// Why: opacity only (no pointer-events toggle) so the slots keep their width and stay clickable
-// for keyboard and automation; touch devices without hover always see them.
-const revealOnHeaderHoverClass = cn(
-  'transition-opacity can-hover:opacity-0',
-  'can-hover:group-hover/sidebar-header:opacity-100 can-hover:focus-within:opacity-100'
-)
-
 export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
   agentsViewActive = false,
   inboxShowing = false,
-  activityOptionsTarget
+  activityOptionsTarget,
+  activityBell
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
   /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
   inboxShowing?: boolean
   activityOptionsTarget?: React.Ref<HTMLDivElement>
+  /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
+  activityBell?: React.ReactNode
 }): React.JSX.Element {
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -139,7 +136,7 @@ export function SidebarHeaderActions({
             ? 'flex h-6 shrink-0 items-center gap-1'
             : cn(
                 'flex size-6 shrink-0 items-center',
-                revealOnHeaderHoverClass,
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
                 // The kept-cards hint points at this button, so it stays shown while the hint is up.
                 (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
               )
@@ -154,19 +151,29 @@ export function SidebarHeaderActions({
       </div>
       {inboxShowing ? null : (
         <>
+          {/* The activity view lists agents, not projects. */}
+          {agentsViewActive ? null : (
+            <div
+              className={cn(
+                'flex shrink-0 items-center',
+                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+                addProjectOpen && 'can-hover:opacity-100'
+              )}
+            >
+              <AddProjectButton
+                preserveWorkspaceBoardOpen
+                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+              />
+            </div>
+          )}
+          {/* Fills the header's right end, gaps and padding included, so aiming near the bell reveals nothing. */}
           <div
-            className={cn(
-              'flex shrink-0 items-center',
-              revealOnHeaderHoverClass,
-              addProjectOpen && 'can-hover:opacity-100'
-            )}
+            className="-mr-2 -ml-1 flex h-8 shrink-0 items-center gap-1 pr-2 pl-1"
+            data-sidebar-header-reveal-exempt={activityBell ? '' : undefined}
           >
-            <AddProjectButton
-              preserveWorkspaceBoardOpen
-              onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-            />
+            {activityBell}
+            <NewWorkspaceButton preserveWorkspaceBoardOpen />
           </div>
-          <NewWorkspaceButton preserveWorkspaceBoardOpen />
         </>
       )}
     </div>

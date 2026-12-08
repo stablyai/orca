@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
@@ -121,7 +122,7 @@ export function codexToolProblems(
     ) {
       problems.set(server.name, {
         kind: 'failed',
-        ...(server.toolsError ? { detail: server.toolsError.slice(0, 400) } : {})
+        ...(server.toolsError ? { detail: sliceAtCodeUnitLimit(server.toolsError, 400) } : {})
       })
     }
   }

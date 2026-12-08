@@ -592,6 +592,7 @@
       "modelListFallback": "組み込みのリストです。Orca はこのホストからモデル一覧を取得できませんでした。",
       "chatUnavailableOnWindows": "{{value0}} Chat はまだ Windows では利用できないため、このホストでは {{value0}} がターミナルで開きます。macOS または Linux ホストでのチャットは引き続き利用できます。",
       "undetectedCommandHint": "{{agent}} CLI が PATH 以外にインストールされている場合、このホスト上の実行ファイルのフルパスを入力してください。",
+      "chatCommandTerminalOnly": "「コマンド」設定は、{{agent}} を CLI で開く場合にのみ適用されます。チャットは {{command}} で {{agent}} を起動します。",
       "agentActions": "{{agent}} の操作",
       "newAgentsTitle": "新しい Agent",
       "permissionModeSurfaceDifference": "ターミナルは {{terminal}}、新規チャットは {{mode}} を使用します。",
@@ -1906,7 +1907,6 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} に未コミットの変更があります。",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} にローカルのみのコミットがあります。",
           "localBaseRefNotUpdatedError": "Git エラー。",
-          "0216895fb5": "ブランチの削除に失敗しました",
           "5366d13eec": "ワークスペースを削除しました、ブランチは保持されました",
           "2e17f825d4": "ワークツリーを削除しました、ブランチは保持されました",
           "runtimeScopeForbiddenTitle": "この接続は制限付き（モバイル）アクセスです",
@@ -2135,11 +2135,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新規ブラウザタブ"
-            }
-          },
           "availability": {
             "desktopOnly": "デスクトップアプリでのみ利用できます。"
           }
@@ -3995,7 +3990,6 @@
         "0037b21794": "保存しないでください",
         "21295c6b8c": "未保存の変更",
         "5c1d2a32bb": "エディターを読み込み中…",
-        "f0600556b3": "無題の markdown ファイルの作成に失敗しました。",
         "37da0d736f": "新規ブラウザタブ",
         "a2a279b32a": "保存がタイムアウトしたか失敗しました。閉じる前にエラーを修正してください。",
         "46e08bc5c8": "このファイルには保存されていない変更が含まれています。",
@@ -7905,10 +7899,7 @@
                 "e61d78054f": "ローカルブランチの削除: {{value0}}",
                 "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
                 "43d9395605": "{{value0}} は削除されましたが、{{value1}} は削除されていません",
-                "d42f1f14e0_one": "{{count}} ブランチを再試行します",
-                "d42f1f14e0_other": "{{count}} ブランチを再試行",
                 "cea24c2b7d": "{{count}} ワークスペースが削除されました",
-                "d42f1f14e0": "{{count}} ブランチを再試行",
                 "0e0379f24a_one": "{{count}} ブランチは保持されました",
                 "0e0379f24a_other": "{{count}} ブランチが保持されました",
                 "0e0379f24a": "{{count}} ブランチが保持されました"
@@ -8202,8 +8193,6 @@
           "0c7f915b01": "Gemini CLI 認証情報を使用する",
           "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
           "0c64dc2a64": "Gemini CLI (レガシー)",
-          "db209ee572": "削除",
-          "8a0f870153": "再認証",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
           "589eba1eee": "再認証が必要です",
           "e74831fb6b": "アクティブ",
@@ -14378,7 +14367,10 @@
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca は {{host}} の環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
+          "usingEnvOnHostHelp": "Orca は {{host}} の環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
+          "keyStoredOnHostHelpNoName": "キーはリモートサーバーに保存され、残高を確認するためにそのサーバーから api.deepseek.com にのみ送信されます。保存したキーは DEEPSEEK_API_KEY より優先されます。",
+          "usingEnvOnHostHelpNoName": "Orca はリモートサーバーの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
+          "notConfiguredOnHostHelpNoName": "下で DeepSeek API キーを保存するか、リモートサーバーで DEEPSEEK_API_KEY を設定してください。"
         }
       },
       "right": {
@@ -16493,8 +16485,7 @@
             "bbc177f98f": "有効化",
             "adc281394d": "閉じる",
             "8cf80db43b": "Agent が Orca を通じて調整できるように、Orca CLI と Agent スキルをセットアップします。",
-            "2a3c5ddf5e": "オーケストレーションを有効にする",
-            "8b14ba6c17": "新規ブラウザタブ"
+            "2a3c5ddf5e": "オーケストレーションを有効にする"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "フローティングワークスペースを表示",
@@ -20798,6 +20789,7 @@
         "working": "処理中…",
         "stopping": "停止中…",
         "waitingFor": "{{agent}} の応答を待っています…",
+        "sendingTo": "{{agent}} に送信しています…",
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",
         "sendAfterStop": "停止後に実行するメッセージを送信",
         "thinking": "思考中",
@@ -23608,7 +23600,6 @@
       "filesDropFailed": "ファイルをドロップできませんでした。",
       "filesUploadFailed": "ファイルをアップロードできませんでした。",
       "filesResolveDroppedFailed": "ドロップしたファイルを解決できませんでした。",
-      "markdownCreateFailed": "無題の Markdown ファイルを作成できませんでした。",
       "markdownOpenFailed": "Markdown ファイルを開けませんでした。",
       "fileDuplicateFailed": "「{{name}}」を複製できませんでした。",
       "fileCreateFailed": "「{{name}}」を作成できませんでした。",
@@ -24907,6 +24898,7 @@
         "kimiConfigInvalid": "Kimi の設定が無効です。再試行する前に実行ホストのモデルとプロバイダーの設定を確認してください。",
         "kimiContinueSessionConflict": "Kimi に競合するオプションが渡されました：--continue, --session。再試行する前にテキスト生成レシピまたは CLI 引数を修正してください。",
         "commandTemplateEmptyDictationCleanup": "音声入力のクリーンアップ用のコマンドテンプレートが空です。",
+        "claudeCliCannotRunToolFree": "Claude Code の更新が必要です。",
         "dictationCleanupAgentUnsupported": "設定 -> 音声 -> クリーンアップ で、AI クリーンアップに対応した Agent を選択してください。対応している Agent: {{agents}}、またはカスタムコマンド。",
         "agentCannotGenerateDictationCleanup": "Agent「{{agent}}」は音声入力のクリーンアップに対応していません。対応している Agent: {{agents}}、またはカスタムコマンド。"
       },
@@ -25524,12 +25516,6 @@
     },
     "rename": {
       "action": "名前を変更",
-      "title": "アカウント名を変更",
-      "description": "Orca での表示名だけが変わります。空欄にすると {{email}} が表示されます。",
-      "label": "表示名",
-      "reset": "デフォルトにリセット",
-      "cancel": "キャンセル",
-      "save": "保存",
       "unsupportedHost": "この設定を変更するには、{{host}} の Orca を更新してください。"
     },
     "lastSignedInTooltip": "最終サインイン: {{value0}}",
@@ -27035,8 +27021,6 @@
     "installAgent": "{{agent}} をインストール",
     "chatTag": "（チャット）",
     "agents": "Agent",
-    "noChat": "{{agent}} のチャットはありません",
-    "noTerminal": "{{agent}} のターミナルはありません",
     "openAsChat": "チャットとして開く",
     "openAsTerminal": "ターミナルとして開く"
   },
@@ -27206,6 +27190,18 @@
         "attemptsExhausted": "何度か試しても完了しませんでした"
       },
       "finishPending": "{{distro}} ホストへの以前の移動はホスト側で完了しています。Orca は再起動時、または「再確認」ですぐに、ここでの処理を完了します。"
+    },
+    "bridgePrompt": {
+      "label": "プロジェクトを {{distro}} ホストに移動",
+      "titleOne": "1 個のプロジェクトを {{distro}} ホストに移動",
+      "titleMany": "{{n}} 個のプロジェクトを {{distro}} ホストに移動",
+      "why": "Git とターミナルがより速く、より安定します。",
+      "waits": "これらのプロジェクトで実行中の処理がある場合、移動はその完了を待ちます。Orca が停止することはありません。",
+      "move": "移動…",
+      "notNow": "後で",
+      "dontAskAgain": "今後表示しない",
+      "choiceFailed": "選択を保存できませんでした。もう一度お試しください。",
+      "choiceBusy": "{{distro}} が処理中のため、この選択を保存できませんでした。しばらくしてからもう一度お試しください。"
     }
   },
   "automations": {
@@ -27999,6 +27995,9 @@
         "cancelRunning": "生成をキャンセル",
         "edit": "説明の編集",
         "signedOut": "{{agent}} にサインインしていません。サインインしてから、もう一度お試しください。",
+        "signIn": "サインイン",
+        "signInAgent": "{{agent}} にサインイン",
+        "signInToGenerate": "生成するにはサインイン…",
         "usageLimit": "{{agent}} が使用上限に達しました。後でもう一度お試しください。",
         "noImage": "{{agent}} が画像を作成しませんでした。説明を言い換えてみてください。",
         "timedOut": "{{agent}} の処理に時間がかかりすぎました。もう一度お試しください。",
@@ -29231,6 +29230,7 @@
           "reply": "対応します。"
         },
         "connectAnother": "別の Slack ワークスペースに接続",
+        "continue": "セットアップを続ける",
         "connect": "Slack に接続",
         "openInSlack": "Slack でメッセージを送る",
         "cancel": "キャンセル"

@@ -5,24 +5,31 @@ import type {
 import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
 import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
+import type { AcpIdleWork } from './acp-idle-work'
 import type { AcpSubagents } from './acp-subagents'
 import type { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import type { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { AcpTurnFailures } from './acp-turn-failures'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
+import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
 import { ACP_ANONYMOUS_TEXT_STREAM, acpNamedTextKey } from './acp-turn-messages'
 
 /** Updates that prove the planner advanced past a still-running execute call in the same turn. */
-function advancesPastRunningExecute(update: SessionUpdate): boolean {
+function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect): boolean {
   if (
     update.sessionUpdate === 'agent_message_chunk' ||
     update.sessionUpdate === 'agent_thought_chunk'
   ) {
     return update.content.type !== 'text' || update.content.text.length > 0
   }
-  return update.sessionUpdate === 'plan' || update.sessionUpdate === 'tool_call'
+  return (
+    update.sessionUpdate === 'plan' ||
+    (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update') ||
+    update.sessionUpdate === 'tool_call'
+  )
 }
 
 /** Updates that open the turn they belong to. */
@@ -34,6 +41,15 @@ export const ACP_SUBSTANTIVE_UPDATES = [
   'tool_call_update',
   'plan'
 ]
+
+export function isAcpSubstantiveUpdate(update: SessionUpdate, dialect: AcpDialect): boolean {
+  return (
+    ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate) ||
+    (dialect.structuredPlanTasks === true &&
+      update.sessionUpdate === 'plan_update' &&
+      hasStructuredPlanSteps(update))
+  )
+}
 
 export function acpExtensionSideEvents(
   extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
@@ -67,6 +83,7 @@ export type AcpPreparedSessionUpdateContext = {
   dialect: AcpDialect
   backgroundTasks: AcpBackgroundTaskTimeline
   subagents: AcpSubagents
+  idleWork: AcpIdleWork
   threadGoal: AcpThreadGoalTimeline
   failures: AcpTurnFailures
 }
@@ -81,10 +98,11 @@ export function translatePreparedAcpSessionUpdate(
   context: AcpPreparedSessionUpdateContext
 ): ProviderTimelineEvent[] {
   const { standard, turn, at, join } = input
+  const running = context.running()
   const prepared = context.ownership.prepareUpdate({
     turn,
     update: standard.update,
-    running: context.running(),
+    running,
     join,
     numbersMessages: context.numbersMessages
   })
@@ -94,8 +112,13 @@ export function translatePreparedAcpSessionUpdate(
     dialect: context.dialect,
     backgroundTasks: context.backgroundTasks,
     subagents: context.subagents,
+    idleWork: context.idleWork,
     failures: context.failures,
-    messageKey: prepared.messageKey
+    messageKey: prepared.messageKey,
+    planSnapshotKey:
+      context.dialect.structuredPlanTasks && hasStructuredPlanSteps(standard.update)
+        ? context.ownership.messages.planSnapshotKey(turn, running)
+        : undefined
   })
   context.failures.provisional.observeEmitted(
     turn,
@@ -115,8 +138,10 @@ export function acpSessionUpdate(
     dialect: AcpDialect
     backgroundTasks: AcpBackgroundTaskTimeline
     subagents: AcpSubagents
+    idleWork: AcpIdleWork
     failures: AcpTurnFailures
     messageKey?: string
+    planSnapshotKey?: string
     scope?: AgentJournalTurnScope
   }
 ): ProviderTimelineEvent[] {
@@ -135,7 +160,7 @@ export function acpSessionUpdate(
   const handedOff =
     turn !== undefined &&
     context.dialect.inTurnBackgroundExecute &&
-    advancesPastRunningExecute(update)
+    advancesPastRunningExecute(update, context.dialect)
       ? context.tools.background(turn, join.join, {
           executeOnly: true,
           excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
@@ -183,14 +208,29 @@ export function acpSessionUpdate(
     case 'tool_call':
     case 'tool_call_update': {
       const { tools, dialect, backgroundTasks, subagents } = context
+      const applyIdleWork = (call?: AgentJournalToolCallItem): void => {
+        if (!dialect.toolIdleWork) {
+          return
+        }
+        context.idleWork.apply(
+          update.toolCallId,
+          dialect.toolIdleWork(update, call),
+          update.status === 'completed' || update.status === 'failed',
+          update.sessionUpdate === 'tool_call'
+        )
+      }
       const backgrounded = tools.backgroundTask(update, dialect, at)
       if (backgrounded) {
+        applyIdleWork()
         return [...prefix, ...backgroundTasks.translate([backgrounded], join.join)]
       }
       const events = tools.translate(update, dialect, join.join, at)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
+      if (call) {
+        applyIdleWork(call)
+      }
       const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
@@ -205,6 +245,22 @@ export function acpSessionUpdate(
       ]
     }
     case 'plan':
+    case 'plan_update':
+    case 'plan_removed': {
+      if (context.dialect.structuredPlanTasks) {
+        const event = translateStructuredAcpPlanUpdate(
+          update,
+          turn,
+          join.join,
+          context.planSnapshotKey
+        )
+        return event ? [...prefix, event] : prefix
+      }
+      if (update.sessionUpdate !== 'plan') {
+        return [
+          { type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }
+        ]
+      }
       return [
         ...prefix,
         {
@@ -223,6 +279,7 @@ export function acpSessionUpdate(
           ...join
         }
       ]
+    }
     case 'usage_update':
       return context.usage
         ? context.usage.update(acpWindowUsage(update, at), join.join)
@@ -233,8 +290,6 @@ export function acpSessionUpdate(
     case 'session_info_update':
       // Options, commands and titles update outside the timeline.
       return []
-    case 'plan_update':
-    case 'plan_removed':
     case 'compaction_update':
     case 'compaction_summary_chunk':
       return [{ type: 'provider.frame', frameKind: update.sessionUpdate, payload: update, ...join }]

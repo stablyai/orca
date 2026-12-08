@@ -439,6 +439,8 @@
       "moreActions": "Plus d’actions"
     },
     "messageActionsSheet": {
+      "editAndResend": "Modifier et renvoyer",
+      "copyAndStartNewChat": "Copier et créer un chat",
       "clipboardRejected": "Le presse-papiers a refusé le texte.",
       "copyFailed": "Échec de la copie",
       "copyMessage": "Copier le message",
@@ -906,6 +908,15 @@
       "saveUpdate": "L’enregistrement sera disponible dans une mise à jour du téléphone.",
       "fullCopySaveUpdate": "La copie intégrale et l’enregistrement de cette pièce jointe seront disponibles dans une mise à jour du téléphone.",
       "hostUpdateFeature": "Les pièces jointes texte nécessitent une version plus récente."
+    },
+    "newChat": {
+      "busy": "Une autre conversation ou un terminal s’ouvre. Patientez, puis réessayez d’ouvrir une conversation avec {{agent}}.",
+      "fullMessageUnavailable": "Impossible de charger le message complet.",
+      "imageCopyFailed": "Impossible de copier l’image de ce message.",
+      "imagesNotCopied": "Échec de la copie de certaines images dans la nouvelle conversation.",
+      "terminalImagesNotCopied": "Impossible de copier les images dans le terminal.",
+      "draftAdded": "Le message a été ajouté à la nouvelle conversation.",
+      "draftNotAdded": "La nouvelle conversation contient déjà une saisie. Message non ajouté."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} est hors ligne · état à {{time}}",
@@ -5054,6 +5065,7 @@
       "planModelWithoutThinking": "Le modèle « {{model}} » ne prend pas en charge les niveaux d’effort de réflexion.",
       "planThinkingLevelInvalid": "Le niveau de réflexion « {{level}} » n’est pas valide pour {{model}}.",
       "commandTemplateEmptyDictationCleanup": "Le modèle de commande pour la correction de la dictée est vide.",
+      "claudeCliCannotRunToolFree": "Claude Code doit être mis à jour.",
       "dictationCleanupAgentUnsupported": "Choisissez un agent compatible pour la correction par IA dans Paramètres -> Voix -> Correction. Agents compatibles : {{agents}}, ou Commande personnalisée.",
       "agentCannotGenerateDictationCleanup": "L’agent « {{agent}} » ne prend pas en charge la correction de la dictée. Agents compatibles : {{agents}}, ou Commande personnalisée.",
       "promptTooLargeForArgument": "Le prompt de {{label}} est trop volumineux pour être transmis en un seul argument de ligne de commande. Stagez moins de modifications et réessayez.",
@@ -6652,6 +6664,8 @@
         "needsYouCount_many": "{{count}} ont besoin de vous",
         "workingCount_many": "{{count}} en cours"
       },
+      "closeThread": "Fermer le fil",
+      "closedThreads": "Fils fermés",
       "newThreadTab": "Nouveau fil",
       "newThreadHint": "repart de zéro",
       "newThread": "Nouveau fil dans {{name}}",

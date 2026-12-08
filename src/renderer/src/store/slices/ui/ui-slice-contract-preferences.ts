@@ -36,10 +36,8 @@ export type UISlicePreferences = {
   /** Which list the sidebar body shows. Navigator-only; does not change the active view. */
   sidebarBody: 'workspaces' | 'agents'
   setSidebarBody: (body: UISlicePreferences['sidebarBody']) => void
-  /** The saved Group by choice; read the shown one with resolveWorkspaceGroupBy. */
-  groupBy: PersistedUIState['groupBy']
-  groupByHost: boolean
-  setGroupBy: (g: PersistedUIState['groupBy']) => void
+  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
+  setGroupBy: (g: UISlicePreferences['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   setSortBy: (s: UISlicePreferences['sortBy']) => void
   projectOrderBy: ProjectOrderBy

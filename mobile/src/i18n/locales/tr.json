@@ -432,6 +432,8 @@
       "moreActions": "Diğer işlemler"
     },
     "messageActionsSheet": {
+      "editAndResend": "Düzenle ve tekrar gönder",
+      "copyAndStartNewChat": "Kopyala, yeni sohbet aç",
       "clipboardRejected": "Metin panoya kopyalanamadı.",
       "copyFailed": "Kopyalanamadı",
       "copyMessage": "Mesajı kopyala",
@@ -860,6 +862,15 @@
       "saveUpdate": "Kaydetme özelliği bir telefon güncellemesiyle kullanılabilecek.",
       "fullCopySaveUpdate": "Bu ek için Tümünü Kopyala ve Kaydet özellikleri bir telefon güncellemesiyle kullanılabilecek.",
       "hostUpdateFeature": "Metin ekleri daha yeni bir sürüm gerektirir."
+    },
+    "newChat": {
+      "busy": "Başka bir sohbet veya terminal açılıyor. Biraz bekleyip {{agent}} ile sohbet başlatmayı tekrar deneyin.",
+      "fullMessageUnavailable": "Mesajın tamamı yüklenemedi.",
+      "imageCopyFailed": "Bu mesajdaki görsel kopyalanamadı.",
+      "imagesNotCopied": "Bazı görseller yeni sohbete kopyalanamadı.",
+      "terminalImagesNotCopied": "Görseller terminale kopyalanamadı.",
+      "draftAdded": "Mesaj yeni sohbete eklendi.",
+      "draftNotAdded": "Yeni sohbetin giriş alanı zaten dolu. Mesaj eklenmedi."
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} çevrimdışı · {{time}} itibarıyla",
@@ -4897,6 +4908,7 @@
       "planModelWithoutThinking": "“{{model}}” modeli düşünme çabası düzeyini desteklemiyor.",
       "planThinkingLevelInvalid": "“{{level}}” düşünme düzeyi {{model}} için geçerli değil.",
       "commandTemplateEmptyDictationCleanup": "Dikte düzeltmesi için komut şablonu boş.",
+      "claudeCliCannotRunToolFree": "Claude Code'un güncellenmesi gerekiyor.",
       "dictationCleanupAgentUnsupported": "Yapay zekâ ile düzeltme için Ayarlar -> Ses -> Düzeltme bölümünde desteklenen bir ajan seçin. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "agentCannotGenerateDictationCleanup": "“{{agent}}” ajanı dikte düzeltmesini desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
       "promptTooLargeForArgument": "{{label}} istemi tek bir komut satırı argümanı olarak iletilemeyecek kadar büyük. Daha az değişikliği stage'e ekleyip yeniden deneyin.",
@@ -6975,6 +6987,8 @@
         "needsYouCount": "{{count}} sizi bekliyor",
         "workingCount": "{{count}} çalışıyor"
       },
+      "closeThread": "İleti dizisini kapat",
+      "closedThreads": "Kapatılan ileti dizileri",
       "newThreadTab": "Yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
       "newThread": "{{name}} içinde yeni ileti dizisi",
