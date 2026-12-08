@@ -1,4 +1,5 @@
 import React from 'react'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -24,6 +25,7 @@ const LazyWorktreeCardHoverContent = lazyWithRetry(
 
 export function WorktreeCardDetailsHover({
   workspace,
+  integrationVisibility,
   referenceDetails,
   onManageLinks,
   issue,
@@ -91,7 +93,9 @@ export function WorktreeCardDetailsHover({
     openDelay
   })
   const showIdentityHeader = Boolean(branchName || workspaceTitle)
-  const attachments = getWorkspaceAttachments(workspace ?? {})
+  const attachments = getWorkspaceAttachments(workspace).filter((item) =>
+    isTaskIntegrationVisible(integrationVisibility, item.provider)
+  )
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
   const showAttachmentCollection = Boolean(
@@ -150,6 +154,7 @@ export function WorktreeCardDetailsHover({
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             workspace={workspace}
+            attachments={attachments}
             referenceDetails={referenceDetails}
             onManageLinks={onManageLinks}
             issue={issue}

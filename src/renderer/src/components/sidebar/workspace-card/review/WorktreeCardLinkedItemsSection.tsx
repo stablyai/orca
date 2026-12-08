@@ -53,6 +53,7 @@ function getLinkedTaskState(
 
 export function WorktreeCardLinkedItemsSection({
   workspace,
+  attachments,
   referenceDetails,
   review,
   issue,
@@ -66,6 +67,7 @@ export function WorktreeCardLinkedItemsSection({
   taskMenu
 }: {
   workspace?: Worktree
+  attachments: readonly WorkspaceAttachment[]
   referenceDetails?: WorkspaceReferenceDetailsMap
   review: WorktreeCardPrDisplay | null
   issue?: WorktreeCardIssueDisplay | null
@@ -85,7 +87,8 @@ export function WorktreeCardLinkedItemsSection({
   const rows = getWorkspaceLinkedItemRows(
     workspace,
     { review, issue, linearIssue, jiraIssue },
-    referenceDetails
+    referenceDetails,
+    attachments
   )
   const groups = [
     ...(filter !== 'tasks'

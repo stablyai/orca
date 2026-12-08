@@ -34,7 +34,7 @@ function boardAttr(preserveWorkspaceBoardOpen: boolean): '' | undefined {
 function useCardPropertyVisibility() {
   const jiraVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'jira'))
   const linearVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'linear'))
-  return ({ id }: { id: WorktreeCardProperty }) =>
+  return (id: WorktreeCardProperty) =>
     (id !== 'jira-issue' || jiraVisible) && (id !== 'linear-issue' || linearVisible)
 }
 
@@ -116,16 +116,18 @@ export function WorktreeCardDisplayMenuItem({
             <DropdownMenuSeparator />
           </>
         ) : null}
-        {options.filter(isPropertyVisible).map((opt) => (
-          <DropdownMenuCheckboxItem
-            key={opt.id}
-            checked={worktreeCardProperties.includes(opt.id)}
-            onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
-            onSelect={(e) => e.preventDefault()}
-          >
-            {opt.label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {options
+          .filter((opt) => isPropertyVisible(opt.id))
+          .map((opt) => (
+            <DropdownMenuCheckboxItem
+              key={opt.id}
+              checked={worktreeCardProperties.includes(opt.id)}
+              onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              {opt.label}
+            </DropdownMenuCheckboxItem>
+          ))}
         <AgentModelProperty />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
@@ -182,8 +184,11 @@ export function WorktreeCardPropertiesMenuItem({
   const agentActivityDisplayMode = useAppStore((s) => s.agentActivityDisplayMode)
   const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
-  const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
   const isPropertyVisible = useCardPropertyVisibility()
+  const value = getWorkspaceCardPropertiesValue(
+    worktreeCardProperties.filter(isPropertyVisible),
+    compact
+  )
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -204,7 +209,7 @@ export function WorktreeCardPropertiesMenuItem({
         className="w-48"
         data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
       >
-        {PROPERTY_OPTIONS.filter(isPropertyVisible).map((opt) => (
+        {PROPERTY_OPTIONS.filter((opt) => isPropertyVisible(opt.id)).map((opt) => (
           <DropdownMenuCheckboxItem
             key={opt.id}
             checked={worktreeCardProperties.includes(opt.id)}
