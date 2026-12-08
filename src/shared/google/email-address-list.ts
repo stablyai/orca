@@ -81,18 +81,74 @@ export function withoutAddressComments(entry: string): string {
   return unclosed ? entry : result + entry.slice(from)
 }
 
-/** A comma-separated address list, commas inside quoted names kept: `"Lee, Kim" <lk@x.com>, a@x.com`. */
+function groupName(text: string): boolean {
+  let forbidden = false
+  const { blank, unclosed, lastAngle } = scan(text, (index) => {
+    forbidden ||= '<>[]@,:;\\)'.includes(text[index])
+  })
+  return !blank && !unclosed && lastAngle === null && !forbidden
+}
+
+/** Mailboxes in an address list, preserving quoted names and expanding RFC 5322 groups. */
 export function splitAddresses(header: string | undefined): string[] {
   const text = header ?? ''
   const entries: string[] = []
   let start = 0
-  scan(text, (index) => {
-    if (text[index] === ',') {
-      entries.push(text.slice(start, index))
+  let group: { entries: string[]; closed: boolean } | null = null
+  let malformed = false
+  const finish = (end: number): void => {
+    if (group) {
+      // After a group's semicolon only comments/whitespace may precede the next address comma.
+      if (!group.closed || !scan(text.slice(start, end)).blank) {
+        malformed = true
+      } else {
+        for (const entry of group.entries) {
+          entries.push(entry)
+        }
+      }
+      group = null
+    } else {
+      entries.push(text.slice(start, end))
+    }
+    start = end + 1
+  }
+  const { unclosed } = scan(text, (index) => {
+    // finish checks a closed group's entire suffix, including quoted or parenthesized text.
+    if (malformed || (group?.closed && text[index] !== ',')) {
+      return
+    }
+    const char = text[index]
+    if (char === ',' && (!group || group.closed)) {
+      finish(index)
+    } else if (char === ',') {
+      group!.entries.push(text.slice(start, index))
+      start = index + 1
+    } else if (char === ':') {
+      if (group || !groupName(text.slice(start, index))) {
+        malformed = true
+        return
+      }
+      group = { entries: [], closed: false }
+      start = index + 1
+    } else if (char === ';' && group) {
+      group.entries.push(text.slice(start, index))
+      group.closed = true
       start = index + 1
     }
   })
-  entries.push(text.slice(start))
+  finish(text.length)
+  if (malformed || unclosed) {
+    // Do not partially accept a broken group: retain its original tokens for address validation.
+    entries.length = 0
+    start = 0
+    scan(text, (index) => {
+      if (text[index] === ',') {
+        entries.push(text.slice(start, index))
+        start = index + 1
+      }
+    })
+    entries.push(text.slice(start))
+  }
   // RFC 5322 allows empty and comment-only entries; they name no one.
   return entries.map((entry) => entry.trim()).filter((entry) => !scan(entry).blank)
 }
