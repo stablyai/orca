@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react'
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -91,6 +91,32 @@ function FileExplorerFiles(): React.JSX.Element {
   const searchActive = useAppStore((s) =>
     activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
   )
+  const hasPendingSearchTrigger = useAppStore((s) => {
+    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
+    return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
+  })
+  const hasActiveSearchFilters = useAppStore((s) => {
+    const state = activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : undefined
+    return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
+  })
+  const [searchOpenState, setSearchOpenState] = useState<{
+    worktreeId: string | null
+    open: boolean
+  }>(() => ({ worktreeId: activeWorktreeId, open: searchActive || hasPendingSearchTrigger }))
+  if (searchOpenState.worktreeId !== activeWorktreeId) {
+    setSearchOpenState({
+      worktreeId: activeWorktreeId,
+      open: searchActive || hasPendingSearchTrigger
+    })
+  } else if (hasPendingSearchTrigger && !searchOpenState.open) {
+    setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
+  }
+  const searchOpen =
+    searchOpenState.worktreeId === activeWorktreeId
+      ? searchOpenState.open || hasPendingSearchTrigger
+      : searchActive || hasPendingSearchTrigger
+  const searchRegionId = useId()
+  const searchToggleRef = useRef<HTMLButtonElement>(null)
   const treeView = searchActive ? 'search' : 'files'
   const visibleFilesWorktreePath = getVisibleFileExplorerWorktreePath({
     explorerView: treeView,
@@ -122,6 +148,30 @@ function FileExplorerFiles(): React.JSX.Element {
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
+  const openSearch = useCallback(
+    (seed?: string) => {
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
+      searchControlRef.current?.open(seed)
+    },
+    [activeWorktreeId]
+  )
+  const closeSearch = useCallback(
+    (restoreFocus = true) => {
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
+      if (restoreFocus) {
+        searchToggleRef.current?.focus({ preventScroll: true })
+      }
+    },
+    [activeWorktreeId]
+  )
+  const toggleSearch = useCallback(() => {
+    if (searchOpen) {
+      searchControlRef.current?.clear()
+      setSearchOpenState({ worktreeId: activeWorktreeId, open: false })
+    } else {
+      openSearch()
+    }
+  }, [activeWorktreeId, openSearch, searchOpen])
   const hasNameFilter = searchActive
 
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
@@ -169,6 +219,7 @@ function FileExplorerFiles(): React.JSX.Element {
     openFiles,
     hasNameFilterQuery: searchActive,
     clearNameFilter: clearSearch,
+    onOpenSearch: openSearch,
     tree,
     selection,
     selectedNode,
@@ -255,6 +306,11 @@ function FileExplorerFiles(): React.JSX.Element {
           onToggleGitIgnoredFiles={toggleGitIgnoredFiles}
           showDotfiles={showDotfiles}
           onToggleDotfiles={handleToggleDotfiles}
+          searchOpen={searchOpen}
+          hasActiveSearchFilters={hasActiveSearchFilters}
+          searchRegionId={searchRegionId}
+          searchToggleRef={searchToggleRef}
+          onToggleSearch={toggleSearch}
         />
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice
@@ -289,6 +345,9 @@ function FileExplorerFiles(): React.JSX.Element {
           showGitIgnoredFiles={showGitIgnoredFiles}
           activeRepoSupportsGit={activeRepoSupportsGit}
           scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
+          searchOpen={searchOpen}
+          searchRegionId={searchRegionId}
+          onCloseSearch={closeSearch}
           rowActions={nameRowActions}
           tree={
             // Kept mounted under results so clearing the query restores its scroll and caches.

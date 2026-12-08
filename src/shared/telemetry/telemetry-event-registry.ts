@@ -134,6 +134,7 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { workspaceCreateMoreSchema } from './schemas/telemetry-workspace-create-schemas'
 import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
@@ -169,6 +170,7 @@ export const eventSchemas = {
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
+  workspace_create_more: workspaceCreateMoreSchema,
   setup_script_prompt_shown: setupScriptPromptShownSchema,
   setup_script_prompt_action: setupScriptPromptActionSchema,
 

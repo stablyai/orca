@@ -3,6 +3,7 @@ import {
   quotePosixShellUnlessPlainNoAt
 } from '../../shell/launch/shell-argument-quoting'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
 import {
   buildWindowsCmdRunnerDelayedLaunchCommand,
   windowsRunnerPathNeedsCmdGuard
@@ -114,9 +115,8 @@ export function isWslUncPath(path: string): boolean {
 }
 
 export function wslUncToLinuxPath(windowsPath: string): string {
-  const normalized = windowsPath.replace(/\\/g, '/')
-  const match = normalized.match(/^\/\/(wsl\.localhost|wsl\$)\/[^/]+(\/.*)?$/i)
-  return match?.[2] || '/'
+  // Shared parser: it also decodes WSL's stand-ins, so `proj\uF03Av2` is `proj:v2` in the guest.
+  return parseWslUncPath(windowsPath)?.linuxPath ?? '/'
 }
 
 export function nativeWindowsPathToPosixShellPath(value: string): string {
