@@ -78,7 +78,8 @@ export async function classifyDriveLetters(
     (letter) => LETTER.test(letter) && letter !== 'C'
   )
   const unsettled = (): string[] => letters.filter((letter) => !answers.has(letter))
-  if (inFlight) {
+  // Queued behind any run in flight; its answers may already cover these letters.
+  while (inFlight) {
     await inFlight
   }
   const backingOff = failure !== null && deps.now() - failure.at < failure.backoffMs

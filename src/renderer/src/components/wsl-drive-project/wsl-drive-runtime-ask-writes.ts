@@ -5,9 +5,15 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
-import type { AskProject, AskRepo } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import {
+  blockingGlobalConflicts,
+  type AskProject,
+  type AskRepo,
+  type WslDriveRuntimeAskProject
+} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
 import {
   planGlobalSwitchToWindows,
+  accountHoldReleaseReady,
   releaseAccountHold
 } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
 
@@ -35,8 +41,15 @@ export type AskWriteDeps = {
 }
 
 /** Pins first and stops at the first failed pin, so the default never flips over an unpinned project. */
-export async function switchGlobalDefaultToWindows(deps: AskWriteDeps): Promise<boolean> {
-  const plan = planGlobalSwitchToWindows(deps)
+export async function switchGlobalDefaultToWindows(
+  deps: AskWriteDeps,
+  askable: readonly WslDriveRuntimeAskProject[]
+): Promise<boolean> {
+  const conflicts = planGlobalSwitchToWindows(deps)?.conflicts ?? []
+  // A conflict whose card was answered, or that has none, keeps its current WSL runtime like any other pin.
+  const blocking = blockingGlobalConflicts(conflicts, askable, deps.settings)
+  const pinConflicts = conflicts.filter((id) => !blocking.includes(id))
+  const plan = planGlobalSwitchToWindows({ ...deps, pinConflicts })
   if (!plan || plan.conflicts.length > 0) {
     return false
   }
@@ -76,7 +89,10 @@ export async function saveWindowsRuntime(deps: AskWriteDeps, projectId: string):
     ...(legacy.some((id) => repoIds.includes(id))
       ? { wslDriveLegacyGitRepoIds: legacy.filter((id) => !repoIds.includes(id)) }
       : {}),
-    ...releaseAccountHold({ ...deps, windowsProjectId: projectId })
+    // A workspace list still loading could hide a WSL project, and the release can't be undone.
+    ...(accountHoldReleaseReady({ ...deps, sessionReady: true })
+      ? releaseAccountHold({ ...deps, windowsProjectId: projectId })
+      : null)
   }
   if (Object.keys(followUp).length > 0) {
     try {

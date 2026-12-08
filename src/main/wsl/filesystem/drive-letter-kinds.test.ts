@@ -113,8 +113,19 @@ describe('classifyDriveLetters', () => {
     )
     const first = classifyDriveLetters(['D'], { run, now: () => 0 })
     const second = classifyDriveLetters(['D'], { run, now: () => 0 })
+    // Different letters queue behind the run in flight rather than start a second one beside it.
+    const third = classifyDriveLetters(['D', 'E'], { run, now: () => 0 })
+    await Promise.resolve()
+    expect(run).toHaveBeenCalledTimes(1)
     finish(OUTPUT)
     await Promise.all([first, second])
-    expect(run).toHaveBeenCalledTimes(1)
+    // Only E is left for the queued call.
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))
+    expect(String(run.mock.calls[1]?.[0])).toContain("@('E')")
+    finish(OUTPUT)
+    expect(await third).toEqual([
+      { letter: 'D', share: null },
+      { letter: 'E', share: '\\\\wsl.localhost\\Ubuntu' }
+    ])
   })
 })

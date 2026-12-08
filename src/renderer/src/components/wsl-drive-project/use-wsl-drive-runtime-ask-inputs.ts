@@ -3,7 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { DriveShares } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { releaseAccountHold } from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+import {
+  accountHoldReleaseReady,
+  releaseAccountHold
+} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
 
 const NO_SHARES: DriveShares = {}
 
@@ -66,10 +69,18 @@ export function useReleaseAccountHold(
   const projects = useAppStore((s) => s.projects)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
+  const sessionReady = useAppStore((s) => s.workspaceSessionReady)
   const saving = useRef(false)
   useEffect(() => {
+    // Releasing deletes the hold record, so wait until no WSL project can still be loading.
+    if (
+      saving.current ||
+      !accountHoldReleaseReady({ sessionReady, projects, repos, worktreePathsByRepo })
+    ) {
+      return
+    }
     const release = releaseAccountHold({ projects, repos, settings, worktreePathsByRepo })
-    if (!release || saving.current) {
+    if (!release) {
       return
     }
     saving.current = true
@@ -82,5 +93,5 @@ export function useReleaseAccountHold(
       .finally(() => {
         saving.current = false
       })
-  }, [projects, repos, settings, worktreePathsByRepo])
+  }, [sessionReady, projects, repos, settings, worktreePathsByRepo])
 }

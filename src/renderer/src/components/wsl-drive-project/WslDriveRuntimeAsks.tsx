@@ -27,12 +27,16 @@ import {
 } from './wsl-drive-runtime-ask-actions'
 import { switchGlobalDefaultToWindows } from './wsl-drive-runtime-ask-writes'
 
-function GlobalDefaultAsk(): React.JSX.Element {
+function GlobalDefaultAsk({
+  askable
+}: {
+  askable: readonly WslDriveRuntimeAskProject[]
+}): React.JSX.Element {
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   const switchToWindows = (): void => {
     setBusy(true)
-    void switchGlobalDefaultToWindows(storeAskWriteDeps()).then((saved) => {
+    void switchGlobalDefaultToWindows(storeAskWriteDeps(), askable).then((saved) => {
       setBusy(false)
       if (!saved) {
         askSaveFailedToast()
@@ -135,5 +139,5 @@ export default function WslDriveRuntimeAsks(): React.JSX.Element | null {
       />
     )
   }
-  return askGlobal ? <GlobalDefaultAsk /> : null
+  return askGlobal && asks ? <GlobalDefaultAsk askable={asks} /> : null
 }

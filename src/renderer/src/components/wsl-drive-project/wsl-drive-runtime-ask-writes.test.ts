@@ -49,7 +49,7 @@ function deps(overrides: Partial<AskWriteDeps> = {}) {
 describe('switchGlobalDefaultToWindows', () => {
   it('pins every inheriting project before one save flips the default and holds the account target', async () => {
     const { deps: d, calls } = deps()
-    expect(await switchGlobalDefaultToWindows(d)).toBe(true)
+    expect(await switchGlobalDefaultToWindows(d, [])).toBe(true)
     expect(calls).toEqual([
       'project:a:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}',
       'project:b:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}',
@@ -64,9 +64,31 @@ describe('switchGlobalDefaultToWindows', () => {
         return false
       })
     })
-    expect(await switchGlobalDefaultToWindows(d)).toBe(false)
+    expect(await switchGlobalDefaultToWindows(d, [])).toBe(false)
     expect(calls).toEqual(['project:a'])
     expect(d.updateSettingsOrThrow).not.toHaveBeenCalled()
+  })
+})
+
+describe('switchGlobalDefaultToWindows with a conflict', () => {
+  const card = { displayName: 'b', distro: 'Ubuntu', cloneUrl: null, hasWslFolder: false }
+  const askable = [{ ...card, projectId: 'b', otherDistro: 'Debian' }]
+  const conflict = { worktreePathsByRepo: { rb: ['\\\\wsl.localhost\\Debian\\home\\me\\wt'] } }
+
+  it('refuses while the conflict card is unanswered', async () => {
+    const { deps: d } = deps(conflict)
+    expect(await switchGlobalDefaultToWindows(d, askable)).toBe(false)
+    expect(d.updateProject).not.toHaveBeenCalled()
+  })
+
+  it('pins an answered conflict to its distro like the rest, then flips the default', async () => {
+    const { deps: base, calls } = deps(conflict)
+    const settings = { ...base.settings, wslDriveRuntimeAsk: { answeredProjectIds: ['b'] } }
+    expect(await switchGlobalDefaultToWindows({ ...base, settings }, askable)).toBe(true)
+    expect(calls).toContain(
+      'project:b:{"localWindowsRuntimePreference":{"kind":"wsl","distro":"Ubuntu"}}'
+    )
+    expect(calls.at(-1)).toContain('"localWindowsRuntimeDefault":{"kind":"windows-host"}')
   })
 })
 

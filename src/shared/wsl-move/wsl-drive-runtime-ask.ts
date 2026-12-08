@@ -212,15 +212,16 @@ export function blockingGlobalConflicts(
   )
 }
 
-/** Records an answer to a project's card; the rest of the state is kept. */
+/** Records an answer to a project's card, dropping answers for projects since removed; the rest is kept. */
 export function markWslDriveRuntimeAskAnswered(
   state: WslDriveRuntimeAskState | undefined,
-  projectId: string
+  projectId: string,
+  liveProjectIds: readonly string[]
 ): WslDriveRuntimeAskState {
-  const answered = state?.answeredProjectIds ?? []
-  return answered.includes(projectId)
-    ? { ...state }
-    : { ...state, answeredProjectIds: [...answered, projectId] }
+  const kept = (state?.answeredProjectIds ?? []).filter(
+    (id) => id !== projectId && liveProjectIds.includes(id)
+  )
+  return { ...state, answeredProjectIds: [...kept, projectId] }
 }
 
 /** Whether to ask about a WSL global default; one without a distro has nothing to switch from. */

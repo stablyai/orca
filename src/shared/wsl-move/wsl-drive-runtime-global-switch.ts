@@ -35,6 +35,8 @@ type SwitchInput = {
   /** Paths of each repo's workspaces, which a project with no saved runtime may run by their own distro. */
   worktreePathsByRepo: Readonly<Record<string, readonly string[]>>
   settings: Partial<AccountSettings> | null | undefined
+  /** Conflicts already answered on their own card, or with none: pinned to the default's distro like the rest. */
+  pinConflicts?: readonly string[]
 }
 
 function localRepos(project: AskProject, reposById: ReadonlyMap<string, AskRepo>): AskRepo[] {
@@ -74,7 +76,11 @@ export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan 
     if (kind === undefined && infersOtherDistro(local, input.worktreePathsByRepo, distro)) {
       // A pin would override paths that infer another distro; with a C:\ checkout too, it is asked first.
       if (local.some((repo) => !parseWslUncPath(repo.path))) {
-        conflicts.push(project.id)
+        if (input.pinConflicts?.includes(project.id)) {
+          pins.push({ projectId: project.id, preference: { kind: 'wsl', distro } })
+        } else {
+          conflicts.push(project.id)
+        }
       }
       continue
     }
@@ -102,6 +108,33 @@ export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan 
       localWindowsRuntimeDefault: { kind: 'windows-host' }
     }
   }
+}
+
+/** Whether the lists the release reads are complete: startup loads settings before projects, and workspaces last. */
+export function accountHoldReleaseReady(input: {
+  sessionReady: boolean
+  projects: readonly AskProject[]
+  repos: readonly AskRepo[]
+  worktreePathsByRepo: Readonly<Record<string, readonly string[]>>
+}): boolean {
+  if (!input.sessionReady) {
+    return false
+  }
+  const reposById = new Map(input.repos.map((repo) => [repo.id, repo]))
+  return input.projects.every((project) =>
+    project.sourceRepoIds.every((id) => {
+      const repo = reposById.get(id)
+      // A repo not loaded yet, or (with no saved runtime) its unlisted workspaces, may still run in WSL.
+      if (!repo) {
+        return false
+      }
+      return (
+        project.localWindowsRuntimePreference !== undefined ||
+        getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+        input.worktreePathsByRepo[id] !== undefined
+      )
+    })
+  )
 }
 
 /** Once no local project runs in WSL, a target this switch held returns to 'auto' (unless the user changed it since). */

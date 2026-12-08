@@ -210,7 +210,8 @@ describe('planGlobalSwitchToWindows', () => {
     const card = { projectId: 'worktree-other', displayName: 'w', distro: 'Ubuntu' }
     const askable = [{ ...card, cloneUrl: null, hasWslFolder: false, otherDistro: 'Debian' }]
     expect(blockingGlobalConflicts(conflicts, askable, WSL_DEFAULT)).toEqual(['worktree-other'])
-    const answered = markWslDriveRuntimeAskAnswered({ notNowUntil: 5 }, 'worktree-other')
+    const stale = { notNowUntil: 5, answeredProjectIds: ['removed'] }
+    const answered = markWslDriveRuntimeAskAnswered(stale, 'worktree-other', ['worktree-other'])
     expect(answered).toEqual({ notNowUntil: 5, answeredProjectIds: ['worktree-other'] })
     const settings = { ...WSL_DEFAULT, wslDriveRuntimeAsk: answered }
     expect(blockingGlobalConflicts(conflicts, askable, settings)).toEqual([])
