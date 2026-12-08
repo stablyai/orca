@@ -195,7 +195,9 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
       method: 'git.history',
       params: {
         limit: params.limit,
-        ...(params.baseRef ? { baseRef: params.baseRef } : {}),
+        // The runtime walks HEAD unless `refs` names otherwise, so `baseRef` anchors the page by
+        // becoming that selector; an explicit `refs` stays the caller's choice.
+        ...(params.baseRef && !params.refs ? { refs: [params.baseRef] } : {}),
         ...(params.refs ? { refs: params.refs } : {}),
         ...(params.skip === undefined ? {} : { skip: params.skip }),
         ...(params.includeStatistics === undefined

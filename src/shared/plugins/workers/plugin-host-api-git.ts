@@ -62,9 +62,9 @@ const historyParams = lazyZodSchema(() =>
     workspaceId,
     repo: repoPath,
     limit,
-    /** Anchor the page at this ref instead of HEAD. */
-    baseRef: z.string().max(1024).optional(),
-    /** `all`, `head`, or the full ref names to walk; absent walks every ref. */
+    /** Walk this ref's history instead of HEAD's (full branch or tag ref name). */
+    baseRef: historyRefName.optional(),
+    /** `all`, `head`, or the full ref names to walk; absent walks HEAD. */
     refs: z
       .union([z.literal('head'), z.literal('all'), z.array(historyRefName).max(1000)])
       .optional(),
