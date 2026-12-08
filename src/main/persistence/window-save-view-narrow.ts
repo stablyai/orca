@@ -7,12 +7,14 @@ import {
   presentViewRecordMaps,
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceLayoutModel } from '../../shared/workspace-layout/workspace-layout-model'
+import type {
+  WorkspaceLayout,
+  WorkspaceLayoutModel
+} from '../../shared/workspace-layout/workspace-layout-model'
 import { workspaceMembership } from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../shared/workspace-layout/workspace-layout-model'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState

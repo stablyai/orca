@@ -70,7 +70,8 @@ function storedWithViewRecord(
   save: WorkspaceSessionPatch,
   record: WindowViewRecord,
   touched?: TouchedSessionRecords,
-  computeKept = false
+  computeKept = false,
+  skipFallbackCounters = false
 ): { session: WorkspaceSessionState; kept?: WindowViewRecord } {
   const saved = { ...stored, ...save }
   const presentMaps = presentViewRecordMaps(record)
@@ -88,7 +89,7 @@ function storedWithViewRecord(
     adaptiveCap: true
   })
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
-  if (!slice) {
+  if (!slice && !skipFallbackCounters) {
     recordLayoutFallback('window_view_save.whole_partition_load')
   }
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
@@ -198,7 +199,8 @@ export function windowViewSaveForMainWithTouched(
       narrowed,
       actualSession: writtenSession,
       actualTouched: touched,
-      runFull: (fullTouched) => storedWithViewRecord(partition, stored, own, record, fullTouched)
+      runFull: (fullTouched) =>
+        storedWithViewRecord(partition, stored, own, record, fullTouched, false, true)
     })
   }
   const result = withMainLayoutFields(own, writtenSession, Object.keys(writtenSession))
@@ -300,7 +302,7 @@ export function windowViewPatchForMain(
       actualTouched: touched,
       actualUnkept: unkept,
       runFull: (fullTouched) =>
-        storedWithViewRecord(partition, stored, own, record, fullTouched, true)
+        storedWithViewRecord(partition, stored, own, record, fullTouched, true, true)
     })
   }
   // Replace only reconnect fields actually present in the patch.
