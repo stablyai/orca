@@ -9,6 +9,10 @@ import '../../../../../shared/orca-profiles/constants'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import {
+  keepFocusOnMiddlePressProps,
+  keepFocusPressProps
+} from '@/lib/overlay-interaction/focus-keeping-press'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import {
   getDropIndicatorClasses,
@@ -146,11 +150,7 @@ export default function BrowserTab({
           listeners?.onPointerDown as ((event: React.PointerEvent<Element>) => void) | undefined
         )
       }}
-      onMouseDown={(e) => {
-        if (e.button === 1) {
-          e.preventDefault()
-        }
-      }}
+      {...keepFocusOnMiddlePressProps}
       onMouseUp={preventMiddleButtonDefault}
       onAuxClick={(e) => {
         if (e.button === 1) {
@@ -198,9 +198,8 @@ export default function BrowserTab({
               ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
               : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
           }`}
+          {...keepFocusPressProps}
           onPointerDown={(e) => e.stopPropagation()}
-          // Why: a focused button would make its pane active before onClick closes the tab.
-          onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => {
             e.stopPropagation()
             onClose()

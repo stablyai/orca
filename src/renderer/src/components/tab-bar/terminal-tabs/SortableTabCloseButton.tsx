@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 
 export function SortableTabCloseButton({
@@ -27,14 +28,14 @@ export function SortableTabCloseButton({
       })}
       type="button"
       data-tab-close-button="true"
+      {...keepFocusPressProps}
       onPointerDown={(e) => {
         if (e.button === 0) {
           e.stopPropagation()
         }
       }}
       onMouseDown={(e) => {
-        // Why: a focused button would make its pane active before onClick closes the tab.
-        e.preventDefault()
+        keepFocusPressProps.onMouseDown(e)
         if (e.button === 0) {
           e.stopPropagation()
         }

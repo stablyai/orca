@@ -30,6 +30,7 @@ import {
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { keepFocusOnMiddlePressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
 import { ForkMarkedName } from '../../native-chat/fork/ForkMarkedName'
@@ -220,7 +221,7 @@ export default function SortableTab({
         )
       }}
       // Why: block middle-click auto-scroll; don't close here — removing the element pre-mouseup triggers a Linux X11 paste.
-      onMouseDown={preventMiddleButtonDefault}
+      {...keepFocusOnMiddlePressProps}
       onMouseUp={preventMiddleButtonDefault}
       onAuxClick={(e) => {
         if (isEditing) {
