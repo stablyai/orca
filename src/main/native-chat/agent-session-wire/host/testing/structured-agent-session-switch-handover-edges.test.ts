@@ -391,4 +391,64 @@ describe('send-bound in-chat switching edge invariants', () => {
     expect(queuedPick).toMatchObject({ ok: true, value: { queued: {} } })
     expect(hasOpenDispatch).toHaveBeenCalledTimes(1)
   })
+
+  it('failed switch account lookup returns a typed agentSwitchFailed card with display names and no divider', async () => {
+    const current = await createRig({
+      hostDeps: {
+        resolveSwitchAccountHome: async (agent) => {
+          if (agent === 'codex') {
+            throw new Error('no codex login')
+          }
+          return claudeHome
+        }
+      }
+    })
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+
+    const sent = await current.send('Switch to Codex', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(sent).toMatchObject({ ok: true, value: { submission: {} } })
+    const messageId = sent.ok && 'submission' in sent.value ? sent.value.clientMessageId : ''
+
+    await eventually(async () =>
+      expect(await card(current, messageId)).toMatchObject({ state: 'returned' })
+    )
+    expect(await card(current, messageId)).toMatchObject({
+      state: 'returned',
+      returnedReason:
+        "Couldn't switch to Codex: it isn't signed in here. Sign in to Codex, then send this message again. This chat is still on Claude.",
+      returnedRejection: {
+        kind: 'agentSwitchFailed',
+        agentSwitch: { toAgent: 'codex', cause: 'noAccount' },
+        neverReachedAgent: true
+      }
+    })
+    expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+    expect(await listDividers(current)).toHaveLength(0)
+  })
+
+  it('refuses a pick at send time when the host does not support the target agent', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await current.settleAccepted(first, 'first')
+    const before = current.dispatch.mock.calls.length
+
+    const refused = await current.send('Switch to unsupported', undefined, {
+      targetSelection: { agent: 'antigravity' }
+    }).result
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'pickUnavailable' },
+        message:
+          "Antigravity isn't available on this computer, so this chat stays on Claude. Install Antigravity here or pick another agent."
+      }
+    })
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(page.ok && page.page.queuedMessages).toEqual([])
+    expect(current.dispatch.mock.calls).toHaveLength(before)
+  })
 })

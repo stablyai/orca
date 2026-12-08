@@ -104,6 +104,7 @@ const REASON_WORDS = {
     promptOwnerEnded: { fact: 'providerExited', action: 'nothingLeft' },
     optionRejected: causeWords('optionRejected', 'retry'),
     pickDropsApprovals: causeWords('pickDropsApprovals', 'actFirst'),
+    pickUnavailable: causeWords('pickUnavailable', 'actFirst'),
     providerStarting: AGENT_STARTING,
     goalsUnsupported: causeWords('goalsUnsupported', 'hostFinding'),
     goalsDisabled: causeWords('goalsDisabled', 'actFirst'),

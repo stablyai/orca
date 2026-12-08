@@ -65,6 +65,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'optionRejected',
     /** A pick to an agent with no approval modes, from a chat that asks before the agent acts. */
     'pickDropsApprovals',
+    /** A pick to an agent this host cannot run. */
+    'pickUnavailable',
     // The provider
     'providerStarting',
     'goalsUnsupported',
