@@ -3,7 +3,10 @@
 
 import type { NativeChatMessage } from '../native-chat-types'
 import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../transcript/notices/native-chat-provider-frame-summary'
-import { removedTaskListPlanId } from './task-lists/native-chat-task-list-frames'
+import {
+  projectNativeChatTaskListFrame,
+  removedTaskListPlanId
+} from './task-lists/native-chat-task-list-frames'
 import { pairToolBlocks } from '../tools/native-chat-tool-pairs'
 import {
   applyNativeChatTaskListCall,
@@ -96,7 +99,8 @@ function fillTaskBook(
   if (seed && seed.tasks.length > 0 && !(seed.planId && removals.has(seed.planId))) {
     book.replace(seed)
   }
-  for (const [index, message] of messages.entries()) {
+  for (const [index, rawMessage] of messages.entries()) {
+    const message = projectNativeChatTaskListFrame(rawMessage)
     const pairs = new Map(
       pairToolBlocks(message.blocks).flatMap((pair) =>
         pair.call ? [[pair.call, pair] as const] : []

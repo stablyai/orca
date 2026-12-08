@@ -5,7 +5,7 @@ import type {
   AgentJournalSnapshot
 } from '../../agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../agent-session/journal/agent-session-journal-producer'
-import { CODEX_PLAN_UPDATED_FRAME_KIND } from '../transcript/notices/native-chat-provider-frame-summary'
+import { isTaskListProviderFrame } from './task-lists/native-chat-task-list-frames'
 import { projectStructuredItemsToNativeChat } from '../../agent-session/view/structured-agent-session-projection'
 import { latestNativeChatTaskSeed } from './native-chat-task-seed'
 import type { NativeChatTaskSeedList } from './native-chat-claude-task-updates'
@@ -30,10 +30,7 @@ function feedsTaskList(item: AgentJournalRenderItem): boolean {
   if (body.kind !== 'status' || body.turnLifecycle) {
     return false
   }
-  return (
-    body.presentation === 'plan-document' ||
-    body.providerFrame?.kind === CODEX_PLAN_UPDATED_FRAME_KIND
-  )
+  return body.presentation === 'plan-document' || isTaskListProviderFrame(body.providerFrame)
 }
 
 /** Root-agent tasks and plans from a journal, including rows the page does not carry. */

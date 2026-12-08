@@ -265,7 +265,10 @@ export function readNativeChatTaskSeedList(value: unknown): NativeChatTaskSeedLi
     const id = nonempty(task.id)
     tasks.push({
       content,
-      status: nativeChatTaskStatus(task.status),
+      status:
+        task.status === 'skipped' || task.status === 'failed'
+          ? task.status
+          : nativeChatTaskStatus(task.status),
       ...(activeForm ? { activeForm } : {}),
       ...(id ? { id } : {})
     })
@@ -274,7 +277,8 @@ export function readNativeChatTaskSeedList(value: unknown): NativeChatTaskSeedLi
     return null
   }
   const explanation = nonempty(list.explanation)
-  return { tasks, ...(explanation ? { explanation } : {}) }
+  const planId = nonempty(list.planId)
+  return { tasks, ...(explanation ? { explanation } : {}), ...(planId ? { planId } : {}) }
 }
 
 function record(value: unknown): Record<string, unknown> | null {

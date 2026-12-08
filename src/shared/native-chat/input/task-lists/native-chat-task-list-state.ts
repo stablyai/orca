@@ -1,7 +1,5 @@
-import { normalizeNativeChatTaskList } from './native-chat-task-list'
-import type { NativeChatToolCallBlock } from '../../native-chat-types'
-import type { NativeChatTaskList } from './native-chat-task-list'
-import type { NativeChatMessage } from '../../native-chat-types'
+import { normalizeNativeChatTaskList, type NativeChatTaskList } from './native-chat-task-list'
+import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
 import { latestNativeChatTaskList } from '../native-chat-task-seed'
 import type { NativeChatTaskSeedList } from '../native-chat-claude-task-updates'
 

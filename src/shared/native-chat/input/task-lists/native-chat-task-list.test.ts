@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
+import { readNativeChatTaskSeedList } from '../native-chat-claude-task-updates'
+import { latestNativeChatTaskSeed } from '../native-chat-task-seed'
 import { foldToolMessages } from '../../tools/native-chat-tool-fold'
 import { diffNativeChatTaskLists, normalizeNativeChatTaskList } from './native-chat-task-list'
 import { projectNativeChatTaskListFrames } from './native-chat-task-list-frames'
@@ -112,4 +114,18 @@ it('projects historical ACP frames and isolates named plan dock & predecessor hi
     [{ content: 'A1', status: 'pending' }],
     undefined
   ])
+})
+
+it('keeps a historical ACP plan removable after its seed crosses the wire', () => {
+  const snapshot = frameMsg('pa', 'plan_update', {
+    sessionUpdate: 'plan_update',
+    plan: { type: 'items', planId: 'a', entries: [{ content: 'Check logs', status: 'failed' }] }
+  })
+  const seed = readNativeChatTaskSeedList(latestNativeChatTaskSeed([snapshot]))
+  expect(seed).toEqual({
+    planId: 'acp-plan:a',
+    tasks: [{ content: 'Check logs', status: 'failed' }]
+  })
+  const removed = frameMsg('ra', 'plan_removed', { sessionUpdate: 'plan_removed', planId: 'a' })
+  expect(nativeChatDockedTaskList([removed], seed)).toBeNull()
 })
