@@ -1,7 +1,13 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
+import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import {
+  followsDesktopClaudeSelection,
+  prepareClaudeLaunchAccount,
+  withClaudeLaunchAccountPin
+} from './claude-launch-account'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
@@ -18,6 +24,25 @@ describe('Claude chat resume on a desktop-managed WSL host', () => {
     expect((await prepareClaudeLaunchAccount(undefined, {}, savedHome, true)).home).toBe(systemHome)
     expect(await withClaudeLaunchAccountPin(undefined, {}, savedHome, true)).toEqual({})
     expect((await prepareClaudeLaunchAccount(undefined, {}, savedHome)).home).toBe(savedHome)
+  })
+
+  it('keeps the saved account unless a WSL host received the desktop selection', async () => {
+    const pointer = { [CLAUDE_PROFILE_POINTER_ENV]: '~/.orca/claude-profile' }
+    const wslHost = { [ORCAD_WSL_HOST_ENV]: '1', WSL_DISTRO_NAME: 'Ubuntu' }
+    const launchHome = async (...gate: Parameters<typeof followsDesktopClaudeSelection>) =>
+      (
+        await prepareClaudeLaunchAccount(
+          undefined,
+          {},
+          savedHome,
+          await followsDesktopClaudeSelection(...gate)
+        )
+      ).home
+
+    expect(await launchHome(pointer, wslHost, 'linux')).toBe(systemHome)
+    expect(await launchHome(undefined, wslHost, 'linux')).toBe(savedHome)
+    expect(await launchHome(pointer, { WSL_DISTRO_NAME: 'Ubuntu' }, 'linux')).toBe(savedHome)
+    expect(await launchHome(pointer, wslHost, 'win32')).toBe(savedHome)
   })
 
   it.each(['last-message', null])(
