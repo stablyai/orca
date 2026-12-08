@@ -211,18 +211,21 @@ export class UsageLimitAccountHolds {
   }
 
   retain(shown: ReadonlySet<string>): void {
-    const caches = [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]
-    caches.forEach((c) =>
-      [...c.keys()].filter((id) => !shown.has(id)).forEach((id) => c.delete(id))
-    )
+    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
+      for (const id of cache.keys()) {
+        if (!shown.has(id)) {
+          cache.delete(id)
+        }
+      }
+    }
     this.savedAccounts.retain(shown)
     this.relaunched.retain(shown)
   }
 
   clear(): void {
-    ;[this.holds, this.scopes, this.bindings, this.providers, this.movedSince].forEach((c) =>
-      c.clear()
-    )
+    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
+      cache.clear()
+    }
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()

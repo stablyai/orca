@@ -121,6 +121,7 @@ export function isSignedOutReSignInMove(
 ): boolean {
   return (
     limited.signedOut !== undefined &&
+    launchedFence !== undefined &&
     limited.signedOut.fence !== limited.fence &&
     launchedFence === limited.signedOut.fence &&
     isSignedOutContinueAllowed(host, id, { ...limited, chain: 0 })
