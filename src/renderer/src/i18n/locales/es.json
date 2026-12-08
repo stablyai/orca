@@ -13406,7 +13406,14 @@
           "updateServerDefaults": "Actualiza este servidor para configurar los valores predeterminados de visibilidad."
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI"
+          "statusLoadFailed": "No se pudo leer la información de inicio de sesión de Copilot CLI",
+          "aicRemaining": "Créditos de IA restantes",
+          "noAllowance": "Copilot no informó de ningún cupo de créditos de IA para esta cuenta.",
+          "refreshUsage": "Actualizar uso",
+          "resets": "Se restablece {{when}}",
+          "usageDescription": "La barra de estado muestra los créditos de IA restantes. Chat y Completions aparecen en los detalles de uso.",
+          "usageLabel": "Uso",
+          "usageTitle": "Créditos de IA"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Panel de Cursor",

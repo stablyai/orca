@@ -100,6 +100,18 @@ describe('grantClaudeFolderTrust', () => {
     expect(existsSync(lost)).toBe(false)
   })
 
+  // Claude parses a config a Windows editor saved with a BOM, and its own rewrite drops the BOM.
+  it('grants trust in a config that starts with a UTF-8 BOM', async () => {
+    const file = join(root, '.claude.json')
+    writeFileSync(file, '\uFEFF{"theme":"dark"}', { mode: 0o600 })
+    await expect(grantClaudeFolderTrust({ configFile: file, folderKeys: ['/wt'] })).resolves.toBe(
+      'granted'
+    )
+    expect(readFileSync(file, 'utf-8')).toBe(
+      '{\n  "theme": "dark",\n  "projects": {\n    "/wt": {\n      "hasTrustDialogAccepted": true\n    }\n  }\n}\n'
+    )
+  })
+
   it('leaves a corrupt file byte-for-byte untouched', async () => {
     const file = join(root, '.claude.json')
     writeFileSync(file, '{"oauthAccount": ', { mode: 0o600 })
