@@ -1,5 +1,5 @@
 import { getShortcutPlatform } from '../../keyboard/shortcut-platform'
-import { isShortcutLetterKey } from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 
 export function isNativeChatPromptTarget(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest('[data-native-chat-prompt-editor]') !== null
@@ -44,5 +44,5 @@ export function isSelectAllShortcut(
     platform === 'darwin'
       ? Boolean(event.metaKey) && !event.ctrlKey
       : Boolean(event.ctrlKey) && !event.metaKey
-  return modifier && isShortcutLetterKey(event, 'a', platform)
+  return modifier && keyTokenFromInput(event, platform) === 'A'
 }

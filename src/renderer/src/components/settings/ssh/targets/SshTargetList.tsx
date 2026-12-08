@@ -5,7 +5,7 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { isShortcutLetterKey } from '../../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import { Checkbox } from '../../../ui/checkbox'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 import { useSettingsContentScrollElement } from '../../page/settings-content-scroll-element'
@@ -87,7 +87,8 @@ export function SshTargetList({
         const mod = platform === 'darwin' ? event.metaKey : event.ctrlKey
         if (
           mod &&
-          isShortcutLetterKey(event, 'a', platform) &&
+          !event.altKey &&
+          keyTokenFromInput(event, platform) === 'A' &&
           isListOwnSelectAllTarget(event.currentTarget, event.target)
         ) {
           event.preventDefault()

@@ -10,7 +10,7 @@ import {
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { isShortcutLetterKey } from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
@@ -163,7 +163,7 @@ export function AgentKanbanBoard({
     const handleSearchShortcut = (event: KeyboardEvent): void => {
       const platform = getShortcutPlatform()
       const usesPlatformModifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
-      if (!usesPlatformModifier || !isShortcutLetterKey(event, 'k', platform)) {
+      if (!usesPlatformModifier || event.altKey || keyTokenFromInput(event, platform) !== 'K') {
         return
       }
       if (

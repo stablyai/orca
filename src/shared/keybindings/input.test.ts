@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { isShortcutLetterKey, keybindingFromInput } from './input'
+import { keybindingFromInput, keyTokenFromInput } from './input'
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
   const input = { key: 'k', code: 'KeyK', meta: true, control: true, alt: false, shift: false }
@@ -14,16 +14,13 @@ it('records Home and End chords like the other navigation keys', () => {
   expect(keybindingFromInput(end, 'win32')).toEqual({ ok: true, value: 'Mod+Shift+End' })
 })
 
-it('matches a hand-written Ctrl+letter chord by physical key only on non-Latin layouts', () => {
+it('reads a non-Latin Ctrl+letter by its physical key only on Windows and Linux', () => {
   const russianCtrlV = { key: 'м', code: 'KeyV', ctrlKey: true }
-  expect(isShortcutLetterKey(russianCtrlV, 'v', 'win32')).toBe(true)
-  expect(isShortcutLetterKey(russianCtrlV, 'v', 'linux')).toBe(true)
-  expect(
-    isShortcutLetterKey({ ...russianCtrlV, metaKey: true, ctrlKey: false }, 'v', 'darwin')
-  ).toBe(false)
+  expect(keyTokenFromInput(russianCtrlV, 'win32')).toBe('V')
+  expect(keyTokenFromInput(russianCtrlV, 'linux')).toBe('V')
+  expect(keyTokenFromInput({ ...russianCtrlV, ctrlKey: false, metaKey: true }, 'darwin')).toBeNull()
   // Dvorak: physical KeyV types k, so the logical letter wins.
-  expect(isShortcutLetterKey({ key: 'k', code: 'KeyV', ctrlKey: true }, 'v', 'win32')).toBe(false)
-  expect(isShortcutLetterKey({ key: 'k', code: 'KeyV', ctrlKey: true }, 'k', 'win32')).toBe(true)
+  expect(keyTokenFromInput({ key: 'k', code: 'KeyV', ctrlKey: true }, 'win32')).toBe('K')
   // AltGr arrives as Ctrl+Alt and types text.
-  expect(isShortcutLetterKey({ ...russianCtrlV, altKey: true }, 'v', 'win32')).toBe(false)
+  expect(keyTokenFromInput({ ...russianCtrlV, altKey: true }, 'win32')).toBeNull()
 })

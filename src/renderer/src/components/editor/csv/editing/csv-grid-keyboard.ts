@@ -2,12 +2,7 @@ import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import {
-  isShortcutLetterKey,
-  type ShortcutLetter
-} from '../../../../../../shared/keybindings/input-key-identities'
-
-const CSV_GRID_CLIPBOARD_LETTERS: readonly ShortcutLetter[] = ['c', 'v', 'a']
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 
 export function csvGridKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -53,20 +48,16 @@ export function csvGridKeyDown(
   }
   const platform = getShortcutPlatform()
   const modifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
-  const letter = modifier
-    ? CSV_GRID_CLIPBOARD_LETTERS.find((candidate) =>
-        isShortcutLetterKey(event, candidate, platform)
-      )
-    : undefined
-  if (letter) {
+  const key = modifier && !event.altKey ? keyTokenFromInput(event, platform) : null
+  if (key === 'C' || key === 'V' || key === 'A') {
     event.preventDefault()
-    if (letter === 'c') {
+    if (key === 'C') {
       void copy()
     }
-    if (letter === 'v') {
+    if (key === 'V') {
       void paste()
     }
-    if (letter === 'a' && columns) {
+    if (key === 'A' && columns) {
       selectAll({
         anchor: { row: 0, column: 0 },
         focus: { row: count, column: columns - 1 }

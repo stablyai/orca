@@ -2,10 +2,7 @@ import { useCallback, type KeyboardEvent, type RefObject } from 'react'
 
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import {
-  isShortcutLetterKey,
-  type ShortcutLetter
-} from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 
 type SearchInputOptions<TCommand> = {
@@ -44,14 +41,13 @@ export function useTabBarQuickCommandSearchInput<TCommand>({
         onRun(selectedCommand)
         return
       }
-      const platform = getShortcutPlatform()
-      // Case-sensitive like the Latin check before it: Ctrl+Shift and Caps Lock letters pass through.
-      const isCtrlLetter = (letter: ShortcutLetter): boolean =>
-        event.ctrlKey &&
-        !event.shiftKey &&
-        isShortcutLetterKey(event, letter, platform, { caseSensitive: true })
-      const moveDown = event.key === 'ArrowDown' || isCtrlLetter('n') || isCtrlLetter('j')
-      const moveUp = event.key === 'ArrowUp' || isCtrlLetter('p') || isCtrlLetter('k')
+      // Ctrl+N/J move down and Ctrl+P/K move up; Ctrl+Shift and Ctrl+Option letters pass through.
+      const ctrlLetter =
+        event.ctrlKey && !event.shiftKey && !event.altKey
+          ? keyTokenFromInput(event, getShortcutPlatform())
+          : null
+      const moveDown = event.key === 'ArrowDown' || ctrlLetter === 'N' || ctrlLetter === 'J'
+      const moveUp = event.key === 'ArrowUp' || ctrlLetter === 'P' || ctrlLetter === 'K'
       if (
         (moveDown || moveUp || event.key === 'Home' || event.key === 'End') &&
         filteredCommands.length > 0

@@ -101,50 +101,6 @@ export function shouldUseNonLatinShortcutPhysicalFallback(
   return key !== '' && !MODIFIER_KEYS.has(key) && !isLatinShortcutKey(key)
 }
 
-export type ShortcutLetter =
-  | 'a'
-  | 'b'
-  | 'c'
-  | 'd'
-  | 'e'
-  | 'f'
-  | 'g'
-  | 'h'
-  | 'i'
-  | 'j'
-  | 'k'
-  | 'l'
-  | 'm'
-  | 'n'
-  | 'o'
-  | 'p'
-  | 'q'
-  | 'r'
-  | 's'
-  | 't'
-  | 'u'
-  | 'v'
-  | 'w'
-  | 'x'
-  | 'y'
-  | 'z'
-
-/** Whether a hand-written chord's key is `letter`, recovered by physical key on non-Latin layouts. */
-export function isShortcutLetterKey(
-  input: KeybindingInput,
-  letter: ShortcutLetter,
-  platform: NodeJS.Platform,
-  options: { caseSensitive?: boolean } = {}
-): boolean {
-  const key = options.caseSensitive ? input.key : input.key?.toLowerCase()
-  // Russian Ctrl+V reports key 'м' with code KeyV, and Chromium still runs the chord on the physical key.
-  return (
-    key === letter ||
-    (shouldUseNonLatinShortcutPhysicalFallback(input, platform) &&
-      input.code === `Key${letter.toUpperCase()}`)
-  )
-}
-
 export function shouldUseImeProcessChordPhysicalFallback(
   input: KeybindingInput,
   platform: NodeJS.Platform

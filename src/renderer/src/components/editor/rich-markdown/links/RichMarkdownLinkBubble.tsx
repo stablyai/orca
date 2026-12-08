@@ -7,9 +7,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { isShortcutLetterKey } from '../../../../../../shared/keybindings/input-key-identities'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { isEditorAnchorVisible, observeAnchorAncestorVisibility } from './editor-anchor-visibility'
+import { isLinkEditorShortcut } from './rich-markdown-link-editor-shortcut'
 
 export type LinkBubbleState = {
   kind: 'markdown' | 'html-superscript'
@@ -77,15 +77,6 @@ export function getLinkBubblePosition(
   }
 }
 
-export function isLinkEditCancelShortcut(
-  event: Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>,
-  platform: NodeJS.Platform
-): boolean {
-  const modifier =
-    platform === 'darwin' ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-  return modifier && isShortcutLetterKey(event, 'k', platform)
-}
-
 function LinkEditInput({
   initialHref,
   onSave,
@@ -122,7 +113,7 @@ function LinkEditInput({
           e.stopPropagation()
           onCancel()
         }
-        if (isLinkEditCancelShortcut(e, getShortcutPlatform())) {
+        if (isLinkEditorShortcut(e.nativeEvent, getShortcutPlatform())) {
           e.preventDefault()
           onCancel()
         }

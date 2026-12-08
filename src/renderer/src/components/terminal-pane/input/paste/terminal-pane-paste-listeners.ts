@@ -7,7 +7,8 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import {
   firesNativePasteEvent,
   getClipboardEventText,
-  isClipboardEventPasteRequired
+  isClipboardEventPasteRequired,
+  shouldSuppressNativePaste
 } from '../../clipboard/terminal-clipboard-event-paste'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard/clipboard-text'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
@@ -73,7 +74,7 @@ export function registerTerminalPanePasteListeners({
       { context: 'terminal' }
     )
     if (!matchesPaste) {
-      if (firesNativePasteEvent(event, isMac)) {
+      if (shouldSuppressNativePaste(event, shortcutPlatform)) {
         suppressNextNativePaste = true
         if (pasteSuppressionTimerId !== null) {
           window.clearTimeout(pasteSuppressionTimerId)

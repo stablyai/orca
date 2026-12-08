@@ -1,4 +1,4 @@
-import { isShortcutLetterKey } from '../../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 
 export type KeyboardRedirectEvent = {
   key: string
@@ -85,8 +85,8 @@ export function shouldFocusNativeChatInputForPaste(
   }
   const chord =
     platform === 'darwin'
-      ? event.metaKey && !event.ctrlKey && isShortcutLetterKey(event, 'v', platform)
-      : (event.ctrlKey && !event.metaKey && isShortcutLetterKey(event, 'v', platform)) ||
+      ? event.metaKey && !event.ctrlKey && keyTokenFromInput(event, platform) === 'V'
+      : (event.ctrlKey && !event.metaKey && keyTokenFromInput(event, platform) === 'V') ||
         (event.shiftKey === true && !event.ctrlKey && !event.metaKey && event.key === 'Insert')
   return chord && !targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)
 }

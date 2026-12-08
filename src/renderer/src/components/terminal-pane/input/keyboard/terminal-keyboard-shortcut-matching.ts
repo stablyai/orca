@@ -3,7 +3,7 @@ import { safeFind } from '../../search/terminal-search-safe-find'
 import { buildTerminalSearchOptions } from '../../search/terminal-search-options'
 
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import { isShortcutLetterKey } from '../../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import type {
   KeybindingOverrides,
   KeybindingPlatform,
@@ -40,7 +40,7 @@ export function matchSearchNavigate(
     return null
   }
   const mod = platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-  if (!mod || !isShortcutLetterKey(e, 'g', platform) || !searchOpen || !searchState.query) {
+  if (!mod || keyTokenFromInput(e, platform) !== 'G' || !searchOpen || !searchState.query) {
     return null
   }
   if (isFindQueryTooLarge(searchState.query)) {
