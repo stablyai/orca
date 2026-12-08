@@ -1,6 +1,6 @@
 // Multi-window stream hydration and store-watch helpers for WorkspaceLayoutStream and WorkspaceLayoutProjection.
 
-import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
+import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
@@ -148,8 +148,8 @@ export function watchWorkspaceLayoutStore(
     ? store?.onWorkspaceSessionOperationEnded?.(callbacks.onOperationEnded)
     : undefined
   const stopState = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? store?.onStateWritten?.((domains) => {
-        if (savedWorkspaceCatalog(domains)) {
+    ? store?.onStateWritten?.((domains, options) => {
+        if (savedWorkspaceRoutingCatalog(domains, options)) {
           callbacks.onCatalogWritten()
         }
       })

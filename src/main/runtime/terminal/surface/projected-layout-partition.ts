@@ -97,6 +97,11 @@ export class ProjectedPartition {
     return this.materialized
   }
 
+  /** Carried delta from the last materialized read when this partition has not materialized yet. */
+  previousDeltaOf(): PreviousOverlayDelta | undefined {
+    return this.previousDelta
+  }
+
   get loaded(): LoadedWorkspaceLayoutRead | null {
     if (this.materialized) {
       return this.materialized

@@ -149,6 +149,11 @@ export class WorkspaceSurfaceCache {
     return this.surfacesOf(hostId, partition, key, workspace, generatedTitlesEnabled)
   }
 
+  /** Drop one workspace's cached share after incremental removal. */
+  delete(key: string): void {
+    this.byKey.delete(key)
+  }
+
   /** Clear cached shares when falling back to a whole projection. */
   clear(): void {
     this.byKey.clear()
@@ -177,6 +182,7 @@ export class WorkspaceSurfaceCache {
     assembledFrom: WorkspaceSurfaces[]
     shareIndexByKey: Map<string, number>
     tabOwnerByTabId: Map<string, string>
+    worktreeKeyCount: Map<string, number>
     hasRuntimeSpillCandidates: boolean
   } | null {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
@@ -186,6 +192,7 @@ export class WorkspaceSurfaceCache {
     const shares: WorkspaceSurfaces[] = []
     const shareIndexByKey = new Map<string, number>()
     const tabOwnerByTabId = new Map<string, string>()
+    const worktreeKeyCount = new Map<string, number>()
     const heldPtyIds = candidateSpills.length > 0 ? new Set<string>() : null
     for (const [at, hostId] of hostIds.entries()) {
       const partition = loaded[at]
@@ -212,6 +219,7 @@ export class WorkspaceSurfaceCache {
             }
           }
         }
+        worktreeKeyCount.set(share.worktreeId, (worktreeKeyCount.get(share.worktreeId) ?? 0) + 1)
         shareIndexByKey.set(key, shares.length)
         shares.push(share)
       }
@@ -229,6 +237,7 @@ export class WorkspaceSurfaceCache {
       assembledFrom: shares,
       shareIndexByKey,
       tabOwnerByTabId,
+      worktreeKeyCount,
       hasRuntimeSpillCandidates: candidateSpills.length > 0
     }
   }

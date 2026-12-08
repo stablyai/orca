@@ -9,6 +9,7 @@ import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type {
@@ -171,7 +172,9 @@ describe('createWindowOwnershipMoveInRehydrator (item 769)', () => {
       'bt-3'
     ])
     const cleanGroup = makeGroup(homeGroupId, SHARED_BOT_FOLDER, [homeTab.id])
-    const hydratedCleanGroup: TabGroup = { ...cleanGroup, recentTabIds: [homeTab.id] }
+    const hydratedCleanGroup: TabGroup = ORCA_LAYOUT_OWNER_IS_MAIN
+      ? cleanGroup
+      : { ...cleanGroup, recentTabIds: [homeTab.id] }
 
     // Unrelated local workspace that must stay completely untouched by runtime move-in rehydration.
     const localBrowserTab = makeBrowserTab('bw-local', LOCAL_WS, 'https://orca.dev', 'Orca')

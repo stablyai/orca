@@ -64,31 +64,48 @@ export class MainOwnedSessionRows {
         : null
     const external = !targetOnly ? this.host.externalRowChanges?.(this.externalCursor) : undefined
     const sameWorktrees = surfaces.worktreeIds === this.checkedWorktrees
-    // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
-    if (!sameWorktrees) {
-      for (const gone of this.rowsFrom.keys()) {
-        if (!surfaces.worktreeIds.has(gone)) {
-          this.rowsFrom.delete(gone)
-          this.browserWorktrees.delete(gone)
-          // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
-          if (this.write(gone, held.get(gone), emptyRows(gone))) {
-            anyChanged = true
-          }
-        }
-      }
-      this.checkedWorktrees = surfaces.worktreeIds
-      this.allSeeded = false
-    }
     const incrementalWorktrees =
-      !targetOnly && changedOnly && sameWorktrees
+      this.allSeeded && (!targetOnly ? changedOnly : !sameWorktrees)
         ? this.index.changedWorktreesSince(this.checkedRevision)
         : null
+    // Forget removed workspaces whenever the owned set was rebuilt (size alone misses replacements).
+    if (!sameWorktrees) {
+      if (incrementalWorktrees !== null) {
+        for (const gone of incrementalWorktrees) {
+          if (!surfaces.worktreeIds.has(gone)) {
+            this.rowsFrom.delete(gone)
+            this.browserWorktrees.delete(gone)
+            if (this.write(gone, held.get(gone), emptyRows(gone))) {
+              anyChanged = true
+            }
+          }
+        }
+        this.checkedWorktrees = surfaces.worktreeIds
+      } else {
+        for (const gone of this.rowsFrom.keys()) {
+          if (!surfaces.worktreeIds.has(gone)) {
+            this.rowsFrom.delete(gone)
+            this.browserWorktrees.delete(gone)
+            // Its last tab closed, so main holds no layout for it: no closed row may stay listed.
+            if (this.write(gone, held.get(gone), emptyRows(gone))) {
+              anyChanged = true
+            }
+          }
+        }
+        this.checkedWorktrees = surfaces.worktreeIds
+        this.allSeeded = false
+      }
+    }
     if (!targetOnly) {
       this.checkedRevision = this.index.revisionNow()
     }
     const externalDirty = external?.dirty ?? null
     const canIncremental =
-      changedOnly && sameWorktrees && this.allSeeded && incrementalWorktrees && externalDirty
+      !targetOnly &&
+      changedOnly &&
+      this.allSeeded &&
+      incrementalWorktrees !== null &&
+      externalDirty !== null
     if (!targetOnly && !canIncremental) {
       recordLayoutFallback('session_rows.full_refresh')
     }

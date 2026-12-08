@@ -234,6 +234,14 @@ export function withWindowViewRecord(
   }
 }
 
+const WORKSPACE_KEYED_RECORD_MAPS: ReadonlySet<keyof RecordMaps> = new Set([
+  'groups',
+  'lastFocusedAt',
+  'editorDrafts',
+  'tabLabels',
+  'browserTabs'
+])
+
 /**
  * The saved fields and keys whose sent facts main did not keep (a tab main does not hold yet): the window sends them
  * again. `kept`: main's own record of the same workspaces after the write.
@@ -252,15 +260,28 @@ export function unkeptViewRecordEntries(
   }
   for (const map of RECORD_MAPS) {
     const sent: Record<string, unknown> | undefined = record[map]
+    if (!sent) {
+      continue
+    }
     const stored: Record<string, unknown> = kept[map] ?? {}
-    if (!sent || structuralValuesEqual(sent, picked(stored, Object.keys(sent)))) {
+    const diffKeys: string[] = []
+    for (const key of Object.keys(sent)) {
+      if (!Object.hasOwn(stored, key) || !structuralValuesEqual(sent[key], stored[key])) {
+        diffKeys.push(key)
+      }
+    }
+    if (diffKeys.length === 0) {
       continue
     }
     for (const field of MAP_SOURCES[map]) {
-      add(
-        field,
-        field === 'terminalLayoutsByTabId' ? Object.keys(record.panes ?? sent) : record.workspaces
-      )
+      if (WORKSPACE_KEYED_RECORD_MAPS.has(map) || map === 'panes') {
+        add(field, diffKeys)
+      } else {
+        add(
+          field,
+          field === 'terminalLayoutsByTabId' ? Object.keys(record.panes ?? sent) : record.workspaces
+        )
+      }
     }
   }
   return Object.fromEntries(Object.entries(unkept).map(([field, keys]) => [field, [...keys]]))

@@ -75,8 +75,8 @@ export function applyPtyBinding(
     const startupCwdChanged =
       args.correctStartupCwd !== undefined && args.correctStartupCwd !== tab.startupCwd
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || nextPtyId !== tab.ptyId || startupCwdChanged) {
-      // Replace, never edit, saved entries: incremental saves compare entries by identity but re-read
-      // container keys, so swapping the one entry in its map is enough.
+      // Replace every container on the path, never edit in place: incremental saves reuse unchanged
+      // containers and compare entries by identity.
       const boundTab = {
         ...tab,
         ...(args.correctStartupCwd !== undefined ? { startupCwd: args.correctStartupCwd } : {}),

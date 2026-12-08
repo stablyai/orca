@@ -1,6 +1,10 @@
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
-import { pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pushRecentTabId,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
@@ -72,10 +76,14 @@ export function tabActivationPatch(
                 ...group,
                 activeTabId: tabId,
                 // Track MRU for close-time selection, pruning removed IDs.
-                recentTabIds: pushRecentTabId(
-                  sanitizeRecentTabIds(group.recentTabIds, group.tabOrder),
-                  tabId
-                )
+                recentTabIds: ORCA_LAYOUT_OWNER_IS_MAIN
+                  ? recordRecentTabActivation(
+                      group.recentTabIds,
+                      group.tabOrder,
+                      group.activeTabId,
+                      tabId
+                    )
+                  : pushRecentTabId(sanitizeRecentTabIds(group.recentTabIds, group.tabOrder), tabId)
               }
             : group
         )

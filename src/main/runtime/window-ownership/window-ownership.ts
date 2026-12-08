@@ -67,6 +67,7 @@ export type WindowOwnershipServiceOptions = {
   readonly targetReadyTimeoutMs?: number
   readonly quiesceTimeoutMs?: number
   readonly initialRowsWaitTimeoutMs?: number
+  readonly onQuitAborted?: () => void
 }
 
 export class WindowOwnershipService {
@@ -74,6 +75,7 @@ export class WindowOwnershipService {
   private readonly targetReadyTimeoutMs: number
   private readonly quiesceTimeoutMs: number
   private readonly initialRowsWaitTimeoutMs: number
+  private readonly onQuitAborted?: () => void
   private readonly state = new WindowOwnershipState()
   private readonly reconciler: WindowMembershipReconciler
   /** Tab windows: pop-out, moves between a workspace's windows, Move back, S6/S7 routing (stage 2). */
@@ -91,6 +93,7 @@ export class WindowOwnershipService {
     this.targetReadyTimeoutMs = options.targetReadyTimeoutMs ?? TARGET_READY_TIMEOUT_MS
     this.quiesceTimeoutMs = options.quiesceTimeoutMs ?? QUIESCE_RELEASE_TIMEOUT_MS
     this.initialRowsWaitTimeoutMs = options.initialRowsWaitTimeoutMs ?? INITIAL_ROWS_WAIT_TIMEOUT_MS
+    this.onQuitAborted = options.onQuitAborted
     this.runtimeRehydration = this.state.runtimeRehydration
     this.groups = new WindowGroupOwnership(this.state, {
       getPorts: () => this.ports,
@@ -321,6 +324,10 @@ export class WindowOwnershipService {
     this.state.frozenForQuit = true
   }
 
+  isFrozenForQuit(): boolean {
+    return this.state.frozenForQuit
+  }
+
   resumeAfterQuitAborted(): void {
     if (!this.state.frozenForQuit) {
       return
@@ -329,6 +336,7 @@ export class WindowOwnershipService {
     for (const windowKey of listDeadClaimedWindowKeys(this.state, this.ports)) {
       void this.handleWindowUnregistered(windowKey)
     }
+    this.onQuitAborted?.()
   }
 
   private baseCtx() {

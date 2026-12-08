@@ -62,7 +62,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
 
   const resolveFullWindowKey = (event: IpcMainInvokeEvent): string | null =>
     resolveFullWindowSender(event)?.windowKey ?? null
-  const fencer = createWindowSessionFencer(runtime.windowOwnership)
+  const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated)
 
   const reconnectFactsFor =
@@ -96,7 +96,8 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
       args,
       hostId,
       view,
-      reconnectFactsFor
+      reconnectFactsFor,
+      store
     )
     // Main merges layout fields itself, so the keys it wrote bound what the save changes.
     return {
@@ -207,7 +208,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     const withRelays = relayStatus ? { relays: relayStatus } : {}
     if (
       ORCA_LAYOUT_OWNER_IS_MAIN
-        ? Object.keys(save).length === 0
+        ? Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)
         : isNoopWindowSessionPatch(stored, save)
     ) {
       if (applied?.patch) {

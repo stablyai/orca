@@ -254,8 +254,9 @@ export class PartitionSaveIndex {
     const tabsEntries = patch.entries.tabsByWorktree
     const layoutEntries = patch.entries.terminalLayoutsByTabId
     const canUpdateIncremental =
-      (slice.tabsByWorktree === undefined || tabsEntries !== undefined) &&
-      (slice.terminalLayoutsByTabId === undefined || layoutEntries !== undefined)
+      previous !== undefined ||
+      ((slice.tabsByWorktree === undefined || tabsEntries !== undefined) &&
+        (slice.terminalLayoutsByTabId === undefined || layoutEntries !== undefined))
 
     if (wholeLayoutField) {
       if (

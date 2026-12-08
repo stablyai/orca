@@ -55,7 +55,7 @@ export function workspaceFromPartitionLoad(
 }
 
 /** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
-const MAX_RELOADED_WORKSPACES = 64
+export const MAX_RELOADED_WORKSPACES = 64
 
 const hasEntries = (record: Readonly<Record<string, unknown>> | undefined): boolean =>
   record !== undefined && Object.keys(record).length > 0
@@ -109,7 +109,8 @@ export function reloadWorkspaces(
   previous: PartitionLoad,
   session: WorkspaceSessionState,
   written: ReadonlySet<string>,
-  context: WorkspaceLayoutLoadContext
+  context: WorkspaceLayoutLoadContext,
+  viewOnlyKeys?: readonly string[]
 ): {
   load: PartitionLoad
   workspaces: ReadonlyMap<string, WorkspaceLayout>
@@ -121,7 +122,14 @@ export function reloadWorkspaces(
   }
   const direct = projectCommittedSliceRecords(hostId, refs, session, written, context)
   if (direct) {
-    const pending = buildPendingMerge(previous, session, direct.slices, refs.byKey, false)
+    const pending = buildPendingMerge(
+      previous,
+      session,
+      direct.slices,
+      refs.byKey,
+      false,
+      viewOnlyKeys
+    )
     for (const [key, all] of direct.nextRefs) {
       refs.byKey.set(key, all)
       refs.membership.set(key, workspaceMembership(session, key))
@@ -134,11 +142,15 @@ export function reloadWorkspaces(
       }
     }
     const load = makeDeferredPartitionLoad(refs, pending)
-    recordLoadDelta(load, previous, direct.keys, false)
+    const deltaKeys =
+      viewOnlyKeys && viewOnlyKeys.length > 0
+        ? [...new Set([...direct.keys, ...viewOnlyKeys])]
+        : direct.keys
+    recordLoadDelta(load, previous, deltaKeys, false)
     return {
       load,
       workspaces: direct.workspaces,
-      keys: direct.keys
+      keys: deltaKeys
     }
   }
   const tied = tiedWorkspaces(refs, session, written)
@@ -147,31 +159,47 @@ export function reloadWorkspaces(
   }
   const presentKeys: string[] = []
   const removedKeys: string[] = []
+  const absentKeys: string[] = []
   for (const key of tied.keys()) {
-    if (workspaceMembership(session, key) === 0 && refs.rank.has(key)) {
-      removedKeys.push(key)
+    if (workspaceMembership(session, key) === 0) {
+      if (refs.rank.has(key)) {
+        removedKeys.push(key)
+      } else {
+        absentKeys.push(key)
+      }
     } else {
       presentKeys.push(key)
     }
   }
-  if (removedKeys.length > 0) {
+  if (removedKeys.length > 0 || absentKeys.length > 0) {
     const emptyHeld = context.emptyGroupKeys?.()
-    if (emptyHeld && emptyHeld.length > 0 && removedKeys.some((k) => emptyHeld.includes(k))) {
+    if (emptyHeld && emptyHeld.length > 0) {
+      const heldSet = new Set(emptyHeld)
+      if (removedKeys.some((k) => heldSet.has(k)) || absentKeys.some((k) => heldSet.has(k))) {
+        return null
+      }
+    }
+    if (absentKeys.some((k) => workspaceFromPartitionLoad(previous, k) !== undefined)) {
       return null
     }
   }
   // A new workspace, or one whose map membership changed, can take another place in partition order.
   // Deleting a workspace preserves the relative order of all remaining workspaces.
-  const moved = presentKeys.some(
+  const membershipChanged = presentKeys.some(
     (key) => !refs.rank.has(key) || workspaceMembership(session, key) !== refs.membership.get(key)
   )
   // With no workspace tied, the empty slice still refreshes partition-wide view selections.
   // Tied workspaces load in partition order, which a write may have changed (a frozen workspace is re-added last).
   // Kept apart until the reload succeeds: a bail-out leaves the previous load's refs as they were.
   const rank =
-    presentKeys.length > 1 || moved
+    presentKeys.length > 1 || membershipChanged
       ? new Map(workspaceKeys(session).map((key, at) => [key, at]))
       : refs.rank
+  const moved =
+    membershipChanged &&
+    (removedKeys.length > 0 ||
+      rank.size !== refs.rank.size ||
+      presentKeys.some((key) => !refs.rank.has(key) || rank.get(key) !== refs.rank.get(key)))
   const sortedPresentKeys =
     presentKeys.length > 1
       ? presentKeys.sort((left, right) => rank.get(left)! - rank.get(right)!)
@@ -219,7 +247,7 @@ export function reloadWorkspaces(
   for (const key of removedKeys) {
     slicesByKey.set(key, null)
   }
-  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved)
+  const pending = buildPendingMerge(previous, session, slicesByKey, refs.byKey, moved, viewOnlyKeys)
   refs.rank = rank
   for (const key of removedKeys) {
     refs.byKey.delete(key)
@@ -245,9 +273,11 @@ export function reloadWorkspaces(
     }
   }
   const keys = removedKeys.length > 0 ? [...sortedPresentKeys, ...removedKeys] : sortedPresentKeys
+  const deltaKeys =
+    viewOnlyKeys && viewOnlyKeys.length > 0 ? [...new Set([...keys, ...viewOnlyKeys])] : keys
   const load = makeDeferredPartitionLoad(refs, pending)
-  recordLoadDelta(load, previous, keys, moved)
-  return { load, workspaces: workspacesByKey, keys }
+  recordLoadDelta(load, previous, deltaKeys, moved)
+  return { load, workspaces: workspacesByKey, keys: deltaKeys }
 }
 
 /** The written workspaces closed under shared refs, old and new, with their stored refs; null past the cap or for a workspace whose legacy rows only a whole load resolves. */
@@ -257,8 +287,15 @@ function tiedWorkspaces(
   written: ReadonlySet<string>
 ): Map<string, { refs: ReadonlySet<string>; worktreeId: string }> | null {
   const tied = new Map<string, { refs: ReadonlySet<string>; worktreeId: string }>()
-  if (written.size > MAX_RELOADED_WORKSPACES) {
-    return null
+  // Only surviving/added workspaces reload through loadWorkspaceLayoutParts; pure deletions are O(1) map drops.
+  const isAbsent = (key: string): boolean => workspaceMembership(session, key) === 0
+  let presentCount = 0
+  const countPresent = (key: string): boolean =>
+    isAbsent(key) || ++presentCount <= MAX_RELOADED_WORKSPACES
+  for (const key of written) {
+    if (!countPresent(key)) {
+      return null
+    }
   }
   const queued = new Set(written)
   const queue = [...written]
@@ -271,7 +308,7 @@ function tiedWorkspaces(
     for (const ref of [...stored.refs, ...(refs.byKey.get(key) ?? [])]) {
       for (const sharer of refs.byKey.keysFor(ref)) {
         if (!queued.has(sharer)) {
-          if (queued.size === MAX_RELOADED_WORKSPACES) {
+          if (!countPresent(sharer)) {
             return null
           }
           queued.add(sharer)

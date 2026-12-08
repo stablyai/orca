@@ -9,6 +9,10 @@ type GenerationRuntime = Pick<StoreRuntimeState, 'ptyBindingGenerations'>
 const generationKey = (hostId: WorkspaceSessionPartitionId, leafId: string) =>
   `${hostId}\0${leafId}`
 const generationVersions = new WeakMap<Map<string, number>, number>()
+const generationVersionsByHost = new WeakMap<
+  Map<string, number>,
+  Map<WorkspaceSessionPartitionId, number>
+>()
 const generationsByHost = new WeakMap<
   Map<string, number>,
   Map<WorkspaceSessionPartitionId, Map<string, number>>
@@ -40,6 +44,12 @@ export function bumpPtyBindingGeneration(
     runtime.ptyBindingGenerations,
     (generationVersions.get(runtime.ptyBindingGenerations) ?? 0) + 1
   )
+  let versionsByHost = generationVersionsByHost.get(runtime.ptyBindingGenerations)
+  if (!versionsByHost) {
+    versionsByHost = new Map()
+    generationVersionsByHost.set(runtime.ptyBindingGenerations, versionsByHost)
+  }
+  versionsByHost.set(hostId, (versionsByHost.get(hostId) ?? 0) + 1)
 }
 
 /** Undefined until this process writes the pane binding. */
@@ -59,7 +69,13 @@ export function ptyBindingGenerationsForHost(
   return generationsByHost.get(runtime.ptyBindingGenerations)?.get(hostId)
 }
 
-/** Monotonic version advancing on every bumpPtyBindingGeneration call; 0 until the first bump. */
-export function ptyBindingGenerationVersion(runtime: GenerationRuntime): number {
+/** Monotonic version advancing on every bumpPtyBindingGeneration call (global or scoped to `hostId`); 0 until the first bump. */
+export function ptyBindingGenerationVersion(
+  runtime: GenerationRuntime,
+  hostId?: WorkspaceSessionPartitionId
+): number {
+  if (hostId !== undefined) {
+    return generationVersionsByHost.get(runtime.ptyBindingGenerations)?.get(hostId) ?? 0
+  }
   return generationVersions.get(runtime.ptyBindingGenerations) ?? 0
 }
