@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
-import { AgentLaunchOpenIn } from './AgentLaunchOpenIn'
+import { AgentLaunchOpenIn, offeredSurface } from './AgentLaunchOpenIn'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
   AgentPickerAgentRail,
@@ -282,10 +282,12 @@ function AgentLaunchPickerPane({
       onClose()
     }
   }
+  // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
+  const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? (selected?.surface ?? draft.surface) : undefined)
+    commit(close, close ? openSurface : undefined)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
@@ -303,7 +305,9 @@ function AgentLaunchPickerPane({
       agentPickerDraft(other)
     const edited = applyAgentPickerEdit(other, base, edit)
     if (close) {
-      onPick(other.agent, { ...edited, surface: other.defaultSurface }, other, other.defaultSurface)
+      // Opens the way that agent was set to, as Enter does on its own pane.
+      const surface = offeredSurface(other, base.surface)
+      onPick(other.agent, { ...edited, surface }, other, surface)
       onClose()
     } else {
       onPick(other.agent, edited, other)
@@ -334,8 +338,6 @@ function AgentLaunchPickerPane({
     return frame(null)
   }
   const currentModel = value?.agent === agent ? value?.choices.model : undefined
-  // The surface Enter and a model pick open with: the one switched on under Open in.
-  const openSurface = selected?.surface ?? setup.draft.surface
   return (
     <AgentLaunchSetupPanel
       entry={entry}

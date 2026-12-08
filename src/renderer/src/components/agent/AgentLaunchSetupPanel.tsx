@@ -9,6 +9,7 @@ import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
+import { offeredSurface } from './AgentLaunchOpenIn'
 import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
 import {
   AgentPickerChoiceRows,
@@ -182,7 +183,7 @@ export function AgentLaunchSetupPanel({
   const use = (surface: AgentPickerSurface) =>
     mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
-  const enterSurface = mode === 'select' ? draft.surface : entry.defaultSurface
+  const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current = model.unlisted || (currentModel === model.id && !modelInArguments)
     return (

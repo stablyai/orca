@@ -106,8 +106,17 @@ function EffortLevels({
     ? effortLevelUnderUltracode(stops, remembered)
     : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
   const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
+  // A value no row offers, e.g. effort set by Arguments, is named rather than left unchecked.
+  const unlisted = ultracodeOn
+    ? undefined
+    : choices.find((choice) => choice.value === current && !stops.includes(choice))
   return (
     <>
+      {unlisted ? (
+        <p className="px-2 pb-1 text-xs leading-5 text-muted-foreground">
+          {nativeChatSessionChoiceLabel(unlisted, say, descriptor.id)}
+        </p>
+      ) : null}
       {off && reason ? (
         <p className="px-2 pb-1 text-xs leading-5 text-muted-foreground">{reason}</p>
       ) : null}
@@ -121,8 +130,9 @@ function EffortLevels({
                 type="button"
                 role="radio"
                 aria-checked={checked}
-                disabled={off || ultracodeOn}
-                className={cn(ROW, checked && 'bg-foreground/8')}
+                disabled={off}
+                // Dimmed, not locked: picking a level also leaves Ultracode, as the slider did.
+                className={cn(ROW, checked && 'bg-foreground/8', ultracodeOn && 'opacity-60')}
                 onClick={() => onSet(stop.value)}
               >
                 <span className="min-w-0 flex-1 truncate">

@@ -31430,8 +31430,6 @@
     "installAgent": "{{agent}} yükle",
     "chatTag": "(Sohbet)",
     "agents": "Ajanlar",
-    "noChat": "{{agent}} için sohbet yok",
-    "noTerminal": "{{agent}} için terminal yok",
     "openAsChat": "Sohbet olarak aç",
     "openAsTerminal": "Terminal olarak aç"
   },

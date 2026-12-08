@@ -27076,8 +27076,6 @@
     "installAgent": "安装 {{agent}}",
     "chatTag": "（聊天）",
     "agents": "智能体",
-    "noChat": "{{agent}} 不支持聊天",
-    "noTerminal": "{{agent}} 不支持终端",
     "openAsChat": "以聊天方式打开",
     "openAsTerminal": "以终端方式打开",
     "workspaceStartupFailed": "无法启动 {{agent}}。请检查此设置中的参数并重试",

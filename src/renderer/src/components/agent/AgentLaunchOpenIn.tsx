@@ -8,6 +8,14 @@ import {
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
+/** The surface to open with: the one asked for when this host offers it, else the agent's default. */
+export function offeredSurface(
+  entry: AgentPickerEntry,
+  surface: AgentPickerSurface | undefined
+): AgentPickerSurface {
+  return surface && entry.surfaces.includes(surface) ? surface : entry.defaultSurface
+}
+
 /** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and keeps the picker open. */
 export function AgentLaunchOpenIn({
   entry,
