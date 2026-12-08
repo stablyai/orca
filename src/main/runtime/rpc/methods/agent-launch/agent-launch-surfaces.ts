@@ -95,13 +95,13 @@ export function agentLaunchSurfaceFactory(
         (withoutPrompt === true &&
           context.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY) ===
             true)
-      const createChat = (bind: () => void) =>
+      const createChat = (assertBound: () => void) =>
         createStructuredAgentSessionForWorktree({
           runtime: context.runtime,
           ensureHost: async () => {
             await context.runtime.ensureStructuredAgentSessionHost()
             const host = requireInstalledHost()
-            bind()
+            assertBound()
             // An older client's create starts the agent itself, with no step between admission and launch.
             if (!atRest && isPersonRpcCaller(context)) {
               expectCreatorToReadPromptSuggestions(host, { sessionId, agent })
