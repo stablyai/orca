@@ -48,7 +48,6 @@
 1 src/main/plugins/catalog/plugin-kill-list-service.ts
 1 src/main/plugins/development/plugin-service-housekeeping.ts
 1 src/main/plugins/installation/plugin-git-repository.ts
-1 src/main/rate-limits/service/service-polling.ts
 1 src/main/remote-policies/release-asset-policy-live-update.ts
 1 src/main/runtime/agent-state-rules/agent-state-rules-live-update.ts
 3 src/main/runtime/mobile-cloud-relay/control-channel/relay-control-liveness.ts
