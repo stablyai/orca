@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { pickAvatarAgent } from './avatar-generation-agent-choice'
 
 describe('pickAvatarAgent', () => {
-  it('skips signed-out chosen or remembered agents for a ready one, and falls back to the first when none are ready', () => {
+  it('skips signed-out chosen or remembered agents for a ready one, and returns null when none are ready', () => {
     const mixed = [
       { agent: 'codex', status: 'ready' },
       { agent: 'antigravity', status: 'signed-out' }
@@ -23,7 +23,8 @@ describe('pickAvatarAgent', () => {
       { agent: 'codex', status: 'signed-out' },
       { agent: 'antigravity', status: 'signed-out' }
     ] as const
-    expect(pickAvatarAgent(allSignedOut, null, 'antigravity')).toBe('codex')
+    expect(pickAvatarAgent(allSignedOut, null, 'antigravity')).toBeNull()
+    expect(pickAvatarAgent(allSignedOut, 'codex', 'antigravity')).toBeNull()
     expect(pickAvatarAgent([], null, 'codex')).toBeNull()
   })
 })

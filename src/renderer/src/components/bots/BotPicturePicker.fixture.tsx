@@ -270,3 +270,23 @@ export const generateAllSignedOut = defineFixture({
   render: () => <Settings />,
   interact: (frame) => openGenerate(frame)
 })
+
+export const generateAllSignedOutPicker = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'signed-out' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: async (frame) => {
+    await openGenerate(frame)
+    const trigger = document.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]')
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await settle()
+  }
+})

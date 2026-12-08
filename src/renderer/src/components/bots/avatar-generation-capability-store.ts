@@ -68,12 +68,6 @@ export function setAvatarAgentStatus(
   agent: AvatarImageAgent,
   status: AvatarImageAgentStatus['status']
 ): void {
-  if (status === 'signed-out') {
-    const { settings, updateSettings } = useAppStore.getState()
-    if (settings?.avatarGenerationAgent === agent) {
-      void updateSettings({ avatarGenerationAgent: undefined })
-    }
-  }
   if (agents?.some((entry) => entry.agent === agent && entry.status !== status)) {
     publish(agents.map((entry) => (entry.agent === agent ? { agent, status } : entry)))
   }

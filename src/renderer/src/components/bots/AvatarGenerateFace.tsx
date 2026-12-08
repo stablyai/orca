@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import {
   MAX_AVATAR_DESCRIPTION_CHARS,
@@ -262,7 +263,7 @@ function DescriptionField({
   }, [handlesEscape])
   useEffect(() => {
     const box = ref.current
-    if (count === 0 || !box) {
+    if (count === 0 || !box || box.disabled) {
       return
     }
     // The field may still be folding open; it takes focus without scrolling the dialog.
@@ -273,20 +274,37 @@ function DescriptionField({
       box.setSelectionRange(box.value.length, box.value.length)
     }
   }, [count, select])
-  const agentReady =
-    face.agent !== null &&
-    face.agents.some((entry) => entry.agent === face.agent && entry.status === 'ready')
+  const allSignedOut = face.agents.length > 0 && face.agent === null
   const ready =
-    face.description.trim().length > 0 && agentReady && !running && face.run.kind !== 'saving'
+    face.description.trim().length > 0 &&
+    face.agent !== null &&
+    !running &&
+    face.run.kind !== 'saving'
+  const onlySignedOutAgent = allSignedOut && face.agents.length === 1 ? face.agents[0].agent : null
+  const placeholder = onlySignedOutAgent
+    ? t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+        agent: getAgentLabel(onlySignedOutAgent)
+      })
+    : allSignedOut
+      ? t('bots.avatar.generate.signInToGenerate', 'Sign in to generate…')
+      : t('bots.avatar.generate.placeholder', "Describe your bot's look…")
   return (
-    <div className="flex flex-col rounded-md border border-input bg-background focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+    <div
+      className={cn(
+        'flex flex-col rounded-md border border-input bg-background dark:bg-input/30',
+        allSignedOut
+          ? 'bg-muted/40 dark:bg-input/15'
+          : 'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50'
+      )}
+    >
       <textarea
         ref={ref}
         value={face.description}
+        disabled={allSignedOut}
         // Read-only, not disabled, so focus stays and Esc can cancel.
         readOnly={running}
         maxLength={MAX_AVATAR_DESCRIPTION_CHARS}
-        placeholder={t('bots.avatar.generate.placeholder', "Describe your bot's look…")}
+        placeholder={placeholder}
         aria-label={t('bots.avatar.generate.describe', 'Picture description')}
         onChange={(event) => face.setDescription(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -298,7 +316,7 @@ function DescriptionField({
           }
         }}
         // Two lines at rest, growing to six, then scrolling.
-        className="scrollbar-sleek block max-h-[122px] min-h-[46px] w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-[19px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground read-only:text-muted-foreground"
+        className="scrollbar-sleek block max-h-[122px] min-h-[46px] w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-[19px] text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground read-only:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
       />
       {/* The agent glyph and the send button's edge both sit at the text's 10px side inset; the
           button's bottom matches the text's 8px top inset. */}
@@ -350,25 +368,10 @@ export function GenerateField({
       open()
     }
   }
-  const currentReady =
-    face.agent !== null &&
-    face.agents.some((entry) => entry.agent === face.agent && entry.status === 'ready')
-  const runAgent = run.kind === 'error' ? (run.agent ?? face.agent) : null
   const note: FieldNote | null =
-    run.kind === 'error'
-      ? {
-          failure: run.failure,
-          agent: runAgent,
-          next:
-            run.failure === 'signed-out' && currentReady && face.agent !== runAgent
-              ? face.agent
-              : null
-        }
-      : run.kind === 'idle' && face.switchedFrom && currentReady
-        ? { failure: 'signed-out', agent: face.switchedFrom, next: face.agent }
-        : run.kind === 'idle' && !currentReady && face.agent
-          ? { failure: 'signed-out', agent: face.agent }
-          : null
+    run.kind === 'error' && run.failure !== 'signed-out'
+      ? { failure: run.failure, agent: run.agent ?? face.agent }
+      : null
   // The last note stays while its row folds away, so the row shrinks instead of vanishing.
   const [lastNote, setLastNote] = useState<FieldNote | null>(note)
   if (note && !sameNote(note, lastNote)) {
@@ -402,7 +405,7 @@ export function GenerateField({
       <BotPictureRowFold open={!face.folded} className="px-3 pt-2 pb-3">
         <DescriptionField face={face} onSignIn={signIn} />
         <BotPictureRowFold open={note !== null}>
-          {shownNote ? <FieldNoteLine note={shownNote} onSignIn={signIn} /> : null}
+          {shownNote ? <FieldNoteLine note={shownNote} /> : null}
         </BotPictureRowFold>
       </BotPictureRowFold>
     </>

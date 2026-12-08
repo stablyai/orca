@@ -1,6 +1,6 @@
 import type { AvatarImageAgent, AvatarImageAgentStatus } from './avatar-generation-contract'
 
-/** The agent Generate opens on: this session's pick or the remembered one while ready, else first ready, else first. */
+/** The agent Generate opens on: this session's pick or the remembered one while ready, else first ready, else null. */
 export function pickAvatarAgent(
   agents: readonly AvatarImageAgentStatus[],
   chosen: AvatarImageAgent | null | undefined,
@@ -14,7 +14,6 @@ export function pickAvatarAgent(
     ready(chosen) ??
     ready(remembered) ??
     agents.find((entry) => entry.status === 'ready')?.agent ??
-    agents[0]?.agent ??
     null
   )
 }

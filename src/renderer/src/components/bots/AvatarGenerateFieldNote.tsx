@@ -1,4 +1,4 @@
-// The Generate description field's agent switcher and status note, with Sign in shortcuts.
+// The Generate description field's agent switcher and error note, with Sign in shortcuts.
 import React from 'react'
 import { ChevronDown, CircleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,7 +15,6 @@ import { getUsageProviderAccountsSectionId } from '@/components/status-bar/usage
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
-import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type {
   AvatarGenerationFailure,
@@ -41,22 +40,16 @@ export function openAvatarAgentSignInSettings(agent: AvatarImageAgent): void {
   openSettingsPage()
 }
 
-function useFailureMessage(): (
-  failure: AvatarGenerationFailure,
-  agent: string,
-  next?: string
-) => string {
+function useFailureMessage(): (failure: AvatarGenerationFailure, agent: string) => string {
   const t = useTranslate()
-  return (failure, agent, next) => {
+  return (failure, agent) => {
     switch (failure) {
       case 'signed-out':
-        return next
-          ? t(
-              'bots.avatar.generate.signedOutSwitched',
-              "{{agent}} isn't signed in. Switched to {{next}}.",
-              { agent, next }
-            )
-          : t('bots.avatar.generate.signedOut', "{{agent}} isn't signed in.", { agent })
+        return t(
+          'bots.avatar.generate.signedOut',
+          "{{agent}} isn't signed in. Sign in to it, then try again.",
+          { agent }
+        )
       case 'usage-limit':
         return t(
           'bots.avatar.generate.usageLimit',
@@ -84,19 +77,42 @@ function useFailureMessage(): (
   }
 }
 
-/** Why the last run made no picture, or why Generate switched away from a signed-out agent. */
-export type FieldNote = {
-  failure: AvatarGenerationFailure
-  agent: AvatarImageAgent | null
-  next?: AvatarImageAgent | null
-}
+/** Why the last run made no picture, for the line under the field. */
+export type FieldNote = { failure: AvatarGenerationFailure; agent: AvatarImageAgent | null }
 
 export function sameNote(a: FieldNote, b: FieldNote | null): boolean {
+  return b !== null && a.failure === b.failure && a.agent === b.agent
+}
+
+function SignedOutAgentRow({
+  agent,
+  label,
+  onSignIn
+}: {
+  agent: AvatarImageAgent
+  label: string
+  onSignIn: (agent: AvatarImageAgent) => void
+}): React.JSX.Element {
+  const t = useTranslate()
   return (
-    b !== null &&
-    a.failure === b.failure &&
-    a.agent === b.agent &&
-    (a.next ?? null) === (b.next ?? null)
+    <div className="flex items-center justify-between gap-2 py-0.5 pr-1 pl-2.5 text-[13px] leading-4 select-none">
+      <span aria-disabled="true" className="flex min-w-0 flex-1 py-1 opacity-45">
+        <AgentIconLabel icon={<AgentIcon agent={agent} size={14} />} label={label} />
+      </span>
+      <DropdownMenuItem asChild variant="account-row-action" onSelect={() => onSignIn(agent)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+            agent: label
+          })}
+          className="cursor-pointer"
+        >
+          {t('bots.avatar.generate.signIn', 'Sign in')}
+        </Button>
+      </DropdownMenuItem>
+    </div>
   )
 }
 
@@ -114,67 +130,80 @@ export function AvatarGenerateAgentMenu({
   onSignIn: (agent: AvatarImageAgent) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // One agent needs no choice; the progress line still names it.
-  if (!agent || agents.length < 2) {
+  if (agents.length === 0) {
     return <span />
   }
-  const label = getAgentLabel(agent)
+  // One ready agent needs no choice; one signed-out agent gets a direct regular Sign in button.
+  if (agents.length < 2) {
+    if (agent) {
+      return <span />
+    }
+    const onlyAgent = agents[0].agent
+    const onlyLabel = getAgentLabel(onlyAgent)
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        disabled={disabled}
+        aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+          agent: onlyLabel
+        })}
+        className="ml-1"
+        onClick={() => onSignIn(onlyAgent)}
+      >
+        {t('bots.avatar.generate.signIn', 'Sign in')}
+      </Button>
+    )
+  }
+  const label = agent ? getAgentLabel(agent) : null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost-muted-disclosure"
-          size="xs"
-          disabled={disabled}
-          aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
-            agent: label
-          })}
-          className="min-w-0 shrink"
-        >
-          <span
-            aria-hidden
-            className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!"
+        {agent && label ? (
+          <Button
+            type="button"
+            variant="ghost-muted-disclosure"
+            size="xs"
+            disabled={disabled}
+            aria-label={t('bots.avatar.generate.agent', 'Generate with {{agent}}', {
+              agent: label
+            })}
+            className="min-w-0 shrink"
           >
-            <AgentIcon agent={agent} size={14} />
-          </span>
-          <span className="truncate">{label}</span>
-          <ChevronDown className="size-3 shrink-0 opacity-70" />
-        </Button>
+            <span
+              aria-hidden
+              className="inline-flex size-3.5 shrink-0 items-center justify-center [&_img]:size-3.5 [&_svg]:size-3.5!"
+            >
+              <AgentIcon agent={agent} size={14} />
+            </span>
+            <span className="truncate">{label}</span>
+            <ChevronDown className="size-3 shrink-0 opacity-70" />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={disabled}
+            className="ml-1 min-w-0 shrink"
+          >
+            <span className="truncate">{t('bots.avatar.generate.signIn', 'Sign in')}</span>
+            <ChevronDown className="size-3 shrink-0 opacity-70" />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-44">
         {agents.map((entry) => {
           const entryLabel = getAgentLabel(entry.agent)
           if (entry.status === 'signed-out') {
             return (
-              <div
+              <SignedOutAgentRow
                 key={entry.agent}
-                className="flex items-center justify-between gap-2 pl-2.5 text-[13px] leading-4 select-none"
-              >
-                <span aria-disabled="true" className="flex min-w-0 flex-1 py-[5px] opacity-45">
-                  <AgentIconLabel
-                    icon={<AgentIcon agent={entry.agent} size={14} />}
-                    label={entryLabel}
-                  />
-                </span>
-                <DropdownMenuItem
-                  asChild
-                  variant="account-row-action"
-                  onSelect={() => onSignIn(entry.agent)}
-                >
-                  <Button
-                    type="button"
-                    variant="theme-accent-link"
-                    size="xs"
-                    aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
-                      agent: entryLabel
-                    })}
-                    className="cursor-pointer"
-                  >
-                    {t('bots.avatar.generate.signIn', 'Sign in')}
-                  </Button>
-                </DropdownMenuItem>
-              </div>
+                agent={entry.agent}
+                label={entryLabel}
+                onSignIn={onSignIn}
+              />
             )
           }
           return (
@@ -196,46 +225,15 @@ export function AvatarGenerateAgentMenu({
   )
 }
 
-export function FieldNoteLine({
-  note,
-  onSignIn
-}: {
-  note: FieldNote
-  onSignIn: (agent: AvatarImageAgent) => void
-}): React.JSX.Element {
-  const t = useTranslate()
+export function FieldNoteLine({ note }: { note: FieldNote }): React.JSX.Element {
   const failureMessage = useFailureMessage()
-  const switched = note.failure === 'signed-out' && Boolean(note.next)
-  const signInAgent = note.failure === 'signed-out' ? note.agent : null
   return (
     <p
-      role={switched ? 'status' : 'alert'}
-      className={cn(
-        'mt-1.5 flex items-start gap-1.5 px-0.5 text-xs leading-snug',
-        switched ? 'text-muted-foreground' : 'text-destructive'
-      )}
+      role="alert"
+      className="mt-1.5 flex items-start gap-1.5 px-0.5 text-xs leading-snug text-destructive"
     >
-      {switched ? null : <CircleAlert className="mt-px size-3.5 shrink-0" />}
-      <span>
-        {failureMessage(
-          note.failure,
-          note.agent ? getAgentLabel(note.agent) : '',
-          note.next ? getAgentLabel(note.next) : undefined
-        )}
-        {signInAgent ? (
-          <>
-            {' '}
-            <Button
-              type="button"
-              variant="link-underlined"
-              size="inlineText"
-              onClick={() => onSignIn(signInAgent)}
-            >
-              {t('bots.avatar.generate.signIn', 'Sign in')}
-            </Button>
-          </>
-        ) : null}
-      </span>
+      <CircleAlert className="mt-px size-3.5 shrink-0" />
+      {failureMessage(note.failure, note.agent ? getAgentLabel(note.agent) : '')}
     </p>
   )
 }

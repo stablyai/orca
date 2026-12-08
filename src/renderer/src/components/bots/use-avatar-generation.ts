@@ -60,10 +60,8 @@ export function useAvatarGeneration(
   { owner, onFailed }: AvatarGenerationOptions = {}
 ): {
   agents: readonly AvatarImageAgentStatus[]
-  /** null while no capable agent was found. */
+  /** null while no ready capable agent was found. */
   agent: AvatarImageAgent | null
-  /** Remembered agent skipped on open because it is known signed out while another is ready. */
-  switchedFrom: AvatarImageAgent | null
   selectAgent: (agent: AvatarImageAgent) => void
   run: AvatarGenerationRun
   /** Kept while the hook is mounted, through later runs that fail or are canceled. */
@@ -84,16 +82,6 @@ export function useAvatarGeneration(
   const remembered = useAppStore((store) => store.settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
   const agent = pickAvatarAgent(agents, chosen, remembered)
-  const agentReady =
-    agent !== null && agents.some((entry) => entry.agent === agent && entry.status === 'ready')
-  const switchedFrom =
-    chosen === null &&
-    remembered !== undefined &&
-    agentReady &&
-    agent !== remembered &&
-    agents.some((entry) => entry.agent === remembered && entry.status === 'signed-out')
-      ? remembered
-      : null
   const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
   const [result, setResult] = useState<GeneratedAvatar | null>(null)
   const current = useRef<string | null>(null)
@@ -118,7 +106,7 @@ export function useAvatarGeneration(
   }, [])
 
   const selectAgent = (next: AvatarImageAgent): void => {
-    if (agents.some((entry) => entry.agent === next && entry.status === 'signed-out')) {
+    if (!agents.some((entry) => entry.agent === next && entry.status === 'ready')) {
       return
     }
     setChosen(next)
@@ -130,7 +118,7 @@ export function useAvatarGeneration(
 
   const generate = (description: string): void => {
     const text = description.trim()
-    if (!text || !agent || !agentReady || avatarRequestPending(current.current)) {
+    if (!text || !agent || avatarRequestPending(current.current)) {
       return
     }
     const runAgent = agent
@@ -142,7 +130,6 @@ export function useAvatarGeneration(
         if (!ours()) {
           return
         }
-        rememberAgent(runAgent)
         const saving = avatarRequestPending(id)
         if (!saving) {
           current.current = null
@@ -207,7 +194,6 @@ export function useAvatarGeneration(
   return {
     agents,
     agent,
-    switchedFrom,
     selectAgent,
     run,
     result,
