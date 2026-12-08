@@ -8,6 +8,17 @@ const APPIMAGE_RUNTIME_ENV_KEYS = [
   'APPIMAGE_LIBRARY_PATH'
 ] as const
 
+// AppImage loader, data and GSettings schema paths must not shadow the host's in user shells.
+const APPDIR_PATH_LIST_ENV_KEYS = [
+  'PATH',
+  'LD_LIBRARY_PATH',
+  'XDG_DATA_DIRS',
+  'GSETTINGS_SCHEMA_DIR'
+] as const
+
+// electron-builder's AppRun exports XDG_DATA_DIRS="$APPDIR/usr/share/[:inherited]" + this suffix.
+const APPRUN_XDG_DATA_DIRS_SUFFIX = ':/usr/share/gnome:/usr/local/share/:/usr/share/'
+
 function normalizeAppDir(value: string | undefined): string | null {
   const trimmed = value?.trim().replace(/\/+$/, '') ?? ''
   return trimmed.startsWith('/') ? trimmed : null
@@ -48,8 +59,14 @@ export function removeAppImageRuntimeEnv(env: NodeJS.ProcessEnv): void {
   // Exported ARGV0 makes zsh invoke host commands under the AppImage name.
   const appDir = normalizeAppDir(env.APPDIR)
   if (appDir) {
-    // AppImage loader paths must not replace host commands or libraries in user shells.
-    for (const key of ['PATH', 'LD_LIBRARY_PATH'] as const) {
+    const xdgDataDirs = env.XDG_DATA_DIRS
+    if (
+      xdgDataDirs?.startsWith(`${appDir}/`) &&
+      xdgDataDirs.endsWith(APPRUN_XDG_DATA_DIRS_SUFFIX)
+    ) {
+      env.XDG_DATA_DIRS = xdgDataDirs.slice(0, -APPRUN_XDG_DATA_DIRS_SUFFIX.length)
+    }
+    for (const key of APPDIR_PATH_LIST_ENV_KEYS) {
       const cleaned = removeAppDirPathEntries(env[key], appDir)
       if (cleaned === undefined) {
         delete env[key]

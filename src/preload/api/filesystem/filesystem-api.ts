@@ -1,5 +1,6 @@
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import type { RuntimeFileReadChunkResult } from '../../../shared/file-content/runtime-file-read'
 import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
 import type { PdfExportResult } from '../../../shared/document-preview/pdf-export-failure-copy'
@@ -9,10 +10,7 @@ import type {
   FsWatchPausedPayload
 } from '../../../shared/file-watch/filesystem-change-event'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
-import type {
-  HostBrowseEntryResolution,
-  HostDirectoryListing
-} from '../../../shared/file-listing/host-directory-browse'
+import type { HostBrowseFsApi } from './host-browse-api'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -44,6 +42,7 @@ import type {
 } from '../../../shared/editor/notebooks/notebook-kernel-types'
 import type {
   AgentSessionAttachmentPathUploadResult,
+  AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
@@ -57,7 +56,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: HostBrowseFsApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -193,19 +192,12 @@ export type FilesystemApi = {
         permanent?: boolean
       } & SshMutationExpectation
     ) => Promise<void>
-    /** Desktop-only names listing for the Explorer's Host mode; never widens path grants. */
-    browseHostDir?: (args: { dirPath: string }) => Promise<HostDirectoryListing>
-    /** Desktop-only; classifies a host path against the workspace without granting access. */
-    resolveHostBrowseEntry?: (args: {
-      targetPath: string
-      workspaceRoot?: string
-    }) => Promise<HostBrowseEntryResolution>
     stat: (args: {
       filePath: string
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
+    }) => Promise<PathStat>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string
@@ -272,8 +264,12 @@ export type FilesystemApi = {
     ) => Promise<ResolveDroppedPathsResult>
     /** Uploads client-local files to the paired server owning the chat. */
     uploadPathsToAgentSessionAttachments: (
-      args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+      args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ) => Promise<AgentSessionAttachmentPathUploadResult>
+    abortAgentSessionAttachmentUpload: (args: { requestId: string }) => Promise<void>
+    onAgentSessionAttachmentUploadProgress: (
+      callback: (payload: AgentSessionAttachmentUploadProgressEvent) => void
+    ) => () => void
     /** Local roots resolve with the outcome; remote roots resolve undefined. */
     watchWorktree: (args: {
       worktreePath: string

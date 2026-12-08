@@ -47,12 +47,15 @@ export async function releaseWslMovedProjectHere(
   userDataPath: string,
   ref: WslMoveProjectRef,
   unsavedWorkspaceIdsAsked: readonly string[],
-  createUndoPorts: () => WslMoveUndoPorts
+  createUndoPorts: () => WslMoveUndoPorts,
+  /** Hears the move found, for the undo's telemetry. */
+  onMove?: (move: WslMoveCutover) => void
 ): Promise<WslMoveUseLocallyResult> {
   const found = findWslMovedProjectMove(userDataPath, ref)
   if (!('move' in found)) {
     return found
   }
+  onMove?.(found.move)
   const result = await releaseWslMovesHere(
     userDataPath,
     [found.move],
@@ -72,11 +75,16 @@ export async function releaseWslMoveChainHere(
   userDataPath: string,
   distro: string,
   unsavedWorkspaceIdsAsked: readonly string[],
-  createUndoPorts: () => WslMoveUndoPorts
+  createUndoPorts: () => WslMoveUndoPorts,
+  /** Hears the newest move, for the restore's telemetry. */
+  onMove?: (move: WslMoveCutover) => void
 ): Promise<WslMoveUseLocallyResult> {
   const moves = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro))
     .filter((move) => WSL_MOVE_CUTOVER_PHASES.indexOf(move.phase) >= COMMITTED_FROM)
     .toReversed()
+  if (moves[0]) {
+    onMove?.(moves[0])
+  }
   return moves.length > 0
     ? releaseWslMovesHere(userDataPath, moves, unsavedWorkspaceIdsAsked, createUndoPorts)
     : { released: false, reason: 'not-moved' }

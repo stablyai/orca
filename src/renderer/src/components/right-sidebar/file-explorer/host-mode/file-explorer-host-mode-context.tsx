@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useLayoutEffect } from 'react'
+import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { FileExplorerHostBar } from './FileExplorerHostBar'
 import { FileExplorerHostList } from './FileExplorerHostList'
@@ -17,13 +18,21 @@ import { useFileExplorerHostMode } from './use-file-explorer-host-mode'
 export function FileExplorerHostModeProvider({
   activeWorktreeId,
   worktreePath,
+  exitHostModeRef,
   children
 }: {
   activeWorktreeId: string | null
   worktreePath: string | null
+  /** Lets the explorer's search opener leave Host mode first. */
+  exitHostModeRef: React.RefObject<(() => void) | null>
   children: React.ReactNode
 }): React.JSX.Element {
   const hostMode = useFileExplorerHostMode({ activeWorktreeId, worktreePath })
+  const { active, exit } = hostMode
+  useLayoutEffect(() => {
+    // Why: flushed so the search field is uncovered before it is asked to take focus.
+    exitHostModeRef.current = active ? () => flushSync(exit) : null
+  }, [active, exit, exitHostModeRef])
   return <HostModeContext.Provider value={hostMode}>{children}</HostModeContext.Provider>
 }
 
@@ -36,6 +45,8 @@ export function FileExplorerHostAwareToolbar(
       {...props}
       canRefresh={props.canRefresh && !hostMode.active}
       canCollapseAll={props.canCollapseAll && !hostMode.active}
+      // Why: the overlay hides the search; the toggle opens it, which leaves Host mode first.
+      searchOpen={props.searchOpen && !hostMode.active}
       hostMode={{
         active: hostMode.active,
         available: hostMode.available,
@@ -55,24 +66,35 @@ export function FileExplorerProjectOnly({
   return <div className={cn(active ? 'hidden' : 'contents')}>{children}</div>
 }
 
-/** Project UI covered by the Host overlay must not take focus or keystrokes (Tab, focus requests). */
-export function FileExplorerHostInertBoundary({
-  className = 'h-full min-h-0',
+/**
+ * Layers the Host overlay over the search pane and tree. Why: Host mode overlays instead of
+ * unmounting so tree caches and listeners survive, and the covered Project UI is inert so it
+ * cannot take focus or keystrokes (Tab, focus requests).
+ */
+export function FileExplorerHostCover({
+  showDotfiles,
   children
 }: {
-  className?: string
+  showDotfiles: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const { active } = useFileExplorerHostModeContext()
   return (
-    <div className={className} inert={active} aria-hidden={active || undefined}>
-      {children}
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <FileExplorerHostOverlay showDotfiles={showDotfiles} />
+      <div
+        className="flex min-h-0 flex-1 flex-col"
+        inert={active}
+        aria-hidden={active || undefined}
+      >
+        {children}
+      </div>
     </div>
   )
 }
 
 /** Layered over the search field and tree so entering Host mode never shifts the surrounding layout. */
-export function FileExplorerHostOverlay({
+function FileExplorerHostOverlay({
   showDotfiles
 }: {
   showDotfiles: boolean

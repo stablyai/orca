@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, useEffect, type ReactNode } from 'react'
+import { act, useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,7 +11,8 @@ const h = vi.hoisted(() => ({
   treeUnmounts: 0,
   treeRenders: 0,
   enter: () => {},
-  exit: () => {}
+  exit: () => {},
+  searchOpenFocusedField: new Array<boolean>()
 }))
 
 const state = {
@@ -49,8 +50,24 @@ vi.mock('../tree/FileExplorerFilesTreePane', () => ({
   }
 }))
 vi.mock('./FileExplorerToolbar', () => ({
-  FileExplorerToolbar: ({ hostMode }: { hostMode: { onToggle: () => void } }) => (
-    <button type="button" data-testid="host-toggle" onClick={hostMode.onToggle} />
+  FileExplorerToolbar: ({
+    hostMode,
+    searchOpen,
+    onToggleSearch
+  }: {
+    hostMode: { onToggle: () => void }
+    searchOpen: boolean
+    onToggleSearch: () => void
+  }) => (
+    <>
+      <button type="button" data-testid="host-toggle" onClick={hostMode.onToggle} />
+      <button
+        type="button"
+        data-testid="search-toggle"
+        aria-expanded={searchOpen}
+        onClick={onToggleSearch}
+      />
+    </>
   )
 }))
 vi.mock('../host-mode/FileExplorerHostBar', () => ({
@@ -61,12 +78,28 @@ vi.mock('../host-mode/FileExplorerHostList', () => ({
 }))
 vi.mock('./FileExplorerBackgroundMenu', () => ({ FileExplorerBackgroundMenu: () => null }))
 vi.mock('../combined-search/FileExplorerSearchPane', () => ({
-  FileExplorerSearchPane: ({ tree }: { tree: ReactNode }) => (
-    <>
-      <input aria-label="Search files" />
-      {tree}
-    </>
-  )
+  FileExplorerSearchPane: ({
+    tree,
+    controlRef
+  }: {
+    tree: ReactNode
+    controlRef: Ref<{ clear: () => void; open: () => void }>
+  }) => {
+    const inputRef = useRef<HTMLInputElement>(null)
+    useImperativeHandle(controlRef, () => ({
+      clear: () => {},
+      open: () => {
+        inputRef.current?.focus()
+        h.searchOpenFocusedField.push(document.activeElement === inputRef.current)
+      }
+    }))
+    return (
+      <>
+        <input ref={inputRef} aria-label="Search files" />
+        {tree}
+      </>
+    )
+  }
 }))
 vi.mock('../combined-search/use-name-match-row-actions', () => ({
   useNameMatchRowActions: () => ({})
@@ -151,6 +184,7 @@ beforeEach(() => {
   h.treeMounts = 0
   h.treeUnmounts = 0
   h.treeRenders = 0
+  h.searchOpenFocusedField = []
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -209,5 +243,17 @@ describe('FileExplorer Host mode', () => {
 
     expect(projectSearch?.isConnected).toBe(true)
     expect(projectSearch?.closest('[inert]')).not.toBeNull()
+  })
+
+  it('leaves Host mode before opening the workspace search it would otherwise cover', async () => {
+    h.hostActive = true
+    await render()
+    const toggle = container.querySelector<HTMLButtonElement>('[data-testid="search-toggle"]')
+    expect(toggle?.getAttribute('aria-expanded'), 'the hidden search reads as closed').toBe('false')
+
+    await act(async () => toggle?.click())
+
+    expect(container.querySelector('[data-testid="host-list"]')).toBeNull()
+    expect(h.searchOpenFocusedField, 'the search field takes focus once uncovered').toEqual([true])
   })
 })
