@@ -100,8 +100,9 @@ async function outsideLaunchAccountCreate<T extends { ok: boolean }>(
   try {
     return await createWithLaunchClaudeAccount({
       // A Claude chat's create clears a binding a crash left for its id, as a launch naming no
-      // account does. Its account lookup already reads this store, so no other database opens.
-      db: agent === 'claude' ? ctx.runtime.getExistingOrchestrationDb() : null,
+      // account does. Its account lookup already reads this store, so no other database opens;
+      // the receipt accessor opens it without starting orchestration services.
+      db: agent === 'claude' ? ctx.runtime.getExistingOrchestrationDbForReceipts() : null,
       sessionId,
       accountId: undefined,
       ensureHost: () => ensureHostInstalled(ctx, agent),
