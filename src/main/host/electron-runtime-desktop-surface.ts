@@ -3,7 +3,7 @@ import { isResourceWindowVisible } from '../window/visibility/resource-view-admi
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import { showDesktopNotification } from '../notifications/desktop-notification'
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
-import { getTrustedUIRendererWindow } from '../ipc/ui'
+import { getTrustedUIRendererWindow, publishBotItemNotification } from '../ipc/ui'
 import { safelyRevealWindow } from '../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import type { BotItemNotificationTarget } from '../../shared/bots/bot-notification-pane-keys'
@@ -33,7 +33,7 @@ function retainBotItemNotification(
       app.focus({ steal: true })
     }
     safelyRevealWindow(window)
-    window.webContents.send('ui:openBotItem', target)
+    publishBotItemNotification(target)
   }
   const release = retainNotificationUntilRelease(notification, () => {
     notification.removeListener('click', click)

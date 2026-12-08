@@ -17,6 +17,38 @@ import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
+import type { BotItemNotificationTarget } from '../../../../shared/bots/bot-notification-pane-keys'
+import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
+import { readBotsEnabled, refreshBotHost } from '@/lib/bot-catalog'
+import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
+import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
+
+function openBotNotificationItem({
+  worktreeId,
+  itemUid
+}: BotItemNotificationTarget): Promise<void> {
+  const local = LOCAL_EXECUTION_HOST_ID
+  return runBotThreadOpen(JSON.stringify(['notification', worktreeId, itemUid]), (signal) =>
+    withBotThreadOpenNavigation(signal, async (navigate) => {
+      if (!readBotsEnabled()) {
+        return
+      }
+      if (!readBotHostListed(local)) {
+        await refreshBotHost(local)
+      }
+      if (signal.aborted || !readBotsEnabled() || !readBotHostListed(local)) {
+        return
+      }
+      const bot = botOfHomeWorkspace(readHostBots(local), worktreeId)
+      if (bot) {
+        navigate(() => openBotHomePanelFromSidebar(bot, () => openBotItem(bot, itemUid)))
+      }
+    })
+  )
+}
 
 function openBotLink(outcome: BotDeepLinkOutcome): void {
   if (outcome.kind === 'chat') {
@@ -33,6 +65,10 @@ function openBotLink(outcome: BotDeepLinkOutcome): void {
     void openBotLinkHome(outcome.botId, outcome.conversation ?? null)
   } else if (outcome.kind === 'bot-item') {
     void openBotLinkItem(outcome.botId, outcome.botItem)
+  } else if (outcome.kind === 'bot-item-notification') {
+    void openBotNotificationItem(outcome).catch((error: unknown) =>
+      console.error('Failed to open the bot item notification:', error)
+    )
   } else if (outcome.kind === 'missing') {
     toast.info(translate('bots.deepLink.missing', "That conversation isn't open on this computer."))
   } else if (outcome.kind === 'bot-share') {

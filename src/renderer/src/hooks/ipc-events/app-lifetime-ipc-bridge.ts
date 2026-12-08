@@ -5,11 +5,6 @@ import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-ca
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
-import { readHostBots } from '@/lib/bot-catalog-snapshot'
-import { readBotsEnabled } from '@/lib/bot-catalog'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -195,12 +190,6 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerBotDeepLinkIpcBridge(unsubs)
   registerWslAccountNoticeIpcBridge(unsubs)
   unsubs.push(
-    window.api.ui.onOpenBotItem(({ worktreeId, itemUid }) => {
-      const bot = botOfHomeWorkspace(readHostBots(LOCAL_EXECUTION_HOST_ID), worktreeId)
-      if (bot && readBotsEnabled()) {
-        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, itemUid))
-      }
-    }),
     window.api.ui.onActivateWorktree(
       ({ repoId, worktreeId, setup, startup, defaultTabs, providesInitialSurface }) => {
         void worktreeRuntime

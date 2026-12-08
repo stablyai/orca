@@ -7,6 +7,7 @@ import {
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
 import { areHostBotsEnabled } from '../bots/bot-team-policy'
+import { consumePendingBotItemNotification, isTrustedUIRendererMainFrame } from '../ipc/ui'
 import {
   onStructuredAgentSessionsHeldChanged,
   structuredAgentSessionsHeld
@@ -84,7 +85,10 @@ export function registerMainProcessIpcHandlers(): void {
     state.pendingOpenSettings.matches(event.sender.id, { consume: true })
   )
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
-  ipcMain.handle('ui:consumePendingBotLink', async () => {
+  ipcMain.handle('ui:consumePendingBotLink', async (event) => {
+    const botItemNotice = isTrustedUIRendererMainFrame(event)
+      ? consumePendingBotItemNotification()
+      : null
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
@@ -92,6 +96,9 @@ export function registerMainProcessIpcHandlers(): void {
       return null
     }
     // Rides the bot link's doorbell; the renderer pulls again for any link pending beside it.
+    if (botItemNotice) {
+      return { kind: 'bot-item-notification', ...botItemNotice }
+    }
     const connectorLink = state.deepLinks.consumeConnectorLink()
     if (connectorLink) {
       return { kind: 'connector-link', ...connectorLink }
