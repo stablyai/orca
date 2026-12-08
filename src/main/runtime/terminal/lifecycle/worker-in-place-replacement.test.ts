@@ -108,33 +108,8 @@ async function replacePaneWithNewProcess(
   })
 }
 
-function restartResumeOf(runtime: OrcaRuntimeService): {
-  observePaneAgents: (sessions: readonly { paneKey: string; sessionId: string }[]) => void
-  isResumingThisStart: (dispatchId: string) => boolean
-} {
-  const value: unknown = Reflect.get(runtime, 'terminalWorkerRestartResume')
-  if (
-    typeof value === 'object' &&
-    value !== null &&
-    'observePaneAgents' in value &&
-    'isResumingThisStart' in value
-  ) {
-    const observe = value.observePaneAgents
-    const isResuming = value.isResumingThisStart
-    if (typeof observe === 'function' && typeof isResuming === 'function') {
-      return {
-        observePaneAgents: (sessions) => {
-          observe.call(value, sessions)
-        },
-        isResumingThisStart: (dispatchId) => Boolean(isResuming.call(value, dispatchId))
-      }
-    }
-  }
-  throw new Error('terminalWorkerRestartResume missing on runtime')
-}
-
-function reportResumedAgent(runtime: OrcaRuntimeService): void {
-  restartResumeOf(runtime).observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
+function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {
+  runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
 }
 
 describe('terminal worker Dispatch across in-place pane replacement', () => {
@@ -205,7 +180,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       expect(db.getDispatchContextById(dispatchId)?.consumer_generation).toBe(initialGeneration + 2)
       expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('retained')
       // In-place replacements must not accumulate in startup-recovery's resumed set.
-      expect(restartResumeOf(runtime).isResumingThisStart(dispatchId)).toBe(false)
+      expect(runtime.restartResume.isResumingThisStart(dispatchId)).toBe(false)
     } finally {
       db.close()
     }
