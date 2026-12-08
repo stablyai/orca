@@ -86,7 +86,7 @@ export function useMobileNativeChatPermissionDeclineWords(
               ? t('chat.permission.declineWordsPlan', 'Or tell {{agent}} what to change…', agent)
               : t('chat.permission.declineWords', 'Or tell {{agent}} what to do instead…', agent)
           }
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.textSecondary}
           selectionColor={colors.accentBlue}
           multiline
           textAlignVertical="top"

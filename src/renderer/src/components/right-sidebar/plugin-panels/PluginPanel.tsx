@@ -173,6 +173,7 @@ function PluginPanel({
         frameKey={panelFrameKey}
         sessionToken={entry.sessionToken}
         onUnresponsive={markUnresponsive}
+        onGuestGone={remountGone}
       />
     ) : (
       <PluginPanelMessage>
