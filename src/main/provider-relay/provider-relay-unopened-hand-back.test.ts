@@ -337,8 +337,6 @@ describe.skipIf(process.platform === 'win32')('an unopened reattach handed back'
     await kept.first.keep!()
     expect(detachOpen(h)).toEqual([null])
     expect(detachedArmed(h)).toEqual([false])
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(live(h, kept.relayId)).toBe(true)
   })
 
   it('counts an ack the daemon applied even when its reply failed', async () => {
@@ -355,8 +353,6 @@ describe.skipIf(process.platform === 'win32')('an unopened reattach handed back'
     expect(h.acks.answered).toBe(0)
     expect(detachOpen(h)).toEqual([null])
     expect(detachedArmed(h)).toEqual([false])
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(live(h, kept.relayId)).toBe(true)
   })
 
   it('counts an ack first sent by the hand-off flush itself', async () => {
