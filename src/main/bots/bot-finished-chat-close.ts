@@ -1,5 +1,6 @@
 // Automatically closes a finished bot side chat when it is idle, off-screen, and owes nothing.
 import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/requests/agent-session-queued-submission'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -21,9 +22,16 @@ import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/s
 import { isBotBackgroundRun } from './bot-background-run-records'
 import { sideChatOwesNoRunsOrAutomations } from './bot-side-chat-handover'
 
-export type FinishedBotChatCloseReason = 'task'
+export type FinishedBotChatCloseReason = 'task' | 'quiet'
+
+export const QUIET_BOT_CHAT_CLOSE_MS = 7 * 24 * 60 * 60 * 1000
+export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 const START_PASS_LIMIT = 200
+
+const botChatLastActivityAt = (
+  record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn' | 'reopenedAt'>
+): number => Math.max(record.createdAt, record.lastTurn?.at ?? 0, record.reopenedAt ?? 0)
 
 const rootOf = (id: string) => (isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : id)
 
@@ -107,6 +115,10 @@ export async function closeFinishedBotChat(
   if (tabPlace(sessionId) === 'closed') {
     return false
   }
+  const now = () => host.deps.now?.() ?? Date.now()
+  if (why === 'quiet' && now() - botChatLastActivityAt(record) < QUIET_BOT_CHAT_CLOSE_MS) {
+    return false
+  }
   const fromIds = [...new Set([rootId, sessionId])]
   const matchIds = new Set<string>([...fromIds, chatId])
   const chatIds = [...matchIds]
@@ -134,6 +146,18 @@ export async function closeFinishedBotChat(
     } catch {
       return false
     }
+  } else if (runtime.botItems?.existingStore) {
+    try {
+      const itemsStore = await runtime.botItems.existingStore()
+      if (itemsStore) {
+        const open = await itemsStore.openInChats(bot.id, chatIds, 1)
+        if (open.total !== 0) {
+          return false
+        }
+      }
+    } catch {
+      return false
+    }
   }
   if (!host.hasSession(sessionId)) {
     try {
@@ -153,6 +177,7 @@ export async function closeFinishedBotChat(
       live.sessionId === sessionId &&
       sessionTabPlaceCheck(store)(sessionId) !== 'closed' &&
       host.reads.subscriberCount(sessionId) === 0 &&
+      (why !== 'quiet' || now() - botChatLastActivityAt(live.record) >= QUIET_BOT_CHAT_CLOSE_MS) &&
       runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
@@ -166,7 +191,7 @@ export async function closeFinishedBotChat(
 }
 
 /** One bounded pass at host start over tabbed + background chats in bot homes to clear backlog
- *  and any finished task chats previously skipped while on screen. */
+ *  of finished task chats and quiet chats that owe nothing. */
 export async function closeFinishedBotChatsOnStart(runtime: OrcaRuntimeService): Promise<number> {
   const host = getStructuredAgentSessionHost()
   if (!host || host.deps.store.readOnly) {
@@ -177,6 +202,7 @@ export async function closeFinishedBotChatsOnStart(runtime: OrcaRuntimeService):
     return 0
   }
   const store = host.deps.store
+  const now = host.deps.now?.() ?? Date.now()
   const candidates = store
     .listConversations()
     .filter(
@@ -201,6 +227,11 @@ export async function closeFinishedBotChatsOnStart(runtime: OrcaRuntimeService):
     try {
       if (await closeFinishedBotChat(runtime, bot.id, sessionId, 'task')) {
         closed += 1
+      } else if (
+        now - botChatLastActivityAt(record) >= QUIET_BOT_CHAT_CLOSE_MS &&
+        (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet'))
+      ) {
+        closed += 1
       }
     } catch (error: unknown) {
       host.deps.logger.warn('closing finished bot chat at host start failed', {
@@ -211,4 +242,75 @@ export async function closeFinishedBotChatsOnStart(runtime: OrcaRuntimeService):
     }
   }
   return closed
+}
+
+/** One bounded pass over tabbed + background chats in bot homes older than 7 quiet days. */
+export async function closeQuietBotChats(
+  runtime: OrcaRuntimeService,
+  now?: number
+): Promise<number> {
+  const host = getStructuredAgentSessionHost()
+  if (!host || host.deps.store.readOnly) {
+    return 0
+  }
+  const bots = runtime.bots.list()
+  if (bots.length === 0) {
+    return 0
+  }
+  const store = host.deps.store
+  const currentTime = now ?? host.deps.now?.() ?? Date.now()
+  const candidates = store
+    .listConversations()
+    .filter(
+      (record) =>
+        store.isSessionTabVisible(record.sessionId) || store.isSessionInBackground(record.sessionId)
+    )
+  let checked = 0
+  let closed = 0
+  for (const record of candidates) {
+    if (checked >= START_PASS_LIMIT) {
+      break
+    }
+    const { sessionId } = record
+    if (!isOrcaSessionId(sessionId) || clearedInto(record) !== null) {
+      continue
+    }
+    const bot = botOfHomeWorkspace(bots, record.location.workspaceId)
+    if (!bot) {
+      continue
+    }
+    // Filter out recent chats in memory before counting against the close pass limit or opening DBs.
+    if (currentTime - botChatLastActivityAt(record) < QUIET_BOT_CHAT_CLOSE_MS) {
+      continue
+    }
+    checked += 1
+    try {
+      if (await closeFinishedBotChat(runtime, bot.id, sessionId, 'quiet')) {
+        closed += 1
+      }
+    } catch (error: unknown) {
+      host.deps.logger.warn('closing quiet bot chat failed', {
+        scope: 'bot-finished-chat-close',
+        sessionId,
+        error
+      })
+    }
+  }
+  return closed
+}
+
+/** Piggybacks a daily quiet-chat close pass onto the existing idle-sweep tick without new timers. */
+export function createDailyQuietBotChatSweep(
+  runtime: OrcaRuntimeService,
+  intervalMs = QUIET_BOT_CHAT_SWEEP_INTERVAL_MS,
+  initialLastRunAt: number | null = null
+): (now: number) => Promise<number> {
+  let lastRunAt = initialLastRunAt
+  return async (now: number): Promise<number> => {
+    if (lastRunAt !== null && now - lastRunAt < intervalMs) {
+      return 0
+    }
+    lastRunAt = now
+    return closeQuietBotChats(runtime, now)
+  }
 }
