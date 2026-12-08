@@ -1,5 +1,5 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
-import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { revalidateZcodeUsageCredential } from '../providers/zcode/zcode-usage-credentials'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
@@ -208,6 +208,15 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       cursorResultPromise,
       zcodeResultPromise
     ])
+    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
+    const checkZcodeCredential =
+      !signal.aborted &&
+      !zcodeSkipped &&
+      isCurrent('zcode') &&
+      zcodeGeneration === this.zcodeFetchGeneration
+    const zcode = checkZcodeCredential
+      ? await revalidateZcodeUsageCredential(settledZcode)
+      : settledZcode
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -220,18 +229,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const grok = settleSiblingProviderResult('grok', grokSettled)
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
-    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
-    const zcode =
-      shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
-        ? {
-            ...settledZcode,
-            status: 'unavailable' as const,
-            session: null,
-            weekly: null,
-            monthly: null,
-            error: 'ZCode Coding Plan account changed during refresh'
-          }
-        : settledZcode
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
     const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
     const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance

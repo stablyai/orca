@@ -1,4 +1,3 @@
-import { createDecipheriv, createHash } from 'node:crypto'
 import { homedir, platform, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
@@ -6,6 +5,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { readNodeFileSyncWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { readSupportedZcodeV2Selection } from './zcode-v2-personal-overlay'
+import { createZcodeCredentialDecryptor } from './zcode-credential-decryption'
 
 const MAX_V2_FILE_BYTES = 4 * 1024 * 1024
 function readV2File(path: string): string {
@@ -48,36 +48,9 @@ function userPath(value: string, home: string): string {
   return value.startsWith('~/') ? join(home, value.slice(2)) : resolve(value)
 }
 
-// Read-only enc:v1 compatibility with ZCode 29628c9 credential-cipher.ts.
-function decrypt(value: string, host: ZcodeCredentialHost): string {
-  if (!value.startsWith('enc:v1:')) {
-    return value
-  }
-  const parts = value.slice(7).split('.')
-  const [nonce, tag, ciphertext] = parts
-  if (parts.length !== 3 || !nonce || !tag || !ciphertext) {
-    throw new Error('Invalid credential')
-  }
-  const iv = Buffer.from(nonce, 'base64url')
-  const authTag = Buffer.from(tag, 'base64url')
-  if (iv.length !== 12 || authTag.length !== 16) {
-    throw new Error('Invalid credential')
-  }
-  const secret =
-    host.env.ZCODE_CREDENTIAL_SECRET?.trim() ||
-    `zcode-credential-fallback:${host.platform}:${host.home}:${host.username}`
-  const key = createHash('sha256').update(secret).digest()
-  const cipher = createDecipheriv('aes-256-gcm', key, iv)
-  cipher.setAuthTag(authTag)
-  return Buffer.concat([
-    cipher.update(Buffer.from(ciphertext, 'base64url')),
-    cipher.final()
-  ]).toString('utf8')
-}
-
-export function readZcodeV2PlanCredential(
+export async function readZcodeV2PlanCredential(
   host = localZcodeCredentialHost()
-): ZcodeV2PlanCredential {
+): Promise<ZcodeV2PlanCredential> {
   const base = userPath(host.env.ZCODE_DATA_BASE_DIR ?? host.home, host.home)
   const configPath =
     (host.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE?.trim()
@@ -101,14 +74,14 @@ export function readZcodeV2PlanCredential(
     if (!site) {
       return { status: 'unavailable' }
     }
-    const store = credentialSchema.parse(
-      JSON.parse(readV2File(join(base, '.zcode', 'v2', 'credentials.json')))
-    )
+    const credentialPath = join(base, '.zcode', 'v2', 'credentials.json')
+    const store = credentialSchema.parse(JSON.parse(readV2File(credentialPath)))
+    const decrypt = createZcodeCredentialDecryptor(host, credentialPath, store)
     const rawIdentity = store[`account-provider:${selection.providerId}:identity`]
     if (!rawIdentity) {
       return { status: 'unavailable' }
     }
-    const identity = decrypt(rawIdentity, host).trim()
+    const identity = (await decrypt(rawIdentity)).trim()
     if (!identity) {
       return { status: 'unavailable' }
     }
@@ -119,7 +92,7 @@ export function readZcodeV2PlanCredential(
     if (!rawKey) {
       return { status: 'unavailable' }
     }
-    const apiKey = decrypt(rawKey, host).trim()
+    const apiKey = (await decrypt(rawKey)).trim()
     if (!apiKey || /[\r\n]/.test(apiKey)) {
       return { status: 'error' }
     }

@@ -21,7 +21,7 @@ import { fetchMiniMaxRateLimits } from '../providers/minimax/minimax-fetcher'
 import { fetchMuseRateLimits } from '../providers/muse/muse-usage-fetcher'
 import { fetchOpenCodeGoUsage } from '../providers/opencode-go/opencode-go-usage-source-selection'
 import { fetchZcodeRateLimits } from '../providers/zcode/zcode-usage-fetcher'
-import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { revalidateZcodeUsageCredential } from '../providers/zcode/zcode-usage-credentials'
 import { RateLimitService } from './rate-limit-service'
 
 const { okReading } = vi.hoisted(() => ({
@@ -73,7 +73,7 @@ vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
 }))
 vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => ({
   ...(await importOriginal<typeof ZcodeUsageCredentials>()),
-  isZcodeUsageCredentialCurrent: vi.fn(() => true)
+  revalidateZcodeUsageCredential: vi.fn(async (usage: ProviderRateLimits) => usage)
 }))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
@@ -407,7 +407,7 @@ describe('RateLimitService provider refresh races', () => {
       zcodeRead.resolve()
       return okReading('zcode')
     })
-    vi.mocked(isZcodeUsageCredentialCurrent).mockClear()
+    vi.mocked(revalidateZcodeUsageCredential).mockClear()
     const pending = service.refresh()
     await zcodeRead.promise
     policy.disabledTuiAgents = ['zcode']
@@ -415,7 +415,7 @@ describe('RateLimitService provider refresh races', () => {
     service.reconcileProviderUsage()
     cursor.resolve(okReading('cursor'))
     await pending
-    expect(isZcodeUsageCredentialCurrent).not.toHaveBeenCalled()
+    expect(revalidateZcodeUsageCredential).not.toHaveBeenCalled()
   })
 
   it('counts a skipped Codex home from its decision even while Muse is settling', async () => {
