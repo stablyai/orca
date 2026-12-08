@@ -7,7 +7,6 @@ import {
 } from './service-types'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutCodexResetCredits } from '../providers/codex/codex-rate-limit-fetch-result'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   protected abstract claudeReadsByHome(): Map<string, Promise<ProviderRateLimits>>
@@ -272,7 +271,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.lastInactiveCodexFetchAt = 0
     this.providerUsageGate.clearSuspendedReading('codex')
     if (this.state.codex && !this.isCodexBackendUsageEnabled()) {
-      this.updateState({ ...this.state, codex: withoutCodexResetCredits(this.state.codex) })
+      // Readings do not record which windows came from ChatGPT, so reread through the CLI.
+      this.updateState({ ...this.state, codex: this.withFetchingStatus(null, 'codex') })
     } else {
       this.pushToRenderer()
     }
