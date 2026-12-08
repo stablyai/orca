@@ -19,6 +19,7 @@ import {
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { larkConnectorOn } from '../../../lark/lark-switch'
+import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import {
@@ -196,19 +197,16 @@ export const BOT_LARK_METHODS = [
         if (!app) {
           return fail('app_not_found')
         }
-        const masked =
-          app.appId.length > 8 ? `${app.appId.slice(0, 4)}****${app.appId.slice(-4)}` : 'cli_****'
         return ok({
           json: JSON.stringify(
-            {
+            buildLarkDiagnosticsBundle({
               region: app.region,
-              platform: process.platform,
-              appId: masked,
+              appId: app.appId,
               wsState: app.wsState,
               wsHistory: app.wsHistory,
               apiErrors: app.apiErrors,
-              groupMsgStatus: app.groupMsgStatus ?? 'unknown'
-            },
+              groupMsgStatus: app.groupMsgStatus
+            }),
             null,
             2
           )
