@@ -29,7 +29,7 @@ import { useBotHostNeedsBot } from '@/lib/bot-host-page'
 import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
-import { botDiscordServers, type Bot } from '../../../../../shared/bot-types'
+import { botDiscordServers, botLarkApps, type Bot } from '../../../../../shared/bot-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -133,29 +133,29 @@ function connectorSummary(
   bots: readonly Bot[],
   googleConnected: boolean
 ): string {
-  if (id === 'discord') {
-    return bots.some((bot) => botDiscordServers(bot).length > 0)
-      ? translate('settings.bots.slackConnected', 'Connected')
-      : translate('settings.bots.noDiscordBots', 'No bots on Discord yet')
-  }
   const connected =
-    id === 'linear'
-      ? bots.some((bot) => bot.linear)
-      : id === 'github'
-        ? bots.some((bot) => bot.github)
-        : id === 'google'
-          ? googleConnected
-          : slackWorkspaces(bots).length > 0
+    id === 'discord'
+      ? bots.some((b) => botDiscordServers(b).length > 0)
+      : id === 'lark'
+        ? bots.some((b) => botLarkApps(b).length > 0)
+        : id === 'linear'
+          ? bots.some((b) => b.linear)
+          : id === 'github'
+            ? bots.some((b) => b.github)
+            : id === 'google'
+              ? googleConnected
+              : slackWorkspaces(bots).length > 0
   if (connected) {
     return translate('settings.bots.slackConnected', 'Connected')
   }
-  return id === 'linear'
-    ? translate('settings.bots.noLinearBots', 'No bots on Linear yet')
-    : id === 'github'
-      ? translate('settings.bots.noGitHubBots', 'No bots on GitHub yet')
-      : id === 'google'
-        ? translate('settings.bots.googleNotConnected', 'Not connected yet')
-        : translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
+  const empty: Partial<Record<BotConnector['id'], string>> = {
+    discord: translate('settings.bots.noDiscordBots', 'No bots on Discord yet'),
+    lark: translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet'),
+    linear: translate('settings.bots.noLinearBots', 'No bots on Linear yet'),
+    github: translate('settings.bots.noGitHubBots', 'No bots on GitHub yet'),
+    google: translate('settings.bots.googleNotConnected', 'Not connected yet')
+  }
+  return empty[id] ?? translate('settings.bots.noSlackWorkspaces', 'No Slack workspaces yet')
 }
 
 /** Where people can reach one computer's bots, and why not when its server isn't signed in. */
@@ -181,7 +181,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
         <BotHostSignInNotice hostId={computer.hostId} host={computer.name} />
       )}
       <ul className="divide-y divide-border rounded-md border border-border">
-        {ACCOUNT_CONNECTORS.map((connector) => (
+        {ACCOUNT_CONNECTORS.filter((c) => c.id !== 'lark' || available(c)).map((connector) => (
           <li
             key={connector.id}
             aria-disabled={!available(connector)}

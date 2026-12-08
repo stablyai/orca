@@ -20,7 +20,7 @@ export type LarkCardFace = {
 }
 
 export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
-  const place = app.tenantName ?? app.botName ?? app.appId
+  const place = app.tenantName || app.botName || app.appId
   const installedBy = app.ownerName
     ? translate('bots.lark.connection.installedBy', 'installed by {{name}}', {
         name: app.ownerName

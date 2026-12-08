@@ -2079,7 +2079,8 @@
         "linkDiscord": "Link Discord",
         "notInstalled": "Not installed"
       },
-      "noDiscordBots": "No bots on Discord yet"
+      "noDiscordBots": "No bots on Discord yet",
+      "noLarkBots": "No bots on Feishu / Lark yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -33024,7 +33025,8 @@
         "noMatch": "No person matching “{{query}}”",
         "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
         "outsiders": "Everyone else in {{org}} gets a reply to ask you.",
-        "notYet": "Reconnect {{service}} to add people from {{org}}."
+        "notYet": "Reconnect {{service}} to add people from {{org}}.",
+        "loadFailed": "Could not load people from {{service}}. Try again."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copied to clipboard",
@@ -33040,7 +33042,11 @@
         "listensServer": "Listens while {{host}} is running.",
         "installedBy": "installed by {{name}}",
         "disconnected": "Disconnected",
-        "pairingNeeded": "Pairing needed"
+        "pairingNeeded": "Pairing needed",
+        "checkFailed": "Could not check {{service}} approval status.",
+        "diagnosticsFailed": "Could not export {{service}} diagnostics.",
+        "diagnosticsCopyFailed": "Could not copy diagnostics to clipboard",
+        "removeFailed": "Could not remove {{service}}. Try again."
       }
     }
   },

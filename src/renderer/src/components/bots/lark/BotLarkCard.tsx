@@ -26,8 +26,9 @@ import { botErrorMessage } from '../bot-presentation'
 import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../BotWhoCanAskList'
 import { useBotComputerLabel } from '../use-bot-host-label'
+import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
-import { larkAppSettingsUrl } from './lark-setup-step'
+import { formatLarkPairingCommand, larkAppSettingsUrl } from './lark-setup-step'
 
 const LARK = { id: 'lark', Icon: LarkIcon } as const
 
@@ -54,7 +55,7 @@ export function BotLarkCard({
     app.region === 'feishu'
       ? t('bots.lark.service.feishu', 'Feishu')
       : t('bots.lark.service.lark', 'Lark')
-  const place = face.live?.tenantName ?? app.tenantName ?? app.botName ?? app.appId
+  const place = face.live?.tenantName || app.tenantName || app.botName || service
 
   const people = useMemo((): BotWhoCanAskService => {
     const ownerId = face.live?.ownerOpenId ?? app.ownerOpenId ?? null
@@ -76,7 +77,10 @@ export function BotLarkCard({
           }
         }
       },
-      errorMessage: (code) => code,
+      errorMessage: () =>
+        t('bots.lark.whoCanAsk.loadFailed', 'Could not load people from {{service}}. Try again.', {
+          service
+        }),
       searchPlaceholder: t('bots.lark.whoCanAsk.searchIn', 'Search people in {{org}}', {
         org: place
       }),
@@ -123,7 +127,11 @@ export function BotLarkCard({
     const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
     setCheckingApproval(false)
     if (!res.ok) {
-      toast.error(botErrorMessage(res.error))
+      toast.error(
+        t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
+          service
+        })
+      )
       return
     }
     void refreshBotLark(bot.hostId)
@@ -132,11 +140,21 @@ export function BotLarkCard({
   const exportDiagnostics = async (): Promise<void> => {
     const res = await botLarkCalls(bot.hostId).exportDiagnostics({ appId: app.appId })
     if (!res.ok) {
-      toast.error(botErrorMessage(res.error))
+      toast.error(
+        t('bots.lark.connection.diagnosticsFailed', 'Could not export {{service}} diagnostics.', {
+          service
+        })
+      )
       return
     }
-    await navigator.clipboard.writeText(res.value.json).catch(() => undefined)
-    toast.success(t('bots.lark.connection.diagnosticsCopied', 'Diagnostics copied to clipboard'))
+    try {
+      await navigator.clipboard.writeText(res.value.json)
+      toast.success(t('bots.lark.connection.diagnosticsCopied', 'Diagnostics copied to clipboard'))
+    } catch {
+      toast.error(
+        t('bots.lark.connection.diagnosticsCopyFailed', 'Could not copy diagnostics to clipboard')
+      )
+    }
   }
 
   const remove = async (): Promise<void> => {
@@ -157,7 +175,15 @@ export function BotLarkCard({
       return
     }
     try {
-      await botLarkCalls(bot.hostId).disconnect({ botId: bot.id, appId: app.appId })
+      const res = await botLarkCalls(bot.hostId).disconnect({ botId: bot.id, appId: app.appId })
+      if (!res.ok) {
+        toast.error(
+          t('bots.lark.connection.removeFailed', 'Could not remove {{service}}. Try again.', {
+            service
+          })
+        )
+        return
+      }
       await updateBot(bot, {
         larkApps: botLarkApps(bot).filter((entry) => entry.appId !== app.appId),
         members: bot.members.filter(
@@ -176,6 +202,59 @@ export function BotLarkCard({
     { name: bot.name, ...HOW_TO_ASK_ESCAPED }
   )
 
+  const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
+  const lead =
+    face.kind === 'pending-admin' ? (
+      <div className="mb-3 space-y-1.5 rounded-lg border border-border bg-card p-3">
+        <div className="flex items-center gap-2">
+          <AttentionDot />
+          <p className="min-w-0 flex-1 text-xs font-medium text-foreground">
+            {t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
+          </p>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={checkingApproval}
+            onClick={() => void checkApproval()}
+          >
+            {t('bots.lark.setup.checkAgain', 'Check again')}
+          </Button>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          <BotHowToAsk
+            text={t(
+              'bots.lark.connection.pendingAdminDetail',
+              'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
+              { org: place, name: bot.name, ...HOW_TO_ASK_ESCAPED }
+            )}
+          />
+        </p>
+      </div>
+    ) : pairingCode ? (
+      <div className="mb-3 space-y-2 rounded-lg border border-border bg-card p-3">
+        <div className="flex items-center gap-2">
+          <AttentionDot />
+          <p className="min-w-0 flex-1 text-xs font-medium text-foreground">
+            {t('bots.lark.connection.pairingNeeded', 'Pairing needed')}
+          </p>
+          <Button size="xs" variant="outline" onClick={() => void refreshBotLark(bot.hostId)}>
+            {t('bots.lark.setup.checkAgain', 'Check again')}
+          </Button>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t(
+            'bots.lark.manual.pairingPrompt',
+            'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
+            { name: bot.name, service }
+          )}
+        </p>
+        <CopyFieldRow
+          text={formatLarkPairingCommand(pairingCode)}
+          label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
+        />
+      </div>
+    ) : null
+
   return (
     <BotConnectorRow
       connector={LARK}
@@ -187,37 +266,7 @@ export function BotLarkCard({
       howToAsk={howToAsk}
       people={people}
       defaultOpen={defaultOpen}
-      lead={
-        face.kind === 'pending-admin' ? (
-          <div className="mb-3 flex items-start gap-2.5 rounded-lg border border-border bg-card p-3">
-            <span className="mt-1.5">
-              <AttentionDot />
-            </span>
-            <div className="min-w-0 flex-1 space-y-0.5 text-xs leading-relaxed text-muted-foreground">
-              <p className="font-medium text-foreground">
-                {t('bots.lark.connection.pendingAdmin', 'Pending admin approval')}
-              </p>
-              <p>
-                <BotHowToAsk
-                  text={t(
-                    'bots.lark.connection.pendingAdminDetail',
-                    'An org admin in {{org}} must approve group-message access before {{name}} can follow replies without <code>@{{name}}</code>.',
-                    { org: place, name: bot.name, ...HOW_TO_ASK_ESCAPED }
-                  )}
-                />
-              </p>
-            </div>
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={checkingApproval}
-              onClick={() => void checkApproval()}
-            >
-              {t('bots.lark.setup.checkAgain', 'Check again')}
-            </Button>
-          </div>
-        ) : null
-      }
+      lead={lead}
       link={{
         label: t('bots.lark.connection.appSettings', '{{service}} app settings', { service }),
         onClick: () => openAppHttpLink(larkAppSettingsUrl(app.region, app.appId))
