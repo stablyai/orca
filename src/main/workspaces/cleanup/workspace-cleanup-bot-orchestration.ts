@@ -15,6 +15,7 @@ import {
   resolveCreatedWorkerStartedAt
 } from '../../runtime/orchestration/terminal-authority/release/terminal-less-worker-release'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
@@ -100,6 +101,7 @@ export async function readBotOrchestrationSnapshotOffThread(
     signal?: AbortSignal
   }
 ): Promise<BotOrchestrationSnapshot> {
+  throwIfWorkspaceCleanupScanAborted(args.signal)
   const opened = openForBotOrchestrationSnapshot(args)
   if ('settled' in opened) {
     return opened.settled
@@ -113,9 +115,8 @@ export async function readBotOrchestrationSnapshotOffThread(
     )
     return botOrchestrationSnapshotOf(raw, { ...args, bots: args.readBots() })
   } catch (error) {
-    if (!args.signal?.aborted) {
-      console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
-    }
+    throwIfWorkspaceCleanupScanAborted(args.signal)
+    console.warn('[workspace-cleanup] Orchestration query failed; holding candidates', error)
     return { status: 'unverified' }
   }
 }

@@ -35,6 +35,7 @@ import {
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { runWithGitCause } from '../../observability/git-operation-cause'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import { WorkspaceCleanupScanCancelledError } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import { WorkspaceCleanupProgress } from './workspace-cleanup-progress'
 import {
   deferStartupRun,
@@ -265,6 +266,7 @@ export class WorkspaceCleanupRunner {
     const startedAt = Date.now()
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
+    let aborted = false
     const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
     try {
       const pass = await this.progress.beginPass(trigger, startedAt)
@@ -294,12 +296,13 @@ export class WorkspaceCleanupRunner {
         rows.push({ ...ref, reason, ...outcome })
       }
     } catch (cause) {
-      error = errorMessage(cause)
+      aborted = cause instanceof WorkspaceCleanupScanCancelledError && this.abort.signal.aborted
+      error = aborted ? undefined : errorMessage(cause)
     } finally {
       passAutomationIndex.dispose()
     }
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
-    const sweep = await this.chatHistory.sweepIfDue(trigger, startedAt)
+    const sweep = aborted ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({
       id: randomUUID(),
       trigger,
@@ -309,15 +312,16 @@ export class WorkspaceCleanupRunner {
       chatHistory: sweep.chatHistory,
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
-    this.progress.noteRun(run)
-    const persist = await this.recordRun(run, rows)
-    // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
-    const shouldNotify = persist || this.reportedRunning
-    this.current = null
-    this.reportedRunning = false
-    if (shouldNotify) {
-      const { rows: _rows, ...summary } = run
-      this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+    if (!aborted) {
+      this.progress.noteRun(run)
+      // Clear `current` atomically before notifying so no late `report()` can return `running: true` without a finish event.
+      const shouldNotify = (await this.recordRun(run, rows)) || this.reportedRunning
+      this.current = null
+      this.reportedRunning = false
+      if (shouldNotify) {
+        const { rows: _rows, ...summary } = run
+        this.deps.runtime.notifyWorkspaceCleanupRunFinished(summary)
+      }
     }
     return run
   }

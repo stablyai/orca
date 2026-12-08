@@ -284,7 +284,9 @@ async function scanLocalRepoWorkspaces(
         console.error('Workspace cleanup candidate scan failed', error)
         return buildWorkspaceCleanupCandidateFromError(repo, worktreeWithActivity, scannedAt)
       })
-      const candidate = botHolds ? botHolds.annotateCandidate(repo, rawCandidate) : rawCandidate
+      const candidate = botHolds
+        ? await botHolds.annotateCandidate(repo, rawCandidate)
+        : rawCandidate
       onCandidateScanned?.(candidate)
       return candidate
     }

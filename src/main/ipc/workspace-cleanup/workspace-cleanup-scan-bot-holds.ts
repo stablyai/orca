@@ -37,6 +37,10 @@ import {
 } from '../../workspaces/cleanup/workspace-cleanup-bot-item-holds'
 import { readBotOrchestrationSnapshotOffThread } from '../../workspaces/cleanup/workspace-cleanup-bot-orchestration'
 import {
+  collectWorktreePrItemRefs,
+  toWorktreeReviewView
+} from '../../workspaces/cleanup/workspace-cleanup-bot-review-holds'
+import {
   readWorkspaceCleanupPRVerifiedAt,
   type WorkspaceCleanupPRBackfillRuntime
 } from './workspace-cleanup-pr-backfill'
@@ -50,7 +54,10 @@ export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime 
 
 export type ManualScanBotHoldsSnapshot = {
   automationIndex: BotAutomationIndex
-  annotateCandidate: (repo: Repo, candidate: WorkspaceCleanupCandidate) => WorkspaceCleanupCandidate
+  annotateCandidate: (
+    repo: Repo,
+    candidate: WorkspaceCleanupCandidate
+  ) => Promise<WorkspaceCleanupCandidate>
 }
 
 type SummaryStubSource = Pick<
@@ -141,18 +148,20 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       crossStoreLineage
     )
   )
-  const botItemsHolds = await readBotItemsCleanupHolds({
-    ...collectWorktreeBotItemsCleanupQuery({
-      store,
-      prCache,
-      worktrees: summaries,
-      repos: localReposById,
-      orchestrationSnapshot
-    }),
-    existingStore: runtime.botItems ? () => runtime.botItems!.existingStore(false) : undefined
+  const initialQuery = collectWorktreeBotItemsCleanupQuery({
+    store,
+    prCache,
+    worktrees: summaries,
+    repos: localReposById,
+    orchestrationSnapshot
   })
+  const queriedPrsLower = new Set(initialQuery.prs.map((pr) => pr.toLowerCase()))
+  const existingStore = runtime.botItems ? () => runtime.botItems!.existingStore(false) : undefined
+  const botItemsHolds = await readBotItemsCleanupHolds({ ...initialQuery, existingStore })
   throwIfWorkspaceCleanupScanAborted(signal)
-
+  const heldPrsLower = new Set(botItemsHolds.status === 'ok' ? botItemsHolds.prsLower : [])
+  const sharedHolds =
+    botItemsHolds.status === 'ok' ? { ...botItemsHolds, prsLower: heldPrsLower } : botItemsHolds
   const heldFileWorktreeIds = new Set<string>(
     botItemsHolds.status === 'ok'
       ? [
@@ -171,7 +180,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
 
   return {
     automationIndex,
-    annotateCandidate: (repo, candidate) => {
+    annotateCandidate: async (repo, candidate) => {
       if (
         candidate.blockers.includes('ssh-disconnected') ||
         normalizeExecutionHostId(candidate.executionHostId) !== LOCAL_EXECUTION_HOST_ID ||
@@ -189,6 +198,36 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         },
         crossStoreLineage
       )
+      // Revalidate bot-item PR holds only if live Git revealed a PR ref absent from the up-front discovery snapshot.
+      let effectiveHolds = sharedHolds
+      if (effectiveHolds.status === 'ok') {
+        const meta =
+          store.peekWorktreeMetaForHost?.(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
+          store.getWorktreeMeta(summary.worktreeId)
+        const missingPrs = collectWorktreePrItemRefs(
+          toWorktreeReviewView(summary.branch, meta),
+          repo,
+          prCache
+        ).filter((ref) => !queriedPrsLower.has(ref.toLowerCase()))
+        if (missingPrs.length > 0) {
+          throwIfWorkspaceCleanupScanAborted(signal)
+          const delta = await readBotItemsCleanupHolds({
+            existingStore,
+            dispatches: [],
+            prs: missingPrs,
+            automations: []
+          })
+          throwIfWorkspaceCleanupScanAborted(signal)
+          if (delta.status === 'unverified') {
+            effectiveHolds = delta
+          } else {
+            missingPrs.forEach((ref) => queriedPrsLower.add(ref.toLowerCase()))
+            if (delta.status === 'ok') {
+              delta.prsLower.forEach((ref) => heldPrsLower.add(ref))
+            }
+          }
+        }
+      }
       const { blockers } = evaluateBotWorkspaceEvidence({
         summary,
         repo,
@@ -198,7 +237,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
         botHomeKeys,
         automationIndex,
         orchestrationSnapshot,
-        botItemsHolds,
+        botItemsHolds: effectiveHolds,
         heldFileWorktreeIds,
         isSharedFolderMember: false,
         ownInstallationId,
