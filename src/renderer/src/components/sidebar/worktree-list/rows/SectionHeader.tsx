@@ -200,7 +200,7 @@ export function renderWorktreeSectionHeaderRow(
           ? cn(
               'sticky z-20 bg-worktree-sidebar',
               // Why: when a host card is pinned, the group tier pins flush beneath it, not at the viewport top.
-              args.hasStickyHost ? 'top-[35px]' : '-top-px'
+              args.hasStickyHost ? 'sidebar-group-below-host' : '-top-px'
             )
           : 'absolute top-0'
       )}
@@ -246,7 +246,7 @@ export function renderWorktreeSectionHeaderRow(
           data-workspace-status={headerWorkspaceStatus ?? undefined}
           data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
           className={cn(
-            'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
+            'sidebar-scaled-row group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition',
             canToggle &&
               !(isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
               'cursor-pointer',

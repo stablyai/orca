@@ -1,6 +1,7 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
@@ -28,6 +29,27 @@ export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): Settings
     )
   ]
 }))
+
+export function getLeftSidebarFontSizeEntry(t: Translate): SettingsSearchEntry {
+  return {
+    title: t('settings.leftSidebarFontSize.title', 'Left sidebar font size'),
+    description: t(
+      'settings.leftSidebarFontSize.description',
+      'Adjust the text size and row height for projects and chats in the left sidebar.'
+    )
+  }
+}
+
+export function getSidebarAppearanceSearchEntries(
+  showWorkspaceCardLayout = false,
+  t: Translate = translate
+): SettingsSearchEntry[] {
+  return [
+    ...getSidebarEntries(),
+    getLeftSidebarFontSizeEntry(t),
+    ...(showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : [])
+  ]
+}
 
 export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(

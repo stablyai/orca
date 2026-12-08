@@ -28,12 +28,12 @@ export function estimateRenderRowSize(
   rows: readonly RenderRow[],
   index: number,
   firstHeaderIndex: number,
-  _activeStickyHeaderIndex: number | null
+  rowScale = 1
 ): number {
   const row = rows[index]
   if (row?.type === 'host-header') {
     return (
-      HOST_HEADER_ROW_HEIGHT +
+      HOST_HEADER_ROW_HEIGHT * rowScale +
       6 +
       (shouldUseHeaderTopSpacing({
         rows,
@@ -46,7 +46,7 @@ export function estimateRenderRowSize(
   }
   if (row?.type === 'header') {
     return (
-      GROUP_HEADER_ROW_HEIGHT +
+      GROUP_HEADER_ROW_HEIGHT * rowScale +
       6 +
       (shouldUseHeaderTopSpacing({
         rows,
@@ -58,15 +58,15 @@ export function estimateRenderRowSize(
     )
   }
   if (row?.type === 'imported-worktrees-card' || row?.type === 'new-external-worktrees-inbox') {
-    return IMPORTED_WORKTREES_LINE_ROW_HEIGHT + 6
+    return IMPORTED_WORKTREES_LINE_ROW_HEIGHT * rowScale + 6
   }
   if (row?.type === 'pending-creation') {
-    return PENDING_CREATION_ROW_HEIGHT + 6
+    return PENDING_CREATION_ROW_HEIGHT * rowScale + 6
   }
   if (row?.type === 'folder-workspace') {
-    return FOLDER_WORKSPACE_ROW_HEIGHT
+    return FOLDER_WORKSPACE_ROW_HEIGHT * rowScale
   }
-  return 116
+  return 116 * rowScale
 }
 
 export function getVirtualRowTransform(start: number): string {
@@ -167,9 +167,12 @@ export function getActiveStickyIndexesForScroll(args: {
   rows: readonly RenderRow[]
   rangeStartIndex: number
   scrollOffset: number
+  rowScale?: number
   stickyHeaderIndexes: readonly number[]
   virtualItems: readonly VirtualItem[]
 }): ActiveStickyIndexes {
+  const rowScale = args.rowScale ?? 1
+  const pinnedHostHeight = HOST_STICKY_PINNED_HEIGHT * rowScale
   const hostIndexes = getHostStickyIndexes(args.rows, args.stickyHeaderIndexes)
   const virtualItemsByIndex = new Map(args.virtualItems.map((item) => [item.index, item]))
 
@@ -230,7 +233,7 @@ export function getActiveStickyIndexesForScroll(args: {
   })
   const groupIndex = resolveWithHandoff(
     groupIndexes,
-    hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0,
+    hostIndex !== null ? pinnedHostHeight : 0,
     hostIndex === null
   )
 
@@ -241,7 +244,7 @@ export function getActiveStickyIndexesForScroll(args: {
     const next = nextHost === null ? undefined : virtualItemsByIndex.get(nextHost)
     return next ? { start: next.start - pinnedBottom, end: next.start } : null
   }
-  const hostPush = pushBy(nextHostIndex, HOST_STICKY_PINNED_HEIGHT)
+  const hostPush = pushBy(nextHostIndex, pinnedHostHeight)
   // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
   const nextStickyAfterGroup =
     groupIndex === null
@@ -251,7 +254,7 @@ export function getActiveStickyIndexesForScroll(args: {
     nextStickyAfterGroup !== undefined && args.rows[nextStickyAfterGroup]?.type === 'host-header'
       ? pushBy(
           nextStickyAfterGroup,
-          (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+          (hostIndex !== null ? pinnedHostHeight : 0) + GROUP_HEADER_ROW_HEIGHT * rowScale
         )
       : null
 

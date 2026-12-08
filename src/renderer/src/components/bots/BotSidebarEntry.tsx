@@ -351,7 +351,7 @@ export function BotSidebarDragFrame({
       {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}
       <div
         className={cn(
-          'flex flex-col',
+          'sidebar-scaled-children flex flex-col',
           drag?.settling && 'transition-transform duration-150 ease-out will-change-transform'
         )}
         style={drag?.offset ? { transform: `translateY(${drag.offset}px)` } : undefined}
