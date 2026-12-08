@@ -6,6 +6,7 @@ import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { softDeleteFolderWorkspace } from './soft-delete-workspace-flow'
 
 const pendingFolderDeletes = new Map<string, Promise<boolean>>()
 
@@ -14,8 +15,13 @@ export function deleteFolderWorkspaceUnlessUnsaved(
   getState: () => AppState,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId,
-  options?: Pick<FolderWorkspaceDeleteOptions, 'remove' | 'allowFailedArchiveHook'>
+  options?: Pick<FolderWorkspaceDeleteOptions, 'remove' | 'allowFailedArchiveHook'> & {
+    permanent?: boolean
+  }
 ): Promise<boolean> | null {
+  if (!options?.permanent && !options?.remove) {
+    return softDeleteFolderWorkspace(folderWorkspaceId, executionHostId)
+  }
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const ownerHostId = getExecutionHostIdForFolderWorkspace(
     getState(),

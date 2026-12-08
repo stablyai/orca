@@ -124,6 +124,7 @@ export function folderWorkspaceToWorktree(folderWorkspace: FolderWorkspace): Wor
       : {}),
     linkedTaskSourceContext: folderWorkspace.linkedTaskSourceContext ?? null,
     isArchived: folderWorkspace.isArchived,
+    ...(folderWorkspace.deletedAt !== undefined ? { deletedAt: folderWorkspace.deletedAt } : {}),
     isUnread: folderWorkspace.isUnread,
     isPinned: folderWorkspace.isPinned,
     sortOrder: folderWorkspace.sortOrder,

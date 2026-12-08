@@ -62,6 +62,12 @@ export function mergeWorktreeMetaForWrite(
     ? sourceContext
     : null
   updated.instanceId ||= randomUUID()
+  if (
+    updated.deletedAt === null ||
+    (updated.deletedAt !== undefined && !Number.isFinite(updated.deletedAt))
+  ) {
+    delete updated.deletedAt
+  }
   return updated
 }
 

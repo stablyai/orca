@@ -14,13 +14,15 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
-import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { folderWorkspaceWriteOptions } from './folder-workspace-write-options'
+import {
+  applyFolderWorkspaceDeletedAt,
+  folderWorkspaceWriteOptions,
+  type FolderWorkspacePersistenceUpdates
+} from './folder-workspace-write-options'
 import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { findFolderWorkspace } from './folder-workspace-index'
-import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
 import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
@@ -118,35 +120,7 @@ export class FolderWorkspacePersistenceOperations {
 
   updateFolderWorkspace(
     id: string,
-    updates: Partial<
-      Pick<
-        FolderWorkspace,
-        | 'name'
-        | 'folderPath'
-        | 'linkedTask'
-        | 'linkedItems'
-        | 'linkedTaskSourceContext'
-        | 'comment'
-        | 'isArchived'
-        | 'isUnread'
-        | 'isPinned'
-        | 'sortOrder'
-        | 'manualOrder'
-        | 'workspaceStatus'
-        | 'createdWithAgent'
-        | 'pendingFirstAgentMessageRename'
-        | 'firstAgentMessageRenameError'
-        | 'lastActivityAt'
-        | 'smartTier'
-        | 'smartAt'
-        | 'lastTerminalUseAt'
-        | 'diffComments'
-        | 'externalConversations'
-        | 'botOwner'
-      >
-    > &
-      WorkspaceAttachmentMutation &
-      DiffCommentBaseMutation
+    updates: FolderWorkspacePersistenceUpdates
   ): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
@@ -256,6 +230,7 @@ export class FolderWorkspacePersistenceOperations {
     if (updates.diffComments !== undefined || updates.deliveredDiffCommentSnapshots !== undefined) {
       workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
     }
+    applyFolderWorkspaceDeletedAt(workspace, updates.deletedAt)
     for (const key of ['externalConversations', 'botOwner'] as const) {
       if (updates[key] !== undefined) {
         Object.assign(workspace, { [key]: updates[key] })

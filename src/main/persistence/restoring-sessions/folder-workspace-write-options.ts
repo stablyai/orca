@@ -1,4 +1,36 @@
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
+
+export type FolderWorkspacePersistenceUpdates = Partial<
+  Pick<
+    FolderWorkspace,
+    | 'name'
+    | 'folderPath'
+    | 'linkedTask'
+    | 'linkedItems'
+    | 'linkedTaskSourceContext'
+    | 'comment'
+    | 'isArchived'
+    | 'isUnread'
+    | 'isPinned'
+    | 'sortOrder'
+    | 'manualOrder'
+    | 'workspaceStatus'
+    | 'createdWithAgent'
+    | 'pendingFirstAgentMessageRename'
+    | 'firstAgentMessageRenameError'
+    | 'lastActivityAt'
+    | 'smartTier'
+    | 'smartAt'
+    | 'lastTerminalUseAt'
+    | 'diffComments'
+    | 'externalConversations'
+    | 'botOwner'
+  >
+> &
+  WorkspaceAttachmentMutation &
+  DiffCommentBaseMutation & { deletedAt?: number | null }
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   type StateWriteOptions,
@@ -7,6 +39,17 @@ import {
 } from '../loading-store/profile-writing/write-scheduling'
 
 /** What one folder workspace update tells write observers about its links and unread flags. */
+export function applyFolderWorkspaceDeletedAt(
+  workspace: FolderWorkspace,
+  deletedAt: number | null | undefined
+): void {
+  if (deletedAt === null) {
+    delete workspace.deletedAt
+  } else if (typeof deletedAt === 'number' && Number.isFinite(deletedAt)) {
+    workspace.deletedAt = deletedAt
+  }
+}
+
 export function folderWorkspaceWriteOptions(
   workspace: FolderWorkspace,
   updates: Partial<Pick<FolderWorkspace, 'externalConversations' | 'sortOrder' | 'name'>>,

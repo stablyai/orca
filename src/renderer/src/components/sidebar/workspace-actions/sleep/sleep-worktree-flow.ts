@@ -125,22 +125,41 @@ export type WorktreeSleepOutcome = {
   results: WorkspaceSleepResult[]
 }
 
+export type SleepWorktreeRequest =
+  | string
+  | {
+      worktreeId: string
+      hostId?: ExecutionHostId
+    }
+
 /** The sleep without the toast, for callers that report failures themselves. */
 export async function sleepWorktreesReportingFailures(
-  requestedWorktreeIds: readonly string[],
+  requestedWorktrees: readonly SleepWorktreeRequest[],
   // Why: only the user's Sleep hides its chats; a project move pauses through this core too.
   options: { markChatsAsleep?: boolean } = {}
 ): Promise<WorktreeSleepOutcome> {
-  // Host twins share one ID and must sleep only once.
-  const worktreeIds = [...new Set(requestedWorktreeIds)]
-  if (worktreeIds.length === 0) {
+  // Unqualified host twins share one ID and sleep once; host-qualified requests dedupe per host.
+  const seen = new Set<string>()
+  const requests: { worktreeId: string; hostId?: ExecutionHostId }[] = []
+  for (const item of requestedWorktrees) {
+    const normalized = typeof item === 'string' ? { worktreeId: item } : item
+    const key = normalized.hostId
+      ? `${normalized.hostId}|${normalized.worktreeId}`
+      : normalized.worktreeId
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    requests.push(normalized)
+  }
+  if (requests.length === 0) {
     return { failedWorktreeIds: [], errors: [], vmStillRunningIds: [], results: [] }
   }
   const state = useAppStore.getState()
   const errors: string[] = []
   const failedWorktreeIds = new Set<string>()
-  const targets = worktreeIds.flatMap((worktreeId) => {
-    const target = workspaceSleepTarget(state, worktreeId)
+  const targets = requests.flatMap(({ worktreeId, hostId }) => {
+    const target = workspaceSleepTarget(state, worktreeId, hostId)
     if ('refused' in target) {
       // The window cannot name the host that runs these terminals; nothing is asked to stop.
       failedWorktreeIds.add(worktreeId)

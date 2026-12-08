@@ -38,6 +38,7 @@ export type FolderWorkspace = {
   linkedTaskSourceContext?: TaskSourceContext | null
   comment: string
   isArchived: boolean
+  deletedAt?: number
   isUnread: boolean
   isPinned: boolean
   sortOrder: number

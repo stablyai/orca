@@ -1,5 +1,5 @@
 import React from 'react'
-import { Layers, RefreshCw } from 'lucide-react'
+import { Layers, RefreshCw, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
@@ -10,6 +10,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderProjectGroupRefreshHandler } from './project-group-folder-refresh'
+import { useDeletedWorkspaces } from '../../workspace-actions/deletion/use-deleted-workspaces'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 
 export function ProjectGroupHeaderMenuContent({
@@ -30,6 +31,7 @@ export function ProjectGroupHeaderMenuContent({
   onDelete: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const deletedCount = useDeletedWorkspaces().length
   const onRefresh = getFolderProjectGroupRefreshHandler(projectGroup, onRefreshProjectGroup)
   const canUpgradeToMultiRepo = Boolean(
     projectGroup &&
@@ -90,6 +92,21 @@ export function ProjectGroupHeaderMenuContent({
       ) : null}
       <DropdownMenuItem onSelect={() => onRename(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.4d7b73658c', 'Rename group')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onSelect={() => useAppStore.getState().openModal('recently-deleted-workspaces')}
+      >
+        <RotateCcw className="size-3.5" />
+        <span className="flex flex-1 items-center justify-between gap-3">
+          <span>
+            {t('auto.components.sidebar.deletedWorkspaces.menuLabel', 'Recently Deleted')}
+          </span>
+          {deletedCount > 0 ? (
+            <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+              {deletedCount}
+            </span>
+          ) : null}
+        </span>
       </DropdownMenuItem>
       <DropdownMenuItem variant="destructive" onSelect={() => onDelete(groupId, label, hostId)}>
         {t('auto.components.sidebar.WorktreeList.902115cdbe', 'Delete group')}

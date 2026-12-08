@@ -5,6 +5,7 @@ import {
   EyeOff,
   FolderInput,
   FolderTree,
+  RotateCcw,
   // `Shapes` is lucide-react's own export name; exempted in config/oxlint-anti-slop.json.
   Shapes,
   SlidersHorizontal,
@@ -35,6 +36,8 @@ import {
   isLegacyRepoForExternalWorktreeVisibility
 } from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
+import { useAppStore } from '@/store'
+import { useDeletedWorkspaces } from '../../workspace-actions/deletion/use-deleted-workspaces'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 
@@ -73,6 +76,7 @@ export function RepoHeaderProjectActionsMenuContent({
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
   const t = useTranslate()
+  const deletedCount = useDeletedWorkspaces().length
   return (
     <DropdownMenuContent
       align="end"
@@ -102,6 +106,21 @@ export function RepoHeaderProjectActionsMenuContent({
           {getWorktreeVisibilityMenuLabel(repo, actions.getWorktreeVisibilityDefaults(repo), t)}
         </DropdownMenuItem>
       ) : null}
+      <DropdownMenuItem
+        onSelect={() => useAppStore.getState().openModal('recently-deleted-workspaces')}
+      >
+        <RotateCcw className="size-3.5" />
+        <span className="flex flex-1 items-center justify-between gap-3">
+          <span>
+            {t('auto.components.sidebar.deletedWorkspaces.menuLabel', 'Recently Deleted')}
+          </span>
+          {deletedCount > 0 ? (
+            <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+              {deletedCount}
+            </span>
+          ) : null}
+        </span>
+      </DropdownMenuItem>
       <DropdownMenuItem onSelect={() => actions.onCreateGroupFromRepo(repo)}>
         {/* Not FolderPlus: that now means "Add project" in the sidebar header above. */}
         <FolderTree className="size-3.5" />

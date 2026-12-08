@@ -125,6 +125,9 @@ export function normalizeFolderWorkspaces(
         : null,
       comment: typeof raw.comment === 'string' ? raw.comment : '',
       isArchived: raw.isArchived === true,
+      ...(typeof raw.deletedAt === 'number' && Number.isFinite(raw.deletedAt)
+        ? { deletedAt: raw.deletedAt }
+        : {}),
       isUnread: raw.isUnread === true,
       isPinned: raw.isPinned === true,
       sortOrder:

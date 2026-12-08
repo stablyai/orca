@@ -71,6 +71,8 @@ export type WorktreeMeta = {
   linkedItems?: WorkspaceAttachment[]
   linkedTaskSourceContext?: TaskSourceContext | null
   isArchived: boolean
+  /** Timestamp when soft-deleted into Recently Deleted (Trash); cleared on restore. */
+  deletedAt?: number | null
   /** Set while archived with the checkout removed from disk; restore recreates it from this branch. */
   archivedCheckout?: ArchivedCheckout
   isUnread: boolean

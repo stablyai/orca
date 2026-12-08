@@ -69,6 +69,9 @@ export function mergeRuntimeFolderWorkspace(
     ...(meta.linkedItems !== undefined ? { linkedItems: meta.linkedItems } : {}),
     linkedTaskSourceContext: meta.linkedTaskSourceContext ?? null,
     isArchived: meta.isArchived ?? false,
+    ...(typeof meta.deletedAt === 'number' && Number.isFinite(meta.deletedAt)
+      ? { deletedAt: meta.deletedAt }
+      : {}),
     isUnread: meta.isUnread ?? false,
     isPinned: meta.isPinned ?? false,
     sortOrder: meta.sortOrder ?? 0,

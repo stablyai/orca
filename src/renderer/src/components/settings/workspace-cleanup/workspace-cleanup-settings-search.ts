@@ -28,6 +28,32 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           ...translateSearchKeyword('components.settings.workspaceCleanup.search.manual', 'manual')
         ]
       },
+      recentlyDeleted: {
+        title: translate(
+          'components.settings.workspaceCleanup.recentlyDeleted.label',
+          'Recently deleted workspaces'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.recentlyDeleted.description',
+          'Choose how many recently deleted workspaces to keep before permanently removing the oldest.'
+        ),
+        keywords: [
+          ...cleanupKeywords(),
+          ...translateSearchKeyword('components.settings.workspaceCleanup.search.trash', 'trash'),
+          ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.search.recover',
+            'recover'
+          ),
+          ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.search.restore',
+            'restore'
+          ),
+          ...translateSearchKeyword(
+            'components.settings.workspaceCleanup.search.retention',
+            'retention'
+          )
+        ]
+      },
       // The Automatic cleanup heading, shown whether rules are off, on or running.
       status: {
         title: translate(
