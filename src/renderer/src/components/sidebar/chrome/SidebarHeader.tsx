@@ -105,7 +105,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
       titleAccessory={
         <div
           ref={projectsCollapseTarget}
-          className="relative flex shrink-0 items-center empty:hidden"
+          className={cn(
+            'relative flex shrink-0 items-center empty:hidden',
+            // Folded rows can't be collapsed further, and the slot would squeeze the title.
+            projectsCollapsed && 'hidden'
+          )}
         />
       }
       summary={

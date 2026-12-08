@@ -127,7 +127,7 @@ export function SidebarHeaderActions({
   )
 
   return (
-    <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
+    <div className="flex shrink-0 items-center gap-0.5" data-sidebar-header-actions="">
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.
@@ -168,7 +168,7 @@ export function SidebarHeaderActions({
           )}
           {/* Fills the header's right end, gaps and padding included, so aiming near the bell reveals nothing. */}
           <div
-            className="-mr-2 -ml-1 flex h-8 shrink-0 items-center gap-1 pr-2 pl-1"
+            className="-mr-2 -ml-0.5 flex h-8 shrink-0 items-center gap-0.5 pr-2 pl-0.5"
             data-sidebar-header-reveal-exempt={activityBell ? '' : undefined}
           >
             {activityBell}

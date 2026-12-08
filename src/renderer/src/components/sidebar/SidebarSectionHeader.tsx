@@ -58,7 +58,7 @@ export function SidebarSectionHeader({
       ref={headerRef}
       data-sidebar-section-header={fold ? sectionId : undefined}
       className={cn(
-        'group/sidebar-header mt-2 flex h-8 min-w-0 shrink-0 items-center justify-between gap-1.5 px-2',
+        'group/sidebar-header mt-2 flex h-8 min-w-0 shrink-0 items-center justify-between gap-1 px-2',
         isDragging && 'pointer-events-none opacity-0',
         isOver &&
           !isDragging &&
@@ -67,7 +67,7 @@ export function SidebarSectionHeader({
     >
       <div
         className={cn(
-          'flex min-w-0 items-center gap-1',
+          'flex min-w-0 items-center gap-0.5',
           // The fold button spans the free header width; group/section-header lets summaries react to it.
           fold && 'group/section-header relative h-full flex-1'
         )}
@@ -107,6 +107,8 @@ export function SidebarSectionHeader({
             fold && 'pointer-events-none'
           )}
           data-sidebar-section-title={sectionId}
+          // A fold button covers the title and names it in its tooltip.
+          title={fold ? undefined : title}
         >
           {title}
         </span>
@@ -114,7 +116,7 @@ export function SidebarSectionHeader({
         {titleAccessory}
         {summary}
       </div>
-      {actions == null ? null : <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+      {actions == null ? null : <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
     </div>
   )
 }
