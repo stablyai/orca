@@ -150,9 +150,10 @@ export function useTaskPagePRCheckHydration(
           return
         }
         const sourceContext = getTaskPageRepoSourceContext(repo, 'github')
+        const runtimeTarget = getGitHubSourceRuntimeTarget(sourceContext)
         const runtimeContract = capturePRCheckContract(
           readRuntimeStatuses,
-          getGitHubSourceRuntimeTarget(sourceContext),
+          runtimeTarget,
           sourceContext
         )
         const generation = model.paginationGenerationRef.current
@@ -207,7 +208,7 @@ export function useTaskPagePRCheckHydration(
         checkReads.set(readKey, entry)
         // The query's loaded/demanded rows bound attempts; eviction must not re-arm failed eager reads.
         const owner = resolvePullRequestRepo(item)
-        const read = readTaskPRChecks(signal, async () => {
+        const read = readTaskPRChecks(runtimeTarget, signal, async () => {
           if (!contract.current()) {
             return null
           }
