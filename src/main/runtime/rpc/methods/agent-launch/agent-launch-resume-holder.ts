@@ -6,6 +6,7 @@ import type { AgentSessionRecord } from '../../../../../shared/agent-session/lif
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { agentSessionOwnerObservationIsLive } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { structuredAgentRuntimeMetadata } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 
 /** A resume whose conversation a chat without a live owner holds opens that chat, so one chat
@@ -34,7 +35,7 @@ export async function openReleasedHolder(
     !launch.beforeCommit ||
     owner.workspaceId !== launch.worktreeId ||
     host.sessionAgent(owner.sessionId) !== launch.agent ||
-    !continuesConversation(host.deps.store.getRecord(owner.sessionId), launch.providerSessionId)
+    !stillReleasedHolder(host.deps.store.getRecord(owner.sessionId), launch.providerSessionId)
   ) {
     return null
   }
@@ -53,12 +54,18 @@ export async function openReleasedHolder(
   }
 }
 
-/** The chat still continues that conversation: a `/clear` since the refusal starts a new one. */
-function continuesConversation(
+/** Re-read after the create's awaits: a `/clear` starts a new conversation, and another client
+ *  may have attached the chat since the refusal. */
+function stillReleasedHolder(
   record: AgentSessionRecord | null,
   providerSessionId: string
 ): boolean {
   const head = record?.providerHandleChain.at(-1)
   const history = record && structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
-  return !!head && history?.rowSessionId(head) === providerSessionId
+  return (
+    !!record &&
+    !!head &&
+    history?.rowSessionId(head) === providerSessionId &&
+    !agentSessionOwnerObservationIsLive(record.lease)
+  )
 }
