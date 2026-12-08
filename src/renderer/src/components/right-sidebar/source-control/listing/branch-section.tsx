@@ -59,6 +59,7 @@ export function SourceControlBranchSection({
   diffCommentCountByPath,
   workingTreeAbsentPaths,
   headerButtonRef,
+  hiddenTestCount = 0,
   children
 }: {
   label: string
@@ -83,11 +84,13 @@ export function SourceControlBranchSection({
   diffCommentCountByPath: Map<string, number>
   workingTreeAbsentPaths: ReadonlySet<string>
   headerButtonRef?: React.Ref<HTMLButtonElement>
+  /** Counted in the header so a collapsed section still shows every file Git acts on. */
+  hiddenTestCount?: number
   /** Replaces the rows, for loading/error/empty states. */
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const fileCount = filteredBranchEntries.length
+  const fileCount = filteredBranchEntries.length + hiddenTestCount
   const collapsed = collapsedSections.has(sectionKey)
 
   return (

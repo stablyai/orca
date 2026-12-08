@@ -15,7 +15,7 @@ export function buildActiveOpenFileSignature(
   relativePath: string,
   branchCompare?: BranchCompareSnapshot,
   branchSummary?: GitBranchCompareSummary | null
-): string | null {
+): string {
   if (
     diffSource === 'branch' &&
     (!branchCompare ||
@@ -23,9 +23,17 @@ export function buildActiveOpenFileSignature(
       branchCompare.baseRef !== branchSummary.baseRef ||
       branchCompare.compareVersion !== getCompareVersion(branchSummary))
   ) {
-    return null
+    // A stale compare highlights no row, but its path still counts as open.
+    return `stale-branch${SIGNATURE_SEPARATOR}${relativePath}`
   }
   return `${diffSource ?? 'edit'}${SIGNATURE_SEPARATOR}${relativePath}`
+}
+
+export function getActiveOpenFilePath(signature: string | null): string | null {
+  const separatorIndex = signature?.indexOf(SIGNATURE_SEPARATOR) ?? -1
+  return signature && separatorIndex !== -1
+    ? signature.slice(separatorIndex + SIGNATURE_SEPARATOR.length)
+    : null
 }
 
 /** Match diffs to their staging side; plain editors prefer working-tree rows with staged-only fallback. */
