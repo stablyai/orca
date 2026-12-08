@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
@@ -125,6 +125,13 @@ export function SidebarHeaderActions({
     },
     [onWorkspaceBoardMenuOpenChange]
   )
+
+  // The activity view unmounts Add project, and an unmounting menu may never report closing.
+  useEffect(() => {
+    if (agentsViewActive && openMenusRef.current.addProject) {
+      updateMenuOpen('addProject', false)
+    }
+  }, [agentsViewActive, updateMenuOpen])
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
