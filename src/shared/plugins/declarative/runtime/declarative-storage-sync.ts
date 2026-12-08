@@ -1,5 +1,6 @@
 import {
   applyStorageValue,
+  persistedEntry,
   watchPersistedAtoms,
   watchStorageAtoms,
   type OrcaPersistedEntry
@@ -16,6 +17,7 @@ export function createDeclarativeStorageSync(options: {
   bridge: OrcaBridge | null
   report: (error: unknown) => void
 }): {
+  recordLocalChange(entry: OrcaPersistedEntry): void
   /** Persist entries that are not storage atoms, after writing those that are. */
   write(entries: OrcaPersistedEntry[]): OrcaPersistedEntry[]
   /** Resolves once atoms created so far have their stored values. */
@@ -26,7 +28,16 @@ export function createDeclarativeStorageSync(options: {
   const loads = new Set<Promise<void>>()
   // A local write wins over a read still in flight from before it.
   const writtenSince = new Map<string, number>()
+  const pendingLocalKeys = new Set<string>()
   let generation = 0
+
+  function recordLocalChange(entry: OrcaPersistedEntry): void {
+    if (entry.scope === 'storage') {
+      generation += 1
+      writtenSince.set(entry.key, generation)
+      pendingLocalKeys.add(entry.key)
+    }
+  }
 
   function load(key: string): void {
     if (!storage) {
@@ -36,7 +47,7 @@ export function createDeclarativeStorageSync(options: {
     const task = storage
       .get(key)
       .then((value) => {
-        if ((writtenSince.get(key) ?? -1) < startedAt) {
+        if (!pendingLocalKeys.has(key) && (writtenSince.get(key) ?? -1) < startedAt) {
           applyStorageValue(key, value ?? undefined)
         }
       })
@@ -55,7 +66,9 @@ export function createDeclarativeStorageSync(options: {
   })
 
   return {
+    recordLocalChange,
     write(entries) {
+      pendingLocalKeys.clear()
       const rest: OrcaPersistedEntry[] = []
       for (const entry of entries) {
         if (entry.scope !== 'storage') {
@@ -94,7 +107,14 @@ export function createDeclarativePersistence(options: {
       }
     }
   })
-  watchPersistedAtoms(queue.add)
+  watchPersistedAtoms((target) => {
+    // Fence older reads as soon as an edit happens, before the debounced write is sent.
+    const entry = persistedEntry(target)
+    if (entry) {
+      storageSync.recordLocalChange(entry)
+    }
+    queue.add(target)
+  })
   return {
     flush: queue.flush,
     loaded: storageSync.loaded,

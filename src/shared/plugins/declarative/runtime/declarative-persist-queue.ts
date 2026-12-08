@@ -30,9 +30,8 @@ export function createPersistQueue(options: {
       }
     }
     pending.clear()
-    if (entries.length > 0) {
-      options.post(entries)
-    }
+    // Storage must release pending edits even when none passed JSON validation.
+    options.post(entries)
   }
 
   return {
