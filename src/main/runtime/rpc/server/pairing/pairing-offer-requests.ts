@@ -8,6 +8,7 @@ import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+import { parseRuntimeProjectAccess } from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import { renderServePairingQr } from '../../../../server/serve-pairing-output'
@@ -236,7 +237,10 @@ export async function createOwnerPairingOffer(
       address: params.address,
       rotate: params.rotate,
       grants: params.grantDesktopControl ? ['desktop-control'] : [],
-      createdByDeviceId
+      createdByDeviceId,
+      projectAccess: parseRuntimeProjectAccess(
+        params.projects && { kind: 'projects', repoIds: params.projects }
+      )
     },
     lookup
   )

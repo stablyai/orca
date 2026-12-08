@@ -13,6 +13,7 @@ import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace
 import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
+import { PROJECT_SCOPED_RUNTIME_CAPABILITIES } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 
 export function receiptStatus(context: RpcContext) {
   const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
@@ -38,6 +39,9 @@ function projectScopedStatus(
     hostPlatform: status.hostPlatform,
     machineName: status.machineName,
     deviceScope: status.deviceScope,
+    capabilities: status.capabilities?.filter((capability) =>
+      PROJECT_SCOPED_RUNTIME_CAPABILITIES.has(capability)
+    ),
     sharedRepoIds: [...sharedRepoIds]
   }
 }

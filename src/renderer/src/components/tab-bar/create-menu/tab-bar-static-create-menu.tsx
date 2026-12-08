@@ -48,7 +48,8 @@ export function TabBarStaticCreateMenu({
   props,
   windowsShellEntries,
   shellLaunchTarget,
-  queueNewActiveTerminalFocusAfterNewTabMenuClose
+  queueNewActiveTerminalFocusAfterNewTabMenuClose,
+  sharedProjectsOnly = false
 }: {
   props: TabBarStaticCreateMenuActions
   groupId: string
@@ -61,6 +62,8 @@ export function TabBarStaticCreateMenu({
   windowsShellEntries: WindowsShellMenuEntry[] | undefined
   shellLaunchTarget: TabBarCreateMenuController['shellLaunchTarget']
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
+  /** Reached over a connection limited to shared projects: files only, nothing that runs on the host. */
+  sharedProjectsOnly?: boolean
 }): React.ReactNode {
   const t = useTranslate()
   const {
@@ -200,6 +203,23 @@ export function TabBarStaticCreateMenu({
           ...simulatorItems
         ]
 
+  if (sharedProjectsOnly) {
+    return (
+      <TabBarCreateRow
+        items={[...markdownItems, ...openMarkdownItems]}
+        customizable={false}
+        layoutSetting={NEW_TAB_MENU_LAYOUT_SETTING[newTabMenuSurface]}
+        renderBelow={() => (
+          <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground" role="note">
+            {t(
+              'tabBar.sharedProjectsOnly.note',
+              'Terminals and agents aren’t available on a connection limited to shared projects.'
+            )}
+          </p>
+        )}
+      />
+    )
+  }
   return (
     <TabBarCreateRow
       items={items}

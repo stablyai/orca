@@ -6,9 +6,13 @@ import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hoo
 
 export function createRuntimeNamespaceApi(prefix: string): never {
   return createFallbackProxy([prefix], (path, args) => {
-    const method = `${prefix}.${path.at(-1) ?? ''}`
-    return callRuntimeResult(method, mapRuntimeNamespaceArg(prefix, args[0]))
-  }) as never
+    const name = path.at(-1) ?? ''
+    // Event registrations are desktop IPC, not RPCs: the caller expects an unsubscribe, not a promise.
+    if (/^on[A-Z]/.test(name)) {
+      return () => {}
+    }
+    return callRuntimeResult(`${prefix}.${name}`, mapRuntimeNamespaceArg(prefix, args[0]))
+  })
 }
 
 export function createHooksApi(): NonNullable<Partial<PreloadApi>['hooks']> {

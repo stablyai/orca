@@ -1,4 +1,5 @@
 // Every host's group list as a hook, apart from bot-group-catalog so tab bars can read it without the store.
+import { isProjectScopeRefusal } from '../runtime/rpc/calls/runtime-rpc-result'
 import { useSyncExternalStore } from 'react'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -57,7 +58,7 @@ export function refreshBotHostGroups(hostId: ExecutionHostId, signal?: AbortSign
 /** Re-reads every listed host's groups. */
 export async function refreshBotGroups(joinPending = false): Promise<void> {
   await forEachBotHost(({ hostId }) =>
-    ((joinPending && requests.get(hostId)) || refreshBotHostGroups(hostId)).catch(console.error)
+    ((joinPending && requests.get(hostId)) || refreshBotHostGroups(hostId)).catch(logGroupsFailure)
   )
 }
 
@@ -127,7 +128,12 @@ export function watchBotGroups(listener: () => void): () => void {
   }
 }
 function refresh(hostId: ExecutionHostId): void {
-  void refreshBotHostGroups(hostId).catch(console.error)
+  void refreshBotHostGroups(hostId).catch(logGroupsFailure)
+}
+function logGroupsFailure(error: unknown): void {
+  if (!isProjectScopeRefusal(error)) {
+    console.error(error)
+  }
 }
 const NO_GROUPS: readonly BotGroup[] = []
 const readNoGroups = (): readonly BotGroup[] => NO_GROUPS

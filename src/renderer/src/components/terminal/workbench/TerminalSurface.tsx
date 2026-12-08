@@ -6,6 +6,7 @@ import { TerminalTitlebarTabs } from './TerminalTitlebarTabs'
 import { TerminalSplitWorkspaceSurfaces } from './TerminalSplitWorkspaceSurfaces'
 import { TerminalWorkspaceDialogs } from './TerminalWorkspaceDialogs'
 import { WslHostStoppedWorkspaceNotice } from '../../wsl-host-stopped/WslHostStoppedWorkspaceNotice'
+import { SharedProjectsWorkspaceNotice } from '../../project-scope/SharedProjectsWorkspaceNotice'
 import type { TerminalController } from './use-terminal-controller'
 
 const TerminalLegacyWorkspaceSurface = lazy(() =>
@@ -52,6 +53,7 @@ export function TerminalSurface({
         </Suspense>
       ) : null}
       <WslHostStoppedWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
+      <SharedProjectsWorkspaceNotice worktreeId={renderedActiveWorktreeId} />
       <TerminalWorkspaceDialogs controller={controller} />
     </div>
   )

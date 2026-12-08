@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import { continueFolderLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
@@ -148,7 +149,9 @@ export function createFolderWorkspaceCatalogActions(
           throw new Error('The folder workspace read that replaced this one did not land.')
         }
       } catch (err) {
-        console.error('Failed to fetch folder workspaces:', err)
+        if (!isProjectScopeRefusal(err)) {
+          console.error('Failed to fetch folder workspaces:', err)
+        }
         if (options.throwOnError) {
           throw err
         }
@@ -208,10 +211,12 @@ export function createFolderWorkspaceCatalogActions(
               hydratedFolderWorkspaceFences.set(getRuntimeTargetHostId(target), fence)
             }
           } catch (err) {
-            console.warn(
-              `Skipped folder workspaces for runtime environment ${target.environmentId}:`,
-              err
-            )
+            if (!isProjectScopeRefusal(err)) {
+              console.warn(
+                `Skipped folder workspaces for runtime environment ${target.environmentId}:`,
+                err
+              )
+            }
           }
         },
         undefined,

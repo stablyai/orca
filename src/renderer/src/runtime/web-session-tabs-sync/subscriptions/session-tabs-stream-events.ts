@@ -1,3 +1,5 @@
+import { isProjectScopeDenial } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
+
 /** A selected workspace's stream that its host refused or ended, as the active subscription saw it. */
 export type SessionTabsStreamEnd = { environmentId: string; worktreeId: string }
 
@@ -39,6 +41,15 @@ export function noteSessionTabsStreamFrame(
   for (const listener of frameListeners) {
     listener({ environmentId, worktreeId, tabIds })
   }
+}
+
+/** Logs a refused stream; false when retrying can't help (a connection limited to shared projects). */
+export function noteSessionTabsSubscriptionRefused(message: string): boolean {
+  if (isProjectScopeDenial(message)) {
+    return false
+  }
+  console.warn('[web-session-tabs-sync] subscription failed:', message)
+  return true
 }
 
 export function warnSessionTabsSubscribeFailed(error: unknown): void {

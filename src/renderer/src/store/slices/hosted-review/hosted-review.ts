@@ -8,6 +8,7 @@ import type {
   HostedReviewInfo
 } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isProjectScopeRefusal } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { AppState } from '../../types'
 import { nextLookupGeneration } from './refresh/lookup-generation-sequence'
 import {
@@ -212,7 +213,9 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         } catch (error) {
           // Transient timeout/rate-limit/git failures are not definitive misses: preserve last review and retry next visible poll instead of hiding for TTL.
           // A stopped WSL distro's refusal (E9) also lands here; it is logged too, and the review kept.
-          console.error('Failed to fetch hosted review:', error)
+          if (!isProjectScopeRefusal(error)) {
+            console.error('Failed to fetch hosted review:', error)
+          }
           throw error
         } finally {
           const activeRequest = inflightHostedReviewRequests.get(requestKey)

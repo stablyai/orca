@@ -5,6 +5,12 @@
 // project, so those stay refused until an enforceable sandbox exists. Each listed method is checked
 // against the shared repos in project-scoped-call-admission.ts.
 
+import {
+  isProjectScopedMethod,
+  PROJECT_SCOPED_METHOD_NAMES,
+  type ProjectScopedMethodName
+} from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
+
 export type ProjectScopedRule =
   /** The caller's own connection or credential; names no project. */
   | { kind: 'connection' }
@@ -34,7 +40,7 @@ const read = (...paths: string[]): ProjectScopedRule => ({ kind: 'read', paths }
 const write = (...paths: string[]): ProjectScopedRule => ({ kind: 'write', paths })
 const gitPaths = (...paths: string[]): ProjectScopedRule => ({ kind: 'worktree', paths })
 
-const RULES: Readonly<Record<string, ProjectScopedRule>> = {
+const RULES: Readonly<Record<ProjectScopedMethodName, ProjectScopedRule>> = {
   'status.get': connection,
   'host.platform': connection,
   'runtime.clientCapabilities.update': connection,
@@ -45,6 +51,7 @@ const RULES: Readonly<Record<string, ProjectScopedRule>> = {
   'repo.list': { kind: 'repo-list' },
   'repo.show': { kind: 'repo' },
   'worktree.list': { kind: 'worktree-list' },
+  'worktree.detectedList': { kind: 'repo' },
   'worktree.show': worktree,
 
   // Read-only Git: none runs hooks, and `.git` (config, hooks, fsmonitor) is never writable here.
@@ -71,6 +78,7 @@ const RULES: Readonly<Record<string, ProjectScopedRule>> = {
   'files.search': read(),
   'files.searchPaths': { kind: 'read', pathLists: ['excludePaths'] },
   'files.listAll': { kind: 'read', pathLists: ['candidatePaths', 'excludePaths'] },
+  'files.listMarkdownDocuments': read(),
   'files.watch': read(),
   'files.unwatch': { kind: 'own-subscription', prefix: 'files-watch-' },
 
@@ -90,7 +98,7 @@ const RULES: Readonly<Record<string, ProjectScopedRule>> = {
 }
 
 export function projectScopedMethodRule(methodName: string): ProjectScopedRule | null {
-  return Object.hasOwn(RULES, methodName) ? RULES[methodName] : null
+  return isProjectScopedMethod(methodName) ? RULES[methodName] : null
 }
 
-export const PROJECT_SCOPED_METHOD_NAMES: readonly string[] = Object.keys(RULES)
+export { PROJECT_SCOPED_METHOD_NAMES }

@@ -4,8 +4,10 @@
 // Git command (this host's own status polling included).
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { RpcMethod } from '../core'
+import { runConfinedToCheckout } from '../../files/project-checkout-confinement'
 
 /** A path as the call may run it: the checkout's real path, and the path in it with no symlink. */
 export type ConfinedPath = { realRoot: string; relativePath: string }
@@ -38,8 +40,9 @@ function lexicalSegments(relativePath: string): string[] | null {
   return segments.includes('..') ? null : segments
 }
 
+// Both are realpaths, so their spelling is the disk's: exact containment, with no blocking stat.
 function inside(realTarget: string, realRoot: string): boolean {
-  return isDescendantOrEqual(realTarget, realRoot)
+  return isDescendantOrEqualExact(realTarget, realRoot)
 }
 
 function rootRelative(realRoot: string, realTarget: string): string {
@@ -55,6 +58,17 @@ async function realPathOf(path: string): Promise<RealPath | null> {
     return { kind: 'real', path: await realpath(path) }
   } catch (error) {
     return isDefinitiveAbsence(error) ? { kind: 'absent' } : null
+  }
+}
+
+/** A name that exists though realpath found nothing: a link to a missing target, which may be
+ *  outside. Refused like a link to an existing outside target, so neither shows whether it exists. */
+async function existsUnresolved(path: string): Promise<boolean> {
+  try {
+    await lstat(path)
+    return true
+  } catch (error) {
+    return !isDefinitiveAbsence(error)
   }
 }
 
@@ -87,7 +101,7 @@ export async function confineProjectReadPath(
         ? null
         : { realRoot, relativePath: confined }
     }
-    if (probe.length === 0) {
+    if (probe.length === 0 || (await existsUnresolved(resolve(realRoot, ...probe)))) {
       return null
     }
     missing.unshift(probe.pop()!)
@@ -127,4 +141,20 @@ export async function confineProjectLiteralPath(
     }
   }
   return { realRoot, relativePath: segments.join('/') }
+}
+
+/** A write whose every authorized path must still resolve inside the checkout when it runs. */
+export function confinedWrite(
+  method: RpcMethod,
+  paths: { single: ReadonlyMap<string, ConfinedPath> }
+): RpcMethod | null {
+  const realRoot = [...paths.single.values()][0]?.realRoot
+  if (!realRoot) {
+    return null
+  }
+  return {
+    ...method,
+    handler: (params, context) =>
+      runConfinedToCheckout(realRoot, async () => method.handler(params, context))
+  }
 }

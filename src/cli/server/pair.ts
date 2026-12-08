@@ -4,6 +4,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,
@@ -84,6 +85,19 @@ function requirePairingOwner(client: RuntimeClient): void {
   }
 }
 
+/** A mistyped id would mint a link that reaches nothing; name it instead. */
+async function requireKnownProjects(client: RuntimeClient, projects: string[]): Promise<void> {
+  const { repos } = (await client.call<RuntimeRepoList>('repo.list')).result
+  const known = new Set(repos.map((repo) => repo.id))
+  const unknown = projects.filter((id) => !known.has(id))
+  if (projects.length === 0 || unknown.length > 0) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--projects needs project ids from \`orca repo list --json\`${unknown.length > 0 ? `; unknown: ${unknown.join(', ')}` : ''}`
+    )
+  }
+}
+
 export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   pair: async ({ client, flags, json }) => {
     const mobile = flags.get('mobile') === true
@@ -96,8 +110,22 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
+    const projects = getOptionalStringFlag(flags, 'projects')
+      ?.split(',')
+      .map((id) => id.trim())
+      .filter(Boolean)
+    if (projects !== undefined && (mobile || flags.get('grant-desktop-control') === true)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--projects applies only to an access link without --grant-desktop-control'
+      )
+    }
+    if (projects !== undefined) {
+      await requireKnownProjects(client, projects)
+    }
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
+      ...(projects ? { projects } : {}),
       address: getOptionalStringFlag(flags, 'address'),
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,

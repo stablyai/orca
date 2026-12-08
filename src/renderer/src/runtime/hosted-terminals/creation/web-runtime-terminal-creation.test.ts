@@ -73,7 +73,8 @@ describe('New Terminal on a paired machine’s relayed WSL host', () => {
     })
     expect(notify).toHaveBeenCalledWith(
       expect.stringMatching(/Start it in Orca on hostbox/),
-      expect.anything()
+      expect.anything(),
+      true
     )
     expect(create).not.toHaveBeenCalled()
   })
@@ -96,6 +97,7 @@ describe('New Terminal on a paired machine’s relayed WSL host', () => {
     listHost()
     create.mockResolvedValue({ outcome: { status: 'failed', message: 'Not connected.' } })
     await newTerminal()
-    expect(notify).toHaveBeenCalledWith('Not connected.', expect.anything())
+    // Never sent, so the toast is the reason itself rather than "couldn't confirm".
+    expect(notify).toHaveBeenCalledWith('Not connected.', expect.anything(), false)
   })
 })

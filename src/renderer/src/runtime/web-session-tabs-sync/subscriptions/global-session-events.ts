@@ -1,3 +1,4 @@
+import { isProjectScopeDenial } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -53,7 +54,9 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
     return
   }
   if (response.ok === false) {
-    console.warn('[web-session-tabs-sync] global subscription failed:', response.error.message)
+    if (!isProjectScopeDenial(response.error.message)) {
+      console.warn('[web-session-tabs-sync] global subscription failed:', response.error.message)
+    }
     return
   }
   const runtimeId = getSessionTabsRuntimeIdFromResponse(response)

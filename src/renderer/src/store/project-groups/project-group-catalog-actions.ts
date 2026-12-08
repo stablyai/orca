@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../runtime/rpc/calls/runtime-rpc-result'
 import type { StateCreator } from 'zustand'
 import {
   projectGroupHookTrustHost,
@@ -62,7 +63,9 @@ export function createProjectGroupCatalogActions(
         const fence = claimHostCatalogFence(get, 'project-groups', target)
         applyCatalog(await fetchProjectGroupCatalogForTarget(target), fence)
       } catch (err) {
-        console.error('Failed to fetch project groups:', err)
+        if (!isProjectScopeRefusal(err)) {
+          console.error('Failed to fetch project groups:', err)
+        }
         if (options.throwOnError) {
           throw err
         }
@@ -85,10 +88,12 @@ export function createProjectGroupCatalogActions(
         try {
           applyCatalog(await fetchProjectGroupCatalogForTarget(target), fence)
         } catch (err) {
-          console.warn(
-            `Skipped project groups for runtime environment ${target.environmentId}:`,
-            err
-          )
+          if (!isProjectScopeRefusal(err)) {
+            console.warn(
+              `Skipped project groups for runtime environment ${target.environmentId}:`,
+              err
+            )
+          }
         }
       })
     }
