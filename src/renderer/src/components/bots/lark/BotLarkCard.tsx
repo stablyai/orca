@@ -124,17 +124,22 @@ export function BotLarkCard({
 
   const checkApproval = async (): Promise<void> => {
     setCheckingApproval(true)
-    const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
-    setCheckingApproval(false)
-    if (!res.ok) {
-      toast.error(
-        t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
-          service
-        })
-      )
-      return
+    try {
+      const res = await botLarkCalls(bot.hostId).checkApproval({ appId: app.appId })
+      if (!res.ok) {
+        toast.error(
+          t('bots.lark.connection.checkFailed', 'Could not check {{service}} approval status.', {
+            service
+          })
+        )
+        return
+      }
+      void refreshBotLark(bot.hostId)
+    } catch (error: unknown) {
+      toast.error(botErrorMessage(error))
+    } finally {
+      setCheckingApproval(false)
     }
-    void refreshBotLark(bot.hostId)
   }
 
   const exportDiagnostics = async (): Promise<void> => {
