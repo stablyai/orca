@@ -6,6 +6,7 @@ import {
   type BackendCoreIpcInvokeChannel
 } from '../../../shared/backend/backend-runtime-contract'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
@@ -39,7 +40,13 @@ export function createBackendCoreIpcForwarder(
   backend: BackendRuntimeControlClient,
   options: BackendCoreIpcForwarderOptions
 ): BackendCoreIpcForwarder {
-  const disconnectedMessage = backendRoleMessages('runtime').disconnected
+  const roleMessages = backendRoleMessages('runtime')
+  const unavailableMessages = new Set([
+    roleMessages.disconnected,
+    roleMessages.startFailed,
+    roleMessages.unavailableTimeout,
+    PORT_DISCONNECTED_MESSAGE
+  ])
   const activeControllers = new Set<AbortController>()
 
   const forwardInvoke = async (
@@ -59,7 +66,7 @@ export function createBackendCoreIpcForwarder(
     lifetime.signal.addEventListener('abort', abortCall, { once: true })
 
     try {
-      return await backend.callRuntimeControl(
+      const result = await backend.callRuntimeControl(
         BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
         {
           channel,
@@ -68,12 +75,30 @@ export function createBackendCoreIpcForwarder(
         },
         controller.signal
       )
-    } catch (error) {
+      // Keep WSL retry registration in main so a backend restart cannot lose a pending refusal retry.
       if (
-        error instanceof Error &&
-        (error.message === disconnectedMessage || error.message === PORT_DISCONNECTED_MESSAGE)
+        channel === 'hooks:readIssueCommand' &&
+        typeof result === 'object' &&
+        result !== null &&
+        'refusedWslDistro' in result &&
+        typeof result.refusedWslDistro === 'string'
       ) {
-        throw createBackendUnavailableError(disconnectedMessage)
+        const firstArg = args[0]
+        const repoId =
+          typeof firstArg === 'object' &&
+          firstArg !== null &&
+          'repoId' in firstArg &&
+          typeof firstArg.repoId === 'string'
+            ? firstArg.repoId
+            : ''
+        if (repoId) {
+          broadcastWhenWslDistroRunning(result.refusedWslDistro, `issue-command:${repoId}`)
+        }
+      }
+      return result
+    } catch (error) {
+      if (error instanceof Error && unavailableMessages.has(error.message)) {
+        throw createBackendUnavailableError(error.message)
       }
       throw error
     } finally {

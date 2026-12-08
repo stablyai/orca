@@ -74,6 +74,7 @@
 1 src/main/automations/external-managers/scoped-external-automations.ts
 1 src/main/automations/launch/automation-run-setup-skip.ts
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
+1 src/main/backend/backend-core-ipc-registration.ts # runs only in the backend utility process (off Electron main)
 5 src/main/backend/backend-entry.ts
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime + acquireProfileStateRuntimeAdmission
 11 src/main/backend/core-runtime-activation.ts

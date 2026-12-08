@@ -25,6 +25,7 @@ export type BackendRuntimeControlClient = {
 export type BackendRuntimeForwarder = {
   register(): void
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  clearActiveAiVaultScanProgress(): void
   trackSender(sender: WebContents): void
   activeStreamCount(): number
   dispose(): void
@@ -45,6 +46,18 @@ export function createBackendRuntimeForwarder(
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
+  const activeAiVaultScanKeys = new Set<string>()
+  const broadcastToWindows = (channel: string, args: unknown[]): void => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        try {
+          window.webContents.send(channel, ...args)
+        } catch {
+          // Renderer may disappear between isDestroyed() and send().
+        }
+      }
+    }
+  }
   const senders = new DesktopRuntimeSenderLifecycle(
     { cleanupSubscriptionsForConnection: () => {} },
     (connectionId, senderId) => {
@@ -175,6 +188,22 @@ export function createBackendRuntimeForwarder(
           await shell.trashItem(parsed.path)
           return null
         }
+        if (parsed.channel === 'aiVault:scanProgress') {
+          const update = parsed.args[0]
+          if (
+            typeof update === 'object' &&
+            update !== null &&
+            'scanKey' in update &&
+            typeof update.scanKey === 'string' &&
+            'progress' in update
+          ) {
+            if (update.progress === null) {
+              activeAiVaultScanKeys.delete(update.scanKey)
+            } else {
+              activeAiVaultScanKeys.add(update.scanKey)
+            }
+          }
+        }
         if (parsed.senderId !== null) {
           const target = webContents.fromId(parsed.senderId)
           if (target && !target.isDestroyed()) {
@@ -186,15 +215,7 @@ export function createBackendRuntimeForwarder(
           }
           return null
         }
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (!window.isDestroyed()) {
-            try {
-              window.webContents.send(parsed.channel, ...parsed.args)
-            } catch {
-              // Renderer may disappear between isDestroyed() and send().
-            }
-          }
-        }
+        broadcastToWindows(parsed.channel, parsed.args)
         return null
       }
       if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
@@ -206,6 +227,17 @@ export function createBackendRuntimeForwarder(
       }
       activeStreams.get(`${parsed.connectionId}:${parsed.subscriptionId}`)?.deliver(parsed.response)
       return null
+    },
+
+    clearActiveAiVaultScanProgress(): void {
+      if (activeAiVaultScanKeys.size === 0) {
+        return
+      }
+      const keys = Array.from(activeAiVaultScanKeys)
+      activeAiVaultScanKeys.clear()
+      for (const scanKey of keys) {
+        broadcastToWindows('aiVault:scanProgress', [{ scanKey, progress: null }])
+      }
     },
 
     trackSender(sender: WebContents): void {
@@ -221,6 +253,7 @@ export function createBackendRuntimeForwarder(
         entry.controller.abort()
       }
       activeStreams.clear()
+      activeAiVaultScanKeys.clear()
       ipcMain.removeHandler('runtime:call')
       ipcMain.removeHandler('runtime:subscribe')
       ipcMain.removeAllListeners('runtime:unsubscribe')

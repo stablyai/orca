@@ -26,6 +26,7 @@ export type RegisterBackendCoreIpcOptions = {
   runtime: OrcaRuntimeService
   store: Store
   services: BackendExposedCoreServices
+  hasLiveDesktopRenderer: () => boolean
   hostSend: (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -36,7 +37,16 @@ export type RegisterBackendCoreIpcOptions = {
 
 /** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault) in the desktop backend. */
 export function registerBackendCoreIpcHandlers(options: RegisterBackendCoreIpcOptions): void {
-  const { registrar, userDataPath, runtime, store, services, hostSend, hostTrash } = options
+  const {
+    registrar,
+    userDataPath,
+    runtime,
+    store,
+    services,
+    hasLiveDesktopRenderer,
+    hostSend,
+    hostTrash
+  } = options
 
   registrar.handle('stats:summary', () => services.stats.getSummary())
 
@@ -61,16 +71,10 @@ export function registerBackendCoreIpcHandlers(options: RegisterBackendCoreIpcOp
     registrar,
     ['hooks:readIssueCommand', 'hooks:writeIssueCommand'],
     async (ipc) => {
-      const [{ registerWorktreeHookFileHandlers }, { deferUntilWslDistroRunning }] =
-        await Promise.all([
-          import('../ipc/hooks/register-worktree-hook-file-handlers'),
-          import('../wsl/discovery/wsl-background-distro-gate')
-        ])
-      registerWorktreeHookFileHandlers({ store }, ipc, (distro, key) => {
-        deferUntilWslDistroRunning(distro, key, () =>
-          hostSend(null, 'preflight:wslDistroRunning', [distro])
-        )
-      })
+      const { registerWorktreeHookFileHandlers } =
+        await import('../ipc/hooks/register-worktree-hook-file-handlers')
+      // Main owns the WSL distro retry watcher so backend restarts never drop a pending retry.
+      registerWorktreeHookFileHandlers({ store }, ipc)
     }
   )
 
@@ -118,7 +122,11 @@ export function registerBackendCoreIpcHandlers(options: RegisterBackendCoreIpcOp
       {
         getUserDataPath: () => userDataPath,
         removePath,
-        broadcastScanProgress: (update) => hostSend(null, 'aiVault:scanProgress', [update]),
+        broadcastScanProgress: (update) => {
+          if (hasLiveDesktopRenderer()) {
+            hostSend(null, 'aiVault:scanProgress', [update])
+          }
+        },
         ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,

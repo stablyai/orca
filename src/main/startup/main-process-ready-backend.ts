@@ -126,8 +126,14 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
+  const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (!next.connected) {
+      forwarder.clearActiveAiVaultScanProgress()
+    }
+  })
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
+    unsubscribeBackendState()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()

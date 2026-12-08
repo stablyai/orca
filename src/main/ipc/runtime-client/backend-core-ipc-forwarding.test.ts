@@ -1,21 +1,27 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { ipcHandles, browserWindows, webContentsById, trashItem } = vi.hoisted(() => {
-  const windows: {
-    isDestroyed: () => boolean
-    webContents: { send: ReturnType<typeof vi.fn> }
-  }[] = []
-  return {
-    ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
-    browserWindows: windows,
-    webContentsById: new Map<
-      number,
-      { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
-    >(),
-    trashItem: vi.fn(async (_path: string) => {})
-  }
-})
+const { ipcHandles, browserWindows, webContentsById, trashItem, broadcastWhenWslDistroRunning } =
+  vi.hoisted(() => {
+    const windows: {
+      isDestroyed: () => boolean
+      webContents: { send: ReturnType<typeof vi.fn> }
+    }[] = []
+    return {
+      ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+      browserWindows: windows,
+      webContentsById: new Map<
+        number,
+        { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
+      >(),
+      trashItem: vi.fn(async (_path: string) => {}),
+      broadcastWhenWslDistroRunning: vi.fn()
+    }
+  })
+
+vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
+  broadcastWhenWslDistroRunning
+}))
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -78,6 +84,7 @@ describe('backend core IPC forwarding and host', () => {
     webContentsById.clear()
     trashItem.mockReset()
     trashItem.mockResolvedValue(undefined)
+    broadcastWhenWslDistroRunning.mockReset()
   })
 
   afterEach(() => {
@@ -266,5 +273,62 @@ describe('backend core IPC forwarding and host', () => {
     host.cleanupSender(21)
     expect(host.syntheticSenderCount()).toBe(0)
     host.dispose()
+  })
+
+  it('registers WSL issue-command retry in main and clears active AI Vault scan progress on backend disconnect', async () => {
+    const callRuntimeControl = vi.fn(async () => ({
+      status: 'ok',
+      refusedWslDistro: 'Ubuntu'
+    }))
+    const runtimeForwarder = createBackendRuntimeForwarder({ callRuntimeControl })
+    const coreForwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: (s) => runtimeForwarder.trackSender(s) }
+    )
+    coreForwarder.register()
+
+    const sender = createFakeSender(31)
+    const readHandler = ipcHandles.get('hooks:readIssueCommand')!
+    await expect(
+      readHandler({ sender, senderFrame: sender.mainFrame }, { repoId: 'repo-123' })
+    ).resolves.toEqual({ status: 'ok', refusedWslDistro: 'Ubuntu' })
+    expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith('Ubuntu', 'issue-command:repo-123')
+
+    const winSend = vi.fn()
+    browserWindows.push({ isDestroyed: () => false, webContents: { send: winSend } })
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'aiVault:scanProgress',
+      args: [{ scanKey: 'local-active', progress: { phase: 'scanning' } }]
+    })
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'aiVault:scanProgress',
+      args: [{ scanKey: 'local-done', progress: { phase: 'scanning' } }]
+    })
+    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+      op: 'send',
+      senderId: null,
+      channel: 'aiVault:scanProgress',
+      args: [{ scanKey: 'local-done', progress: null }]
+    })
+    winSend.mockClear()
+
+    runtimeForwarder.clearActiveAiVaultScanProgress()
+    expect(winSend).toHaveBeenCalledTimes(1)
+    expect(winSend).toHaveBeenCalledWith('aiVault:scanProgress', {
+      scanKey: 'local-active',
+      progress: null
+    })
+
+    // Second clear is a no-op once cleared.
+    winSend.mockClear()
+    runtimeForwarder.clearActiveAiVaultScanProgress()
+    expect(winSend).not.toHaveBeenCalled()
+
+    coreForwarder.dispose()
+    runtimeForwarder.dispose()
   })
 })

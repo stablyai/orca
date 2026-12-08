@@ -136,6 +136,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     runtime,
     store: activatedStore,
     services: activatedServices,
+    hasLiveDesktopRenderer: () => coreIpcHost.syntheticSenderCount() > 0,
     hostSend,
     hostTrash: async (path) => {
       await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
