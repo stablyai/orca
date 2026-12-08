@@ -1,4 +1,10 @@
 import { insertBoundedFilenameSuffix } from '../../file-names/bounded-filename-suffix'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import {
+  clampUtf8TextPrefix,
+  getUtf8ByteLength,
+  isUtf8ByteLengthWithinLimit
+} from '../../text/utf8-byte-limits'
 
 const WINDOWS_RESERVED_FILENAME_CHARS = new Set(['<', '>', ':', '"', '|', '?', '*'])
 const WINDOWS_RESERVED_FILENAME =
@@ -27,7 +33,34 @@ export function normalizeBrowserDownloadFilename(
   if (!safeName || safeName === '.' || safeName === '..') {
     return 'download'
   }
-  return escapeWindowsDeviceName(safeName, platform)
+  return boundDownloadFilename(escapeWindowsDeviceName(safeName, platform), platform)
+}
+
+// Chromium stops saving at 255 characters on Windows; ext4/APFS count 255 UTF-8 bytes.
+// The collision path already bounds its suffix, so bound the suggested name here too.
+function boundDownloadFilename(name: string, platform: NodeJS.Platform): string {
+  const lastDot = name.lastIndexOf('.')
+  const stemEnd = lastDot > 0 ? lastDot : name.length
+  const stem = name.slice(0, stemEnd)
+  const ext = name.slice(stemEnd)
+  if (platform === 'win32') {
+    const limit = 254
+    if ([...name].length <= limit) {
+      return name
+    }
+    const stemLimit = limit - [...ext].length
+    return stemLimit > 0
+      ? `${sliceAtCodeUnitLimit(stem, stemLimit)}${ext}`
+      : sliceAtCodeUnitLimit(name, limit)
+  }
+  const limit = 255
+  if (isUtf8ByteLengthWithinLimit(name, limit)) {
+    return name
+  }
+  const stemLimit = limit - getUtf8ByteLength(ext)
+  return stemLimit > 0
+    ? `${clampUtf8TextPrefix(stem, stemLimit)}${ext}`
+    : clampUtf8TextPrefix(name, limit)
 }
 
 /** Windows reads names like `NUL.txt` or `COM1 .log` as devices, so most tools can't open them. */

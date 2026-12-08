@@ -21,6 +21,22 @@ it('numbers a .tar.gz download before its whole extension, as Chrome does', () =
   expect(buildBrowserDownloadCollisionCandidate('notes.backup.gz', 1)).toBe('notes.backup (1).gz')
 })
 
+it('bounds a suggested filename before reserving the save path', () => {
+  const chinese = `${'学'.repeat(251)}.txt`
+  const windows = normalizeBrowserDownloadFilename(chinese, 'win32')
+  expect([...windows].length).toBe(254)
+  expect(windows.endsWith('.txt')).toBe(true)
+
+  const ascii = normalizeBrowserDownloadFilename(`${'a'.repeat(251)}.txt`, 'win32')
+  expect([...ascii].length).toBe(254)
+
+  const linux = normalizeBrowserDownloadFilename(chinese, 'linux')
+  expect(new TextEncoder().encode(linux).length).toBeLessThanOrEqual(255)
+  expect(linux.endsWith('.txt')).toBe(true)
+
+  expect([...normalizeIncomingDownloadFilename(chinese, 'win32')].length).toBe(254)
+})
+
 it('keeps numbered copies of a 255-byte download name within 255 bytes', () => {
   expect(buildBrowserDownloadCollisionCandidate(`${'a'.repeat(251)}.txt`, 1)).toBe(
     `${'a'.repeat(247)} (1).txt`
