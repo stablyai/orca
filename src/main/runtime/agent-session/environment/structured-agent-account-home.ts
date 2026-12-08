@@ -41,6 +41,11 @@ export async function resolveStructuredClaudeAccountHomePath(
   if (accountHome) {
     return accountHome
   }
+  if (router && deps.pinnedAccountId) {
+    // A pinned account whose login lives in System default runs there, the folder its launch
+    // prepared: a CLAUDE_CONFIG_DIR an earlier launch left in the env may name another account.
+    return router.systemDefaultHome()
+  }
   return (
     deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||
     deps
