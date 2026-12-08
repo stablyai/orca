@@ -333,4 +333,36 @@ describe('ACP JSON-RPC peer', () => {
     input.end()
     expect(await second).toMatchObject({ message: 'Broken pipe from write' })
   })
+
+  it('closes on response send failure instead of sending a spurious -32603 error', async () => {
+    const input = new PassThrough()
+    const writes: string[] = []
+    const output = new Writable({
+      write(chunk, _encoding, callback) {
+        writes.push(chunk.toString())
+        callback()
+      }
+    })
+    let closedError: Error | undefined
+    const peer = new AcpJsonRpcPeer(
+      input,
+      output,
+      {
+        onRequest: () => ({ payload: 'x'.repeat(300) }),
+        onClose: (error) => {
+          closedError = error
+        }
+      },
+      { maxLineBytes: 200 }
+    )
+    peers.push(peer)
+
+    input.write('{"jsonrpc":"2.0","id":42,"method":"fs/read_text_file","params":{}}\n')
+    await tick()
+
+    expect(peer.closed).toBe(true)
+    expect(closedError?.message).toContain('exceeds max 200 bytes')
+    expect(writes).toEqual([])
+    input.destroy()
+  })
 })
