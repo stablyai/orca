@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { parseArgs } from '../arguments/args'
-import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
+import { AUTOMATION_EVENT_TRIGGER_HANDLERS } from './automation-event-triggers-cli'
 
 it('rejects an empty resume flag before registering a quota wait', async () => {
-  const { commandPath, flags } = parseArgs([
+  const { flags } = parseArgs([
     'automations',
     'quota-wait',
     '--resume=',
@@ -15,6 +15,11 @@ it('rejects an empty resume flag before registering a quota wait', async () => {
   vi.spyOn(client, 'call').mockRejectedValue(new Error('Unexpected quota wait request'))
 
   await expect(
-    dispatch(commandPath, { flags, client, cwd: process.cwd(), json: true })
+    AUTOMATION_EVENT_TRIGGER_HANDLERS['automations quota-wait']!({
+      flags,
+      client,
+      cwd: process.cwd(),
+      json: true
+    })
   ).rejects.toThrow('Missing required --resume')
 })
