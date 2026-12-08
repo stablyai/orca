@@ -47,12 +47,14 @@ export function TextInputModal({ visible, onAfterClose, ...dialogProps }: TextIn
 // Mounted per opening, so the field starts from `defaultValue` each time.
 function TextInputDialog({
   title,
+  subtitle,
   message,
   defaultValue = '',
   placeholder,
   submitLabel,
   cancelLabel,
   selectTextOnFocus = false,
+  initialSelection,
   allowEmpty = false,
   keyboardType,
   onSubmit,
@@ -60,10 +62,12 @@ function TextInputDialog({
 }: Omit<TextInputModalProps, 'visible' | 'onAfterClose'>) {
   const t = useMobileTranslation()
   const field = useNativeState(defaultValue)
-  const selection = useNativeState({
-    start: selectTextOnFocus ? 0 : defaultValue.length,
-    end: defaultValue.length
-  })
+  const selection = useNativeState(
+    initialSelection ?? {
+      start: selectTextOnFocus ? 0 : defaultValue.length,
+      end: defaultValue.length
+    }
+  )
   const [value, setValue] = useState(defaultValue)
   const canSubmit = allowEmpty || value.trim().length > 0
 
@@ -80,6 +84,7 @@ function TextInputDialog({
       </AlertDialog.Title>
       <AlertDialog.Text>
         <Column verticalArrangement={{ spacedBy: 16 }}>
+          {subtitle ? <Text>{subtitle}</Text> : null}
           {message ? <Text>{message}</Text> : null}
           <TextField
             value={field}

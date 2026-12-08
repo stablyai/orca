@@ -4,6 +4,7 @@ import { Alert, Button, Host, Text, TextField, useNativeState } from '@expo/ui/s
 import { keyboardType as keyboardTypeModifier } from '@expo/ui/swift-ui/modifiers'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { DrawnTextInputModal } from './DrawnTextInputModal'
 import { NATIVE_ALERT_HOST_STYLE, NativeAlertAnchor } from './native-alert-anchor'
 import { useNativeAlertOpening } from './native-alert-opening'
 import type { TextInputModalProps } from './TextInputSheetContent'
@@ -11,8 +12,15 @@ import type { TextInputModalProps } from './TextInputSheetContent'
 export { TextInputSheetContent } from './TextInputSheetContent'
 export type { TextInputModalProps }
 
-/** A SwiftUI alert with a text field that follows `visible`. */
+/** A SwiftUI alert with a text field that follows `visible`; a part-selection keeps the sheet, as the alert's field can't hold one. */
 export function TextInputModal(props: TextInputModalProps) {
+  if (props.initialSelection) {
+    return <DrawnTextInputModal {...props} />
+  }
+  return <TextInputAlert {...props} />
+}
+
+function TextInputAlert(props: TextInputModalProps) {
   const scheme = useMobileColorScheme()
   // A withdrawn prompt still settles its owner, e.g. a link prompt waiting on onAfterClose.
   const { opening, answer } = useNativeAlertOpening(props.visible, props, (shown) =>
@@ -50,6 +58,7 @@ function PromptAlert({
   const t = useMobileTranslation()
   const field = useNativeState(shown.defaultValue ?? '')
   const text = useRef(shown.defaultValue ?? '')
+  const message = [shown.subtitle, shown.message].filter(Boolean).join('\n')
   const submit = () => {
     const value = text.current.trim()
     // The alert can't hold Save off while the field is empty, so an empty Save backs out.
@@ -84,9 +93,9 @@ function PromptAlert({
           onPress={() => answer(submit)}
         />
       </Alert.Actions>
-      {shown.message ? (
+      {message ? (
         <Alert.Message>
-          <Text>{shown.message}</Text>
+          <Text>{message}</Text>
         </Alert.Message>
       ) : null}
     </Alert>

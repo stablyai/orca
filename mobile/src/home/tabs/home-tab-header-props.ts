@@ -10,6 +10,6 @@ export type HomeTabHeaderAction = ScreenHeaderAction & {
 
 export type HomeTabHeaderProps = {
   title: string
-  /** At most two. */
+  /** At most three. */
   actions: readonly HomeTabHeaderAction[]
 }

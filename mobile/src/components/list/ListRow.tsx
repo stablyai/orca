@@ -12,16 +12,17 @@ import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
+import { listStyleMetrics as metrics } from './list-style-metrics'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
-export const LIST_ROW_PADDING = spacing.lg
-export const LIST_LEADING_SLOT = 24
+export const LIST_ROW_PADDING = metrics.rowPadding
+export const LIST_LEADING_SLOT = metrics.leadingSlot
 /** Where hairlines start in a group whose rows carry a leading icon, so they line up with the text. */
-export const LIST_LEADING_INSET = LIST_ROW_PADDING + LIST_LEADING_SLOT + spacing.md
+export const LIST_LEADING_INSET = LIST_ROW_PADDING + LIST_LEADING_SLOT + metrics.rowGap
 /** A face or app mark leading a row: agents, people, import sources. */
 export const LIST_FACE_SLOT = 32
 /** Where hairlines and text start in a group whose rows lead with a face. */
-export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
+export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + metrics.rowGap
 
 type ListRowProps = {
   title: string
@@ -94,7 +95,7 @@ type ListRowProps = {
   testID?: string
 }
 
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
+/** One row of a grouped list at the platform's list metrics, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
   wrapTitle = false,
@@ -221,8 +222,10 @@ export function ListRow({
       {accessory}
       {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
       {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
-      {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
-      {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
+      {navigates ? (
+        <ChevronRight size={15} color={colors.disclosureTint} strokeWidth={2.2} />
+      ) : null}
+      {picker ? <ChevronsUpDown size={14} color={colors.disclosureTint} strokeWidth={2.2} /> : null}
     </>
   )
   if (onPress === undefined) {
@@ -273,7 +276,8 @@ export function ListRow({
           : { ...inertState, checked: selected, selected }
       }
       testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
+      android_ripple={metrics.ripple ? { color: colors.translucentFill } : undefined}
+      style={({ pressed }) => [...rowStyle, pressed && !metrics.ripple && listRowStyles.pressed]}
     >
       {content}
     </Pressable>
@@ -301,21 +305,23 @@ function WithIcon({
   )
 }
 
+const rowTitle = { ...type.rowTitle, ...metrics.title }
+
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 48,
+    minHeight: metrics.rowMinHeight,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: metrics.rowGap,
     paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: spacing.sm
+    paddingVertical: metrics.rowPaddingVertical
   },
-  rowTwoLine: { minHeight: 60 },
+  rowTwoLine: { minHeight: metrics.rowTwoLineMinHeight },
   // A translucent wash: bgRaised matches sheetGroup in dark, so it would not show.
   pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: feedback.disabledOpacity },
   leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
-  leadingTop: { alignSelf: 'flex-start', height: type.rowTitle.lineHeight },
+  leadingTop: { alignSelf: 'flex-start', height: rowTitle.lineHeight },
   main: { flex: 1, minWidth: 0, gap: 2 },
   marked: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' },
   marker: {
@@ -324,15 +330,26 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
   },
-  title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  title: { ...rowTitle, fontWeight: '400', color: colors.textPrimary },
   titleContent: { fontWeight: '500' },
   titlePrefix: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
   titleStrong: { fontWeight: '600' },
   titleDestructive: { color: colors.statusRed },
   titleAccent: { color: colors.accentBlue },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
+  subtitle: {
+    ...type.rowSubtitle,
+    ...metrics.subtitle,
+    color: colors.textSecondary,
+    flexShrink: 1
+  },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  value: {
+    ...type.rowValue,
+    ...metrics.value,
+    color: colors.textSecondary,
+    flexShrink: 1,
+    maxWidth: 180
+  },
   checkSpace: { width: 17 },
   withIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minWidth: 0 },
   shrink: { flexShrink: 1 }

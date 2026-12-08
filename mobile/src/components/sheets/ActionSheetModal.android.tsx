@@ -19,6 +19,7 @@ import {
   fillMaxWidth,
   padding,
   selectable,
+  semantics,
   size,
   verticalScroll
 } from '@expo/ui/jetpack-compose/modifiers'
@@ -37,6 +38,7 @@ export type { ActionSheetAction, ActionSheetModalProps } from './ActionSheetCont
 // Material 3's disabled content opacity.
 const DISABLED_ALPHA = 0.38
 const CHECK_SYMBOL = 'check'
+const CHEVRON_SYMBOL = 'chevron_right'
 const ICON_SIZE = 24
 const SPINNER_SIZE = 20
 
@@ -55,8 +57,12 @@ function MaterialActionSheet({
   title,
   titleAccessibilityLabel,
   message,
+  centeredTitle,
+  subtitle,
+  subtitleAccessibilityLabel,
   groupDestructive,
   actions,
+  cancelLabel,
   onClose,
   onAfterClose
 }: ActionSheetModalProps) {
@@ -66,7 +72,11 @@ function MaterialActionSheet({
   const { press, flush } = useActionSheetPress(onClose)
   const images = useMaterialSymbolImages(
     visible
-      ? [CHECK_SYMBOL, ...actions.flatMap((action) => action.icon?.nativeSymbol?.android ?? [])]
+      ? [
+          CHECK_SYMBOL,
+          CHEVRON_SYMBOL,
+          ...actions.flatMap((action) => action.icon?.nativeSymbol?.android ?? [])
+        ]
       : []
   )
   // The sheet stays composed through its hide animation; each closing gets a fresh one next time.
@@ -123,8 +133,26 @@ function MaterialActionSheet({
       >
         <Column modifiers={[fillMaxWidth(), verticalScroll(), padding(0, 0, 0, 16)]}>
           {heading ? (
-            <Text style={{ typography: 'titleMedium' }} modifiers={[padding(16, 0, 16, 4)]}>
+            <Text
+              style={{ typography: 'titleMedium', ...(centeredTitle && CENTERED) }}
+              modifiers={[fillMaxWidth(), padding(16, 0, 16, 4)]}
+            >
               {heading}
+            </Text>
+          ) : null}
+          {subtitle ? (
+            <Text
+              style={{ typography: 'bodyMedium', ...(centeredTitle && CENTERED) }}
+              color={colors.textSecondary}
+              modifiers={[
+                fillMaxWidth(),
+                padding(16, 0, 16, 8),
+                ...(subtitleAccessibilityLabel
+                  ? [semantics({ contentDescription: subtitleAccessibilityLabel })]
+                  : [])
+              ]}
+            >
+              {subtitle}
             </Text>
           ) : null}
           {message ? (
@@ -149,6 +177,7 @@ function MaterialActionSheet({
               const symbol = action.icon?.nativeSymbol?.android
               const icon = symbol ? images.get(symbol) : undefined
               const check = images.get(CHECK_SYMBOL)
+              const chevron = action.navigates ? images.get(CHEVRON_SYMBOL) : undefined
               const inactive = action.disabled === true || action.loading === true
               return (
                 <ListItem
@@ -166,7 +195,10 @@ function MaterialActionSheet({
                       : action.checked === undefined
                         ? [clickable(() => press(action))]
                         : [selectable(action.checked, () => press(action), 'radioButton')]),
-                    ...(action.disabled ? [alpha(DISABLED_ALPHA)] : [])
+                    ...(action.disabled ? [alpha(DISABLED_ALPHA)] : []),
+                    ...(action.accessibilityLabel
+                      ? [semantics({ contentDescription: action.accessibilityLabel })]
+                      : [])
                   ]}
                 >
                   <ListItem.HeadlineContent>
@@ -188,7 +220,7 @@ function MaterialActionSheet({
                       <Icon source={icon} size={ICON_SIZE} />
                     </ListItem.LeadingContent>
                   ) : null}
-                  {action.loading || action.status || (action.checked && check) ? (
+                  {action.loading || action.status || (action.checked && check) || chevron ? (
                     <ListItem.TrailingContent>
                       <Row verticalAlignment="center" horizontalArrangement={{ spacedBy: 8 }}>
                         {action.status ? <Text>{action.status}</Text> : null}
@@ -199,6 +231,7 @@ function MaterialActionSheet({
                         ) : action.checked && check ? (
                           <Icon source={check} size={ICON_SIZE} />
                         ) : null}
+                        {chevron ? <Icon source={chevron} size={ICON_SIZE} /> : null}
                       </Row>
                     </ListItem.TrailingContent>
                   ) : null}
@@ -206,6 +239,14 @@ function MaterialActionSheet({
               )
             })
           ])}
+          {cancelLabel ? <HorizontalDivider modifiers={[padding(0, 8, 0, 8)]} /> : null}
+          {cancelLabel ? (
+            <ListItem colors={{ containerColor: TRANSPARENT }} modifiers={[clickable(onClose)]}>
+              <ListItem.HeadlineContent>
+                <Text>{cancelLabel}</Text>
+              </ListItem.HeadlineContent>
+            </ListItem>
+          ) : null}
         </Column>
       </ModalBottomSheet>
     </Host>
@@ -213,3 +254,4 @@ function MaterialActionSheet({
 }
 
 const TRANSPARENT = 'transparent'
+const CENTERED = { textAlign: 'center' } as const

@@ -1,6 +1,7 @@
 import {
   CheckCheck,
   Ellipsis,
+  Plus,
   SquareTerminal,
   Trash2,
   WifiOff
@@ -17,6 +18,7 @@ import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-pr
 import { MobileAgentListRows, type AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { NATIVE_SCREEN_HEADER } from '../../components/nav-bar/ScreenHeader'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
@@ -30,6 +32,8 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import { agentsFilterHeaderAction } from './home-tab-header-actions'
+import type { HomeTabHeaderAction } from './home-tab-header-props'
 import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
@@ -217,6 +221,29 @@ export function MobileHomeAgentsTab(props: {
   })
   // One computer has nothing to choose between, and its agents need no name.
   const shownComputer = hosts.length > 1 ? computer : null
+  const moreAction: HomeTabHeaderAction = {
+    id: 'more',
+    icon: Ellipsis,
+    label: t('agents.options.more', 'More'),
+    menu: menuGroups
+  }
+  // Native headers carry the drawn bottom bar's search, filters and New workspace.
+  const headerActions: HomeTabHeaderAction[] = NATIVE_SCREEN_HEADER
+    ? [
+        ...(props.onNewWorkspace
+          ? [
+              {
+                id: 'new-workspace',
+                icon: Plus,
+                label: t('home.bottomBar.newWorkspace', 'New workspace'),
+                onPress: props.onNewWorkspace
+              }
+            ]
+          : []),
+        agentsFilterHeaderAction({ t, hosts, view, onViewChange: setView }),
+        moreAction
+      ]
+    : [moreAction]
 
   return (
     <>
@@ -224,14 +251,15 @@ export function MobileHomeAgentsTab(props: {
         title={title}
         tabTitle={tabTitle}
         computer={shownComputer}
-        actions={[
-          {
-            id: 'more',
-            icon: Ellipsis,
-            label: t('agents.options.more', 'More'),
-            menu: menuGroups
-          }
-        ]}
+        actions={headerActions}
+        search={
+          NATIVE_SCREEN_HEADER
+            ? {
+                placeholder: t('agents.search.placeholder', 'Search agents'),
+                onChangeText: setQuery
+              }
+            : undefined
+        }
       />
       <ScrollAnimated.ScrollView
         {...tabTitle.scrollProps}
@@ -253,7 +281,7 @@ export function MobileHomeAgentsTab(props: {
         <MobileHomeTabTitle title={title} tabTitle={tabTitle} computer={shownComputer} />
         <View style={styles.content}>{body}</View>
       </ScrollAnimated.ScrollView>
-      {props.active ? (
+      {props.active && !NATIVE_SCREEN_HEADER ? (
         <MobileHomeAgentsBottomBar
           query={query}
           onQueryChange={setQuery}

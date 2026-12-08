@@ -18,6 +18,7 @@ import {
 } from '@expo/ui/swift-ui'
 import {
   accessibilityAddTraits,
+  accessibilityLabel,
   disabled,
   font,
   foregroundStyle,
@@ -45,7 +46,7 @@ export type { ActionSheetAction, ActionSheetModalProps } from './ActionSheetCont
 // More rows than a half-height sheet shows get the full-height detent too.
 const HALF_SHEET_ROWS = 6
 
-// A UIKit action sheet holds only labelled buttons and closes on any tap.
+// A UIKit action sheet holds only labelled buttons, with no chevrons or spoken labels of their own, and closes on any tap.
 function needsListSheet(actions: readonly ActionSheetAction[]): boolean {
   return actions.some(
     (action) =>
@@ -53,6 +54,8 @@ function needsListSheet(actions: readonly ActionSheetAction[]): boolean {
       action.hint !== undefined ||
       action.status !== undefined ||
       action.checked !== undefined ||
+      action.navigates === true ||
+      action.accessibilityLabel !== undefined ||
       action.loading === true ||
       action.skipAutoClose === true
   )
@@ -126,8 +129,11 @@ function SystemActionSheet(props: ActionSheetModalProps) {
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title: actionSheetTitleText(opened.title, opened.titleAccessibilityLabel),
-        message: opened.message,
-        options: [...actions.map((action) => action.label), translate('common.cancel', 'Cancel')],
+        message: actionSheetMessage(opened),
+        options: [
+          ...actions.map((action) => action.label),
+          opened.cancelLabel ?? translate('common.cancel', 'Cancel')
+        ],
         cancelButtonIndex: actions.length,
         destructiveButtonIndex: destructive,
         ...(unavailable.length > 0 ? { disabledButtonIndices: unavailable } : {}),
@@ -166,16 +172,18 @@ function SystemActionSheet(props: ActionSheetModalProps) {
   return null
 }
 
-function ListActionSheet({
-  visible,
-  title,
-  titleAccessibilityLabel,
-  message,
-  groupDestructive,
-  actions,
-  onClose,
-  onAfterClose
-}: ActionSheetModalProps) {
+function ListActionSheet(props: ActionSheetModalProps) {
+  const {
+    visible,
+    title,
+    titleAccessibilityLabel,
+    groupDestructive,
+    actions,
+    cancelLabel,
+    onClose,
+    onAfterClose
+  } = props
+  const message = actionSheetMessage(props)
   const scheme = useMobileColorScheme()
   const { press, flush } = useActionSheetPress(onClose)
   const visibleRef = useRef(visible)
@@ -201,6 +209,11 @@ function ListActionSheet({
           ))}
         </Section>
       ))}
+      {cancelLabel ? (
+        <Section>
+          <Button role="cancel" label={cancelLabel} onPress={onClose} />
+        </Section>
+      ) : null}
     </List>
   )
 
@@ -249,7 +262,8 @@ function ActionRow({
       onPress={() => onPress(action)}
       modifiers={[
         disabled(inactive),
-        ...(action.checked ? [accessibilityAddTraits(['isSelected'])] : [])
+        ...(action.checked ? [accessibilityAddTraits(['isSelected'])] : []),
+        ...(action.accessibilityLabel ? [accessibilityLabel(action.accessibilityLabel)] : [])
       ]}
     >
       <HStack spacing={12}>
@@ -286,9 +300,23 @@ function ActionRow({
             modifiers={[font({ textStyle: 'body', weight: 'semibold' })]}
           />
         ) : null}
+        {action.navigates ? (
+          <Image
+            systemName="chevron.right"
+            modifiers={[
+              font({ textStyle: 'footnote', weight: 'semibold' }),
+              foregroundStyle(TERTIARY)
+            ]}
+          />
+        ) : null}
       </HStack>
     </Button>
   )
+}
+
+// The subtitle names what the sheet acts on, so it leads the message.
+function actionSheetMessage({ subtitle, message }: ActionSheetModalProps): string | undefined {
+  return [subtitle, message].filter(Boolean).join('\n') || undefined
 }
 
 const SHEET_HOST_STYLE = { position: 'absolute' } as const

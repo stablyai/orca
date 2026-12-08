@@ -33,7 +33,8 @@ export function ScreenHeader({
   actions = NO_ACTIONS,
   largeTitle = false,
   subtitle,
-  onTitlePress
+  onTitlePress,
+  search
 }: ScreenHeaderProps) {
   return (
     <NativeStackHeader
@@ -41,12 +42,14 @@ export function ScreenHeader({
       largeTitle={largeTitle}
       subtitle={subtitle}
       onTitlePress={onTitlePress}
+      search={search}
       items={actions.map((action) =>
         isMenuAction(action)
           ? {
               key: action.id,
               label: action.label,
               symbol: action.icon.nativeSymbol,
+              badge: action.badge,
               groups: visibleMenuGroups(action.menu).map((group, groupIndex) =>
                 group.map((item, index) => menuEntry(item, `${groupIndex}.${index}`))
               )

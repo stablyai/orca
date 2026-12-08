@@ -6,7 +6,7 @@ import { NavBar, NavBarTitleButton } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PageTitle, useCollapsingTitle } from '../../components/nav-bar/PageTitle'
 import { NATIVE_SCREEN_HEADER, ScreenHeader } from '../../components/nav-bar/ScreenHeader'
-import { isMenuAction } from '../../components/nav-bar/screen-header-props'
+import { isMenuAction, type ScreenHeaderSearch } from '../../components/nav-bar/screen-header-props'
 import type { HomeTabHeaderProps } from './home-tab-header-props'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
@@ -75,7 +75,12 @@ export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
     onTitleLayout,
     // The native header folds its large title itself, from the list's insets.
     scrollProps: NATIVE_SCREEN_HEADER
-      ? { ref, contentInsetAdjustmentBehavior: 'automatic' as const }
+      ? {
+          ref,
+          contentInsetAdjustmentBehavior: 'automatic' as const,
+          // The header's search keyboard would otherwise cover the list's end.
+          automaticallyAdjustKeyboardInsets: true
+        }
       : {
           ref,
           onScroll: collapsing.onScroll,
@@ -88,6 +93,8 @@ export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
 type MobileHomeTabHeaderProps = HomeTabHeaderProps & {
   tabTitle: MobileHomeTabTitleState
   computer?: HomeTabComputer | null
+  /** Native only: the drawn path keeps its bottom search bar. */
+  search?: ScreenHeaderSearch
 }
 
 /** A Home tab's bar: the native header's large title on phones, the drawn folding bar on web. */
@@ -99,13 +106,14 @@ export function MobileHomeTabHeader(props: MobileHomeTabHeaderProps) {
   )
 }
 
-function MobileHomeTabNativeHeader({ title, actions, computer }: MobileHomeTabHeaderProps) {
+function MobileHomeTabNativeHeader({ title, actions, computer, search }: MobileHomeTabHeaderProps) {
   return (
     <ScreenHeader
       title={title}
       largeTitle
       subtitle={computer ? { text: computer.label } : undefined}
       onTitlePress={computer?.choose ?? undefined}
+      search={search}
       // The bar can't spin a glyph, so a refresh in flight disables its button instead.
       actions={actions.map((action) =>
         !isMenuAction(action) && action.spinning ? { ...action, disabled: true } : action

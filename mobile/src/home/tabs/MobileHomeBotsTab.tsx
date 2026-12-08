@@ -1,9 +1,11 @@
-import { Bot, Plus, Users } from '../../components/icons/app-icons'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Bot, Users } from '../../components/icons/app-icons'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Animated as ScrollAnimated, View } from 'react-native'
+import type { SearchBarCommands } from 'react-native-screens'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
+import { NATIVE_SCREEN_HEADER } from '../../components/nav-bar/ScreenHeader'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -28,6 +30,7 @@ import {
   homeBotsFilterCount,
   MobileHomeBotsBottomBar
 } from './MobileHomeBotsBottomBar'
+import { botsCreateHeaderActions, botsFilterHeaderAction } from './home-tab-header-actions'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import {
   MobileHomeTabHeader,
@@ -58,6 +61,7 @@ export function MobileHomeBotsTab(props: {
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState(DEFAULT_HOME_BOTS_FILTER)
+  const searchRef = useRef<SearchBarCommands>(null)
   const [barHeight, setBarHeight] = useState(0)
   const { onBarHeightChange } = props
   const onBarHeight = useCallback(
@@ -104,36 +108,6 @@ export function MobileHomeBotsTab(props: {
         ]
       : [])
   ]
-  // Home has no manual order, so Reorder… stays on the computer's page.
-  const header = (
-    <MobileHomeTabHeader
-      title={title}
-      tabTitle={tabTitle}
-      actions={
-        newActions.length === 0
-          ? []
-          : // With one choice, + opens it straight away instead of a one-row menu.
-            newActions.length === 1 && newActions[0]
-            ? [
-                {
-                  id: 'new',
-                  icon: Plus,
-                  label: newActions[0].label,
-                  onPress: newActions[0].onPress
-                }
-              ]
-            : [
-                {
-                  id: 'new',
-                  icon: Plus,
-                  label: t('home.bots.new', 'New bot or group'),
-                  menu: [newActions]
-                }
-              ]
-      }
-    />
-  )
-  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   const hostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
   const requests = useSharedAgentRequests(hostIds)
   const listed = requests.length > 0
@@ -145,9 +119,32 @@ export function MobileHomeBotsTab(props: {
     [listedRows, query, filter]
   )
   const computers = useMemo(() => homeBotRowsByComputer(shown), [shown])
+  // Native headers carry the drawn bottom bar's search and filters; a typed query keeps its field.
+  const nativeSearch = NATIVE_SCREEN_HEADER && (listedRows.length > 0 || query !== '')
+  // Home has no manual order, so Reorder… stays on the computer's page.
+  const header = (
+    <MobileHomeTabHeader
+      title={title}
+      tabTitle={tabTitle}
+      actions={[
+        ...botsCreateHeaderActions(t, newActions),
+        ...(nativeSearch ? [botsFilterHeaderAction({ t, filter, onFilterChange: setFilter })] : [])
+      ]}
+      search={
+        nativeSearch
+          ? {
+              placeholder: t('home.bots.search', 'Search bots'),
+              onChangeText: setQuery,
+              ref: searchRef
+            }
+          : undefined
+      }
+    />
+  )
+  const pageTitle = <MobileHomeTabTitle title={title} tabTitle={tabTitle} />
   // Grouping follows every listed bot, not the matches, so typing never swaps the rows' wrappers.
   const grouped = useMemo(() => spansComputers(listedRows), [listedRows])
-  const searchable = props.active && rows.length > 0
+  const searchable = props.active && rows.length > 0 && !NATIVE_SCREEN_HEADER
   // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
   useEffect(() => {
     if (!searchable) {
@@ -226,6 +223,7 @@ export function MobileHomeBotsTab(props: {
               <MobileNoMatchState
                 onClear={() => {
                   setQuery('')
+                  searchRef.current?.clearText()
                   setFilter(DEFAULT_HOME_BOTS_FILTER)
                 }}
                 clearLabel={

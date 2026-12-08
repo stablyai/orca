@@ -14,7 +14,6 @@ export const listStyleMetrics: ListStyleMetrics = {
   ripple: false,
   // body, subheadline, footnote
   title: { fontSize: 17, lineHeight: 22 },
-  titleWithSubtitleWeight: '400',
   subtitle: { fontSize: 15, lineHeight: 20 },
   value: { fontSize: 17, lineHeight: 22 },
   header: { fontSize: 13, lineHeight: 18, fontWeight: '400' },

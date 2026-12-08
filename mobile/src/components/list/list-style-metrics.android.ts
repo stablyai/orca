@@ -14,7 +14,6 @@ export const listStyleMetrics: ListStyleMetrics = {
   separators: false,
   ripple: true,
   title: { fontSize: 16, lineHeight: 24, letterSpacing: 0.5 },
-  titleWithSubtitleWeight: '400',
   subtitle: { fontSize: 14, lineHeight: 20, letterSpacing: 0.25 },
   value: { fontSize: 14, lineHeight: 20, letterSpacing: 0.25 },
   header: { fontSize: 14, lineHeight: 20, fontWeight: '500', letterSpacing: 0.1 },

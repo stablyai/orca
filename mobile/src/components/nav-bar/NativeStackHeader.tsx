@@ -1,11 +1,12 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Platform } from 'react-native'
 import { Stack, type NativeStackNavigationOptions } from 'expo-router'
 import type { NativeIconSymbol } from '../icons/app-icon-types'
 import { useMaterialSymbolImages } from '../icons/material-symbol-images'
 import { sfSymbol } from '../icons/platform-symbol-names'
 import { NativeHeaderTitle } from './native-header-title'
-import type { ScreenHeaderSubtitle } from './screen-header-props'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import type { ScreenHeaderSearch, ScreenHeaderSubtitle } from './screen-header-props'
 
 type HeaderSymbol = Pick<NativeIconSymbol, 'ios' | 'android'>
 
@@ -37,6 +38,7 @@ export type NativeHeaderItem =
       key: string
       label: string
       symbol?: HeaderSymbol
+      badge?: number
       groups: readonly (readonly NativeHeaderMenuEntry[])[]
     }
 
@@ -75,7 +77,8 @@ export function NativeStackHeader({
   options,
   subtitle,
   onTitlePress,
-  titleHint
+  titleHint,
+  search
 }: {
   title: string
   largeTitle?: boolean
@@ -85,6 +88,7 @@ export function NativeStackHeader({
   subtitle?: ScreenHeaderSubtitle
   onTitlePress?: () => void
   titleHint?: string
+  search?: ScreenHeaderSearch
 }) {
   // A plain title stays the system's; a status line or a pressable title needs a view of our own.
   const customTitle = title !== '' && (subtitle !== undefined || onTitlePress !== undefined)
@@ -152,6 +156,7 @@ export function NativeStackHeader({
     const icon = iconOf(item.symbol)
     return 'groups' in item ? (
       <Stack.Toolbar.Menu key={item.key} icon={icon} accessibilityLabel={item.label}>
+        {buttonChildren(undefined, item.badge)}
         {item.groups.map((group) => (
           // A section is named by its first row, which is what a reordered menu keeps with it.
           <Stack.Toolbar.Menu key={group[0]?.key} inline>
@@ -176,6 +181,7 @@ export function NativeStackHeader({
   return (
     <>
       <Stack.Screen options={screenOptions} />
+      {search ? <NativeHeaderSearchBar search={search} /> : null}
       {iconsReady && leftItems.length > 0 ? (
         <Stack.Toolbar placement="left">{leftItems.map(renderItem)}</Stack.Toolbar>
       ) : null}
@@ -183,5 +189,29 @@ export function NativeStackHeader({
         <Stack.Toolbar placement="right">{items.map(renderItem)}</Stack.Toolbar>
       ) : null}
     </>
+  )
+}
+
+/** UISearchController under the large title on iOS; the Material top app bar's search on Android. */
+function NativeHeaderSearchBar({ search }: { search: ScreenHeaderSearch }) {
+  const colors = useMobileColors()
+  const { onChangeText } = search
+  const onChange = useCallback(
+    (event: { nativeEvent: { text: string } }) => onChangeText(event.nativeEvent.text),
+    [onChangeText]
+  )
+  return (
+    <Stack.SearchBar
+      ref={search.ref}
+      placeholder={search.placeholder}
+      onChangeText={onChange}
+      {...(Platform.OS === 'android'
+        ? {
+            textColor: colors.textPrimary,
+            hintTextColor: colors.textSecondary,
+            headerIconColor: colors.textPrimary
+          }
+        : null)}
+    />
   )
 }

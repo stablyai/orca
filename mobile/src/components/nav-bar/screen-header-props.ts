@@ -1,3 +1,5 @@
+import type { RefObject } from 'react'
+import type { SearchBarCommands } from 'react-native-screens'
 import type { AppIcon } from '../icons/app-icon-types'
 import type { MenuItem } from '../menu/native-menu-items'
 
@@ -21,6 +23,8 @@ export type ScreenHeaderAction =
       label: string
       /** Groups become the menu's sections. */
       menu: readonly (readonly MenuItem[])[]
+      /** A count on the icon, e.g. filters that differ from the defaults; native header only. */
+      badge?: number
       testID?: string
     }
 
@@ -36,6 +40,15 @@ export type ScreenHeaderProps = {
   subtitle?: ScreenHeaderSubtitle
   /** Makes the title a button, e.g. one that opens the item's details. */
   onTitlePress?: () => void
+  /** The native header's search field; web screens draw their own. */
+  search?: ScreenHeaderSearch
+}
+
+export type ScreenHeaderSearch = {
+  placeholder: string
+  onChangeText: (text: string) => void
+  /** Clears the field when the screen resets the query itself. */
+  ref?: RefObject<SearchBarCommands | null>
 }
 
 export type ScreenHeaderSubtitle = { text: string; dotColor?: string }

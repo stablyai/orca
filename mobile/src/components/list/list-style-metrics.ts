@@ -20,8 +20,6 @@ export type ListStyleMetrics = {
   /** The pressed row ripples instead of filling. */
   readonly ripple: boolean
   readonly title: TextStyle
-  /** The title of a row that also carries a subtitle. */
-  readonly titleWithSubtitleWeight: TextStyle['fontWeight']
   readonly subtitle: TextStyle
   readonly value: TextStyle
   readonly header: TextStyle
@@ -41,7 +39,6 @@ export const listStyleMetrics: ListStyleMetrics = {
   separators: true,
   ripple: false,
   title: { fontSize: 15 },
-  titleWithSubtitleWeight: '500',
   subtitle: { fontSize: 13 },
   value: { fontSize: 15 },
   header: { fontSize: 13, fontWeight: '500' },
