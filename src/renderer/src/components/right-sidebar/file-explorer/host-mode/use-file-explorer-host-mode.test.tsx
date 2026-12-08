@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore, type StoreApi } from 'zustand/vanilla'
@@ -15,6 +15,7 @@ type FakeState = {
     { targetLabels: Map<string, string>; removedTargetLabels: Map<string, string> }
   >
   fileSearchStateByWorktree: Record<string, { seedRequestId?: number; focusRequestId?: number }>
+  pendingExplorerReveal: { worktreeId: string; filePath: string; requestId: number } | null
 }
 
 let mockStore: StoreApi<FakeState>
@@ -54,8 +55,18 @@ vi.mock('./use-file-explorer-host-browser', () => ({
 let root: Root
 let latest: FileExplorerHostMode
 
+// The Host mode state each reveal request was first handled under, as the tree's reveal effect sees it.
+let revealsSeenWhileHostActive: boolean[] = []
+
 function Harness({ worktreeId = 'wt-1' }: { worktreeId?: string }): null {
   latest = useFileExplorerHostMode({ activeWorktreeId: worktreeId, worktreePath: '/repo' })
+  const reveal = useStore(mockStore, (state) => state.pendingExplorerReveal)
+  const { active } = latest
+  useEffect(() => {
+    if (reveal) {
+      revealsSeenWhileHostActive.push(active)
+    }
+  }, [reveal, active])
   return null
 }
 
@@ -66,8 +77,10 @@ beforeEach(async () => {
     sshTargetLabels: new Map(),
     runtimeEnvironments: [],
     sshStateByEnvironment: new Map(),
-    fileSearchStateByWorktree: {}
+    fileSearchStateByWorktree: {},
+    pendingExplorerReveal: null
   }))
+  revealsSeenWhileHostActive = []
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: { fs: { browseHostDir: vi.fn(), resolveHostBrowseEntry: vi.fn() } }
@@ -99,6 +112,33 @@ describe('useFileExplorerHostMode', () => {
       })
     )
     expect(latest.active).toBe(false)
+  })
+
+  it('returns to Project mode before the tree handles a Reveal in Explorer request', async () => {
+    await act(async () => latest.enter())
+    expect(latest.active).toBe(true)
+
+    await act(async () =>
+      api().setState({
+        pendingExplorerReveal: { worktreeId: 'wt-1', filePath: '/repo/src/a.ts', requestId: 1 }
+      })
+    )
+
+    expect(latest.active).toBe(false)
+    expect(revealsSeenWhileHostActive, 'the reveal is first handled uncovered').toEqual([false])
+    expect(api().getState().pendingExplorerReveal?.requestId, 'the request is left to land').toBe(1)
+  })
+
+  it('ignores reveal requests for other workspaces', async () => {
+    await act(async () => latest.enter())
+
+    await act(async () =>
+      api().setState({
+        pendingExplorerReveal: { worktreeId: 'wt-2', filePath: '/other/a.ts', requestId: 1 }
+      })
+    )
+
+    expect(latest.active).toBe(true)
   })
 
   it('ignores search requests for other workspaces', async () => {
