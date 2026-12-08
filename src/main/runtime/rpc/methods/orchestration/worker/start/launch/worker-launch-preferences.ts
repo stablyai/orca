@@ -126,8 +126,13 @@ export function settleWorkerLaunchPreferencesForMode(
   if (!inheritedLaunchPreferences) {
     throw new OrchestrationError('capability_unsupported', message)
   }
+  // Only the model and effort are dropped: a copy still starts as itself.
+  const agentCopy = launch.preferences?.agentCopy
   return {
-    launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent }) },
+    launch: {
+      preferences: agentCopy ? { agentCopy } : undefined,
+      receipt: createWorkerLaunchReceipt({ agent })
+    },
     warning: joinWorkerStartWarnings(
       warning,
       formatDroppedRetryLaunchWarning(launch.preferences, message)
