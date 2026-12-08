@@ -56,6 +56,7 @@ export function createPluginSourceTranspileClient(
   const idleTeardownMs = options.idleTeardownMs ?? WORKER_IDLE_TEARDOWN_MS
   let worker: PluginSourceTranspileWorker | null = null
   let workerReady = false
+  let detachWorkerLifecycle: (() => void) | null = null
   let nextId = 0
   let pendingCount = 0
   let idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -68,6 +69,20 @@ export function createPluginSourceTranspileClient(
     }
   }
 
+  const discardWorker = (target: PluginSourceTranspileWorker, terminate: boolean): void => {
+    if (worker !== target) {
+      return
+    }
+    clearIdleTimer()
+    detachWorkerLifecycle?.()
+    detachWorkerLifecycle = null
+    worker = null
+    workerReady = false
+    if (terminate) {
+      void target.terminate().catch(() => {})
+    }
+  }
+
   const scheduleIdleTeardown = (): void => {
     clearIdleTimer()
     if (!worker || pendingCount > 0 || idleTeardownMs <= 0) {
@@ -76,10 +91,7 @@ export function createPluginSourceTranspileClient(
     idleTimer = setTimeout(() => {
       idleTimer = null
       if (worker && pendingCount === 0) {
-        const stale = worker
-        worker = null
-        workerReady = false
-        void stale.terminate()
+        discardWorker(worker, true)
       }
     }, idleTeardownMs)
     idleTimer.unref?.()
@@ -91,7 +103,17 @@ export function createPluginSourceTranspileClient(
       let active: PluginSourceTranspileWorker
       try {
         if (!worker) {
-          worker = createWorker()
+          const created = createWorker()
+          // Watch the warm worker across idle gaps so an unexpected exit or error never leaves a dead handle cached or throws uncaught.
+          const onWorkerExit = (): void => discardWorker(created, false)
+          const onWorkerError = (): void => discardWorker(created, true)
+          created.on('exit', onWorkerExit)
+          created.on('error', onWorkerError)
+          detachWorkerLifecycle = () => {
+            created.off('exit', onWorkerExit)
+            created.off('error', onWorkerError)
+          }
+          worker = created
           workerReady = false
         }
         active = worker
@@ -101,15 +123,18 @@ export function createPluginSourceTranspileClient(
         resolve({ ok: false, message: error instanceof Error ? error.message : String(error) })
         return
       }
-      const finish = (result: PluginSourceTranspiled, discardWorker: boolean): void => {
+      let settled = false
+      const finish = (result: PluginSourceTranspiled, shouldDiscardWorker: boolean): void => {
+        if (settled) {
+          return
+        }
+        settled = true
         clearTimeout(timer)
         active.off('message', onMessage)
         active.off('error', onFailure)
         active.off('exit', onFailure)
-        if (discardWorker && worker === active) {
-          worker = null
-          workerReady = false
-          void active.terminate()
+        if (shouldDiscardWorker) {
+          discardWorker(active, true)
         }
         resolve(result)
       }
@@ -147,7 +172,11 @@ export function createPluginSourceTranspileClient(
       active.on('message', onMessage)
       active.on('error', onFailure)
       active.on('exit', onFailure)
-      active.postMessage(request)
+      try {
+        active.postMessage(request)
+      } catch (error) {
+        onFailure(error)
+      }
     })
 
   return (relativePath, source) => {
@@ -162,7 +191,7 @@ export function createPluginSourceTranspileClient(
           scheduleIdleTeardown()
         }
       })
-    queue = result
+    queue = result.catch(() => {})
     return result
   }
 }
