@@ -93,4 +93,28 @@ describe('Git Bash probe for agent terminal launches', () => {
       expect(created.launchRuntime?.platform).toBe('linux')
     }
   )
+
+  it('still waits for the Git Bash probe before a Windows-host launch', async () => {
+    setHostPlatform('win32')
+    gitBashProbe.access.mockReturnValueOnce(
+      new Promise<void>((_resolve, reject) => {
+        releaseProbe = () => reject(NO_SUCH_FILE)
+      })
+    )
+    let settled = false
+
+    const launch = createAgentTerminal(
+      folderScope('C:\\Users\\me\\repo'),
+      settingsWith({ terminalWindowsShell: 'git-bash' })
+    ).finally(() => {
+      settled = true
+    })
+    // Let every step that doesn't wait on the probe run before checking.
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(gitBashProbe.access).toHaveBeenCalled()
+    expect(settled).toBe(false)
+
+    releaseProbe?.()
+    expect((await launch).launchRuntime?.platform).toBe('win32')
+  })
 })
