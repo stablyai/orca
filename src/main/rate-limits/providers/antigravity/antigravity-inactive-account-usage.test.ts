@@ -179,29 +179,26 @@ describe('antigravity-inactive-account-usage', () => {
 
   it('cleans up private home even when runner throws and skips win32', async () => {
     let privateHome = ''
-    const runner = makeRunner(async (_args, _timeoutMs, opts) => {
+    const runner = makeRunner(async (_a, _t, opts) => {
       privateHome = opts?.env?.HOME ?? ''
       throw new Error('process died mid-step')
     })
-
     await expect(
       fetchInactiveAntigravityAccountUsage(
         { id: 'acct-err', credentials: makeCredential() },
         runner,
-        {
-          usageRootDir: usageRoot
-        }
+        { usageRootDir: usageRoot }
       )
     ).rejects.toThrow('process died mid-step')
     await expect(lstat(privateHome)).rejects.toThrow()
-
     const winSpy = vi.fn()
-    const winResult = await fetchInactiveAntigravityAccountUsage(
-      { id: 'acct-win', credentials: makeCredential() },
-      { ...makeRunner(winSpy), platform: 'win32' },
-      { usageRootDir: usageRoot }
-    )
-    expect(winResult).toEqual({ kind: 'skipped' })
+    expect(
+      await fetchInactiveAntigravityAccountUsage(
+        { id: 'acct-win', credentials: makeCredential() },
+        { ...makeRunner(winSpy), platform: 'win32' },
+        { usageRootDir: usageRoot }
+      )
+    ).toEqual({ kind: 'skipped' })
     expect(winSpy).not.toHaveBeenCalled()
   })
 
