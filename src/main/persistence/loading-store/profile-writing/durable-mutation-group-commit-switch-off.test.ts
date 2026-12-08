@@ -70,4 +70,36 @@ describe('durable mutation group commit switch-off gating', () => {
     expect(harness.store.getSettings().theme).toBe('light')
     expect(workspace).toBeTruthy()
   })
+
+  it('runs a close queued before a fatal freeze so it still reports PTYs to kill before failing at disk write', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const harness = await createMultiPartitionStore()
+      const gate = harness.authority.pause()
+      const trigger = harness.store.runDurableMutation(() => ({ value: 't0' }))
+      await gate.started.promise
+
+      const pFatal = harness.store.runDurableMutation(() => {
+        throw new Error('fatal_before_close')
+      })
+      const ptysToKill: string[] = []
+      const pQueuedClose = harness.store.runDurableMutation(() => {
+        // Matches closeTerminalSurface queued before a fatal throw: mutate runs and reports PTYs before writeToDiskAsync fails.
+        ptysToKill.push('pty-queued-close')
+        return { value: undefined }
+      })
+
+      gate.finish.resolve()
+      await trigger
+      const [fatalRes, closeRes] = await Promise.allSettled([pFatal, pQueuedClose])
+      expect(fatalRes.status).toBe('rejected')
+      expect(closeRes.status).toBe('rejected')
+      if (closeRes.status === 'rejected') {
+        expect(String(closeRes.reason)).toContain('fatal_before_close')
+      }
+      expect(ptysToKill).toEqual(['pty-queued-close'])
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
 })

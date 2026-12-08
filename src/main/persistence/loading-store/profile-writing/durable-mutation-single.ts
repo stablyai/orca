@@ -22,9 +22,6 @@ export async function executeSingleDurableMutation<T>(
   runner: DurableMutationBatchRunner
 ): Promise<T> {
   const { runtime } = context
-  if (runtime.fatalMutationError) {
-    throw runtime.fatalMutationError
-  }
   if (runtime.profileStateAuthority?.asynchronous) {
     runtime.profileStateAuthority.assertWritable()
   }
