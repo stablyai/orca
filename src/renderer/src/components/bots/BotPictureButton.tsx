@@ -1,6 +1,6 @@
 // A bot's picture, edited where it shows: a click opens the picture picker in a popover. A picture being
 // generated keeps going with the popover closed, the avatar veiled with a spinner, and lands on its own.
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
@@ -54,24 +54,20 @@ export function BotPictureButton({
           : t('settings.bots.avatarSlackNoteColor', 'Slack gets the picture, not the color.')}
       </p>
     ) : null
-  // Uploads counted when the last run was asked for: a picture taken in since wins.
-  const uploadsAtGenerate = useRef(0)
   // Above the popover, so a run outlives it. The picture made is uploaded by the request store, behind
   // the host's revision check; a host without it gets the picture only while the picker is open.
   const face = useGenerateFace(
-    (made) => {
-      if (canCheckRevision(bot)) {
+    (made, apply) => {
+      if (!apply || canCheckRevision(bot)) {
         return
       }
-      if (!open) {
-        failedForToast(bot.name)
-      } else if (picture.uploads() === uploadsAtGenerate.current) {
+      if (open) {
         picture.upload(made.png, -1)
+      } else {
+        failedForToast(bot.name)
       }
     },
-    () => {
-      uploadsAtGenerate.current = picture.uploads()
-    },
+    undefined,
     {
       owner: () => ({ kind: 'bot', bot }),
       background: true,

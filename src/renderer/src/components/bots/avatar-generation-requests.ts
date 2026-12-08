@@ -80,7 +80,7 @@ function land(request: Request, made: GeneratedAvatar): void {
   if (request.owner.kind === 'creating') {
     return
   }
-  request.host?.landed(made, false)
+  request.host?.landed(made, request.eligible)
   tryApply(request)
 }
 
