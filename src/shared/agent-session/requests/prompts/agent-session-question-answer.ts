@@ -185,7 +185,7 @@ export function isAgentSessionQuestionAnswered(
 ): boolean {
   return (
     answer.optionIds.length > 0 ||
-    (answer.attachments?.length ?? 0) > 0 ||
+    answer.attachments?.some((path) => path.trim().length > 0) === true ||
     (answer.other !== undefined &&
       (question.freeTextInput?.allowEmpty === true || answer.other.trim().length > 0))
   )
@@ -209,7 +209,10 @@ export function isValidAgentSessionQuestionAnswers(
       return false
     }
     const offered = new Set(question.options.map((option) => option.id))
-    if (answer.optionIds.some((optionId) => !offered.has(optionId))) {
+    if (
+      answer.optionIds.some((optionId) => !offered.has(optionId)) ||
+      new Set(answer.optionIds).size !== answer.optionIds.length
+    ) {
       return false
     }
     const hasOther =
@@ -223,7 +226,8 @@ export function isValidAgentSessionQuestionAnswers(
       attachments > 0 &&
       (question.freeTextInput?.typedValue ||
         attachments > AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS ||
-        new Set(answer.attachments).size !== attachments)
+        new Set(answer.attachments).size !== attachments ||
+        answer.attachments!.some((path) => path.trim().length === 0))
     ) {
       return false
     }
