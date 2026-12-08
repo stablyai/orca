@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { yieldAutoReleaseToWorkingAgent } from '../../terminal-authority/release/worker-terminal-auto-release-working-yield'
 import type { WorkerTerminalReleaseRuntime } from '../../terminal-authority/release/worker-terminal-release-runtime'
@@ -225,6 +225,33 @@ describe('worker terminal auto-release deferral bound', () => {
       expect(db.claimDueWorkerTerminalAutoReleases(expiry, () => true)).toBe(1)
       expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
     } finally {
+      db.close()
+    }
+  })
+
+  it('starts a bound when the user allows auto-close during a turn before any suspension', () => {
+    const db = new OrchestrationDb(':memory:')
+    const allowAt = T0 + MIN
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(allowAt)
+    try {
+      const resource = seedSettledWorker(db, 'ctx-reallow-unanchored')
+      db.armWorkerTerminalAutoReleaseStatement('ctx-reallow-unanchored', T0)
+      expect(db.keepWorkerTerminalOpen(PANE)).toBe(1)
+      const wakeTimes: (number | null)[] = []
+      db.workerTerminalAutoReleaseListener = () => {
+        expect(db.db.isTransaction).toBe(false)
+        wakeTimes.push(db.nextWorkerTerminalAutoReleaseAtMs())
+      }
+
+      expect(db.allowWorkerTerminalAutoClose(PANE, () => null)).toBe(1)
+
+      const expiry = allowAt + WORKER_AUTO_RELEASE_MAX_DEFERRAL_MS
+      expect(wakeTimes).toEqual([expiry])
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry - 1, () => true)).toBe(0)
+      expect(db.claimDueWorkerTerminalAutoReleases(expiry, () => true)).toBe(1)
+      expect(db.getWorkerTerminalResource(resource.id)?.release_state).toBe('requested')
+    } finally {
+      clock.mockRestore()
       db.close()
     }
   })
