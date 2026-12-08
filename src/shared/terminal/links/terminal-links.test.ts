@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import {
   TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES,
   columnForTerminalFileLinkTap
 } from './terminal-file-link-conformance'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import {
   extractTerminalFileLinkReadings,
   extractTerminalFileLinks,
@@ -490,6 +492,39 @@ describe('terminal path helpers', () => {
       ])
     }
   )
+
+  it.each([
+    ['see src/foo.ts#L10C5 ok', 'src/foo.ts', 10, 5, 'src/foo.ts#L10C5'],
+    ['see README.md#L10-L20 ok', 'README.md', 10, null, 'README.md#L10-L20'],
+    ['see docs/i18n.md#L10n-guide ok', 'docs/i18n.md', null, null, 'docs/i18n.md'],
+    ['see src/foo.ts:10#L0 ok', 'src/foo.ts', 10, null, 'src/foo.ts:10#L0']
+  ])(
+    'reads the #L fragment of plain-text path %j',
+    (lineText, pathText, line, column, displayText) => {
+      expect(extractTerminalFileLinks(lineText)).toMatchObject([
+        { pathText, line, column, displayText }
+      ])
+    }
+  )
+
+  it.each([
+    [['see src/components/Butt', 'on.tsx#L10 ok'], 10, null],
+    [['see src/components/Butt', 'on.tsx#L10C5'], 10, 5],
+    [['(src/components/Butt', 'on.tsx#L10-L20', ')'], 10, null],
+    [['(src/components/Butt', 'on.tsx#anchor', ')'], null, null],
+    [['(src/components/Butt', 'on.tsx#L10abc', ')'], null, null],
+    [['(src/components/Butt', `${' '.repeat(14)}on.tsx#L10abc)`], null, null]
+  ])('links the whole path hard-wrapped as %j', async (rows, line, column) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 2, y: 2 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column })
+    terminal.dispose()
+  })
 
   describe('plain-text file:// URIs', () => {
     it('does not also emit a bare-path link for the URI body', () => {

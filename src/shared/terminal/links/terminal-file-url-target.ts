@@ -1,4 +1,5 @@
 import {
+  LINE_HASH_FRAGMENT_SOURCE,
   parseLineColumn,
   parseLineHashFragment,
   type LineHashLocation
@@ -18,6 +19,9 @@ export type TerminalFileUrlTargetOptions = {
   /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
   allowedUncHost?: string | null
 }
+
+// Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
+export const TERMINAL_LINE_HASH_FRAGMENT = String.raw`#${LINE_HASH_FRAGMENT_SOURCE}(?![\p{L}\p{N}_\\/-])`
 
 /** Splits a trailing `#L<line>` fragment off a plain path; other `#` stay filename characters. */
 export function splitPathLineHash(
