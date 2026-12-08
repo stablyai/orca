@@ -230,4 +230,20 @@ describe('prepareStructuredWorkspaceAuthority', () => {
       seeded.cleanup()
     }
   })
+
+  it("refuses a moved project's id at a path this computer never reached it by", async () => {
+    const seeded = await seedRecordedWslMove()
+    try {
+      for (const workspaceId of ['repo-1::/home/dev/repo-1', 'repo-1::/anything']) {
+        const refused = await prepareStructuredWorkspaceAuthority(
+          storeWithRepos([]),
+          { executionHostId: 'local', wslDistro: null, workspaceId, workspaceKind: 'git-worktree' },
+          () => Promise.reject(new Error('unreachable'))
+        ).catch((error: unknown) => error)
+        expect(refused).toBeInstanceOf(StructuredWorkspaceUnavailable)
+      }
+    } finally {
+      seeded.cleanup()
+    }
+  })
 })

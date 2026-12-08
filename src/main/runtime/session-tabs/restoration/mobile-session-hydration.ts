@@ -1,4 +1,4 @@
-import { withRowlessWslMovedRepoIds } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { liveRepoIdsWithRowlessWslMoved } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   normalizeMobileSessionTabSelection,
   restoreLegacyMobileSessionNavigation
@@ -175,9 +175,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
       const ownerRepoId = splitWorktreeIdForFilesystem(entryWorktreeId)?.repoId
       if (ownerRepoId) {
         if (liveRepoIds === undefined) {
-          const knownRepos = this.store?.getRepos?.()
-          // A moved project's chats outlive its retained row; the record still names it.
-          liveRepoIds = knownRepos ? withRowlessWslMovedRepoIds(this.store, knownRepos) : null
+          liveRepoIds = liveRepoIdsWithRowlessWslMoved(this.store)
         }
         if (liveRepoIds && !liveRepoIds.has(ownerRepoId)) {
           continue
