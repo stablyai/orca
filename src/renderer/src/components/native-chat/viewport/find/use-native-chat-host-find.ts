@@ -53,7 +53,7 @@ type DrawnRange = { from: number; to: number }
 type SearchRequest = { search: NativeChatHostFind['search'] | undefined; query: string }
 type SearchAnswer = {
   request: SearchRequest
-  result: NativeChatFindResult | null
+  result: (NativeChatFindResult & { range: DrawnRange | undefined }) | null
 }
 
 /** The host counts settled messages; the renderer adds live prose and reveals host hits. */
@@ -232,7 +232,7 @@ export function useNativeChatHostFind({
           const full = await search({ query, range, anchor: range?.from }, signal)
           signal.throwIfAborted()
           searchedQueryRef.current = query
-          setAnswer({ request, result: full.complete ? full : null })
+          setAnswer({ request, result: full.complete ? { ...full, range } : null })
         })().catch((error: unknown) => fail(error, signal))
       },
       fresh ? REFRESH_DELAY_MS : QUERY_DELAY_MS
@@ -244,7 +244,7 @@ export function useNativeChatHostFind({
   }, [active, fail, search, request, query, range, settled])
 
   const merge = useMemo(
-    () => (result ? mergeNativeChatFindMatches(drawnMatches, result, itemOf) : null),
+    () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
   )
   const pendingPlace = hostActive?.answer === current ? hostActive.place : -1

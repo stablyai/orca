@@ -96,9 +96,11 @@ export type NativeChatFindMerge = {
   extrasAt: number[]
 }
 
+/** A settled row missing inside the answered range is not in the host total yet. */
 export function mergeNativeChatFindMatches(
   matches: readonly Range[],
   result: NativeChatFindResult,
+  answeredRange: NativeChatFindInput['range'],
   itemOf: ReadonlyMap<string, AgentJournalRenderItem>
 ): NativeChatFindMerge {
   const covered = new Map(result.covered.map((entry) => [entry.itemId, entry]))
@@ -127,8 +129,12 @@ export function mergeNativeChatFindMatches(
       hostBefore = entry.startIndex + entry.count
       // Place is fixed below, once every drawn-only match before it is known.
       merge.positions.push(occurrence < entry.count ? -2 - (entry.startIndex + occurrence) : -1)
-    } else if (itemId === null || settled) {
-      // Only live prose can add matches the host does not count.
+    } else if (
+      itemId === null ||
+      (item !== undefined &&
+        settled &&
+        (!answeredRange || item.sequence < answeredRange.from || item.sequence > answeredRange.to))
+    ) {
       merge.positions.push(-1)
     } else {
       merge.positions.push(hostBefore + merge.extrasAt.length)
