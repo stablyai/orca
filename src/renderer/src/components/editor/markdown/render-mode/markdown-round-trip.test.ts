@@ -312,3 +312,17 @@ describe('rich markdown link destinations', () => {
     expect(roundTripMarkdown(once)).toBe(saved)
   })
 })
+
+describe('rich markdown image destinations', () => {
+  it.each([
+    ['a space in the path', '![a](<https://a.b/my pic.png>)', '![a](<https://a.b/my pic.png>)'],
+    ['an unbalanced closing paren', '![a](https://a.b/x\\).png)', '![a](<https://a.b/x).png>)'],
+    ['a space in a relative name', '![a](<my pic.png>)', '![a](<my pic.png>)'],
+    ['balanced parens (control)', '![a](x_(1).png)', '![a](x_(1).png)'],
+    ['a plain path (control)', '![a](pic.png "t")', '![a](pic.png "t")']
+  ])('keeps the image source across a save with %s', (_name, source, saved) => {
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(saved)
+    expect(roundTripMarkdown(once)).toBe(saved)
+  })
+})

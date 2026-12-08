@@ -10,6 +10,7 @@ import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragrap
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
+import { renderImageMarkdown } from '../images/rich-markdown-image-markdown'
 import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { RichMarkdownTable } from '../tables/rich-markdown-table'
@@ -108,6 +109,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownClipboardLinkOrigin,
     // Load local images through IPC/blob URLs so dev-server cross-origin restrictions cannot block file URLs.
     Image.extend({
+      renderMarkdown: renderImageMarkdown,
       addStorage() {
         return {
           contextVersion: 0,
