@@ -19,6 +19,7 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
         return { activeView: state.previousViewBeforeSettings }
       }),
     settingsNavigationTarget: null,
+    settingsHistorySectionRequest: null,
     openSettingsTarget: (target) => {
       if (!isSettingsNavigationTarget(target)) {
         if (import.meta.env.DEV) {
