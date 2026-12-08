@@ -153,6 +153,30 @@ async function runChild(binary, native, projectRecords) {
         name: 'Error',
         message: 'journal conversion reader is no longer available'
       })
+      // One lane's backlog must not hold up the dispatcher: lane 1 answers while lane 0 works.
+      const records = { kind: 'database', operation: { kind: 'records' } }
+      const backlog = Array.from({ length: 2000 }, () => ({
+        id: ++nextId,
+        lane: 0,
+        operation: records
+      }))
+      const idle = { id: ++nextId, lane: 1, operation: records }
+      let answered = 0
+      let answeredBeforeIdle
+      const drained = nextMessage((msg) => {
+        if (msg.id === idle.id) {
+          answeredBeforeIdle = answered
+        } else {
+          answered += 1
+        }
+        return answered === backlog.length && answeredBeforeIdle !== undefined
+      })
+      for (const message of [...backlog, idle]) {
+        child.send(message)
+      }
+      await drained
+      assert(answeredBeforeIdle < 1000, `idle lane waited for ${answeredBeforeIdle} replies`)
+
       for (const unsupported of [{ kind: 'future-unknown-op' }]) {
         const id = ++nextId
         const replyPromise = nextMessage((msg) => msg.id === id)

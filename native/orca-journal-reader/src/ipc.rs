@@ -133,7 +133,7 @@ fn serve(
     std::thread::scope(|scope| -> io::Result<()> {
         let mut senders = Vec::with_capacity(READER_COUNT);
         for (conn, generation) in connections.into_iter().zip(&generations) {
-            let (sender, receiver) = mpsc::sync_channel::<(usize, Value)>(64);
+            let (sender, receiver) = mpsc::channel::<(usize, Value)>();
             senders.push(sender);
             let writer = &writer;
             let orig_path = original_path.clone();

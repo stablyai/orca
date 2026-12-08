@@ -116,6 +116,43 @@ export function seedPointStatus(db) {
       '{"messageId":"q-stat-1","position":1,"body":{"kind":"message","role":"user","blocks":[{"type":"text","text":"Next queued"}]},"fingerprint":"qfp","state":"waiting","holdReason":null,"returnedReason":null,"returnedRejection":null,"consumedAs":null,"queuedAt":{"epoch":"epoch-stat","sequence":5},"deliveryMode":"steer"}'
     );
   `)
+  seedUnreachedHistory(db)
+}
+
+/** The newest rows decide every walk, so older unreadable payloads must never be loaded. */
+function seedUnreachedHistory(db) {
+  db.prepare(`INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES ('sess-lazy', 'ws-1', 'epoch-lazy', 1, 6, 1, 6000, 20)`).run()
+  const insert = db.prepare(`INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, prompt, turn_id, turn_scope_kind, turn_marker,
+      assistant_prose, payload_json
+    ) VALUES ('sess-lazy', 'epoch-lazy', ?, 20, ?, 0, ?, 1, 0, 1, ?, ?, ?, ?, 'thread', ?, ?, ?)`)
+  const add = (id, sequence, columns, body) => {
+    const { kind, role = null, prompt = 0, turnId = null, prose = 0 } = columns
+    const payload = body
+      ? JSON.stringify({
+          itemId: id,
+          sequence,
+          sequenceIndex: 0,
+          revision: 1,
+          observedAt: sequence,
+          turnScope: { kind: 'thread' },
+          body
+        })
+      : 'unreadable'
+    const marker = turnId ? 1 : 0
+    insert.run(id, sequence, sequence, kind, role, prompt, turnId, marker, prose, payload)
+  }
+  const message = (role, text) => ({ kind: 'message', role, blocks: [{ type: 'text', text }] })
+  const turn = { kind: 'turn', turnId: 't-new', state: 'completed', outcome: 'success' }
+  add('old-turn', 1, { kind: 'turn', turnId: 't-old' })
+  add('old-prose', 2, { kind: 'message', role: 'assistant', prose: 1 })
+  add('old-prompt', 3, { kind: 'message', role: 'user', prompt: 1 })
+  add('new-prompt', 4, { kind: 'message', role: 'user', prompt: 1 }, message('user', 'Go'))
+  add('new-turn', 5, { kind: 'turn', turnId: 't-new' }, turn)
+  add('new-prose', 6, { kind: 'message', role: 'assistant', prose: 1 }, message('assistant', 'Ok'))
 }
 
 const pt = (kind, fields = {}, sessionId = 'sess-stat') => ({
@@ -147,6 +184,7 @@ export const POINT_STATUS_OPERATIONS = [
   pt('status-indicators', { input: { start: 0, floor: 0 } }),
   pt('status-state', { currentFence: 20 }),
   pt('status-state', { currentFence: 15 }, 'sess-ul'),
+  pt('status-state', { currentFence: 20 }, 'sess-lazy'),
   pt('usage-limit-cut', {}, 'sess-ul'),
   pt('usage-limit-cut-bounded', { maxRows: 10 }, 'sess-ul'),
   pt('usage-limit-cut-bounded', { maxRows: 1 }, 'sess-ul'),

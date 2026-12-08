@@ -197,6 +197,26 @@ export function seedNewerLegacySession(legacyPath) {
   db.prepare(
     'INSERT INTO journal_rows VALUES (\'sess-leg-newer\', \'ep-n\', 1, 10, \'{"v":999,"kind":"future"}\')'
   ).run()
+  // A known block with an undeclared key, and a queued card with a block tag this build lacks.
+  const body = (block) => ({ kind: 'message', role: 'user', blocks: [block] })
+  db.prepare("INSERT INTO journal_sessions VALUES ('sess-leg-block', 'ws-1', 'ep-b')").run()
+  db.prepare("INSERT INTO journal_rows VALUES ('sess-leg-block', 'ep-b', 1, 10, ?)").run(
+    JSON.stringify({
+      v: 4,
+      epoch: 'ep-b',
+      seq: 1,
+      fence: 1,
+      ts: 10,
+      kind: 'item',
+      itemId: 'orca:future-key',
+      revision: 1,
+      body: body({ type: 'text', text: 'hi', futureField: 1 })
+    })
+  )
+  db.prepare(
+    `INSERT INTO queued_messages (session_id,message_id,position,body_json,fingerprint,created_at,host_instance,state)
+     VALUES ('sess-leg-block','q-future',1,?,'fp',1,'h1','waiting')`
+  ).run(JSON.stringify(body({ type: 'future-block' })))
   db.close()
 }
 
@@ -267,6 +287,10 @@ export async function runLegacyFixtures(sendRpc) {
   assert.equal(newer.reply.type, 'failed')
   assert.equal(newer.reply.error?.sourceContent, 'journalWrittenByNewerOrca')
   out.push(newer.reply)
+
+  const block = await sendRpc({ kind: 'conversion-prepare', sessionId: 'sess-leg-block' })
+  assert.equal(block.reply.error?.sourceContent, 'journalWrittenByNewerOrca')
+  out.push(block.reply)
 
   return out
 }

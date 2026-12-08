@@ -4,6 +4,7 @@ use crate::legacy_storage::{
     has_table, is_sqlite_corruption, journal_legacy_chat_revision, journal_legacy_copy_source_key,
     OriginalConnection,
 };
+use crate::stored_message_body;
 use rusqlite::{params, types::ValueRef, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -1491,10 +1492,7 @@ pub fn parse_queued_message_row_from_sql(
     let Ok(body) = parse_json_str(&body_raw) else {
         return Ok(None);
     };
-    if body["kind"].as_str() != Some("message")
-        || body["role"].as_str() != Some("user")
-        || !body["blocks"].is_array()
-    {
+    if !stored_message_body::is_admissible(&body) || stored_message_body::declares_more(&body) {
         return Ok(None);
     }
     let hold_reason = str_col("hold_reason").filter(|r| !matches!(r.as_str(), "kept" | "stopped"));

@@ -19,7 +19,7 @@ use crate::point_inputs::{
 use crate::point_items::{newest_turn_or_clear, read_goal_items};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 const PAGE: usize = 128;
 const MAX_SAFE_INT: i64 = 9_007_199_254_740_991;
@@ -191,9 +191,6 @@ impl Pos {
             .cmp(&other.sequence)
             .then_with(|| self.sequence_index.cmp(&other.sequence_index))
             .then_with(|| self.ordinal.cmp(&other.ordinal))
-    }
-    fn tuple(self) -> (i64, i64, i64) {
-        (self.sequence, self.sequence_index, self.ordinal)
     }
 }
 
@@ -741,91 +738,40 @@ impl<'a> StatusContext<'a> {
         single: bool,
         max_rows: Option<usize>,
     ) -> Result<Vec<(Value, Pos)>, ReadError> {
-        if max_rows == Some(0) {
-            return Ok(Vec::new());
-        }
-        let mut preds: Vec<&str> = vec!["session_id=?", "epoch=?"];
-        if !raw {
-            preds.push("hidden=0");
-        }
-        preds.extend_from_slice(extra_preds);
-        let dir = if ascending { "ASC" } else { "DESC" };
-        let cmp = if ascending { ">" } else { "<" };
-        let order_sql = if raw {
-            format!("sequence {dir}, ordinal {dir}")
-        } else {
-            format!("sequence {dir}, sequence_index {dir}, ordinal {dir}")
+        let mut stream = ItemStream {
+            raw,
+            single,
+            max_rows,
+            ..self.item_stream(extra_preds, extra_params, indexed_by, ascending)
         };
-        let mut limit = if max_rows.is_some() { 1 } else { PAGE };
         let mut out = Vec::new();
-        let mut after: Option<Vec<i64>> = None;
-        let mut fetched = 0usize;
-        loop {
-            let page_limit = if single {
-                1
-            } else if let Some(mr) = max_rows {
-                limit.min(mr.saturating_sub(fetched))
-            } else {
-                limit
-            };
-            if page_limit == 0 {
-                break;
-            }
-            let cursor = match after {
-                Some(_) if raw => format!(" AND (sequence,ordinal){cmp}(?,?)"),
-                Some(_) => format!(" AND (sequence,sequence_index,ordinal){cmp}(?,?,?)"),
-                None => String::new(),
-            };
-            let sql = format!(
-                "SELECT item_id, sequence, sequence_index, ordinal FROM journal_items {indexed_by}
-                 WHERE {}{} ORDER BY {order_sql} LIMIT ?",
-                preds.join(" AND "),
-                cursor
-            );
-            let mut p: Vec<rusqlite::types::Value> =
-                vec![self.session.to_owned().into(), self.epoch.to_owned().into()];
-            p.extend(extra_params.iter().cloned());
-            if let Some(ref a) = after {
-                for &v in a {
-                    p.push(v.into());
-                }
-            }
-            p.push((page_limit as i64).into());
-            let mut batch: Vec<(String, Pos)> = Vec::new();
-            {
-                let mut stmt = self.conn.prepare_cached(&sql)?;
-                let mut rows = stmt.query(rusqlite::params_from_iter(p))?;
-                while let Some(r) = rows.next()? {
-                    batch.push((
-                        r.get(0)?,
-                        Pos {
-                            sequence: r.get(1)?,
-                            sequence_index: r.get(2)?,
-                            ordinal: r.get(3)?,
-                        },
-                    ));
-                }
-            }
-            fetched += batch.len();
-            let batch_len = batch.len();
-            let last_pos = batch.last().map(|b| b.1);
-            for (iid, pos) in batch {
-                if let Some(it) = self.item(&iid)? {
-                    out.push((it, pos));
-                }
-            }
-            if single || batch_len < page_limit || max_rows.is_some_and(|mr| fetched >= mr) {
-                break;
-            }
-            let Some(lp) = last_pos else { break };
-            limit = (limit * 8).min(PAGE);
-            after = Some(if raw {
-                vec![lp.sequence, lp.ordinal]
-            } else {
-                vec![lp.sequence, lp.sequence_index, lp.ordinal]
-            });
+        while let Some(row) = stream.next(self)? {
+            out.push(row);
         }
         Ok(out)
+    }
+
+    fn item_stream(
+        &self,
+        extra_preds: &[&str],
+        extra_params: &[rusqlite::types::Value],
+        indexed_by: &str,
+        ascending: bool,
+    ) -> ItemStream {
+        ItemStream {
+            raw: false,
+            preds: extra_preds.iter().map(|p| (*p).to_owned()).collect(),
+            params: extra_params.to_vec(),
+            indexed_by: indexed_by.to_owned(),
+            ascending,
+            single: false,
+            max_rows: None,
+            limit: PAGE,
+            fetched: 0,
+            after: None,
+            buffered: VecDeque::new(),
+            done: false,
+        }
     }
 
     fn status_inputs(&mut self, after_stop: Option<i64>) -> Result<Vec<Value>, ReadError> {
@@ -984,7 +930,7 @@ impl<'a> StatusContext<'a> {
         }
     }
 
-    fn failed_items(&mut self, floor: i64) -> Result<Vec<(Value, Pos)>, ReadError> {
+    fn failed_items(&mut self, floor: i64) -> Result<ItemStream, ReadError> {
         let mut cands: Vec<(String, Pos)> = Vec::new();
         for missing_seq in [true, false] {
             let mut after: Option<Vec<rusqlite::types::Value>> = None;
@@ -1061,13 +1007,11 @@ impl<'a> StatusContext<'a> {
             }
         }
         cands.sort_by(|a, b| b.1.cmp_pos(a.1));
-        let mut out = Vec::new();
-        for (id, pos) in cands {
-            if let Some(it) = self.item(&id)? {
-                out.push((it, pos));
-            }
-        }
-        Ok(out)
+        Ok(ItemStream {
+            buffered: cands.into(),
+            done: true,
+            ..self.item_stream(&[], &[], "", false)
+        })
     }
 
     fn has_request_item(&self) -> Result<bool, ReadError> {
@@ -3040,64 +2984,21 @@ fn read_status_state(
         .and_then(|(it, _)| it["sequence"].as_i64())
         .unwrap_or(0);
 
-    let turns = if floor > 0 {
-        let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
-            "INDEXED BY journal_items_root_turn_position"
-        } else {
-            "INDEXED BY journal_items_status_turn"
-        };
-        ctx.select_items(
-            false,
-            &["turn_id IS NOT NULL", "root=1", "sequence>?"],
-            &[floor.into()],
-            idx,
-            false,
-            false,
-            None,
-        )?
+    let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
+        "INDEXED BY journal_items_root_turn_position"
     } else {
-        let idx = if index_exists(ctx.conn, "journal_items_root_turn_position")? {
-            "INDEXED BY journal_items_root_turn_position"
-        } else {
-            "INDEXED BY journal_items_status_turn"
-        };
-        ctx.select_items(
-            false,
-            &["turn_id IS NOT NULL", "root=1"],
-            &[],
-            idx,
-            false,
-            false,
-            None,
-        )?
+        "INDEXED BY journal_items_status_turn"
     };
-    let users_unk = if floor > 0 {
-        ctx.select_items(
-            false,
-            &["prompt=1", "turn_scope_kind='unknown'", "sequence>?"],
-            &[floor.into()],
-            "",
-            false,
-            false,
-            None,
-        )?
-    } else {
-        ctx.select_items(
-            false,
-            &["prompt=1", "turn_scope_kind='unknown'"],
-            &[],
-            "",
-            false,
-            false,
-            None,
-        )?
+    let turns = ItemStream {
+        indexed_by: idx.to_owned(),
+        ..floor_stream(ctx, &["turn_id IS NOT NULL", "root=1"], floor)
     };
+    let users_unk = floor_stream(ctx, &["prompt=1", "turn_scope_kind='unknown'"], floor);
     let failed = ctx.failed_items(floor)?;
-    let mut merged = merge_newest(vec![turns, users_unk, failed]);
-    merged.dedup_by(|a, b| a.1.tuple() == b.1.tuple() && a.0["itemId"] == b.0["itemId"]);
+    let mut requests = Newest::new(ctx, vec![turns, users_unk, failed])?;
 
     let mut latest_request = Value::Null;
-    for (item, _) in merged {
+    while let Some((item, _)) = requests.next(ctx)? {
         let iid = item["itemId"].as_str().unwrap_or("");
         let sub = ctx
             .input_for_item(iid)?
@@ -3111,47 +3012,16 @@ fn read_status_state(
         }
     }
 
-    let asst_prose = if floor > 0 {
-        ctx.select_items(
-            false,
-            &[
-                "root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1",
-                "sequence>?",
-            ],
-            &[floor.into()],
-            "",
-            false,
-            false,
-            None,
-        )?
-    } else {
-        ctx.select_items(
-            false,
-            &["root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"],
-            &[],
-            "",
-            false,
-            false,
-            None,
-        )?
-    };
-    let users_all = if floor > 0 {
-        ctx.select_items(
-            false,
-            &["prompt=1", "sequence>?"],
-            &[floor.into()],
-            "",
-            false,
-            false,
-            None,
-        )?
-    } else {
-        ctx.select_items(false, &["prompt=1"], &[], "", false, false, None)?
-    };
-    let msg_cands = merge_newest(vec![asst_prose.clone(), users_all]);
+    let prose_preds =
+        ["root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"];
+    let streams = vec![
+        floor_stream(ctx, &prose_preds, floor),
+        floor_stream(ctx, &["prompt=1"], floor),
+    ];
+    let mut messages = Newest::new(ctx, streams)?;
     let mut assistant = String::new();
     let mut assistant_row: Option<(Value, Pos)> = None;
-    for row in msg_cands {
+    while let Some(row) = messages.next(ctx)? {
         let (ref it, _) = row;
         if is_command_row_ctx(ctx, it, floor)? || codex_browser_completion_title(it) {
             continue;
@@ -3170,7 +3040,8 @@ fn read_status_state(
     let mut quiet_answer = bot_session && is_quiet_bot_result(&assistant);
     if quiet_answer {
         assistant = String::new();
-        for (it, pos) in &asst_prose {
+        let mut prose_rows = floor_stream(ctx, &prose_preds, floor);
+        while let Some((ref it, ref pos)) = prose_rows.next(ctx)? {
             if is_command_row_ctx(ctx, it, floor)? {
                 continue;
             }
@@ -3539,10 +3410,154 @@ fn read_status_state(
     Ok(Value::Object(out))
 }
 
-fn merge_newest(pops: Vec<Vec<(Value, Pos)>>) -> Vec<(Value, Pos)> {
-    let mut all: Vec<(Value, Pos)> = pops.into_iter().flatten().collect();
-    all.sort_by(|a, b| b.1.cmp_pos(a.1));
-    all
+/// One newest-first or oldest-first walk; a payload is hydrated only when its row is reached.
+struct ItemStream {
+    raw: bool,
+    preds: Vec<String>,
+    params: Vec<rusqlite::types::Value>,
+    indexed_by: String,
+    ascending: bool,
+    single: bool,
+    max_rows: Option<usize>,
+    limit: usize,
+    fetched: usize,
+    after: Option<Pos>,
+    buffered: VecDeque<(String, Pos)>,
+    done: bool,
+}
+
+impl ItemStream {
+    fn next(&mut self, ctx: &mut StatusContext<'_>) -> Result<Option<(Value, Pos)>, ReadError> {
+        loop {
+            if let Some((id, pos)) = self.buffered.pop_front() {
+                if let Some(item) = ctx.item(&id)? {
+                    return Ok(Some((item, pos)));
+                }
+                continue;
+            }
+            if self.done {
+                return Ok(None);
+            }
+            self.fetch(ctx)?;
+        }
+    }
+
+    fn fetch(&mut self, ctx: &StatusContext<'_>) -> Result<(), ReadError> {
+        let page_limit = match self.max_rows {
+            _ if self.single => 1,
+            Some(max) => {
+                if self.fetched == 0 {
+                    self.limit = 1;
+                }
+                self.limit.min(max.saturating_sub(self.fetched))
+            }
+            None => self.limit,
+        };
+        if page_limit == 0 {
+            self.done = true;
+            return Ok(());
+        }
+        let mut preds = vec!["session_id=?", "epoch=?"];
+        if !self.raw {
+            preds.push("hidden=0");
+        }
+        preds.extend(self.preds.iter().map(String::as_str));
+        let dir = if self.ascending { "ASC" } else { "DESC" };
+        let cmp = if self.ascending { ">" } else { "<" };
+        let order = if self.raw {
+            format!("sequence {dir}, ordinal {dir}")
+        } else {
+            format!("sequence {dir}, sequence_index {dir}, ordinal {dir}")
+        };
+        let cursor = match self.after {
+            Some(_) if self.raw => format!(" AND (sequence,ordinal){cmp}(?,?)"),
+            Some(_) => format!(" AND (sequence,sequence_index,ordinal){cmp}(?,?,?)"),
+            None => String::new(),
+        };
+        let sql = format!(
+            "SELECT item_id, sequence, sequence_index, ordinal FROM journal_items {}
+             WHERE {}{cursor} ORDER BY {order} LIMIT ?",
+            self.indexed_by,
+            preds.join(" AND ")
+        );
+        let mut p: Vec<rusqlite::types::Value> =
+            vec![ctx.session.to_owned().into(), ctx.epoch.to_owned().into()];
+        p.extend(self.params.iter().cloned());
+        if let Some(after) = self.after {
+            p.push(after.sequence.into());
+            if !self.raw {
+                p.push(after.sequence_index.into());
+            }
+            p.push(after.ordinal.into());
+        }
+        p.push((page_limit as i64).into());
+        let mut stmt = ctx.conn.prepare_cached(&sql)?;
+        let mut rows = stmt.query(rusqlite::params_from_iter(p))?;
+        let mut count = 0usize;
+        while let Some(r) = rows.next()? {
+            let pos = Pos {
+                sequence: r.get(1)?,
+                sequence_index: r.get(2)?,
+                ordinal: r.get(3)?,
+            };
+            self.buffered.push_back((r.get(0)?, pos));
+            self.after = Some(pos);
+            count += 1;
+        }
+        self.fetched += count;
+        self.done = self.single
+            || count < page_limit
+            || self.max_rows.is_some_and(|max| self.fetched >= max);
+        self.limit = (self.limit * 8).min(PAGE);
+        Ok(())
+    }
+}
+
+fn floor_stream(ctx: &StatusContext<'_>, preds: &[&str], floor: i64) -> ItemStream {
+    let mut preds = preds.to_vec();
+    let mut params = Vec::new();
+    if floor > 0 {
+        preds.push("sequence>?");
+        params.push(floor.into());
+    }
+    ctx.item_stream(&preds, &params, "", false)
+}
+
+/// Merges newest-first streams, pulling from each only as far as the caller walks.
+struct Newest {
+    streams: Vec<ItemStream>,
+    heads: Vec<Option<(Value, Pos)>>,
+    taken: Option<usize>,
+}
+
+impl Newest {
+    fn new(ctx: &mut StatusContext<'_>, mut streams: Vec<ItemStream>) -> Result<Self, ReadError> {
+        let heads = streams
+            .iter_mut()
+            .map(|stream| stream.next(ctx))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            streams,
+            heads,
+            taken: None,
+        })
+    }
+
+    fn next(&mut self, ctx: &mut StatusContext<'_>) -> Result<Option<(Value, Pos)>, ReadError> {
+        if let Some(index) = self.taken.take() {
+            self.heads[index] = self.streams[index].next(ctx)?;
+        }
+        let mut winner: Option<(usize, Pos)> = None;
+        for (index, head) in self.heads.iter().enumerate() {
+            if let Some((_, pos)) = head {
+                if winner.is_none_or(|(_, best)| pos.cmp_pos(best).is_gt()) {
+                    winner = Some((index, *pos));
+                }
+            }
+        }
+        self.taken = winner.map(|(index, _)| index);
+        Ok(self.taken.and_then(|index| self.heads[index].take()))
+    }
 }
 
 fn is_command_row_ctx(
@@ -3660,21 +3675,10 @@ fn read_turn_failure(
         }
         return Ok(None);
     }
-    let users = if floor > 0 {
-        ctx.select_items(
-            false,
-            &["prompt=1", "sequence>?"],
-            &[floor.into()],
-            "",
-            false,
-            false,
-            None,
-        )?
-    } else {
-        ctx.select_items(false, &["prompt=1"], &[], "", false, false, None)?
-    };
+    let users = floor_stream(ctx, &["prompt=1"], floor);
     let failed = ctx.failed_items(floor)?;
-    for (it, _) in merge_newest(vec![users, failed]) {
+    let mut newest = Newest::new(ctx, vec![users, failed])?;
+    while let Some((it, _)) = newest.next(ctx)? {
         let iid = it["itemId"].as_str().unwrap_or("");
         let Some(d) = ctx.displayed(iid)? else {
             continue;

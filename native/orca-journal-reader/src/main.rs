@@ -43,6 +43,8 @@ mod record_snapshot;
 #[cfg(unix)]
 mod rewind_checkpoints;
 #[cfg(unix)]
+mod stored_message_body;
+#[cfg(unix)]
 mod stored_output;
 
 #[cfg(unix)]

@@ -8,6 +8,7 @@ use crate::journal_rules::{
 };
 use crate::legacy_proof::{parse_queued_message_row_from_sql, ParsedQueuedMessageRow};
 use crate::legacy_storage::is_sqlite_corruption;
+use crate::stored_message_body;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Map, Value};
 use std::borrow::Borrow;
@@ -2114,19 +2115,6 @@ fn known_body_kind(kind: &str) -> bool {
     )
 }
 
-fn known_block_type(t: &str) -> bool {
-    matches!(
-        t,
-        "text"
-            | "tool-call"
-            | "tool-result"
-            | "image-ref"
-            | "subagent-group"
-            | "subagent"
-            | "background-task"
-    )
-}
-
 fn item_body_declares_more(body: &Value) -> bool {
     let Some(o) = body.as_object() else {
         return false;
@@ -2144,27 +2132,11 @@ fn item_body_declares_more(body: &Value) -> bool {
 }
 
 fn message_body_declares_more(body: &Value) -> bool {
-    let Some(o) = body.as_object() else {
-        return false;
-    };
-    let Some(kind) = o.get("kind").and_then(Value::as_str) else {
-        return false;
-    };
-    if kind != "message" {
-        return o.get("kind").is_some_and(is_journal_tag);
+    let kind = body.get("kind");
+    if kind.and_then(Value::as_str) != Some("message") {
+        return kind.is_some_and(is_journal_tag);
     }
-    if let Some(Value::Array(blocks)) = o.get("blocks") {
-        for b in blocks {
-            if let Some(bo) = b.as_object() {
-                if let Some(t) = bo.get("type").and_then(Value::as_str) {
-                    if !known_block_type(t) && bo.get("type").is_some_and(is_journal_tag) {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    false
+    stored_message_body::declares_more(body)
 }
 
 fn drop_unusable_row_annotations(record: &mut Map<String, Value>) {
