@@ -264,6 +264,31 @@ describe('classifyTerminalStartFailure', () => {
     ).toEqual({ kind: 'unknown' })
   })
 
+  it('reads no hint whose wrapper end may belong to a raw path running onto later lines', () => {
+    expect(
+      causeOf(
+        new Error(
+          `Failed to spawn shell "/tmp/a": ${PTY_ALLOCATION_HINT} private\nzsh": posix_spawnp failed`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    expect(
+      causeOf(
+        new Error(
+          `Failed to spawn shell "/tmp/a\n${PTY_ALLOCATION_HINT}\nzsh": posix_spawnp failed`
+        )
+      )
+    ).toEqual({ kind: 'unknown' })
+    // A real multi-line hint after a wrapper that closes on its own line still counts.
+    expect(
+      causeOf(
+        new Error(
+          `Failed to spawn shell "/bin/zsh": ${LEGACY_PTY_ALLOCATION_HINT}\nposix_openpt failed`
+        )
+      )
+    ).toEqual({ kind: 'pty_allocation_limit' })
+  })
+
   it('reads a worded refusal only where its advice ends at its colon or a boundary', () => {
     for (const refusal of [
       { code: 'terminal_host_cap', inUse: 3, limit: 4 } as const,
