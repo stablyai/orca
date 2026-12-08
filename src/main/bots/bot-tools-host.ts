@@ -13,7 +13,6 @@ import type {
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { readClaudeInheritedTools } from './bot-tools-claude'
 import {
-  codexBotToolsThreadConfig,
   codexTakenToolProblems,
   codexTakenToolProblem,
   codexThread,
@@ -40,15 +39,8 @@ import {
 } from './bot-tools-home'
 import { readBotToolCredentialsReader } from './bot-tool-credentials-async'
 import { lostBotToolLoginProblems, lostBotToolLogins } from './tool-oauth/bot-tool-lost-login'
-import {
-  codexLoadedServers,
-  codexRefusedOf,
-  codexServerKinds,
-  type CodexServerKind
-} from './bot-tools-codex-conflicts'
 
 export { hasBotToolsCli, type BotToolsCli, type BotToolsFolder, type BotToolsHome }
-export { codexThread }
 
 const CLI_TIMEOUT_MS = 60_000
 
@@ -147,13 +139,12 @@ export async function botToolProblems(
   const lost = lostBotToolLoginProblems(scoped, await lostBotToolLogins(reader, scoped, signal))
   signal?.throwIfAborted()
   const taken = { ...lost, ...codexTakenToolProblems(scoped, ownerStdioNames) }
-  const candidates = scoped.filter((server) => !Object.hasOwn(taken, server.name))
   const skipCred = (id: string | undefined) =>
     Boolean(id && (reader.oauth(id) || reader.unreadable(id)))
-  const servers = candidates.filter((s) => !('url' in s && skipCred(s.credential)))
+  const servers = scoped.filter(
+    (s) => !Object.hasOwn(taken, s.name) && !('url' in s && skipCred(s.credential))
+  )
   // Another agent has no CLI check, so its rows show no problem, as a Claude or Codex row it confirmed.
-  // Nothing to check starts nothing: a signed-in tool's loaded-config clash shows only from a check
-  // that starts Codex for another tool anyway.
   if (servers.length === 0 || !hasBotToolsCli(cli)) {
     return taken
   }
@@ -178,31 +169,16 @@ export async function botToolProblems(
     launch.cli,
     CLI_TIMEOUT_MS,
     async (rpc) => {
-      const injected = codexServerKinds(codexBotToolsThreadConfig(launch.tools, new Set()))
-      const kinds = new Map<string, CodexServerKind>(
-        candidates.map((server) => [
-          server.name,
-          injected.get(server.name) ?? ('url' in server ? 'url' : 'command')
-        ])
-      )
-      const loaded = await codexLoadedServers(rpc, cli.folder)
-      const refused = loaded ? codexRefusedOf(loaded, kinds) : []
-      refused.forEach(recordRefused)
-      if ((remote && known.size > 0) || servers.every(({ name }) => known.has(name))) {
-        return { ...incomplete(), ...taken }
-      }
+      // A remote check starts no command, and the retry would start the owner's one of that name.
       const { threadId, leftOut } = await codexThread(
         rpc,
         launch.cli,
         launch.tools,
         ownerStdioNames,
-        {
-          refused,
-          onRefused: (name) => {
-            recordRefused(name)
-            if (remote) {
-              throw new BotFailureError('toolCodexCheckFailed')
-            }
+        (name) => {
+          recordRefused(name)
+          if (remote) {
+            throw new BotFailureError('toolCodexCheckFailed')
           }
         }
       )

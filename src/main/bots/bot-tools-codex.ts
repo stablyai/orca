@@ -10,11 +10,7 @@ import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bot
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
 import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
-import {
-  openWithoutRefusedCodexServers,
-  withoutCodexMcpConflicts,
-  withoutCodexServers
-} from './bot-tools-codex-conflicts'
+import { openWithoutRefusedCodexServers } from './bot-tools-codex-conflicts'
 
 /** A bot url server that Codex would merge into the owner's stdio server of the same name. */
 export function isTakenByCodexStdio(
@@ -57,35 +53,27 @@ export function codexBotToolsThreadConfig(
 
 const StartedThread = lazyZodSchema(() => z.object({ thread: z.object({ id: z.string() }) }))
 
-/** A tool check or sign-in leaves out the same loaded-config conflicts as a chat. */
+/**
+ * A thread in the bot folder with the bot's own servers, as its turns start one. A server Codex
+ * refuses to merge into its own of that name is left out, `onRefused` hears it, and the open retries.
+ */
 export async function codexThread(
   rpc: Pick<CodexAppServerRpc, 'request'>,
   cli: { folder: string },
   tools: SessionMcpTools,
   ownerStdioNames: ReadonlySet<string>,
-  fit: { refused?: readonly string[]; onRefused?: (name: string) => void } = {}
+  onRefused?: (name: string) => void
 ): Promise<{ threadId: string; leftOut: string[] }> {
-  const accountRefused = tools.servers
-    .filter((server) => isTakenByCodexStdio(server, ownerStdioNames))
-    .map(({ name }) => name)
-  const all = codexBotToolsThreadConfig(tools, ownerStdioNames)
-  const fitted = fit.refused
-    ? { threadConfig: withoutCodexServers(all, fit.refused), leftOut: [...fit.refused] }
-    : await withoutCodexMcpConflicts(rpc, cli.folder, all)
-  const refusedBeforeOpen = [...new Set([...accountRefused, ...fitted.leftOut])]
-  for (const name of refusedBeforeOpen) {
-    fit.onRefused?.(name)
-  }
   const { opened, leftOut } = await openWithoutRefusedCodexServers(
-    fitted.threadConfig,
+    codexBotToolsThreadConfig(tools, ownerStdioNames),
     (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
-    fit.onRefused
+    onRefused
   )
   const id = StartedThread.safeParse(opened).data?.thread.id
   if (!id) {
     throw new BotFailureError('toolCodexNoThread')
   }
-  return { threadId: id, leftOut: [...refusedBeforeOpen, ...leftOut] }
+  return { threadId: id, leftOut }
 }
 
 async function readCodexOwnerServers(

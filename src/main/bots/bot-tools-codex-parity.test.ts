@@ -26,6 +26,18 @@ const server = vi.hoisted(() => {
   return state
 })
 
+/** The first server the thread adds over a loaded one of the other kind. */
+function loadedClash(config: Record<string, unknown>): string | undefined {
+  for (const key of Object.keys(config)) {
+    const [, name, kind] = /^mcp_servers\.([^.]+)\.(url|command)$/.exec(key) ?? []
+    const own = name ? server.loaded[name] : null
+    if (typeof own === 'object' && own !== null && !(kind in own)) {
+      return name
+    }
+  }
+  return undefined
+}
+
 vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
   ...(await original<typeof SessionModule>()),
   runCodexAppServerSession: async (
@@ -41,10 +53,13 @@ vi.mock('../codex/app-server/codex-app-server-session', async (original) => ({
         if (own !== undefined) {
           return own
         }
-        if (method === 'config/read') {
-          return { config: { mcp_servers: server.loaded } }
-        }
         if (method === 'thread/start') {
+          const clash = loadedClash(params.config as Record<string, unknown>)
+          if (clash) {
+            // Codex's own refusal of a URL and a command merged under one name, either way round.
+            const text = `url is not supported for stdio\nin \`mcp_servers.${clash}\``
+            throw new CodexAppServerRequestError(method, -32600, text, text)
+          }
           return { thread: { id: 'thread' } }
         }
         if (method === 'mcpServerStatus/list') {
@@ -95,7 +110,9 @@ const taken = (name: string) => ({
 })
 const opens = () => server.calls.filter(({ method }) => method === 'thread/start')
 
-it('starts no Codex for signed-in-only URL tools, and shows their clash when it starts anyway', async () => {
+const methods = () => server.calls.map(({ method }) => method)
+
+it('starts no Codex for signed-in-only URL tools', async () => {
   await rm(cli.folder, { recursive: true, force: true })
   useBotToolCredentialsRoot(join(cli.folder, 'credentials'))
   installFakeSealingStore()
@@ -111,44 +128,46 @@ it('starts no Codex for signed-in-only URL tools, and shows their clash when it 
     grant: (current?.grant ?? 0) + 1,
     record: { resource: url, tokens: { access_token: 'fixture-token', token_type: 'bearer' } }
   }))
-  server.loaded = { notion: { command: 'owner-server' } }
   expect(await botToolProblems(cli)).toEqual({})
   expect(await botToolProblems(cli, { remote: true })).toEqual({})
   expect(server.sessions).toBe(0)
-
-  await addBotTool(cli, { name: 'docs', command: 'bot-server', args: [] })
-  expect(await botToolProblems(cli)).toEqual({ notion: taken('notion') })
-  expect(server.sessions).toBe(1)
-  expect(opens()).toHaveLength(1)
 })
 
-it('reports a loaded-config clash instead of the inherited server’s connected status', async () => {
+it('checks with one open and no config read when Codex accepts the thread', async () => {
+  expect(await botToolProblems(cli)).toEqual({})
+  expect(methods()).toEqual(['thread/start', 'mcpServerStatus/list'])
+})
+
+it('reports a server Codex refuses at open and checks the rest', async () => {
   server.loaded = { notion: { command: 'owner-server' } }
   expect(await botToolProblems(cli)).toEqual({ notion: taken('notion') })
   expect(opens().map(({ params }) => params.config)).toEqual([
+    {
+      'mcp_servers.notion.url': 'https://notion.example/mcp',
+      'mcp_servers.linear.url': 'https://linear.example/mcp'
+    },
     { 'mcp_servers.linear.url': 'https://linear.example/mcp' }
   ])
+  expect(methods()).not.toContain('config/read')
 })
 
 it('reports a bot command whose name belongs to a loaded URL server', async () => {
   await addBotTool(cli, { name: 'docs', command: 'bot-server', args: [] })
   server.loaded = { docs: { url: 'https://owner.example/mcp' } }
   expect(await botToolProblems(cli)).toEqual({ docs: taken('docs') })
-  expect(opens().map(({ params }) => params.config)).toEqual([
-    {
-      'mcp_servers.notion.url': 'https://notion.example/mcp',
-      'mcp_servers.linear.url': 'https://linear.example/mcp'
-    }
-  ])
+  expect(opens().at(-1)?.params.config).toEqual({
+    'mcp_servers.notion.url': 'https://notion.example/mcp',
+    'mcp_servers.linear.url': 'https://linear.example/mcp'
+  })
 })
 
-it('records a remote check’s loaded clash before declining to open its owner’s command', async () => {
+it('stops a remote check at a refusal rather than open its owner’s command', async () => {
   server.loaded = { notion: { command: 'owner-server' } }
   expect(await botToolProblems(cli, { remote: true })).toEqual({
     notion: taken('notion'),
     linear: { kind: 'unconfirmed' }
   })
-  expect(opens()).toEqual([])
+  expect(methods()).toEqual(['thread/start'])
 })
 
 it('retains a definitive clash when the next open fails for another reason', async () => {
@@ -171,25 +190,28 @@ it('retains a definitive clash when the next open fails for another reason', asy
   expect(opens()).toHaveLength(2)
 })
 
-it('Connect reports the loaded clash before opening or signing in the owner’s server', async () => {
+it('Connect opens once and signs in with no config read when Codex accepts the thread', async () => {
+  expect(await connectBotTool(cli.botId, 'notion', async () => cli)).toEqual({
+    authorizationUrl: 'https://auth.example/login'
+  })
+  expect(methods().slice(0, 2)).toEqual(['thread/start', 'mcpServer/oauth/login'])
+  expect(methods()).not.toContain('config/read')
+})
+
+it('Connect reports its server refused at open and never signs in', async () => {
   server.loaded = { notion: { command: 'owner-server' } }
   await expect(connectBotTool(cli.botId, 'notion', async () => cli)).rejects.toThrow(
     taken('notion').detail
   )
-  expect(server.calls.map(({ method }) => method)).toEqual(['config/read'])
+  expect(methods()).toEqual(['thread/start'])
 })
 
-it('Connect reports a conflict found at open before a retry can hide that reason', async () => {
-  server.answer = (method) => {
-    if (method === 'thread/start') {
-      const text = 'url is not supported for stdio\nin `mcp_servers.notion`'
-      throw new CodexAppServerRequestError(method, -32600, text, text)
-    }
-    return undefined
-  }
-  await expect(connectBotTool(cli.botId, 'notion', async () => cli)).rejects.toThrow(
-    taken('notion').detail
-  )
-  expect(opens()).toHaveLength(1)
-  expect(server.calls.map(({ method }) => method)).not.toContain('mcpServer/oauth/login')
+it('Connect still signs in when Codex refuses another of the bot’s servers', async () => {
+  server.loaded = { linear: { command: 'owner-server' } }
+  await connectBotTool(cli.botId, 'notion', async () => cli)
+  expect(opens()).toHaveLength(2)
+  expect(server.calls[2]).toEqual({
+    method: 'mcpServer/oauth/login',
+    params: { name: 'notion', threadId: 'thread' }
+  })
 })
