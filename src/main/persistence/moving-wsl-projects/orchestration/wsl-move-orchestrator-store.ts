@@ -69,7 +69,7 @@ const stateSchema = lazyZodSchema(() =>
         'finish-pending'
       ]),
       until: z.number().optional(),
-      cause: z.enum(['released-here', 'removed']).optional(),
+      cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
       stateLost: z.literal(true).optional()
     }),
     z.object({
@@ -89,7 +89,18 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    // An answer this build can't read is dropped, never the record; the parked state still holds.
+    answer: z
+      .discriminatedUnion('choice', [
+        z.object({ choice: z.literal('not-now'), until: z.number() }),
+        z.object({ choice: z.literal('not-asked') })
+      ])
+      .nullable()
+      .optional()
+      .catch(undefined),
+    // Telemetry only; lenient, so a bad value reads as absent rather than dropping the record.
+    userAsked: z.literal(true).optional().catch(undefined)
   })
 )
 

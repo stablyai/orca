@@ -38,6 +38,10 @@ export type AppApi = {
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void>
+  /** Whether the installed app bundle differs from the one this process launched from. */
+  isInstalledBundleReplaced: () => Promise<boolean>
+  /** Main window only: a space or pop-out window asked to restart. */
+  onRestartRequested: (callback: () => void) => () => void
   /** Ordinary user quit, like the app menu Quit; close guards may cancel it. */
   quit: () => Promise<void>
   /** Main classifies teardown before Electron emits process-gone events. */

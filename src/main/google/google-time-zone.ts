@@ -53,23 +53,54 @@ export function windowBound(value: string, timeZone: string, end: boolean): stri
   if (DATE.test(trimmed)) {
     return zonedMidnight(end ? addDays(trimmed, 1) : trimmed, timeZone)
   }
-  const ms = timeInstant(trimmed, timeZone)
+  // Why: a window bound at a skipped clock (02:30 as daylight saving starts) still has a clear
+  // edge: the jump, since every instant before it reads earlier and every one after reads later.
+  const ms = timeInstant(trimmed, timeZone, 'jump')
   // Why: Google's timeMin/timeMax need RFC 3339; this also turns -0500 into a form it takes.
   return ms === null ? null : new Date(ms).toISOString()
 }
 
 /** The instant a time names: a bare wall-clock time is read in the zone, otherwise it needs an
- *  offset. Null when it is neither, or not a real clock time. */
-export function timeInstant(value: string, timeZone: string): number | null {
+ *  offset. Null when it is neither, or not a real clock time. A clock the zone skips is null too,
+ *  unless `skipped` is 'jump', which reads it as the instant the clocks jump past it. */
+export function timeInstant(
+  value: string,
+  timeZone: string,
+  skipped: 'reject' | 'jump' = 'reject'
+): number | null {
   const local = LOCAL_TIME.exec(value)
   if (local?.[1] && local[2]) {
+    const wall = Date.parse(`${local[1]}T${local[2]}:00Z`)
     // Why: a clock like 25:00 would otherwise reach Intl in zonedInstant and throw a RangeError.
-    return Number.isNaN(Date.parse(`${local[1]}T${local[2]}:00Z`))
-      ? null
-      : zonedInstant(local[1], local[2], timeZone)
+    if (Number.isNaN(wall)) {
+      return null
+    }
+    const ms = zonedInstant(local[1], local[2], timeZone)
+    // A clock the zone skips (02:30 as daylight saving starts) reads back as another clock.
+    if (ms + zoneOffsetMs(ms, timeZone) === wall) {
+      return ms
+    }
+    return skipped === 'jump' ? clockJump(wall, ms, timeZone) : null
   }
   const ms = TIME_WITH_OFFSET.test(value) ? Date.parse(value) : Number.NaN
   return Number.isNaN(ms) ? null : ms
+}
+
+/** The first instant whose wall clock reads at or after a skipped `wall`: the clock change itself.
+ *  `guess` is zonedInstant's answer, which lands on one side of the change. */
+function clockJump(wall: number, guess: number, timeZone: string): number {
+  const other = wall - zoneOffsetMs(guess, timeZone)
+  let before = Math.min(guess, other)
+  let after = Math.max(guess, other)
+  while (after - before > 1000) {
+    const mid = before + Math.floor((after - before) / 2000) * 1000
+    if (mid + zoneOffsetMs(mid, timeZone) < wall) {
+      before = mid
+    } else {
+      after = mid
+    }
+  }
+  return after
 }
 
 /** How far the zone's wall clock is ahead of UTC at an instant, in ms. */

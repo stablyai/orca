@@ -1,8 +1,6 @@
 import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
-
-export type { AcpRelayedProcess }
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
 import type { AcpPendingCalls } from '../transport/acp-pending-calls'
 import {
@@ -262,6 +260,12 @@ export class AcpKeptSession {
   openWork(group: string, ended = false): string[] {
     const work = ended ? this.child.attachResult?.endedWork : this.child.attachResult?.openWork
     return (work?.[group] ?? []).flatMap((key) => key[0] ?? [])
+  }
+
+  /** True when the daemon did not carry a tracked open-work snapshot from the prior detach. */
+  get openWorkUntracked(): boolean {
+    const result = this.child.attachResult
+    return !result?.openWork || result.openWorkTracked !== true || !('task' in result.openWork)
   }
 
   /** Lets the held output through once the chat can route it. */

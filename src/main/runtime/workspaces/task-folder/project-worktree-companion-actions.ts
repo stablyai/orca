@@ -4,10 +4,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import type { Store } from '../../../persistence/loading-store/store'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 
 const MAX_DIFF_PREVIEW_BYTES = 48_000
+// Desktop Store or a host runtime's store: both answer host-qualified worktree metadata.
+type CompanionMetaStore = Parameters<typeof readWorktreeMetaForHost>[0]
 
 async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promise<string> {
   const fh = await fs.open(filePath, 'r')
@@ -21,7 +22,7 @@ async function readBoundedUtf8Prefix(filePath: string, maxBytes: number): Promis
 }
 
 export async function commitCompanionMember(args: {
-  store: Pick<Store, 'getWorktreeMetaForHost'>
+  store: CompanionMetaStore
   worktreeId: string
   memberRootPath: string
   message: string
@@ -178,7 +179,7 @@ function extractDestinationBranch(refspec: string, fallbackBranch: string): stri
 }
 
 export async function pushCompanionMember(args: {
-  store: Pick<Store, 'getWorktreeMetaForHost'>
+  store: CompanionMetaStore
   worktreeId: string
   memberRootPath: string
 }): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
@@ -259,7 +260,7 @@ export async function pushCompanionMember(args: {
 }
 
 export async function getCompanionFileDiff(args: {
-  store: Pick<Store, 'getWorktreeMetaForHost'>
+  store: CompanionMetaStore
   worktreeId: string
   memberRootPath: string
   filePath: string
