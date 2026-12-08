@@ -21,6 +21,19 @@ describe('toLocalWslDropPath', () => {
     expect(toLocalWslDropPath(input, { distro })).toBe(input)
   })
 
+  it('maps a drive path without `process`, as in the sandboxed renderer', () => {
+    const realProcess = globalThis.process
+    // Restored synchronously in finally, before vitest itself needs `process` again.
+    Reflect.set(globalThis, 'process', undefined)
+    let mapped: string
+    try {
+      mapped = toLocalWslDropPath('C:\\x\\a\uF05Cb.txt', { distro: 'Ubuntu' })
+    } finally {
+      globalThis.process = realProcess
+    }
+    expect(mapped).toBe('/mnt/c/x/a\\b.txt')
+  })
+
   it.each(['\\\\fileserver\\share\\doc.txt', '//fileserver/share/doc.txt', '\\\\?\\C:\\x\\y.txt'])(
     'leaves the non-WSL UNC path %s unchanged',
     (input) => {

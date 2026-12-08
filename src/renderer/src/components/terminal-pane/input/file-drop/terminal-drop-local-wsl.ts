@@ -2,7 +2,7 @@ import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/prefligh
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import {
   parseWslUncPath,
-  toLinuxPath,
+  windowsDrivePathToLinux,
   wslUncPathToLinux
 } from '../../../../../../shared/file-access/wsl-paths'
 import type { useAppStore } from '@/store/index'
@@ -36,8 +36,10 @@ export function toLocalWslDropPath(path: string, target: LocalWslDropTarget): st
     const linuxPath = target.distro ? wslUncPathToLinux(path, target.distro) : null
     return linuxPath ?? path
   }
-  if (/^[A-Za-z]:[\\/]/.test(path)) {
-    return toLinuxPath(path)
+  // Why: the sandboxed renderer has no `process`, so avoid toLinuxPath's platform check.
+  const drivePath = windowsDrivePathToLinux(path)
+  if (drivePath !== null) {
+    return drivePath
   }
   // Why: a non-WSL UNC share has no /mnt mapping, so keep it as dropped.
   if (/^[\\/]{2}/.test(path)) {
