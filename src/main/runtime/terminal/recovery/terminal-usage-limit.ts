@@ -37,20 +37,6 @@ const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 type PaneOutcomeEntry = {
   stateStartedAt: number
   promise: Promise<TerminalLimitSwitchOutcome>
-  settled: boolean
-}
-const trimSettled = (map: Map<string, PaneOutcomeEntry>, max: number, keepKey?: string): void => {
-  if (map.size <= max) {
-    return
-  }
-  for (const [candidateKey, candidate] of map) {
-    if (candidate.settled && candidateKey !== keepKey) {
-      map.delete(candidateKey)
-      if (map.size <= max) {
-        break
-      }
-    }
-  }
 }
 
 const isAccountSpent = (
@@ -71,6 +57,7 @@ const isAccountSpent = (
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<string, PaneOutcomeEntry>()
+  private readonly settledOutcomeKeys = new Set<string>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchProvider,
     Promise<AutomaticAccountSwitchResult | undefined>
@@ -111,12 +98,7 @@ export class TerminalUsageLimit {
     ) {
       return
     }
-    const entry: PaneOutcomeEntry = {
-      stateStartedAt: row.stateStartedAt,
-      promise: Promise.resolve(UNMOVED),
-      settled: false
-    }
-    entry.promise = this.handle(change.paneKey, row, adapter, limit, now)
+    const promise = this.handle(change.paneKey, row, adapter, limit, now)
       .catch((error: unknown) => {
         console.warn('[runtime] terminal usage-limit handling failed', {
           paneKey: change.paneKey,
@@ -125,15 +107,21 @@ export class TerminalUsageLimit {
         return UNMOVED
       })
       .finally(() => {
-        entry.settled = true
-        trimSettled(this.outcomeByPane, 64, change.paneKey)
+        if (limit !== null && this.outcomeByPane.get(change.paneKey)?.promise === promise) {
+          this.settledOutcomeKeys.delete(change.paneKey)
+          this.settledOutcomeKeys.add(change.paneKey)
+          if (this.settledOutcomeKeys.size > 64) {
+            const oldest = this.settledOutcomeKeys.values().next().value!
+            this.settledOutcomeKeys.delete(oldest)
+            this.outcomeByPane.delete(oldest)
+          }
+        }
       })
     if (limit !== null) {
-      this.outcomeByPane.delete(change.paneKey)
-      this.outcomeByPane.set(change.paneKey, entry)
-      trimSettled(this.outcomeByPane, 64, change.paneKey)
+      this.settledOutcomeKeys.delete(change.paneKey)
+      this.outcomeByPane.set(change.paneKey, { stateStartedAt: row.stateStartedAt, promise })
     }
-    void entry.promise
+    void promise
   }
 
   awaitLimitSwitch(paneKey: string, stateStartedAt: number) {
