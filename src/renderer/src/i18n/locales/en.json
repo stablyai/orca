@@ -2715,6 +2715,7 @@
       "thisComputer": "This computer",
       "machineCheckoutCount": "{{name}} ({{count}})",
       "moreMachines": "+{{count}} more",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Choose a project to configure its repositories, secrets, hooks, and workspace defaults."
     },

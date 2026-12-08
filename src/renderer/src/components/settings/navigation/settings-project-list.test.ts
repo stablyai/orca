@@ -150,7 +150,7 @@ describe('settings checkout machine counts', () => {
     ])
     expect(formatSettingsCheckoutMachineList(counts[0], translate)).toBe('This computer (2)')
     expect(formatSettingsCheckoutMachineList(counts[1], translate)).toBe(
-      'devbox, server (2), vm-a, vm-b, vm-c, +3 more (9)'
+      '9 checkouts: devbox, server (2), vm-a, vm-b, vm-c, +3 more'
     )
   })
 })
