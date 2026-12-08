@@ -4,6 +4,27 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { prepareBotChatDocuments } from './bot-chat-documents'
 
+it('uses the configured legacy ID for an empty original but not for a missing file', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'orca-empty-legacy-home-'))
+  try {
+    await writeFile(
+      join(home, 'chat-documents.json'),
+      '{"version":1,"sourceDirectory":".","legacyHomeSessionId":"old-home"}'
+    )
+    const missing = await prepareBotChatDocuments(home)
+    expect(missing?.legacyHomeSessionId).toBeNull()
+    const original = join(home, 'Meeting Note.md')
+    await writeFile(original, '')
+    const found = await prepareBotChatDocuments(home, 'old-home', true)
+    expect(found?.legacyHomeSessionId).toBe('old-home')
+    expect(found?.bodyPath).toBe(join(home, 'Meeting Note · 본문.md'))
+    expect(await readFile(original, 'utf8')).toBe('')
+    expect(await readdir(home)).not.toContain('대화 기록')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 it('reuses the historical Home and gives its replacement and other conversations permanent notes', async () => {
   const fixture = await mkdtemp(join(tmpdir(), 'orca-chat-documents-'))
   try {

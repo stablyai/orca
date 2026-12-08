@@ -6,17 +6,14 @@ import type { StoreObserverHost } from '../store-observer-installers'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import {
-  BOT_CHAT_NOTE_BODY,
-  BOT_CHAT_RECORDS_DIRECTORY,
-  BOT_CHAT_RESULTS,
-  type BotChatDocuments
-} from '../../../../shared/bots/bot-chat-documents'
+import { BOT_CHAT_RESULTS, type BotChatDocuments } from '../../../../shared/bots/bot-chat-documents'
 import {
   botDocumentRelativePath,
   closeBotDocumentViews,
   documentsGroup,
   enforceBrowserOrder,
+  fileChangeIsResults,
+  notePathMatchesSession,
   openDocument,
   restoreChatSplit,
   samePath,
@@ -62,15 +59,20 @@ export function showSelectedBotChatNote(
 ): void {
   const state = store.getState()
   const note = notesByTab.get(tab.id)
-  const placed = placedByWorkspace.get(tab.worktreeId)
-  if (
-    note &&
-    placed &&
-    state.activeWorktreeId === tab.worktreeId &&
-    state.groupsByWorktree[tab.worktreeId]?.some((group) => group.id === placed.groupId)
-  ) {
-    openDocument(store, placed, note, true)
+  let placed = placedByWorkspace.get(tab.worktreeId)
+  if (!note || !placed || state.activeWorktreeId !== tab.worktreeId) {
+    return
   }
+  if (!state.groupsByWorktree[tab.worktreeId]?.some((group) => group.id === placed?.groupId)) {
+    const sourceGroup = state.getTab(tab.id)?.groupId
+    const groupId = documentsGroup(state, tab.worktreeId, sourceGroup, placed.documents, undefined)
+    if (!groupId) {
+      return
+    }
+    placed = { ...placed, groupId }
+    placedByWorkspace.set(tab.worktreeId, placed)
+  }
+  openDocument(store, placed, note, true)
 }
 
 function activeBotWorkspace(state: AppState): Scope | null {
@@ -114,26 +116,6 @@ function sameScope(left: Scope | null, right: Scope | null): boolean {
   )
 }
 
-function notePathMatchesSession(path: string, docs: BotChatDocuments, sessionId: string): boolean {
-  const spec =
-    sessionId === docs.legacyHomeSessionId
-      ? BOT_CHAT_NOTE_BODY
-      : `${BOT_CHAT_RECORDS_DIRECTORY}/${sessionId}/${BOT_CHAT_NOTE_BODY}`
-  return botDocumentRelativePath(path, docs) === spec
-}
-
-function fileChangeIsResults(path: string, docs: BotChatDocuments): boolean {
-  const relative = botDocumentRelativePath(path, docs)
-  if (relative === BOT_CHAT_RESULTS || relative === BOT_CHAT_RECORDS_DIRECTORY) {
-    return true
-  }
-  const parts = relative?.split('/') ?? []
-  return (
-    parts[0] === BOT_CHAT_RECORDS_DIRECTORY &&
-    (parts.length === 2 || (parts.length === 3 && parts[2] === BOT_CHAT_RESULTS))
-  )
-}
-
 export function installBotChatDocumentTabs(store: StoreObserverHost): void {
   if (typeof window === 'undefined' || !window.api?.fs?.onFsChanged) {
     return
@@ -142,6 +124,8 @@ export function installBotChatDocumentTabs(store: StoreObserverHost): void {
   let queued = false
   let request = 0
   let refresh = false
+  let pendingNote: Scope | null = null
+  let enteringWorkspace: string | null = null
   let releaseWatch: (() => void) | undefined
   let watchedHome: string | undefined
   const removed = new Map<string, { workspaceId: string; sessionId: string }>()
@@ -176,13 +160,18 @@ export function installBotChatDocumentTabs(store: StoreObserverHost): void {
       return
     }
     if (!documents) {
+      pendingNote = null
+      enteringWorkspace = null
       placedByWorkspace.delete(workspaceId)
       watch(null)
       return
     }
     watch(next, documents.homeFolder)
     const old = placedByWorkspace.get(workspaceId)
-    if (fromFileChange && old && old.documents.resultsRevision === documents.resultsRevision) {
+    const showNote = pendingNote === next
+    const restoreResults = enteringWorkspace === workspaceId
+    const newResults = old?.documents.resultsRevision !== documents.resultsRevision
+    if (fromFileChange && !showNote && !restoreResults && !newResults) {
       return
     }
 
@@ -190,7 +179,7 @@ export function installBotChatDocumentTabs(store: StoreObserverHost): void {
     const keepGroup =
       old &&
       (chat
-        ? !fromFileChange && restoreChatSplit(state, chat, old.groupId)
+        ? showNote && restoreChatSplit(state, chat, old.groupId)
         : state.groupsByWorktree[workspaceId]?.some((group) => group.id === old.groupId))
     const groupId = keepGroup
       ? old.groupId
@@ -208,12 +197,14 @@ export function installBotChatDocumentTabs(store: StoreObserverHost): void {
         botDocumentRelativePath(path, documents)?.endsWith(`/${BOT_CHAT_RESULTS}`) === true &&
         fileChangeIsResults(path, documents)
     )
-    if (chat && documents.bodyPath && !fromFileChange) {
+    pendingNote = null
+    enteringWorkspace = null
+    if (chat && documents.bodyPath && showNote) {
       notesByTab.set(chat.tabId, documents.bodyPath)
       openDocument(store, placed, documents.bodyPath, true)
     }
-    if (documents.resultsRevision && old?.documents.resultsRevision !== documents.resultsRevision) {
-      openDocument(store, placed, documents.resultsListPath, fromFileChange)
+    if (documents.resultsRevision && (newResults || restoreResults)) {
+      openDocument(store, placed, documents.resultsListPath, fromFileChange && !showNote)
     }
     enforceBrowserOrder(store, placed)
   }
@@ -241,9 +232,11 @@ export function installBotChatDocumentTabs(store: StoreObserverHost): void {
     const changed = !sameScope(next, scope)
     if (changed && next?.workspaceId !== scope?.workspaceId) {
       watch(null)
+      enteringWorkspace = next?.workspaceId ?? null
     }
     if (changed) {
       scope = next
+      pendingNote = next?.chat ? next : null
     }
     if (scope && (changed || refresh)) {
       void load(scope, !changed).catch((error: unknown) => {

@@ -126,7 +126,8 @@ export async function prepareBotChatDocuments(
   const original = await textIfPresent(legacySource)
   const head = original?.slice(0, original.length - meetingNoteBody(original).length) ?? ''
   const originalId = /^home_chat_id:[ \t]*["']?([a-zA-Z0-9_-]+)["']?[ \t]*\r?$/mu.exec(head)?.[1]
-  const legacyHomeSessionId = original ? (originalId ?? config.legacyHomeSessionId ?? null) : null
+  const legacyHomeSessionId =
+    original === null ? null : (originalId ?? config.legacyHomeSessionId ?? null)
   const [bodyPath, resultsRevision] = await Promise.all([
     sessionId
       ? prepareMeetingNote(

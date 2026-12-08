@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
@@ -133,7 +132,8 @@ export async function openBotChatResultFile({
   absolutePath,
   anchor,
   lineTarget,
-  placement
+  placement,
+  isLatest
 }: {
   workspaceId: string
   sourceOwner: HttpLinkSourceOwner
@@ -141,14 +141,17 @@ export async function openBotChatResultFile({
   anchor: string | null
   lineTarget: { line: number; column?: number } | null
   placement: BotChatResultPlacement
+  isLatest: () => boolean
 }): Promise<void> {
+  const isCurrent = () => isLatest() && placement.isCurrent()
+  if (!isCurrent()) {
+    return
+  }
   const state = useAppStore.getState()
   if (isLocalPathOpenBlocked(getLinkSourceLocalOpenOwner(state, sourceOwner, workspaceId))) {
     showLocalPathOpenBlockedToast()
     return
   }
-  const latestLink = beginLinkOpenRequest()
-  const isCurrent = () => latestLink() && placement.isCurrent()
   const relativePath = relativePathInsideRoot(placement.homeFolder, absolutePath)
   try {
     const stats = await statRuntimePath(

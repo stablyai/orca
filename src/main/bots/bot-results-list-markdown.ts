@@ -3,9 +3,23 @@ import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import { meetingNoteBody } from '../../shared/bots/bot-chat-documents'
+import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 
-export type ResultLink = { key: string; text: string }
+type ResultLink = {
+  key: string
+  start: number
+  end: number
+  label: string
+  legacyText: string
+}
+
+export type ResultItem = {
+  start: number
+  end: number
+  text: string
+  kind: 'list' | 'paragraph'
+  links: ResultLink[]
+}
 
 function links(node: RootContent): (Link | LinkReference)[] {
   if (node.type === 'link' || node.type === 'linkReference') {
@@ -14,67 +28,102 @@ function links(node: RootContent): (Link | LinkReference)[] {
   return 'children' in node ? node.children.flatMap(links) : []
 }
 
-function linkTarget(value: string, file: string): string {
+function linkTarget(value: string, file: string): string | null {
   if (isAbsolute(value) && !value.startsWith('/')) {
     return pathToFileURL(value).href
   }
-  return new URL(value.replace(/%(?![0-9a-f]{2})/giu, '%25'), pathToFileURL(file)).href
+  try {
+    return new URL(value.replace(/%(?![0-9a-f]{2})/giu, '%25'), pathToFileURL(file)).href
+  } catch {
+    return null
+  }
 }
 
-export function readResultsMarkdown(
-  file: string,
-  source: string
-): {
-  preamble: string
-  entries: ResultLink[]
-} {
-  const body = meetingNoteBody(source)
-  const base = source.length - body.length
+export function readResultsMarkdown(file: string, source: string): ResultItem[] {
+  const head = /^\uFEFF?---\r?\n[\s\S]*?^---[ \t]*(?:\r?\n|$)/mu.exec(source)
+  const base = head?.index === 0 ? head[0].length : source.startsWith('\uFEFF') ? 1 : 0
+  const body = source.slice(base)
   const root = unified().use(remarkParse).parse(body)
   const definitions = new Map<string, Definition>()
   for (const node of root.children) {
-    if (node.type === 'definition') {
+    if (node.type === 'definition' && !definitions.has(node.identifier)) {
       definitions.set(node.identifier, node)
     }
   }
-  const entries: ResultLink[] = []
-  const retained = [source.slice(0, base).trim()]
+  const items: ResultItem[] = []
   for (const block of root.children) {
-    const itemBlocks = block.type === 'list' ? block.children : [block]
-    for (const item of itemBlocks) {
-      const start = item.position?.start.offset ?? 0
-      const end = item.position?.end.offset ?? start
-      const raw = body.slice(start, end)
-      const itemLinks = links(item).flatMap((node) => {
+    if (block.type !== 'list' && block.type !== 'paragraph') {
+      continue
+    }
+    for (const item of block.type === 'list' ? block.children : [block]) {
+      const offset = item.position?.start.offset ?? 0
+      const end = item.position?.end.offset ?? offset
+      const lineStart = body.lastIndexOf('\n', offset - 1) + 1
+      const start = /^[ \t]*$/u.test(body.slice(lineStart, offset)) ? lineStart : offset
+      const found = links(item).flatMap((node) => {
         const target = node.type === 'link' ? node : definitions.get(node.identifier)
         if (!target || target.url.startsWith('#')) {
           return []
         }
-        return [{ node, url: target.url, title: target.title }]
-      })
-      if (itemLinks.length === 0) {
-        retained.push(raw)
-        continue
-      }
-      for (const link of itemLinks) {
-        const key = linkTarget(link.url, file)
-        const from = (link.node.position?.start.offset ?? start) - start
-        const to = (link.node.position?.end.offset ?? end) - start
-        const labelStart = link.node.children[0]?.position?.start.offset
-        const labelEnd = link.node.children.at(-1)?.position?.end.offset
+        const key = linkTarget(target.url, file)
+        if (!key) {
+          return []
+        }
+        const labelStart = node.children[0]?.position?.start.offset
+        const labelEnd = node.children.at(-1)?.position?.end.offset
         const label =
           labelStart !== undefined && labelEnd !== undefined
             ? body.slice(labelStart, labelEnd)
-            : link.url
-        const title = link.title ? ` ${JSON.stringify(link.title)}` : ''
-        const replacement = `[${label}](<${key}>${title})`
-        const text =
-          itemLinks.length > 1
-            ? `- ${replacement}`
-            : `${raw.slice(0, from)}${replacement}${raw.slice(to)}`
-        entries.push({ key, text: /^(?:[-*+]|\d+[.)])\s/u.test(text) ? text : `- ${text}` })
+            : target.url
+        const title = target.title ? ` ${JSON.stringify(target.title)}` : ''
+        return [
+          {
+            key,
+            start: (node.position?.start.offset ?? offset) - start,
+            end: (node.position?.end.offset ?? offset) - start,
+            label,
+            legacyText: `[${label}](<${key}>${title})`
+          }
+        ]
+      })
+      if (found.length > 0) {
+        items.push({
+          start: base + start,
+          end: base + end,
+          text: body.slice(start, end),
+          kind: block.type === 'list' ? 'list' : 'paragraph',
+          links: found
+        })
       }
     }
   }
-  return { preamble: retained.filter(Boolean).join('\n\n'), entries }
+  return items
+}
+
+/** Rebase imported links. Shared-list text itself is kept in its original Markdown spelling. */
+export function rebaseResultItem(item: ResultItem, covered: ReadonlySet<string>): string {
+  let text = item.text
+  const kept = new Set(covered)
+  const edits = item.links.map((link) => {
+    const text = kept.has(link.key) ? link.label : link.legacyText
+    kept.add(link.key)
+    return { ...link, text }
+  })
+  for (const { start, end, text: replacement } of edits.toReversed()) {
+    text = text.slice(0, start) + replacement + text.slice(end)
+  }
+  return text
+}
+
+/** Compare old per-link fingerprints when a profile first reads the whole-item index. */
+export function previousResultSignatures(item: ResultItem): [string, string][] {
+  const indentation = item.text.match(/^[ \t]*/u)?.[0].length ?? 0
+  return item.links.map((link) => {
+    const text =
+      item.links.length > 1
+        ? `- ${link.legacyText}`
+        : item.text.slice(indentation, link.start) + link.legacyText + item.text.slice(link.end)
+    const listText = /^(?:[-*+]|\d+[.)])\s/u.test(text) ? text : `- ${text}`
+    return [link.key, getDiskBaselineSignature(listText)]
+  })
 }

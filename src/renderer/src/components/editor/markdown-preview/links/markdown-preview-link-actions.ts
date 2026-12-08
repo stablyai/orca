@@ -15,7 +15,10 @@ import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
-import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+import {
+  isMarkdownPreviewSystemBrowserModifier,
+  resolveMarkdownPreviewHref
+} from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
@@ -135,7 +138,8 @@ export async function handleMarkdownPreviewLinkClick({
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
-      sourceOwner
+      sourceOwner,
+      modifierHeld: isMarkdownPreviewSystemBrowserModifier(event, context.isMac)
     })
     return
   }
@@ -170,7 +174,8 @@ export async function handleMarkdownPreviewLinkClick({
       absolutePath,
       anchor,
       lineTarget,
-      placement: resultPlacement
+      placement: resultPlacement,
+      isLatest: beginLinkOpenRequest()
     })
     return
   }

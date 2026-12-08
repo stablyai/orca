@@ -67,6 +67,7 @@ async function openFixtureHome(page: Page, botId: string): Promise<string> {
 
 // oxlint-disable-next-line no-empty-pattern -- Playwright requires a destructured fixture argument.
 test('per-chat notes and cumulative bot results have independent tab lifetimes @golden', async ({}, testInfo) => {
+  // Why: the journey launches Electron twice and exercises the persisted layout after restart.
   test.setTimeout(120_000)
   const session = createRestartSession(testInfo)
   const profile = getE2ECompletedOnboardingProfile()
@@ -322,6 +323,10 @@ test('per-chat notes and cumulative bot results have independent tab lifetimes @
     )
     expect(await readFile(join(source, 'Meeting Note.md'), 'utf8')).toBe(original)
 
+    const restoredResults = restoredRight.locator('[data-tab-id]').filter({ hasText: RESULTS })
+    await restoredResults.click()
+    await restoredResults.getByRole('button', { name: 'Close tab', exact: true }).click()
+    await expect(restoredResults).toHaveCount(0)
     const other = await createFixtureBot(restored.page, 'Independent Bot Fixture')
     await restored.page.getByText('Independent Bot Fixture', { exact: true }).first().click()
     await expect(restored.page.locator('[data-bot-home]')).toHaveCount(1)
@@ -337,6 +342,12 @@ test('per-chat notes and cumulative bot results have independent tab lifetimes @
         )
       )
       .toBe(false)
+    await restored.page.getByText(BOT, { exact: true }).first().click()
+    await expect(restoredResults).toHaveCount(1)
+    await expect(restoredRight.locator('[data-tab-id]').last()).toHaveAttribute(
+      'data-tab-id',
+      placement.anchor
+    )
   } finally {
     await session.dispose(app)
   }

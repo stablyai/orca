@@ -92,10 +92,11 @@ export function createMarkdownLinkAction(
         sourceOwner.kind === 'local'
           ? botChatResultPlacement(ctx.worktreeId, ctx.sourceFilePath)
           : null
+      const isCurrent = beginLinkOpenRequest()
       if (resultPlacement) {
         const { openBotChatResultFile } =
           await import('@/components/editor/markdown-preview/links/markdown-preview-link-open')
-        if (resultPlacement.isCurrent()) {
+        if (isCurrent() && resultPlacement.isCurrent()) {
           await openBotChatResultFile({
             workspaceId: ctx.worktreeId,
             sourceOwner,
@@ -104,13 +105,13 @@ export function createMarkdownLinkAction(
               resolveMarkdownPreviewHref(rawHref ?? '', ctx.sourceFilePath)?.hash.slice(1) || null,
             lineTarget:
               target.line !== undefined ? { line: target.line, column: target.column } : null,
-            placement: resultPlacement
+            placement: resultPlacement,
+            isLatest: isCurrent
           })
         }
         return
       }
 
-      const isCurrent = beginLinkOpenRequest()
       const openEditTarget = (
         file: {
           filePath: string

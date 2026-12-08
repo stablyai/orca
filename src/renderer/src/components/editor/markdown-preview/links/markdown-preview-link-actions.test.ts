@@ -9,6 +9,15 @@ import { handleMarkdownPreviewSystemLinkClick } from './markdown-preview-system-
 const statRuntimePathMock = vi.fn()
 const openMarkdownFileLinkWithSystemDefaultMock = vi.fn()
 const openRemoteMarkdownFileWithSystemDefaultMock = vi.fn()
+const { placement, openExternal } = vi.hoisted(() => ({
+  placement: vi.fn(),
+  openExternal: vi.fn()
+}))
+
+vi.mock('@/store/bots/bot-chat-document-tabs', () => ({ botChatResultPlacement: placement }))
+vi.mock('../../markdown/link-routing/markdown-external-url-open', () => ({
+  openMarkdownExternalUrl: openExternal
+}))
 
 vi.mock('@/runtime/files/metadata/runtime-file-metadata-client', () => ({
   statRuntimePath: (...args: unknown[]) => statRuntimePathMock(...args)
@@ -64,6 +73,25 @@ function createClickEvent(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link handlers read only preventDefault and the modifier keys.
   return event as React.MouseEvent
 }
+
+it.each([
+  { isMac: true, modifiers: { metaKey: true, shiftKey: true }, held: true },
+  { isMac: false, modifiers: { ctrlKey: true, shiftKey: true }, held: true },
+  { isMac: true, modifiers: { metaKey: true }, held: false }
+])('passes the result-list HTTP modifier on to routing ($isMac, $held)', async (row) => {
+  placement.mockReturnValueOnce({ groupId: 'right' })
+  openExternal.mockClear()
+  await handleMarkdownPreviewLinkClick({
+    event: createClickEvent(row.modifiers),
+    href: 'https://example.invalid/report',
+    filePath: '/repo/결과물.md',
+    context: createContext({ isMac: row.isMac })
+  })
+  expect(openExternal).toHaveBeenCalledExactlyOnceWith(
+    'https://example.invalid/report',
+    expect.objectContaining({ modifierHeld: row.held })
+  )
+})
 
 describe('markdown preview link refusal for empty-basename :line links', () => {
   beforeEach(() => {

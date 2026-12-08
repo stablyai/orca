@@ -91,6 +91,30 @@ export function restoreChatSplit(
   )
 }
 
+export function notePathMatchesSession(
+  path: string,
+  docs: BotChatDocuments,
+  sessionId: string
+): boolean {
+  const spec =
+    sessionId === docs.legacyHomeSessionId
+      ? BOT_CHAT_NOTE_BODY
+      : `${BOT_CHAT_RECORDS_DIRECTORY}/${sessionId}/${BOT_CHAT_NOTE_BODY}`
+  return botDocumentRelativePath(path, docs) === spec
+}
+
+export function fileChangeIsResults(path: string, docs: BotChatDocuments): boolean {
+  const relative = botDocumentRelativePath(path, docs)
+  if (relative === BOT_CHAT_RESULTS || relative === BOT_CHAT_RECORDS_DIRECTORY) {
+    return true
+  }
+  const parts = relative?.split('/') ?? []
+  return (
+    parts[0] === BOT_CHAT_RECORDS_DIRECTORY &&
+    (parts.length === 2 || (parts.length === 3 && parts[2] === BOT_CHAT_RESULTS))
+  )
+}
+
 export function documentsGroup(
   state: AppState,
   workspaceId: string,
