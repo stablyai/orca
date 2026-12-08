@@ -2,7 +2,8 @@
 // The host focuses a chat it just made (a new Home in the old one's place) before the window lists it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { applyStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
+import { applyLocalStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
+import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
 import { localStructuredSessionVersionByWorktree } from '@/runtime/local-structured-session-tabs-sync/inventory-generation-fence'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
@@ -48,33 +49,47 @@ afterEach(() => {
 /** The host's chat list for the home: these chats, in this order, `active` being the host's own pick. */
 function hostLists(sessionIds: string[], snapshotVersion: number, active?: string): void {
   const ids = sessionIds.map((sessionId) => `agent-session:${sessionId}`)
-  applyStructuredSessionTabSnapshots([
-    makeSnapshot(
-      sessionIds.map((sessionId, index) => ({
-        type: 'agent-session' as const,
-        id: ids[index]!,
-        sessionId,
-        agent: 'claude' as const,
-        title: sessionId,
-        isActive: sessionId === active
-      })),
-      {
-        worktree: HOME,
-        publicationEpoch: 'structured:1',
-        snapshotVersion,
-        activeGroupId: 'host-group',
-        activeTabId: active ? `agent-session:${active}` : null,
-        activeTabType: active ? 'agent-session' : null,
-        tabGroups: [
-          {
-            id: 'host-group',
-            activeTabId: active ? `agent-session:${active}` : null,
-            tabOrder: ids
-          }
-        ]
-      }
-    )
-  ])
+  const snapshot = makeSnapshot(
+    sessionIds.map((sessionId, index) => ({
+      type: 'agent-session' as const,
+      id: ids[index]!,
+      sessionId,
+      agent: 'claude' as const,
+      title: sessionId,
+      isActive: sessionId === active
+    })),
+    {
+      worktree: HOME,
+      publicationEpoch: 'structured:1',
+      snapshotVersion,
+      activeGroupId: 'host-group',
+      activeTabId: active ? `agent-session:${active}` : null,
+      activeTabType: active ? 'agent-session' : null,
+      tabGroups: [
+        {
+          id: 'host-group',
+          activeTabId: active ? `agent-session:${active}` : null,
+          tabOrder: ids
+        }
+      ]
+    }
+  )
+  // Drive snapshot mirror application directly without layout-owner frame suppression.
+  applyWebSessionTabsStorePatch(
+    (state, changedAgentPaneKeys) =>
+      applyLocalStructuredSessionTabSnapshots(
+        state,
+        [snapshot],
+        undefined,
+        undefined,
+        undefined,
+        changedAgentPaneKeys
+      ),
+    { frames: [] },
+    undefined,
+    false,
+    [HOME]
+  )()
 }
 
 const shown = () => {

@@ -66,7 +66,7 @@ function seedGroups(active: string, emptyGroup?: string): void {
   useAppStore.setState({
     unifiedTabsByWorktree: {
       [WT]: GROUP_IDS.filter((id) => id !== emptyGroup).map((id) =>
-        makeUnifiedTab({ id: tabFor(id), worktreeId: WT, groupId: id, contentType: 'editor' })
+        makeUnifiedTab({ id: tabFor(id), worktreeId: WT, groupId: id, contentType: 'terminal' })
       )
     },
     groupsByWorktree: {

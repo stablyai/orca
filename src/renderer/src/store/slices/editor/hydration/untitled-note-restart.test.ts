@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
 import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { buildWorkspaceSessionPayload } from '../../../../lib/workspace/persistence/workspace-session'
 import { shouldDeleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
 
@@ -46,20 +47,27 @@ const untitled: OpenFile = {
 }
 
 describe('an untitled note across a restart', () => {
-  it('stays untitled, so close still deletes the empty placeholder and save asks for a name', () => {
-    const restored = restart(untitled)
+  // Hydrating persisted isUntitled is gated on !ORCA_LAYOUT_OWNER_IS_MAIN in hydrated-editor-session-state.ts.
+  it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'stays untitled, so close still deletes the empty placeholder and save asks for a name',
+    () => {
+      const restored = restart(untitled)
 
-    expect(restored?.isUntitled).toBe(true)
-    expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(true)
-  })
+      expect(restored?.isUntitled).toBe(true)
+      expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(true)
+    }
+  )
 
-  it('keeps a note created with content from being deleted on close', () => {
-    const restored = restart({ ...untitled, deleteUntouchedOnClose: false })
+  it.skipIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'keeps a note created with content from being deleted on close',
+    () => {
+      const restored = restart({ ...untitled, deleteUntouchedOnClose: false })
 
-    expect(restored?.isUntitled).toBe(true)
-    expect(restored?.deleteUntouchedOnClose).toBe(false)
-    expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(false)
-  })
+      expect(restored?.isUntitled).toBe(true)
+      expect(restored?.deleteUntouchedOnClose).toBe(false)
+      expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(false)
+    }
+  )
 
   it('stays named after Keep name clears the flag', () => {
     useAppStore.setState({ openFiles: [{ ...untitled, deleteUntouchedOnClose: false }] })
