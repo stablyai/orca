@@ -24247,7 +24247,7 @@
           "pinned": "Angeheftet",
           "noRuleMatched": "Keine Regel trifft zu",
           "recentlyActive": "In der letzten Stunde verwendet",
-          "activeWorkspace": "Gerade geöffnet",
+          "activeWorkspace": "Aktuell geöffnet",
           "agentRunning": "Agent läuft",
           "terminalRunning": "Terminal führt einen Prozess aus",
           "terminalUnknown": "Terminalstatus unbekannt",
