@@ -176,13 +176,18 @@ function stripJsonFence(raw: string): string {
   if (fencedBody !== null) {
     text = fencedBody.trim()
   }
-  if (text.startsWith('[')) {
-    return text
+  const objectStart = text.indexOf('{')
+  const objectEnd = text.lastIndexOf('}')
+  const arrayStart = text.indexOf('[')
+  const arrayEnd = text.lastIndexOf(']')
+  if (
+    arrayStart !== -1 &&
+    (objectStart === -1 || (arrayStart < objectStart && arrayEnd > objectEnd))
+  ) {
+    return arrayEnd > arrayStart ? text.slice(arrayStart, arrayEnd + 1) : text.slice(arrayStart)
   }
-  const start = text.indexOf('{')
-  const end = text.lastIndexOf('}')
-  if (start !== -1 && end > start) {
-    return text.slice(start, end + 1)
+  if (objectStart !== -1 && objectEnd > objectStart) {
+    return text.slice(objectStart, objectEnd + 1)
   }
   return text
 }

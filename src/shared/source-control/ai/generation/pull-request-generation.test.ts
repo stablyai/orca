@@ -31,7 +31,7 @@ describe('parseGeneratedPullRequestFields', () => {
     })
   })
 
-  it('rejects top-level JSON arrays as non-objects', () => {
+  it('rejects top-level JSON arrays as non-objects even after prose prefixes', () => {
     expect(() => parseGeneratedPullRequestFields('[]', FALLBACK)).toThrow(
       'Expected a JSON object.'
     )
@@ -41,6 +41,26 @@ describe('parseGeneratedPullRequestFields', () => {
     expect(() =>
       parseGeneratedPullRequestFields('```json\n[{"base":"main","title":"Nope"}]\n```', FALLBACK)
     ).toThrow('Expected a JSON object.')
+    expect(() =>
+      parseGeneratedPullRequestFields(
+        '<think>{note}</think>\nHere:\n```json\n[{"title":"Nope"}]\n```',
+        FALLBACK
+      )
+    ).toThrow('Expected a JSON object.')
+  })
+
+  it('keeps prose-prefixed object payloads working including bracketed prose tags', () => {
+    expect(
+      parseGeneratedPullRequestFields(
+        '[Note] Here is the PR:\n{"base":"main","title":"Fix [1m] bug","body":"Body","draft":false}',
+        FALLBACK
+      )
+    ).toEqual({
+      base: 'main',
+      title: 'Fix [1m] bug',
+      body: 'Body',
+      draft: false
+    })
   })
 
   it('does not treat a non-fenced 3-character first line as an opening code fence', () => {
