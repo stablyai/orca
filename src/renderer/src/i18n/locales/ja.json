@@ -14384,7 +14384,10 @@
           "keyStoredOnHostHelpNoName": "キーはリモートサーバーに保存され、残高を確認するためにそのサーバーから api.deepseek.com にのみ送信されます。保存したキーは DEEPSEEK_API_KEY より優先されます。",
           "usingEnvOnHostHelpNoName": "Orca はリモートサーバーの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
           "notConfiguredOnHostHelpNoName": "下で DeepSeek API キーを保存するか、リモートサーバーで DEEPSEEK_API_KEY を設定してください。",
-          "keyPlaceholder": "DeepSeek API キーを貼り付け (sk-...)"
+          "keyPlaceholder": "DeepSeek API キーを貼り付け (sk-...)",
+          "usingEnv": "環境変数 DEEPSEEK_API_KEY を使用しています",
+          "notConfiguredHelp": "下で DeepSeek API キーを保存するか、環境変数 DEEPSEEK_API_KEY を設定してください。",
+          "usingEnvHelp": "Orca はこのコンピューターの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
         }
       },
       "right": {
@@ -26689,6 +26692,32 @@
       "gitMissing": "Git for Windows がインストールされていません。git-scm.com からインストールしてから、もう一度お試しください。",
       "wslWorktrees": "これらのワークスペースは WSL の Git で作成されたため、Git for Windows では読み取れません: {{paths}}。これらを削除するか、このプロジェクトで WSL の Git を使い続けてください。",
       "worktreeFolder": "このプロジェクトの新しいワークスペースは WSL 内に作成するよう設定されています。先にこのプロジェクトの設定で、Windows ドライブ上のフォルダーを選択してください。"
+    }
+  },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "選択を保存できませんでした。もう一度お試しください。",
+    "notNow": "後で",
+    "global": {
+      "title": "Windows を既定のランタイムにする",
+      "why": "新規プロジェクトは既定で WSL で実行されます。Orca は Windows ドライブ上のプロジェクトで WSL の Agent を実行するサポートを終了するため、新規プロジェクトは Windows で実行してください。Windows では Agent の再サインインが必要になる場合があります。現在 WSL を使っているプロジェクトは、個別に選ぶまで WSL と Agent のサインインをそのまま保ちます。",
+      "useWindows": "Windows を使う",
+      "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
+      "movedWorkspaceFix": "そうしたくない場合は、先に設定でそのプロジェクトを Windows か独自のディストリビューションに設定してください。"
+    },
+    "project": {
+      "title": "{{name}} を Windows で実行",
+      "why": "{{name}} は Windows ドライブ上にありますが、{{distro}} で実行されています。Orca はこのサポートを終了するため、Windows で実行してください (推奨)。Agentは Windows で再度サインインが必要になる場合があります。",
+      "cloneOffer": "{{distro}} で作業を続けるには、代わりにリポジトリをそこにクローンしてください。コミットしていない変更はコピーされません。",
+      "cloneLater": "{{distro}} で作業を続けるには、設定で WSL ホストとして追加し、そこにリポジトリをクローンしてください。コミットしていない変更はコピーされません。",
+      "review": "{{name}} の新規ターミナルと Agent は Windows で起動します。タブとワークスペースはそのままですが、WSL で始めたチャットは Windows で再開できません。",
+      "runOnWindows": "Windows で実行",
+      "clone": "{{distro}} にクローン",
+      "confirm": "Windows で実行",
+      "lineEndings": "このリポジトリに core.autocrlf=true も保存し、WSL シェルの Git が改行コードについて Git for Windows と一致するようにします。",
+      "lineEndingsFailed": "このリポジトリに core.autocrlf を設定できませんでした。",
+      "otherDistro": "{{name}} のワークスペースの 1 つは {{otherDistro}} 内にあります。どちらを選んでも、そのターミナルは引き続き {{otherDistro}} で起動します。",
+      "wslFolder": "{{name}} の一部が {{distro}} 内にあるため、プロジェクト全体を Windows に切り替えられません。Windows ドライブのリポジトリを {{distro}} にクローンするか、先に WSL フォルダーをプロジェクトから削除してください。",
+      "repairOneWay": "修復は元に戻せません。修復後、これらのワークスペースは Git for Windows でのみ動作します。"
     }
   },
   "wslDriveUnc": {

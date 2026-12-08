@@ -64,10 +64,12 @@ it('drops a swept chat from the status readers, so its usage-limit stop goes too
 it('sweeps deleted-bot native chats and transcripts while keeping live bots, kept folders, recent chats, and user folders', async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-deleted-bot-chats-'))
   const botsRoot = join(root, 'bots')
-  const deletedBotHome = join(botsRoot, 'deleted-bot')
-  const liveBotHome = join(botsRoot, 'live-bot')
-  const pendingBotHome = join(botsRoot, 'pending-bot')
-  const keptFolderBotHome = join(botsRoot, 'kept-folder-bot')
+  const [deletedBotHome, liveBotHome, pendingBotHome, keptFolderBotHome] = [
+    'deleted-bot',
+    'live-bot',
+    'pending-bot',
+    'kept-folder-bot'
+  ].map((name) => join(botsRoot, name))
   const deletedUserFolder = join(root, 'projects', 'deleted-user-folder')
   mkdirSync(keptFolderBotHome, { recursive: true })
   mkdirSync(join(root, 'projects'), { recursive: true })
@@ -110,6 +112,14 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
       }
       return { deleted: out.length, failed: 0, freedBytes: 0 }
     }
+  const session = (filePath: string, cwd: string) =>
+    ({
+      agent: 'claude',
+      filePath,
+      cwd,
+      modifiedAt,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }) as const
   const swept = await sweepDeletedWorkspaceChatHistory({
     store,
     now,
@@ -125,16 +135,7 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
     forgetNativeChats: collect(forgotten, (chat) => chat.sessionId),
     listSessions: async (scopePaths) => {
       scopePathsSeen.push(...scopePaths)
-      return [
-        [claudeTranscript, deletedBotHome],
-        [userTranscript, deletedUserFolder]
-      ].map(([filePath, cwd]) => ({
-        agent: 'claude' as const,
-        filePath,
-        cwd,
-        modifiedAt,
-        executionHostId: LOCAL_EXECUTION_HOST_ID
-      }))
+      return [session(claudeTranscript, deletedBotHome), session(userTranscript, deletedUserFolder)]
     },
     deleteSessions: collect(deletedTranscripts, (target) => target.filePath),
     isEnabled: () => true,

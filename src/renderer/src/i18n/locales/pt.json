@@ -11684,7 +11684,10 @@
           "keyStoredOnHostHelpNoName": "A chave fica armazenada no servidor remoto. Para consultar o saldo, esse servidor só envia a chave para api.deepseek.com. A chave salva tem prioridade sobre DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "O Orca lê DEEPSEEK_API_KEY do ambiente do servidor remoto. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
           "notConfiguredOnHostHelpNoName": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no servidor remoto.",
-          "keyPlaceholder": "Cole sua chave de API do DeepSeek (sk-...)"
+          "keyPlaceholder": "Cole sua chave de API do DeepSeek (sk-...)",
+          "usingEnv": "Usando a variável de ambiente DEEPSEEK_API_KEY",
+          "notConfiguredHelp": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no seu ambiente.",
+          "usingEnvHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente deste computador. Salve uma chave abaixo para usá-la no lugar da chave do ambiente."
         }
       },
       "right": {
@@ -31995,6 +31998,32 @@
       "gitMissing": "Git para Windows não está instalado. Instale-o em git-scm.com e tente novamente.",
       "wslWorktrees": "O Git do WSL criou estes espaços de trabalho, que o Git para Windows não consegue ler: {{paths}}. Remova-os ou mantenha este projeto no Git do WSL.",
       "worktreeFolder": "Novos espaços de trabalho para este projeto estão definidos para entrar no WSL. Escolha primeiro uma pasta em uma unidade do Windows nas configurações deste projeto."
+    }
+  },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+    "notNow": "Agora não",
+    "global": {
+      "title": "Tornar o Windows o ambiente padrão",
+      "why": "Novos projetos são executados no WSL por padrão. O Orca vai encerrar o suporte a agentes no WSL para projetos em unidades do Windows, então novos projetos devem ser executados no Windows, onde os agentes podem precisar que você entre novamente. Projetos que usam WSL agora continuam assim, com os logins dos seus agentes, até você escolher para cada um.",
+      "useWindows": "Usar Windows",
+      "movedWorkspace": "Os agentes do espaço de trabalho de {{name}} em {{from}} passarão a iniciar com a configuração de {{to}}; os terminais continuam iniciando em {{from}}.",
+      "movedWorkspaceFix": "Se não for isso que você quer, defina antes o projeto como Windows ou como a própria distribuição nas Configurações."
+    },
+    "project": {
+      "title": "Executar {{name}} no Windows",
+      "why": "{{name}} está em uma unidade do Windows, mas é executado em {{distro}}. O Orca vai encerrar esse suporte, então execute-o no Windows (recomendado). Os agentes podem precisar que você entre novamente no Windows.",
+      "cloneOffer": "Para continuar trabalhando em {{distro}}, clone o repositório nela. Alterações não confirmadas não são copiadas.",
+      "cloneLater": "Para continuar trabalhando em {{distro}}, adicione-a como host WSL nas Configurações e clone o repositório lá. Alterações não confirmadas não são copiadas.",
+      "review": "Novos terminais e agentes em {{name}} iniciam no Windows. Abas e espaços de trabalho permanecem, mas chats iniciados no WSL não podem ser retomados no Windows.",
+      "runOnWindows": "Executar no Windows",
+      "clone": "Clonar em {{distro}}",
+      "confirm": "Executar no Windows",
+      "lineEndings": "Salvar também core.autocrlf=true neste repositório, para que o Git em um shell WSL concorde com o Git para Windows sobre finais de linha.",
+      "lineEndingsFailed": "O Orca não conseguiu definir core.autocrlf neste repositório.",
+      "otherDistro": "Um espaço de trabalho de {{name}} está em {{otherDistro}}. Os terminais dele continuam iniciando em {{otherDistro}}, seja qual for a sua escolha.",
+      "wslFolder": "Parte de {{name}} está dentro de {{distro}}, então o projeto não pode mudar para o Windows por inteiro. Clone o repositório da unidade do Windows em {{distro}} ou remova primeiro a pasta do WSL do projeto.",
+      "repairOneWay": "O reparo não pode ser desfeito: depois, esses espaços de trabalho funcionam apenas com o Git para Windows."
     }
   },
   "wslDriveUnc": {

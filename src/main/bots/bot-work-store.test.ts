@@ -202,26 +202,25 @@ describe('BotWorkStore', () => {
     const now = Date.parse('2026-06-01T12:00:00.000Z')
     const oldAt = now - BOT_WORK_CLOSED_RETENTION_MS - 60_000
     const recentAt = now - BOT_WORK_CLOSED_RETENTION_MS + 10 * 60_000
-    const addr = (id: string) => ({ source: 'slack' as const, externalId: `T1:C1:${id}` })
+    const add = (id: string, at: number) =>
+      store.bind(
+        bind({ address: { source: 'slack', externalId: `T1:C1:${id}` }, dispatchId: id }),
+        at
+      )!
 
     for (let i = 0; i < 5; i += 1) {
-      const row = store.bind(
-        bind({ address: addr(`old-${i}`), dispatchId: `d-old-${i}` }),
-        oldAt - 10_000
-      )!
-      store.close(row, 'stopped', oldAt - (5 - i) * 1_000)
+      store.close(add(`old-${i}`, oldAt - 10_000), 'stopped', oldAt - (5 - i) * 1_000)
     }
-    const recent = store.bind(
-      bind({ address: addr('recent'), dispatchId: 'd-recent' }),
-      recentAt - 10_000
-    )!
+    const recent = add('recent', recentAt - 10_000)
     store.close(recent, 'stopped', recentAt)
-    const live = store.bind(bind({ address: addr('live'), dispatchId: 'd-live' }), oldAt - 10_000)!
+    const live = add('live', oldAt - 10_000)
 
     expect(
       [2, 2, 2, 2].map((n) => store.pruneClosed(now, BOT_WORK_CLOSED_RETENTION_MS, n))
     ).toEqual([2, 2, 1, 0])
-    expect(store.live('bot-1', addr('live'))?.rowId).toBe(live.rowId)
+    expect(store.live('bot-1', { source: 'slack', externalId: 'T1:C1:live' })?.rowId).toBe(
+      live.rowId
+    )
 
     const raw = new SyncDatabase(path)
     const plan = raw
@@ -229,8 +228,7 @@ describe('BotWorkStore', () => {
         'EXPLAIN QUERY PLAN SELECT rowid FROM bot_work WHERE closed_at IS NOT NULL AND closed_at < ? ORDER BY closed_at ASC LIMIT ?'
       )
       .all(now - BOT_WORK_CLOSED_RETENTION_MS, 256)
-      .map((r) => String(r.detail))
-    expect(plan.some((line) => line.includes('idx_bot_work_closed_at'))).toBe(true)
+    expect(plan.some((r) => String(r.detail).includes('idx_bot_work_closed_at'))).toBe(true)
 
     raw.exec('BEGIN IMMEDIATE')
     const insert = raw.prepare(
@@ -249,7 +247,6 @@ describe('BotWorkStore', () => {
     try {
       const readAt = (t: number) =>
         handleBotsDbRequest({ id: t, store: 'work', path, op: 'liveRows', args: ['bot-1'] }, t).ok
-      // 5 reads inside the 60s failure cooldown trigger only 1 failed prune attempt; then 10s reads drain all rows.
       for (let s = 0; s < 5; s += 1) {
         expect(readAt(now - 60_000 + s * 10_000)).toBe(true)
       }

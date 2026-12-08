@@ -116,6 +116,14 @@ type OrphanCandidateRecord = Pick<
   | 'lastTurn'
 >
 
+function readRuntimeStore(runtime: Partial<Pick<OrcaRuntimeService, 'requireStore'>>) {
+  try {
+    return runtime.requireStore?.()
+  } catch {
+    return undefined
+  }
+}
+
 function isDeletedBotOrphanChat(
   runtime: Partial<Pick<OrcaRuntimeService, 'requireStore' | 'lookAround'>>,
   liveBotWorkspaceIds: ReadonlySet<string>,
@@ -135,12 +143,7 @@ function isDeletedBotOrphanChat(
   ) {
     return false
   }
-  let store: ReturnType<OrcaRuntimeService['requireStore']> | undefined
-  try {
-    store = runtime.requireStore?.()
-  } catch {
-    return false
-  }
+  const store = readRuntimeStore(runtime)
   if (
     !store ||
     (!store.getFolderWorkspace && !store.getFolderWorkspaces) ||
@@ -161,86 +164,78 @@ function isDeletedBotOrphanChat(
 
 export function createDeletedBotOrphanSweeper(
   runtime: OrcaRuntimeService,
-  liveBotWorkspaceIds: ReadonlySet<string>,
+  bots: readonly { folderWorkspaceId: string }[],
   quietMs: number,
   guards: BotChatCloseGuards,
   botsRoot?: string | null
 ) {
+  const liveBotWorkspaceIds = new Set(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
   let liveFolderIds: ReadonlySet<string> | null | undefined
+  const getLiveFolderIds = () => {
+    if (liveFolderIds === undefined) {
+      const store = readRuntimeStore(runtime)
+      liveFolderIds =
+        store && typeof store.getFolderWorkspace !== 'function' && store.getFolderWorkspaces
+          ? new Set(store.getFolderWorkspaces().map((entry) => entry.id))
+          : null
+    }
+    return liveFolderIds
+  }
   return {
-    isCandidate: (record: OrphanCandidateRecord) => {
-      if (liveFolderIds === undefined) {
-        try {
-          const store = runtime.requireStore?.()
-          liveFolderIds =
-            store && typeof store.getFolderWorkspace !== 'function' && store.getFolderWorkspaces
-              ? new Set(store.getFolderWorkspaces().map((entry) => entry.id))
-              : null
-        } catch {
-          liveFolderIds = null
-        }
+    isCandidate: (record: OrphanCandidateRecord) =>
+      isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, botsRoot, getLiveFolderIds()),
+    close: async (chatId: string): Promise<boolean> => {
+      const host = getStructuredAgentSessionHost()
+      const store = readAgentSessionRecordStore()
+      if (!host || host.deps.store.readOnly || !store || !isOrcaSessionId(chatId)) {
+        return false
       }
-      return isDeletedBotOrphanChat(runtime, liveBotWorkspaceIds, record, botsRoot, liveFolderIds)
-    },
-    close: (chatId: string) => closeDeletedBotOrphanChat(runtime, chatId, quietMs, guards, botsRoot)
-  }
-}
-
-export async function closeDeletedBotOrphanChat(
-  runtime: OrcaRuntimeService,
-  chatId: string,
-  quietMs: number,
-  guards: BotChatCloseGuards,
-  botsRoot?: string | null
-): Promise<boolean> {
-  const host = getStructuredAgentSessionHost()
-  const store = readAgentSessionRecordStore()
-  if (!host || host.deps.store.readOnly || !store || !isOrcaSessionId(chatId)) {
-    return false
-  }
-  const resolved = resolveLineageRunningSession(store, chatId)
-  if (resolved.kind !== 'here' || !isOrcaSessionId(resolved.sessionId)) {
-    return false
-  }
-  const { record, sessionId } = resolved
-  const rootId = canonicalOrcaSessionId(sessionId)
-  const tabPlace = sessionTabPlaceCheck(store)
-  if (
-    isBotGroupMemberSession(sessionId) ||
-    isBotGroupMemberSession(rootId) ||
-    tabPlace(sessionId) === 'closed'
-  ) {
-    return false
-  }
-  const fromIds = [...new Set([rootId, sessionId])]
-  const matchIds = new Set<string>([...fromIds, chatId])
-  const chatIds = [...matchIds]
-  const eligible = (liveRecord: typeof record): boolean =>
-    (host.deps.now?.() ?? Date.now()) - guards.lastActivityAt(liveRecord) >= quietMs &&
-    isDeletedBotOrphanChat(
-      runtime,
-      new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
-      liveRecord,
-      botsRoot
-    ) &&
-    host.reads.subscriberCount(sessionId) === 0 &&
-    !guards.isThreadLinked(chatIds) &&
-    guards.owesNothing(fromIds, matchIds)
-  if (!eligible(record) || (await hasQueuedRecoverableSubmission(host, sessionId))) {
-    return false
-  }
-  return (
-    await closeStructuredAgentSessionChild(sessionId, {
-      runtime,
-      admitClose: (work) => {
-        const live = work.state === 'idle' ? resolveLineageRunningSession(store, sessionId) : null
-        return (
-          live?.kind === 'here' &&
-          live.sessionId === sessionId &&
-          tabPlace(sessionId) !== 'closed' &&
-          eligible(live.record)
-        )
+      const resolved = resolveLineageRunningSession(store, chatId)
+      if (resolved.kind !== 'here' || !isOrcaSessionId(resolved.sessionId)) {
+        return false
       }
-    })
-  ).stopped
+      const { record, sessionId } = resolved
+      const rootId = canonicalOrcaSessionId(sessionId, store)
+      const tabPlace = sessionTabPlaceCheck(store)
+      if (
+        isBotGroupMemberSession(sessionId) ||
+        isBotGroupMemberSession(rootId) ||
+        tabPlace(sessionId) === 'closed'
+      ) {
+        return false
+      }
+      const fromIds = [...new Set([rootId, sessionId])]
+      const matchIds = new Set<string>([...fromIds, chatId])
+      const chatIds = [...matchIds]
+      const eligible = (liveRecord: typeof record): boolean =>
+        (host.deps.now?.() ?? Date.now()) - guards.lastActivityAt(liveRecord) >= quietMs &&
+        isDeletedBotOrphanChat(
+          runtime,
+          new Set(runtime.bots.list().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId))),
+          liveRecord,
+          botsRoot
+        ) &&
+        host.reads.subscriberCount(sessionId) === 0 &&
+        !guards.isThreadLinked(chatIds) &&
+        guards.owesNothing(fromIds, matchIds)
+      if (!eligible(record) || (await hasQueuedRecoverableSubmission(host, sessionId))) {
+        return false
+      }
+      return (
+        await closeStructuredAgentSessionChild(sessionId, {
+          runtime,
+          admitClose: (work) => {
+            const live =
+              work.state === 'idle' ? resolveLineageRunningSession(store, sessionId) : null
+            return (
+              live?.kind === 'here' &&
+              live.sessionId === sessionId &&
+              tabPlace(sessionId) !== 'closed' &&
+              eligible(live.record)
+            )
+          }
+        })
+      ).stopped
+    }
+  }
 }
