@@ -30,7 +30,6 @@
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
-      "explanation": "Google lie ses connexions au navigateur dans lequel elles ont été faites, donc Orca n’importe pas les cookies Google des autres navigateurs. Si Google reste bloqué sur le mauvais compte ou vous déconnecte sans cesse, effacez les cookies Google du profil actif, puis reconnectez-vous à Google dans Orca. Les autres sites restent connectés.",
       "action": "Effacer les cookies Google…",
       "confirmTitle": "Effacer les cookies Google de {{profile}} ?",
       "confirmDescription": "Vous serez déconnecté de Google dans le navigateur d’Orca pour ce profil. Les autres sites restent connectés.",
@@ -599,7 +598,9 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
+        "copilotToggleDescription": "Afficher les crédits IA restants pour votre compte GitHub Copilot CLI.",
+        "deepseekToggleDescription": "Afficher le solde prépayé de l’API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -1539,7 +1540,6 @@
       "description": "Votre coéquipier IA avec un nom, une mémoire et des automatisations.",
       "slackConnected": "Connecté",
       "permissionSameAsChats": "Comme les chats",
-      "permissionSameAsChatsDescription": "Démarre comme tout nouveau chat, selon votre réglage d'autorisation des chats.",
       "enable": "Activer les bots",
       "enableDescription": "Affiche les bots sur cet ordinateur, y compris ceux de vos serveurs, et permet aux bots de cet ordinateur de recevoir des messages et d'exécuter des automatisations. Les désactiver les masque ; leurs dossiers, leur mémoire et leurs chats restent en place.",
       "slackStatus": {
@@ -1693,7 +1693,9 @@
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
     },
     "artifacts": {
-      "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe."
+      "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
+      "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",
+      "hostUnsupported": "La publication d’artefacts est indisponible sur {{host}}."
     },
     "navigation": {
       "accounts": {
@@ -5312,7 +5314,8 @@
             "terminalProcessLimit": "Votre système ne peut pas démarrer un autre processus de terminal. Fermez les terminaux inutilisés ou quittez les processus inutiles, puis réessayez.",
             "hostTerminalCap": "L'hôte exécute déjà autant de terminaux qu'Orca le permet. Fermez un terminal dont vous n'avez plus besoin, puis réessayez.",
             "ownerHostMismatch": "La session enregistrée de ce terminal appartient à une autre connexion d'hôte : Orca ne peut donc pas le rattacher ici. Ouvrez un nouveau terminal pour continuer.",
-            "copyErrorDetails": "Copier les détails de l'erreur"
+            "copyErrorDetails": "Copier les détails de l'erreur",
+            "wslBridgeDistroMissing": "Les fichiers de ce projet se trouvent dans cette distribution. Si vous l'avez supprimée, réinstallez-la ou importez-la, ou retirez le projet d'Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Limite de consoles Git Bash atteinte",
@@ -5964,7 +5967,9 @@
             "antigravityUsageMenu": "Utilisation d’Antigravity",
             "resetMinuteSuffix": "min",
             "resetHourSuffix": "h",
-            "resetDaySuffix": "j"
+            "resetDaySuffix": "j",
+            "copilotUsageMenu": "Utilisation de Copilot",
+            "deepseekUsageMenu": "Solde DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -6410,6 +6415,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Afficher l’utilisation restante",
             "showUsed": "Afficher l’utilisation consommée"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Solde",
+            "currencyBalance": "Solde ({{currency}})",
+            "granted": "Crédit accordé : {{amount}}",
+            "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+            "insufficientShort": "Solde insuffisant",
+            "noBalanceEntries": "Solde non communiqué",
+            "splitShort": "(Recharge : {{toppedUp}} · Crédit accordé : {{granted}})",
+            "toppedUp": "Recharge : {{amount}}"
           }
         }
       },
@@ -9217,12 +9232,6 @@
           "8e636cae25": "Profil « {{value0}} » supprimé.",
           "796d846483": "Aucun cookie importé",
           "c29648fe5b": "Actif",
-          "b4c167764d": "{{value0}} cookies importés depuis un fichier vers {{value1}}.",
-          "a3f8c2d1e0b4": "{{value0}} cookies importés depuis {{value1}} ({{value2}}) vers {{value3}}.",
-          "b4e9d3f2a1c5": "{{value0}} cookies importés depuis {{value1}} vers {{value2}}.",
-          "c5a273a809": "Depuis {{value0}}",
-          "80bffd32bf": "Importer des cookies",
-          "bd7d68f138": "Depuis un fichier…",
           "removeProfile": "Supprimer le profil",
           "removeFailed": "Impossible de supprimer le profil « {{value0}} »."
         },
@@ -9251,15 +9260,11 @@
           "af8c83ed61": "Importez les cookies depuis Chrome, Edge ou d'autres navigateurs pour que les agents réutilisent vos connexions.",
           "68ea76eb71": "Installez la skill Browser Use pour que les agents pilotent le navigateur d'Orca.",
           "96b91c6349": "Permettez aux agents de code de piloter ce navigateur avec vos connexions.",
-          "2ea4617e3a": "{{value0}} cookies importés depuis {{value1}}{{value2}}.",
           "2ccfc9cff8": "Importer",
           "0462565413": "Réimporter",
-          "8f2675c2f3": "{{value0}} cookies importés depuis un fichier.",
-          "5301857d88": "Depuis {{value0}}",
           "finishSteps": "Laissez les agents de code piloter ce navigateur avec vos connexions. Suivez les étapes ci-dessous.",
           "b3e79d1c51": "Importer les cookies du navigateur",
           "507fdae102": "Agent Browser Use",
-          "4ab048c0b8": "Depuis un fichier…",
           "4451b3c0a6": "Installer la skill Browser Use"
         },
         "BrowserUseSkillStep": {
@@ -13046,7 +13051,9 @@
           "runtimeSessionWarning": "{{value0}} continuera de s'exécuter dans le runtime actuel. Laissez les tâches se terminer ou redémarrez les terminaux avant de continuer.",
           "pendingRuntimeChange": "Changement de runtime en attente. Le nouveau travail sur le projet utilisera le runtime sélectionné après application.",
           "cancel": "Annuler",
-          "applyRuntimeChange": "Appliquer le changement de runtime"
+          "applyRuntimeChange": "Appliquer le changement de runtime",
+          "distroMissingUnnamed": "La distribution WSL de ce projet n'est pas installée. Choisissez une distribution installée ou basculez ce projet sur Windows.",
+          "followsGlobalDefault": "Ce projet suit la valeur par défaut de Paramètres > Runtime du projet."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 est défini — la création et l'envoi de fichiers de diagnostic sont désactivés.",
@@ -14074,7 +14081,14 @@
           "08db7947d8": "Images en ligne"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI"
+          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI",
+          "aicRemaining": "Crédits IA restants",
+          "noAllowance": "Copilot n’a indiqué aucun quota de crédits IA pour ce compte.",
+          "refreshUsage": "Actualiser l’utilisation",
+          "resets": "Réinitialisation {{when}}",
+          "usageDescription": "La barre d’état affiche vos crédits IA restants. Chat et Completions figurent dans les détails d’utilisation.",
+          "usageLabel": "Utilisation",
+          "usageTitle": "Crédits IA"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -15095,7 +15109,8 @@
           "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place.",
           "keyStoredOnHostHelpNoName": "La clé est enregistrée sur le serveur distant. Pour vérifier le solde, elle est envoyée depuis ce serveur uniquement à api.deepseek.com. Elle a priorité sur DEEPSEEK_API_KEY.",
           "usingEnvOnHostHelpNoName": "Orca lit DEEPSEEK_API_KEY dans l’environnement du serveur distant. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
-          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant."
+          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant.",
+          "keyPlaceholder": "Collez votre clé API DeepSeek (sk-...)"
         }
       },
       "right": {
@@ -19082,14 +19097,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Masquer l'astuce",
-            "77351d22f5": "Paramètres du navigateur",
-            "e0e125e074": "Depuis un fichier…",
-            "0c6d254eca": "Depuis {{value0}}",
-            "244266c122": "Importer…",
-            "e52a955e6f": "Vous retrouverez toujours cette option dans Paramètres > Navigateur.",
-            "4f5ffaa6a1": "Importer les données du navigateur",
-            "02e89014c5": "{{value0}} cookies importés depuis {{value1}}{{value2}}.",
-            "d40d584769": "{{value0}} cookies importés depuis un fichier."
+            "4f5ffaa6a1": "Importer les données du navigateur"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Reprendre",
@@ -20920,7 +20928,7 @@
         "listLabel": "Agents",
         "untitled": "Agent sans titre",
         "resumedAutomatically": "Repris automatiquement.",
-        "changeInSettings": "Modifier dans les paramètres",
+        "changeInSettings": "Paramètres",
         "dismissAll": "Tout ignorer",
         "open": "Ouvrir",
         "dismiss": "Ignorer",
@@ -20931,9 +20939,9 @@
         "stateStopped": "Arrêté",
         "resumingOne": "Reprise de {{name}}…",
         "failedOne": "Impossible de reprendre {{name}}",
-        "failedSome_one": "Impossible de reprendre {{count}} sur {{total}}",
-        "failedSome_other": "Impossible de reprendre {{count}} sur {{total}}",
-        "failedSome_many": "Impossible de reprendre {{count}} sur {{total}}",
+        "failedSome_one": "Échec : {{count}} sur {{total}}",
+        "failedSome_other": "Échec : {{count}} sur {{total}}",
+        "failedSome_many": "Échec : {{count}} sur {{total}}",
         "resumedOne": "Repris : {{name}}",
         "resumedMany_one": "Repris : {{count}} agent",
         "resumedMany_other": "Repris : {{count}} agents",
@@ -20943,7 +20951,16 @@
         "needYou_many": "{{count}} ont besoin de vous",
         "resumedCount_one": "Repris : {{count}}",
         "resumedCount_other": "Repris : {{count}}",
-        "resumedCount_many": "Repris : {{count}}"
+        "resumedCount_many": "Repris : {{count}}",
+        "groupNeedsYou_one": "A besoin de vous · {{count}}",
+        "groupNeedsYou_many": "Ont besoin de vous · {{count}}",
+        "groupNeedsYou_other": "Ont besoin de vous · {{count}}",
+        "groupResuming_one": "Reprise en cours · {{count}}",
+        "groupResuming_many": "Reprise en cours · {{count}}",
+        "groupResuming_other": "Reprise en cours · {{count}}",
+        "groupStopped_one": "Arrêté · {{count}}",
+        "groupStopped_many": "Arrêtés · {{count}}",
+        "groupStopped_other": "Arrêtés · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Aucune distro WSL trouvée",
@@ -21883,7 +21900,8 @@
         "compactionTokens": "{{before}} → {{after}} jetons",
         "compactionTokensBefore": "depuis {{before}} jetons",
         "compactionTokensAfter": "maintenant {{after}} jetons",
-        "idleCompaction": "Contexte compacté pendant l’inactivité"
+        "idleCompaction": "Contexte compacté pendant l’inactivité",
+        "harnessSwitched": "Changement d’agent effectué. Avant : {{from}}. Maintenant : {{to}}."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -22870,6 +22888,8 @@
         "signedIn": "Connecté. Renvoyez votre message.",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
+        "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
+        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
@@ -23215,6 +23235,9 @@
         "goneNotAdded": "Les notes sur {{name}} n’ont pas été ajoutées.",
         "closeAdds": "Ajoutées à votre message à la fermeture",
         "closeAndAdd": "Fermer et ajouter les notes au message"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
       }
     },
     "tab": {
@@ -23465,11 +23488,11 @@
           "pairedScanStreamClosed": "Le flux du scan de nettoyage des espaces de travail est fermé"
         },
         "relativeTime": {
-          "never": "Jamais",
           "justNow": "À l'instant",
           "minutesAgo": "il y a {{value0}} min",
           "hoursAgo": "il y a {{value0}} h",
-          "daysAgo": "il y a {{value0}} j"
+          "daysAgo": "il y a {{value0}} j",
+          "unknown": "Activité inconnue"
         },
         "host": {
           "label": "Hôte : {{value0}}",
@@ -23508,7 +23531,6 @@
           "updatesAvailable": "Mises à jour disponibles. Actualiser"
         },
         "row": {
-          "sizeLabel": "Taille",
           "reviewLabel": "Revue",
           "statusLabel": "Statut",
           "signalsLabel": "Signaux",
@@ -24147,9 +24169,6 @@
           "deleteDescription": "La suppression retire l'espace de travail et son dossier.",
           "archive": "Archiver",
           "delete": "Supprimer",
-          "matchesCount": "Correspond actuellement à {{count}} espaces de travail",
-          "hideMatches": "Masquer",
-          "showMatches": "Afficher",
           "merged": "Supprimer les espaces de travail fusionnés",
           "mergedDescription": "La pull request est fusionnée et tout le contenu de l'espace de travail y figure.",
           "unchanged": "Supprimer les espaces de travail inchangés",
@@ -24163,9 +24182,6 @@
           "inactiveDescription_one": "Aucune activité depuis {{count}} jour.",
           "inactiveDescription_other": "Aucune activité depuis {{count}} jours.",
           "inactiveDescription_many": "Aucune activité depuis {{count}} jours.",
-          "matchesCount_one": "Correspond actuellement à {{count}} espace de travail",
-          "matchesCount_other": "Correspond actuellement à {{count}} espaces de travail",
-          "matchesCount_many": "Correspond actuellement à {{count}} espaces de travail",
           "checking": "Recherche des espaces de travail correspondants…",
           "checkFailed": "Impossible de vérifier quels espaces de travail correspondent."
         },
@@ -24323,8 +24339,7 @@
         },
         "pinAndKeep": {
           "description": "Les espaces de travail sélectionnés seront épinglés lorsque vous confirmerez. Les espaces de travail épinglés sont exclus du nettoyage automatique jusqu'à ce que vous les désépingliez.",
-          "named": "Épingler et conserver {{name}}",
-          "label": "Épingler et conserver"
+          "named": "Épingler et conserver {{name}}"
         },
         "chatHistory": {
           "title": "Historique des chats"
@@ -24349,8 +24364,6 @@
         "workspaceCleanup": {
           "title": "Nettoyage des espaces de travail",
           "description": "Règles pour {{name}} uniquement. « Utiliser les règles globales » suit Paramètres / Nettoyage des espaces de travail.",
-          "usingGlobal": "Règles globales utilisées : {{rules}}",
-          "globalDefault": "Valeur globale par défaut : {{rules}}",
           "useGlobal": "Utiliser les règles globales",
           "off": "Désactivé",
           "custom": "Personnalisé",

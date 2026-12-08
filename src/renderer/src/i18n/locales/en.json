@@ -366,7 +366,6 @@
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
-      "explanation": "Google ties its sign-ins to the browser they were made in, so Orca doesn't import Google cookies from other browsers. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in to Google again in Orca. Other sites stay signed in.",
       "action": "Clear Google cookies…",
       "confirmTitle": "Clear Google cookies from {{profile}}?",
       "confirmDescription": "You'll be signed out of Google in Orca's browser for this profile. Other sites stay signed in.",
@@ -376,7 +375,8 @@
       "empty": "No Google cookies to clear in {{profile}}.",
       "remaining": "Some Google cookies couldn't be removed from {{profile}}. Try again.",
       "unverified": "Couldn't check {{profile}}'s Google cookies. Try again.",
-      "fe3f6e1721": "Google cookies"
+      "fe3f6e1721": "Google cookies",
+      "explanationUpdated": "Orca imports Google session cookies and skips device-bound integrity cookies. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in again. Other sites stay signed in."
     },
     "loadFailure": {
       "connectionNotSecure": "Connection isn't secure",
@@ -818,7 +818,52 @@
       }
     },
     "import": {
-      "unavailableInWeb": "Browser data import is unavailable in the web client."
+      "unavailableInWeb": "Browser data import is unavailable in the web client.",
+      "menuItem": "Import browser data…",
+      "fileImported": "Imported {{count}} cookies from file.",
+      "category": {
+        "passwords": "Saved passwords",
+        "cookies": "Cookies",
+        "history": "Browsing history",
+        "extensions": "Extensions"
+      },
+      "completeTitle": "Import complete",
+      "retry": "Retry",
+      "done": "Done",
+      "title": "Import from your browser",
+      "subtitle": "Choose data to bring over to the built-in browser",
+      "fromLabel": "From",
+      "closeBrowserHint": "Close {{browser}} completely before importing",
+      "sshDestinationHint": "Cookies import into {{host}}; passwords, history, and extensions save on this device.",
+      "noBrowsers": "No supported browsers found on this device.",
+      "detectingBrowsers": "Looking for installed browsers…",
+      "chromiumOnly": "Chromium browsers only",
+      "fromFile": "Cookie file…",
+      "cancel": "Cancel",
+      "importing": "Importing…",
+      "submit": "Import",
+      "result": {
+        "passwordsCount": "{{count}} passwords added",
+        "cookiesCount": "{{count}} cookies imported",
+        "historyCount": "{{count}} pages imported",
+        "extensionsCount": "{{count}} installed",
+        "extensionsAlready": "{{count}} already installed"
+      },
+      "cookieWarning": {
+        "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session."
+      },
+      "actionShort": "Import",
+      "completeSubtitle": "Summary for {{browser}}",
+      "completeSubtitleGeneric": "Review the import results below",
+      "remoteCookiesOnlyHint": "Cookies import into {{host}}. Passwords, history, and extensions apply to local profiles only.",
+      "localProfilesOnly": "Local profiles only",
+      "status": {
+        "success": "Imported",
+        "warning": "Imported with warnings",
+        "error": "Failed"
+      }
     }
   },
   "editor": {
@@ -1341,7 +1386,8 @@
         "deleteAllAction": "Delete…",
         "title": "Passwords",
         "description": "Saved logins for Orca’s browser: add, import, edit and delete them.",
-        "httpSuffix": " · http"
+        "httpSuffix": " · http",
+        "importFromBrowser": "From another browser…"
       },
       "memorySaver": {
         "unviewedForLabel": "Unviewed for",
@@ -1835,7 +1881,18 @@
       "description": "Your AI teammate with a name, memory and automations.",
       "slackConnected": "Connected",
       "permissionSameAsChats": "Same as chats",
-      "permissionSameAsChatsDescription": "Starts like any new chat, from your chat permission setting.",
+      "permissionDefaultShort": "Default",
+      "permissionDefaultTooltip": "From Settings → Agents",
+      "permissionDefaultTooltipOnHost": "From Settings → Agents on {{host}}",
+      "permissionDefaultTooltipFallback": "From Settings → Agents. {{agent}} has no {{configured}}, so it starts in {{mode}}.",
+      "permissionDefaultTooltipFallbackOnHost": "From Settings → Agents on {{host}}. {{agent}} has no {{configured}}, so it starts in {{mode}}.",
+      "permissionOwnDescription": "Uses {{agent}}’s own permission settings",
+      "permissionPinned": "{{name}} always starts in {{mode}}",
+      "permissionReset": "Reset to default",
+      "permissionHostOffline": "{{host}} offline",
+      "permissionUnknown": "Unknown",
+      "permissionHostUnreadable": "Default: can’t read {{host}} right now · From {{link}}",
+      "permissionHostUnreadableOnHost": "Default: can’t read {{host}} right now · From {{link}} on {{host}}",
       "enable": "Enable bots",
       "enableDescription": "Shows bots on this computer, including bots on your servers, and lets this computer’s bots take messages and run automations. Turning this off hides them; their folders, memory and chats stay where they are.",
       "slackStatus": {
@@ -3956,7 +4013,12 @@
         "sshPlatformWithheld": "The SSH host has not reported its operating system yet. Connect to it and try again.",
         "runtimePlatformWithheld": "The Orca server has not reported its operating system yet. Reconnect to it and try again.",
         "runtimePlatformUpdate": "This Orca server does not report its operating system. Update the server to launch agents on it.",
-        "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet."
+        "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet.",
+        "relayedWslHostMachine": "the computer it runs on",
+        "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
+        "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
+        "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
+        "relayedWslHostUnreachable": "{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again."
       },
       "fileOwnerRuntimeTarget": {
         "unresolved": "Couldn't verify which host owns this file. Reopen the file and try again."
@@ -6169,7 +6231,8 @@
             "hostTerminalCap": "The host is already running as many terminals as Orca allows. Close a terminal you no longer need, then try again.",
             "title": "Terminal issue",
             "errorTitle": "Terminal error",
-            "copyErrorDetails": "Copy error details"
+            "copyErrorDetails": "Copy error details",
+            "wslBridgeDistroMissing": "This project's files are in that distro. If you removed it, reinstall or import it, or remove the project from Orca."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash console limit reached",
@@ -6471,6 +6534,7 @@
             "8dea9b5cdf": "No enabled agents",
             "terminalListNeedsServerUpdate": "Update Orca on this server to list terminal agents",
             "terminalListFailed": "Couldn’t list terminal agents for this workspace",
+            "hostChecking": "Checking this host…",
             "chatNotInstalled": "Not installed",
             "chatInstallRequired": "Install required",
             "chatNotOverSsh": "No chat over SSH",
@@ -10089,12 +10153,6 @@
           "8e636cae25": "Profile \"{{value0}}\" removed.",
           "796d846483": "No cookies imported",
           "c29648fe5b": "Active",
-          "b4c167764d": "Imported {{value0}} cookies from file into {{value1}}.",
-          "a3f8c2d1e0b4": "Imported {{value0}} cookies from {{value1}} ({{value2}}) into {{value3}}.",
-          "b4e9d3f2a1c5": "Imported {{value0}} cookies from {{value1}} into {{value2}}.",
-          "c5a273a809": "From {{value0}}",
-          "80bffd32bf": "Import cookies",
-          "bd7d68f138": "From file…",
           "removeProfile": "Remove profile",
           "removeFailed": "Could not remove profile \"{{value0}}\"."
         },
@@ -10123,15 +10181,11 @@
           "af8c83ed61": "Import cookies from Chrome, Edge, or other browsers so agents can reuse your logins.",
           "68ea76eb71": "Install the Browser Use skill so agents can operate Orca's browser.",
           "96b91c6349": "Let coding agents drive this browser with your logins.",
-          "2ea4617e3a": "Imported {{value0}} cookies from {{value1}}{{value2}}.",
           "2ccfc9cff8": "Import",
           "0462565413": "Re-import",
-          "8f2675c2f3": "Imported {{value0}} cookies from file.",
-          "5301857d88": "From {{value0}}",
           "finishSteps": "Let coding agents drive this browser with your logins. Finish the steps below.",
           "b3e79d1c51": "Import browser cookies",
           "507fdae102": "Agent browser use",
-          "4ab048c0b8": "From file…",
           "4451b3c0a6": "Install browser use skill"
         },
         "BrowserUseSkillStep": {
@@ -13957,7 +14011,9 @@
           "runtimeSessionWarning": "{{value0}} will keep running in the current runtime. Let tasks finish or restart terminals before continuing.",
           "pendingRuntimeChange": "Runtime change pending. New project work will use the selected runtime after you apply.",
           "cancel": "Cancel",
-          "applyRuntimeChange": "Apply runtime change"
+          "applyRuntimeChange": "Apply runtime change",
+          "distroMissingUnnamed": "This project's WSL distro is not installed. Choose an installed distro or switch this project to Windows.",
+          "followsGlobalDefault": "This project follows the default in Settings > Project Runtime."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 is set — creating and sending diagnostic files is disabled.",
@@ -14672,7 +14728,7 @@
           "rcLabel": "RC",
           "hourlyLabel": "Hourly",
           "adhocLabel": "Ad hoc",
-          "devChannelPlatforms": "macOS and Windows"
+          "devChannelPlatforms": "macOS, Windows, and Linux"
         },
         "VoiceMicrophoneSetting": {
           "systemDefault": "System default",
@@ -20049,14 +20105,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "Hide Hint",
-            "77351d22f5": "Browser Settings",
-            "e0e125e074": "From File…",
-            "0c6d254eca": "From {{value0}}",
-            "244266c122": "Import…",
-            "e52a955e6f": "You can always find this in Settings > Browser.",
-            "4f5ffaa6a1": "Import browser data",
-            "02e89014c5": "Imported {{value0}} cookies from {{value1}}{{value2}}.",
-            "d40d584769": "Imported {{value0}} cookies from file."
+            "4f5ffaa6a1": "Import browser data"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "Take back",
@@ -21876,15 +21925,21 @@
         "stateStopped": "Stopped",
         "resumingOne": "Resuming {{name}}…",
         "failedOne": "Couldn’t resume {{name}}",
-        "failedSome_one": "Couldn’t resume {{count}} of {{total}}",
-        "failedSome_other": "Couldn’t resume {{count}} of {{total}}",
+        "failedSome_one": "Resume failed: {{count}}/{{total}}",
+        "failedSome_other": "Resume failed: {{count}}/{{total}}",
         "resumedOne": "Resumed {{name}}",
         "resumedMany_one": "Resumed {{count}} agent",
         "resumedMany_other": "Resumed {{count}} agents",
         "needYou_one": "{{count}} needs you",
         "needYou_other": "{{count}} need you",
         "resumedCount_one": "Resumed {{count}}",
-        "resumedCount_other": "Resumed {{count}}"
+        "resumedCount_other": "Resumed {{count}}",
+        "groupNeedsYou_one": "Needs you · {{count}}",
+        "groupNeedsYou_other": "Need you · {{count}}",
+        "groupResuming_one": "Resuming · {{count}}",
+        "groupResuming_other": "Resuming · {{count}}",
+        "groupStopped_one": "Stopped · {{count}}",
+        "groupStopped_other": "Stopped · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "No WSL distros found",
@@ -24378,6 +24433,9 @@
         "copyRemoteImageUrl": "Copy image URL",
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
+      },
+      "steer": {
+        "unread": "Steer · waiting to be read"
       }
     },
     "tab": {
@@ -24429,7 +24487,7 @@
           "noSizes": "No workspace sizes measured yet.",
           "noSizesDescription": "Sizes appear after disk usage has been measured.",
           "measureSizesTitle": "Scan workspace sizes",
-          "searchPlaceholder": "Search name, repo, branch, path, host",
+          "searchPlaceholder": "Filter name, repo, host…",
           "searchLabel": "Search workspaces",
           "filters": "Filters",
           "showingCount": "Showing {{value0}} of {{value1}}",
@@ -24609,7 +24667,11 @@
           "stopIgnoring": "Stop ignoring",
           "stopIgnoringNamed": "Stop ignoring {{value0}}",
           "sortAscending": "ascending",
-          "sortDescending": "descending"
+          "sortDescending": "descending",
+          "gitNotCheckedOffline": "Not checked (host offline)",
+          "sortedByOldestActivity": "Sorted by oldest activity",
+          "sortedByRecentActivity": "Sorted by recent activity",
+          "sortedBy": "Sorted by {{field}}"
         },
         "scan": {
           "progress": "Scanning workspaces ({{value0}}/{{value1}})",
@@ -24627,11 +24689,11 @@
           "pairedScanStreamClosed": "Workspace cleanup scan stream closed"
         },
         "relativeTime": {
-          "never": "Never",
           "justNow": "Just now",
           "minutesAgo": "{{value0}}m ago",
           "hoursAgo": "{{value0}}h ago",
-          "daysAgo": "{{value0}}d ago"
+          "daysAgo": "{{value0}}d ago",
+          "unknown": "Activity unknown"
         },
         "host": {
           "label": "Host: {{value0}}",
@@ -24670,10 +24732,14 @@
           "title": "Review workspaces",
           "refresh": "Refresh",
           "checking": "Checking for changes",
-          "updatesAvailable": "Updates available. Refresh"
+          "updatesAvailable": "Updates available. Refresh",
+          "scannedJustNow": "Scanned just now",
+          "scannedSecondsAgo": "Scanned {{count}}s ago",
+          "scannedMinutesAgo": "Scanned {{count}}m ago",
+          "scannedHoursAgo": "Scanned {{count}}h ago",
+          "scannedWithSelections": "{{freshness}} · selections kept"
         },
         "row": {
-          "sizeLabel": "Size",
           "reviewLabel": "Review",
           "statusLabel": "Status",
           "signalsLabel": "Signals",
@@ -24684,7 +24750,11 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes"
+          "couldntCheck": "Couldn't check for changes",
+          "lastActiveLabel": "Last active",
+          "activityUnknownShort": "Unknown",
+          "lastActiveUnknownUnreachable": "Unknown · Remote host {{host}} unreachable",
+          "lastActiveUnknownGitError": "Unknown · Git status unavailable"
         },
         "group": {
           "empty": "No workspaces here.",
@@ -24698,7 +24768,9 @@
           "delete_one": "Delete {{count}} workspace",
           "delete_other": "Delete {{count}} workspaces",
           "selected": "{{count}} selected",
-          "waitForDelete": "Wait for the current delete to finish."
+          "waitForDelete": "Wait for the current delete to finish.",
+          "clearSelection": "Clear",
+          "selectedWithSize": "{{count}} selected · {{size}}"
         },
         "selectAll": {
           "partial": "{{selected}} of {{total}} selected",
@@ -25212,9 +25284,6 @@
           "deleteDescription": "Delete removes the workspace and its folder.",
           "archive": "Archive",
           "delete": "Delete",
-          "matchesCount": "Matches {{count}} workspaces now",
-          "hideMatches": "Hide",
-          "showMatches": "Show",
           "merged": "Delete merged workspaces",
           "mergedDescription": "The pull request is merged and everything in the workspace is in it.",
           "unchanged": "Delete unchanged workspaces",
@@ -25227,12 +25296,25 @@
           "orchestrationWorkersDescription": "Workspaces an orchestration worker used, once the coordinator has released it.",
           "inactiveDescription_one": "No activity for 1 day.",
           "inactiveDescription_other": "No activity for {{count}} days.",
-          "matchesCount_one": "Matches 1 workspace now",
-          "matchesCount_other": "Matches {{count}} workspaces now",
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
           "botWorkspaces": "Delete finished bot workspaces",
-          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept."
+          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.",
+          "previewRuleAria": "Preview {{rule}}",
+          "workspaceCountWithSize_one": "1 workspace · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} workspaces · {{size}}",
+          "workspaceCount_one": "1 workspace",
+          "workspaceCount_other": "{{count}} workspaces",
+          "matchingNowWithSize": "{{count}} matching now · {{size}}",
+          "matchingNow": "{{count}} matching now",
+          "workspaceCountWithSizeHide_one": "1 workspace · {{size}} · Hide",
+          "workspaceCountWithSizeHide_other": "{{count}} workspaces · {{size}} · Hide",
+          "workspaceCountHide_one": "1 workspace · Hide",
+          "workspaceCountHide_other": "{{count}} workspaces · Hide",
+          "previewMatches": "Preview matches",
+          "previewEmpty": "No workspaces match this rule right now.",
+          "dryRunNote": "Dry run only. Nothing is deleted until you turn this rule on.",
+          "nextRunNote": "Will be removed on the next cleanup run."
         },
         "protection": {
           "title": "Protection",
@@ -25386,7 +25468,9 @@
         "pinAndKeep": {
           "description": "Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.",
           "named": "Pin and keep {{name}}",
-          "label": "Pin and keep"
+          "keptWithFolder": "Kept with folder",
+          "pinned": "Pinned",
+          "short": "Pin & keep"
         },
         "chatHistory": {
           "title": "Chat history"
@@ -25405,14 +25489,17 @@
           "off": "Off",
           "runningButton": "Running…",
           "runNow": "Run rules now"
+        },
+        "folderCluster": {
+          "label": "Folder workspace",
+          "wholeFolderKept": "Whole folder kept",
+          "deleteTogether": "All members delete together"
         }
       },
       "repository": {
         "workspaceCleanup": {
           "title": "Workspace cleanup",
           "description": "Rules for {{name}} only. Use global follows Settings / Workspace Cleanup.",
-          "usingGlobal": "Using global: {{rules}}",
-          "globalDefault": "Global default: {{rules}}",
           "useGlobal": "Use global",
           "off": "Off",
           "custom": "Custom",
@@ -25420,7 +25507,10 @@
           "rulesDescription": "Which workspace cleanup rules apply to this project.",
           "keywordCleanup": "cleanup",
           "keywordDelete": "delete",
-          "keywordMerged": "merged"
+          "keywordMerged": "merged",
+          "dialogRuleTitle": "cleanup rules for {{name}}",
+          "paused": "Automatic cleanup is paused for {{name}}.",
+          "followingGlobal": "Following Global rules: {{rules}}."
         }
       },
       "bitbucket": {
@@ -27739,7 +27829,7 @@
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
-      "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+      "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "linuxPackageMissing": "The downloaded package is no longer in the update cache. Download the update again, or get it from the official release page.",
       "linuxPackageNotRegular": "The downloaded package is no longer a valid file in the update cache. Download the update again, or get it from the official release page.",
@@ -27960,6 +28050,23 @@
       "skipOne": "Skip {{name}}",
       "skipMany": "Skip {{n}} projects"
     },
+    "repair": {
+      "action": "Repair",
+      "running": "Repairing…",
+      "startFirst": "Start it, then choose Repair again.",
+      "confirm": "Repair points these worktrees at Linux paths now, before the move. Until this project moves to the {{distro}} host, Git for Windows and Orca on this computer can’t use them, and Git for Windows may later prune their records. Nothing is deleted now.",
+      "confirmAction": "Repair for the move",
+      "gitTooOld": "Update Git in {{distro}} to 2.31 or newer (it has {{version}}), then choose Repair again.",
+      "windowsGitTooOld": "Update Git for Windows to 2.31 or newer (it has {{version}}), then choose Repair again.",
+      "blockedTitle": "Repair changed nothing",
+      "blockedMissing": "{{path}} (its folder is gone)",
+      "blockedOutOfReach": "{{path}} (this Git can’t reach it)",
+      "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
+      "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
+      "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "done": "Worktree links repaired.",
+      "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
+    },
     "title": "Move projects to the {{distro}} host",
     "loading": "Checking the projects in {{distro}}…",
     "runningTitle": "Moving to the {{distro}} host",
@@ -28087,10 +28194,10 @@
       "mixedLocations": "Some of its folders are outside this distro, so it stays on this computer.",
       "notLocal": "It already runs on another host.",
       "other": "It cannot move.",
-      "windowsGitWorktrees": "Git for Windows recorded some of its worktrees, including any since deleted, and Git on the WSL host can’t use those records. Remove those worktrees, or run git worktree repair from WSL, then move it.",
-      "windowsGitDir": "Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow.",
+      "windowsGitWorktrees": "Git for Windows recorded some of its worktrees, and Git on the WSL host can’t use those records. Choose Repair to point them at Linux paths; it names any worktree it can’t repair.",
+      "windowsGitDir": "Its Git folder is linked by a Windows path (a worktree or a separate Git folder Git for Windows set up), which Git on the WSL host can’t follow. If it is a worktree, run git worktree repair followed by its folder from its main project in WSL. For a separate Git folder, change the path in its .git file to a Linux path. Then check again.",
       "gitUnreadable": "Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.",
-      "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Make sure the drive is connected, then check again."
+      "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -28599,7 +28706,7 @@
       "repair": "Fix this project’s WSL runtime first: its distro is missing or WSL is not available.",
       "notWindowsDrive": "A folder of this project is not on a Windows drive.",
       "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then try again.",
-      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Remove them, or keep this project on WSL Git.",
+      "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.",
       "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first."
     }
   },
@@ -28866,6 +28973,7 @@
     "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
     "clearSearch": "Clear search",
     "legacyTag": "Legacy",
+    "fewerModels": "Fewer models",
     "moreModelsWithCount": "More models ({{total}})",
     "select": "Select agent",
     "promptPlaceholder": "Add a prompt (optional): / for skills, @ for files",
@@ -30260,7 +30368,7 @@
       "reachComputer": "Your files, commands and accounts on {{computer}}",
       "reachComputerDetail": "As you, as far as the permission below allows.",
       "reachPermission": "New conversations start in {{mode}}",
-      "reachPermissionUnknown": "New conversations start from your chat permission setting",
+      "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "permissionFellBack": "{{agent}} has no {{mode}} mode, so {{name}} uses Ask for approval.",
       "codexAsk": "Codex sandbox: read-only until a request is approved.",
       "codexOwnSandbox": "Codex uses its configured sandbox.",
@@ -32888,8 +32996,6 @@
         "addToServer": "Add",
         "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
         "preparingLink": "Preparing invite link…",
-        "back": "Back",
-        "cancel": "Cancel",
         "addToDiscord": "Add to Discord",
         "linkButton": "Link Discord"
       },
@@ -32936,6 +33042,11 @@
         "serverDefaultLabel": "Your default in {{server}}",
         "linkFromApp": "Link Discord from Orca on a computer paired to {{host}}.",
         "unlinked": "Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account."
+      },
+      "signOut": {
+        "title": "Sign out of Discord as @{{username}}?",
+        "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
+        "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
       }
     }
   },
