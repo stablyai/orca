@@ -2,6 +2,7 @@
 import type { Bot } from '../../shared/bot-types'
 import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import { explicitStructuredLaunchSeedOptions } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
 
@@ -36,8 +37,10 @@ export function botChatLaunchDefaults(
   settings: () => LaunchSettings,
   bot: Pick<Bot, 'agent' | 'launch'>
 ): Record<string, string> {
-  const own = botLaunchSeedOptions(bot.launch)
-  if (own?.model) {
+  // The create path drops keys this agent does not register (a Codex-only serviceTier on a Claude
+  // bot, say); the stored chat never holds them, so the comparison must not either.
+  const own = supportedStructuredSeedOptions(bot.agent, botLaunchSeedOptions(bot.launch))
+  if (own.model) {
     return own
   }
   let defaults: Record<string, string> | undefined
