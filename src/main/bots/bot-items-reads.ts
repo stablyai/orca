@@ -190,26 +190,45 @@ export class BotItemsReads extends BotItemsTables {
     const asc = query.order === 'asc'
     const cmp = asc ? '>' : '<'
     const dir = asc ? 'ASC' : 'DESC'
-    const cursor = query.cursor
-      ? ` AND (${activity} ${cmp} ? OR (${activity} = ? AND number ${cmp} ?))`
-      : ''
-    const items = this.db
-      .prepare(
-        `SELECT items.* FROM ${from} ${scope}${statusClause}${activeAtMost}${cursor}
-         ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
-      )
-      .all(
-        ...(query.uids ? [JSON.stringify(query.uids)] : []),
-        ...scopeArgs,
-        ...(plannedOnly
-          ? []
-          : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)]),
-        ...(query.activeAtMost !== undefined ? [query.activeAtMost] : []),
-        ...(query.cursor ? [query.cursor.at, query.cursor.at, query.cursor.number] : []),
-        query.limit
-      )
-      .map(itemRecordOf)
-    return { items, counts }
+    const baseWhere = `${from} ${scope}${statusClause}`
+    const baseArgs = [
+      ...(query.uids ? [JSON.stringify(query.uids)] : []),
+      ...scopeArgs,
+      ...(plannedOnly ? [] : [singleStatus ? query.statuses[0]! : JSON.stringify(query.statuses)])
+    ]
+    const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
+    if (!query.cursor) {
+      const items = this.db
+        .prepare(
+          `SELECT items.* FROM ${baseWhere}${activeAtMost}
+           ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
+        )
+        .all(...baseArgs, ...activeAtMostArgs, query.limit)
+        .map(itemRecordOf)
+      return { items, counts }
+    }
+    // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
+    const sameAt =
+      query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
+        ? this.db
+            .prepare(
+              `SELECT items.* FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
+               ORDER BY number ${dir} LIMIT ?`
+            )
+            .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
+        : []
+    const remaining = query.limit - sameAt.length
+    const afterAt =
+      remaining > 0 &&
+      (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
+        ? this.db
+            .prepare(
+              `SELECT items.* FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
+               ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
+            )
+            .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
+        : []
+    return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
   }
 
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
