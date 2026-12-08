@@ -206,12 +206,12 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       const tabId = 'tab-local-0'
       const leafId = 'leaf-local-0'
 
-      // 1. Unsliced command type (e.g. setDefaultTabsApplied) -> 1 command_load.unsliced_command
+      // 1. setDefaultTabsApplied is now sliced -> 0 command_load.unsliced_command
       applyCommandToSession(LOCAL_EXECUTION_HOST_ID, localSession, {
         type: 'setDefaultTabsApplied',
         workspace: ws
       })
-      expect(readLayoutFallbackCounter('command_load.unsliced_command')).toBe(1)
+      expect(readLayoutFallbackCounter('command_load.unsliced_command')).toBe(0)
       expect(readLayoutFallbackCounter('command_load.slice_fallback')).toBe(0)
 
       // 2. Sliced command type on legacy tombstone session -> 1 command_load.slice_fallback
@@ -261,7 +261,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       ])
       expect(readLayoutFallbackCounter('batch_rename.whole_partition_load')).toBe(1)
 
-      // 5. moveTabAcrossPartitions -> 1 cross_partition_move.whole_partition_load
+      // 5. moveTabAcrossPartitions -> 0 on clean sessions (sliced), 1 on tombstone fallback
       resetLayoutFallbackCounters()
       moveTabAcrossPartitions(
         { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession },
@@ -274,12 +274,36 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           groupId: 'grp-ssh_target-1-0'
         }
       )
+      expect(readLayoutFallbackCounter('cross_partition_move.whole_partition_load')).toBe(0)
+      moveTabAcrossPartitions(
+        { hostId: LOCAL_EXECUTION_HOST_ID, session: tombstoneSession },
+        { hostId: 'ssh:target-1', session: ssh1Session },
+        {
+          type: 'moveTabToWorkspace',
+          workspace: ws,
+          toWorkspace: ssh1Wts[0]!,
+          tabs: [{ tabId, newTabId: 'tab-moved-2', newEntityId: 'tab-moved-2' }],
+          groupId: 'grp-ssh_target-1-0'
+        }
+      )
       expect(readLayoutFallbackCounter('cross_partition_move.whole_partition_load')).toBe(1)
 
-      // 6. resolveWindowPaneDetach -> 1 window_pane_detach.whole_partition_load
+      // 6. resolveWindowPaneDetach -> 0 on clean session (sliced), 1 on tombstone fallback
       resetLayoutFallbackCounters()
       resolveWindowPaneDetach(
         [{ hostId: LOCAL_EXECUTION_HOST_ID, session: localSession }],
+        [LOCAL_EXECUTION_HOST_ID],
+        {
+          type: 'movePaneToNewTab',
+          workspace: ws,
+          tabId,
+          leafId,
+          windowDetach: { ptyId: null }
+        }
+      )
+      expect(readLayoutFallbackCounter('window_pane_detach.whole_partition_load')).toBe(0)
+      resolveWindowPaneDetach(
+        [{ hostId: LOCAL_EXECUTION_HOST_ID, session: tombstoneSession }],
         [LOCAL_EXECUTION_HOST_ID],
         {
           type: 'movePaneToNewTab',

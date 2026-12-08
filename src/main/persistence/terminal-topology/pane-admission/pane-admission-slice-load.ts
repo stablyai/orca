@@ -13,6 +13,7 @@ import {
   buildFreshSessionRefsForSession,
   groupShareRef,
   loadTiedSlice,
+  pageShareRef,
   tabShareRef,
   tieWorkspaces
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
@@ -24,12 +25,14 @@ import type {
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { verifyCachedSessionRefsIndex } from './sliced-command-load-oracle'
 
-/** The workspace a command targets and the tab, pane, group and terminal ids it names. */
+/** The workspace(s) a command targets and the tab, pane, group, and browser page ids it names. */
 export type PaneCommandIds = {
   workspace: string
+  extraWorkspaces?: readonly string[]
   tabIds: readonly (string | undefined)[]
   leafIds: readonly (string | undefined)[]
   groupIds?: readonly (string | undefined)[]
+  pageIds?: readonly (string | undefined)[]
 }
 
 const named = (ids: readonly (string | undefined)[] | undefined): string[] =>
@@ -37,11 +40,13 @@ const named = (ids: readonly (string | undefined)[] | undefined): string[] =>
 
 function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
   const tabIds = named(ids.tabIds)
+  const workspaces = [ids.workspace, ...(ids.extraWorkspaces ?? [])]
   const refs = [
-    worktreeShareRef(resolveWorktreeId({ session, key: ids.workspace })),
+    ...workspaces.map((key) => worktreeShareRef(resolveWorktreeId({ session, key }))),
     ...tabIds.flatMap((tabId) => [tabShareRef(tabId), rowShareRef(tabId)]),
     ...named(ids.leafIds).map(leafShareRef),
-    ...named(ids.groupIds).map(groupShareRef)
+    ...named(ids.groupIds).map(groupShareRef),
+    ...named(ids.pageIds).map(pageShareRef)
   ]
   for (const tabId of tabIds) {
     // Main refuses to recreate a tab whose closed record sits in another workspace.
@@ -60,7 +65,9 @@ export function loadBatchCommandSlice(
   items: readonly PaneCommandIds[],
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const workspaces = [...new Set(items.map((item) => item.workspace))]
+  const workspaces = [
+    ...new Set(items.flatMap((item) => [item.workspace, ...(item.extraWorkspaces ?? [])]))
+  ]
   const refs = items.flatMap((item) => commandRefs(session, item))
   const tied = tieWorkspaces([session], workspaces, refs)
   if (!tied) {
