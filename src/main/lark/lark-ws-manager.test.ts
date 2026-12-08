@@ -46,15 +46,15 @@ describe('LarkWsManager with FakeLarkServer', () => {
 
     const messages: LarkInboundMessageEvent[] = []
     const cardActions: LarkCardActionEvent[] = []
-    let slowHandlerMs = 0
+    let gate: Promise<void> | null = null
 
     const manager = new LarkWsManager({
       stateStore: store,
       isEnabled: () => enabled,
       handlers: {
         onMessage: async (evt) => {
-          if (slowHandlerMs > 0) {
-            await new Promise((r) => setTimeout(r, slowHandlerMs))
+          if (gate) {
+            await gate
           }
           messages.push(evt)
         },
@@ -72,8 +72,15 @@ describe('LarkWsManager with FakeLarkServer', () => {
       manager,
       messages,
       cardActions,
-      setSlowHandlerMs: (ms: number) => {
-        slowHandlerMs = ms
+      blockMessageHandler: () => {
+        let release!: () => void
+        gate = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        return () => {
+          gate = null
+          release()
+        }
       }
     }
   }
@@ -91,9 +98,9 @@ describe('LarkWsManager with FakeLarkServer', () => {
     expect(server.connectCounts.get(APP_SCOUT) ?? 0).toBe(0)
   })
 
-  it('connects, ACKs messages under 3s despite slow handler, deduplicates message_id, and returns card action toast', async () => {
-    const { server, manager, messages, cardActions, setSlowHandlerMs } = await setupHarness(true)
-    setSlowHandlerMs(250)
+  it('connects, ACKs messages immediately while handler is blocked, deduplicates message_id, and returns card action toast', async () => {
+    const { server, manager, messages, cardActions, blockMessageHandler } = await setupHarness(true)
+    const releaseHandler = blockMessageHandler()
 
     const started = await manager.connectApp({
       appId: APP_SCOUT,
@@ -116,24 +123,25 @@ describe('LarkWsManager with FakeLarkServer', () => {
       }
     }
 
-    // First delivery: ACKs immediately (< 200ms) even though downstream handler takes 250ms.
+    // ACKs immediately while downstream handler is still blocked on the gate.
     const ack1 = await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', msgPayload, {
       eventId: 'evt_first'
     })
     expect(ack1.ackCode).toBe(200)
-    expect(ack1.latencyMs).toBeLessThan(200)
+    expect(ack1.latencyMs).toBeLessThan(500)
+    expect(messages).toHaveLength(0)
 
-    // Duplicate message_id with a DIFFERENT event_id: must be deduplicated!
+    // Duplicate message_id with a different event_id must be deduplicated.
     const ack2 = await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', msgPayload, {
       eventId: 'evt_retry_different_id'
     })
     expect(ack2.ackCode).toBe(200)
 
-    await new Promise((r) => setTimeout(r, 320))
-    expect(messages).toHaveLength(1)
+    releaseHandler()
+    await vi.waitFor(() => expect(messages).toHaveLength(1))
     expect(messages[0]?.messageId).toBe('om_dup_test_1')
 
-    // Card callback action: returns toast inside protobuf ACK.
+    // Card callback action returns toast inside protobuf ACK.
     const cardAck = await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_owner_1' },
       token: 'tok_cb_1',
@@ -168,11 +176,9 @@ describe('LarkWsManager with FakeLarkServer', () => {
     await server.waitForClient(APP_SCOUT)
     await server.waitForClient(APP_PIP)
 
-    // Force drop Scout's WS -> SDK auto-reconnects using server's fast test reconnect interval.
     server.forceDisconnect(APP_SCOUT)
-    await new Promise((r) => setTimeout(r, 50))
+    await vi.waitFor(() => expect(server.connectCounts.get(APP_SCOUT)).toBeGreaterThanOrEqual(2))
     await server.waitForClient(APP_SCOUT, 5_000)
-    expect(server.connectCounts.get(APP_SCOUT)).toBeGreaterThanOrEqual(2)
 
     const ackAfterReconnect = await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_1' }, sender_type: 'user' },
@@ -185,10 +191,8 @@ describe('LarkWsManager with FakeLarkServer', () => {
       }
     })
     expect(ackAfterReconnect.ackCode).toBe(200)
-    await new Promise((r) => setTimeout(r, 50))
-    expect(messages.map((m) => m.messageId)).toContain('om_after_reconnect')
+    await vi.waitFor(() => expect(messages.map((m) => m.messageId)).toContain('om_after_reconnect'))
 
-    // Disconnecting Scout leaves Pip connected.
     await vi.waitFor(() => expect(manager.getConnectionState(APP_PIP)).toBe('connected'))
     manager.disconnectApp(APP_SCOUT)
     expect(manager.getConnectionState(APP_SCOUT)).toBe('disconnected')

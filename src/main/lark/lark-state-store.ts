@@ -1,6 +1,4 @@
 // Local SQLite state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
@@ -36,9 +34,6 @@ export class LarkStateStore {
   private insertsSincePrune = 0
 
   constructor(dbPath: string = ':memory:') {
-    if (dbPath !== ':memory:') {
-      mkdirSync(dirname(dbPath), { recursive: true })
-    }
     this.db = new SyncDatabase(dbPath)
     this.db.exec(`
       PRAGMA journal_mode = WAL;
