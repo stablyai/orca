@@ -5179,6 +5179,7 @@
       "planModelWithoutThinking": "Модель «{{model}}» не поддерживает настройку глубины рассуждений.",
       "planThinkingLevelInvalid": "Глубина рассуждений «{{level}}» недопустима для {{model}}.",
       "commandTemplateEmptyDictationCleanup": "Не задан шаблон команды для правки диктовки.",
+      "claudeCliCannotRunToolFree": "Нужно обновить Claude Code.",
       "dictationCleanupAgentUnsupported": "Выберите поддерживаемого агента для правки с ИИ в разделе «Настройки -> Голос -> Правка текста». Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "agentCannotGenerateDictationCleanup": "Агент «{{agent}}» не поддерживает правку диктовки. Поддерживаемые агенты: {{agents}} или «Своя команда».",
       "promptTooLargeForArgument": "Запрос для {{label}} слишком большой для передачи одним аргументом командной строки. Добавьте в индекс меньше изменений и повторите попытку.",
@@ -6702,6 +6703,8 @@
         "workingCount_few": "{{count}} в работе",
         "workingCount_many": "{{count}} в работе"
       },
+      "closeThread": "Закрыть ветку",
+      "closedThreads": "Закрытые ветки",
       "newThreadTab": "Новая ветка",
       "newThreadHint": "начинает заново",
       "newThread": "Новая ветка в {{name}}",

@@ -174,6 +174,8 @@ const BOT_ITEMS_INDEX_SQL = `
   ${NEEDS_YOU_COVERING_INDEXES_SQL}
   CREATE INDEX IF NOT EXISTS idx_items_working ON items(uid) WHERE status = 'working';
   CREATE INDEX IF NOT EXISTS idx_items_waiting ON items(wait_event, uid) WHERE status = 'waiting';
+  CREATE INDEX IF NOT EXISTS idx_items_planned_activity ON items(owner_bot_id, MAX(last_activity_at, COALESCE(snoozed_until, last_activity_at)) ASC, number ASC) WHERE status = 'planned';
+  CREATE INDEX IF NOT EXISTS idx_items_planned_owner_activity ON items(owner_bot_id, MAX(last_activity_at, COALESCE(snoozed_until, last_activity_at)) ASC, number ASC) WHERE status = 'planned' AND acts_for_accounts IS NULL;
   CREATE INDEX IF NOT EXISTS idx_item_events_item_mail_owed
     ON item_events(item_uid) WHERE mail = 'owed';
 `

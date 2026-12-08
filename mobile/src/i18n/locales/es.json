@@ -5054,6 +5054,7 @@
       "planModelWithoutThinking": "El modelo «{{model}}» no admite un nivel de esfuerzo de razonamiento.",
       "planThinkingLevelInvalid": "El nivel de razonamiento «{{level}}» no es válido para {{model}}.",
       "commandTemplateEmptyDictationCleanup": "La plantilla de comando para la corrección del dictado está vacía.",
+      "claudeCliCannotRunToolFree": "Claude Code necesita una actualización.",
       "dictationCleanupAgentUnsupported": "Elige un agente compatible para la corrección con IA en Ajustes -> Voz -> Corrección. Agentes compatibles: {{agents}}, o Comando personalizado.",
       "agentCannotGenerateDictationCleanup": "El agente «{{agent}}» no admite la corrección del dictado. Agentes compatibles: {{agents}}, o Comando personalizado.",
       "promptTooLargeForArgument": "El prompt de {{label}} es demasiado grande para pasarlo como un único argumento de línea de comandos. Prepara menos cambios y vuelve a intentarlo.",
@@ -6652,6 +6653,8 @@
         "needsYouCount_many": "{{count}} te necesitan",
         "workingCount_many": "{{count}} trabajando"
       },
+      "closeThread": "Cerrar hilo",
+      "closedThreads": "Hilos cerrados",
       "newThreadTab": "Nuevo hilo",
       "newThreadHint": "empieza de cero",
       "newThread": "Nuevo hilo en {{name}}",

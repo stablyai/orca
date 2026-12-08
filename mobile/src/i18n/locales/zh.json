@@ -4876,6 +4876,7 @@
       "planModelWithoutThinking": "模型“{{model}}”不支持思考强度设置",
       "planThinkingLevelInvalid": "思考级别“{{level}}”对 {{model}} 无效",
       "commandTemplateEmptyDictationCleanup": "听写整理的命令模板为空",
+      "claudeCliCannotRunToolFree": "Claude Code 需要更新",
       "dictationCleanupAgentUnsupported": "请在“设置 -> 语音 -> 整理”中为 AI 整理选择受支持的智能体；支持的智能体：{{agents}}，或选择“自定义命令”",
       "agentCannotGenerateDictationCleanup": "智能体“{{agent}}”不支持听写整理，支持的智能体：{{agents}}，或选择“自定义命令”",
       "promptTooLargeForArgument": "{{label}} 的提示词过大，无法作为单个命令行参数传递。请减少暂存的更改后重试",
@@ -6420,6 +6421,8 @@
         "needsYouCount": "{{count}} 项需要你",
         "workingCount": "{{count}} 个进行中"
       },
+      "closeThread": "关闭话题",
+      "closedThreads": "已关闭的话题",
       "newThreadTab": "新话题",
       "newThreadHint": "全新开始",
       "newThread": "在 {{name}} 中新建话题",

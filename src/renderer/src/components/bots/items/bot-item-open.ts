@@ -11,7 +11,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
-import { botItemPanel } from './bot-item-number-panel'
+import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
 type Request = { bot: string; uid: string; ownerBotId?: string }
 

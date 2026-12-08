@@ -35,7 +35,6 @@ import {
 import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
 import { planHostSections } from './hosts/host-section-occurrences'
-import { createProjectGroupHostLookup } from './hosts/project-group-host-ids'
 import { appendWorktreeRows, buildPendingCreationRow } from './sections/row-builders'
 import { getRenderableFolderWorkspaces } from './folders/folder-workspace-lanes'
 import {
@@ -64,8 +63,6 @@ export type SidebarRowPlanInputs = {
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]
   repoMap: Map<string, Repo>
-  /** All registered repos across hosts; used to place empty project groups into host sections. */
-  repos?: readonly Repo[]
   /** Defaults to repoMap's registration for the row's repo id. */
   repoOfWorktree?: RepoOfWorktree
   prGroupOf: SidebarPRGroupReader
@@ -127,9 +124,12 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   if (pendingCreations.length > 0) {
     pendingByRepo = new Map<string, PendingCreationRef[]>()
     for (const creation of pendingCreations) {
-      const list = pendingByRepo.get(creation.repoId) ?? []
-      list.push(creation)
-      pendingByRepo.set(creation.repoId, list)
+      const list = pendingByRepo.get(creation.repoId)
+      if (list) {
+        list.push(creation)
+      } else {
+        pendingByRepo.set(creation.repoId, [creation])
+      }
     }
   }
 
@@ -181,7 +181,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const pinnedSectionWorktrees =
     occurrencePlan.sections.find((section) => section.key === PINNED_GROUP_KEY)?.group.items ?? []
   const orderedGroups: OrderedGroupEntry[] = []
-  for (const section of occurrencePlan.sections) {
+  for (let i = 0; i < occurrencePlan.sections.length; i += 1) {
+    const section = occurrencePlan.sections[i]
     if (section.key !== PINNED_GROUP_KEY && !isFolderLaneSectionKey(section.key)) {
       orderedGroups.push([section.key, section.group])
     }
@@ -210,10 +211,13 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     // Project ambiguity is independent of section/host filters; repoMap decides it, candidate maps gate notice eligibility.
     let noticeHostContextLabelByRepoId: ReturnType<typeof getNoticeHostContextLabels>
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
-      const noticeRepoIds = new Set([
-        ...importedWorktreesByRepo.keys(),
-        ...newExternalWorktreesInboxByRepo.keys()
-      ])
+      const noticeRepoIds = new Set<string>()
+      for (const repoId of importedWorktreesByRepo.keys()) {
+        noticeRepoIds.add(repoId)
+      }
+      for (const repoId of newExternalWorktreesInboxByRepo.keys()) {
+        noticeRepoIds.add(repoId)
+      }
       noticeHostContextLabelByRepoId = getNoticeHostContextLabels(
         noticeRepoIds,
         repoMap.keys(),
@@ -310,14 +314,5 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
 
     return result
   }
-  return {
-    occurrencePlan,
-    render,
-    getProjectGroupHostIds: createProjectGroupHostLookup(
-      inputs.repos ?? [...repoMap.values()],
-      projectGroups,
-      defaultHostId
-    ),
-    hostWorkspaceCounts: hostSections.countWorkspaces
-  }
+  return { occurrencePlan, render, hostWorkspaceCounts: hostSections.countWorkspaces }
 }
