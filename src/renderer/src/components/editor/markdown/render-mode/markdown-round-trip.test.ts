@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { commitRichMarkdownSerialization } from '../../rich-markdown/document/rich-markdown-serialization-commit'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
@@ -18,6 +19,22 @@ function roundTripMarkdown(content: string): string {
     // Serialization can match byte-for-byte while schema-invalid content crashes on the next edit; check the document too.
     editor.state.doc.check()
     return editor.getMarkdown().trimEnd()
+  } finally {
+    editor.destroy()
+  }
+}
+
+function textAfterOpening(content: string): string {
+  const codec = createRichMarkdownEditorCodec()
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({ codec }),
+    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+    contentType: 'markdown'
+  })
+
+  try {
+    return editor.state.doc.textContent
   } finally {
     editor.destroy()
   }
@@ -196,5 +213,112 @@ describe('rich markdown round trip', () => {
     )
     const fencedListFence = '```\n- ```\nList<T>\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+  })
+})
+
+describe('rich markdown HTML entities', () => {
+  it.each([
+    ['a&nbsp;b', 'a\u00a0b', 'a\u00a0b'],
+    ['Copyright &copy; 2024', 'Copyright \u00a9 2024', 'Copyright \u00a9 2024'],
+    ['a &mdash; c', 'a \u2014 c', 'a \u2014 c'],
+    ['&#123; and &#x41;', '{ and A', '{ and A'],
+    ['&hellip;&#8212;', '\u2026\u2014', '\u2026\u2014'],
+    [
+      '# Q&amp;A &copy;\n\n- item&nbsp;1\n\n> [a&copy;](https://x.test)',
+      'Q&A \u00a9item\u00a01a\u00a9',
+      '# Q&A \u00a9\n\n- item\u00a01\n\n> [a\u00a9](https://x.test)'
+    ],
+    ['a\n\n&nbsp;\n\nb', 'a\u00a0b', 'a\n\n&nbsp;\n\nb'],
+    ['a\n\n&nbsp;&nbsp;\n\nb', 'a\u00a0\u00a0b', 'a\n\n&nbsp;&nbsp;\n\nb'],
+    ['1 &#38; 2', '1 & 2', '1 & 2'],
+    ['&#60;b&#62;', '<b>', '&lt;b&gt;']
+  ])('shows %j decoded and keeps it stable across saves', (source, shown, saved) => {
+    expect(textAfterOpening(source)).toBe(shown)
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(saved)
+    expect(once).not.toContain('&amp;')
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it.each([
+    ['&foo; stays', '&amp;foo; stays'],
+    ['&amp;nbsp; is text', '&amp;nbsp; is text'],
+    ['a &amp; b &lt; c', 'a & b < c'],
+    ['a & b', 'a & b'],
+    ['AT&T', 'AT&T'],
+    ['&copycat; stays', '&amp;copycat; stays'],
+    ['`&copy;` stays in code', '`&copy;` stays in code'],
+    ['```\n&copy; &nbsp;\n```', '```\n&copy; &nbsp;\n```']
+  ])('saves %j without changing its meaning', (source, saved) => {
+    expect(roundTripMarkdown(source)).toBe(saved)
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
+  it('shows unknown, escaped and code entities as typed', () => {
+    expect(textAfterOpening('&foo; &amp;nbsp; `&copy;`')).toBe('&foo; &nbsp; &copy;')
+    expect(textAfterOpening('&copycat; &copy')).toBe('&copycat; &copy')
+  })
+
+  it('keeps the link on a linked no-break space', () => {
+    const source = 'a\n\n[&nbsp;](https://old.test)\n\nb'
+    expect(roundTripMarkdown(source)).toBe(source)
+    expect(markdownAfterTextReplace(source, '\u00a0', '\u00a0\u00a0')).toBe(
+      'a\n\n[&nbsp;&nbsp;](https://old.test)\n\nb'
+    )
+  })
+
+  it('keeps a document that only holds spacing paragraphs, and an empty one empty', () => {
+    expect(markdownAfterTextReplace('x\n\n&nbsp;&nbsp;', 'x', '').trim()).toBe('&nbsp;&nbsp;')
+    expect(roundTripMarkdown('&nbsp;&nbsp;')).toBe('&nbsp;&nbsp;')
+    expect(roundTripMarkdown('')).toBe('')
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: { type: 'doc', content: [{ type: 'paragraph' }, { type: 'paragraph' }] }
+    })
+    try {
+      expect(editor.getMarkdown()).toBe('')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each([
+    ['a&#10;&#10;b', 'a\n\nb'],
+    ['a&#10;&#10;&#10;b', 'a\n\n\nb'],
+    ['a&#10;  &#10;b', 'a\n  \nb'],
+    ['a&#10;b', 'a\nb'],
+    ['a\nb', 'a\nb']
+  ])('keeps %j as one paragraph when saved', (source, shown) => {
+    expect(textAfterOpening(source)).toBe(shown)
+    const saved = roundTripMarkdown(source)
+    expect(saved).not.toMatch(/\n[ \t]*\n/)
+    expect(textAfterOpening(saved)).toBe(shown)
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
+  it('keeps the bytes of an unedited entity paragraph when another block is edited', () => {
+    const source = 'Copyright &copy; 2024\n\nother\n'
+    const codec = createRichMarkdownEditorCodec()
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(source, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const refs = {
+        originalSourceRef: { current: source },
+        baseCanonicalRef: { current: editor.getMarkdown() },
+        lastCommittedMarkdownRef: { current: source }
+      }
+      editor.view.dispatch(editor.state.tr.insertText('X', editor.state.doc.content.size - 1))
+      expect(commitRichMarkdownSerialization(editor, refs, roundTripMarkdown).markdown).toBe(
+        'Copyright &copy; 2024\n\notherX\n'
+      )
+    } finally {
+      editor.destroy()
+    }
   })
 })

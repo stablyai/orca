@@ -518,6 +518,9 @@ importers:
       emojibase-data:
         specifier: 17.0.0
         version: 17.0.0(emojibase@17.0.0)
+      entities:
+        specifier: 7.0.1
+        version: 7.0.1
       es-module-lexer:
         specifier: 1.7.0
         version: 1.7.0
