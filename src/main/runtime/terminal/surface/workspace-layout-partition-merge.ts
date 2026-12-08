@@ -242,7 +242,12 @@ export function mergePartitionSlice(
   if (keys.length > 0) {
     workspaces = { ...previous.layout.workspaces }
     for (const key of keys) {
-      workspaces[key] = part.workspaces[key]!
+      const nextWorkspace = part.workspaces[key]
+      if (nextWorkspace) {
+        workspaces[key] = nextWorkspace
+      } else {
+        delete workspaces[key]
+      }
     }
   }
   const ordered = rank
