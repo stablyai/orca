@@ -222,7 +222,11 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       }
       continue
     }
-    parsed.push({ kind: 'exact', target: { scheme, host, port } })
+    if (scheme || port) {
+      parsed.push({ kind: 'exact', target: { scheme, host, port } })
+    } else {
+      parsed.push({ kind: 'no-proxy', entry: host })
+    }
   }
   return parsed
 }
