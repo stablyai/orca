@@ -4,6 +4,9 @@ import { keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-acco
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
 import { publishKeptClaudeAccount } from '../lifecycle/claude-structured-acquisition-message'
+import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 // The agent kept running on `work` while Orca was closed; the bot was pinned to `personal` since.
 const KEPT: ClaudeAccountRecipe = { route: 'managed', accountId: 'work', home: '/fixture/work' }
@@ -31,7 +34,7 @@ vi.mock('../../../claude-accounts/profiles/routing/claude-account-pins', () => (
 vi.mock(
   '../../../../shared/agent-session/conversation-context/agent-session-provider-context',
   () => ({
-    activeProviderContext: () => ({ head: null, pendingClear: false })
+    activeProviderContext: vi.fn(() => ({ head: null, pendingClear: false }))
   })
 )
 vi.mock('./claude-structured-child-env', () => ({
@@ -51,7 +54,7 @@ vi.mock('../../configuration/claude-in-chrome-default', () => ({
   claudeInChromeDefaultArgs: async () => ({})
 }))
 vi.mock('./claude-structured-launch-home', () => ({
-  claudeLaunchResumesTranscript: async () => false
+  claudeLaunchResumesTranscript: vi.fn(async () => false)
 }))
 vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
   deliverHostMcpServers: async () => ({ hostNames: [] }),
@@ -99,6 +102,7 @@ async function launch() {
 
 beforeEach(() => {
   vi.mocked(prepareClaudeLaunchAccount).mockClear()
+  vi.mocked(claudeLaunchResumesTranscript).mockReset().mockResolvedValue(false)
 })
 
 it('spawns fresh on the pinned account beside a kept agent, and keeps its account to publish', async () => {
@@ -122,4 +126,35 @@ it('prepares the pinned account when no agent was kept', async () => {
   expect(launched.keptAccountRecipe).toBeUndefined()
   publishKeptClaudeAccount(launched)
   expect(launched.accountRecipe).toEqual(PINNED)
+})
+
+/** The chat continues a transcript only the kept agent's home can read (an unlinked `projects`). */
+function historyOnlyInKeptHome(): AgentSessionPreSpawnError {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch part reads only these two fields of the provider context.
+  vi.mocked(activeProviderContext).mockReturnValue({ head: null, pendingClear: true } as never)
+  const refusal = new AgentSessionPreSpawnError(new Error('elsewhere'), {
+    reason: 'historyInOtherAccount'
+  })
+  vi.mocked(claudeLaunchResumesTranscript).mockImplementation(async ({ claudeConfigDir }) => {
+    if (claudeConfigDir === PINNED.home) {
+      throw refusal
+    }
+    return claudeConfigDir === KEPT.home
+  })
+  return refusal
+}
+
+it('reattaches a kept agent whose history the pinned account cannot read, refusing only a fresh spawn', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(KEPT)
+  const refusal = historyOnlyInKeptHome()
+  const launched = await launch()
+  expect(launched.resumesTranscript).toBe(true)
+  expect(launched.freshSpawnRefusal).toBe(refusal)
+  expect(launched.accountRecipe).toEqual(PINNED)
+})
+
+it('still refuses a launch with no kept agent whose history the pinned account cannot read', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(null)
+  const refusal = historyOnlyInKeptHome()
+  await expect(launch()).rejects.toBe(refusal)
 })
