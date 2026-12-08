@@ -1,8 +1,10 @@
-import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getAntigravityAccountService } from '../antigravity/native-account-host'
-import { readAntigravityUsageSnapshot } from '../antigravity/native-account-usage-reading'
+import {
+  antigravityUsageLoginFingerprint,
+  readAntigravityUsageSnapshot
+} from '../antigravity/native-account-usage-reading'
 import { savedChatAuthUsesAgyLogin } from '../antigravity/antigravity-chat-route'
 import { agyQuotaGroup, agyRecordResumeCursor } from '../antigravity/agy-quota-group'
 import { readAgyConversationBackend } from '../antigravity/agy-conversation-backend'
@@ -13,7 +15,7 @@ import { botTurns } from './bot-automation-sessions'
 const host = { runtime: 'host', wslDistro: null } as const
 
 /** Keep only a private binding to the prompt-free login which the bot's next launch will use. */
-async function loginKey(runtime: OrcaRuntimeService): Promise<string | null> {
+async function readLoginBinding(runtime: OrcaRuntimeService) {
   const auth = runtime.requireStore().getSettings().antigravityChatAuth
   if (!savedChatAuthUsesAgyLogin(auth)) {
     return null
@@ -25,18 +27,9 @@ async function loginKey(runtime: OrcaRuntimeService): Promise<string | null> {
       if (!login || accounts.some((a) => a.selected && a.accountId !== login.accountId)) {
         return null
       }
-      const key =
-        login.accountId ??
-        (login.kind === 'credential'
-          ? (login.credential.identity?.subject ?? login.credential.refreshToken)
-          : login.oauthGrant)
-      return key
-        ? createHash('sha256')
-            .update(
-              JSON.stringify([auth?.method ?? 'oauth-personal', login.kind, login.accountId, key])
-            )
-            .digest('hex')
-        : null
+      const fingerprint = antigravityUsageLoginFingerprint(login)
+      const key = antigravityUsageLoginFingerprint(login, auth?.method)
+      return key && fingerprint ? { key, fingerprint } : null
     })) ?? null
   )
 }
@@ -67,7 +60,9 @@ export function geminiQuotaSample(
     account,
     at: reading.updatedAt,
     spent: fiveHour.exhausted,
-    available: group.every((bucket) => bucket.exhausted === false)
+    available:
+      !reading.usageMetadata?.incompleteGeminiQuota &&
+      group.every((bucket) => bucket.exhausted === false)
   }
 }
 
@@ -78,7 +73,7 @@ export async function readBotQuotaSample(
   if (!service) {
     return null
   }
-  const before = await loginKey(runtime)
+  const before = await readLoginBinding(runtime)
   if (!before) {
     return null
   }
@@ -88,11 +83,12 @@ export async function readBotQuotaSample(
     read.switched ||
     !read.reading ||
     read.reading.updatedAt < started ||
-    (await loginKey(runtime)) !== before
+    read.loginFingerprint !== before.fingerprint ||
+    (await readLoginBinding(runtime))?.key !== before.key
   ) {
     return null
   }
-  return geminiQuotaSample(before, read.reading)
+  return geminiQuotaSample(before.key, read.reading)
 }
 
 /** The existing Home Chat finishes its admitted turn or scheduled continuation first. */

@@ -29,7 +29,7 @@ type Flags = Map<string, string | boolean>
 
 export const AUTOMATION_EVENT_TRIGGER_HANDLERS: Record<string, CommandHandler> = {
   'automations quota-wait': async ({ flags, client, json }) => {
-    const resume = getOptionalStringFlag(flags, 'resume')
+    const resume = flags.has('resume') ? getRequiredStringFlag(flags, 'resume') : undefined
     if (resume && (flags.has('bot') || flags.has('prompt'))) {
       throw new RuntimeClientError('invalid_argument', 'Use --resume on its own.')
     }

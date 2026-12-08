@@ -12,6 +12,15 @@ import {
 import { caller, DOCS_CHAT, setupBotMail } from './bot-recipient.test-fixture'
 import type * as Routing from './recipient-routing'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
+import { mailboxLayoutStore } from '../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-layout-store.test-fixture'
+import * as accountHost from '../../../../../antigravity/native-account-host'
+import {
+  credential,
+  harness as accountHarness
+} from '../../../../../antigravity/native-account-test-fixtures'
+import { createAntigravityAccountUsageRecorderForService } from '../../../../../rate-limits/providers/antigravity/antigravity-account-usage'
+import * as usageFetcher from '../../../../../rate-limits/providers/antigravity/antigravity-usage-fetcher'
+import { RateLimitService } from '../../../../../rate-limits/service/rate-limit-service'
 
 vi.mock(
   '../../../../../bots/bot-session-tabs',
@@ -57,8 +66,8 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   let observationDelay = 0
   let account = 'first'
   let five = 1
-  let weekly = 1
-  const bucket = (id: string, window: string, remaining_fraction: number) => ({
+  let weekly: number | null = 1
+  const bucket = (id: string, window: string, remaining_fraction: number | null) => ({
     id,
     window,
     remaining_fraction,
@@ -86,6 +95,10 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
     )
   })
   const prompt = 'Review the new parser.'
+  const old = await mail.sent(origin.sessionId, { to: 'bot:Docs', type: 'handoff', body: prompt })
+  mail.db.db
+    .prepare("UPDATE messages SET created_at=datetime(?, 'unixepoch'), read=1 WHERE id=?")
+    .run(now / 1000 - 60, old.message.id)
   const result = await call({ bot: 'Docs', prompt })
   expect(result).toMatchObject({ state: 'armed' })
   if (!result || typeof result !== 'object' || !('id' in result) || typeof result.id !== 'string') {
@@ -93,6 +106,12 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   }
   const id = result.id
   expect(await call({ bot: target.id, prompt })).toEqual(result)
+  mail.db.recordBotRequestOutcome(old.message.id, 'unanswered')
+  mail.db.db
+    .prepare(
+      "UPDATE bot_request_outcomes SET recorded_at=datetime(?, 'unixepoch') WHERE message_id=?"
+    )
+    .run(now / 1000 + 60, old.message.id)
   const tick = async () => {
     now += 300_001
     await tickBotQuotaWaits(mail.runtime, now)
@@ -140,6 +159,8 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
   target.launch.model = 'gemini-4-neon'
   weekly = 0
   await tick()
+  weekly = null
+  await tick()
   expect(db.getInbox(10)).toHaveLength(0)
   weekly = 1
   observationDelay = 10 * 60 * 60_000
@@ -180,4 +201,56 @@ it('wakes the registering chat after a matching recovery and admits its saved ha
       .listUnreadBotRequests(target.id)
       .map(({ message }) => [message.from_handle, message.to_handle, message.body])
   ).toEqual([[origin.address, `orca_session_id:${DOCS_CHAT}`, prompt]])
+  expect(await call({ bot: 'Docs', prompt })).toMatchObject({
+    id: expect.not.stringMatching(id),
+    state: 'armed'
+  })
+})
+
+it('rejects quota read under a different login even when the login switches back before sampling', async () => {
+  const first = credential('first')
+  const accounts = accountHarness(first)
+  vi.spyOn(accountHost, 'getAntigravityAccountService').mockResolvedValue(accounts.service)
+  const rates = new RateLimitService()
+  const recorder = createAntigravityAccountUsageRecorderForService(accounts.service)
+  rates.setAntigravityAccountUsageRecorder({
+    ...recorder,
+    async readSnapshot(target, signal) {
+      accounts.setNative(credential('second', 2))
+      return recorder.readSnapshot(target, signal)
+    },
+    async finish(...args) {
+      const result = await recorder.finish(...args)
+      accounts.setNative(first)
+      return result
+    }
+  })
+  vi.spyOn(usageFetcher, 'fetchAntigravityRateLimits').mockImplementation(async () => ({
+    provider: 'antigravity',
+    session: null,
+    weekly: null,
+    buckets: [
+      {
+        id: 'gemini-5h',
+        name: 'Gemini Models',
+        windowMinutes: 300,
+        usedPercent: 0,
+        resetsAt: null,
+        resetDescription: null,
+        exhausted: false
+      }
+    ],
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok'
+  }))
+  const { runtime } = harness.setup(false, mailboxLayoutStore())
+  vi.spyOn(runtime, 'getUsageRateLimits').mockReturnValue(rates)
+  await expect(quota.readBotQuotaSample(runtime)).resolves.toBeNull()
+
+  rates.setAntigravityAccountUsageRecorder(recorder)
+  await expect(quota.readBotQuotaSample(runtime)).resolves.toMatchObject({
+    spent: false,
+    available: true
+  })
 })

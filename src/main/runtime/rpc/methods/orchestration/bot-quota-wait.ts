@@ -3,6 +3,7 @@ import { actsForOwner } from '../../../../../shared/bots/bot-acts-for'
 import { botOfAddress } from '../../../../../shared/bot-roster'
 
 import {
+  QUOTA_WAIT_DURATION_MS,
   quotaWait,
   registerQuotaWait
 } from '../../../orchestration/db/bot-requests/bot-quota-waits'
@@ -60,7 +61,7 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
     }
     if ('prompt' in params) {
       const saved = registerQuotaWait(db, caller.address, bot.id, params.prompt, sample, Date.now())
-      if (saved.account !== sample.account && saved.phase !== 'sent') {
+      if (saved.account !== sample.account) {
         return {
           id: saved.id,
           state: 'retryable',
@@ -81,13 +82,16 @@ export const BOT_QUOTA_WAIT_METHOD = defineOrchestrationMethod({
         reason: 'This wait has no confirmed recovery for the target now.'
       }
     }
+    // SQLite timestamps have one-second precision.
+    const since = waiting.expires - QUOTA_WAIT_DURATION_MS - 1000
     const prior = db.db
       .prepare(`SELECT 1 FROM bot_requests r JOIN messages m ON m.id=r.message_id
       LEFT JOIN bot_request_outcomes o ON o.message_id=m.id
       WHERE r.to_bot_id=? AND m.from_handle=? AND m.body=? AND r.purpose='handoff'
-        AND (o.outcome IS NULL OR o.outcome='unanswered'
-          OR (o.outcome!='dropped' AND unixepoch(o.recorded_at)*1000 >= ?))`)
-      .get(bot.id, caller.address, waiting.prompt, waiting.expires - 24 * 60 * 60_000 - 1000)
+        AND (o.outcome IS NULL
+          OR (o.outcome='unanswered' AND unixepoch(m.created_at)*1000 >= ?)
+          OR (o.outcome IN ('answered','posted') AND unixepoch(o.recorded_at)*1000 >= ?))`)
+      .get(bot.id, caller.address, waiting.prompt, since, since)
     if (prior) {
       db.db.prepare("UPDATE bot_quota_waits SET phase='sent' WHERE id=?").run(waiting.id)
       return { id: waiting.id, state: 'already-handed-off' }

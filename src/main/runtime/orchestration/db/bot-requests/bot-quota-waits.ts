@@ -4,6 +4,8 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { BotQuotaSample } from '../../../../bots/bot-quota-reading'
 import { QUOTA_WAIT_SENDER } from '../messages/message-orca-provenance'
 
+export const QUOTA_WAIT_DURATION_MS = 24 * 60 * 60_000
+
 export const BOT_QUOTA_WAIT_SCHEMA = `
 CREATE TABLE IF NOT EXISTS bot_quota_waits (
   id TEXT PRIMARY KEY, caller TEXT NOT NULL, bot TEXT NOT NULL, account TEXT NOT NULL,
@@ -41,12 +43,11 @@ export function registerQuotaWait(
 ): QuotaWait {
   db.db
     .prepare(
-      "DELETE FROM bot_quota_waits WHERE caller=? AND bot=? AND prompt=? AND phase='expired'"
-    )
-    .run(caller, bot, prompt)
-  db.db
-    .prepare(
-      'INSERT OR IGNORE INTO bot_quota_waits (id,caller,bot,account,prompt,seen,expires,phase) VALUES(?,?,?,?,?,?,?,?)'
+      `INSERT INTO bot_quota_waits (id,caller,bot,account,prompt,seen,expires,phase) VALUES(?,?,?,?,?,?,?,?)
+       ON CONFLICT(caller,bot,prompt) DO UPDATE SET
+         id=excluded.id, account=excluded.account, seen=excluded.seen,
+         expires=excluded.expires, phase=excluded.phase, wake_message=NULL
+       WHERE bot_quota_waits.phase IN ('sent','expired')`
     )
     .run(
       randomUUID(),
@@ -55,7 +56,7 @@ export function registerQuotaWait(
       sample.account,
       prompt,
       sample.at,
-      now + 24 * 60 * 60_000,
+      now + QUOTA_WAIT_DURATION_MS,
       sample.spent ? 'limited' : 'armed'
     )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The unique key selects the row just inserted or retained with the same caller, bot and prompt.

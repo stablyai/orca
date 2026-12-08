@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -45,6 +46,22 @@ export type AntigravityUsageLoginToken = (
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
   login: AntigravityUsageLoginToken | null
+}
+
+export function antigravityUsageLoginFingerprint(
+  login: AntigravityUsageLoginToken,
+  authMethod = 'oauth-personal'
+): string | null {
+  const key =
+    login.accountId ??
+    (login.kind === 'credential'
+      ? (login.credential.identity?.subject ?? login.credential.refreshToken)
+      : login.oauthGrant)
+  return key
+    ? createHash('sha256')
+        .update(JSON.stringify([authMethod, login.kind, login.accountId, key]))
+        .digest('hex')
+    : null
 }
 
 export type AntigravityUsageRecordResult = {
