@@ -9,7 +9,7 @@ import type { RpcContext } from '../runtime/rpc/core'
 import { captureKnowledgeSourceWorkspace } from './knowledge-source-file-authority'
 import { callKnowledgeSession } from './knowledge-session-call'
 import { readKnowledgeSourceInWorker } from './knowledge-source-file-client'
-import { knowledgeDigest } from './knowledge-record-codec'
+import { knowledgeDigest } from '@orca/knowledge/codec'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 
 const lanes = new Map<string, Promise<void>>()

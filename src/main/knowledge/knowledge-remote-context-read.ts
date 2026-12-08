@@ -8,7 +8,7 @@ import {
 } from '../../shared/knowledge/knowledge-memory-context'
 import type { KnowledgeInvocationAuthority } from './knowledge-worker-client'
 import { knowledgeRuntime } from './knowledge-runtime'
-import { knowledgeDigest } from './knowledge-record-codec'
+import { knowledgeDigest } from '@orca/knowledge/codec'
 import { renderKnowledgeSessionContext } from './knowledge-context-guidance'
 
 export async function readRemoteKnowledgeContext(

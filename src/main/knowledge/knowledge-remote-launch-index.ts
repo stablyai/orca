@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemotePlacement } from '../runtime/orchestration/db/remote-owned/remote-placement-hold'
-import { knowledgeDigest } from './knowledge-record-codec'
+import { knowledgeDigest } from '@orca/knowledge/codec'
 
 export function remoteKnowledgeLaunchIndexKey(taskId: string, requestKey: string): string {
   return knowledgeDigest(JSON.stringify([taskId, requestKey]))

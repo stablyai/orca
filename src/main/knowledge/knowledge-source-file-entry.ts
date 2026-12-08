@@ -1,7 +1,7 @@
 import { parentPort } from 'node:worker_threads'
 import { once } from 'node:events'
 import { knowledgeSourceRequestSchema } from '../../shared/knowledge/knowledge-source-file'
-import { streamKnowledgeWorkspaceSource } from './knowledge-source-file-stream'
+import { streamKnowledgeWorkspaceSource } from '@orca/knowledge/source'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-knowledge-source')

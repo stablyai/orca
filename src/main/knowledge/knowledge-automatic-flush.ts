@@ -15,7 +15,7 @@ import {
   knowledgeSessionIndexBasis,
   assertKnowledgeSessionIndexCurrent
 } from './knowledge-session-index-basis'
-import { knowledgeAutomaticFlushId } from './knowledge-publication-request'
+import { knowledgeAutomaticFlushId } from '@orca/knowledge/publication-request'
 import { KNOWLEDGE_FLUSH_TEXT } from './knowledge-command-input'
 
 export function prepareAutomaticKnowledgeFlush(

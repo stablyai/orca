@@ -34,11 +34,11 @@ implementation**, not the intended permanent ownership of the Knowledge engine.
 The plugin is an independently loadable UI package, not an independent storage
 service. Its source imports only the public `orca` SDK and its own files.
 
-| Owner                  | Responsibility                                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Orca host integration  | Trusted bot/session identity, execution-host routing, session tool/context integration, worker lifecycle, and native read-only file opening |
-| Host Knowledge backend | Records/evidence, scanning/search, publication/recovery, and local Git history, kept together in `src/main/knowledge/`                      |
-| This plugin            | The Knowledge tab, folder configuration form, human-readable browsing/search, and requests to open records in the main pane                 |
+| Owner                    | Responsibility                                                                                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Orca host integration    | Trusted bot/session identity, execution-host routing, session tool/context integration, worker lifecycle, and native read-only file opening                         |
+| Knowledge engine package | Records/evidence, scanning/search, publication/recovery, and local Git history in `src/packages/knowledge/`; still executed by the existing first-party host worker |
+| This plugin              | The Knowledge tab, folder configuration form, human-readable browsing/search, and requests to open records in the main pane                                         |
 
 ### Minimal-core ownership target
 
@@ -50,12 +50,14 @@ service. Its source imports only the public `orca` SDK and its own files.
   workflows, maintenance policy, and the configuration/explorer UI. These are
   Knowledge features, not new responsibilities for Orca's session runtime.
 
-The current `src/main/knowledge/` backend is still bundled host implementation;
-putting a panel outside the repository has **not** extracted that engine. Its
-storage implementation must be separated coherently from host adapters before
-calling this a minimal-core or independently updatable backend. Preserve existing
-files, journals, recovery and session scope during that separation; moving source
-files alone does not establish a plugin runtime boundary.
+The engine implementation and its invariant tests now live in
+`src/packages/knowledge/`, separate from the trusted adapters in
+`src/main/knowledge/`. The package still builds against existing private host
+filesystem/SQLite helpers and shared wire contracts, and runs in the existing
+first-party worker. This is package extraction, **not an independently installed
+plugin backend**. Separate-process invocation and cancellation remain unfinished.
+Preserve existing files, journals, recovery and session scope during that
+separation; moving source files alone does not establish a plugin runtime boundary.
 
 Use the existing plugin worker, settings, scheduling and tool integration where
 they provide the required trusted scope. Extend only the missing host seam;

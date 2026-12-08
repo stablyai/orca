@@ -2,7 +2,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from '../bots/bot-chat-session'
-import { knowledgeDigest } from './knowledge-record-codec'
+import { knowledgeDigest } from '@orca/knowledge/codec'
 
 export async function knowledgeSessionIndexBasis(
   runtime: OrcaRuntimeService,

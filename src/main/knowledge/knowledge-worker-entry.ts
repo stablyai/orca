@@ -3,7 +3,7 @@ import type {
   KnowledgeWorkerRequest,
   KnowledgeWorkerResponse
 } from '../../shared/knowledge/knowledge-worker-protocol'
-import { KnowledgeWorkerService } from './knowledge-worker-service'
+import { KnowledgeWorkerService } from '@orca/knowledge/engine'
 import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-knowledge')

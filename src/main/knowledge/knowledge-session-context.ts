@@ -8,7 +8,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { readKnowledgeMemoryBinding } from './knowledge-storage-authority'
 import { knowledgeMemoryContextSchema } from '../../shared/knowledge/knowledge-memory-context'
-import { knowledgeDigest } from './knowledge-record-codec'
+import { knowledgeDigest } from '@orca/knowledge/codec'
 import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {

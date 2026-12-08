@@ -9,7 +9,7 @@ import {
   knowledgeFlushStateSchema,
   type KnowledgeFlushState
 } from '../../shared/knowledge/knowledge-flush-state'
-import { knowledgeDigest } from './knowledge-record-codec'
+import { knowledgeDigest } from '@orca/knowledge/codec'
 
 export const KNOWLEDGE_FLUSH_TEXT = `Host pre-compaction Knowledge flush.
 Before this conversation is compacted, retain durable decisions, preferences, corrections, commitments, final outcomes, and facts about people or projects from the existing conversation. Quote the supporting excerpts and attribution. Skip progress reports and secrets. Do not invent facts.
