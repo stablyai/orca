@@ -25277,6 +25277,7 @@
         "kimiConfigInvalid": "Die Konfiguration von Kimi ist ungültig. Vor einem erneuten Versuch die Modell- und Anbieterkonfiguration auf dem Ausführungshost prüfen.",
         "kimiContinueSessionConflict": "Kimi hat widersprüchliche Optionen erhalten: --continue, --session. Vor einem erneuten Versuch das Textgenerierungsrezept oder die CLI-Argumente korrigieren.",
         "commandTemplateEmptyDictationCleanup": "Die Befehlsvorlage für die Diktatnachbearbeitung ist leer.",
+        "claudeCliCannotRunToolFree": "Claude Code braucht ein Update.",
         "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl.",
         "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl."
       },
@@ -29343,6 +29344,7 @@
           "reply": "Bin dran."
         },
         "connectAnother": "Weiteren Slack-Workspace verbinden",
+        "continue": "Einrichtung fortsetzen",
         "connect": "Slack verbinden",
         "openInSlack": "In Slack anschreiben",
         "cancel": "Abbrechen"

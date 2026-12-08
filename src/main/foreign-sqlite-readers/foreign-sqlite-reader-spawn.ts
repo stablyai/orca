@@ -3,6 +3,10 @@ import { stat } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { currentWorkerEntryLayout } from '../worker-threads/worker-thread-entry-path'
+import type {
+  BrowserHistorySqliteFormat,
+  BrowserHistorySqliteReadResult
+} from './browser-history-result'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { resolveForeignSqliteReaderEntryPath } from './foreign-sqlite-reader-entry-path'
@@ -124,6 +128,13 @@ export function readCodexStateThreadInfoFromWorker(
   threadId: string
 ): Promise<CodexStateThreadInfo> {
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
+}
+
+export function readForeignBrowserHistory(
+  dbPath: string,
+  format: BrowserHistorySqliteFormat
+): Promise<BrowserHistorySqliteReadResult> {
+  return sharedClient.readBrowserHistory(dbPath, format)
 }
 
 /** Return oldest-first rows after cursor; unreadable or unavailable readers answer []. */

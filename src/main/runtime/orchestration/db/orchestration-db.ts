@@ -177,6 +177,7 @@ class OrchestrationDbCore {
         ON attempt_observation_facts(dispatch_id) WHERE facet = 'liveness';
       CREATE INDEX IF NOT EXISTS idx_dispatch_creator_mailbox_work
         ON dispatch_contexts(creator_dispatch_id, status);
+      CREATE INDEX IF NOT EXISTS idx_dispatch_active_task ON dispatch_contexts(task_id) WHERE status IN ('pending', 'dispatched');
       CREATE INDEX IF NOT EXISTS idx_runs_current_coordinator_handle ON runs(coordinator_handle);
       CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at, id);
       -- Named by INDEXED BY in the auto-release deadline read, so it must exist however the file was made.

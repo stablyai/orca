@@ -5,9 +5,8 @@ import type {
   CodexStateThreadInfo
 } from '../foreign-sqlite-reader-protocol'
 
-const SPAWN_CTE =
-  'WITH RECURSIVE d(id) AS (SELECT child_thread_id FROM thread_spawn_edges WHERE parent_thread_id=? ' +
-  'UNION SELECT e.child_thread_id FROM thread_spawn_edges e JOIN d ON e.parent_thread_id=d.id) '
+const SRC_PARENT_EXPR =
+  "CASE WHEN json_valid(source) THEN lower(json_extract(source,'$.subagent.thread_spawn.parent_thread_id')) END"
 
 const readStr = (row: unknown, key: 'name' | 'rollout_path' | 'id'): string | null => {
   if (typeof row !== 'object' || row === null) {
@@ -56,28 +55,28 @@ export function readCodexStateThreadInfo(dbPath: string, threadId: string): Code
         : undefined)
     const rolloutPath = readStr(pathRow, 'rollout_path')
 
-    const rows: unknown[] = []
+    const edgeTerms: string[] = []
     if (has('thread_spawn_edges')) {
-      const select = hasPath
-        ? 'SELECT DISTINCT d.id AS id, t.rollout_path AS rollout_path FROM d LEFT JOIN threads t ON t.id=d.id'
-        : 'SELECT DISTINCT d.id AS id, NULL AS rollout_path FROM d'
-      const exactEdges = db.prepare(`${SPAWN_CTE}${select}`).all(tid)
-      rows.push(
-        ...(exactEdges.length > 0 || threadId === tid
-          ? exactEdges
-          : db.prepare(`${SPAWN_CTE}${select}`).all(threadId))
+      edgeTerms.push(
+        'SELECT lower(parent_thread_id) AS p, child_thread_id AS c FROM thread_spawn_edges'
       )
     }
     if (cols.has('source')) {
-      const col = hasPath ? 'rollout_path' : 'NULL AS rollout_path'
-      rows.push(
-        ...db
-          .prepare(
-            `SELECT id, ${col} FROM threads WHERE CASE WHEN json_valid(source) THEN lower(json_extract(source,'$.subagent.thread_spawn.parent_thread_id')) END = ?`
-          )
-          .all(tid)
+      edgeTerms.push(
+        `SELECT ${SRC_PARENT_EXPR} AS p, id AS c FROM threads WHERE ${SRC_PARENT_EXPR} IS NOT NULL`
       )
     }
+    const selectSql = hasPath
+      ? 'SELECT DISTINCT d.id AS id, t.rollout_path AS rollout_path FROM d LEFT JOIN threads t ON t.id=d.id'
+      : 'SELECT DISTINCT d.id AS id, NULL AS rollout_path FROM d'
+    const rows =
+      edgeTerms.length > 0
+        ? db
+            .prepare(
+              `WITH RECURSIVE edges(p, c) AS (${edgeTerms.join(' UNION ')}), d(id) AS (SELECT c FROM edges WHERE p=? UNION SELECT e.c FROM edges e JOIN d ON e.p=lower(d.id)) ${selectSql}`
+            )
+            .all(tid)
+        : []
 
     const byId = new Map<string, CodexStateThreadDescendant>()
     for (const row of rows) {

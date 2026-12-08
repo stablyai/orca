@@ -960,6 +960,11 @@ import {
   GitTargetedRemote
 } from './source-control/git-params'
 import {
+  GitTaskFolderCommitMember,
+  GitTaskFolderMember,
+  GitTaskFolderMemberDiff
+} from './source-control/git-task-folder-params'
+import {
   AddIssueComment,
   AddMRComment,
   AddMRInlineComment,
@@ -1836,6 +1841,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
   'git.syncLocalBaseBranch': GitLocalBaseBranchSync,
+  'git.taskFolderCommitMember': GitTaskFolderCommitMember,
+  'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
+  'git.taskFolderPushMember': GitTaskFolderMember,
+  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,

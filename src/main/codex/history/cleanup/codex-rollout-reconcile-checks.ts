@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { lstat, readdir, readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type {
   WorkspaceCleanupCodexReconciliationReason as Reason,
   WorkspaceCleanupCodexReconciliationSummary as Summary
@@ -145,9 +145,16 @@ export async function readHomeStateDbStatus(homePath: string): Promise<HomeState
   if (homeRes.kind === 'absent') {
     return { kind: 'absent' }
   }
-  const cfg = await readFile(join(homeRes.realPath, 'config.toml'), 'utf8').catch((e: unknown) =>
-    isDefinitiveAbsence(e) ? '' : e
-  )
+  const cfgRes = await safeRealpathOutsideWsl(join(homeRes.realPath, 'config.toml'))
+  if (cfgRes.kind === 'blocked') {
+    return bad('WSL or unreadable config.toml skipped.')
+  }
+  const cfg =
+    cfgRes.kind === 'absent'
+      ? ''
+      : await readFile(cfgRes.realPath, 'utf8').catch((e: unknown) =>
+          isDefinitiveAbsence(e) ? '' : e
+        )
   if (typeof cfg !== 'string') {
     return bad(errStr(cfg))
   }
@@ -155,7 +162,15 @@ export async function readHomeStateDbStatus(homePath: string): Promise<HomeState
   if (!cfgHome && hasCodexSqliteHomeConfig(cfg)) {
     return bad('Unparsable sqlite_home in config.toml.')
   }
-  const dbDir = resolve(homeRes.realPath, cfgHome ?? process.env.CODEX_SQLITE_HOME?.trim() ?? '.')
+  const envHome = !cfgHome ? process.env.CODEX_SQLITE_HOME?.trim() : undefined
+  if (envHome && !isAbsolute(envHome)) {
+    return bad('Relative CODEX_SQLITE_HOME cannot be resolved safely.')
+  }
+  const dbDir = cfgHome
+    ? resolve(homeRes.realPath, cfgHome)
+    : envHome
+      ? resolve(envHome)
+      : homeRes.realPath
   const dbRes = await safeRealpathOutsideWsl(dbDir)
   if (dbRes.kind === 'blocked') {
     return bad('WSL or unreadable sqlite_home skipped.')

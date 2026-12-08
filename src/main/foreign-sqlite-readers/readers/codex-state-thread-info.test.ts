@@ -35,7 +35,8 @@ describe('Codex state DB reader & sqlite_home config primitives', () => {
         ('child-1', '/rollouts/c1.jsonl', ''),
         ('grandchild-1', '/rollouts/gc1.jsonl', ''),
         ('bad-json', '/rollouts/bad.jsonl', '{not-json'),
-        ('source-child', '/rollouts/sc.jsonl', '{"subagent":{"thread_spawn":{"parent_thread_id":"PARENT"}}}');
+        ('source-child', '/rollouts/sc.jsonl', '{"subagent":{"thread_spawn":{"parent_thread_id":"PARENT"}}}'),
+        ('source-grandchild', '/rollouts/sgc.jsonl', '{"subagent":{"thread_spawn":{"parent_thread_id":"source-child"}}}');
       INSERT INTO thread_spawn_edges VALUES
         ('parent', 'child-1'),
         ('child-1', 'grandchild-1'),
@@ -51,7 +52,8 @@ describe('Codex state DB reader & sqlite_home config primitives', () => {
         { id: 'child-1', rolloutPath: '/rollouts/c1.jsonl' },
         { id: 'grandchild-1', rolloutPath: '/rollouts/gc1.jsonl' },
         { id: 'orphan-deleted-child', rolloutPath: null },
-        { id: 'source-child', rolloutPath: '/rollouts/sc.jsonl' }
+        { id: 'source-child', rolloutPath: '/rollouts/sc.jsonl' },
+        { id: 'source-grandchild', rolloutPath: '/rollouts/sgc.jsonl' }
       ])
     }
   })
