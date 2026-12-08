@@ -143,6 +143,8 @@ export function seedPointStatus(db) {
   seedQuietAnswer(db, 'sess-mixed-trailing', [], 'Done. NO_REPLY')
   seedQuietAnswer(db, 'sess-mixed-leading', [], 'NO_REPLY Done')
   seedQuietAnswer(db, 'sess-mixed-lines', [], 'Summary line\n\nNO_REPLY\n')
+  seedQuietAnswer(db, 'sess-mixed-indent', [], '  \u65e5\u672c\nNO_REPLY')
+  seedQuietAnswer(db, 'sess-mixed-bom', [], '\ufeffNO_REPLY')
 }
 
 /** A bot turn that answered, did `after`, then ended on the quiet marker. */
@@ -268,7 +270,9 @@ export const POINT_STATUS_OPERATIONS = [
     'sess-quiet-work',
     'sess-mixed-trailing',
     'sess-mixed-leading',
-    'sess-mixed-lines'
+    'sess-mixed-lines',
+    'sess-mixed-indent',
+    'sess-mixed-bom'
   ].map((session) =>
     pt(
       'observer',

@@ -5,19 +5,7 @@ use std::collections::HashSet;
 
 const MARKER: &str = "NO_REPLY";
 
-pub fn is_js_space(c: char) -> bool {
-    matches!(
-        c,
-        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
-            ..='\u{200a}'
-                | '\u{2028}'
-                | '\u{2029}'
-                | '\u{202f}'
-                | '\u{205f}'
-                | '\u{3000}'
-                | '\u{feff}'
-    )
-}
+pub use crate::stored_message_body::is_js_space;
 
 fn js_trim(s: &str) -> &str {
     s.trim_matches(is_js_space)
@@ -113,7 +101,7 @@ fn inline_marker_end(line: &str) -> Option<(usize, &str)> {
 }
 
 fn without_trailing_marker(message: &str, matches: fn(&str) -> bool) -> &str {
-    let mut end = js_trim(message).len();
+    let mut end = message.trim_end_matches(is_js_space).len();
     let last_line_matches: fn(&str) -> bool = if message[end..].contains('\n') {
         is_quiet_bot_result
     } else {

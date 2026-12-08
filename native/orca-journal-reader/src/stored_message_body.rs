@@ -7,8 +7,25 @@ static SHAPES: LazyLock<Value> = LazyLock::new(|| {
         .expect("bundled message body shapes parse")
 });
 
+/// ECMAScript `String.prototype.trim` whitespace.
+pub fn is_js_space(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
 fn is_tag(value: &Value) -> bool {
-    value.as_str().is_some_and(|tag| !tag.trim().is_empty())
+    value
+        .as_str()
+        .is_some_and(|tag| !tag.trim_matches(is_js_space).is_empty())
 }
 
 /// True for a key or union tag this build does not declare (`storageVerdict` is `newer`).

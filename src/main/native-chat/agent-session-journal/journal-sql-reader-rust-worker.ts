@@ -201,6 +201,7 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
         return
       }
       this.emitExitOnce(code ?? 1)
+      void this.node?.terminate().catch(() => 1)
     })
   }
 

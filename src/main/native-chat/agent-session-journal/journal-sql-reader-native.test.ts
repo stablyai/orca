@@ -149,6 +149,35 @@ describe('native journal reader selection and fallback', () => {
   })
 })
 
+it('stops the Node sidecar when the Rust reader exits after ready', async () => {
+  const rustChild = new FakeRustChild()
+  const nodeWorker = new FakeNodeWorker()
+  const worker = new RustJournalReaderWorker(
+    { filename: '/tmp/domain.db', originalFilename: '/tmp/orig.db' },
+    () => nodeWorker,
+    () => Promise.resolve('/fake/orca-journal-reader'),
+    () => rustChild,
+    async (child) => {
+      child.kill()
+    }
+  )
+  const exits: number[] = []
+  worker.on('exit', (code: number) => exits.push(code))
+
+  await new Promise((resolve) => setImmediate(resolve))
+  rustChild.emit('message', { type: 'ready' })
+  worker.postMessage({
+    id: 3,
+    operation: { kind: 'point', request: { operation: { kind: 'find-texts' } } }
+  })
+  expect(nodeWorker.sent).toHaveLength(1)
+
+  rustChild.exitCode = 1
+  rustChild.emit('exit', 1)
+  expect(nodeWorker.terminated).toBe(true)
+  expect(exits).toEqual([1])
+})
+
 it('falls back to Node and stops reusing the native binary when Rust exits before ready', async () => {
   const children: FakeRustChild[] = []
   const nodeWorker = new FakeNodeWorker()
