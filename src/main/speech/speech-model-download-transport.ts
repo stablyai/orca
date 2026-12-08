@@ -5,8 +5,8 @@ import {
   DOWNLOAD_RETRY_DELAYS_MS,
   MAX_NO_PROGRESS_ATTEMPTS,
   MAX_RETRY_AFTER_MS,
-  MAX_TOTAL_DOWNLOAD_REQUESTS,
   describeInterruptedDownload,
+  maxTotalDownloadRequests,
   type DownloadTotals
 } from './speech-model-download-response'
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
@@ -44,6 +44,8 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
     }
     let requestCount = 0
     let noProgressStreak = 0
+    // From the pinned size: responses rewrite totals.totalBytes.
+    const maxRequests = maxTotalDownloadRequests(expectedSize)
     const totals: DownloadTotals = { totalBytes: expectedSize, completedBytes, modelTotalBytes }
     for (;;) {
       requestCount += 1
@@ -53,7 +55,7 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
         return
       }
       // Bound servers that advance forever without finishing.
-      if (requestCount > MAX_TOTAL_DOWNLOAD_REQUESTS) {
+      if (requestCount > maxRequests) {
         throw describeInterruptedDownload(
           new Error('too many download requests'),
           offset,

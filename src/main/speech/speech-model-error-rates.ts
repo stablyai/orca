@@ -62,6 +62,17 @@ const MEASURED = {
     ['ru', 14.6, '2026-11-09'],
     ['tr', 14.3, '2026-11-09'],
     ['zh', 17.3, '2026-11-09']
+  ],
+  // Unlike the rows above: transcribe-cpp 0.6.0 on an M4 Pro; only languages where this run reproduced their scores.
+  'cohere-transcribe-2.0': [
+    ['en', 3.3, '2026-12-08'],
+    ['fr', 3.8, '2026-12-08'],
+    ['pt', 4.7, '2026-12-08']
+  ],
+  'cohere-transcribe-2.0-nano': [
+    ['en', 3.7, '2026-12-08'],
+    ['fr', 5.3, '2026-12-08'],
+    ['pt', 9.4, '2026-12-08']
   ]
 } satisfies Record<string, readonly Measured[]>
 
