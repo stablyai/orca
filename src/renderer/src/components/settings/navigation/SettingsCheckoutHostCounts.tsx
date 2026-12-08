@@ -89,7 +89,7 @@ export function SettingsCheckoutHostCounts({
     >
       {counts.map(({ kind, count, machines }) => {
         const Icon = MACHINE_KIND_ICONS[kind]
-        const label = formatSettingsCheckoutMachineList(machines, t)
+        const label = formatSettingsCheckoutMachineList({ count, machines }, t)
         return (
           <Tooltip key={kind}>
             <TooltipTrigger asChild>

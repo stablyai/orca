@@ -102,24 +102,25 @@ export function countSettingsCheckoutMachines(
   })
 }
 
+/** Machines by label with their checkout counts, capped, then the kind's total when it spans several machines. */
 export function formatSettingsCheckoutMachineList(
-  machines: SettingsCheckoutMachineCounts['machines'],
+  { count, machines }: Pick<SettingsCheckoutMachineCounts, 'count' | 'machines'>,
   t: Translate,
   limit = 5
 ): string {
-  const shown = machines.slice(0, limit).map(({ label, count }) =>
-    count > 1
-      ? t('settings.projects.machineCheckoutCount', '{{name}} ({{count}})', {
-          name: label,
-          count
-        })
-      : label
-  )
+  const withCount = (name: string, value: number): string =>
+    t('settings.projects.machineCheckoutCount', '{{name}} ({{count}})', { name, count: value })
+  const shown = machines
+    .slice(0, limit)
+    .map(({ label, count: machineCount }) =>
+      machineCount > 1 ? withCount(label, machineCount) : label
+    )
   const hidden = machines.length - shown.length
-  return [
+  const list = [
     ...shown,
     ...(hidden > 0
       ? [t('settings.projects.moreMachines', '+{{count}} more', { count: hidden })]
       : [])
   ].join(', ')
+  return machines.length > 1 ? withCount(list, count) : list
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { translate } from '@/i18n/i18n'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
 import {
@@ -140,8 +141,6 @@ describe('settings checkout machine counts', () => {
     const labels = groups.map((group) =>
       group[0].hostId === 'local' ? 'This computer' : group[0].hostId.split(':')[1]
     )
-    const t = ((_key: string, fallback: string, values: Record<string, unknown> = {}) =>
-      fallback.replace(/{{(\w+)}}/g, (_match, name: string) => String(values[name]))) as never
 
     const counts = countSettingsCheckoutMachines(groups, labels)
 
@@ -149,9 +148,9 @@ describe('settings checkout machine counts', () => {
       ['local', 2],
       ['remote', 9]
     ])
-    expect(formatSettingsCheckoutMachineList(counts[0].machines, t)).toBe('This computer (2)')
-    expect(formatSettingsCheckoutMachineList(counts[1].machines, t)).toBe(
-      'devbox, server (2), vm-a, vm-b, vm-c, +3 more'
+    expect(formatSettingsCheckoutMachineList(counts[0], translate)).toBe('This computer (2)')
+    expect(formatSettingsCheckoutMachineList(counts[1], translate)).toBe(
+      'devbox, server (2), vm-a, vm-b, vm-c, +3 more (9)'
     )
   })
 })
