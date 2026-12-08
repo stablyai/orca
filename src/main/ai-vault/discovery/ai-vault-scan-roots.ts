@@ -109,7 +109,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
   }
 }
 
-function managedDevinCliDirectories(): string[] {
+export function managedDevinCliDirectories(): string[] {
   try {
     return getManagedDataAccountService()
       .transcriptEnvironments('devin')

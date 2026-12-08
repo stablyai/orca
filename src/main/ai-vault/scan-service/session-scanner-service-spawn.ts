@@ -1,4 +1,7 @@
-import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
+import {
+  localSessionSearchScanRoots,
+  managedDevinCliDirectories
+} from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -82,8 +85,9 @@ export function spawnAiVaultServiceProcess(
 ): ChildProcess {
   if (process.env.ORCA_USE_RUST_SCANNER === '1' && hasAppEnvironment()) {
     const app = getAppEnvironment()
-    const searchInit = sessionSearchServiceInit()
-    const binary = supportsNativeScannerRoots(searchInit?.roots)
+    const binary = supportsNativeScannerRoots({
+      devinAccountCliDirs: managedDevinCliDirectories()
+    })
       ? getCachedNativeScanner({
           platform: process.platform,
           arch: process.arch,
