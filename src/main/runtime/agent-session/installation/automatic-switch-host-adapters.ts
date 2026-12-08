@@ -77,6 +77,7 @@ export function createHostAutomaticSwitchAdapters(
     label: string
   ): AutomaticSwitchAdapter => {
     const terminal = provider === 'claude' ? claudeTerminal : undefined
+    let inFlightSwitch: Promise<unknown> | null = null
     return {
       provider,
       label,
@@ -87,6 +88,7 @@ export function createHostAutomaticSwitchAdapters(
       switch: async (input) => {
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
+          await inFlightSwitch?.catch(() => {})
           return
         }
         const store = deps.requireStore()
@@ -97,7 +99,7 @@ export function createHostAutomaticSwitchAdapters(
           import('../../../providers/accounts/automatic-account-switch'),
           import('../lifecycle/structured-session-recovery-options')
         ])
-        return switchAccountAfterLimit(
+        const run = switchAccountAfterLimit(
           { ...input, provider },
           {
             lane: MANAGED_ACCOUNT_LANES[provider],
@@ -140,6 +142,14 @@ export function createHostAutomaticSwitchAdapters(
             }
           }
         )
+        inFlightSwitch = run
+        try {
+          return await run
+        } finally {
+          if (inFlightSwitch === run) {
+            inFlightSwitch = null
+          }
+        }
       }
     }
   }

@@ -34,11 +34,22 @@ export type TerminalUsageLimitDeps = {
 }
 
 const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
-const setBounded = <K, V>(map: Map<K, V>, key: K, value: V, max: number): void => {
-  map.delete(key)
-  map.set(key, value)
-  if (map.size > max) {
-    map.delete(map.keys().next().value!)
+type PaneOutcomeEntry = {
+  stateStartedAt: number
+  promise: Promise<TerminalLimitSwitchOutcome>
+  settled: boolean
+}
+const trimSettled = (map: Map<string, PaneOutcomeEntry>, max: number, keepKey?: string): void => {
+  if (map.size <= max) {
+    return
+  }
+  for (const [candidateKey, candidate] of map) {
+    if (candidate.settled && candidateKey !== keepKey) {
+      map.delete(candidateKey)
+      if (map.size <= max) {
+        break
+      }
+    }
   }
 }
 
@@ -59,10 +70,7 @@ const isAccountSpent = (
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
 export class TerminalUsageLimit {
-  private readonly outcomeByPane = new Map<
-    string,
-    { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome> }
-  >()
+  private readonly outcomeByPane = new Map<string, PaneOutcomeEntry>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchProvider,
     Promise<AutomaticAccountSwitchResult | undefined>
@@ -103,24 +111,29 @@ export class TerminalUsageLimit {
     ) {
       return
     }
-    const promise = this.handle(change.paneKey, row, adapter, limit, now).catch(
-      (error: unknown) => {
+    const entry: PaneOutcomeEntry = {
+      stateStartedAt: row.stateStartedAt,
+      promise: Promise.resolve(UNMOVED),
+      settled: false
+    }
+    entry.promise = this.handle(change.paneKey, row, adapter, limit, now)
+      .catch((error: unknown) => {
         console.warn('[runtime] terminal usage-limit handling failed', {
           paneKey: change.paneKey,
           error
         })
         return UNMOVED
-      }
-    )
+      })
+      .finally(() => {
+        entry.settled = true
+        trimSettled(this.outcomeByPane, 64, change.paneKey)
+      })
     if (limit !== null) {
-      setBounded(
-        this.outcomeByPane,
-        change.paneKey,
-        { stateStartedAt: row.stateStartedAt, promise },
-        64
-      )
+      this.outcomeByPane.delete(change.paneKey)
+      this.outcomeByPane.set(change.paneKey, entry)
+      trimSettled(this.outcomeByPane, 64, change.paneKey)
     }
-    void promise
+    void entry.promise
   }
 
   awaitLimitSwitch(paneKey: string, stateStartedAt: number) {
@@ -192,11 +205,18 @@ export class TerminalUsageLimit {
         turnEndedAt <= now &&
         cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) > now
       let result: AutomaticAccountSwitchResult | undefined
-      while (result === undefined && terminal.hostAccount() === account) {
+      for (
+        let attempt = 0;
+        attempt < 2 && result === undefined && terminal.hostAccount() === account;
+        attempt++
+      ) {
         const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
         if (inFlight) {
           result = await inFlight
-          continue
+          if (attempt === 0) {
+            continue
+          }
+          break
         }
         if (!eligible()) {
           return UNMOVED
