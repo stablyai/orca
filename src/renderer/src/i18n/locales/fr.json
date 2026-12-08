@@ -25173,6 +25173,10 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Trier les discussions par dernier message",
+      "reorder": "Déplacer {{chat}}"
+    },
     "botsSplit": {
       "resize": "Redimensionner les bots et les projets"
     },

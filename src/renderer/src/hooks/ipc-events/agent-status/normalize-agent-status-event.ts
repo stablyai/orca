@@ -1,9 +1,14 @@
-import type { AgentStatusMetadata } from '../../../store/slices/agent-status/contracts/agent-status-contract'
+import type {
+  AgentStatusMetadata,
+  AgentStatusTiming
+} from '../../../store/slices/agent-status/contracts/agent-status-contract'
 import {
   normalizeAgentStatusPayload,
+  pickHostTurnEnd,
   type ParsedAgentStatusPayload
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { validMessageTime } from '../../../../../shared/agent-status/contracts/agent-message-time'
 
 export function normalizeAgentStatusEvent(
   data: AgentStatusIpcPayload
@@ -25,6 +30,20 @@ export function normalizeAgentStatusEvent(
     subagents: data.subagents,
     mainAgent: data.mainAgent
   })
+}
+
+export function normalizeAgentStatusTiming(data: AgentStatusIpcPayload): AgentStatusTiming {
+  return {
+    updatedAt: data.receivedAt,
+    isReplay: data.isReplay,
+    ...(data.evidenceObservedAt !== undefined
+      ? { evidenceObservedAt: data.evidenceObservedAt }
+      : {}),
+    stateStartedAt: data.stateStartedAt,
+    latestMessageAt: validMessageTime(data.latestMessageAt),
+    ...(Number.isFinite(data.turnStartedAt) ? { turnStartedAt: data.turnStartedAt } : {}),
+    ...pickHostTurnEnd(data)
+  }
 }
 
 export function normalizeAgentStatusMetadata(

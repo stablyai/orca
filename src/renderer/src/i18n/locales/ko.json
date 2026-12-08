@@ -24574,6 +24574,10 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "최근 메시지순으로 채팅 정렬",
+      "reorder": "{{chat}} 순서 변경"
+    },
     "botsSplit": {
       "resize": "봇 및 프로젝트 영역 크기 조정"
     },

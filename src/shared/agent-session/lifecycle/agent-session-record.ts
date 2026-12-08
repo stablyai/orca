@@ -163,6 +163,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   sleptAt?: number
   /** Latest turn edge for lists that must not open conversation history. */
   lastTurn?: AgentSessionLastTurn
+  /** Last conversation message, independent of the current turn. Null means a known message-free history. */
+  latestMessageAt?: number | null
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
   forkedFrom?: AgentSessionForkedFrom

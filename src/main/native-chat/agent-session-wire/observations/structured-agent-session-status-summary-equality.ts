@@ -30,6 +30,7 @@ export function structuredStatusSummariesEqual(
       a.updatedAt === b.updatedAt ||
       (a.statusStartedAt !== undefined && !isIdleHeldOpenByChildWork(b))) &&
     a.latestPrompt === b.latestPrompt &&
+    a.latestMessageAt === b.latestMessageAt &&
     a.model === b.model &&
     a.fallbackModel === b.fallbackModel &&
     a.permissionMode === b.permissionMode &&

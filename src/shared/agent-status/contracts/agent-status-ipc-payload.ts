@@ -73,6 +73,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   worktreeId?: string
   /** Remote ingest alone stamps mux connection identity; null for local/HTTP paths without a mux. */
   connectionId: string | null
+  /** Most recent conversation message, independent of tools and status changes. */
+  latestMessageAt?: number
   /** Timestamp (ms) when the hook server received this latest status event. */
   receivedAt: number
   /** Original evidence clock for freshness; receivedAt restamps reconnect replays past clear watermarks. Older hosts omit it and readers fall back to receivedAt. */

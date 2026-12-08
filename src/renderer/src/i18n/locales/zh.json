@@ -24330,6 +24330,10 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "按最近消息排列聊天",
+      "reorder": "调整「{{chat}}」的顺序"
+    },
     "worktreeCardsIntroNotice": {
       "classicTitle": "试用极简卡片",
       "v1Title": "了解极简卡片",

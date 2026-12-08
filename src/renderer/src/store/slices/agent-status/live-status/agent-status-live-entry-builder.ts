@@ -1,6 +1,7 @@
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { sameAgentStatusTerminalOwner } from '../../../../../../shared/agent-status/identity/agent-status-terminal-owner'
+import { resolveAgentMessageTiming } from '../../../../../../shared/agent-status/contracts/agent-message-time'
 import { resolveAgentStatusLiveEntryTiming } from './agent-status-live-entry-timing'
 import { resolveAgentStatusLiveEntryMainAgent } from './agent-status-live-entry-main-agent'
 import { resolveAgentStatusLiveEntryStateHistory } from '../../../../../../shared/agent-status/lifecycle/agent-status-live-entry-state-history'
@@ -248,6 +249,15 @@ export function buildAgentStatusLiveEntry(
         ? existing.sessionBoundary
         : undefined)
   }
+  Object.assign(
+    entry,
+    resolveAgentMessageTiming(
+      existing,
+      entry,
+      timing?.latestMessageAt,
+      conversation.identityChanged || !!metadata?.authorityRestartId
+    )
+  )
   entry.firstStateStartedAt = conversationSessionStartedAt(
     entry,
     existing,

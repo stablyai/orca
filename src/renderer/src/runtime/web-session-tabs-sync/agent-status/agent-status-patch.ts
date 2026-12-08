@@ -7,6 +7,10 @@ import {
 } from '../../../store/slices/agent-status/conversation/agent-pane-conversation'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  resolveAgentMessageTiming,
+  sameMessageOwner
+} from '../../../../../shared/agent-status/contracts/agent-message-time'
 import { withMirroredEvidenceReceipt } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
 import { agentMainAgentVerdict } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
@@ -173,8 +177,12 @@ export function buildMirroredAgentStatusPatch(
       source,
       toRuntimeExecutionHostId(environmentId)
     )
+    const hostMessageFits =
+      accepted === entry || (!hostIdentityPredatesCurrentTurn && sameMessageOwner(entry, accepted))
+    const hostMessageAt = hostMessageFits ? entry.latestMessageAt : undefined
     nextByPaneKey.set(entry.paneKey, {
       ...accepted,
+      ...resolveAgentMessageTiming(existing, accepted, hostMessageAt, conversation.identityChanged),
       firstStateStartedAt: conversationSessionStartedAt(accepted, existing, conversation, source)
     })
   }

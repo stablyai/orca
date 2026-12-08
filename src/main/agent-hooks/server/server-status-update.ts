@@ -162,7 +162,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       onAccepted?.()
       const enriched = deriveCliWriterTopology(
         {
-          ...this.attachStatusTiming(terminalOwnedPayload, now),
+          ...this.attachStatusTiming(terminalOwnedPayload, now, undefined, !!authorityRestartId),
           observation: this.stampObservation(terminalOwnedPayload, origin, now)
         },
         rowBefore,
@@ -275,7 +275,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
         : { ...unpairedPayload, claudeRunningNonAgentTask: runningNonAgentTask }
     const enriched = deriveCliWriterTopology(
       {
-        ...this.attachStatusTiming(pairedPayload, now, observedAt),
+        ...this.attachStatusTiming(pairedPayload, now, observedAt, !!authorityRestartId),
         observation: this.stampObservation(pairedPayload, origin, observedAt ?? now)
       },
       rowBefore,

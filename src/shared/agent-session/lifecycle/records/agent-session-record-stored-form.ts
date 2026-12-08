@@ -54,12 +54,18 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const {
     sleptAt,
     lastTurn,
+    latestMessageAt,
     instructionsKey,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
   }: typeof record & { pendingProviderSwitch?: unknown } = record
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
+  const validMessageTime =
+    latestMessageAt === null ||
+    (typeof latestMessageAt === 'number' &&
+      Number.isSafeInteger(latestMessageAt) &&
+      latestMessageAt > 0)
   const validKey =
     typeof instructionsKey === 'string' &&
     instructionsKey.length > 0 &&
@@ -71,6 +77,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validSleep ? { sleptAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
+      ...(validMessageTime ? { latestMessageAt } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }
@@ -78,6 +85,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     normalized:
       leaseCarriesLegacyHandoffValues(record.lease) ||
       (sleptAt !== undefined && !validSleep) ||
+      (latestMessageAt !== undefined && !validMessageTime) ||
       (instructionsKey !== undefined && !validKey) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }

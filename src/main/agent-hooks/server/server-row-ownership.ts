@@ -45,6 +45,7 @@ function semanticRowsEqual(
     Object.is(before.worktreeId, after.worktreeId) &&
     Object.is(before.connectionId, after.connectionId) &&
     Object.is(before.stateStartedAt, after.stateStartedAt) &&
+    Object.is(before.latestMessageAt, after.latestMessageAt) &&
     Object.is(before.turnStartedAt, after.turnStartedAt) &&
     Object.is(before.turnEndedAt, after.turnEndedAt) &&
     Object.is(before.turnEndDisposition, after.turnEndDisposition) &&

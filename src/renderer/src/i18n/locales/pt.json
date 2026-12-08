@@ -501,6 +501,10 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "Ordenar conversas pela mensagem mais recente",
+      "reorder": "Mover {{chat}}"
+    },
     "projectsSection": {
       "collapse": "Recolher {{title}}",
       "expand": "Expandir {{title}}"

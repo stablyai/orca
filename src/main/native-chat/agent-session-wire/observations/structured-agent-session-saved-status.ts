@@ -35,6 +35,10 @@ export function savedStructuredAgentSessionStatus(
 ): AgentSessionStatusSummary {
   const turn = record.lastTurn
   const at = turn?.at ?? markerAt
+  const latestMessageAt =
+    record.latestMessageAt === undefined && (turn?.prompt || turn?.reply)
+      ? turn.at
+      : record.latestMessageAt
   const outcome =
     turn?.state === 'open' || (!turn && markerAt !== undefined) ? 'cancellation' : turn?.outcome
   const model = normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
@@ -46,6 +50,7 @@ export function savedStructuredAgentSessionStatus(
     agent: record.provider,
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
+    ...(typeof latestMessageAt === 'number' ? { latestMessageAt } : {}),
     runtimePermission: null,
     ...(turn?.reply ? { lastAssistantMessage: turn.reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
@@ -63,11 +68,21 @@ export function savedStructuredAgentSessionStatus(
   }
 }
 
-function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+function savedTurnEdge(
+  turn: AgentSessionLastTurn | undefined,
+  messageAt: number | null | undefined
+): string | null {
+  return turn || messageAt !== undefined
+    ? JSON.stringify([
+        turn?.state,
+        turn?.outcome,
+        turn?.at,
+        messageAt === undefined ? 'unknown' : messageAt
+      ])
+    : null
 }
 
-/** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
+/** Only turn edges and new messages write; later revisions of a prose row keep its timestamp.
  *  The saved record is the dedupe baseline, so nothing outlives a write in flight. */
 export class StructuredAgentSessionSavedStatus {
   private readonly queued = new Map<string, { edge: string | null }>()
@@ -104,18 +119,18 @@ export class StructuredAgentSessionSavedStatus {
                 }
               : {})
           }
-    const edge = savedTurnEdge(lastTurn)
+    const latestMessageAt = summary.latestMessageAt ?? (lastTurn ? null : undefined)
+    const edge = savedTurnEdge(lastTurn, latestMessageAt)
     const latest = this.queued.get(sessionId)
-    const baseline = latest
-      ? latest.edge
-      : savedTurnEdge(this.deps().store.getRecord(sessionId)?.lastTurn)
+    const saved = latest ? undefined : this.deps().store.getRecord(sessionId)
+    const baseline = latest ? latest.edge : savedTurnEdge(saved?.lastTurn, saved?.latestMessageAt)
     if (baseline === edge) {
       return
     }
     const entry = { edge }
     this.queued.set(sessionId, entry)
     const write = this.deps()
-      .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn })
+      .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn, latestMessageAt })
       .then(
         () => {},
         (error: unknown) => {

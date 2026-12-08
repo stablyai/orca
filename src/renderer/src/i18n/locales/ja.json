@@ -24278,6 +24278,10 @@
     }
   },
   "sidebar": {
+    "chatOrder": {
+      "automatic": "最新のメッセージ順にチャットを並べる",
+      "reorder": "「{{chat}}」を並べ替える"
+    },
     "botsSplit": {
       "resize": "ボットとプロジェクトの表示領域の高さを調整"
     },

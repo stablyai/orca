@@ -6,6 +6,7 @@ import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
 import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
 import { mainProcessState as state } from '../main-process-state'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+import { validMessageTime } from '../../../shared/agent-status/contracts/agent-message-time'
 import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import {
@@ -112,6 +113,7 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      latestMessageAt: validMessageTime(row.latestMessageAt),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined

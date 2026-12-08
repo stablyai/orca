@@ -25,6 +25,8 @@ import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/cl
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { useWorkspaceChatOrder } from './use-workspace-chat-order'
+import { SortableWorkspaceChats } from './SortableWorkspaceChats'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {
@@ -167,6 +169,16 @@ function WorktreeCardAgentsBody({
     ]
   )
   const summary = !newCardStyle && compact && roots.length > 1 && !targets
+  const { automatic, orderKey, ordered } = useWorkspaceChatOrder(worktreeId, executionHostId, roots)
+  const timerActive = !summary || expansion.compactRootListExpanded
+  const branches =
+    !automatic && !targets && roots.length > 1 && timerActive ? (
+      <SortableWorkspaceChats ids={ordered} orderKey={orderKey}>
+        {(key) => <AgentBranch paneKey={key} context={context} timerActive root />}
+      </SortableWorkspaceChats>
+    ) : (
+      <AgentBranches keysToRender={ordered} context={context} timerActive={timerActive} root />
+    )
   return (
     <div
       ref={rootRef}
@@ -194,16 +206,11 @@ function WorktreeCardAgentsBody({
             onToggle={expansion.toggleCompactRootList}
           />
           <CompactAgentExpansion expanded={expansion.compactRootListExpanded}>
-            <AgentBranches
-              keysToRender={roots}
-              context={context}
-              timerActive={expansion.compactRootListExpanded}
-              root
-            />
+            {branches}
           </CompactAgentExpansion>
         </div>
       ) : (
-        <AgentBranches keysToRender={roots} context={context} timerActive root />
+        branches
       )}
     </div>
   )
