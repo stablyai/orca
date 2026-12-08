@@ -41,4 +41,39 @@ describe('composer list keys', () => {
     expect(text).toBe('ab')
     expect(prevented).toBe(false)
   })
+
+  it('bolds a selection from physical KeyB when the layout types a non-Latin letter', () => {
+    let text = 'ab'
+    let prevented = false
+    const mac = isMacPlatform()
+    const event = {
+      key: 'и',
+      code: 'KeyB',
+      metaKey: mac,
+      ctrlKey: !mac,
+      altKey: false,
+      shiftKey: false,
+      preventDefault(): void {
+        prevented = true
+      }
+    }
+    const input: NativeChatComposerInput = {
+      get value() {
+        return text
+      },
+      selectionStart: 0,
+      selectionEnd: 2,
+      disabled: false,
+      focus: vi.fn(),
+      select: vi.fn(),
+      setSelectionRange: vi.fn(),
+      applyTextChange(change: NativeChatTextChange): boolean {
+        text = applyNativeChatTextEdits(text, change.edits)
+        return true
+      }
+    }
+    expect(handleNativeChatListKey(event, input)).toBe(true)
+    expect(text).toBe('**ab**')
+    expect(prevented).toBe(true)
+  })
 })

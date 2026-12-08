@@ -1,3 +1,4 @@
+import { isLatinShortcutKey } from '../../../../../../shared/keybindings/input-key-identities'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import {
   continueListAtEnter,
@@ -10,6 +11,7 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 /** Fields the list handler reads. A React keyboard event has them. */
 type ComposerListKeyEvent = {
   key: string
+  code?: string
   altKey: boolean
   ctrlKey: boolean
   metaKey: boolean
@@ -25,8 +27,17 @@ function changeFor(
 ): NativeChatTextChange | null {
   const mod = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
   const key = event.key.toLowerCase()
-  if (mod && !event.altKey && !event.shiftKey && (key === 'i' || (key === 'b' && from !== to))) {
-    return toggleInlineMark(text, from, to, key === 'b' ? '**' : '*')
+  // Non-Latin layouts report the typed character in key (и) and the physical key in code (KeyB).
+  const letter = isLatinShortcutKey(key)
+    ? key
+    : (event.code?.match(/^Key([A-Z])$/)?.[1]?.toLowerCase() ?? key)
+  if (
+    mod &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (letter === 'i' || (letter === 'b' && from !== to))
+  ) {
+    return toggleInlineMark(text, from, to, letter === 'b' ? '**' : '*')
   }
   if (event.metaKey || event.ctrlKey || event.altKey) {
     return null
