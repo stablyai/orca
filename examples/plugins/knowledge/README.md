@@ -28,6 +28,9 @@ are not yet delivered.
 
 ## Core and plugin boundary
 
+Keep changes to Orca core minimal. The table below describes the **current
+implementation**, not the intended permanent ownership of the Knowledge engine.
+
 The plugin is an independently loadable UI package, not an independent storage
 service. Its source imports only the public `orca` SDK and its own files.
 
@@ -36,6 +39,35 @@ service. Its source imports only the public `orca` SDK and its own files.
 | Orca host integration  | Trusted bot/session identity, execution-host routing, session tool/context integration, worker lifecycle, and native read-only file opening |
 | Host Knowledge backend | Records/evidence, scanning/search, publication/recovery, and local Git history, kept together in `src/main/knowledge/`                      |
 | This plugin            | The Knowledge tab, folder configuration form, human-readable browsing/search, and requests to open records in the main pane                 |
+
+### Minimal-core ownership target
+
+- **Orca core:** trusted bot/session identity and audience, execution-host routing,
+  existing plugin approval/revocation, worker lifetime, tool/context delivery, and
+  native tree/editor integration. Keep authorization at this trusted boundary.
+- **Knowledge plugin:** record formats and ontology, evidence retention,
+  scanning/search, publication/recovery and local Git history, ingestion/scribe
+  workflows, maintenance policy, and the configuration/explorer UI. These are
+  Knowledge features, not new responsibilities for Orca's session runtime.
+
+The current `src/main/knowledge/` backend is still bundled host implementation;
+putting a panel outside the repository has **not** extracted that engine. Its
+storage implementation must be separated coherently from host adapters before
+calling this a minimal-core or independently updatable backend. Preserve existing
+files, journals, recovery and session scope during that separation; moving source
+files alone does not establish a plugin runtime boundary.
+
+Use the existing plugin worker, settings, scheduling and tool integration where
+they provide the required trusted scope. Extend only the missing host seam;
+do not add another provider framework, daemon, scheduler, permission layer or
+host method for each Knowledge workflow. Keep the four-method panel facade stable
+while separating the backend. Do not trade private-session isolation for a
+bot-wide tool registration that cannot identify the caller.
+
+Keep the package in this repository during extraction so host and plugin changes
+can be validated together. A separate repository is optional once the runtime
+boundary is real; it is not a prerequisite for local development or a reason to
+copy Orca internals into the external package.
 
 The panel uses four public host methods: `knowledge.context`,
 `knowledge.configure`, `knowledge.query`, and `knowledge.openRecord`. It neither
