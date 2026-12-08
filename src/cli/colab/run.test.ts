@@ -57,7 +57,7 @@ it('keeps finished metrics readable after the runtime is removed and scopes them
       scripts: ['train.py'],
       outputs: ['metrics.json'],
       phase: 'completed',
-      startedAt: new Date().toISOString(),
+      startedAt: '2026-12-08T09:00:00.000Z',
       updatedAt: '',
       artifacts: { 'metrics.json': 'metrics.json' }
     })
