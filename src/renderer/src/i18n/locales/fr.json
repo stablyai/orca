@@ -599,7 +599,8 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
+        "copilotToggleDescription": "Afficher les crédits IA restants pour votre compte GitHub Copilot CLI."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -5964,7 +5965,8 @@
             "antigravityUsageMenu": "Utilisation d’Antigravity",
             "resetMinuteSuffix": "min",
             "resetHourSuffix": "h",
-            "resetDaySuffix": "j"
+            "resetDaySuffix": "j",
+            "copilotUsageMenu": "Utilisation de Copilot"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -14074,7 +14076,14 @@
           "08db7947d8": "Images en ligne"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI"
+          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI",
+          "aicRemaining": "Crédits IA restants",
+          "noAllowance": "Copilot n’a indiqué aucun quota de crédits IA pour ce compte.",
+          "refreshUsage": "Actualiser l’utilisation",
+          "resets": "Réinitialisation {{when}}",
+          "usageDescription": "La barre d’état affiche vos crédits IA restants. Chat et Completions figurent dans les détails d’utilisation.",
+          "usageLabel": "Utilisation",
+          "usageTitle": "Crédits IA"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",

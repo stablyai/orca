@@ -13483,7 +13483,14 @@
           "08db7947d8": "인라인 이미지"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다"
+          "statusLoadFailed": "Copilot CLI 로그인 정보를 읽을 수 없습니다",
+          "aicRemaining": "남은 AI 크레딧",
+          "noAllowance": "Copilot이 이 계정의 AI 크레딧 한도를 보고하지 않았습니다.",
+          "refreshUsage": "사용량 새로 고침",
+          "resets": "초기화: {{when}}",
+          "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
+          "usageLabel": "사용량",
+          "usageTitle": "AI 크레딧"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
