@@ -10,6 +10,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot knowledge pre-compact',
       'bot knowledge save-page',
       'bot knowledge remember',
+      'bot knowledge relink',
       'bot knowledge mutate',
       'bot knowledge recover'
     ],
