@@ -4,17 +4,30 @@ import {
   parseCodexResetCreditAttemptLedger,
   type CodexResetCreditAttemptLedger
 } from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
-import {
-  stopAfterFailedPrimaryStateMutation,
-  type PrimaryStateWriteOperationsRuntime
-} from './primary-state-write-runtime'
+import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
-import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
+import type {
+  PrimaryStateWriteOperationsContext,
+  QueuedDurableMutationBatch,
+  QueuedDurableMutationEntry
+} from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
 import { writeProfileStateInWorker } from './primary-state-write-worker'
-import type { DurableProfileStateMutation } from '../store-runtime-state'
-import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
+import type { DurableMutationOptions, DurableProfileStateMutation } from '../store-runtime-state'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
+import {
+  canJoinDurableMutationBatch,
+  executeDurableMutationBatch,
+  MAX_DURABLE_MUTATION_BATCH_APPLY_MS,
+  MAX_DURABLE_MUTATION_BATCH_SIZE
+} from './durable-mutation-batch'
+import {
+  executeSingleDurableMutation,
+  type DurableMutationBatchRunner
+} from './durable-mutation-single'
+
+export { MAX_DURABLE_MUTATION_BATCH_APPLY_MS, MAX_DURABLE_MUTATION_BATCH_SIZE }
 
 const primaryStateWriteOperationsContext = Symbol('PrimaryStateWriteOperations')
 export class PrimaryStateWriteOperations {
@@ -53,55 +66,61 @@ export class PrimaryStateWriteOperations {
   }
 
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */
-  runDurableMutation<T>(mutate: () => DurableProfileStateMutation<T>): Promise<T> {
-    const { runtime } = this[primaryStateWriteOperationsContext]
+  runDurableMutation<T>(
+    mutate: () => DurableProfileStateMutation<T>,
+    options?: DurableMutationOptions
+  ): Promise<T> {
+    const context = this[primaryStateWriteOperationsContext]
+    const { runtime } = context
     if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
-    const write = enqueuePrimaryStateOperation(this, async () => {
-      if (runtime.profileStateAuthority?.asynchronous) {
-        runtime.profileStateAuthority.assertWritable()
-      }
-      let mutation: DurableProfileStateMutation<T>
-      try {
-        mutation = this.runAdmittedMutationCallback('mutate', mutate, (result) => result)
-      } catch (error) {
-        await stopAfterFailedPrimaryStateMutation(runtime, error)
-        throw error
-      }
-      if (
-        mutation.persist === false ||
-        (mutation.persist === 'if-dirty' &&
-          runtime.lastDurableWriteGeneration >= runtime.writeGeneration)
-      ) {
-        return mutation.value
-      }
-      runtime.writeGeneration++
-      const requiredGeneration = runtime.writeGeneration
-      try {
-        const captured = runtime.profileStateAuthority?.asynchronous
-          ? await writeToDiskAsync(this)
-          : writeToDiskSync(this[primaryStateWriteOperationsContext], {
-              expectedGeneration: requiredGeneration
-            })
-        if (!captured || runtime.lastDurableWriteGeneration < requiredGeneration) {
-          throw new Error('Profile mutation changed while preparing its durable snapshot')
-        }
-      } catch (error) {
-        if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
-          if (mutation.rollback) {
-            try {
-              this.runAdmittedMutationCallback('rollback', mutation.rollback)
-            } catch (rollbackError) {
-              await stopAfterFailedPrimaryStateMutation(runtime, rollbackError)
-              throw rollbackError
-            }
-          }
-        }
-        throw error
-      }
-      return mutation.value
+    const keepOnWriteFailure = options?.keepOnWriteFailure === true
+    const runner: DurableMutationBatchRunner = {
+      runAdmittedCallback: (phase, callback, writtenOf) =>
+        this.runAdmittedMutationCallback(phase, callback, writtenOf),
+      writeAsync: () => writeToDiskAsync(this)
+    }
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || (!options?.batchable && !keepOnWriteFailure)) {
+      const write = enqueuePrimaryStateOperation(this, () =>
+        executeSingleDurableMutation(context, mutate, runner)
+      )
+      noteRequestWrite(write)
+      return write
+    }
+    let resolve!: (value: T) => void
+    let reject!: (error: unknown) => void
+    const write = new Promise<T>((accept, refuse) => {
+      resolve = accept
+      reject = refuse
     })
+    const entry: QueuedDurableMutationEntry = {
+      admit: (run) => {
+        const mutation = run(mutate)
+        return {
+          persist: mutation.persist,
+          rollback: mutation.rollback,
+          resolve: () => resolve(mutation.value)
+        }
+      },
+      reject
+    }
+    const openBatch = context.queuedMutationBatch
+    if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure)) {
+      openBatch.entries.push(entry)
+      // Late joiners must still wait for snapshot file work staged after the batch opened.
+      if (runtime.pendingSnapshotFileWork) {
+        openBatch.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
+      }
+    } else {
+      const batch: QueuedDurableMutationBatch = {
+        entries: [entry],
+        keepOnWriteFailure,
+        pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
+      }
+      enqueuePrimaryStateOperation(this, () => executeDurableMutationBatch(context, batch, runner))
+      context.queuedMutationBatch = batch
+    }
     noteRequestWrite(write)
     return write
   }
@@ -223,8 +242,9 @@ export function enqueuePrimaryStateOperation<T>(
 ): Promise<T> {
   const context = owner[primaryStateWriteOperationsContext]
   const { runtime } = context
-  // Independent operations separate adjacent snapshot batches.
+  // Independent operations separate adjacent snapshot and mutation batches.
   context.queuedSnapshot = undefined
+  context.queuedMutationBatch = undefined
   const previousWrite = Promise.all([
     runtime.pendingWrite,
     runtime.pendingSnapshotFileWork ?? Promise.resolve()
