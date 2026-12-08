@@ -1,12 +1,17 @@
 import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
+import { BotAvatar } from '@/components/bots/BotAvatar'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
 import {
   resumeFailureGuidance,
   type ResumeFailureAction
 } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
 import type { ResumeToastRow } from './native-chat-resume-toast-view'
+
+// Quietest first so Open (or the final continue action) ends flush with the timestamp edge.
+const ACTION_ORDER: Record<ResumeFailureAction, number> = { dismiss: 0, retry: 1, open: 2 }
 
 function rowActions(row: ResumeToastRow, remote: boolean, t: Translate): ResumeFailureAction[] {
   if (row.state !== 'needs-you') {
@@ -27,9 +32,10 @@ function rowActions(row: ResumeToastRow, remote: boolean, t: Translate): ResumeF
   const shown =
     row.candidate.surface === 'terminal' ? guided.filter((action) => action !== 'open') : guided
   // A server's chats can only be hidden by closing; this machine's can always be dismissed.
-  return remote
+  const actions = remote
     ? shown.filter((action) => action !== 'dismiss')
-    : [...shown.filter((action) => action !== 'dismiss'), 'dismiss']
+    : [...shown.filter((action) => action !== 'dismiss'), 'dismiss' as const]
+  return actions.sort((a, b) => ACTION_ORDER[a] - ACTION_ORDER[b])
 }
 
 function actionLabel(action: ResumeFailureAction, row: ResumeToastRow, t: Translate): string {
@@ -91,6 +97,7 @@ function StateMark({ row }: { row: ResumeToastRow }): React.JSX.Element {
 export function NativeChatResumeToastRow({
   row,
   name,
+  bot,
   age,
   busy,
   remote,
@@ -98,6 +105,7 @@ export function NativeChatResumeToastRow({
 }: {
   row: ResumeToastRow
   name: string
+  bot?: Bot | null
   age: string
   busy: boolean
   remote: boolean
@@ -112,48 +120,64 @@ export function NativeChatResumeToastRow({
       : row.state === 'needs-you' || row.state === 'stopped'
         ? resumeActivityLabel(row.candidate.activity, t)?.summary
         : undefined
+  const fullName = bot ? `${name} · ${bot.name}` : name
   return (
     <li className="flex min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/40">
       <StateMark row={row} />
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-baseline gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-xs text-foreground/90" title={name}>
             {name}
           </span>
+          {bot && (
+            <span
+              className="flex max-w-24 shrink-0 items-center gap-1 text-2xs text-muted-foreground"
+              title={bot.name}
+            >
+              <BotAvatar bot={bot} className="size-3 rounded-sm border-0 text-[8px]" />
+              <span className="min-w-0 truncate">{bot.name}</span>
+            </span>
+          )}
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{age}</span>
         </div>
-        {reason && (
-          // One line beside the buttons; a long activity label truncates, its full text on hover.
-          <p
-            className="mt-0.5 truncate text-[11px] leading-snug text-muted-foreground"
-            title={reason}
+        {(reason || actions.length > 0) && (
+          <div
+            className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-y-0.5 ${actions.length > 1 ? 'gap-x-3' : 'gap-x-1'}`}
           >
-            {reason}
-          </p>
-        )}
-        {actions.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {actions.map((action) => (
-              <Button
-                key={action}
-                // Dismiss deletes the offer, so it sits apart and quieter than the ways to continue.
-                variant={
-                  action === 'dismiss'
-                    ? 'muted-field-icon'
-                    : action === actions[0]
-                      ? 'outline'
-                      : 'ghost'
-                }
-                size="xs"
-                className={action === 'dismiss' ? 'ml-auto' : undefined}
-                // Open is read-only, so it stays available while a resume runs.
-                disabled={busy && action !== 'open'}
-                aria-label={`${actionLabel(action, row, t)}: ${name}`}
-                onClick={() => onAction(action, row.candidate.sessionId)}
+            {reason && (
+              <p
+                className="min-w-24 basis-24 shrink grow-[9999] truncate text-[11px] leading-snug text-muted-foreground"
+                title={reason}
               >
-                {actionLabel(action, row, t)}
-              </Button>
-            ))}
+                {reason}
+              </p>
+            )}
+            {actions.length > 0 && (
+              <div className="flex max-w-full min-w-0 grow flex-wrap items-center gap-1">
+                {actions.map((action, index) => (
+                  <Button
+                    key={action}
+                    variant={
+                      action === 'dismiss'
+                        ? 'muted-field-icon'
+                        : index === actions.length - 1
+                          ? 'outline'
+                          : 'ghost'
+                    }
+                    size="xs"
+                    className={
+                      index === actions.length - 1 ? 'ml-auto' : index === 0 ? '-ml-2' : undefined
+                    }
+                    // Open is read-only, so it stays available while a resume runs.
+                    disabled={busy && action !== 'open'}
+                    aria-label={`${actionLabel(action, row, t)}: ${fullName}`}
+                    onClick={() => onAction(action, row.candidate.sessionId)}
+                  >
+                    {actionLabel(action, row, t)}
+                  </Button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

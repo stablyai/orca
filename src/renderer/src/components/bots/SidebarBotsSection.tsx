@@ -11,6 +11,7 @@ import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
+import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/class-names'
@@ -24,10 +25,12 @@ import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from './bot-sidebar
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
+import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
+import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { findBotGroupRoom, type BotGroup } from '../../../../shared/bots/bot-group'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
-import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
+import { BotSidebarHeaderTools } from './BotSidebarHeaderTools'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 import { botErrorMessage } from './bot-presentation'
@@ -42,7 +45,7 @@ import {
   botPreviewSignal,
   summarizeBotPreview
 } from '../../../../shared/bots/bot-collapsed-preview'
-import { BotSidebarSearchButton, BotSidebarSearchHost } from './BotSidebarSearch'
+import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsCollapseAllButton } from './BotsCollapseAllButton'
@@ -61,6 +64,7 @@ export function SidebarBotsSection({
   reorderable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasRequests = useSharedBotRequests().length > 0
   const bots = useBots()
   const savedCollapsed = useAppStore((s) => s.collapsedGroups.has(BOTS_GROUP_KEY))
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
@@ -92,7 +96,15 @@ export function SidebarBotsSection({
   )
   // Compute home & worker statuses once and share across sorting and folded preview.
   const savedHomes = useMemo(() => savedEntries.map((entry) => entry.home), [savedEntries])
-  const savedHomeWorkers = useBotHomeWorkers(savedHomes)
+  const savedHomeBots = useMemo(
+    () =>
+      savedEntries.map((entry) => ({
+        home: entry.home,
+        bot: entry.kind === 'bot' ? entry.bot : null
+      })),
+    [savedEntries]
+  )
+  const savedHomeWorkers = useBotHomeWorkers(savedHomeBots)
   const homeWorkersByHostIdentity = useMemo(
     () =>
       new Map(
@@ -108,6 +120,10 @@ export function SidebarBotsSection({
     [savedEntries]
   )
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
+  const sortSignals = useMemo(
+    () => new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact.sortSignal])),
+    [savedFacts]
+  )
   // Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace.
   const asleepIds = useMemo(
     () =>
@@ -125,7 +141,7 @@ export function SidebarBotsSection({
       ),
     [savedFacts, activeWorkspaceId, homeWorkersByHostIdentity]
   )
-  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds)
+  const entries = useBotSidebarArrangement(savedEntries, savedHomeWorkers, asleepIds, sortSignals)
   const listRef = useRef<HTMLDivElement>(null)
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
@@ -134,7 +150,9 @@ export function SidebarBotsSection({
   // Only the saved order can be dragged, as for workspaces.
   const draggable = useAppStore((s) => s.botSidebarView.sortBy === 'manual') && !searchOpen
   const hasEntries = savedEntries.length > 0
-  const cardHidden = useAppStore((s) => s.settings?.botsOnboardingCardHidden === true)
+  // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
+  // with no bot: a list loading or kept from before, a failed read or a homeless bot never offers it.
+  const knownNoBot = useKnownNoBot(!hasEntries)
   // Folds even while empty, so the onboarding card can be put away. A fold landing mid-search
   // (another writer) still leaves the results showing until the search ends.
   const collapsed = savedCollapsed && !searchOpen
@@ -266,13 +284,13 @@ export function SidebarBotsSection({
           collapsed ? null : (
             <>
               {hasEntries ? (
-                <BotSidebarSearchButton
-                  open={searchOpen}
-                  buttonRef={search.buttonRef}
-                  onToggle={search.toggleOpen}
+                <BotSidebarHeaderTools
+                  entries={savedEntries}
+                  searchOpen={searchOpen}
+                  searchButtonRef={search.buttonRef}
+                  onToggleSearch={search.toggleOpen}
                 />
               ) : null}
-              {hasEntries ? <BotSidebarOptionsMenu entries={savedEntries} /> : null}
               <BotSidebarNewMenu
                 open={newMenuOpen}
                 onOpenChange={setNewMenuOpen}
@@ -303,10 +321,12 @@ export function SidebarBotsSection({
             data-bot-sidebar-list=""
             className={cn(
               'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
-              entries.length > 0 && 'pb-1 px-1',
+              (entries.length > 0 || hasRequests) && 'pb-1 px-1',
               collapsed && 'hidden'
             )}
           >
+            {/* Shares offered to this account sit first, where each agent will join the list. */}
+            {collapsed ? null : <SharedBotRequestRows />}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {savedEntries.length > 0 && entries.length === 0 ? (
               collapsed ? null : (
@@ -315,7 +335,7 @@ export function SidebarBotsSection({
                 </div>
               )
             ) : entries.length === 0 ? (
-              collapsed || cardHidden ? null : (
+              collapsed || hasRequests || !knownNoBot ? null : (
                 <SidebarBotsEmptyState onNewBot={openNewBot} />
               )
             ) : collapsed ? null : (

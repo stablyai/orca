@@ -40,6 +40,10 @@ export function composeAntigravityLaunchModel(modelId: string, effort: unknown):
     : modelId
 }
 
+/** agy parses Go flags, where single- and double-dash spellings are the same flag. */
+export const ANTIGRAVITY_MODEL_FLAGS = ['--model', '-model'] as const
+export const ANTIGRAVITY_EFFORT_FLAGS = ['--effort', '-effort'] as const
+
 const ANTIGRAVITY_EFFORT: CatalogOption = {
   id: 'effort',
   label: 'Reasoning effort',
@@ -59,7 +63,7 @@ const ANTIGRAVITY_EFFORT: CatalogOption = {
       [
         {
           kind: 'value',
-          names: ['--effort'],
+          names: ANTIGRAVITY_EFFORT_FLAGS,
           lift: 'separate-and-long-equals'
         }
       ],
@@ -79,7 +83,7 @@ export const ANTIGRAVITY_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       [
         {
           kind: 'value',
-          names: ['--model'],
+          names: ANTIGRAVITY_MODEL_FLAGS,
           lift: 'separate-and-long-equals'
         }
       ],

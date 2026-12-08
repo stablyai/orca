@@ -29,7 +29,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   caller: RpcCallerIdentity | undefined
   hostEnabled: boolean
   registry: DesktopBrowserBridgeRegistry
-  localBrowserAvailable: boolean
+  localBrowserAvailable: boolean | (() => boolean)
   resolveWorkspace(selector: string): Promise<{ id: string }>
   signal?: AbortSignal
 }): Promise<DesktopBrowserBridgeRoute> {
@@ -45,7 +45,14 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   const forwardedMethod = method === 'browser.openUrl' ? 'browser.tabCreate' : method
   const forwarded = isDesktopBrowserBridgeMethod(forwardedMethod)
   if (!options.registry.hasAttachment()) {
-    if (options.localBrowserAvailable || !forwarded) {
+    if (!forwarded) {
+      return { handled: false }
+    }
+    const localBrowserAvailable =
+      typeof options.localBrowserAvailable === 'function'
+        ? options.localBrowserAvailable()
+        : options.localBrowserAvailable
+    if (localBrowserAvailable) {
       return { handled: false }
     }
     throw new BrowserError(

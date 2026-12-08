@@ -739,6 +739,8 @@ jobs:
       - name: Build and verify the app bundle
         run: pnpm run build:mobile-web
 
+      - uses: ./.github/actions/check-mobile-web-session
+
   cross-version-wire:
     name: cross-version wire compatibility
     needs: [code_paths]

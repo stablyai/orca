@@ -121,7 +121,13 @@ export function wslMoveBlockerProjects(
  * checkboxes when main refused the whole-distro preview for a reason a smaller selection may fix.
  */
 export function wslMoveCatalogCandidates(
-  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  catalog: {
+    repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+    folders: readonly Pick<
+      FolderWorkspace,
+      'id' | 'folderPath' | 'connectionId' | 'executionHostId'
+    >[]
+  },
   distro: string
 ): { repoIds: string[]; folderWorkspaceIds: string[] } {
   const inDistro = (path: string): boolean =>

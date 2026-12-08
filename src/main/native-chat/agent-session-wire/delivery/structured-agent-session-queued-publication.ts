@@ -22,10 +22,11 @@ import { captureHostStructuredAgentSessionWork } from '../observations/structure
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
-import type { AgentSessionJournalPosition } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 
 export type QueuePublication = {
@@ -155,8 +156,7 @@ export function queueBatchSourceList(cards: AgentSessionQueuedMessage[]) {
 const batchMemos = new WeakMap<
   AgentSessionQueuedMessage[],
   {
-    paused: boolean
-    switchedAt: AgentSessionJournalPosition | undefined
+    key: string
     compatibility: AgentSessionQueueBatchBlock | undefined
     block: AgentSessionQueueBatchBlock | undefined
     list: AgentSessionQueuedMessage[]
@@ -166,19 +166,19 @@ const batchMemos = new WeakMap<
 function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
-  switchedAt: AgentSessionJournalPosition | undefined,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
+  const currentAgent = record?.provider
+  const picksApply = isAgentSessionProviderSwitchReleased()
+  const switchedAtFence = record?.providerSwitchedAtFence
+  const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
   const prior = batchMemos.get(list)
-  const same =
-    prior &&
-    prior.paused === paused &&
-    prior.switchedAt?.epoch === switchedAt?.epoch &&
-    prior.switchedAt?.sequence === switchedAt?.sequence
+  const same = prior?.key === key
   let compatibility = prior?.compatibility
   if (!same) {
     const shown = new Set(
@@ -190,7 +190,9 @@ function publishBatchBlock(
     )
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
-      switchedAt
+      currentAgent,
+      picksApply,
+      switchedAtFence
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -205,7 +207,7 @@ function publishBatchBlock(
   if (next !== list) {
     batchSourceLists.set(next, list)
   }
-  batchMemos.set(list, { paused, switchedAt, compatibility, block, list: next })
+  batchMemos.set(list, { key, compatibility, block, list: next })
   return next
 }
 
@@ -279,20 +281,14 @@ export async function readQueuePublication(
         : null
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const record = input.record
-    const batchBlock =
-      !record || record.pendingProviderSwitch
-        ? 'unavailable'
-        : isBotGroupMemberSession(record.sessionId)
-          ? 'separate'
-          : journal.queuedMessages.editLeases.hasActiveLease()
-            ? 'editing'
-            : undefined
-    const queuedMessages = publishBatchBlock(
-      memo,
-      resumable !== null,
-      record?.providerSwitchedAt,
-      batchBlock
-    )
+    const batchBlock = !record
+      ? 'unavailable'
+      : isBotGroupMemberSession(record.sessionId)
+        ? 'separate'
+        : journal.queuedMessages.editLeases.hasActiveLease()
+          ? 'editing'
+          : undefined
+    const queuedMessages = publishBatchBlock(memo, resumable !== null, record, batchBlock)
     const previous = publications.get(journal)
     if (
       previous &&

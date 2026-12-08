@@ -4,7 +4,7 @@ import { createStructuredSessionSelectionController } from '../selection/structu
 import { createStructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
 
-it('keeps invalidated recovery hidden until the next accepted options read', async () => {
+it('hides canSwitchAccount after a failed options read until the next accepted read', async () => {
   vi.useFakeTimers()
   const seed = () => createStructuredAgentSessionOptionState('claude')
   const reader = createStructuredAgentSessionOptionsReadOwner(seed())
@@ -13,8 +13,7 @@ it('keeps invalidated recovery hidden until the next accepted options read', asy
     models: [],
     current: {},
     acceptsImages: true,
-    canSwitchAccount: true,
-    accountRecovery: { kind: 'account', id: 'next', validUntil: 10_000, turnItemId: 'cut' }
+    canSwitchAccount: true
   }
   let unavailable = false
   const detach = reader.attach({
@@ -39,20 +38,19 @@ it('keeps invalidated recovery hidden until the next accepted options read', asy
   })
   try {
     await vi.advanceTimersByTimeAsync(0)
-    expect(reader.supportFor(owner)?.result.accountRecovery).toMatchObject({ id: 'next' })
+    expect(reader.supportFor(owner)?.result.canSwitchAccount).toBe(true)
 
     unavailable = true
-    reader.invalidate({ accountRecoveryOwner: owner })
+    reader.invalidate()
     await vi.advanceTimersByTimeAsync(0)
     expect(reader.supportFor(owner)?.result).toMatchObject({
       canSwitchAccount: false,
       acceptsImages: true
     })
-    expect(reader.supportFor(owner)?.result.accountRecovery).toBeUndefined()
 
     unavailable = false
     await vi.runAllTimersAsync()
-    expect(reader.supportFor(owner)?.result.accountRecovery).toMatchObject({ id: 'next' })
+    expect(reader.supportFor(owner)?.result.canSwitchAccount).toBe(true)
   } finally {
     detach()
     vi.useRealTimers()
