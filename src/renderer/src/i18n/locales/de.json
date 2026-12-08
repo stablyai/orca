@@ -31024,8 +31024,6 @@
     "installAgent": "{{agent}} installieren",
     "chatTag": "(Chat)",
     "agents": "Agenten",
-    "noChat": "Kein Chat für {{agent}}",
-    "noTerminal": "Kein Terminal für {{agent}}",
     "openAsChat": "Als Chat öffnen",
     "openAsTerminal": "Als Terminal öffnen"
   },

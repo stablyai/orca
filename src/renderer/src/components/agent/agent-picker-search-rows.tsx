@@ -261,3 +261,11 @@ export function AgentPickerChoiceRows({
     </div>
   )
 }
+
+/** Back to the setup's search: its own, else the picker's shared one above the rail. */
+export function focusSetupSearch(list: HTMLElement | null): void {
+  ;(
+    list?.querySelector<HTMLElement>('[cmdk-input]') ??
+    list?.closest('[data-agent-launch-picker]')?.querySelector<HTMLElement>('[cmdk-input]')
+  )?.focus({ preventScroll: true })
+}

@@ -27835,8 +27835,6 @@
     "installAgent": "Instalar {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agentes",
-    "noChat": "Sem chat para {{agent}}",
-    "noTerminal": "Sem terminal para {{agent}}",
     "openAsChat": "Abrir como chat",
     "openAsTerminal": "Abrir como terminal"
   },
