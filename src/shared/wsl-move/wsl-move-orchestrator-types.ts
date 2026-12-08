@@ -91,6 +91,8 @@ export type WslMoveOrchestratorRecord = {
    * whose answer is read from its parked state.
    */
   answer?: WslMoveOrchestratorAnswer | null
+  /** The user's Retry asked for this move; a later wake that resumes it still starts it as theirs. */
+  userAsked?: true
 }
 
 export type WslMoveOrchestratorAnswer =

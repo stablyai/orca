@@ -157,7 +157,11 @@ export async function runWslMoveOrchestratorStep(
   const started = record
   // The port re-checks this once it has the window's panes, just before the driver claims the run.
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
-  const result = await settle(() => ports.start(distro, () => !changedUnder(started), fromPreview))
+  // A wake resuming the user's deferred Retry still starts their move.
+  const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
+  const result = await settle(() =>
+    ports.start(distro, () => !changedUnder(started), fromPreview, initiator)
+  )
   if (!changedUnder(record)) {
     commit(apply(record, result), result)
   }

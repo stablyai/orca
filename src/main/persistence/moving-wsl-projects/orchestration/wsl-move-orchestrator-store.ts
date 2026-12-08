@@ -98,7 +98,9 @@ const recordSchema = lazyZodSchema(() =>
       ])
       .nullable()
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    // Telemetry only; lenient, so a bad value reads as absent rather than dropping the record.
+    userAsked: z.literal(true).optional().catch(undefined)
   })
 )
 
