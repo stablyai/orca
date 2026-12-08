@@ -3,7 +3,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
@@ -25,6 +25,8 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { recomputeOn } from '@/lib/recompute-on'
 import { ProviderExtraUsageSection } from './provider-extra-usage-section'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
+import { ProviderUsageErrorMessage } from './provider-usage-error-message'
+import { formatCompactResetDuration } from './rate-limit-window-localized-label'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 
@@ -48,10 +50,11 @@ export function formatResetCreditExpiry(
   count: number,
   t: Translate = translate
 ): string | null {
-  if (!expiresAt) {
+  // Why truthy: a zero expiry has always meant none reported.
+  if (!expiresAt || validResetAt(expiresAt) === null) {
     return null
   }
-  const duration = formatResetDuration(expiresAt - Date.now())
+  const duration = formatCompactResetDuration(expiresAt - Date.now(), t)
   if (duration === 'now') {
     return count > 1
       ? t('auto.components.status.bar.tooltip.7ec6e030a0', 'Next expires now')
@@ -101,42 +104,6 @@ export function ProviderIcon({
     return <AgentIcon agent={agent} size={size} />
   }
   return <ClaudeIcon size={size} />
-}
-
-function ErrorMessage({
-  message,
-  label,
-  detail,
-  stale = false,
-  inverted = false
-}: {
-  message: string
-  label?: string
-  /** Raw provider error, kept as a hover detail when the message replaces it. */
-  detail?: string
-  /** When true, prior data is still visible — show a softer "refresh failed" label. */
-  stale?: boolean
-  inverted?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const labelClass = inverted ? 'text-background/80' : 'text-foreground/85'
-  const detailClass = inverted ? 'text-background/55' : 'text-muted-foreground'
-  const genericRefreshLabel = t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
-  const staleRefreshLabel = t(
-    'auto.components.status.bar.tooltip.a9a318b7a3',
-    'Refresh failed — showing cached data'
-  )
-  const resolvedLabel =
-    stale && (!label || label === genericRefreshLabel)
-      ? staleRefreshLabel
-      : (label ?? genericRefreshLabel)
-
-  return (
-    <div className="space-y-0.5" title={detail}>
-      <div className={`text-[11px] font-medium ${labelClass}`}>{resolvedLabel}</div>
-      {message !== resolvedLabel ? <div className={detailClass}>{message}</div> : null}
-    </div>
-  )
 }
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
@@ -263,7 +230,7 @@ export function ProviderPanel({
           </div>
         )}
         <div className={embedded ? undefined : 'mt-2'}>
-          <ErrorMessage
+          <ProviderUsageErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
             message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
             detail={signInRequired ? (p.error ?? undefined) : undefined}
@@ -360,7 +327,7 @@ export function ProviderPanel({
       ) : null}
 
       {p.error ? (
-        <ErrorMessage
+        <ProviderUsageErrorMessage
           label={
             p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token'
               ? getProviderUsageStatusLabel(p, t)
