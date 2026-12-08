@@ -1,6 +1,7 @@
 type SocketDeadlineClockReading = { wallMs: number; monotonicMs: number }
 
 let outsideForegroundSince: SocketDeadlineClockReading | null = null
+let inBackground = false
 let completedSleepGapMs = 0
 
 function readSocketDeadlineClock(): SocketDeadlineClockReading {
@@ -18,6 +19,7 @@ function totalSleepGapMs(now: SocketDeadlineClockReading): number {
 }
 
 export function recordSocketDeadlineAppState(state: string | null | undefined): void {
+  inBackground = state === 'background'
   if (state === 'background' || state === 'inactive') {
     outsideForegroundSince ??= readSocketDeadlineClock()
   } else if (state === 'active' && outsideForegroundSince) {
@@ -28,6 +30,10 @@ export function recordSocketDeadlineAppState(state: string | null | undefined): 
 
 export function isAppOutsideForeground(): boolean {
   return outsideForegroundSince !== null
+}
+
+export function isAppInBackground(): boolean {
+  return inBackground
 }
 
 export function startSocketDeadlineClock(): () => number {
