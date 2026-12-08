@@ -74,6 +74,16 @@ const cases: DropCase[] = [
     written: '/mnt/c/repo/src/notes.txt '
   },
   {
+    name: 'decodes the Windows stand-in for a backslash in a file name on a drive-letter project that runs in WSL',
+    userAgent: WINDOWS_UA,
+    worktreePath: 'C:\\repo',
+    usingWslRuntime: true,
+    connectionId: null,
+    executionHostId: 'local',
+    dragged: ['C:\\repo\\a\uF05Cb.txt'],
+    written: "'/mnt/c/repo/a\\b.txt' "
+  },
+  {
     name: 'keeps the Windows path for a native Windows shell',
     userAgent: WINDOWS_UA,
     worktreePath: 'C:\\repo',
