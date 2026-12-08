@@ -6,7 +6,7 @@
 // createMobileTerminalPtyLookup must capture the pane reader once per slice, resolve paneOf in
 // O(|ptysById|) instead of O(|tabs| * |ptysById|), and match a full-scan oracle on every tab.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
@@ -174,8 +174,21 @@ describe('mobile-terminal-pty-lookup scale contract (paired-client-snapshot)', (
     let captureCalls = 0
     let directPaneOfCalls = 0
     let paneReadCalls = 0
+    let fakeNow = 0
+    let projectedSnapshots = 0
 
     class CountingSliceRuntime extends OrcaRuntimeService {
+      protected override toMobileSessionTabsResult(
+        snapshot: RuntimeMobileSessionTabsSnapshot,
+        projectionHost?: ReturnType<OrcaRuntimeService['getMobileSessionProjectionHost']>
+      ) {
+        projectedSnapshots += 1
+        // Cross FRAME_SLICE_BUDGET_MS (8 ms) once at snapshot 60 to force exactly 2 slices deterministically.
+        if (projectedSnapshots === 60) {
+          fakeNow += 10
+        }
+        return super.toMobileSessionTabsResult(snapshot, projectionHost)
+      }
       protected override paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane {
         directPaneOfCalls += 1
         paneReadCalls += 1
@@ -260,15 +273,22 @@ describe('mobile-terminal-pty-lookup scale contract (paired-client-snapshot)', (
     captureCalls = 0
     directPaneOfCalls = 0
     paneReadCalls = 0
-    const { snapshots } = await runtime.runCollectAll()
+    projectedSnapshots = 0
+    fakeNow = 0
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => fakeNow)
+    let snapshots: Awaited<ReturnType<typeof runtime.runCollectAll>>['snapshots']
+    try {
+      ;({ snapshots } = await runtime.runCollectAll())
+    } finally {
+      nowSpy.mockRestore()
+    }
 
     expect(snapshots).toHaveLength(120)
-    // Reverting beginSlice / sliceHost wiring calls captureTerminalPaneReader once per snapshot (120+)
-    // or paneOfPty O(tabs * ptys) = 3,600+ times. Only the 3 connected PTYs invoke issuePtyHandle.
+    // Deterministic 2-slice run: reverting beginSlice / sliceHost wiring causes 120 captureCalls
+    // (or 3,600+ paneOfPty calls); removing post-yield beginSlice leaves only 1 captureCall.
     expect(directPaneOfCalls).toBeLessThanOrEqual(120)
-    expect(captureCalls).toBeGreaterThanOrEqual(1)
-    expect(captureCalls).toBeLessThanOrEqual(4)
-    expect(paneReadCalls - directPaneOfCalls).toBeLessThanOrEqual(15 * captureCalls + 15)
+    expect(captureCalls).toBe(2)
+    expect(paneReadCalls - directPaneOfCalls).toBeLessThanOrEqual(15 * 2)
 
     // Verify host.recordPty invalidates the host's cached lookup mid-slice (switch-off and switch-on).
     const host = runtime.readProjectionHost()
