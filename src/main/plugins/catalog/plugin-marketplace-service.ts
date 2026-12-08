@@ -2,6 +2,7 @@ import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   isMarketplaceListingSupported,
   isOfficialMarketplaceGitSource,
+  isSameMarketplaceSource,
   pluginMarketplaceGitSourceSchema,
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
@@ -108,10 +109,11 @@ export class PluginMarketplaceService {
     if (!this.teamPolicy.allows(parsedSource)) {
       throw new Error('This plugin catalog is turned off by your team.')
     }
-    const sourceId = marketplaceSourceId(parsedSource)
-    const existing = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
+    // Why: same repository at one branch is the same source, however its URL or ref is spelled.
+    const sources = await this.store.listSources()
+    const existing = sources.find(({ source }) => isSameMarketplaceSource(source, parsedSource))
     const candidate: PluginMarketplaceRegisteredSource = existing ?? {
-      id: sourceId,
+      id: marketplaceSourceId(parsedSource),
       source: parsedSource,
       addedAt: Date.now()
     }

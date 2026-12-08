@@ -9,7 +9,7 @@ import {
   PLUGIN_REPOSITORY_PATH_RE
 } from '../installation/plugin-path-safety'
 import { isReservedPluginPublisher } from './plugin-publisher-reservation'
-import { parseGitRepositoryIdentity } from './plugin-git-repository-identity'
+import { isSameGitRepository, parseGitRepositoryIdentity } from './plugin-git-repository-identity'
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
@@ -256,6 +256,22 @@ export function isReservedPluginIdentity(pluginKey: string): boolean {
 /** Orca's own publisher; reserved, so only the official catalog and bundled content carry it. */
 export function hasOfficialPluginPublisher(pluginKey: string): boolean {
   return splitQualifiedPluginKey(pluginKey)?.publisher === OFFICIAL_PLUGIN_PUBLISHER
+}
+
+/** Short form of a catalog ref: `refs/heads/main` reads as `main`, so respelled branches dedupe. */
+export function normalizeMarketplaceSourceRef(ref: string): string {
+  return ref.trim().replace(/^refs\/(?:heads|tags)\//, '')
+}
+
+/** Same catalog source: one repository at one branch/tag, however the URL or ref is spelled. */
+export function isSameMarketplaceSource(
+  left: PluginMarketplaceGitSource,
+  right: PluginMarketplaceGitSource
+): boolean {
+  return (
+    isSameGitRepository(left.url, right.url) &&
+    normalizeMarketplaceSourceRef(left.ref) === normalizeMarketplaceSourceRef(right.ref)
+  )
 }
 
 export {
