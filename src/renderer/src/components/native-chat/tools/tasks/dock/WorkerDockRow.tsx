@@ -11,7 +11,7 @@ import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatShortTimeAgo } from '../../../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
@@ -66,7 +66,7 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
   const locale = useIntlLocale()
   const label = useNowSnapshot(
     30_000,
-    (now) => (at === null ? '' : formatShortTimeAgo(at, now)),
+    (now) => (at === null ? '' : formatUiShortTimeAgo(at, locale, now)),
     visible && at !== null
   )
   return at === null ? null : (
@@ -76,9 +76,9 @@ function Age({ at, visible }: { at: number | null; visible: boolean }) {
   )
 }
 
-/** One panel row, two lines like the sidebar's worker rows: status mark, title and age over what it
- *  is doing; on hover or focus Stop or Clear cover the age. A row whose details have not arrived yet
- *  keeps the same button, so focus on it survives their arrival. */
+/** One panel row: status mark, title and age, over a state other than plain running or its note
+ *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+ *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
   row,
@@ -101,13 +101,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const rowId = row?.id ?? id ?? ''
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
-  // An unreadable state has no label anywhere: the row reads as its title and time only.
   const activity = row ? workerDockActivityBadge(row) : null
   const state = activity
     ? workerActivityBadgeLabel(activity, t)
-    : !row || row.state === 'unavailable'
-      ? ''
-      : workerDockStateLabel(t, row.state)
+    : row
+      ? workerDockStateLabel(t, row.state)
+      : ''
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false
@@ -137,10 +136,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  // Line 2: what it is doing now (its note, else its state), and which agent runs it.
-  const detail = [progress || state, row?.kind === 'worker' ? workerDockAgentLabel(row.agent) : '']
-    .filter(Boolean)
-    .join(' · ')
+  // Line 2 only when it says something the icon and title do not: a state other than plain running,
+  // else its note (the label above also says when the note was written).
+  const detail = row && row.state !== 'running' ? state : progressNote
   return (
     <div
       data-worker-dock-row={rowId}
@@ -153,7 +151,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         data-worker-dock-open={rowId}
         aria-label={label}
         aria-disabled={row ? undefined : true}
-        className="py-2 after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+        className={cn(
+          detail ? 'py-2' : 'py-1.5',
+          'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
+        )}
         onClick={(event) => {
           if (row) {
             onOpen(row, event.currentTarget)
@@ -197,10 +198,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
         }
         detail={
-          // Always drawn, blank when there is nothing to say, so every row is one height.
-          <span className="block truncate text-2xs text-muted-foreground">
-            {detail || '\u00a0'}
-          </span>
+          detail ? (
+            <span
+              data-worker-dock-detail=""
+              className="block truncate text-2xs text-muted-foreground"
+            >
+              {detail}
+            </span>
+          ) : undefined
         }
       />
       {/* Over the age on hover or focus, so at rest the title has the row's whole width. At rest it
@@ -210,7 +215,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         data-worker-dock-hover=""
         className={cn(
           // Empty (no action applies), it draws nothing, so it never covers the age.
-          'pointer-events-none absolute top-1.5 right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
+          'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
+          // Centered on a one-line row, so a touch-sized action stays inside it.
+          detail ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
           pending
             ? 'opacity-100 [&>*]:pointer-events-auto'
             : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report

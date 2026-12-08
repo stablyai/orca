@@ -24,14 +24,19 @@ export const WINDOWS_PROCESS_TREE_PATCH_PATH = join(
 /** Only the patched reader defines this; the upstream one walks the PEB. */
 const COMMAND_LINE_PATCH_MARKER = 'kProcessCommandLineInformation'
 
+/** Only the snapshot reader resolves this, so its name is in both the source and the built addon. */
+const SNAPSHOT_CREATION_TIME_MARKER = 'NtQuerySystemInformation'
+
 const CREATION_TIME_PATCH_MARKERS = [
   ['src/process.h', 'CREATIONTIME = 4'],
   ['src/process.h', 'ULONGLONG creationTimeMs'],
-  ['src/process.cc', 'GetProcessCreationTime(pinfo)'],
+  // The table reads creation times from the process snapshot: OpenProcess misses other accounts' processes.
+  ['src/process.cc', SNAPSHOT_CREATION_TIME_MARKER],
+  ['src/process.cc', 'WithholdsCommandLine'],
   ['src/process.cc', 'GetProcessTimes(hProcess, &creationTime'],
   ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
   // A walk that stops early must fail, not return a partial list read as proof of absence.
-  ['src/process.cc', 'GetLastError() == ERROR_NO_MORE_FILES'],
+  ['src/process.cc', 'walk_complete = true'],
   ['src/process_worker.cc', 'SetError("windows process walk stopped'],
   ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
   ['lib/index.js', '["CreationTime"] = 4'],
@@ -105,21 +110,17 @@ export function inspectWindowsProcessTreeAddon(addonPath) {
   return readFileSync(addonPath).includes(FLAGGED_IMPORT) ? 'unpatched' : 'clean'
 }
 
-/** Only an addon built with the relay launcher patch registers this export. */
+/**
+ * Only an addon built with the relay launcher patch registers this export. Without it a
+ * clean, loadable stale binary falls back to WMI, which standard users are denied.
+ */
 const RELAY_LAUNCHER_EXPORT = 'spawnOutsideJob'
 
-// Require relay-launcher export marker: otherwise clean/loadable stale binary falls back to WMI denied to standard users.
-export function windowsProcessTreeAddonHasBreakawayLauncher(addonPath) {
-  return readFileSync(addonPath).includes(RELAY_LAUNCHER_EXPORT)
-}
-
-/** Only an addon built with the walk-completion patch carries this error text. */
+/**
+ * Only an addon built with the walk-completion patch carries this error text. Without it a
+ * walk that stops early returns a partial list, which fence checks read as processes gone.
+ */
 const WALK_COMPLETION_ERROR = 'windows process walk stopped before the end of the list'
-
-// Without it a walk that stops early returns a partial list, which fence checks read as processes gone.
-export function windowsProcessTreeAddonHasWalkCompletion(addonPath) {
-  return readFileSync(addonPath).includes(WALK_COMPLETION_ERROR)
-}
 
 /** Only an addon built with the job patch registers this export (shared Codex servers need it). */
 export const KILL_ON_CLOSE_JOB_EXPORT = 'createKillOnCloseJob'
@@ -150,17 +151,20 @@ export function windowsProcessTreeAddonDefect(addonPath, arch) {
   if (machine !== PE_MACHINE[arch]) {
     return `it is ${describePeMachine(machine)}, not ${arch} (0x${PE_MACHINE[arch].toString(16)})`
   }
-  if (!windowsProcessTreeAddonHasBreakawayLauncher(addonPath)) {
+  const binary = readFileSync(addonPath)
+  if (!binary.includes(RELAY_LAUNCHER_EXPORT)) {
     return `it does not export ${RELAY_LAUNCHER_EXPORT}, so it predates the relay launcher patch`
   }
-  const binary = readFileSync(addonPath)
   for (const name of [KILL_ON_CLOSE_JOB_EXPORT, RELEASE_JOB_EXPORT, SPAWN_IN_JOB_EXPORT]) {
     if (!binary.includes(name)) {
       return `it does not export ${name}, so it predates the job patch`
     }
   }
-  if (!windowsProcessTreeAddonHasWalkCompletion(addonPath)) {
+  if (!binary.includes(WALK_COMPLETION_ERROR)) {
     return 'it can return a partial process list, so it predates the walk-completion patch'
+  }
+  if (!binary.includes(SNAPSHOT_CREATION_TIME_MARKER)) {
+    return "it misses other accounts' creation times, so it predates the snapshot creation-time patch"
   }
   return null
 }

@@ -13,7 +13,6 @@ export function createHostDeliveryAfterCommit(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   deliveryOrder: StructuredAgentSessionDeliveryOrder
-  commitPendingProviderSwitch: (sessionId: string) => Promise<boolean>
   wakeLoop: (sessionId: string) => void
 }) {
   const wakesQueued = new Set<string>()
@@ -26,7 +25,6 @@ export function createHostDeliveryAfterCommit(input: {
       .serialize(sessionId, async () => {
         wakesQueued.delete(sessionId)
         await input.deliveryOrder.reconcile(sessionId, journal)
-        await input.commitPendingProviderSwitch(sessionId)
         const work = await hostStructuredAgentSessionCurrentWork(
           { store: input.deps.store, sessions: input.sessions },
           sessionId

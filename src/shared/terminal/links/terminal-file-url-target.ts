@@ -1,4 +1,11 @@
+import {
+  parseLineColumn,
+  parseLineHashFragment,
+  type LineHashLocation
+} from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
+import { extractUncShareHost, isSameUncHost } from '../../file-access/unc-host'
 
 export type TerminalFileUrlTarget = {
   filePath: string
@@ -8,21 +15,8 @@ export type TerminalFileUrlTarget = {
 
 export type TerminalFileUrlTargetOptions = {
   allowUncHost?: boolean
-}
-
-type LineHashLocation = { line: number; column: number | null }
-
-function parseFileUrlLineHash(hash: string): LineHashLocation | null {
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  // Why: a `#L11-L13` or `#L11-13` range opens at its first line.
-  const match = /^L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i.exec(trimmed)
-  if (!match) {
-    return null
-  }
-  return {
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : null
-  }
+  /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
+  allowedUncHost?: string | null
 }
 
 /** Splits a trailing `#L<line>` fragment off a plain path; other `#` stay filename characters. */
@@ -30,7 +24,7 @@ export function splitPathLineHash(
   pathText: string
 ): ({ pathText: string } & LineHashLocation) | null {
   const hashIndex = pathText.lastIndexOf('#')
-  const location = hashIndex > 0 ? parseFileUrlLineHash(pathText.slice(hashIndex)) : null
+  const location = hashIndex > 0 ? parseLineHashFragment(pathText.slice(hashIndex)) : null
   return location ? { pathText: pathText.slice(0, hashIndex), ...location } : null
 }
 
@@ -41,27 +35,29 @@ function parseUrlPathLineSuffix(
   if (!match) {
     return null
   }
-  return {
-    suffixLength: match[1].length,
-    line: Number(match[2]),
-    column: match[3] ? Number(match[3]) : null
-  }
+  return { suffixLength: match[1].length, ...parseLineColumn(match[2], match[3]) }
 }
 
 export function resolveTerminalFileUrlTarget(
   parsed: URL,
   options: TerminalFileUrlTargetOptions = {}
 ): TerminalFileUrlTarget | null {
-  if (parsed.hostname && parsed.hostname !== 'localhost' && !options.allowUncHost) {
-    return null
-  }
-
   const filePath = fileUriToFilesystemPath(parsed)
   if (!filePath) {
     return null
   }
+  const uncHost = extractUncShareHost(filePath)
+  const hasRemoteHostname = Boolean(parsed.hostname && parsed.hostname !== 'localhost')
+  if ((hasRemoteHostname || uncHost !== null) && parseWslUncPath(filePath) === null) {
+    const targetHost = uncHost ?? parsed.hostname
+    const permitted =
+      options.allowUncHost === true || isSameUncHost(targetHost, options.allowedUncHost)
+    if (!permitted) {
+      return null
+    }
+  }
 
-  const hashTarget = parseFileUrlLineHash(parsed.hash)
+  const hashTarget = parseLineHashFragment(parsed.hash)
   if (hashTarget) {
     return { filePath, line: hashTarget.line, column: hashTarget.column }
   }

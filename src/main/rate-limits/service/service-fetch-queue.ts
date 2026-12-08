@@ -7,7 +7,12 @@ type FetchCycle = (signal: AbortSignal) => Promise<void>
 export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplicitProviderCycles {
   protected async fetchAll(options?: { force?: boolean }): Promise<void> {
     // Antigravity runs on its own lane so slow `agy` CLI probes never serialize other providers.
-    if (options?.force || !this.isFetching || !this.antigravityFetchStartedRecently()) {
+    // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
+    if (
+      options?.force ||
+      !this.isFetching ||
+      !this.isWithinRefetchLimit(this.antigravityFetchStartedAt)
+    ) {
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     }
     if (this.isFetching) {
@@ -88,6 +93,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchCopilotOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.copilotOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchCopilotOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   protected async fetchOpenCodeGoOnly(options?: { force?: boolean }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
@@ -114,6 +132,19 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchDeepSeekOnly(options?: { force?: boolean }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        this.deepseekOnlyFetchQueued = true
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchDeepSeekOnlyCycle(signal, { force: options?.force ?? false })
+    )
+  }
+
   protected async fetchAntigravityOnly(options?: {
     force?: boolean
     allowDisabled?: boolean
@@ -134,14 +165,16 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         }
         return this.waitForAntigravityFetchIdle()
       }
+      if (this.antigravityInFlightAborted) {
+        this.antigravityFetchQueued ??= { force: false }
+      }
       return
     }
     return this.runAntigravityFetchQueue({ force: options?.force ?? false, allowDisabled })
   }
 
-  // A busy shared lane makes every focus event plan a full fetch; don't spawn agy for each one.
-  private antigravityFetchStartedRecently(): boolean {
-    const elapsed = Date.now() - this.antigravityFetchStartedAt
+  protected isWithinRefetchLimit(since: number): boolean {
+    const elapsed = Date.now() - since
     return elapsed >= 0 && elapsed < MIN_REFETCH_MS
   }
 
@@ -153,6 +186,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     try {
       let next: { force: boolean; allowDisabled?: boolean } | null = first
       while (next && !this.publicationStopped) {
+        this.antigravityInFlightAborted = false
         const signal = this.antigravityUsageAbortController.signal
         await this.runFetchAntigravityOnlyCycle(signal, next)
         if (this.publicationStopped) {
@@ -163,6 +197,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
     } finally {
       this.isAntigravityFetching = false
+      this.antigravityInFlightAborted = false
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.antigravityFetchQueued = null
       this.resolveAntigravityFetchIdleWaiters()
@@ -181,7 +216,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         // Re-read every flag after each cycle: a request can queue while any cycle runs.
         cycle = this.takeQueuedFetchCycle()
       }
+      this.fetchThrewAt = 0
     } catch (error) {
+      this.fetchThrewAt = Date.now()
       this.clearSharedQueuedFetches()
       const waiters = this.fetchIdleWaiters
       this.fetchIdleWaiters = []
@@ -219,6 +256,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.cursorOnlyFetchQueued = false
       return (signal) => this.runFetchCursorOnlyCycle(signal, { force: true })
     }
+    if (this.copilotOnlyFetchQueued) {
+      this.copilotOnlyFetchQueued = false
+      return (signal) => this.runFetchCopilotOnlyCycle(signal, { force: true })
+    }
     if (this.openCodeGoOnlyFetchQueued) {
       this.openCodeGoOnlyFetchQueued = false
       return (signal) => this.runFetchOpenCodeGoOnlyCycle(signal, { force: true })
@@ -226,6 +267,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.zcodeOnlyFetchQueued) {
       this.zcodeOnlyFetchQueued = false
       return (signal) => this.runFetchZcodeOnlyCycle(signal, { force: true })
+    }
+    if (this.deepseekOnlyFetchQueued) {
+      this.deepseekOnlyFetchQueued = false
+      return (signal) => this.runFetchDeepSeekOnlyCycle(signal, { force: true })
     }
     return null
   }

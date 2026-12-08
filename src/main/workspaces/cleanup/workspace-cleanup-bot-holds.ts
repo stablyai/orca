@@ -12,9 +12,10 @@ import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type {
-  BotOrchestrationSnapshot,
-  BotOrchestrationWorktreeEvidence
+import {
+  hasBotOrchestrationHold,
+  type BotOrchestrationSnapshot,
+  type BotOrchestrationWorktreeEvidence
 } from './workspace-cleanup-bot-orchestration'
 import {
   collectWorktreePrItemRefs,
@@ -56,9 +57,11 @@ export type BotWorkspaceEvaluationResult = {
   qualifiesForBotWorkspace: boolean
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+const BOT_WORKSPACE_SETTLED_MS = 7 * DAY_MS
+
 const LOSSY_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dirty-files',
-  'unpushed-commits',
   'unknown-base',
   'git-status-error',
   'ssh-disconnected'
@@ -142,20 +145,33 @@ export function isHandedOverWorkspace(
 
 function isLosslessBotGitState(
   input: WorkspaceCleanupEvaluationInput,
-  merge: WorkspaceCleanupMergeEvidence | undefined
+  merge: WorkspaceCleanupMergeEvidence | undefined,
+  onNamedBranch: boolean,
+  now: number | undefined
 ): boolean {
   if (
     input.git.checkedAt === null ||
     input.git.clean !== true ||
-    input.blockers.some((blocker) => LOSSY_GIT_BLOCKERS.has(blocker)) ||
-    !merge
+    input.blockers.some((blocker) => LOSSY_GIT_BLOCKERS.has(blocker))
   ) {
     return false
   }
+  // Removal preserves a named branch, but detached commits have no branch to hold them.
+  if (!onNamedBranch && input.blockers.includes('unpushed-commits')) {
+    return false
+  }
+  if (
+    merge &&
+    (merge.aheadOfDefault === 0 ||
+      isWorkspaceCleanupHeadLanded(merge) ||
+      merge.closedReview !== undefined)
+  ) {
+    return true
+  }
   return (
-    merge.aheadOfDefault === 0 ||
-    isWorkspaceCleanupHeadLanded(merge) ||
-    merge.closedReview !== undefined
+    now !== undefined &&
+    input.lastActivityAt > 0 &&
+    now - input.lastActivityAt >= BOT_WORKSPACE_SETTLED_MS
   )
 }
 
@@ -236,7 +252,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   if (automationIndex.recurringTargetWorktreeIds.has(summary.worktreeId)) {
     blockers.push('bot-workspace-shared')
   }
-  if (orch && (orch.hasActiveOrRetainedWorker || orch.hasPendingQuestion || orch.hasUnreadReport)) {
+  if (hasBotOrchestrationHold(orch)) {
     blockers.push('bot-work-active')
   }
 
@@ -292,6 +308,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   return {
     blockers: [...new Set(blockers)],
     qualifiesForBotWorkspace:
-      hasDedicatedBotProvenance && isLosslessBotGitState(input, input.git.merge)
+      hasDedicatedBotProvenance &&
+      isLosslessBotGitState(input, input.git.merge, summary.branch !== '', args.now)
   }
 }

@@ -4,6 +4,7 @@
 // in the comment box to add to first; Other… sends typed words. Several: every line at once
 // (BotItemQuestionStep), picks held until Send. Answered, a line reads "Question → answer", muted,
 // and the answer's own card is not drawn again.
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
@@ -28,7 +29,7 @@ import {
   BotItemQuickReplyRows
 } from './BotItemQuickReplyRows'
 import { BotItemHeldAnswerAttachments, botItemShownAnswer } from './BotItemFoldedAnswer'
-import { useBotItemHeldAnswers } from './bot-item-held-answers'
+import { botItemHeldAnswersLimitNotice, useBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
@@ -43,8 +44,7 @@ export function BotItemQuestionLines({
   byOrder,
   ended = null,
   onShowLive,
-  actions,
-  className
+  actions
 }: {
   shape: BotItemQuestionShape
   /** The ask's event id. */
@@ -63,8 +63,6 @@ export function BotItemQuestionLines({
   onShowLive?: () => void
   /** While it waits, what its quick replies do; absent where the item takes no comment. */
   actions?: BotItemQuickReplyActions
-  /** Its spacing from the body above; by default a gap under a body. */
-  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const steps = actions?.steps?.askId === askId ? actions.steps : null
@@ -86,7 +84,15 @@ export function BotItemQuestionLines({
     return words ? { words, markdown: false } : null
   })
   const answered = lines.map((line) => line?.words ?? null)
-  const spacing = className ?? (shape.body.trim() ? 'mt-4' : undefined)
+  const sendQuick = (text: string): boolean => {
+    const over = actions?.send(text)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return false
+    }
+    return true
+  }
+  const spacing = shape.body.trim() ? 'mt-4' : undefined
   if (waiting && several && steps && actions) {
     return (
       <div data-bot-item-question="waiting" className={spacing}>
@@ -144,10 +150,7 @@ export function BotItemQuestionLines({
           }
           return (
             // A decision's question is unique within its ask.
-            <div
-              key={decision.question}
-              className={open && actions ? BOT_ITEM_OPEN_QUESTION_BLOCK : undefined}
-            >
+            <div key={decision.question}>
               <div
                 className={cn(
                   open
@@ -160,22 +163,24 @@ export function BotItemQuestionLines({
                 <BotItemMarkdown text={decision.question} />
               </div>
               {open && actions ? (
-                <BotItemQuickReplyRows
-                  key={askId}
-                  question={decision.question}
-                  quickReplies={decision.replies}
-                  multi={decision.multi === true}
-                  onPick={(reply, edit) => {
-                    const text = botItemQuickReplyText(shape, decision, reply)
-                    if (edit) {
-                      actions.edit(text)
-                    } else {
-                      actions.send(text)
-                    }
-                  }}
-                  onOther={actions.send}
-                  onAnswerInBox={(words) => actions.type(words)}
-                />
+                <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+                  <BotItemQuickReplyRows
+                    key={askId}
+                    question={decision.question}
+                    quickReplies={decision.replies}
+                    multi={decision.multi === true}
+                    onPick={(reply, edit) => {
+                      const text = botItemQuickReplyText(shape, decision, reply)
+                      if (edit) {
+                        actions.edit(text)
+                      } else {
+                        sendQuick(text)
+                      }
+                    }}
+                    onOther={sendQuick}
+                    onAnswerInBox={(words) => actions.type(words)}
+                  />
+                </div>
               ) : null}
             </div>
           )

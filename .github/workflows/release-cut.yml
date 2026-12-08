@@ -1182,6 +1182,7 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ needs.cut.outputs.release_sha }}
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   # Server-only Linux tarballs from the same qualified template. Nothing depends on this job, so a
   # failure here never holds the desktop release.
@@ -1197,6 +1198,7 @@ jobs:
     with:
       ref: ${{ needs.cut.outputs.release_sha }}
       template_artifact: orcad-template
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
 
   # Gate SignPath artifact requests behind blocking tests to avoid approvals for unpublishable builds.
   release-preflight:
@@ -1596,10 +1598,17 @@ jobs:
 
       - name: Gate runtime file-watcher process isolation
         if: runner.os == 'Linux'
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HARNESS: config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
         run: |
+          set -euo pipefail
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
-          node config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
-          ELECTRON_RUN_AS_NODE=1 pnpm exec electron config/scripts/diagnostics/runtime-watchers/runtime-file-watcher-fault-harness.mjs
+          # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git checkout "$WORKFLOW_SHA" -- "$HARNESS"
+          node "$HARNESS"
+          ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"
 
       # Publish hidden main sourcemaps separately because app.asar drops maps; one platform suffices for platform-independent main bundle.
       - name: Bundle main-process source maps
@@ -1688,7 +1697,8 @@ jobs:
           $requiredFiles = @(
             "$runtimeDir/conpty.node",
             "$runtimeDir/conpty/conpty.dll",
-            "$runtimeDir/conpty/OpenConsole.exe"
+            "$runtimeDir/conpty/OpenConsole.exe",
+            "$env:WIN_UNPACKED_DIR/resources/bin/orca-terminal-host.exe"
           )
           foreach ($file in $requiredFiles) {
             if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -1735,6 +1745,9 @@ jobs:
           }
           if (-not ($list | Where-Object { $_ -like '*conpty_console_list.node' })) {
             throw 'node-pty conpty_console_list.node was not staged; this is the file from issue #7785.'
+          }
+          if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
+            throw 'resources\bin\orca-terminal-host.exe was not staged for signing; unpacked layout changed?'
           }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
@@ -1928,19 +1941,121 @@ jobs:
           retry_wait_seconds: 15
           command: pnpm install --frozen-lockfile --ignore-scripts
 
+      # Why timeout + one retry: download-artifact only aborts after 30s of zero bytes, so a
+      # degraded blob connection can trickle for hours under the 6h job cap. Retries overwrite in place.
       - name: Download staged Windows x64 inner binaries
+        id: download-inner-x64
         if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 15
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-x64
+          path: inner-in/x64
+
+      - name: Retry staged Windows x64 inner binaries download
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-inner-x64.outcome != 'success'
+        timeout-minutes: 15
         uses: actions/download-artifact@v8
         with:
           name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-x64
           path: inner-in/x64
 
       - name: Download staged Windows ARM64 inner binaries
+        id: download-inner-arm64
         if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 15
+        continue-on-error: true
         uses: actions/download-artifact@v8
         with:
           name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-arm64
           path: inner-in/arm64
+
+      - name: Retry staged Windows ARM64 inner binaries download
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-inner-arm64.outcome != 'success'
+        timeout-minutes: 15
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-inner-stage-${{ needs.cut.outputs.tag }}-arm64
+          path: inner-in/arm64
+
+      # Why before the SignPath upload: until orca-windows-inner-unsigned exists, a failed job is safely rerunnable.
+      # Why one dir per arch and attempt: a retry never reuses a partial extract, and a missing arch cannot pass.
+      - name: Download unpacked Windows x64 app
+        id: download-unpacked-x64-1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 45
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
+          path: unpacked-stage/x64-attempt-1
+
+      - name: Retry unpacked Windows x64 app download
+        id: download-unpacked-x64-2
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-unpacked-x64-1.outcome != 'success'
+        timeout-minutes: 45
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-x64
+          path: unpacked-stage/x64-attempt-2
+
+      - name: Download unpacked Windows ARM64 app
+        id: download-unpacked-arm64-1
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        timeout-minutes: 45
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
+          path: unpacked-stage/arm64-attempt-1
+
+      - name: Retry unpacked Windows ARM64 app download
+        id: download-unpacked-arm64-2
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-unpacked-arm64-1.outcome != 'success'
+        timeout-minutes: 45
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-arm64
+          path: unpacked-stage/arm64-attempt-2
+
+      - name: Validate and stage unpacked Windows apps (x64 + ARM64)
+        id: stage-unpacked
+        if: steps.rerun-gate.outputs.run_signing == 'true'
+        shell: pwsh
+        env:
+          X64_OUTCOMES: ${{ steps.download-unpacked-x64-1.outcome }},${{ steps.download-unpacked-x64-2.outcome }}
+          ARM64_OUTCOMES: ${{ steps.download-unpacked-arm64-1.outcome }},${{ steps.download-unpacked-arm64-2.outcome }}
+        run: |
+          $targets = @(
+            @{ Arch = 'x64'; Unpacked = 'win-unpacked'; Manifest = 'latest.yml'; Outcomes = $env:X64_OUTCOMES -split ',' },
+            @{ Arch = 'arm64'; Unpacked = 'win-arm64-unpacked'; Manifest = 'latest-arm64.yml'; Outcomes = $env:ARM64_OUTCOMES -split ',' }
+          )
+          # Validate both arches before moving anything so repack only ever sees a complete pair.
+          foreach ($t in $targets) {
+            $attempt = [Array]::IndexOf($t.Outcomes, 'success') + 1
+            if ($attempt -lt 1) {
+              throw "No successful unpacked Windows $($t.Arch) download (attempt outcomes: $($t.Outcomes -join ', '))."
+            }
+            $t.Source = "unpacked-stage/$($t.Arch)-attempt-$attempt"
+            foreach ($expected in @("$($t.Unpacked)/Orca.exe", $t.Manifest)) {
+              if (-not (Test-Path -LiteralPath (Join-Path $t.Source $expected) -PathType Leaf)) {
+                throw "Unpacked Windows $($t.Arch) download attempt $attempt is missing $expected."
+              }
+            }
+          }
+          New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+          foreach ($t in $targets) {
+            foreach ($name in @($t.Unpacked, $t.Manifest)) {
+              $destination = Join-Path 'dist' $name
+              if (Test-Path -LiteralPath $destination) {
+                Remove-Item -LiteralPath $destination -Recurse -Force
+              }
+              Move-Item -LiteralPath (Join-Path $t.Source $name) -Destination $destination
+            }
+            Write-Host "Staged unpacked Windows $($t.Arch) app from $($t.Source)."
+          }
+          Remove-Item -LiteralPath 'unpacked-stage' -Recurse -Force
 
       - name: Restore SignPath-signed Windows PE cache
         if: steps.rerun-gate.outputs.run_signing == 'true'
@@ -2125,19 +2240,10 @@ jobs:
           New-Item -ItemType Directory -Path signed-inner -Force
           Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
 
-      # Why path: dist + merge-multiple: upload-artifact strips the shared dist/ prefix from dist/win*-unpacked/** and dist/latest*.yml; pattern downloads x64 and ARM64 in parallel.
-      - name: Download unpacked Windows apps (x64 + ARM64)
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-signed-inner.outcome == 'success'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: orca-windows-unpacked-${{ needs.cut.outputs.tag }}-*
-          path: dist
-          merge-multiple: true
-
       # Copy back staged paths, reseal orcad-template, restore signed uninstaller, swap cached elevate.exe, and rebuild both NSIS installers.
       - name: Restore signed inner binaries and rebuild NSIS installers (x64 + ARM64)
         id: rebuild-nsis-signed
-        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.download-signed-inner.outcome == 'success'
+        if: steps.rerun-gate.outputs.run_signing == 'true' && steps.stage-unpacked.outcome == 'success' && steps.download-signed-inner.outcome == 'success'
         shell: pwsh
         env:
           SIGNING_POLICY: release-signing
