@@ -20,6 +20,7 @@ import {
   getAllWorktreeMetaForHost as getAllWorktreeMetaForHostOperation,
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
   migrateWorktreeMetadataLocator,
+  setWorktreeMetaBatchForHost as setWorktreeMetaBatchForHostOperation,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
 } from '../worktree-metadata/worktree-identity-metadata'
 import * as saved from '../../profile-save-domains'
@@ -105,6 +106,23 @@ export class MetadataLineageOperations {
       target.id,
       target.hostId,
       meta
+    )
+  }
+
+  setWorktreeMetaBatch(
+    entries: readonly {
+      target: HostWorktreeTarget
+      meta: Partial<WorktreeMeta> & WorkspaceAttachmentMutation & DiffCommentBaseMutation
+    }[]
+  ): WorktreeMeta[] {
+    return setWorktreeMetaBatchForHostOperation(
+      this[metadataLineageOperationsContext].runtime,
+      this[metadataLineageOperationsContext].scheduling,
+      entries.map((entry) => ({
+        worktreeId: entry.target.id,
+        hostId: entry.target.hostId,
+        meta: entry.meta
+      }))
     )
   }
 

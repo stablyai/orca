@@ -75,6 +75,7 @@ function createTestRuntimeStore(overrides: Partial<RuntimeStore>): RuntimeStore 
       linkedLinearIssue: null,
       lastActivityAt: 0
     }),
+    setWorktreeMetaBatch: () => [],
     removeWorktreeMeta: () => {},
     getGitHubCache: () => ({ pr: {}, issue: {} }),
     getSettings: () => ({
