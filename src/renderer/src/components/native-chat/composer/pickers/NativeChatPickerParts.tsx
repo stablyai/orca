@@ -108,6 +108,7 @@ export function PickerOptionButton({
   title,
   onPointerEnter,
   className,
+  unavailable,
   children
 }: {
   id: string
@@ -120,6 +121,8 @@ export function PickerOptionButton({
   title?: string
   onPointerEnter?: () => void
   className?: string
+  /** Shown but not pickable: assistive technology reads it as disabled. */
+  unavailable?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -130,11 +133,12 @@ export function PickerOptionButton({
       ref={selected ? activeItemRef : null}
       role="option"
       aria-selected={selected}
+      aria-disabled={unavailable || undefined}
       type="button"
       onPointerDown={(event) => {
         // Accept before focus transfer because the textarea owns query and caret state.
         event.preventDefault()
-        if (event.button === 0) {
+        if (!unavailable && event.button === 0) {
           onChoose()
         }
       }}
@@ -155,7 +159,10 @@ export function PickerOptionButton({
               className
             )
           : cn(
-              'flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground hover:[--muted-foreground:var(--accent-foreground)]',
+              'flex w-full items-start gap-2 rounded-md border border-transparent px-2 py-1.5 text-left text-sm',
+              unavailable
+                ? 'cursor-default'
+                : 'hover:bg-accent hover:text-accent-foreground hover:[--muted-foreground:var(--accent-foreground)]',
               selected &&
                 'border-border bg-accent text-accent-foreground [--muted-foreground:var(--accent-foreground)]',
               className

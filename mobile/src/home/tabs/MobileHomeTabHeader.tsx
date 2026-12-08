@@ -1,130 +1,199 @@
-import type { AppIcon } from '../../components/icons/app-icons'
-import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import Animated from 'react-native-reanimated'
-import { colors, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
+import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native'
+import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { NativeMenu } from '../../components/menu/NativeMenu'
+import { NavBar, NavBarTitleButton } from '../../components/nav-bar/NavBar'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { PageTitle, useCollapsingTitle } from '../../components/nav-bar/PageTitle'
+import { NATIVE_SCREEN_HEADER, ScreenHeader } from '../../components/nav-bar/ScreenHeader'
 import { isMenuAction } from '../../components/nav-bar/screen-header-props'
 import type { HomeTabHeaderProps } from './home-tab-header-props'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
-/** A Home tab's drawn title row: the tab's name and at most two icon buttons. */
-export function MobileHomeTabHeader(props: HomeTabHeaderProps) {
-  useMobileColorScheme()
+export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
+
+// Whether the page title has slid under the bar; only the bar reads it, so a fold never redraws the list.
+function createFoldStore() {
+  let folded = false
+  const listeners = new Set<() => void>()
+  return {
+    get: () => folded,
+    set(next: boolean) {
+      if (next !== folded) {
+        folded = next
+        for (const listener of listeners) {
+          listener()
+        }
+      }
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    }
+  }
+}
+
+/** A Home tab's fold, as a computer's page: its list's title slides under the bar and the bar's title fades in. */
+export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
+  const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const titleHeight = useRef(0)
+  const [fold] = useState(createFoldStore)
+  const scrollTo = useCallback(
+    (offset: number) => scrollRef.current?.scrollTo({ y: offset, animated: true }),
+    []
+  )
+  const onOffset = useCallback(
+    (offset: number) => fold.set(titleHeight.current > 0 && offset > titleHeight.current / 2),
+    [fold]
+  )
+  const collapsing = useCollapsingTitle(scrollTo, { onOffset, refreshable: options.refreshable })
+  const { reset, onTitleLayout: measureTitle } = collapsing
+  const ref = useCallback(
+    (node: ScrollViewInstance | null) => {
+      scrollRef.current = node
+      // An empty state replaced the list, so nothing sits under the bar any more.
+      if (!node) {
+        reset()
+        fold.set(false)
+      }
+    },
+    [fold, reset]
+  )
+  const onTitleLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      measureTitle(event)
+      titleHeight.current = event.nativeEvent.layout.height
+    },
+    [measureTitle]
+  )
+  return {
+    collapsing,
+    fold,
+    onTitleLayout,
+    // The native header folds its large title itself, from the list's insets.
+    scrollProps: NATIVE_SCREEN_HEADER
+      ? { ref, contentInsetAdjustmentBehavior: 'automatic' as const }
+      : {
+          ref,
+          onScroll: collapsing.onScroll,
+          scrollEventThrottle: 16,
+          ...collapsing.touchHandlers
+        }
+  }
+}
+
+type MobileHomeTabHeaderProps = HomeTabHeaderProps & {
+  tabTitle: MobileHomeTabTitleState
+  computer?: HomeTabComputer | null
+}
+
+/** A Home tab's bar: the native header's large title on phones, the drawn folding bar on web. */
+export function MobileHomeTabHeader(props: MobileHomeTabHeaderProps) {
+  return NATIVE_SCREEN_HEADER ? (
+    <MobileHomeTabNativeHeader {...props} />
+  ) : (
+    <MobileHomeTabDrawnHeader {...props} />
+  )
+}
+
+function MobileHomeTabNativeHeader({ title, actions, computer }: MobileHomeTabHeaderProps) {
   return (
-    <View style={styles.bar}>
-      <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
-        {props.title}
-      </Text>
-      {props.actions.length > 0 ? (
-        <View style={styles.actions}>
-          {props.actions.map((action) =>
-            isMenuAction(action) ? (
-              <NativeMenu key={action.id} groups={action.menu}>
-                {(openMenu) => (
-                  <MobileHomeTabHeaderButton
-                    icon={action.icon}
-                    accessibilityLabel={action.label}
-                    onPress={openMenu}
-                  />
-                )}
-              </NativeMenu>
-            ) : (
-              <MobileHomeTabHeaderButton
-                key={action.id}
+    <ScreenHeader
+      title={title}
+      largeTitle
+      subtitle={computer ? { text: computer.label } : undefined}
+      onTitlePress={computer?.choose ?? undefined}
+      // The bar can't spin a glyph, so a refresh in flight disables its button instead.
+      actions={actions.map((action) =>
+        !isMenuAction(action) && action.spinning ? { ...action, disabled: true } : action
+      )}
+    />
+  )
+}
+
+/** No back, its buttons trailing, and its title once the page title has scrolled under. */
+function MobileHomeTabDrawnHeader(props: MobileHomeTabHeaderProps) {
+  const { tabTitle, computer } = props
+  // Only a folded bar takes touches on its title: unfolded, the page title's own line is the picker.
+  const folded = useSyncExternalStore(tabTitle.fold.subscribe, tabTitle.fold.get)
+  return (
+    <NavBar
+      grouped
+      title={props.title}
+      subtitle={computer ? computer.label : undefined}
+      center={
+        computer?.choose ? (
+          <View
+            style={styles.centerButton}
+            pointerEvents={folded ? 'auto' : 'none'}
+            accessibilityElementsHidden={!folded}
+            importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}
+          >
+            <NavBarTitleButton
+              title={props.title}
+              subtitle={computer.label}
+              onPress={computer.choose}
+              accessibilityLabel={computer.accessibilityLabel}
+            />
+          </View>
+        ) : undefined
+      }
+      trailing={props.actions.map((action) =>
+        isMenuAction(action) ? (
+          <NativeMenu key={action.id} groups={action.menu} testID={action.testID}>
+            {(openMenu) => (
+              <NavBarButton
                 icon={action.icon}
                 accessibilityLabel={action.label}
-                disabled={action.disabled}
-                spinning={action.spinning}
-                active={action.active}
-                onPress={action.onPress}
+                onPress={openMenu}
               />
-            )
-          )}
-        </View>
-      ) : null}
-    </View>
+            )}
+          </NativeMenu>
+        ) : (
+          <NavBarButton
+            key={action.id}
+            icon={action.spinning ? HeaderSpinner : action.icon}
+            accessibilityLabel={action.label}
+            disabled={action.disabled}
+            busy={action.spinning}
+            active={action.active}
+            onPress={action.onPress}
+          />
+        )
+      )}
+      titleOpacity={tabTitle.collapsing.barTitleOpacity}
+      dividerOpacity={tabTitle.collapsing.barDividerOpacity}
+    />
   )
 }
 
-function MobileHomeTabHeaderButton(props: {
-  icon: AppIcon
-  accessibilityLabel: string
-  disabled?: boolean
-  /** Spins the glyph while a refresh it started is in flight. */
-  spinning?: boolean
-  /** What the button opens is showing. */
-  active?: boolean
-  onPress: () => void
+function HeaderSpinner({ size, color }: { size?: number; color?: string }) {
+  const colors = useMobileColors()
+  return <LoadingSpinner size={size ?? 18} color={color ?? colors.textPrimary} />
+}
+
+/** The tab's 24 pt title at the top of its list, or above an empty state; the computer it shows under it. */
+export function MobileHomeTabTitle(props: {
+  title: string
+  tabTitle: MobileHomeTabTitleState
+  computer?: HomeTabComputer | null
 }) {
-  useMobileColorScheme()
-  const [pressed, setPressed] = useState(false)
-  const Icon = props.icon
+  // The native header's large title already names the tab and its computer.
+  if (NATIVE_SCREEN_HEADER) {
+    return null
+  }
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={{
-        disabled: Boolean(props.disabled),
-        busy: Boolean(props.spinning),
-        expanded: props.active
-      }}
-      disabled={props.disabled}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      onPress={props.onPress}
-      style={[
-        styles.button,
-        (pressed || props.active) && styles.buttonPressed,
-        props.disabled && styles.disabled
-      ]}
-    >
-      <Animated.View
-        style={
-          props.spinning
-            ? {
-                animationName: {
-                  from: { transform: [{ rotate: '0deg' }] },
-                  to: { transform: [{ rotate: '360deg' }] }
-                },
-                animationDuration: 900,
-                animationIterationCount: 'infinite',
-                animationTimingFunction: 'linear'
-              }
-            : null
-        }
-      >
-        <Icon size={21} color={colors.textSecondary} />
-      </Animated.View>
-    </Pressable>
+    <PageTitle
+      title={props.title}
+      subtitle={
+        props.computer ? <MobileHomeTabComputerLine computer={props.computer} /> : undefined
+      }
+      onLayout={props.tabTitle.onTitleLayout}
+    />
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 44,
-    paddingLeft: spacing.lg + spacing.xs,
-    paddingRight: spacing.sm
-  },
-  title: {
-    flexShrink: 1,
-    fontSize: 22,
-    fontWeight: '700',
-    letterSpacing: -0.4,
-    color: colors.textPrimary
-  },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  button: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  buttonPressed: { backgroundColor: colors.bgRaised },
-  disabled: { opacity: 0.4 }
-}))
+const styles = StyleSheet.create({ centerButton: { maxWidth: '100%' } })

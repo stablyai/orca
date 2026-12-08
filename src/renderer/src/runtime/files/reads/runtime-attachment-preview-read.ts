@@ -51,7 +51,8 @@ export async function readRuntimeAttachmentPreview(
           expectedEnvironmentRuntimeId: host.runtimeId
         }),
       path,
-      AGENT_SESSION_ATTACHMENT_MAX_BYTES
+      AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+      { concurrency: 2 }
     )
     if (content === null) {
       throw error

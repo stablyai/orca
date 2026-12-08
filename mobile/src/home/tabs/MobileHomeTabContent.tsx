@@ -12,11 +12,15 @@ export function MobileHomeTabContent(props: {
   id: HomeTabId
   home: MobileHomeController
   bottomInset: number
+  /** The tab is showing; a hidden tab keeps its list but drops its bottom bar. */
+  active: boolean
+  /** What the Agents or Bots tab's bottom bar covers, for Home's toasts. */
+  onBarHeightChange?: (tab: HomeTabId, height: number) => void
   /** The tab's creating action, when the header carries it instead of a floating button. */
   createAction?: ScreenHeaderAction
   onAutomationsHostChange: (hostId: string | null) => void
 }) {
-  const { home, bottomInset } = props
+  const { home, bottomInset, active, onBarHeightChange } = props
   switch (props.id) {
     case 'feed':
       return (
@@ -31,8 +35,10 @@ export function MobileHomeTabContent(props: {
           onOpenHost={home.openHost}
           onOpenHostActions={home.openHostActions}
           onPairDesktop={home.pairDesktop}
+          onPastePairingCode={home.pastePairingCode}
           onOpenTasks={home.openTasks}
           onOpenSettings={home.openSettings}
+          active={active}
         />
       )
     case 'bots':
@@ -40,6 +46,8 @@ export function MobileHomeTabContent(props: {
         <MobileHomeBotsTab
           data={home.data}
           bottomInset={bottomInset}
+          active={active}
+          onBarHeightChange={(height) => onBarHeightChange?.('bots', height)}
           onNewBot={home.onNewBot}
           onOpenBot={home.openBot}
         />
@@ -48,13 +56,16 @@ export function MobileHomeTabContent(props: {
       return (
         <MobileHomeAgentsTab
           data={home.data}
-          bottomInset={bottomInset}
           handlers={home.agentHandlers}
+          active={active}
+          onBarHeightChange={(height) => onBarHeightChange?.('agents', height)}
+          onNewWorkspace={home.newWorkspace}
         />
       )
     case 'usage':
       return (
         <MobileHomeUsageTab
+          active={active}
           hosts={home.data.sortedHosts}
           connectedHosts={home.data.connectedHosts}
           hostStates={home.data.hostStates}
@@ -67,6 +78,7 @@ export function MobileHomeTabContent(props: {
     case 'automations':
       return (
         <MobileHomeAutomationsTab
+          active={active}
           hosts={home.data.sortedHosts}
           connectedHosts={home.data.connectedHosts}
           hostStates={home.data.hostStates}

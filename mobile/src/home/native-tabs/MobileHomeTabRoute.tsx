@@ -1,6 +1,5 @@
 import { useIsFocused } from 'expo-router'
 import { useState } from 'react'
-import { Alert } from 'react-native'
 import { Plus } from '../../components/icons/app-icons'
 import type { ScreenHeaderAction } from '../../components/nav-bar/ScreenHeader'
 import { spacing } from '../../theme/mobile-theme'
@@ -13,14 +12,7 @@ function headerCreateAction(create: HomeCreateAction | null): ScreenHeaderAction
   if (!create) {
     return undefined
   }
-  return {
-    id: 'create',
-    icon: Plus,
-    label: create.label,
-    // A bar button can't show a hint beside it, so a disabled one with a reason says it on tap.
-    disabled: create.disabled && create.hint === undefined,
-    onPress: () => (create.disabled ? Alert.alert(create.label, create.hint) : create.onPress())
-  }
+  return { id: 'create', icon: Plus, label: create.label, onPress: create.onPress }
 }
 
 /** One native Home tab. Its body mounts on first visit, as the drawn bar's tabs do. */
@@ -40,6 +32,7 @@ export function MobileHomeTabRoute({ tab }: { tab: HomeTabId }) {
       id={tab}
       home={home}
       bottomInset={spacing.xl}
+      active={focused}
       createAction={headerCreateAction(home.createAction(tab, automationsHostId))}
       onAutomationsHostChange={setAutomationsHostId}
     />

@@ -11,16 +11,19 @@ import NewWorkspaceComposerModal from '../components/new-workspace/composer/NewW
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/markdown/documents/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/recent-switcher/RecentTabSwitcher'
-import { SkillFreshnessUpdateDialog } from '../components/skills/freshness/SkillFreshnessUpdateDialog'
+import { SkillFreshnessUpdateDialogHost } from '../components/skills/freshness/SkillFreshnessUpdateDialogHost'
 import { StarNagAgentValueMomentObserver } from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { NativeChatResumeToasts } from '../components/native-chat-recovery/toast/NativeChatResumeToastHost'
+import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
 import { StarNagToastHost } from '../components/star-nag/StarNagToastHost'
 import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
-import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialog'
+import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
+import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
+import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import { useAppStore } from '../store/index'
@@ -137,11 +140,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const updateStatus = useAppStore((s) => s.updateStatus)
   const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
-
-  const shouldMountSetupGuideTelemetryObserver = persistedUIReady
-  const shouldMountUpdateCard = shouldMountUpdateCardForStatus(updateStatus)
-  const shouldMountDictationController = voiceEnabled || dictationState !== 'idle'
-  const renderPetOverlay = shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible })
+  const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
 
   return (
     <>
@@ -165,11 +164,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       {statusBarVisible ? (
-        <Suspense
-          fallback={
-            <div className="h-6 min-h-[24px] shrink-0 border-t border-border bg-[var(--bg-titlebar,var(--card))]" />
-          }
-        >
+        <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
             resetKey={activeView}
@@ -276,18 +271,18 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
           </ModalBoundary>
         ) : null}
       </Suspense>
-      {shouldMountSetupGuideTelemetryObserver ? (
+      {persistedUIReady && (
         <Suspense fallback={null}>
           <SetupGuideTelemetryObserver />
         </Suspense>
-      ) : null}
-      {activeContextualTourId !== null ? (
+      )}
+      {activeContextualTourId !== null && (
         <Suspense fallback={null}>
           <ContextualTourOverlay />
         </Suspense>
-      ) : null}
+      )}
       {/* Wait for UI hydration so default visibility cannot flash a saved-hidden pet. */}
-      {renderPetOverlay ? (
+      {shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible }) ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
             <PetOverlay />
@@ -297,12 +292,13 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <MacosUpdateRequirementHost />
       <AppNotificationCards
         activeView={activeView}
-        shouldMountUpdateCard={shouldMountUpdateCard}
+        shouldMountUpdateCard={shouldMountUpdateCardForStatus(updateStatus)}
         chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
         onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
         <NativeChatResumeToasts />
+        <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
         <StarNagToastHost />
@@ -320,6 +316,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
       </OverlayBoundary>
+      <OverlayBoundary boundaryId="overlay.history-swipe" resetKey>
+        <HistorySwipeIndicator />
+      </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-worktree' ? (
           <ModalBoundary boundaryId="modal.delete-worktree" resetKey>
@@ -331,6 +330,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             <PreservedBranchBatchReviewModal />
           </ModalBoundary>
         ) : null}
+        <OrcaYamlTrustDialogHost />
       </Suspense>
       {hasSshCredentialRequest ? (
         <Suspense fallback={null}>
@@ -342,12 +342,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
       <ModalBoundary boundaryId="modal.markdown-template-picker" resetKey={activeModal}>
         <MarkdownTemplatePicker />
       </ModalBoundary>
-      <RecoverableRenderErrorBoundary
+      <ModalBoundary
         boundaryId="modal.crash-report"
-        surface="modal"
         reportAsCrash={false}
         resetKey={activeModal}
-        compact
         title={t('auto.App.722d03aa62', 'The crash report dialog hit an error.')}
         description={t(
           'auto.App.acd66311dc',
@@ -355,7 +353,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         )}
       >
         <CrashReportDialog />
-      </RecoverableRenderErrorBoundary>
+      </ModalBoundary>
       {onboardingGate.onboarding && onboardingGate.shouldRender
         ? createPortal(
             <Suspense fallback={null}>
@@ -382,25 +380,27 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
             document.body
           )
         : null}
-      {shouldMountDictationController ? (
+      {(voiceEnabled || dictationState !== 'idle') && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />
           </OverlayBoundary>
         </Suspense>
-      ) : null}
+      )}
       <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
         <RecentTabSwitcher />
       </OverlayBoundary>
       {/* Its live terminal requires the link-routing preference context. */}
       <OverlayBoundary boundaryId="overlay.skill-freshness-update-dialog">
-        <SkillFreshnessUpdateDialog />
+        <SkillFreshnessUpdateDialogHost />
       </OverlayBoundary>
-      <Suspense fallback={null}>
-        <OverlayBoundary boundaryId="overlay.remote-server-update-dialog">
-          <RemoteServerUpdateDialog />
-        </OverlayBoundary>
-      </Suspense>
+      {remoteServerUpdateDialogOpen && (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.remote-server-update-dialog">
+            <RemoteServerUpdateDialog />
+          </OverlayBoundary>
+        </Suspense>
+      )}
     </>
   )
 })

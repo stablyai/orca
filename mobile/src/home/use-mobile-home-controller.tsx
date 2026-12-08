@@ -6,7 +6,7 @@ import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
@@ -23,19 +23,18 @@ import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
+import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import type { HomeTabId } from './tabs/home-tabs'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 
 /** A tab's one creating action: the floating button on the drawn bar, a header button natively. */
 export type HomeCreateAction = {
   label: string
-  disabled: boolean
-  /** Says why it is disabled. */
-  hint: string | undefined
   onPress: () => void
 }
 
@@ -59,7 +58,7 @@ export function useMobileHomeController(options: {
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
-  const openBotHome = useOpenBotHome()
+  const openBotHome = useOpenBotHome({ standalone: true })
   const agentActions = useAgentListRowActions(
     options.toastBottomInset,
     data.sortedHosts,
@@ -111,35 +110,46 @@ export function useMobileHomeController(options: {
       data.setHostCatalog(await loadHostCatalog())
     } catch {
       setConfirmRemove(host)
+      triggerError()
       Alert.alert(
-        t('home.screen.removeHostFailed', 'Could not remove host'),
+        t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
         t('home.screen.tryAgain', 'Please try again.')
       )
     }
   }
 
   const pairDesktop = useCallback(() => router.push('/pair-scan'), [router])
+  const pastePairingCode = useCallback(
+    (code: string) => {
+      handOffPastedPairingCode(code)
+      router.push('/pair-scan')
+    },
+    [router]
+  )
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
     (row: HomeBotRow) =>
-      row.offline
-        ? Alert.alert(
-            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-              host: row.hostLabel
-            })
+      // A shared agent opens while its owner's computer is away: its page says so.
+      row.kind === 'shared'
+        ? router.push(
+            `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
           )
-        : row.kind === 'bot'
-          ? openBotHome(row, row.bot)
-          : router.push(
-              `/h/${encodeURIComponent(row.pairedHostId)}/group/${encodeURIComponent(row.group.id)}`
-            ),
+        : row.offline
+          ? Alert.alert(
+              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+                host: row.hostLabel
+              })
+            )
+          : row.kind === 'bot'
+            ? openBotHome(row, row.bot)
+            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
   const { bots, allClients } = data
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
-    () => homeNewBotComputers(bots).some((computer) => computer.refusal === undefined),
-    [bots]
+    () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),
+    [bots, t]
   )
   const openNewBot = useCallback(() => setNewBotOpen(true), [])
   const clientOf = useCallback(
@@ -151,29 +161,22 @@ export function useMobileHomeController(options: {
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
-  const paired = data.hostCatalogLoaded && data.hostCatalog.length > 0
+  const newWorkspace =
+    data.connectedHosts.length > 0
+      ? () => router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
+      : undefined
+  // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
   const createAction = (
     tab: HomeTabId,
     automationsHostId: string | null
   ): HomeCreateAction | null =>
-    tab === 'feed' && paired
-      ? {
-          label: t('home.bottomBar.newWorkspace', 'New workspace'),
-          disabled: data.connectedHosts.length === 0,
-          // A desktop still on its first connect would make the hint flash at launch.
-          hint: data.hostsConnecting
-            ? undefined
-            : t('home.bottomBar.connectFirst', 'Connect a desktop to start new work.'),
-          onPress: () =>
-            router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-        }
+    tab === 'feed' && newWorkspace
+      ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
       : tab === 'automations' &&
           automationsHostId &&
           data.hostStates[automationsHostId] === 'connected'
         ? {
             label: t('home.automationsTab.newAutomation', 'New automation'),
-            disabled: false,
-            hint: undefined,
             onPress: () => openMobileAutomations(automationsHostId, { create: true })
           }
         : null
@@ -193,13 +196,24 @@ export function useMobileHomeController(options: {
         message={
           actionTarget
             ? [
-                actionTargetConnected && actionTargetPath
-                  ? mobileConnectionPathLabel(actionTargetPath)
-                  : null,
-                hostEndpointLabel(actionTarget.endpoint)
+                [
+                  actionTargetConnected && actionTargetPath
+                    ? mobileConnectionPathLabel(actionTargetPath, t)
+                    : null,
+                  hostEndpointLabel(actionTarget.endpoint)
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+                // The why behind a row's "same Wi-Fi only".
+                actionTarget.relay
+                  ? null
+                  : t(
+                      'home.screen.sameNetworkOnly',
+                      'Connects on the same Wi-Fi or Tailscale. To connect from anywhere, sign in to Orca on your computer and pair again.'
+                    )
               ]
                 .filter(Boolean)
-                .join(' · ')
+                .join('\n')
             : undefined
         }
         actions={getHostListActionSheetActions({
@@ -220,16 +234,19 @@ export function useMobileHomeController(options: {
           onDiagnostics: (hostId) =>
             router.push({ pathname: '/connection-log', params: { hostId } }),
           onEdit: openMobileHostEdit,
-          onRemove: (host) => setConfirmRemove(host)
+          onRemove: (host) => setConfirmRemove(host),
+          t
         })}
         onClose={() => setActionTarget(null)}
       />
       <ConfirmModal
         visible={confirmRemove != null}
-        title={t('home.screen.removeHostTitle', 'Remove Host')}
-        message={t('home.screen.removeHostMessage', 'Remove "{{name}}"? You can re-pair later.', {
-          name: confirmRemove?.name
-        })}
+        title={t('home.screen.removeComputerTitle', 'Remove computer')}
+        message={t(
+          'home.screen.removeComputerMessage',
+          'Remove “{{name}}”? You can pair it again later.',
+          { name: confirmRemove?.name }
+        )}
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void handleRemove()}
@@ -247,6 +264,8 @@ export function useMobileHomeController(options: {
     openHostActions,
     openTasks,
     pairDesktop,
+    pastePairingCode,
+    newWorkspace,
     openSettings,
     openBot,
     onNewBot: canCreateBot ? openNewBot : undefined,

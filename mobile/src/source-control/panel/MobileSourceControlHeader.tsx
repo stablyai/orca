@@ -35,6 +35,8 @@ type Props = {
   menuGroups?: ActionSheetAction[][] | null
   /** The git menu's rows say why they're disabled and how far ahead they are, which a native menu can't show. */
   drawnMenu?: boolean
+  /** The active tab is a grouped page: the bar takes its grey. */
+  grouped?: boolean
 }
 
 export function MobileSourceControlHeader({
@@ -50,7 +52,8 @@ export function MobileSourceControlHeader({
   prNumber = null,
   accessory,
   menuGroups = null,
-  drawnMenu = false
+  drawnMenu = false,
+  grouped = false
 }: Props) {
   const t = useMobileTranslation()
   // Here, not in the panel, so the hint's timers re-render only the bar.
@@ -58,7 +61,7 @@ export function MobileSourceControlHeader({
   const actions: ActionSheetAction[] = [
     {
       id: 'refresh',
-      label: t('sourceControl.header.refresh', 'Refresh source control'),
+      label: t('sourceControl.header.refresh', 'Refresh'),
       icon: RefreshCw,
       disabled: ioBusy,
       onPress: onRefresh
@@ -92,6 +95,7 @@ export function MobileSourceControlHeader({
   const Menu = drawnMenu ? DrawnMenu : NativeMenu
   return (
     <NavBar
+      grouped={grouped}
       // Dock dismissal and route Back have distinct semantics.
       leading={
         backInPlace ? (

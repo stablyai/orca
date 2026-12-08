@@ -59,7 +59,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'activate'],
-    summary: 'Open a worktree on its host, waking a sleeping recipe VM behind it',
+    summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
@@ -104,7 +104,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'Repo-defined orca.yaml archive hooks are skipped unless --run-hooks is passed.',
       'With --run-hooks, a failed archive hook blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It requires --run-hooks and is rejected without it, because with no hook running there is no failure to waive.',
-      'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Branches whose changes Orca cannot prove are already merged are retained. Older hosts keep their existing branch policy and print a warning; keep-by-default and --delete-branch do not apply there. A removal result without branch evidence does not confirm branch deletion.'
+      'On newer hosts with branch-choice support, Git worktree removal keeps the local branch, including with --force. Pass --delete-branch to attempt safe branch deletion, including branches that predated the worktree. Orca proves a branch is merged into its base ref (recorded base, origin/HEAD, or HEAD) before deleting it; branches that are only pushed to their own upstream or whose changes cannot be proved merged are retained. In --json output, newer hosts report result.branchDeleted and result.branchDeleteOutcome (deleted, skipped, preserved, checked-out, not-found, or detached). Older hosts keep their existing branch policy, print a warning, and omit branchDeleted; a removal result without branchDeleted does not confirm branch deletion.'
     ]
   },
   {
@@ -203,12 +203,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'switch'],
     // Preserve the legacy focus verb.
     aliases: [['terminal', 'focus']],
-    summary: 'Switch to a terminal tab in the UI',
+    summary: 'Ask Orca to show a terminal tab',
     usage: 'orca terminal switch [--terminal <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
-      'It changes the terminal the user is looking at; agents should run it only when the user asked to switch.',
-      "With --environment, the desktop app on this machine switches to that server's terminal; a server has no window of its own."
+      'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
+      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
   },

@@ -78,7 +78,24 @@ export function claimLostWorkerRestart(
   }
 }
 
-function readClaimable(db: OrchestrationDb, dispatchId: string): WorkerRestartResumeClaim | null {
+/** Reads an open Dispatch's claim for an in-place pane replacement without writing a restart stage. */
+export function readReplacedWorkerRestartClaim(
+  db: OrchestrationDb | null,
+  dispatchId: string
+): WorkerRestartResumeClaim | null {
+  try {
+    return db ? readClaimable(db, dispatchId, { allowResumedStage: true }) : null
+  } catch (error) {
+    console.warn('[orchestration] reading a worker replacement claim failed', dispatchId, error)
+    return null
+  }
+}
+
+function readClaimable(
+  db: OrchestrationDb,
+  dispatchId: string,
+  options: { allowResumedStage?: boolean } = {}
+): WorkerRestartResumeClaim | null {
   const dispatch = db.getDispatchContextById(dispatchId)
   const worker = db.getWorkerDispatch(dispatchId)
   const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
@@ -88,10 +105,10 @@ function readClaimable(db: OrchestrationDb, dispatchId: string): WorkerRestartRe
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'ready' ||
-    worker.stage === WORKER_RESTART_RESUMED_STAGE ||
+    (!options.allowResumedStage && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
     !resource?.worktree_id ||
     resource.ownership_state !== 'owned' ||
-    resource.release_state !== 'not_requested' ||
+    (resource.release_state !== 'not_requested' && resource.release_state !== 'retained') ||
     !session ||
     !isResumableTuiAgent(session.agent) ||
     // A transcript is readable only on the host that recorded it.
@@ -133,13 +150,15 @@ export function listWorkerRestartOffers(db: OrchestrationDb): WorkerRestartOffer
               r.worktree_id AS worktree_id, r.resume_session AS resume_session,
               p.presence AS presence
          FROM worker_dispatches w
-         JOIN dispatch_contexts c ON c.id = w.dispatch_id
-         JOIN tasks t ON t.id = c.task_id
-         JOIN worker_terminal_resources r ON r.owner_dispatch_id = w.dispatch_id
+         CROSS JOIN dispatch_contexts c ON c.id = w.dispatch_id
+         CROSS JOIN tasks t ON t.id = c.task_id
+         CROSS JOIN worker_terminal_resources r ON r.owner_dispatch_id = w.dispatch_id
          LEFT JOIN worker_presence p ON p.dispatch_id = w.dispatch_id
-        WHERE w.state = 'ready' AND w.stage = ?
+        -- The IN list names idx_worker_dispatches_recoverable, so only live workers are read.
+        WHERE w.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
+          AND w.state = 'ready' AND w.stage = ?
           AND c.status IN ('pending', 'dispatched')
-          AND r.ownership_state = 'owned' AND r.release_state = 'not_requested'
+          AND r.ownership_state = 'owned' AND r.release_state IN ('not_requested', 'retained')
           AND (p.presence IS NULL OR p.presence != 'gone')`
     )
     .all(WORKER_RESTART_OFFERED_STAGE)
@@ -174,7 +193,7 @@ export function isWorkerRestartResumeOpen(db: OrchestrationDb, dispatchId: strin
     (dispatch?.status === 'pending' || dispatch?.status === 'dispatched') &&
     db.getWorkerDispatch(dispatchId)?.state === 'ready' &&
     resource?.ownership_state === 'owned' &&
-    resource.release_state === 'not_requested'
+    (resource.release_state === 'not_requested' || resource.release_state === 'retained')
   )
 }
 
@@ -228,7 +247,7 @@ export function rebindRestartedWorkerTerminal(
                 endpoint_incarnation = ?, host_scope = COALESCE(?, host_scope),
                 updated_at = datetime('now')
           WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
-            AND release_state = 'not_requested'`
+            AND release_state IN ('not_requested', 'retained')`
       )
       .run(
         params.handle,
@@ -246,9 +265,16 @@ export function rebindRestartedWorkerTerminal(
     // Mail the lost terminal never acknowledged is delivered again to the resumed one.
     db.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')
-    return true
   } catch (error) {
     db.db.exec('ROLLBACK')
     throw error
   }
+  // Committed: open islands that count this worker from another chat look at its new pane. Outside
+  // the transaction's error path, and a listener's error never undoes the committed rebind.
+  try {
+    db.crewChanges.notify(new Set(['assignments']))
+  } catch {
+    // The next change or read shows the new pane.
+  }
+  return true
 }

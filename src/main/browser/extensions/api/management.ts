@@ -64,7 +64,7 @@ export function describeManagedBrowserExtension(
     version: installed.version,
     mayDisable: true,
     enabled,
-    ...(enabled ? {} : { disabledReason: 'unknown' as const }),
+    ...(enabled ? {} : { disabledReason: 'unknown' as const, mayEnable: true }),
     isApp: false,
     type: 'extension',
     offlineEnabled: false,

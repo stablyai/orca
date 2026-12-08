@@ -7,8 +7,10 @@ const DEVICE_STORE_GRANT = 'native.store.rows'
 const DIALOG_GRANT = 'native.dialog.act'
 // Full-screen routes' top bar as the native stack header; without it (an older shell) the page draws its own.
 const HEADER_GRANT = 'nativeHeader'
+// Every route lists relayed servers; with this a page hides those the phone pairs with directly.
+const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
 
-export const MOBILE_WEB_PAGE_ROUTES = [
+const DECLARED_PAGE_ROUTES = [
   // Home needs navigate/storage for session hops and app pins; shared protocol-wall Update action needs externalLink. Wide ownsHostArea permits sidebar.
   // New bot's import copies the message for the old bot; Shared links' Copy link writes and From a link's Paste reads.
   {
@@ -40,7 +42,8 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/automations',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: [DEVICE_STORE_GRANT, DIALOG_GRANT, HEADER_GRANT]
+    // A run's Copy run ID writes the clipboard; an older shell reports it couldn't copy.
+    optionalGrants: [DEVICE_STORE_GRANT, DIALOG_GRANT, HEADER_GRANT, 'native.clipboard.write']
   },
   // Accounts needs navigate/storage/externalLink for Back/shared layout wall; haptics census requires seam grant.
   {
@@ -49,10 +52,11 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     optionalGrants: [DEVICE_STORE_GRANT, DIALOG_GRANT, HEADER_GRANT]
   },
   // MCP servers needs navigate/storage for Back and the shared layout wall, externalLink for a server's sign-in page.
+  // A sign-in link too long for an older shell is copied instead; without the clipboard the page says it couldn't.
   {
     pathname: '/h/[hostId]/mcp',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: [DEVICE_STORE_GRANT]
+    optionalGrants: [DEVICE_STORE_GRANT, 'native.clipboard.write']
   },
   // Create Workspace overlay needs navigate to close/open session; shared form/layout supply other grants.
   {
@@ -66,11 +70,13 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/files/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
-    // Older shells cannot open PDFs; the preview asks for an app update instead.
+    // Older shells cannot open PDFs or Office files; the preview asks for an app update instead. Without native.file.share the row sheet has no Share.
     // Match preview grants for in-document navigation; older shells render inert HTML links.
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
+      'native.document.view',
+      'native.file.share',
       'native.image.act',
       DEVICE_STORE_GRANT,
       DIALOG_GRANT,
@@ -84,6 +90,8 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     optionalGrants: [
       'externalNavigation',
       'native.pdf.view',
+      'native.document.view',
+      'native.file.share',
       'native.image.act',
       DEVICE_STORE_GRANT,
       DIALOG_GRANT,
@@ -104,6 +112,13 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
     optionalGrants: [DEVICE_STORE_GRANT, DIALOG_GRANT, HEADER_GRANT]
   },
+  // A bot's Items page, pushed over its session in the same document, which draws it under its own grants;
+  // these stay within the session's so the push stays in-document.
+  {
+    pathname: '/h/[hostId]/items/[worktreeId]',
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
+    optionalGrants: [DEVICE_STORE_GRANT]
+  },
   // A group room: Back and its item hops navigate, Copy writes the clipboard, + picks photos and the mic dictates (all three media and audio verbs, as a chat's).
   // The mic's optional grants match the session's: without native.speech.act the computer transcribes, without native.a11y.announce the page's live region speaks.
   {
@@ -123,9 +138,43 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     ],
     optionalGrants: [
       'externalNavigation',
+      'native.media.skipped',
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',
+      DEVICE_STORE_GRANT
+    ]
+  },
+  // A shared agent's page and its chats run on the phone's own link to the agent's host, which only a
+  // shell that serves its watch and Send again (the shared-agents verb) can give them. Its chats take
+  // photos and dictation as a chat's do (audio all-or-none, the phone's recognizer optional); New chat
+  // and Back navigate, and Copy writes the clipboard.
+  {
+    pathname: '/h/[hostId]/shared/[environmentId]',
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.sharedagents.act'],
+    optionalGrants: [DEVICE_STORE_GRANT]
+  },
+  {
+    pathname: '/h/[hostId]/shared/[environmentId]/[sessionId]',
+    grants: [
+      'navigate',
+      'storage',
+      'externalLink',
+      'haptics',
+      'native.clipboard.write',
+      'native.media.pick',
+      'native.media.read',
+      'native.media.release',
+      'native.audio.start',
+      'native.audio.read',
+      'native.audio.stop',
+      'native.sharedagents.act'
+    ],
+    optionalGrants: [
+      'externalNavigation',
+      'native.media.skipped',
+      'native.image.act',
+      'native.speech.act',
       DEVICE_STORE_GRANT
     ]
   },
@@ -150,11 +199,14 @@ export const MOBILE_WEB_PAGE_ROUTES = [
       'native.audio.read',
       'native.audio.stop'
     ],
-    // Optional media.name falls back to the file type; terminalKeyRail falls back to the page's row; the image viewer drops its actions without native.image.act; dictation uses the computer without native.speech.act; without native.a11y.announce only the page's live region speaks; without native.link.open a link counts as opened once the shell takes it.
+    // Optional media.name falls back to the file type; terminalKeyRail falls back to the page's row; the image viewer drops its actions without native.image.act; the docked Files has no Share without native.file.share; dictation uses the computer without native.speech.act; without native.a11y.announce only the page's live region speaks; without native.link.open a link counts as opened once the shell takes it.
     optionalGrants: [
       'externalNavigation',
       'native.media.name',
+      'native.media.skipped',
       'native.pdf.view',
+      'native.document.view',
+      'native.file.share',
       'native.image.act',
       'native.speech.act',
       'native.a11y.announce',
@@ -166,3 +218,8 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     ]
   }
 ]
+
+export const MOBILE_WEB_PAGE_ROUTES = DECLARED_PAGE_ROUTES.map((route) => ({
+  ...route,
+  optionalGrants: [...(route.optionalGrants ?? []), DIRECT_PAIRINGS_GRANT]
+}))

@@ -63,8 +63,8 @@ export function useTerminalTabColdParking(args: {
   /** Keep hidden startup probes mounted for their first xterm fit. */
   shouldMeasureHiddenWorktree: boolean
   activityTerminalPortals: ActivityTerminalPortalTarget[]
-  /** Activation-deferred tabs need parked watchers; targeted restrictions stay bounded. */
-  activationDeferredMountTabIds?: ReadonlySet<string> | null
+  /** Tabs with no pane in this mount, so parked watchers observe them at once. */
+  parkedEquivalentMountTabIds?: ReadonlySet<string> | null
 }): ReadonlySet<string> {
   const {
     worktreeId,
@@ -76,7 +76,7 @@ export function useTerminalTabColdParking(args: {
     isForceParked = false,
     shouldMeasureHiddenWorktree,
     activityTerminalPortals,
-    activationDeferredMountTabIds
+    parkedEquivalentMountTabIds
   } = args
   const parkingInputs = useTerminalParkingWorkspaceInputs(worktreeId)
   const parkingInputRevision = parkingInputs.revision
@@ -283,9 +283,9 @@ export function useTerminalTabColdParking(args: {
       ) {
         parked.add(terminalTab.id)
       }
-      // Activation deferral removes panes immediately, so start their watchers now; targeted restrictions must not expand eager coverage.
+      // Unmounted parked-equivalent tabs have no pane, so watchers must observe them now rather than after the park delay.
       if (
-        activationDeferredMountTabIds?.has(terminalTab.id) &&
+        parkedEquivalentMountTabIds?.has(terminalTab.id) &&
         !hasActivityTerminalPortal &&
         canWatcherCoverParkedTerminalTab(parkingInputs.worktreeId, terminalTab)
       ) {
@@ -298,7 +298,7 @@ export function useTerminalTabColdParking(args: {
     assignments,
     coldParkTerminalPanes,
     coldParkedTerminalTabIds,
-    activationDeferredMountTabIds,
+    parkedEquivalentMountTabIds,
     evictionExemptTerminalTabIds,
     isWorktreeActive,
     shouldMeasureHiddenWorktree,

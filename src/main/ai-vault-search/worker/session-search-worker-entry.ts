@@ -7,14 +7,11 @@ import { SessionSearchStore } from '../storage/session-search-store'
 import type { SessionSearchStateCounts } from '../storage/session-search-store-types'
 import { SessionSearchEngine } from '../query/session-search-engine'
 import { createSessionSearchService } from '../session-search-service'
-import { PARTIAL_FILE_CURSOR } from '../storage/session-search-file-cursor'
 import type { SessionSearchFileWrite } from '../storage/session-search-index-writer'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
-import type {
-  SearchWorkerRequest,
-  SearchWorkerResponse,
-  SessionSearchSnapshotRow
-} from './session-search-worker-protocol'
+import type * as Protocol from './session-search-worker-protocol'
+import { readSessionSearchSnapshotRows } from './session-search-worker-snapshot-rows'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-session-search')
@@ -37,43 +34,23 @@ let counts: SessionSearchStateCounts = {
   messages: 0,
   sessionsByAgent: {}
 }
-const files = new Map<string, SessionSearchSnapshotRow>()
+const files = new Map<string, Protocol.SessionSearchSnapshotRow>()
 const writes = new Map<
   number,
-  { write: SessionSearchFileWrite; identity: TranscriptSessionIdentity | null }
+  { write: SessionSearchFileWrite; ref: { identity: TranscriptSessionIdentity | null } }
 >()
+const handlePaths = new Map<number, string>()
 
-function rows(path?: string): SessionSearchSnapshotRow[] {
-  if (!store) {
-    return []
-  }
-  return store.connection
-    .prepare(`SELECT f.path, CAST(f.dev AS REAL) AS dev, CAST(f.ino AS REAL) AS ino,
-    f.mtime_ms, f.size_bytes, f.state, f.fail_count, f.failed_mtime_ms, f.byte_offset, f.prefix_hash,
-    s.agent, s.content_hash, s.content_hash_count FROM files f LEFT JOIN sessions s ON s.id=f.session_row_id
-    ${path === undefined ? '' : 'WHERE f.path = ?'}`)
-    .all(...(path === undefined ? [] : [path]))
-    .map((row) => ({
-      path: String(row.path),
-      identity:
-        typeof row.dev === 'number' && typeof row.ino === 'number'
-          ? { dev: row.dev, ino: row.ino }
-          : null,
-      mtimeMs: Number(row.mtime_ms),
-      sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
-      state: row.state === 'due' ? 'due' : row.state === 'failed' ? 'failed' : 'current',
-      failCount: Number(row.fail_count),
-      failedMtimeMs: row.failed_mtime_ms === null ? null : Number(row.failed_mtime_ms),
-      byteOffset: row.byte_offset === PARTIAL_FILE_CURSOR ? null : Number(row.byte_offset),
-      prefixHash: typeof row.prefix_hash === 'string' ? row.prefix_hash : null,
-      agent: typeof row.agent === 'string' ? row.agent : null,
-      contentHash: {
-        hash: typeof row.content_hash === 'string' ? row.content_hash : null,
-        count: Number(row.content_hash_count ?? 0)
-      }
-    }))
+function discardWrite(handle: number): void {
+  writes.get(handle)?.write.discard()
+  writes.delete(handle)
+  handlePaths.delete(handle)
 }
-function snapshot(): SessionSearchSnapshotRow[] {
+
+function rows(path?: string): Protocol.SessionSearchSnapshotRow[] {
+  return store ? readSessionSearchSnapshotRows(store.connection, path) : []
+}
+function snapshot(): Protocol.SessionSearchSnapshotRow[] {
   if (!store) {
     return []
   }
@@ -120,10 +97,14 @@ function delta(path: string) {
   }
   return { path, row }
 }
-async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchWorkerResponse> {
+async function execute({
+  id,
+  command: c
+}: Protocol.SearchWorkerRequest): Promise<Protocol.SearchWorkerResponse> {
   if (c.op === 'open') {
     if (c.reader) {
       reader = new SyncDatabase(c.path, { readonly: true, fileMustExist: true })
+      reader.pragma('busy_timeout = 5000')
       engine = new SessionSearchEngine(reader, { retentionCutoffMs: c.cutoff })
       reader.pragma('query_only = ON')
       return { id }
@@ -172,7 +153,7 @@ async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchW
   if (!store) {
     throw new Error('Search writer is not open')
   }
-  let reset: SessionSearchSnapshotRow[] | undefined
+  let reset: Protocol.SessionSearchSnapshotRow[] | undefined
   // Why: SQLite data_version changes only for foreign commits, including legacy writers' generation bumps.
   if (dataVersion !== store.connection.pragma('data_version', { simple: true })) {
     for (const { write } of writes.values()) {
@@ -188,18 +169,10 @@ async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchW
   switch (c.op) {
     case 'begin': {
       handlePaths.set(c.handle, c.candidate.file.path)
-      let identity: TranscriptSessionIdentity | null = null
-      const write = store.beginWrite(c.candidate, c.mode, c.offset, () => identity)
+      const ref: { identity: TranscriptSessionIdentity | null } = { identity: null }
+      const write = store.beginWrite(c.candidate, c.mode, c.offset, () => ref.identity)
       if (write) {
-        writes.set(c.handle, {
-          write,
-          get identity() {
-            return identity
-          },
-          set identity(value) {
-            identity = value
-          }
-        })
+        writes.set(c.handle, { write, ref })
       }
       accepted = write !== null
       break
@@ -208,7 +181,7 @@ async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchW
       const entry = writes.get(c.handle)
       accepted = !!entry
       if (entry) {
-        entry.identity = c.identity
+        entry.ref.identity = c.identity
         entry.write.addPrepared!(c.rows, c.hash)
       }
       break
@@ -227,8 +200,7 @@ async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchW
       break
     }
     case 'discard':
-      writes.get(c.handle)?.write.discard()
-      writes.delete(c.handle)
+      discardWrite(c.handle)
       break
     case 'state':
       store.setFileState(c.path, c.state, c.mtime)
@@ -238,6 +210,17 @@ async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchW
       store.removeFile(c.path)
       path = c.path
       break
+    case 'updateCwds': {
+      const updated = store.applySessionCwds(c.updates)
+      return {
+        id,
+        accepted: true,
+        snapshot: reset,
+        deltas: updated.length > 0 ? updated.map(delta) : undefined,
+        counts,
+        generation: readIndexGeneration(store.connection)
+      }
+    }
     case 'purge': {
       store.setRetentionCutoffMs(c.cutoff)
       const before = [...files.keys()]
@@ -274,28 +257,40 @@ async function execute({ id, command: c }: SearchWorkerRequest): Promise<SearchW
     generation: readIndexGeneration(store.connection)
   }
 }
-const handlePaths = new Map<number, string>()
+const idleShrink = new SqliteIdleShrinkTimer()
+let pendingCount = 0
 let lane = Promise.resolve()
-parentPort?.on('message', (request: SearchWorkerRequest) => {
+parentPort?.on('close', () => idleShrink.clear())
+parentPort?.on('message', (request: Protocol.SearchWorkerRequest) => {
+  pendingCount += 1
+  idleShrink.clear()
   lane = lane.then(async () => {
     try {
       parentPort?.postMessage(await execute(request))
     } catch (error) {
       const command = request.command
       if ('handle' in command) {
-        writes.get(command.handle)?.write.discard()
-        writes.delete(command.handle)
-        handlePaths.delete(command.handle)
+        discardWrite(command.handle)
       }
       parentPort?.postMessage({
         id: request.id,
         accepted: false,
         failure:
-          command.op === 'begin' || command.op === 'batch' || command.op === 'finish'
+          command.op === 'begin' ||
+          command.op === 'batch' ||
+          command.op === 'finish' ||
+          command.op === 'updateCwds'
             ? 'write'
             : undefined,
         error: error instanceof Error ? error.message : 'Session search failed'
       })
+    } finally {
+      pendingCount -= 1
+      if (pendingCount === 0) {
+        idleShrink.schedule(() =>
+          pendingCount === 0 && writes.size === 0 ? (reader ?? store?.connection ?? null) : null
+        )
+      }
     }
   })
 })

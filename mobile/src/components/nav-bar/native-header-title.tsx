@@ -1,7 +1,6 @@
 import { Platform, Pressable, Text, View } from 'react-native'
-import { colors, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { pressedStyle } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ScreenHeaderSubtitle } from './screen-header-props'
 
 /** A stack header title with a status line under it, or one that opens the item's details. */
@@ -16,7 +15,7 @@ export function NativeHeaderTitle({
   onPress?: () => void
   accessibilityHint?: string
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const body = (
     <>
       <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
@@ -53,7 +52,7 @@ export function NativeHeaderTitle({
 // iOS centres a 17pt semibold title; Material's top app bar starts a 22sp title at the leading edge.
 const ANDROID = Platform.OS === 'android'
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   block: {
     alignItems: ANDROID ? 'flex-start' : 'center',
     maxWidth: ANDROID ? undefined : 220

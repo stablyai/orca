@@ -1,11 +1,12 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { spacing, colors } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
+import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileHomeController } from './use-mobile-home-controller'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
@@ -17,13 +18,34 @@ const FAB_CLEARANCE = 56 + spacing.lg
 
 /** Home with its drawn tab bar; phones use the native tab bar in app/(home) instead. */
 export function MobileHomeScreen() {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const [tab, setTab] = useState<HomeTabId>('feed')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [tabBarHeight, setTabBarHeight] = useState(0)
+  const [agentsBarHeight, setAgentsBarHeight] = useState(0)
+  const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [focused, setFocused] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
+  )
+  // What Home's bottom chrome covers: the tab bar, plus the Agents or Bots bar above it.
+  const bottomCovered =
+    tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
+  // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
+  useMobileDictationClearance(focused ? bottomCovered : 0)
+  const onBarHeightChange = useCallback((barTab: HomeTabId, height: number) => {
+    if (barTab === 'agents') {
+      setAgentsBarHeight(height)
+    } else if (barTab === 'bots') {
+      setBotsBarHeight(height)
+    }
+  }, [])
 
   const selectTab = useCallback((next: HomeTabId) => {
     setTab(next)
@@ -32,7 +54,7 @@ export function MobileHomeScreen() {
   const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const home = useMobileHomeController({
-    toastBottomInset: tabBarHeight,
+    toastBottomInset: bottomCovered,
     onSeeAllAgents: seeAllAgents,
     onSeeAllBots: seeAllBots
   })
@@ -67,6 +89,8 @@ export function MobileHomeScreen() {
                   id={id}
                   home={home}
                   bottomInset={contentBottom}
+                  active={id === tab}
+                  onBarHeightChange={onBarHeightChange}
                   onAutomationsHostChange={setAutomationsHostId}
                 />
               </View>
@@ -75,21 +99,21 @@ export function MobileHomeScreen() {
         </View>
         <MobileHomeFab
           visible={fab != null}
-          disabled={fab?.disabled ?? false}
           accessibilityLabel={fab?.label ?? ''}
-          disabledHint={fab?.hint}
           bottom={tabBarHeight + spacing.lg}
           onPress={() => fab?.onPress()}
         />
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
-          <MobileHomeTabBar
-            tabs={HOME_TABS}
-            active={tab}
-            bottomInset={insets.bottom}
-            agentsBadge={home.data.agentsNeedingYou.length}
-            botsBadge={home.data.bots.needsYou}
-            onSelect={selectTab}
-          />
+          <HomeTabBarUnderKeyboard focused={focused}>
+            <MobileHomeTabBar
+              tabs={HOME_TABS}
+              active={tab}
+              bottomInset={insets.bottom}
+              agentsBadge={home.data.agentsNeedingYou.length}
+              botsBadge={home.data.bots.needsYou}
+              onSelect={selectTab}
+            />
+          </HomeTabBarUnderKeyboard>
         </View>
         {home.overlays}
       </SafeAreaView>
@@ -97,8 +121,17 @@ export function MobileHomeScreen() {
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  container: { flex: 1, backgroundColor: colors.bgBase },
+// The keyboard covers the tab bar, so it steps out and a tab's bottom search bar sits right on the keyboard.
+function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  const keyboardUp = useSoftKeyboard().visible
+  // Hidden, not unmounted, so its badges don't replay their entrance; a keyboard above Home leaves it be.
+  return <View style={props.focused && keyboardUp && styles.hidden}>{props.children}</View>
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  // Settings' grouped grey, so Home's white groups read in light.
+  container: { flex: 1, backgroundColor: colors.groupedPage },
   fill: { flex: 1 },
   hidden: { display: 'none' }
 }))

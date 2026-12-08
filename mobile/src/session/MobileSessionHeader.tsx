@@ -1,8 +1,10 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { GestureDetector } from 'react-native-gesture-handler'
 import {
   ChevronLeft,
+  Layers,
   ListChecks,
   MoreHorizontal,
   PanelLeftOpen
@@ -11,137 +13,163 @@ import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { useSessionMoreMenuGroups } from './MobileSessionHeaderMoreMenu'
+import { useSessionMoreMenu } from './MobileSessionHeaderMoreMenu'
 import { NativeMenu } from '../components/menu/NativeMenu'
-import { MobileSourceControlButton, useSourceControlButtonLook } from './MobileSourceControlButton'
 import { statusDotColor } from '../components/feedback/StatusDot'
-import { MobileSessionTabBar } from './tabs/MobileSessionTabBar'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
-import type { SessionTitleCard } from './tabs/use-session-title-card'
-import { styles } from './mobile-session-styles'
-import { colors, spacing } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
+import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
+import { countMobileSessionDesktopTabs, isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { mobileTabCountLabel } from './tabs/mobile-tab-count-label'
+import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
+import {
+  useMobileSessionTabSummaries,
+  usePublishTabSummaries,
+  type MobileSessionTabSummaryChannel
+} from './tabs/use-mobile-session-tab-summaries'
+import { useNow } from '../hooks/use-now'
+import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
+import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
+import { stylesSheet } from './mobile-session-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
-import { useResponsiveLayout } from '../layout/responsive-layout'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
-import { useShellSideRail } from '../layout/use-shell-side-rail'
+import { spacing } from '../theme/mobile-theme'
+import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
+import { useResponsiveLayout } from '../layout/responsive-layout'
 import { usePageHeaderClaim } from '../platform/page-header/page-header-claim'
 
+/** Back, the open tab (the workspace under it), ⋯ (and a bot's Items), and the tabs button that opens the sidebar; the shell draws it natively. */
 export function MobileSessionHeader({
   controller,
-  details
+  summaries,
+  sidebar,
+  connectionIssue
 }: {
   controller: MobileSessionController
-  details: SessionTitleCard
+  summaries: MobileSessionTabSummaryChannel
+  sidebar: MobileSessionSidebar
+  /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
+  connectionIssue: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const {
     hostId,
-    worktreeId,
-    isFloatingWorkspaceRoute,
-    presentedConnState,
     forceReconnectHost,
     worktreeName,
-    activePanel,
     requestLeaveSession,
-    visibleTabs,
     showConnectionRetry,
-    connectionEscalated,
     terminalSummary,
-    handlePanelTap,
     routeBot,
     botStatus,
     itemsOnPhone,
-    botPanel,
+    activePanel,
+    handlePanelTap,
     openBotPanel,
     terminalResume,
     connState,
-    statusDot
+    statusDot,
+    activeSessionTabId
   } = controller
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
   // While offline the header already says so; a resume queued for the reconnect isn't a refresh.
   const showRefreshLine = useRefreshHint(catchingUp && connState === 'connected')
+  // A bot's home trades ⋯ for its Items in the drawn bar; the title still opens the menu there.
+  const botItems = itemsOnPhone && routeBot ? routeBot : null
+  const moreMenu = useSessionMoreMenu(controller)
   const layout = useResponsiveLayout()
-  const [headerWidth, setHeaderWidth] = useState<number | null>(null)
   const revealSidebar = useHostSidebarReveal()
   const topChrome = useTopChromeSpace()
-  const sideRail = useShellSideRail()
-  // Why: a sideways phone is ~390pt tall, so the tabs share the top bar instead of taking a second row.
-  const hasTabs = visibleTabs.length > 0
-  const tabsInTopBar = (layout.isLandscapePhone || sideRail) && hasTabs
-  // Bar buttons otherwise leave the tab bar too narrow to read on a narrow header.
-  const actionsCollapsed = tabsInTopBar && (headerWidth ?? layout.width) < 600
-  // A bot's screen has no source control (its home isn't a repository): Items takes its place.
-  const itemsInBar = itemsOnPhone && routeBot !== null
-  const homeChatId = routeBot?.bot.chatSessionId
-  const sourceControlInBar = !isFloatingWorkspaceRoute && !actionsCollapsed && !itemsInBar
-  const tabStrip = hasTabs ? (
-    <MobileSessionTabBar
-      controller={controller}
-      inTopBar={tabsInTopBar}
-      actionsCollapsed={actionsCollapsed}
-      homeChatId={homeChatId ?? null}
-    />
-  ) : null
-  const title = routeBot
-    ? routeBot.bot.name
-    : worktreeName || t('session.header.terminalTitle', 'Terminal')
-  const leave = () => {
-    if (!details.closeFirst()) {
-      requestLeaveSession()
+  // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
+  const keepsKeyboard = useKeyboardPersistingTaps('handled')
+  // The clock only re-reads agent states; with no tabs there is nothing to age.
+  const now = useNow(60_000, controller.visibleTabs.length > 0)
+  const tabs = useMobileSessionTabSummaries(controller, routeBot?.bot ?? null, now)
+  usePublishTabSummaries(summaries, tabs)
+  const active = tabs.find((row) => row.tab.id === activeSessionTabId)
+  const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)
+  // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
+  const press = (action: () => void) => () => {
+    if (!swipe.tapIsDragEnd()) {
+      action()
     }
   }
-  const itemsLabel =
-    itemsInBar && routeBot.needsYou > 0
+  const workspace = routeBot
+    ? routeBot.bot.name
+    : worktreeName || t('session.header.terminalTitle', 'Terminal')
+  // A bot's place line says how it's doing (Paused, Working…), as its header always has.
+  const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
+  const subtitle = active
+    ? connectionIssue
+      ? terminalSummary
+      : place
+    : routeBot && botStatus && !connectionIssue
+      ? botStatus.line
+      : terminalSummary
+  const moreLabel = t('session.header.moreActions', 'More session actions')
+  const itemsLabel = botItems
+    ? botItems.needsYou > 0
       ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
-          count: routeBot.needsYou
+          count: botItems.needsYou
         })
       : t('session.header.items', 'Items')
-  const moreLabel = t('session.header.moreActions', 'More session actions')
-  const moreGroups = useSessionMoreMenuGroups(controller, actionsCollapsed)
-  const sourceControlLook = useSourceControlButtonLook(hostId, worktreeId)
-  const statusLine =
-    botStatus && presentedConnState === 'connected' ? botStatus.line : terminalSummary
-  // Sideways or beside the sidebar the tabs share the bar, so it stays the page's own.
+    : ''
+  // Docked and open, it closes again as the sidebar row does.
+  const toggleItems = () =>
+    activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
+  const tabCount = countMobileSessionDesktopTabs(tabs)
+  const tabsNeedYou = countMobileSessionDesktopTabs(
+    tabs.filter((row) => row.tab.id !== activeSessionTabId && row.group === 'needs-you')
+  )
+  const tabsLabel =
+    tabsNeedYou > 0
+      ? `${mobileTabCountLabel(t, tabCount)}, ${
+          tabsNeedYou === 1
+            ? t('session.tabBar.needYou_one', '{{count}} needs you', { count: tabsNeedYou })
+            : t('session.tabBar.needYou_other', '{{count}} need you', { count: tabsNeedYou })
+        }`
+      : mobileTabCountLabel(t, tabCount)
+  // Beside the docked sidebar the bar stays the page's own, as it holds the sidebar's controls.
   const native = usePageHeaderClaim(
-    tabsInTopBar || layout.isWideLayout
+    layout.isWideLayout
       ? null
       : {
-          title,
-          onBack: leave,
-          // The title still opens the workspace's details card, and keeps its status line.
-          onTitlePress: details.toggle,
-          subtitle: statusLine
-            ? { text: statusLine, dotColor: statusDotColor(presentedConnState) }
+          title: active ? active.title : workspace,
+          onBack: requestLeaveSession,
+          subtitle: subtitle
+            ? {
+                text: subtitle,
+                dotColor: connectionIssue
+                  ? statusDotColor(colors, statusDot.state, statusDot.verdict)
+                  : undefined
+              }
             : undefined,
           actions: [
-            ...(itemsInBar
+            ...(botItems
               ? [
                   {
                     id: 'items',
                     icon: ListChecks,
                     label: itemsLabel,
-                    badge: routeBot.needsYou,
-                    onPress: () => openBotPanel({ tab: 'items' })
+                    badge: botItems.needsYou,
+                    onPress: toggleItems
                   }
                 ]
               : []),
-            ...(sourceControlInBar
-              ? [
-                  {
-                    id: 'sourceControl',
-                    icon: sourceControlLook.icon,
-                    tint: sourceControlLook.color,
-                    label: t('session.header.openSourceControl', 'Open source control'),
-                    onPress: () => handlePanelTap('sourceControl')
-                  }
-                ]
-              : []),
-            { id: 'more', icon: MoreHorizontal, label: moreLabel, menu: moreGroups }
+            { id: 'more', icon: MoreHorizontal, label: moreLabel, menu: moreMenu.groups },
+            {
+              id: 'tabs',
+              icon: Layers,
+              label: tabsLabel,
+              badge: tabsNeedYou,
+              onPress: sidebar.toggle
+            }
           ]
         }
   )
@@ -151,151 +179,143 @@ export function MobileSessionHeader({
         <NavBarButton
           accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
           icon={PanelLeftOpen}
-          onPress={revealSidebar}
+          onPress={press(revealSidebar)}
         />
       ) : null}
       <NavBarButton
         accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
         icon={ChevronLeft}
-        ref={details.backRef}
-        onPress={leave}
+        onPress={press(requestLeaveSession)}
       />
     </>
   )
-  const retry = () => {
+  function retry() {
     if (hostId && forceReconnectHost) {
       void forceReconnectHost(hostId)
     }
   }
-  const titleBlock =
-    !sideRail || !hasTabs || showConnectionRetry || connectionEscalated ? (
-      <MobileSessionTitleBlock
-        title={title}
-        leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
-        connState={statusDot.state}
-        verdict={statusDot.verdict}
-        details={details}
-        meta={
-          botStatus && presentedConnState === 'connected' && !connectionEscalated
-            ? botStatus.line
-            : terminalSummary
-        }
-        centered={!tabsInTopBar}
-        showConnectionRetry={showConnectionRetry}
-        onRetry={retry}
-      />
-    ) : null
+  if (native) {
+    // The shell's bar holds the title and status; only Reconnect needs a row of its own.
+    return (
+      <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
+        {showConnectionRetry ? (
+          <View style={barStyles.statusRow}>
+            <MobileSessionTitleBlock
+              title={active ? active.title : workspace}
+              subtitle={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
+              status={statusDot}
+              accessibilityLabel={active ? active.title : workspace}
+              showConnectionRetry
+              onRetry={retry}
+              statusOnly
+            />
+          </View>
+        ) : null}
+        {showRefreshLine ? <NavBarRefreshLine /> : null}
+      </View>
+    )
+  }
+  // The tab is the title, which opens the menu; with none open, the workspace is.
+  const title = active ? (
+    <NativeMenu
+      groups={moreMenu.groups}
+      onOpenChange={moreMenu.onOpenChange}
+      style={barStyles.titleMenu}
+    >
+      {(openMenu) => (
+        <MobileSessionTitleBlock
+          title={active.title}
+          forked={isForkedChatTab(active.tab)}
+          leading={<MobileSessionTabMark row={active} size={16} />}
+          subtitle={subtitle}
+          status={connectionIssue ? statusDot : null}
+          accessibilityLabel={
+            isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title
+          }
+          onPress={press(openMenu)}
+          showConnectionRetry={showConnectionRetry}
+          onRetry={press(retry)}
+          swipe={swipe}
+        />
+      )}
+    </NativeMenu>
+  ) : (
+    <MobileSessionTitleBlock
+      title={workspace}
+      leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
+      subtitle={subtitle}
+      status={connectionIssue ? statusDot : null}
+      accessibilityLabel={workspace}
+      showConnectionRetry={showConnectionRetry}
+      onRetry={press(retry)}
+    />
+  )
   const trailing = (
     <>
-      {itemsInBar ? (
+      {botItems ? (
         <NavBarButton
-          active={botPanel !== null}
-          accessibilityLabel={itemsLabel}
           icon={ListChecks}
-          badge={{ count: routeBot.needsYou, color: colors.agentQuestion }}
-          onPress={() => openBotPanel({ tab: 'items' })}
+          active={activePanel === 'items'}
+          accessibilityLabel={itemsLabel}
+          badge={{ count: botItems.needsYou, color: colors.agentQuestion }}
+          onPress={press(toggleItems)}
         />
-      ) : null}
-      {sourceControlInBar ? (
-        <MobileSourceControlButton
-          hostId={hostId}
-          worktreeId={worktreeId}
-          active={activePanel === 'sourceControl'}
-          onPress={() => handlePanelTap('sourceControl')}
-        />
-      ) : null}
-      <NativeMenu groups={moreGroups} onOpenChange={controller.setShowHeaderMoreActions}>
-        {(openMenu) => (
-          <NavBarButton
-            active={
-              activePanel !== null && !(sourceControlInBar && activePanel === 'sourceControl')
-            }
-            accessibilityLabel={moreLabel}
-            icon={MoreHorizontal}
-            onPress={openMenu}
-          />
-        )}
-      </NativeMenu>
+      ) : (
+        <NativeMenu groups={moreMenu.groups} onOpenChange={moreMenu.onOpenChange}>
+          {(openMenu) => (
+            <NavBarButton
+              accessibilityLabel={moreLabel}
+              icon={MoreHorizontal}
+              onPress={press(openMenu)}
+            />
+          )}
+        </NativeMenu>
+      )}
+      <MobileSessionTabsButton
+        tabs={tabs}
+        activeTabId={activeSessionTabId}
+        active={sidebar.docked && sidebar.open}
+        onPress={press(sidebar.toggle)}
+      />
     </>
   )
+  // The page's own bar: outside the shell, or beside the docked sidebar.
   return (
     <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
-      <SafeAreaView
-        style={[
-          styles.sessionChrome,
-          topChrome.space && {
-            paddingLeft: topChrome.space.left,
-            paddingRight: topChrome.space.right,
-            minHeight: topChrome.space.minHeight
-          }
-        ]}
-        edges={topChrome.space ? [] : ['top']}
-      >
-        <View
-          // Sideways the row is a different bar, so rotating measures a fresh one.
-          key={tabsInTopBar ? 'tab-row' : 'nav-bar'}
-          ref={details.barRef}
-          style={tabsInTopBar ? styles.sessionTopBar : undefined}
-          onLayout={(event) => {
-            details.onAnchorLayout()
-            const width = event.nativeEvent.layout.width
-            setHeaderWidth((previous) => (previous === width ? previous : width))
-          }}
-        >
-          {tabsInTopBar ? (
-            // NavBar centres its title; sideways, the tabs take the row's spare width instead.
-            <>
-              <View style={barStyles.group}>{leading}</View>
-              {titleBlock}
-              {tabStrip}
-              <View style={barStyles.group}>{trailing}</View>
-            </>
-          ) : native ? (
-            // The shell's bar holds the title and status; only Reconnect needs a row of its own.
-            showConnectionRetry ? (
-              <View style={barStyles.statusRow}>
-                <MobileSessionTitleBlock
-                  title={title}
-                  connState={presentedConnState}
-                  details={details}
-                  meta={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
-                  centered
-                  showConnectionRetry
-                  onRetry={retry}
-                  statusOnly
-                />
-              </View>
-            ) : null
-          ) : (
+      <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
+        <View ref={keepsKeyboard}>
+          <SafeAreaView
+            style={[
+              // Every tab is one ground from the top: the header sits on the canvas, with no line under it.
+              styles.sessionChrome,
+              topChrome.space && {
+                paddingLeft: topChrome.space.left,
+                paddingRight: topChrome.space.right,
+                minHeight: topChrome.space.minHeight
+              }
+            ]}
+            edges={topChrome.space ? [] : ['top']}
+          >
             <NavBar
               leading={leading}
-              center={titleBlock}
+              center={title}
               trailing={trailing}
               style={barStyles.inChrome}
             />
-          )}
+            {showRefreshLine ? <NavBarRefreshLine /> : null}
+          </SafeAreaView>
         </View>
-        {tabsInTopBar ? null : tabStrip}
-        {showRefreshLine ? <NavBarRefreshLine /> : null}
-      </SafeAreaView>
+      </GestureDetector>
     </View>
   )
 }
 
 const barStyles = StyleSheet.create({
-  group: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginHorizontal: spacing.xs
-  },
-  statusRow: {
-    alignItems: 'center',
-    paddingVertical: spacing.xs
-  },
-  // The session chrome already draws the background and the line under the tabs.
+  // The session chrome already draws the background.
   inChrome: {
     backgroundColor: 'transparent',
     borderBottomWidth: 0
-  }
+  },
+  titleMenu: { maxWidth: '100%' },
+  statusRow: { alignItems: 'center', paddingVertical: spacing.xs }
 })

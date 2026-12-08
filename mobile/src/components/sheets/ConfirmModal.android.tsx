@@ -1,7 +1,6 @@
 import { AlertDialog, Host, Text, TextButton } from '@expo/ui/jetpack-compose'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { ConfirmModalProps } from './ConfirmContent'
 import { DrawnConfirmModal } from './DrawnConfirmModal'
 import { DIALOG_HOST_STYLE, DIALOG_TITLE_STYLE } from './native-dialog-host'
@@ -26,16 +25,18 @@ function ConfirmAlertDialog({
   destructive = false,
   onConfirm,
   onCancelPress,
-  onCancel
+  onCancel,
+  dismissible
 }: ConfirmModalProps) {
   const t = useMobileTranslation()
   const scheme = useMobileColorScheme()
+  const colors = useMobileColors()
   if (!visible) {
     return null
   }
   return (
     <Host matchContents colorScheme={scheme} style={DIALOG_HOST_STYLE}>
-      <AlertDialog onDismissRequest={onCancel}>
+      <AlertDialog onDismissRequest={dismissible === false ? NO_DISMISS : onCancel}>
         <AlertDialog.Title>
           <Text style={DIALOG_TITLE_STYLE}>{title}</Text>
         </AlertDialog.Title>
@@ -72,3 +73,6 @@ function ConfirmAlertDialog({
     </Host>
   )
 }
+
+// Back and a tap outside leave a confirm that only an answer may close.
+const NO_DISMISS = (): void => {}

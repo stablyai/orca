@@ -1,14 +1,17 @@
 // Initialize agy from a disposable folder, to ask what it can serve without starting a chat.
 
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import {
   createAcpAgentConnection,
   type AcpAgentConnection
 } from '../acp/process/acp-agent-connection'
+import { ORCA_ACP_CLIENT_INFO } from '../acp/launch/acp-client-info'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { runAgentModelCatalogSession } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { waitForProviderExitUntil } from '../provider-process/provider-process-exit-deadline'
+
+// A close can return before agy's exit is seen; a check that answered still waits for that proof.
+const EXIT_PROOF_WAIT_MS = 5_000
 
 type ProbeLaunch = {
   command: string
@@ -24,6 +27,12 @@ type InitializeOutcome = {
   failure: unknown
 }
 
+type ProbeHome = {
+  stateDirectory: string
+  sourceHome?: string
+  includeUserGatewayConfig?: boolean
+}
+
 type InitializeCheck = (
   connection: AcpAgentConnection,
   initialized: InitializeResponse,
@@ -31,30 +40,42 @@ type InitializeCheck = (
 ) => Promise<void>
 
 async function initializeFromDisposableFolder(
-  launch: (folder: string) => ProbeLaunch,
+  launch: ProbeLaunch,
   timeoutMs: number,
-  signal: AbortSignal | undefined,
-  check: InitializeCheck | undefined
+  home: ProbeHome,
+  check: InitializeCheck
 ): Promise<InitializeOutcome> {
-  const folder = await mkdtemp(join(tmpdir(), 'orca-antigravity-probe-'))
+  const folder = await agyDiscoveryFolder(home.stateDirectory)
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
+    const args = [
+      ...launch.args,
+      ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
+        includeUserGatewayConfig: home.includeUserGatewayConfig
+      }))
+    ]
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
-        connection = createAcpAgentConnection({ ...launch(folder), cwd: folder })
+        connection = createAcpAgentConnection(
+          { ...launch, args, cwd: folder.path },
+          { clientInfo: ORCA_ACP_CLIENT_INFO }
+        )
         return connection
       },
       async (started) => {
         const response = await started.initialize()
-        await check?.(started, response, folder)
+        await check(started, response, folder.path)
         return response
       },
-      { label: 'Antigravity', timeoutMs, ...(signal ? { signal } : {}) }
+      { label: 'Antigravity', timeoutMs }
     )
   } catch (error) {
     outcome.failed = true
     outcome.failure = error
+  }
+  if (connection && !connection.exited) {
+    await waitForProviderExitUntil(connection, EXIT_PROOF_WAIT_MS)
   }
   if (connection && !connection.exited) {
     outcome.failure = new Error(
@@ -62,21 +83,22 @@ async function initializeFromDisposableFolder(
       outcome.failed ? { cause: outcome.failure } : undefined
     )
     outcome.failed = true
+    connection.onExit(() => void folder.remove())
+  } else {
+    await folder.remove()
   }
-  // Windows single-file runtimes can briefly retain DLLs they unpacked into this folder.
-  await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   return outcome
 }
 
 /** Initializes from a disposable folder, then runs `check` there within the same deadline; rejects
  *  unless agy's exit is proven afterwards. */
 export async function initializeAntigravityAcp(
-  launch: (folder: string) => ProbeLaunch,
+  launch: ProbeLaunch,
   timeoutMs: number,
-  signal?: AbortSignal,
-  check?: InitializeCheck
+  home: ProbeHome,
+  check: InitializeCheck
 ): Promise<InitializeResponse> {
-  const outcome = await initializeFromDisposableFolder(launch, timeoutMs, signal, check)
+  const outcome = await initializeFromDisposableFolder(launch, timeoutMs, home, check)
   if (outcome.failed || !outcome.initialized) {
     throw outcome.failure
   }

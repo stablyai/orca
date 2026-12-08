@@ -4,6 +4,8 @@ import {
   Circle,
   CircleCheck,
   CircleDot,
+  CircleMinus,
+  CircleX,
   ListChecks
 } from '../../../../components/icons/app-icons'
 import {
@@ -16,14 +18,15 @@ import {
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
 import { nativeChatTaskListCopy } from './native-chat-task-list-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import {
-  toolStyles as styles,
+  toolStylesSheet,
   toolType
 } from '../../transcript/tool-results/mobile-native-chat-tool-styles'
 import { useMobileNativeChatDisclosure } from '../../transcript/viewport/mobile-native-chat-disclosure-store'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** Content plus occurrence is the only identity the providers give these entries. */
 function occurrenceKeyed<T>(items: readonly T[], content: (item: T) => string): [T, string][] {
@@ -36,6 +39,14 @@ function occurrenceKeyed<T>(items: readonly T[], content: (item: T) => string): 
   })
 }
 
+const TASK_ICONS = {
+  completed: CircleCheck,
+  in_progress: CircleDot,
+  skipped: CircleMinus,
+  failed: CircleX,
+  pending: Circle
+} as const
+
 function TaskRow({
   task,
   label,
@@ -45,17 +56,21 @@ function TaskRow({
   label?: string
   fontScale: number
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(toolStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const copy = nativeChatTaskListCopy(t)
   const statusWord = {
     completed: copy.completed,
     in_progress: copy.inProgress,
-    pending: copy.pending
+    pending: copy.pending,
+    skipped: copy.skipped,
+    failed: copy.failed
   }
-  const Icon =
-    task.status === 'completed' ? CircleCheck : task.status === 'in_progress' ? CircleDot : Circle
+  const Icon = TASK_ICONS[task.status]
   const active = task.status === 'in_progress'
+  const iconColor =
+    task.status === 'failed' ? colors.statusRed : active ? colors.textPrimary : colors.textMuted
   return (
     <View
       style={styles.taskRow}
@@ -65,18 +80,14 @@ function TaskRow({
       })}
     >
       <View style={[styles.taskIcon, { height: toolType(fontScale).row.lineHeight }]}>
-        <Icon
-          size={14 * fontScale}
-          color={active ? colors.textPrimary : colors.textMuted}
-          strokeWidth={2}
-        />
+        <Icon size={14 * fontScale} color={iconColor} strokeWidth={2} />
       </View>
       <Text
         style={[
           styles.taskText,
           toolType(fontScale).row,
           active && styles.taskActive,
-          !label && task.status === 'completed' && styles.struck
+          !label && (task.status === 'completed' || task.status === 'skipped') && styles.struck
         ]}
       >
         {label ?? nativeChatTaskLabel(task)}
@@ -92,7 +103,7 @@ export function MobileNativeChatChecklist({
   list: TaskList
   fontScale: number
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(toolStylesSheet)
   const t = useMobileTranslation()
   return list.tasks.length === 0 ? (
     <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
@@ -116,7 +127,8 @@ function FullList({
   fontScale: number
   disclosureKey?: string
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(toolStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   return (
@@ -127,12 +139,12 @@ function FullList({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
-        <View style={open ? styles.caretOpen : undefined}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-        </View>
         <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
           {nativeChatTaskListCopy(t).showAll}
         </Text>
+        <View style={open ? styles.caretOpen : undefined}>
+          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        </View>
       </Pressable>
       {open ? <OpenedChecklist list={list} fontScale={fontScale} /> : null}
     </View>
@@ -159,7 +171,8 @@ export function MobileNativeChatTaskList({
   fontScale: number
   disclosureKey?: string
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(toolStylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const completed = nativeChatCompletedTaskCount(list)
   const copy = nativeChatTaskListCopy(t, { completed, total: list.tasks.length })

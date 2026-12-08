@@ -1,11 +1,19 @@
 import { useRef } from 'react'
-import type { PickerListDrawerProps, PickerListItem } from './DrawnPickerListDrawer'
+import {
+  DrawnPickerListDrawer,
+  type PickerListDrawerProps,
+  type PickerListItem
+} from './DrawnPickerListDrawer'
 import { NativeSinglePicker } from './NativeSinglePicker'
 
 export type { PickerListDrawerProps, PickerListItem } from './DrawnPickerListDrawer'
 
-/** The platform's pick-one sheet or dialog. */
+/** The platform's pick-one sheet or dialog; an action row stays drawn, as neither holds one. */
 export function PickerListDrawer<T extends PickerListItem>(props: PickerListDrawerProps<T>) {
+  return props.action ? <DrawnPickerListDrawer {...props} /> : <NativePickerListDrawer {...props} />
+}
+
+function NativePickerListDrawer<T extends PickerListItem>(props: PickerListDrawerProps<T>) {
   // The pick-time onSelect: the owner may clear what it closes over once the sheet closes.
   const picked = useRef<{ item: T; onSelect: (item: T) => void } | null>(null)
   const renderIcon = props.renderIcon

@@ -5,9 +5,8 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TABS, HOME_TAB_ICONS, homeTabLabels, type HomeTabId } from '../tabs/home-tabs'
 import { useMobileHomeController } from '../use-mobile-home-controller'
 import { materialSymbol, sfSymbol } from '../../components/icons/platform-symbol-names'
@@ -35,7 +34,8 @@ function badgeText(count: number): string | undefined {
 /** Home's native tab bar: UITabBarController (Liquid Glass on iOS 26) or Material 3 navigation bar. */
 export function MobileHomeNativeTabs() {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const seeAllAgents = useCallback(() => router.navigate(AGENTS_HREF), [router])
@@ -95,6 +95,6 @@ export function MobileHomeNativeTabs() {
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  fill: { flex: 1, backgroundColor: colors.bgBase }
+const stylesSheet = themedStyleSheet((colors) => ({
+  fill: { flex: 1, backgroundColor: colors.groupedPage }
 }))

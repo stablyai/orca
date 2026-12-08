@@ -9,8 +9,12 @@ export function DrawnActionSheetModal({
   titleAccessibilityLabel,
   message,
   headerIcon,
+  centeredTitle,
+  subtitle,
+  subtitleAccessibilityLabel,
   groupDestructive,
   actions,
+  cancelLabel,
   onClose,
   onAfterClose
 }: ActionSheetModalProps) {
@@ -44,8 +48,12 @@ export function DrawnActionSheetModal({
         titleAccessibilityLabel={titleAccessibilityLabel}
         message={message}
         headerIcon={headerIcon}
+        centeredTitle={centeredTitle}
+        subtitle={subtitle}
+        subtitleAccessibilityLabel={subtitleAccessibilityLabel}
         groupDestructive={groupDestructive}
         actions={sequencedActions}
+        cancelLabel={cancelLabel}
         onClose={onClose}
       />
     </BottomDrawer>

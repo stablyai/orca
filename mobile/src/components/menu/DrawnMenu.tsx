@@ -3,7 +3,7 @@ import { View, type HostInstance } from 'react-native'
 import { ChevronRight } from '../icons/app-icons'
 import { PullDownMenu } from '../nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
-import { colors } from '../../theme/mobile-theme'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   isMenuSubmenu,
   visibleMenuGroups,
@@ -19,6 +19,7 @@ function submenuKeyOf(groupIndex: number, item: MenuSubmenu): string {
 
 /** The drawn pull-down, for web and for menus whose rows show more than a native menu can. */
 export function DrawnMenu({ groups, children, onOpenChange, style, testID }: NativeMenuProps) {
+  const colors = useMobileColors()
   const anchorRef = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
   // The key, not the object: its actions must come from the current groups, which can change while open.

@@ -4,6 +4,7 @@ import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
 /** Another surface's own look for the question card. */
 export type NativeChatQuestionCardLook = {
@@ -11,7 +12,7 @@ export type NativeChatQuestionCardLook = {
   frameClassName?: string
   /** Emphasis on the bordered body. */
   surfaceClassName?: string
-  /** A line above the question inside the body (who asks, and that it waits on you). */
+  /** A line below the band question (who asks, and that it waits on you). */
   header?: React.ReactNode
   /** Draws the question's words in place of the plain heading (an item clamps a long ask). */
   renderQuestion?: (content: string) => React.ReactNode
@@ -48,6 +49,11 @@ export type NativeChatQuestionCardProps = {
   /** Another surface's own look for the card (an item page's open question). */
   look?: NativeChatQuestionCardLook
   draft?: NativeChatQuestionCardDraft
+  /** The prompt's identity in its chat, so a half-made answer survives the chat view being released. */
+  memoryKey?: string
+  /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
+  joinedAbove?: React.ReactNode
+  attachments?: NativeChatQuestionAttachments
 }
 
 /** Reports the card's picks and words to its draft as they change. */

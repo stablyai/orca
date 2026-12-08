@@ -1,10 +1,18 @@
+import { useBrowserAnnotateKeys } from '../host-guest/input/use-browser-annotate-keys'
 import { useEffect } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
-import type { GrabIntent } from '../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
+import {
+  browserGuestToolKeyFromEvent,
+  isBrowserGrabActionKey,
+  isBrowserGuestToolKey,
+  type BrowserAnnotateToolKey,
+  type GrabIntent
+} from '../../../../../shared/browser/element-grab/browser-grab-types'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import type { BrowserGuestToolsTransport } from './browser-guest-tools-transport'
@@ -20,7 +28,12 @@ export function useBrowserGrabShortcuts({
   toolsDisabled = false,
   startGrabIntent,
   handleGrabActionShortcut,
-  grabIsInteractive
+  hasSelectedElements = false,
+  onCopySelection,
+  onCutSelection,
+  onNavigateSelection,
+  grabIsInteractive,
+  palette
 }: {
   enabled?: boolean
   transport: Pick<BrowserGuestToolsTransport, 'onGrabModeToggle' | 'onGrabActionShortcut'>
@@ -31,7 +44,12 @@ export function useBrowserGrabShortcuts({
   toolsDisabled?: boolean
   startGrabIntent: (intent: GrabIntent) => void
   handleGrabActionShortcut: (key: 'c' | 's') => void
+  hasSelectedElements?: boolean
+  onCopySelection?: () => boolean
+  onCutSelection?: () => boolean
+  onNavigateSelection?: (direction: BrowserDomNavDirection) => void
   grabIsInteractive: boolean
+  palette?: { isActive: boolean; active: boolean; onToolKey: (key: BrowserAnnotateToolKey) => void }
 }): void {
   const keybindings = useAppStore((state) => state.keybindings)
 
@@ -72,6 +90,9 @@ export function useBrowserGrabShortcuts({
         return
       }
       e.preventDefault()
+      if (intent === 'copy' && grabIsInteractive && hasSelectedElements && onCopySelection?.()) {
+        return
+      }
       startGrabIntent(intent)
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -80,10 +101,100 @@ export function useBrowserGrabShortcuts({
     chromeShortcutScope,
     enabled,
     grabIsInteractive,
+    hasSelectedElements,
     keybindings,
     markupIsActive,
+    onCopySelection,
     startGrabIntent,
     toolsDisabled,
+    workspaceId
+  ])
+
+  // Cmd/Ctrl+X cuts active multi-selected elements; arrows navigate DOM hierarchy off editable targets.
+  useEffect(() => {
+    if (!enabled || !grabIsInteractive || chromeShortcutScope === 'inactive') {
+      return
+    }
+    const shortcutPlatform = getShortcutPlatform()
+    const isMac = shortcutPlatform === 'darwin'
+    const handleKeyDown = (e: KeyboardEvent): void => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        isEditableKeyboardTarget(e.target) ||
+        // Another split's or the floating panel's picker owns its own arrows and cut.
+        !browserChromeShortcutOwnsEvent(chromeShortcutScope, e, workspaceId)
+      ) {
+        return
+      }
+      const element =
+        e.target && typeof e.target === 'object' && 'closest' in e.target
+          ? (e.target as { closest: (selector: string) => unknown })
+          : null
+      const primaryMod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+      if (
+        primaryMod &&
+        !e.altKey &&
+        !e.shiftKey &&
+        !e.repeat &&
+        browserGuestToolKeyFromEvent(e) === 'x' &&
+        hasSelectedElements &&
+        window.getSelection()?.isCollapsed !== false
+      ) {
+        if (onCutSelection?.()) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+        return
+      }
+      if (
+        !onNavigateSelection ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        e.getModifierState?.('AltGraph')
+      ) {
+        return
+      }
+      if (
+        element?.closest(
+          '[role="slider"], [role="menu"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"], [data-slot="browser-annotation-tray"], [data-slot="dialog-content"]'
+        )
+      ) {
+        return
+      }
+      const direction: BrowserDomNavDirection | null =
+        e.key === 'ArrowUp'
+          ? 'up'
+          : e.key === 'ArrowDown'
+            ? 'down'
+            : e.key === 'ArrowLeft' && !element?.closest('[data-browser-annotate-palette]')
+              ? 'left'
+              : e.key === 'ArrowRight' && !element?.closest('[data-browser-annotate-palette]')
+                ? 'right'
+                : null
+      if (!direction) {
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      // Why: held arrow autorepeats would flood the serial remote browser input queue ahead of page input.
+      if (e.repeat) {
+        return
+      }
+      onNavigateSelection(direction)
+    }
+    addAppKeyListener('keydown', handleKeyDown)
+    return () => removeAppKeyListener('keydown', handleKeyDown)
+  }, [
+    chromeShortcutScope,
+    enabled,
+    grabIsInteractive,
+    hasSelectedElements,
+    onCutSelection,
+    onNavigateSelection,
     workspaceId
   ])
 
@@ -95,6 +206,9 @@ export function useBrowserGrabShortcuts({
     return transport.onGrabModeToggle((tabId, intent) => {
       // Why: a guest can hold keyboard focus under the markup overlay, whose toolbar disables both tools.
       if (tabId === browserTabId && !markupIsActive && (!toolsDisabled || grabIsInteractive)) {
+        if (intent === 'copy' && grabIsInteractive && hasSelectedElements && onCopySelection?.()) {
+          return
+        }
         startGrabIntent(intent)
       }
     })
@@ -102,14 +216,16 @@ export function useBrowserGrabShortcuts({
     browserTabId,
     enabled,
     grabIsInteractive,
+    hasSelectedElements,
     markupIsActive,
+    onCopySelection,
     startGrabIntent,
     toolsDisabled,
     transport
   ])
 
   useEffect(() => {
-    if (!enabled || !grabIsInteractive) {
+    if (!enabled || !grabIsInteractive || palette) {
       return
     }
     const handleKeyDown = (e: KeyboardEvent): void => {
@@ -119,7 +235,17 @@ export function useBrowserGrabShortcuts({
       if (e.metaKey || e.ctrlKey || e.altKey) {
         return
       }
-      const key = e.key.toLowerCase()
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.keyCode === 229 ||
+        e.shiftKey ||
+        e.getModifierState?.('AltGraph') ||
+        !browserChromeShortcutOwnsEvent(chromeShortcutScope, e, workspaceId)
+      ) {
+        return
+      }
+      const key = browserGuestToolKeyFromEvent(e)
       if (key !== 'c' && key !== 's') {
         return
       }
@@ -129,17 +255,51 @@ export function useBrowserGrabShortcuts({
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [enabled, grabIsInteractive, handleGrabActionShortcut])
+  }, [
+    enabled,
+    grabIsInteractive,
+    handleGrabActionShortcut,
+    palette,
+    chromeShortcutScope,
+    workspaceId
+  ])
 
   useEffect(() => {
-    if (!enabled || !grabIsInteractive) {
+    if (!enabled || !grabIsInteractive || palette) {
       return
     }
     return transport.onGrabActionShortcut(({ browserPageId, key }) => {
       if (browserPageId !== browserTabId) {
         return
       }
-      handleGrabActionShortcut(key)
+      if (key === 'cut') {
+        onCutSelection?.()
+        return
+      }
+      if (isBrowserGuestToolKey(key) && isBrowserGrabActionKey(key)) {
+        handleGrabActionShortcut(key)
+      }
     })
-  }, [browserTabId, enabled, grabIsInteractive, handleGrabActionShortcut, transport])
+  }, [
+    browserTabId,
+    enabled,
+    grabIsInteractive,
+    handleGrabActionShortcut,
+    onCutSelection,
+    transport,
+    palette
+  ])
+  useBrowserAnnotateKeys({
+    browserTabId,
+    isActive: enabled && palette?.isActive === true,
+    grabIsInteractive,
+    markupIsActive,
+    annotateToolOn: palette?.active ?? false,
+    handleAnnotateToolKey: palette?.onToolKey ?? ignoreToolKey,
+    handleGrabActionShortcut,
+    onCutSelection,
+    transport
+  })
 }
+
+function ignoreToolKey(): void {}

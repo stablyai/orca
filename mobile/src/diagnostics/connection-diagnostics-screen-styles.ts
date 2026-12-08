@@ -1,33 +1,14 @@
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
-import { listStyleMetrics as metrics } from '../components/list/list-style-metrics'
+import { LIST_ROW_PADDING } from '../components/list/ListGroup'
 
-export const connectionDiagnosticsScreenStyles = themedStyleSheet(() => ({
+export const connectionDiagnosticsScreenStylesSheet = themedStyleSheet((colors) => ({
   content: { flex: 1 },
-  hostPicker: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginBottom: spacing.md
-  },
-  hostChip: {
-    paddingVertical: spacing.xs + 2,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
-  },
-  hostChipActive: {
-    backgroundColor: colors.groupedSurface,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  },
-  hostChipText: { fontSize: typography.metaSize, color: colors.textSecondary, maxWidth: 160 },
-  hostChipTextActive: { color: colors.textPrimary, fontWeight: '600' },
-  group: { marginBottom: spacing.lg },
-  log: {
-    backgroundColor: colors.groupedSurface,
-    borderWidth: 0,
-    borderRadius: metrics.groupRadius
-  },
-  emptyText: { fontSize: typography.metaSize, color: colors.textMuted, lineHeight: 18 }
+  log: { flex: 1, marginTop: spacing.lg },
+  emptyText: {
+    fontSize: typography.metaSize,
+    color: colors.textMuted,
+    lineHeight: 18,
+    paddingHorizontal: LIST_ROW_PADDING
+  }
 }))

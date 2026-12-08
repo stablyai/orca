@@ -1,6 +1,5 @@
 import { ChevronLeft, MoreHorizontal } from '../../../components/icons/app-icons'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import { NavBar, NavBarTitleButton } from '../../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
@@ -12,6 +11,8 @@ type Props = {
   /** The current file's name, or null before a file is showing. */
   fileName: string | null
   subtitle: string
+  /** Before the subtitle, cut first when the line runs long. */
+  subtitleLead?: string
   onBack: () => void
   onOpenFiles: () => void
 }
@@ -20,11 +21,11 @@ export function MobileDiffReviewHeader({
   actions,
   fileName,
   subtitle,
+  subtitleLead,
   onBack,
   onOpenFiles
 }: Props) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
   return (
     <NavBar
       leading={
@@ -39,7 +40,9 @@ export function MobileDiffReviewHeader({
             center: (
               <NavBarTitleButton
                 title={fileName}
+                fileTitle
                 subtitle={subtitle}
+                subtitleLead={subtitleLead}
                 onPress={onOpenFiles}
                 accessibilityLabel={t(
                   'components.diffReviewHeader.jumpToFile',

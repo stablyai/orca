@@ -1,7 +1,9 @@
 import { useAppStore } from '../../store'
+import { attachHiddenVmCheckoutsToMain } from './vm-create-hidden-checkouts'
 
 /** Mirror VM lifecycle status (suspend, resume, cleanup) so host health reads it live. */
 export function registerEphemeralVmLifecycleIpcBridge(unsubs: (() => void)[]): void {
+  attachHiddenVmCheckoutsToMain()
   const api = window.api?.ephemeralVm
   if (!api?.listRuntimes) {
     return

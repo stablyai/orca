@@ -37,7 +37,7 @@ import type { CodexStructuredNotificationRetry } from '../session-lifecycle/code
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
-import { codexAcceptedSend } from '../journal/codex-structured-journal-translation-turns'
+import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -73,11 +73,9 @@ export async function acquireCodexStructuredSession(input: {
   const dispatchEchoes = createCodexDispatchEchoes(
     () => deps.onHeldSendsChanged?.({ sessionId }),
     (clientMessageId, providerIdentity) =>
-      deps.onDispatchSettledLate?.({
-        sessionId,
-        clientMessageId,
-        ...codexAcceptedSend(sessionId, providerIdentity, dispatchEchoes.sentVia(clientMessageId))
-      })
+      deps.onDispatchSettledLate?.(
+        codexEchoedSend(sessionId, clientMessageId, providerIdentity, dispatchEchoes)
+      )
   )
   let account: AgentSessionAccountKind | undefined
   // Frame row identities include this generation.
@@ -234,13 +232,9 @@ export async function acquireCodexStructuredSession(input: {
     )
     acquisition.connection = connection
     if (connection.pauseReading && connection.resumeReading) {
-      unbindReadingControl = acquireInput.events?.bindReadingControl?.({
-        pauseReading: connection.pauseReading,
-        resumeReading: () => {
-          connection.resumeReading?.()
-          notificationRetries.retry(sessionId, connection)
-        }
-      })
+      unbindReadingControl = acquireInput.events?.bindReadingControl?.(
+        notificationRetries.readingControl(sessionId, connection)
+      )
     }
     acquisitions.assertCurrent(sessionId, attempt)
     const process = await spawnIdentity.read(connection.pid)

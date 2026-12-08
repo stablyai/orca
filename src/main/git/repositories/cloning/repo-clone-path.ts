@@ -1,6 +1,6 @@
 import { isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
 import type { Stats } from 'node:fs'
-import { lstat, mkdir, rm } from 'node:fs/promises'
+import { lstat, mkdir, rm, stat } from 'node:fs/promises'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
@@ -17,10 +17,10 @@ type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
 function cloneSourcePath(url: string): { path: string; windows: boolean } {
-  const source = url.replace(/\.git\/?$/, '')
-  if (/^[A-Za-z]:[\\/]/.test(source) || source.startsWith('\\\\')) {
-    return { path: source, windows: true }
+  if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
+    return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
+  const source = url.replace(/\.git\/?$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined
@@ -46,7 +46,11 @@ export function deriveCloneOwnerFromUrl(url: string): string | null {
   const { path, windows } = cloneSourcePath(url)
   const pathOps = windows ? win32 : posix
   const repoPath = windows ? path : path.replace(/^[a-z][\w+.-]*:\/\/[^/]*/i, '')
-  const owner = pathOps.basename(pathOps.dirname(repoPath))
+  const parentPath = pathOps.dirname(repoPath)
+  // Azure DevOps URL remotes (https or on-prem ssh://) put a `_git` route marker between the project
+  // and the repository; a local or scp path's real `_git` folder stays the owner.
+  const underGitMarker = repoPath !== path && posix.basename(parentPath).toLowerCase() === '_git'
+  const owner = pathOps.basename(underGitMarker ? posix.dirname(parentPath) : parentPath)
   return owner && owner !== '.' && owner !== '..' && !owner.includes(':') ? owner : null
 }
 
@@ -104,6 +108,18 @@ export function getClonePathComparisonKey(clonePath: string): string {
   return normalizeRuntimePathForComparison(resolvedClonePath)
 }
 
+/** Creates the parent folder for a clone or new project; fresh installs may lack it. */
+export async function ensureCloneDestination(destination: string): Promise<void> {
+  try {
+    await mkdir(destination, { recursive: true })
+  } catch (error) {
+    // Windows reports EPERM for an existing drive root such as R:\.
+    if (!(await stat(destination).catch(() => null))?.isDirectory()) {
+      throw error
+    }
+  }
+}
+
 export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneTarget> {
   try {
     await mkdir(clonePath, { recursive: false })
@@ -121,7 +137,8 @@ export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneT
 
 export async function cleanupClaimedCloneTarget(
   clonePath: string,
-  claimedTarget: ClaimedCloneTarget
+  claimedTarget: ClaimedCloneTarget,
+  strict = false
 ): Promise<void> {
   if (!claimedTarget.canCleanup || !claimedTarget.ownedDirectoryIdentity) {
     return
@@ -140,11 +157,19 @@ export async function cleanupClaimedCloneTarget(
     ) {
       return
     }
-  } catch {
+  } catch (error) {
+    if (strict && !isErrnoCode(error, 'ENOENT')) {
+      throw error
+    }
     return
   }
 
-  await rm(clonePath, { recursive: true, force: true }).catch(() => {})
+  const cleanup = rm(clonePath, {
+    recursive: true,
+    force: true,
+    ...(strict ? { maxRetries: 8, retryDelay: 150 } : { maxRetries: 0 })
+  })
+  await (strict ? cleanup : cleanup.catch(() => {}))
 }
 
 function cloneDirectoryIdentity(stats: Stats): CloneDirectoryIdentity {

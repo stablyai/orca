@@ -119,3 +119,5 @@ export const dialogDismissResultSchema = z.strictObject({ dismissed: z.boolean()
 export type BridgeDialogAnswer = z.infer<typeof dialogShowResultSchema>
 
 export const dialogResultSchema = z.union([dialogShowResultSchema, dialogDismissResultSchema])
+
+export const BRIDGE_DIALOG_VERB_SCHEMAS = { params: dialogParamsSchema, result: dialogResultSchema }

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { versionSchema } from '../protocol/bridge-frame-fields'
 
 /** The page's top bar drawn by the shell: the system nav bar on iOS, the Material top app bar on Android. */
 
@@ -99,3 +100,12 @@ export type BridgePageHeaderContent = z.infer<typeof BridgePageHeaderContentSche
 export type BridgePageHeader = z.infer<typeof BridgePageHeaderSchema>
 export type BridgePageHeaderAction = BridgePageHeader['actions'][number]
 export type BridgePageHeaderMenuItem = z.infer<typeof menuItemSchema>
+
+// One press on the shell-drawn header. Sent only to a page holding a header claim, which knows the frame.
+export const BridgePageHeaderActionFrameSchema = z.object({
+  v: versionSchema,
+  type: z.literal(BRIDGE_PAGE_HEADER_ACTION_FRAME),
+  // Not `id`: that names an exchange, which a refused frame's salvage would try to settle.
+  actionId: BridgePageHeaderIdSchema,
+  revision: BridgePageHeaderRevisionSchema
+})

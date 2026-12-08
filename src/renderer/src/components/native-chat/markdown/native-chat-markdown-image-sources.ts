@@ -7,14 +7,14 @@ import rehypeSanitize from 'rehype-sanitize'
 import type { Root, RootContent } from 'hast'
 import {
   commentMarkdownSanitizeSchema,
-  commentMarkdownAllowedTagNames,
-  commentMarkdownUrlTransform
-} from '../../comment-markdown/comment-markdown-sanitize'
-import { remarkUnknownHtmlAsText } from '../../comment-markdown/comment-markdown-unknown-html-as-text'
+  commentMarkdownAllowedTagNames
+} from '../../../../../shared/markdown/comment-markdown-sanitize-schema'
+import { commentMarkdownUrlTransform } from '../../comment-markdown/comment-markdown-sanitize'
+import { remarkUnknownHtmlAsText } from '../../../../../shared/markdown/comment-markdown-unknown-html-as-text'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { commentMarkdownRemarkPlugins } from '../../comment-markdown/comment-markdown-remark-plugins'
-import { remarkChatMath } from '../../comment-markdown/chat-markdown-math'
+import { commentMarkdownRemarkPlugins } from '../../../../../shared/markdown/comment-markdown-remark-plugins'
+import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
 function sourceReader(visuals: boolean) {

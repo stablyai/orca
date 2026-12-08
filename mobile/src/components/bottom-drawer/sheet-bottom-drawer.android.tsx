@@ -6,7 +6,7 @@ import {
   RNHostView,
   type ModalBottomSheetRef
 } from '@expo/ui/jetpack-compose'
-import { colors, materialSeedColor, spacing } from '../../theme/mobile-theme'
+import { materialSeedColor, paletteForScheme, spacing } from '../../theme/mobile-theme'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { DIALOG_HOST_STYLE } from '../sheets/native-dialog-host'
 import { useBottomDrawerModalHost } from './bottom-drawer-modal-host-scope'
@@ -69,7 +69,7 @@ function MaterialBottomDrawer({
       <ModalBottomSheet
         ref={sheetRef}
         skipPartiallyExpanded
-        containerColor={colors.sheetSurface}
+        containerColor={paletteForScheme(scheme).sheetSurface}
         scrimColor={dimsBackground ? undefined : TRANSPARENT}
         sheetGesturesEnabled={dismissible}
         properties={dismissible ? DISMISSIBLE : HELD}

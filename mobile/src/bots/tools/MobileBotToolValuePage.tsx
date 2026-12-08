@@ -8,7 +8,7 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 
 export type ToolValueField = {
@@ -30,15 +30,18 @@ export function MobileBotToolValuePage(props: {
   /** Why these values can't be kept; Done stays off while there is one. */
   problem?: (values: string[]) => ToolValueProblem | null
   remove?: { label: string; onPress: () => void }
+  busy?: boolean
   onCancel: () => void
   onDone: (values: string[]) => void
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [values, setValues] = useState(props.initial)
   const [shown, setShown] = useState(false)
   const fields = props.fields(values)
   const problem = props.problem?.(values) ?? null
   const ready =
+    !props.busy &&
     problem === null &&
     fields.every(
       // A secret may be only spaces; a name may not.
@@ -53,8 +56,17 @@ export function MobileBotToolValuePage(props: {
     <>
       <SheetHeader
         title={props.title}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
-        trailing={{ label: t('common.done', 'Done'), onPress: done, disabled: !ready }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          onPress: props.onCancel,
+          disabled: props.busy
+        }}
+        trailing={{
+          label: t('common.done', 'Done'),
+          onPress: done,
+          disabled: !ready,
+          busy: props.busy
+        }}
       />
       <View style={styles.fields}>
         {fields.map((field, index) => (
@@ -68,6 +80,8 @@ export function MobileBotToolValuePage(props: {
             secureTextEntry={field.secret && !shown}
             keyboardType={field.url ? 'url' : undefined}
             maxLength={field.maxLength}
+            // Typing after Done would be dropped when the save lands and the page closes.
+            editable={!props.busy}
             autoCapitalize="none"
             autoCorrect={false}
             autoComplete="off"
@@ -104,6 +118,6 @@ export function MobileBotToolValuePage(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   fields: { marginTop: spacing.sm, gap: spacing.sm }
 }))

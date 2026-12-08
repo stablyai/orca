@@ -12,13 +12,13 @@ import {
 } from '../components/icons/app-icons'
 import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
 import { useNow } from '../hooks/use-now'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { botWaitTimeFormat } from '../../../src/shared/bots/bot-row-line'
 import { MobileStateButton, MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { DrawnMenu } from '../components/menu/DrawnMenu'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { LIST_LEADING_INSET, ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotAutomationRow } from '../../../src/shared/bots/bot-automation-rows'
@@ -26,10 +26,10 @@ import type { BotAutomationView } from '../../../src/shared/bots/bot-activity-sc
 import type { SheetBot } from './bot-sheet-operations'
 import { automationWhenText, automationWontFireNote } from './mobile-bot-sheet-copy'
 import { useBotAutomations } from './use-bot-automations'
-import { optionStyles } from './mobile-bot-option-styles'
-import { colors } from '../theme/mobile-theme'
+import { optionStylesSheet } from './mobile-bot-option-styles'
 import type { PresentAutomationSheet } from '../automations/AutomationSheets'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
 
 /** What an automation's ⋯ menu can do besides Run now and Delete; each is absent where it can't. */
 export type BotAutomationRowActions = {
@@ -50,10 +50,13 @@ function AutomationRow(props: {
   onRunNow: () => void
   onDelete: (() => void) | null
 }) {
+  const colors = useMobileColors()
+  const optionStyles = useThemedStyles(optionStylesSheet)
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { automation, failing } = props.row
   const { onEdit, onAskInChat, onViewRuns } = props.actions
-  const wontFire = automationWontFireNote(automation, props.bot)
+  const wontFire = automationWontFireNote(automation, props.bot, t, intlLocale)
   const Kind = hasAutomationSchedule(automation) ? Clock : Zap
   const menu: ActionSheetAction[][] = [
     [
@@ -117,8 +120,9 @@ function AutomationRow(props: {
     <DrawnMenu groups={menu}>
       {(openMenu) => (
         <ListRow
+          emphasis="content"
           title={automation.name}
-          subtitle={automationWhenText(automation, automation.enabled)}
+          subtitle={automationWhenText(automation, automation.enabled, t)}
           subtitleNote={
             props.row.needsSignIn
               ? {
@@ -163,21 +167,21 @@ function WaitRow(props: {
   disabled: boolean
   onCancel: () => void
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { automation } = props.row
   const by = automation.once?.by
   return (
     <ListRow
+      emphasis="content"
       title={automation.name}
       leading={<Hourglass {...KIND_GLYPH} color={colors.textSecondary} />}
       subtitle={
         by === undefined
           ? t('bots.waits.noDeadline', 'No deadline')
           : t('bots.waits.until', 'Until {{time}}', {
-              time: new Intl.DateTimeFormat(
-                getUiIntlLocale(),
-                botWaitTimeFormat(by, props.now)
-              ).format(by)
+              time: new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(by, props.now)).format(by)
             })
       }
       accessory={
@@ -212,7 +216,7 @@ export function MobileBotAutomationsTab(props: {
   /** The host answers: off, the switches and Run now are too. */
   online: boolean
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { present } = props.actions
   const now = useNow(60_000)

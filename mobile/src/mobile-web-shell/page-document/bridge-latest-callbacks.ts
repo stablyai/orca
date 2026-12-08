@@ -22,6 +22,8 @@ export function latestBridgeCallbacks(args: { readonly current: MobileWebShellBr
     onPageSwapSafe: (safe, round) => args.current.onPageSwapSafe(safe, round),
     onTerminalKeyRailClaim: (claimed, inputOwner, toolbar) =>
       args.current.onTerminalKeyRailClaim(claimed, inputOwner, toolbar),
-    onPageHeader: (header) => args.current.onPageHeader(header)
+    onPageHeader: (header) => args.current.onPageHeader(header),
+    onConnectorReturnClaim: (sources, reassert) =>
+      args.current.onConnectorReturnClaim?.(sources, reassert)
   } satisfies Partial<BridgeHostOptions>
 }

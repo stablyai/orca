@@ -1,7 +1,8 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo } from 'react'
+import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,10 @@ import {
 import { useBotAvatarLook } from './bot-avatar-image'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import {
+  botGroupSavedTurnNoReplyKind,
+  botGroupSavedTurnStatus,
+  botGroupTurnHasSavedEnd,
+  type BotGroupMessage,
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../shared/bots/bot-group'
@@ -28,19 +33,28 @@ import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import { useNativeChatFileLinkClick } from '../native-chat/links/actions/use-native-chat-file-link-click'
+import {
+  useNativeChatExplicitFileOpener,
+  useNativeChatFileLinkClick
+} from '../native-chat/links/actions/use-native-chat-file-link-click'
 import { useRecheckNativeChatFileLinksWhenSettled } from '../native-chat/links/actions/use-native-chat-file-link-existence'
-import { NativeChatLinkClickContext } from '../native-chat/links/actions/native-chat-link-click-context'
+import { NativeChatLinkProviders } from '../native-chat/links/actions/NativeChatLinkProviders'
 import { NativeChatBotAnswerContext } from '../native-chat/messages/rows/native-chat-bot-answer-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
+import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
+import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 const noItems: never[] = []
 export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
+  groupId,
+  threadId,
   turn,
+  line,
+  detached,
   session,
   onStop,
   onReply,
@@ -53,7 +67,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
 }: {
   /** The group's host, which runs its members. */
   hostId: ExecutionHostId
+  groupId?: string
+  threadId?: string
   turn: Turn
+  line?: BotGroupMessage
+  detached?: true
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
@@ -65,10 +83,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   onStop: (botId: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (element: HTMLElement) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
-  const [expanded, setExpanded] = useState(false)
   const bot = useMemo(
     () => ({
       hostId,
@@ -83,34 +100,65 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const { src, outfit } = useBotAvatarLook(bot)
   const submissions = session?.submissions ?? noItems
   const readTurn = session?.groupTurnItems
-  const items = useMemo(
+  const journalItems = useMemo(
     () => turn.frozenItems ?? readTurn?.(turn.operationId, turn.workerDispatchIds) ?? noItems,
     [turn.frozenItems, turn.operationId, turn.workerDispatchIds, readTurn]
   )
+  const { items, expanded, toggleExpanded } = useBotGroupTurnRows({
+    hostId,
+    groupId,
+    threadId,
+    operationId: turn.operationId,
+    hasFrozenItems: turn.frozenItems !== undefined,
+    journalItems
+  })
+  const canHide = Boolean(line || detached)
+  const quiet = useMemo(
+    () => canHide && isQuietBotGroupWake(turn, items, detached),
+    [canHide, turn, items, detached]
+  )
   const canonical = items.find((item) => item.body.kind === 'turn')
   const lifecycle = canonical?.body.kind === 'turn' ? canonical.body : null
+  const settledLifecycle = lifecycle && lifecycle.state !== 'running' ? lifecycle : null
   const submission = submissions.find(
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )
   const queued = session?.queuedMessages.holds(turn.operationId)
-  const working = !turn.revoked && lifecycle?.state === 'running'
+  const finished = botGroupTurnHasSavedEnd(turn)
+  const working = !finished && !turn.revoked && lifecycle?.state === 'running'
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
     (submission?.dispatchState === 'rejected' ? submission.reason : null)
+  const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
+  const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(
-    () => ({
-      thinking: false,
-      startedAt: lifecycle?.startedAt ?? null,
-      workedSeconds:
-        lifecycle && lifecycle.state !== 'running'
-          ? (lifecycle.durationMs ??
-              (lifecycle.completedAt !== undefined && lifecycle.startedAt !== undefined
-                ? lifecycle.completedAt - lifecycle.startedAt
-                : 0)) / 1000
-          : null,
-      verdict: lifecycle?.outcome
-    }),
-    [lifecycle]
+    () =>
+      settledLifecycle
+        ? {
+            thinking: false,
+            startedAt: settledLifecycle.startedAt ?? null,
+            workedSeconds:
+              (settledLifecycle.durationMs ??
+                (settledLifecycle.completedAt !== undefined &&
+                settledLifecycle.startedAt !== undefined
+                  ? settledLifecycle.completedAt - settledLifecycle.startedAt
+                  : 0)) / 1000,
+            verdict: settledLifecycle.outcome
+          }
+        : savedStatus && 'workedSeconds' in savedStatus
+          ? {
+              thinking: false,
+              startedAt: null,
+              workedSeconds: savedStatus.workedSeconds,
+              verdict: savedStatus.verdict
+            }
+          : {
+              thinking: false,
+              startedAt: lifecycle?.startedAt ?? null,
+              workedSeconds: null,
+              verdict: lifecycle?.outcome
+            },
+    [lifecycle, savedStatus, settledLifecycle]
   )
   const projection = useMemo(() => desktopStructuredTranscript.transcript(items), [items])
   const project = useMemo(() => createNativeChatMessageListProjection(), [])
@@ -122,11 +170,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () =>
       withBotGroupTurnAnswer(
         projected.conversation.filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer }
+        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply }
       ),
-    [projected.conversation, turn.operationId, turn.answer]
+    [projected.conversation, turn.operationId, turn.answer, turn.reply]
   )
-  useBotGroupTranscriptRows(roomRows, turn.operationId, messages)
+  useBotGroupTranscriptRows(roomRows, turn.operationId, quiet ? noItems : messages)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
   const openId = useNativeChatOpenSubagent(subagentKey)?.agentId ?? null
@@ -172,7 +220,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         turnDiffs: new Map(),
         isWorking: scope.working,
         lifecycleWorking: scope.working,
-        subagentHeads
+        subagentHeads,
+        botAnswers: true
       }),
     [
       scopeMessages,
@@ -197,6 +246,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     roomLinks.request,
     roomLinks.rootRef
   )
+  const openFile = useNativeChatExplicitFileOpener(files?.fileLinkContext ?? null)
   // A member's file paths resolve in its own folder; web links open from the room's tab.
   const onLinkClick = useCallback<CommentMarkdownLinkClickHandler>(
     (event, href) =>
@@ -212,15 +262,15 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     revealedDiff: null,
     taskListPredecessors: new Map(),
     expandedTurnIds: expandedKeys,
-    onToggleExpandedTurn: () => setExpanded(!expanded),
+    onToggleExpandedTurn: toggleExpanded,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
     readerAtEnd: () => true,
     onRevealDiff: () => {},
     actionablePromptIds: session?.hostWork?.actionablePromptIds
   }
-  const waiting = !lifecycle && !rejection
-  const membershipEnded = turn.revoked && lifecycle?.state !== 'completed'
+  const waiting = !finished && !lifecycle && !rejection
+  const membershipEnded = !finished && turn.revoked && lifecycle?.state !== 'completed'
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
     : waiting
@@ -233,7 +283,22 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             : t('bots.groups.starting', 'Starting…')
       : rejection
         ? t('bots.groups.notStarted', 'Not started')
-        : undefined
+        : savedEnded
+          ? t('components.agentChildRow.ended', 'Ended')
+          : undefined
+  const noReplyKind =
+    !settledLifecycle && !rejection && messages.length === 0
+      ? botGroupSavedTurnNoReplyKind(turn)
+      : null
+  const noReplyLabel =
+    noReplyKind === 'stopped'
+      ? t('components.native-chat.subagents.stoppedBeforeReply', 'Stopped before replying')
+      : noReplyKind === 'no-reply'
+        ? t('components.native-chat.subagents.noReply', 'Ended without a reply')
+        : null
+  if (quiet) {
+    return null
+  }
   return (
     <BotGroupTranscriptOwner
       context={files}
@@ -241,8 +306,9 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       tabId={tabId}
       isVisible={isVisible}
     >
+      {line ? <BotGroupPeerRequestLine message={line} /> : null}
       {/* File links open on the member's host; room links go to the room. */}
-      <NativeChatLinkClickContext value={onLinkClick}>
+      <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
         <section
           data-group-turn={turn.operationId}
           data-group-bot={turn.botId}
@@ -253,9 +319,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
             {...status}
             pendingLabel={pendingLabel}
-            workedSeconds={membershipEnded || waiting || rejection ? 0 : status.workedSeconds}
+            workedSeconds={
+              membershipEnded || waiting || rejection || savedEnded ? 0 : status.workedSeconds
+            }
             expanded={expanded}
-            onToggleExpanded={lifecycle ? () => setExpanded(!expanded) : undefined}
+            onToggleExpanded={lifecycle || savedStatus ? toggleExpanded : undefined}
             actions={
               <>
                 {!turn.revoked && !rejection && (working || waiting) ? (
@@ -284,9 +352,12 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             }
           />
           {rejection ? (
-            <p role="alert" className="text-sm text-chat-warning">
+            <p role="alert" className="text-sm text-chat-warning [overflow-wrap:anywhere]">
               {rejection}
             </p>
+          ) : null}
+          {noReplyLabel ? (
+            <p className="text-sm text-chat-foreground-faint">{noReplyLabel}</p>
           ) : null}
           {scope.bar}
           {scope.lead}
@@ -294,7 +365,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
             <NativeChatTranscriptRowStack slots={rows} context={context} />
           </NativeChatBotAnswerContext>
         </section>
-      </NativeChatLinkClickContext>
+      </NativeChatLinkProviders>
     </BotGroupTranscriptOwner>
   )
 })

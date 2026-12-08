@@ -22,8 +22,8 @@ import {
   size,
   verticalScroll
 } from '@expo/ui/jetpack-compose/modifiers'
-import { colors, materialSeedColor } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { materialSeedColor } from '../../theme/mobile-theme'
+import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useBottomDrawerModalHost } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import { useMaterialSymbolImages } from '../icons/material-symbol-images'
 import { actionSheetTitleText, useActionSheetPress } from './action-sheet-press'
@@ -61,6 +61,7 @@ function MaterialActionSheet({
   onAfterClose
 }: ActionSheetModalProps) {
   const scheme = useMobileColorScheme()
+  const colors = useMobileColors()
   const sheetRef = useRef<ModalBottomSheetRef>(null)
   const { press, flush } = useActionSheetPress(onClose)
   const images = useMaterialSymbolImages(

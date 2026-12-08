@@ -1,5 +1,5 @@
 import { useNativeDeviceVerbs } from '../../platform/use-native-device-verbs'
-import { useNativePdfViewer } from '../../platform/pdf-viewing/native-pdf-view'
+import { useNativeHostFileVerbs } from '../../platform/host-file-handoff/use-native-host-file-verbs'
 import { useNativeImageActions } from '../../platform/image-actions/native-image-actions'
 import type { PageDialogQueue } from '../../platform/page-dialogs/page-dialog-queue'
 import { processDeviceStore } from '../../device-store/device-store'
@@ -7,6 +7,7 @@ import { serveDeviceStoreVerb } from './device-store-verb-server'
 import { BRIDGE_STORE_VERB } from '../bridge/native-capabilities/bridge-store-verb'
 import { BRIDGE_DIALOG_VERB } from '../bridge/native-capabilities/bridge-dialog-verb'
 import {
+  isBridgeHostFileVerb,
   storageReadParamsSchema,
   type BridgeNativeVerb
 } from '../bridge/native-capabilities/bridge-native-verbs'
@@ -17,16 +18,17 @@ export function useShellNativeVerbServer(args: {
   sessionId: string | null
   readWorkspaceKey: (key: string) => Promise<string | null>
   dialogs: PageDialogQueue
+  reportsSkippedMedia: boolean
 }): (verb: BridgeNativeVerb, params: unknown) => Promise<unknown> {
-  const { hostId, sessionId, readWorkspaceKey, dialogs } = args
-  const serveDeviceVerb = useNativeDeviceVerbs(sessionId)
-  const servePdfView = useNativePdfViewer(hostId, sessionId)
+  const { hostId, sessionId, readWorkspaceKey, dialogs, reportsSkippedMedia } = args
+  const serveDeviceVerb = useNativeDeviceVerbs(sessionId, hostId, reportsSkippedMedia)
+  const serveHostFile = useNativeHostFileVerbs(hostId, sessionId)
   const serveImageAction = useNativeImageActions(sessionId)
   return (verb, params) =>
     verb === 'native.storage.read'
       ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : verb === 'native.pdf.view'
-        ? servePdfView(params)
+      : isBridgeHostFileVerb(verb)
+        ? serveHostFile(verb, params)
         : verb === 'native.image.act'
           ? serveImageAction(params)
           : verb === BRIDGE_STORE_VERB

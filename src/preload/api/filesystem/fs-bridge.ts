@@ -1,4 +1,5 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import type {
   PrepareDroppedPathsRequest,
@@ -16,12 +17,12 @@ import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadSource as StagedExternalImportSource
 } from '../../../shared/file-import/runtime-upload-staging-contract'
-import type {
-  AgentSessionAttachmentPathUploadResult,
-  AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionAttachmentUploadProgressEvent } from '../../../shared/agent-session/agent-session-attachments'
 import type { SearchResult } from '../../../shared/file-search/code-search-types'
-import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
+import type {
+  FsChangedPayload,
+  FsWatchPausedPayload
+} from '../../../shared/file-watch/filesystem-change-event'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
@@ -190,10 +191,19 @@ export const fsApi = {
     connectionId?: string
     access?: LocalFileAccess
     wakeWslDistro?: boolean
-  }): Promise<{ size: number; isDirectory: boolean; mtime: number }> =>
-    ipcRenderer.invoke('fs:stat', args),
-  hasSymlinkBelowRoot: (args: { rootPath: string; path: string }): Promise<boolean> =>
-    ipcRenderer.invoke('fs:hasSymlinkBelowRoot', args),
+  }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
+  saveConvertedImage: (args: {
+    name: string
+    bytes: Uint8Array
+    destination: 'chat-store' | 'paste-folder' | 'temp'
+  }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
+  discardConvertedImages: (paths: string[]): Promise<void> =>
+    ipcRenderer.invoke('fs:discardConvertedImages', paths),
+  findSymlinkBelowRoot: (args: {
+    rootPath: string
+    path: string
+    which: 'first' | 'deepest'
+  }): Promise<string | null> => ipcRenderer.invoke('fs:findSymlinkBelowRoot', args),
   pathsExist: (args: {
     filePaths: string[]
     connectionId?: string
@@ -257,18 +267,26 @@ export const fsApi = {
     } & SshMutationExpectation
   ): Promise<ResolveDroppedPathsResult> =>
     ipcRenderer.invoke('fs:resolveDroppedPathsForAgent', args),
-  uploadPathsToAgentSessionAttachments: (
-    args: AgentSessionAttachmentUploadTarget & { paths: string[] }
-  ): Promise<AgentSessionAttachmentPathUploadResult> =>
+  uploadPathsToAgentSessionAttachments: (args) =>
     ipcRenderer.invoke('fs:uploadPathsToAgentSessionAttachments', args),
-  watchWorktree: (args: { worktreePath: string; connectionId?: string }): Promise<void> =>
-    ipcRenderer.invoke('fs:watchWorktree', args),
-  unwatchWorktree: (args: { worktreePath: string; connectionId?: string }): Promise<void> =>
-    ipcRenderer.invoke('fs:unwatchWorktree', args),
-  onFsChanged: (callback: (payload: FsChangedPayload) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: FsChangedPayload) =>
-      callback(payload)
+  abortAgentSessionAttachmentUpload: (args) =>
+    ipcRenderer.invoke('fs:abortAgentSessionAttachmentUpload', args),
+  onAgentSessionAttachmentUploadProgress: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: AgentSessionAttachmentUploadProgressEvent) =>
+      callback(p)
+    ipcRenderer.on('agentSessionAttachment:uploadProgress', listener)
+    return () => ipcRenderer.removeListener('agentSessionAttachment:uploadProgress', listener)
+  },
+  watchWorktree: (args) => ipcRenderer.invoke('fs:watchWorktree', args),
+  unwatchWorktree: (args) => ipcRenderer.invoke('fs:unwatchWorktree', args),
+  onFsChanged: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FsChangedPayload) => callback(p)
     ipcRenderer.on('fs:changed', listener)
     return () => ipcRenderer.removeListener('fs:changed', listener)
+  },
+  onWatchPaused: (callback) => {
+    const listener = (_: Electron.IpcRendererEvent, p: FsWatchPausedPayload) => callback(p)
+    ipcRenderer.on('fs:watchPaused', listener)
+    return () => ipcRenderer.removeListener('fs:watchPaused', listener)
   }
 } satisfies PreloadApi['fs']
