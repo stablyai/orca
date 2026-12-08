@@ -141,17 +141,19 @@ export function NativeChatResumeToastRow({
           <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{age}</span>
         </div>
         {(reason || actions.length > 0) && (
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+          <div
+            className={`mt-0.5 flex min-w-0 flex-wrap items-center gap-y-0.5 ${actions.length > 1 ? 'gap-x-3' : 'gap-x-1'}`}
+          >
             {reason && (
               <p
-                className="min-w-24 flex-1 truncate text-[11px] leading-snug text-muted-foreground"
+                className="min-w-24 basis-24 shrink grow-[9999] truncate text-[11px] leading-snug text-muted-foreground"
                 title={reason}
               >
                 {reason}
               </p>
             )}
             {actions.length > 0 && (
-              <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-1">
+              <div className="flex max-w-full min-w-0 grow flex-wrap items-center gap-1">
                 {actions.map((action, index) => (
                   <Button
                     key={action}
@@ -163,6 +165,9 @@ export function NativeChatResumeToastRow({
                           : 'ghost'
                     }
                     size="xs"
+                    className={
+                      index === actions.length - 1 ? 'ml-auto' : index === 0 ? '-ml-2' : undefined
+                    }
                     // Open is read-only, so it stays available while a resume runs.
                     disabled={busy && action !== 'open'}
                     aria-label={`${actionLabel(action, row, t)}: ${fullName}`}

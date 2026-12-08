@@ -126,7 +126,7 @@ export function NativeChatResumeToastList({
         )}
       </div>
       {grouped && view.counts.resumed > 0 && (
-        <p className="flex min-w-0 items-center gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
+        <p className="flex min-w-0 items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
           <span className="inline-flex size-4 shrink-0 items-center justify-center">
             <CheckCircle2 aria-hidden="true" className="size-3.5 text-status-success" />
           </span>
