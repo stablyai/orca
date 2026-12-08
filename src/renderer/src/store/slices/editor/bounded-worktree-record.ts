@@ -34,11 +34,9 @@ export function selectEvictedWorktreeKeys(
   maxEntries: number,
   activeWorktreeId?: string | null
 ): string[] {
-  if (Object.hasOwn(record, worktreeId)) {
-    return []
-  }
   const keys = Object.keys(record)
-  let excess = keys.length + 1 - maxEntries
+  const projectedCount = Object.hasOwn(record, worktreeId) ? keys.length : keys.length + 1
+  let excess = projectedCount - maxEntries
   if (excess <= 0) {
     return []
   }
