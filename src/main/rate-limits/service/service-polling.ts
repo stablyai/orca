@@ -269,16 +269,44 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
   }
 
-  protected async refreshIfWatched(
-    options: { allowVisibleBootstrap?: boolean } = {}
-  ): Promise<void> {
-    const allowed =
+  protected refreshChangedCredentialProviders(isAllowed = (): boolean => true): Promise<void> {
+    const canContinue = (): boolean => !this.publicationStopped && isAllowed()
+    return this.credentialChangeWatcher.refreshAndDispatch({
+      getLimits: (p) => this.state[p],
+      canContinue,
+      isEligible: (p) =>
+        canContinue() &&
+        this.isProviderActiveForPolling(p) &&
+        (p !== 'claude' || this.isClaudeOAuthUsageEnabled()) &&
+        !this.isRetryAfterActive(this.state[p]) &&
+        !this.shouldSkipAutomatedFetch(p, this.state[p]),
+      resetBackoff: (p, now) => {
+        this.activeFailureStreakByProvider[p] = 0
+        this.lastActiveFailureRetryAtByProvider[p] = now
+      },
+      canDeferToFullPlan: (now) =>
+        !this.isFetching &&
+        !this.isWithinRefetchLimit(this.fetchThrewAt) &&
+        this.getActiveWindowRefreshPlan(now).kind === 'full',
+      fetchProvider: (p) =>
+        p === 'claude'
+          ? this.fetchClaudeOnly({ force: true })
+          : p === 'codex'
+            ? this.fetchCodexOnly({ force: true })
+            : this.fetchKimiOnly({ force: true })
+    })
+  }
+
+  protected async refreshIfWatched(options?: { allowVisibleBootstrap?: boolean }): Promise<void> {
+    const isAllowed = (): boolean =>
       this.shouldBackgroundPoll() ||
-      (options.allowVisibleBootstrap === true && this.canBootstrapVisibleWindow())
-    if (!allowed || this.publicationStopped) {
-      return
+      (options?.allowVisibleBootstrap === true && this.canBootstrapVisibleWindow())
+    if (isAllowed()) {
+      await this.refreshChangedCredentialProviders(isAllowed)
+      if (!this.publicationStopped && isAllowed()) {
+        await this.runActiveWindowRefreshPlan(this.getActiveWindowRefreshPlan(Date.now()))
+      }
     }
-    await this.runActiveWindowRefreshPlan(this.getActiveWindowRefreshPlan(Date.now()))
   }
 
   invalidateDeepSeekCredentialState(): void {

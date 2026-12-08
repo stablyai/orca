@@ -94,6 +94,24 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected async fetchKimiOnly(options?: {
+    force?: boolean
+    allowDisabled?: boolean
+  }): Promise<void> {
+    if (this.isFetching) {
+      if (options?.force) {
+        if (this.kimiOnlyFetchQueued !== 'allow-disabled') {
+          this.kimiOnlyFetchQueued = options.allowDisabled ? 'allow-disabled' : 'gated'
+        }
+        return this.waitForFetchIdle()
+      }
+      return
+    }
+    return this.runFetchQueue((signal) =>
+      this.runFetchKimiOnlyCycle(signal, { allowDisabled: options?.allowDisabled ?? false })
+    )
+  }
+
   protected async fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
     if (this.isFetching) {
       if (options?.force) {
@@ -268,6 +286,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.grokOnlyFetchQueued) {
       this.grokOnlyFetchQueued = false
       return (signal) => this.runFetchGrokOnlyCycle(signal, { force: true })
+    }
+    if (this.kimiOnlyFetchQueued) {
+      const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'
+      this.kimiOnlyFetchQueued = false
+      return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })
     }
     if (this.cursorOnlyFetchQueued) {
       this.cursorOnlyFetchQueued = false

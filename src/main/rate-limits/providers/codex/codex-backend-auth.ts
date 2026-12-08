@@ -59,7 +59,7 @@ async function readBackendAuth(authPath: string, signal: AbortSignal): Promise<s
   return result.content
 }
 
-function getCodexHomePath(codexHomePath?: string | null): string {
+export function getCodexHomePath(codexHomePath?: string | null): string {
   return codexHomePath ?? process.env.CODEX_HOME ?? join(homedir(), '.codex')
 }
 
