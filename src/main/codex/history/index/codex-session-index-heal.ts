@@ -38,6 +38,8 @@ const HEAL_BATCH_TIMEOUT_PER_READ_MS = 2_000
 // Cap batch deadline at the prior 50-read ceiling so a stalled child cannot hang 515s.
 const HEAL_BATCH_TIMEOUT_MAX_MS = 115_000
 const HEAL_SINGLE_READ_TIMEOUT_MS = 15_000
+// Chunk skipped-ledger JSON serialization so 38k+ skipped threads never block main >50ms.
+const HEAL_SKIPPED_LEDGER_BATCH_SIZE = 2_000
 
 export type CodexSessionIndexHealSummary = {
   outcome: 'completed' | 'stopped' | 'unsupported' | 'aborted' | 'up-to-date'
@@ -141,18 +143,20 @@ export async function runCodexSessionIndexHeal(
     // Backfill in progress or stop requested: leave marker uncertified so a later pass checks again.
     return { ...summary, outcome: 'stopped' }
   }
-  if (
-    filtered.skipped.length > 0 &&
-    !(await appendHealLedgerRecords(
-      paths,
-      filtered.skipped.map(({ threadId, auditRecordId }) => ({
+  for (let offset = 0; offset < filtered.skipped.length; offset += HEAL_SKIPPED_LEDGER_BATCH_SIZE) {
+    if (shouldStop()) {
+      return { ...summary, outcome: 'stopped' }
+    }
+    const chunk = filtered.skipped
+      .slice(offset, offset + HEAL_SKIPPED_LEDGER_BATCH_SIZE)
+      .map(({ threadId, auditRecordId }) => ({
         threadId,
-        outcome: 'healed',
+        outcome: 'healed' as const,
         auditRecordId
       }))
-    ))
-  ) {
-    return { ...summary, outcome: 'aborted' }
+    if (!(await appendHealLedgerRecords(paths, chunk))) {
+      return { ...summary, outcome: 'aborted' }
+    }
   }
   summary.pendingThreads = filtered.toHeal.length
   if (filtered.toHeal.length === 0) {
