@@ -51,6 +51,8 @@ export type ClaudeStreamJsonLaunch = {
   env?: Record<string, string>
   /** Delete these keys after merging inherited and launch env. */
   envToDelete?: readonly string[]
+  /** Runs with the child's final cwd and env just before it spawns. */
+  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
 }
@@ -115,6 +117,7 @@ export async function openClaudeStreamJsonConnection(
       envToDelete: launch.envToDelete
     })
   )
+  await launch.beforeSpawn?.(launch.cwd, env)
   const inbox = createClaudeUserMessageQueue()
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,

@@ -107,8 +107,13 @@ export function claudeChatConnectionOpener(
   /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
   {
     appBoundGrants,
-    options
-  }: { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
+    options,
+    beforeSpawn
+  }: {
+    appBoundGrants?: true
+    options?: { persistSession?: boolean }
+    beforeSpawn?: ClaudeStreamJsonLaunch['beforeSpawn']
+  } = {}
 ): (
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
@@ -123,7 +128,14 @@ export function claudeChatConnectionOpener(
   return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
-    open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    open(
+      {
+        ...launch,
+        ...(beforeSpawn ? { beforeSpawn } : {}),
+        ...(appBound ? {} : { relayChatKey: chatKey })
+      },
+      handlers
+    )
 }
 
 /** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */

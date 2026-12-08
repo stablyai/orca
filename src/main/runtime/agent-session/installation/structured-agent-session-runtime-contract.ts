@@ -20,6 +20,7 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structured/claude-structured-session-state'
+import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
@@ -164,6 +165,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   launchAccountHome?: StructuredAgentSessionHostDeps['launchAccountHome']
   /** See `StructuredAgentSessionHostDeps.launchTools`. */
   launchTools?: StructuredAgentSessionHostDeps['launchTools']
+  /** This host's folder-trust choices for a Claude chat's start; absent writes no trust. */
+  workspaceTrust?: StructuredChatWorkspaceTrust
   /** That account home, prepared for a start of `record` in `launchDirectory`. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,

@@ -1,5 +1,5 @@
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
@@ -154,9 +154,10 @@ async function resolveCodexAccountHomePath(
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
   if (purpose === 'launch' && workspacePath) {
-    await applyStructuredCodexWorkspaceTrust({
+    await applyStructuredChatWorkspaceTrust('codex', {
       workspacePath: await workspacePath(),
       launchEnv,
+      wslDistro: null,
       codexHome,
       settings: services.workspaceTrustSettings(),
       repoDecision: services.workspaceTrustRepoDecision(location)
