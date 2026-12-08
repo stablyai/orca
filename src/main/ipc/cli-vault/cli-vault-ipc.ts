@@ -1,5 +1,8 @@
 import { ipcMain } from 'electron'
-import { syncAgentSecretShieldRuntimeSync } from '../../cli-vault/agent-secret-shield-runtime'
+import {
+  setShieldCustomHomeSubpathsProvider,
+  syncAgentSecretShieldRuntimeSync
+} from '../../cli-vault/agent-secret-shield-runtime'
 import { setCliVaultAgentHostLoader } from '../../cli-vault/cli-vault-agent-host'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
@@ -81,10 +84,19 @@ export function registerLazyCliVaultHandlers(): void {
     .then(
       ([
         { refreshAgentSecretShieldRuntime },
-        { cliVaultDirectory },
+        { cliVaultDirectory, cliVaultStore },
         { apiKeysDirectory },
         { getBrowserPasswordVaultProfileDirectory }
       ]) => {
+        setShieldCustomHomeSubpathsProvider(async () => {
+          const listed = await cliVaultStore().list()
+          if (!listed.ok) {
+            return []
+          }
+          return listed.value
+            .map((e) => (e.provider === 'custom' ? e.customConfig?.nativePath.trim() : undefined))
+            .filter((p): p is string => Boolean(p))
+        })
         const dirs: string[] = []
         try {
           dirs.push(cliVaultDirectory(), apiKeysDirectory())

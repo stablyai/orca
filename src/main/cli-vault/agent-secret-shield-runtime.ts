@@ -9,7 +9,6 @@ import { rememberKnownSecretValue } from '../../shared/observability/known-secre
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { writePrivateSecretStoreFile } from '../credentials/project-secrets/project-secret-sealing'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { cliVaultStore } from './cli-vault-store'
 import { syncFileProtectionHooks } from './file-protection-hook-installer'
 
 const SHIELD_SETTINGS_FILE = path.join('cli-vault', 'shield-settings.json')
@@ -130,16 +129,17 @@ const readMtimeSync = (filePath: string): number | null => {
   }
 }
 
+let customHomeSubpathsProvider: (() => Promise<string[]>) | null = null
+export const setShieldCustomHomeSubpathsProvider = (p: (() => Promise<string[]>) | null): void => {
+  customHomeSubpathsProvider = p
+}
+
 async function collectRegisteredCustomHomeSubpaths(): Promise<string[]> {
+  if (!customHomeSubpathsProvider) {
+    return snapshot.customHomeSubpaths
+  }
   try {
-    const listed = await cliVaultStore().list()
-    return listed.ok
-      ? normalizeCustomSubpaths(
-          listed.value.map((e) =>
-            e.provider === 'custom' ? e.customConfig?.nativePath : undefined
-          )
-        )
-      : snapshot.customHomeSubpaths
+    return normalizeCustomSubpaths(await customHomeSubpathsProvider())
   } catch {
     return snapshot.customHomeSubpaths
   }
