@@ -3,6 +3,7 @@ import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-upda
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { SentSessionRequestSchema } from '../../../shared/native-chat/transcript/events/sent-session-request'
+import { WorkerMailReceiptSchema } from '../../../shared/native-chat/transcript/events/worker-mail-receipt'
 import { storedRefusalReference } from './durable-rows/journal-storage-refusal-schema'
 import { storedBotSetupNotes } from './journal-storage-bot-setup-schema'
 
@@ -298,6 +299,7 @@ export const storedBotStatusNotes = {
   botImportDone: lazyZodSchema(() => storedBotImportDone.optional()),
   botRequest: lazyZodSchema(() => storedBotRequestCard.optional()),
   sentSessionRequest: lazyZodSchema(() => SentSessionRequestSchema.optional()),
+  workerMailReceipt: lazyZodSchema(() => WorkerMailReceiptSchema.optional()),
   ...storedBotSetupNotes,
   // Saved by builds that had bot take-over; still read so those chats open, as their plain text.
   workspaceRemoved: lazyZodSchema(() =>

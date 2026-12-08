@@ -18,6 +18,7 @@ import { MobileBotImportDoneCard } from './MobileBotImportDoneCard'
 import { MobileBotImportPlanCard } from './MobileBotImportPlanCard'
 import { MobileBotMemoryUpdatedRow } from './MobileBotMemoryUpdatedRow'
 import { MobileBotRequestCard, MobileSentSessionRequest } from './MobileBotRequestCard'
+import { MobileWorkerMailReceipt } from './MobileWorkerMailReceipt'
 import { MobileBotToolAddedCard } from './MobileBotToolAddedCard'
 import { MobileBotWebhookCard } from './MobileBotWebhookCard'
 import { MobileComposioSetupCard } from './MobileComposioSetupCard'
@@ -61,6 +62,14 @@ const MOBILE_BOT_CARDS: NativeChatPhoneBotCardRenderers<
   ),
   sentSessionRequest: (card, { timestamp, fontScale }) => (
     <MobileSentSessionRequest card={card} timestamp={timestamp} fontScale={fontScale} />
+  ),
+  workerMailReceipt: (card, { cardId, timestamp, fontScale }) => (
+    <MobileWorkerMailReceipt
+      card={card}
+      cardId={cardId}
+      timestamp={timestamp}
+      fontScale={fontScale}
+    />
   ),
   googleSetup: (card, { fallback, fontScale }) => (
     <MobileGoogleSetupCard card={card} fallback={fallback} fontScale={fontScale} />

@@ -22,6 +22,29 @@ export class OrchestrationDispatchRouting {
 
   constructor(private readonly runtime: OrcaRuntimeService) {}
 
+  workerMail(
+    request: RpcRequest,
+    params: unknown,
+    context: RpcContext
+  ): Promise<((result: unknown) => Promise<void>) | null> | null {
+    if (
+      (request.method !== 'orchestration.send' && request.method !== 'orchestration.reply') ||
+      !context.orchestrationCaller ||
+      context.orchestrationCaller.kind === 'peer'
+    ) {
+      return null
+    }
+    const caller = context.orchestrationCaller
+    return import('./bot-worker-mail-receipt')
+      .then(({ prepareBotWorkerMailReceipt }) =>
+        prepareBotWorkerMailReceipt(this.runtime, request.method, params, caller)
+      )
+      .catch((error: unknown) => {
+        console.warn('[orchestration] preparing worker mail in its sender chat failed', error)
+        return null
+      })
+  }
+
   async resolveLegacy(
     request: RpcRequest,
     params: unknown,

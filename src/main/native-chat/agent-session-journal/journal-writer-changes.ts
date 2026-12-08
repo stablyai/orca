@@ -11,6 +11,7 @@ import type {
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
 import { SENT_SESSION_REQUEST_PRESENTATION } from '../../../shared/native-chat/transcript/events/sent-session-request'
+import { WORKER_MAIL_RECEIPT_PRESENTATION } from '../../../shared/native-chat/transcript/events/worker-mail-receipt'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 export type JournalPromptDispatch = {
@@ -66,6 +67,10 @@ const sentRequestItemPrefix = agentJournalItemKey({
   provider: 'orca',
   clientMessageId: `${SENT_SESSION_REQUEST_PRESENTATION}:`
 })
+const workerMailItemPrefix = agentJournalItemKey({
+  provider: 'orca',
+  clientMessageId: `${WORKER_MAIL_RECEIPT_PRESENTATION}:`
+})
 
 /** The transcript needs this creation fact even though no agent work changed. */
 export function isDisplayOnlySentRequest(commit: JournalWriterCommit): boolean {
@@ -80,7 +85,9 @@ export function isDisplayOnlySentRequest(commit: JournalWriterCommit): boolean {
     publication?.items.length === 1 &&
     publication.insertedItemIds?.length === 1 &&
     item?.body.kind === 'status' &&
-    item.body.presentation === SENT_SESSION_REQUEST_PRESENTATION &&
-    item.itemId.startsWith(sentRequestItemPrefix)
+    ((item.body.presentation === SENT_SESSION_REQUEST_PRESENTATION &&
+      item.itemId.startsWith(sentRequestItemPrefix)) ||
+      (item.body.presentation === WORKER_MAIL_RECEIPT_PRESENTATION &&
+        item.itemId.startsWith(workerMailItemPrefix)))
   )
 }

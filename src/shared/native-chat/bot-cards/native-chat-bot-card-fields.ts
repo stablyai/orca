@@ -7,6 +7,7 @@ import type { GoogleSetupCardRef } from '../../google/google-setup-card'
 import type { ComposioSetupCardRef } from '../../composio/composio-setup-card'
 import type { AgentJournalToolAddedItem } from '../../agent-journal-orca-card-items'
 import type { SentSessionRequest } from '../transcript/events/sent-session-request'
+import type { WorkerMailReceipt } from '../transcript/events/worker-mail-receipt'
 
 /** Each card a status line can carry in place of its text, by its field. */
 export type NativeChatBotCardFieldValues = {
@@ -20,6 +21,7 @@ export type NativeChatBotCardFieldValues = {
   /** A request to a bot, in the chat that sent it; read with `botRequestCardOf`. */
   botRequest: BotRequestCard
   sentSessionRequest: SentSessionRequest
+  workerMailReceipt: WorkerMailReceipt
   /** A Google setup card in a bot's chat; read with `googleSetupCardOf`. */
   googleSetup: GoogleSetupCardRef
   /** A Composio setup card in a bot's chat; read with `composioSetupCardOf`. */

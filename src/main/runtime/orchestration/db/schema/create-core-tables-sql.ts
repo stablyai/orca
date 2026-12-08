@@ -131,6 +131,18 @@ CREATE TABLE IF NOT EXISTS sent_session_request_publications (
     REFERENCES mutation_receipts (caller_fingerprint, request_id) ON DELETE CASCADE
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS bot_worker_mail_destinations (
+  session_root TEXT NOT NULL,
+  receipt_id TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  epoch TEXT NOT NULL,
+  context_id TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (session_root, receipt_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_bot_worker_mail_destinations_age
+  ON bot_worker_mail_destinations(created_at);
+
 -- Attempt evidence stays additive so old Task/Dispatch/worker CHECK enums remain wire-compatible.
 CREATE TABLE IF NOT EXISTS attempt_observation_facts (
   id                    TEXT PRIMARY KEY,
