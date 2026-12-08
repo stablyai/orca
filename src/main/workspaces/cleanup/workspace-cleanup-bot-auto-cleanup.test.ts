@@ -444,8 +444,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     git(ignoredOnly.repo.path, ['commit', '-m', 'ignore env'])
     git(ignoredOnly.worktreePath, ['merge', '--ff-only', 'main'])
     writeFileSync(join(ignoredOnly.worktreePath, '.env'), 'LOCAL_ONLY=1\n')
-    const createdAt = Date.now()
-    const [now6d, now8d] = [createdAt + 6 * DAY_MS, createdAt + 8 * DAY_MS]
+    const settledBase = 2_000_000_000_000
+    const [now6d, now8d] = [settledBase + 6 * DAY_MS, settledBase + 8 * DAY_MS]
     const db = new OrchestrationDb(':memory:')
     openDbs.push({ close: () => db.close() })
     let dispatchSeq = 0
@@ -464,9 +464,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
           branch
         }),
         createdAt: OLD_ACTIVITY - 60_000,
-        lastActivityAt: createdAt
+        lastActivityAt: settledBase
       }
-      const store = partialRuntimeStore({ getRepos: () => [wt.repo] })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides only lastActivityAt.
+      const meta = { lastActivityAt: settledBase } as unknown as WorktreeMeta
+      const store = partialRuntimeStore({ getRepos: () => [wt.repo], getWorktreeMeta: () => meta })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
