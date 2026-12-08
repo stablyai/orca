@@ -22868,6 +22868,7 @@
           "confirm": "Cerrar pestañas"
         },
         "chatRename": {
+          "label": "Cambiar el nombre del chat",
           "empty": "El nombre del chat no puede estar vacío",
           "failed": "No se pudo cambiar el nombre de este chat"
         }

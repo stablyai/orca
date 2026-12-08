@@ -23409,6 +23409,7 @@
           "confirm": "Tabs schließen"
         },
         "chatRename": {
+          "label": "Chat umbenennen",
           "empty": "Ein Chat-Name darf nicht leer sein",
           "failed": "Dieser Chat konnte nicht umbenannt werden"
         }

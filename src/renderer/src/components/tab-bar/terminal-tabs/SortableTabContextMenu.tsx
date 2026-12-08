@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
@@ -16,6 +17,8 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
+import { ChatRenameDialog } from '../session-actions/ChatRenameDialog'
+import type { ChatRenameTarget } from '../session-actions/chat-rename-target'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -42,6 +45,7 @@ type SortableTabContextMenuProps = {
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
   onRenameOpen: () => void
+  chatMenuTarget?: ChatRenameTarget | null
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void
   /** Only terminal-backed agent tabs can switch view; structured chats have no terminal beneath them. */
@@ -71,6 +75,7 @@ export function SortableTabContextMenu({
   onCloseOthers,
   onCloseSplitPane,
   onRenameOpen,
+  chatMenuTarget,
   onSetTabColor,
   onTogglePin,
   canToggleViewMode = false,
@@ -80,6 +85,7 @@ export function SortableTabContextMenu({
   nativeChat
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
+  const [renamingChat, setRenamingChat] = useState<ChatRenameTarget | null>(null)
   const keybindings = useAppStore((state) => state.keybindings)
   const canClose = closable && !isPinned
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
@@ -98,8 +104,16 @@ export function SortableTabContextMenu({
     sessionId: nativeChat?.sessionId
   })
 
-  return (
-    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+  const menu = (
+    <ContextMenuContent
+      animation="none"
+      className="max-w-[calc(100vw-1rem)] whitespace-nowrap"
+      onCloseAutoFocus={(event) => {
+        if (renamingChat) {
+          event.preventDefault()
+        }
+      }}
+    >
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -173,9 +187,14 @@ export function SortableTabContextMenu({
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <ContextMenuSeparator />
       {closable ? (
-        <ContextMenuItem onSelect={onRenameOpen}>
+        <ContextMenuItem
+          disabled={Boolean(nativeChat && !chatMenuTarget)}
+          onSelect={() => (chatMenuTarget ? setRenamingChat(chatMenuTarget) : onRenameOpen())}
+        >
           <Pencil className="size-3.5" />
-          {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
+          {nativeChat
+            ? t('components.tab.bar.chatRename.label', 'Rename chat')
+            : t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
           {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
         </ContextMenuItem>
       ) : null}
@@ -184,5 +203,13 @@ export function SortableTabContextMenu({
         onSelectColor={(color) => onSetTabColor(tab.id, color)}
       />
     </ContextMenuContent>
+  )
+  return (
+    <>
+      {menu}
+      {renamingChat && (
+        <ChatRenameDialog target={renamingChat} onClose={() => setRenamingChat(null)} />
+      )}
+    </>
   )
 }

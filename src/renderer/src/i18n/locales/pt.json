@@ -24547,6 +24547,7 @@
           "confirm": "Fechar abas"
         },
         "chatRename": {
+          "label": "Renomear conversa",
           "empty": "O nome do chat não pode ficar vazio",
           "failed": "Não foi possível renomear este chat"
         }
