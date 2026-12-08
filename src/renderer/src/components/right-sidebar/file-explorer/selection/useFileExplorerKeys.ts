@@ -72,9 +72,11 @@ export function useFileExplorerKeys(opts: {
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
   const pathOwnerRef = useRef(opts.pathOwner)
+  const onOpenSearchRef = useRef(opts.onOpenSearch)
   useLayoutEffect(() => {
     pathOwnerRef.current = opts.pathOwner
-  }, [opts.pathOwner])
+    onOpenSearchRef.current = opts.onOpenSearch
+  }, [opts.pathOwner, opts.onOpenSearch])
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -89,8 +91,6 @@ export function useFileExplorerKeys(opts: {
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
   scrollToIndexRef.current = opts.scrollToIndex
-  const onOpenSearchRef = useRef(opts.onOpenSearch)
-  onOpenSearchRef.current = opts.onOpenSearch
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
 

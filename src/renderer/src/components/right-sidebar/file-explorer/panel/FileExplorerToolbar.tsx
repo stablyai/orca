@@ -96,13 +96,10 @@ export function FileExplorerToolbar({
           <Button
             ref={searchToggleRef}
             type="button"
-            variant="ghost"
+            variant="ghost-muted-disclosure"
             size="icon-xs"
             data-explorer-search-toggle=""
-            className={cn(
-              'relative text-muted-foreground hover:text-foreground',
-              searchOpen && 'bg-accent text-foreground'
-            )}
+            className="relative"
             aria-label={searchLabel}
             aria-expanded={searchOpen}
             aria-controls={searchRegionId}
