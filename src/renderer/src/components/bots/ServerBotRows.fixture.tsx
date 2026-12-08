@@ -18,6 +18,7 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { BotRow } from './BotRow'
 import { BOT_WORKSPACE_LINE_INDENT } from './BotSidebarEntry'
+import { BOT_WORKER_LINE_OFFSET } from './BotSidebarWorkerLines'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -300,7 +301,10 @@ function Sidebar({ width, m4Down = false, expanded = NONE, active }: Scene) {
               }
             />
             {open ? (
-              <div className="flex flex-col" style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}>
+              <div
+                className="flex flex-col"
+                style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT + BOT_WORKER_LINE_OFFSET }}
+              >
                 {lines.map((line) => (
                   <WorktreeCard
                     key={line.id}
@@ -308,6 +312,8 @@ function Sidebar({ width, m4Down = false, expanded = NONE, active }: Scene) {
                     repo={line.repo}
                     isActive={false}
                     compactLine
+                    // As AttachedWorktreeCards insets a line.
+                    flushSurface
                     lineOwnerHostId={owner.hostId}
                   />
                 ))}

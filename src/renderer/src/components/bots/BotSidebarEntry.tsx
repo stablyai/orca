@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
@@ -21,6 +20,7 @@ import {
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { BotSidebarWorkerLines } from './BotSidebarWorkerLines'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
 import { useBotOwnChatTree } from './use-bot-chat-tree'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -264,10 +264,9 @@ function BotSidebarList({
         </span>
         <ChevronDown className="size-2.5 shrink-0" />
       </button>
-      <AttachedWorktreeCards
+      <BotSidebarWorkerLines
         roots={shown}
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
         lineOwnerHostId={bot.hostId}
         onOpen={onOpen}
       />
