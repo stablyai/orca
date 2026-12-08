@@ -50,9 +50,10 @@ function classifySwitchCheckReading(
   const failure = reading.usageMetadata?.failureKind
   const rejected =
     provider === 'codex'
-      ? reading.status === 'error' &&
-        failure !== 'stale-token' &&
-        isCodexUsageSignInRequired(reading)
+      ? (reading.status === 'error' &&
+          failure !== 'stale-token' &&
+          isCodexUsageSignInRequired(reading)) ||
+        (reading.status === 'unavailable' && failure !== 'usage-unavailable')
       : failure === 'missing-credentials'
   if (rejected) {
     return { kind: 'rejected', signedOutAt: reading.updatedAt }
@@ -66,31 +67,29 @@ function classifySwitchCheckReading(
 function recordSwitchCheck(
   checks: Map<string, SwitchAccountCheckEntry>,
   key: string,
+  lastAuthenticatedAt: number,
   result: SwitchAccountCheckResult
 ): void {
-  const now = Date.now()
-  if (checks.size >= MAX_SWITCH_ACCOUNT_CHECKS) {
-    for (const [entryKey, entry] of checks) {
-      if (
-        entry.status === 'settled' &&
-        entry.result.kind !== 'rejected' &&
-        now - entry.settledAt > STALE_THRESHOLD_MS
-      ) {
-        checks.delete(entryKey)
-      }
+  checks.delete(key)
+  while (checks.size >= MAX_SWITCH_ACCOUNT_CHECKS) {
+    const oldest = checks.keys().next().value
+    if (oldest === undefined) {
+      break
     }
+    checks.delete(oldest)
   }
-  checks.set(key, { status: 'settled', result, settledAt: now })
+  checks.set(key, { status: 'settled', lastAuthenticatedAt, result, settledAt: Date.now() })
 }
 
 async function readSingleCodex(
   host: SwitchAccountCheckHost,
   account: InactiveCodexAccountInfo,
   home: Extract<InactiveCodexHome, { kind: 'ready' }>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  isStillCurrent: () => boolean
 ): Promise<ProviderRateLimits | null> {
   const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
-  if (signal.aborted) {
+  if (signal.aborted || !isStillCurrent()) {
     return null
   }
   const fresh = await fetchCodexRateLimits({
@@ -99,7 +98,7 @@ async function readSingleCodex(
     networkProxySettings: host.networkProxySettings(),
     signal
   })
-  if (!signal.aborted) {
+  if (!signal.aborted && isStillCurrent()) {
     host.applyCodexReading(account.id, fresh)
   }
   return fresh
@@ -108,11 +107,12 @@ async function readSingleCodex(
 async function readSingleClaude(
   host: SwitchAccountCheckHost,
   account: InactiveClaudeAccount,
-  signal: AbortSignal
+  signal: AbortSignal,
+  isStillCurrent: () => boolean
 ): Promise<ProviderRateLimits | null> {
   const { fetchInactiveClaudeAccountUsage } =
     await import('../providers/claude/claude-managed-account-usage')
-  if (signal.aborted) {
+  if (signal.aborted || !isStillCurrent()) {
     return null
   }
   const before = host.getCachedClaude(account.id)
@@ -121,7 +121,7 @@ async function readSingleClaude(
     ...host.claudeReadContext(),
     signal
   })
-  if (!signal.aborted) {
+  if (!signal.aborted && isStillCurrent()) {
     host.applyClaudeReading(account.id, fresh, before, startedAt)
   }
   return fresh
@@ -134,19 +134,18 @@ export function runSwitchAccountCheck(
   accountId: string,
   lastAuthenticatedAt = 0
 ): Promise<SwitchAccountCheckResult> {
-  const key = `${provider}:${accountId}:${lastAuthenticatedAt}`
+  const key = `${provider}:${accountId}`
   const existing = host.checks.get(key)
-  if (existing?.status === 'in-flight') {
-    return existing.promise
-  }
-  if (existing?.status === 'settled') {
+  if (existing && existing.lastAuthenticatedAt === lastAuthenticatedAt) {
+    if (existing.status === 'in-flight') {
+      return existing.promise
+    }
     if (
       existing.result.kind === 'rejected' ||
       Date.now() - existing.settledAt <= STALE_THRESHOLD_MS
     ) {
       return Promise.resolve(existing.result)
     }
-    host.checks.delete(key)
   }
   if (!host.isEnabled(provider) || host.isRetryAfterActive(provider, accountId)) {
     return Promise.resolve({ kind: 'skipped' })
@@ -157,15 +156,26 @@ export function runSwitchAccountCheck(
     return Promise.resolve({ kind: 'skipped' })
   }
 
+  let registered = false
   let settled = false
+  const isStillCurrent = (): boolean => {
+    if (!registered) {
+      return true
+    }
+    const cur = host.checks.get(key)
+    return cur?.status === 'in-flight' && cur.promise === promise
+  }
   const promise = (async (): Promise<SwitchAccountCheckResult> => {
     const { controller, signal } = host.beginCycle(provider)
+    let markedFetching = false
+    let aborted = false
     let result: SwitchAccountCheckResult = { kind: 'unchecked' }
     try {
       let codexHome: Extract<InactiveCodexHome, { kind: 'ready' }> | undefined
       if (codexAccount) {
         const resolved = await codexAccount.resolveHome()
         if (signal.aborted) {
+          aborted = true
           return (result = { kind: 'unchecked' })
         }
         if (resolved.kind === 'skip' || resolved.backendUsageOnly) {
@@ -173,15 +183,22 @@ export function runSwitchAccountCheck(
         }
         codexHome = resolved
       }
+      if (!isStillCurrent()) {
+        aborted = true
+        return (result = { kind: 'unchecked' })
+      }
       host.setFetching(provider, accountId, true)
+      markedFetching = true
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (signal.aborted) {
+        if (signal.aborted || !isStillCurrent()) {
+          aborted = true
           return (result = { kind: 'unchecked' })
         }
         const fresh = codexAccount
-          ? await readSingleCodex(host, codexAccount, codexHome!, signal)
-          : await readSingleClaude(host, claudeAccount!, signal)
-        if (signal.aborted || !fresh) {
+          ? await readSingleCodex(host, codexAccount, codexHome!, signal, isStillCurrent)
+          : await readSingleClaude(host, claudeAccount!, signal, isStillCurrent)
+        if (signal.aborted || !isStillCurrent() || !fresh) {
+          aborted = signal.aborted || !isStillCurrent()
           return (result = { kind: 'unchecked' })
         }
         if (
@@ -196,20 +213,34 @@ export function runSwitchAccountCheck(
       }
       return (result = { kind: 'unchecked' })
     } catch {
+      aborted = signal.aborted
       return (result = { kind: 'unchecked' })
     } finally {
       settled = true
-      host.setFetching(provider, accountId, false)
+      if (markedFetching) {
+        host.setFetching(provider, accountId, false)
+      }
       host.finishCycle(controller)
-      if (result.kind === 'skipped') {
-        host.checks.delete(key)
-      } else {
-        recordSwitchCheck(host.checks, key, result)
+      if (isStillCurrent()) {
+        if (result.kind === 'skipped' || aborted) {
+          host.checks.delete(key)
+        } else {
+          recordSwitchCheck(host.checks, key, lastAuthenticatedAt, result)
+        }
       }
     }
   })()
   if (!settled) {
-    host.checks.set(key, { status: 'in-flight', promise })
+    host.checks.delete(key)
+    while (host.checks.size >= MAX_SWITCH_ACCOUNT_CHECKS) {
+      const oldest = host.checks.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      host.checks.delete(oldest)
+    }
+    host.checks.set(key, { status: 'in-flight', lastAuthenticatedAt, promise })
+    registered = true
   }
   return promise
 }

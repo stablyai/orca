@@ -28,8 +28,17 @@ export type SwitchAccountCheckResult =
   | { kind: 'skipped' }
 
 export type SwitchAccountCheckEntry =
-  | { status: 'in-flight'; promise: Promise<SwitchAccountCheckResult> }
-  | { status: 'settled'; result: SwitchAccountCheckResult; settledAt: number }
+  | {
+      status: 'in-flight'
+      lastAuthenticatedAt: number
+      promise: Promise<SwitchAccountCheckResult>
+    }
+  | {
+      status: 'settled'
+      lastAuthenticatedAt: number
+      result: SwitchAccountCheckResult
+      settledAt: number
+    }
 
 export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget

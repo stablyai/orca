@@ -147,10 +147,10 @@ export const pickAutomaticSwitchSkipReason = (flags: {
     ? 'history-cannot-move'
     : flags.coolingDown
       ? 'all-cooling-down'
-      : flags.paused
-        ? 'all-paused'
-        : flags.couldNotCheck
-          ? 'could-not-check'
+      : flags.couldNotCheck
+        ? 'could-not-check'
+        : flags.paused
+          ? 'all-paused'
           : flags.notSignedIn
             ? 'not-signed-in'
             : 'no-other-account'

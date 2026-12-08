@@ -211,45 +211,31 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.delete(accountId)
     this.inactiveClaudeFetching.delete(accountId)
+    this.switchAccountChecks.delete(`claude:${accountId}`)
     this.pushToRenderer()
   }
 
   protected pruneInactiveClaudeState(): void {
-    const currentIds = new Set(
-      (this.inactiveClaudeAccountsResolver?.() ?? []).map((account) => account.id)
+    this.pruneInactiveMap(
+      this.inactiveClaudeAccountsResolver?.(),
+      this.inactiveClaudeCache,
+      this.inactiveClaudeFetching
     )
-    for (const accountId of this.inactiveClaudeCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveClaudeFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveClaudeFetching.delete(accountId)
-      }
-    }
   }
 
   protected pruneInactiveCodexState(): void {
-    const currentIds = new Set(
-      (this.inactiveCodexAccountsResolver?.() ?? []).map((account) => account.id)
+    this.pruneInactiveMap(
+      this.inactiveCodexAccountsResolver?.(),
+      this.inactiveCodexCache,
+      this.inactiveCodexFetching
     )
-    for (const accountId of this.inactiveCodexCache.keys()) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexCache.delete(accountId)
-      }
-    }
-    for (const accountId of this.inactiveCodexFetching) {
-      if (!currentIds.has(accountId)) {
-        this.inactiveCodexFetching.delete(accountId)
-      }
-    }
   }
 
   evictInactiveCodexCache(accountId: string): void {
     // Clear one account without invalidating sibling fetches/results.
     this.inactiveCodexCache.delete(accountId)
     this.inactiveCodexFetching.delete(accountId)
+    this.switchAccountChecks.delete(`codex:${accountId}`)
     this.pushToRenderer()
   }
 
@@ -273,13 +259,12 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         findCodexAccount: (id) => this.inactiveCodexAccountsResolver?.().find((a) => a.id === id),
         beginCycle: (p) => {
           const controller = this.beginFetchCycle()
-          return {
-            controller,
-            signal:
-              p === 'claude'
-                ? this.claudeUsageFetchSignal(controller.signal)
-                : this.providerUsageFetchSignal('codex', controller.signal)
-          }
+          const s = controller.signal
+          const signal =
+            p === 'claude'
+              ? this.claudeUsageFetchSignal(s)
+              : this.providerUsageFetchSignal('codex', s)
+          return { controller, signal }
         },
         finishCycle: (c) => this.finishFetchCycle(c),
         setFetching: (p, id, active) => {
@@ -307,8 +292,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         },
         applyCodexReading: (id, fresh) => {
           if (this.isCurrentInactiveCodexAccount(id)) {
-            const prev = this.inactiveCodexCache.get(id) ?? null
-            this.inactiveCodexCache.set(id, this.applyStalePolicy(fresh, prev))
+            this.inactiveCodexCache.set(
+              id,
+              this.applyStalePolicy(fresh, this.inactiveCodexCache.get(id) ?? null)
+            )
           }
         }
       },

@@ -146,27 +146,37 @@ export async function resolveNextHostAccount(input: {
     paused: false
   }
   const rejected: RejectedAccountCandidate[] = []
-  let resolvedLiveHomes: Set<string> | undefined
+  const normalizedLiveHomes = input.liveAccountHomes?.length
+    ? new Set(input.liveAccountHomes.map(normalizeRuntimePathForComparison))
+    : undefined
+  const canonicalLiveHomes = new Set<string>()
+  let canonicalizedLiveCount = 0
   const isLiveHome = async (candidateHome: string): Promise<boolean> => {
     const raw = input.liveAccountHomes
-    if (!raw?.length) {
+    if (!raw?.length || !normalizedLiveHomes) {
       return false
     }
-    if (!resolvedLiveHomes) {
-      resolvedLiveHomes = new Set<string>()
-      for (const live of raw) {
-        resolvedLiveHomes.add(normalizeRuntimePathForComparison(live))
-        const canon = await resolveHome(live)
-        if (canon) {
-          resolvedLiveHomes.add(canon)
+    if (normalizedLiveHomes.has(normalizeRuntimePathForComparison(candidateHome))) {
+      return true
+    }
+    const candidateCanon = await resolveHome(candidateHome)
+    if (!candidateCanon) {
+      return false
+    }
+    if (canonicalLiveHomes.has(candidateCanon)) {
+      return true
+    }
+    while (canonicalizedLiveCount < raw.length) {
+      input.assertCurrent?.()
+      const liveCanon = await resolveHome(raw[canonicalizedLiveCount++])
+      if (liveCanon) {
+        canonicalLiveHomes.add(liveCanon)
+        if (liveCanon === candidateCanon) {
+          return true
         }
       }
     }
-    if (resolvedLiveHomes.has(normalizeRuntimePathForComparison(candidateHome))) {
-      return true
-    }
-    const canon = await resolveHome(candidateHome)
-    return Boolean(canon && resolvedLiveHomes.has(canon))
+    return false
   }
 
   for (const account of candidates) {
@@ -247,7 +257,7 @@ export async function resolveNextHostAccount(input: {
     }
     if (
       input.verifyAccount &&
-      reading === null &&
+      reading?.status !== 'ok' &&
       !login.covered &&
       !(await isLiveHome(login.home))
     ) {
@@ -262,18 +272,12 @@ export async function resolveNextHostAccount(input: {
         flags.couldNotCheck = true
         continue
       }
-      if (check.kind === 'ok') {
-        if (subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined) {
-          flags.coolingDown = true
-          continue
-        }
-        if (
-          check.reading.usageMetadata?.failureKind === 'stale-token' &&
-          account.lastAuthenticatedAt <= check.reading.updatedAt
-        ) {
-          flags.notSignedIn = true
-          continue
-        }
+      if (
+        check.kind === 'ok' &&
+        subscriptionSpentUntil(check.reading, modelWindow, now) !== undefined
+      ) {
+        flags.coolingDown = true
+        continue
       }
     }
     return {

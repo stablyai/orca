@@ -10,14 +10,50 @@ const ACCOUNT_SETTINGS = {
   activeCodexManagedAccountIdsByRuntime: 'codex'
 } satisfies Partial<Record<keyof GlobalSettings, string>>
 
+function onlySignedOutAtChanged<T extends { signedOutAt?: number }>(
+  before: readonly T[] | undefined,
+  after: readonly T[] | undefined
+): boolean {
+  if (!before || !after || before.length !== after.length) {
+    return false
+  }
+  return before.every((prev, index) => {
+    const next = after[index]
+    if (prev === next) {
+      return true
+    }
+    const { signedOutAt: _p, ...prevRest } = prev
+    const { signedOutAt: _n, ...nextRest } = next
+    return JSON.stringify(prevRest) === JSON.stringify(nextRest)
+  })
+}
+
 /** Account changes invalidate probe answers even when the account path stays the same. */
 export function expireAgentModelCatalogFailuresForSettings(
   store: Pick<AgentModelCatalogStore, 'expireScopes'>,
-  updates: Partial<GlobalSettings>
+  updates: Partial<GlobalSettings>,
+  previous?: Partial<Pick<GlobalSettings, 'claudeManagedAccounts' | 'codexManagedAccounts'>>
 ): void {
   const agents = new Set(
     Object.entries(ACCOUNT_SETTINGS)
-      .filter(([key]) => key in updates)
+      .filter(([key]) => {
+        if (!(key in updates)) {
+          return false
+        }
+        if (key === 'claudeManagedAccounts') {
+          return !onlySignedOutAtChanged(
+            previous?.claudeManagedAccounts,
+            updates.claudeManagedAccounts
+          )
+        }
+        if (key === 'codexManagedAccounts') {
+          return !onlySignedOutAtChanged(
+            previous?.codexManagedAccounts,
+            updates.codexManagedAccounts
+          )
+        }
+        return true
+      })
       .map(([, agent]) => agent)
   )
   for (const agent of agents) {
@@ -74,14 +110,17 @@ export function agentsWithChangedLaunchSettings(
   )
 }
 
+type AgentExpirySettings = AgentLaunchSettings &
+  Partial<Pick<GlobalSettings, 'claudeManagedAccounts' | 'codexManagedAccounts'>>
+
 /** Account and launch-setting changes retain display while requiring rediscovery. */
 export function createAgentModelCatalogSettingsExpiry(
   store: Pick<AgentModelCatalogStore, 'expireScopes' | 'expireAgent' | 'expireLaunchScopes'>,
-  initial: AgentLaunchSettings
-): (updates: Partial<GlobalSettings>, settings: AgentLaunchSettings) => void {
+  initial: AgentExpirySettings
+): (updates: Partial<GlobalSettings>, settings: AgentExpirySettings) => void {
   let launch = initial
   return (updates, settings) => {
-    expireAgentModelCatalogFailuresForSettings(store, updates)
+    expireAgentModelCatalogFailuresForSettings(store, updates, launch)
     const environment = (value: AgentLaunchSettings): string =>
       JSON.stringify([
         value.nativeChatInheritShellEnvironment,

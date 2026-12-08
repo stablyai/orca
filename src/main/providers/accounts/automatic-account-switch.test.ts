@@ -282,7 +282,8 @@ it('retries a network check failure once after 2s, skips with could-not-check, a
         }
       )
 
-    const pending = runSwitch(makeRateLimits(settings.codexManagedAccounts, 'first'))
+    const rateLimits = makeRateLimits(settings.codexManagedAccounts, 'first')
+    const pending = runSwitch(rateLimits)
     await firstAttempt.promise
     await vi.advanceTimersByTimeAsync(2_500)
     const firstResult = await pending
@@ -293,8 +294,35 @@ it('retries a network check failure once after 2s, skips with could-not-check, a
     )
 
     // Even after a restart, the same cut is handled and triggers no check.
-    const secondResult = await runSwitch(makeRateLimits(settings.codexManagedAccounts, 'first'))
-    expect(secondResult).toBeUndefined()
+    const sameCutResult = await runSwitch(makeRateLimits(settings.codexManagedAccounts, 'first'))
+    expect(sameCutResult).toBeUndefined()
+    expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
+
+    // A later distinct cut within 30 min still skips `flaky` using the cached unchecked result (no extra fetch).
+    const laterCut = makeCut(home.path, 'turn-net-2', Date.now() + 60_000)
+    const laterResult = await switchAccountAfterLimit(
+      {
+        provider: 'codex',
+        cuts: [laterCut],
+        isCurrent: () => true,
+        commitAtCut: async (_cut, run) => run()
+      },
+      {
+        lane: MANAGED_ACCOUNT_LANES.codex,
+        settings: () => settings,
+        saveState: (patch) => {
+          settings = { ...settings, ...patch }
+        },
+        rateLimits,
+        launchEnv: () => ({}),
+        launchHome: async () => home,
+        transcript: async () => transcriptPath,
+        canPrepare: () => true,
+        select: async () => undefined,
+        now: () => Date.now() + 60_000
+      }
+    )
+    expect(laterResult).toEqual({ reasons: [{ cut: laterCut, reason: 'could-not-check' }] })
     expect(fetchCodexRateLimits).toHaveBeenCalledTimes(2)
   } finally {
     rmSync(root, { recursive: true, force: true })
