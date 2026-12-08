@@ -14,7 +14,8 @@ import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picke
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   agentPickerEntryOptions,
   agentPickerModels
@@ -31,6 +32,19 @@ import {
 } from './agent-launch-setup-option-rows'
 
 /** What the setup pane shows for one agent's draft: its models, current model and option rows. */
+/** The panel's setup state, kept across renders that change none of its inputs: typing a search re-renders the panel, and a wide catalog is costly to project. */
+export function useAgentLaunchSetupState(
+  ...args: Parameters<typeof agentLaunchSetupState>
+): ReturnType<typeof agentLaunchSetupState> {
+  const [entry, draft, disabled] = args
+  // Its labels are translated, so a language change refreshes it too.
+  const language = useUiLanguageRevision()
+  return useMemo(
+    () => ({ language, state: agentLaunchSetupState(entry, draft, disabled) }),
+    [language, entry, draft, disabled]
+  ).state
+}
+
 export function agentLaunchSetupState(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,

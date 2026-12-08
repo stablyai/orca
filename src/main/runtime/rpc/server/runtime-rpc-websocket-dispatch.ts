@@ -1,46 +1,47 @@
 import type { WebSocket } from 'ws'
-import { callerScopeOf, devicePrincipalOf } from './pairing/device-principal'
-import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
-import { exchangeSocketPairingTicket } from './runtime-rpc-pairing-ticket-exchange'
+import {
+  botShareCallerScopeOf,
+  botSharePrincipalOf,
+  callerScopeOf,
+  devicePrincipalOf
+} from './pairing/device-principal'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { RpcContext, RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
-import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
-import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
+import { RuntimeRpcDeviceDispatch } from './runtime-rpc-device-dispatch'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
-import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
-import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
-import {
-  effectiveStagedReplyCapabilities,
-  RuntimeRpcStagedReplies
-} from './runtime-rpc-staged-replies'
 import { readTerminalStreamFrameId } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { isUntaggedTrackerCall, withDefaultScopeServer } from './runtime-rpc-mobile-tracker-methods'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  relayRuntimeClientCall,
+  runtimeClientRelayCapabilities
+} from './runtime-client-relay-dispatch'
 import { WorktreeRemove } from '../../../../shared/rpc-contract/workspaces/worktree-params'
-import { createPairingDirectEndpointsReader } from './pairing/network/pairing-direct-endpoints'
-import { socketPairingRpcContext } from './runtime-rpc-socket-pairing-context'
+import {
+  routeOwnerDeviceViewRequest,
+  routePeerViewRequest
+} from '../../../bots/team-share/teammate-peer-view-request'
 
-export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
-  private readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
-  private readonly readPairingDirectEndpoints = createPairingDirectEndpointsReader(
-    () => this.transports.find((transport) => transport.kind === 'websocket')?.endpoint ?? null
-  )
-
+export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
   // Relay only to configured execution hosts; unreachable targets fail, never run locally. Return null after relay/reply.
   private relayMobileRequest(
     request: RpcRequest,
     rawMessage: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender,
     socket: AuthenticatedMobileSocket | undefined
   ): RpcRequest | null {
     const { executionHost } = request
     if (executionHost === undefined) {
       return request
+    }
+    const refuse = (code: string, message: string): null => {
+      reply(JSON.stringify(this.buildError(request.id, code, message)))
+      return null
     }
     const target = parseExecutionHostId(typeof executionHost === 'string' ? executionHost : null)
     if (target?.kind === 'local' || target?.kind === 'ssh') {
@@ -57,16 +58,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         }
       } catch (error) {
         // Ambiguous ownership must answer the phone instead of leaving it waiting.
-        reply(
-          JSON.stringify(
-            this.buildError(
-              request.id,
-              'invalid_argument',
-              error instanceof Error ? error.message : String(error)
-            )
-          )
-        )
-        return null
+        return refuse('invalid_argument', error instanceof Error ? error.message : String(error))
       }
     }
     // Phone workspace tags cannot choose routing; only this Mac's table does.
@@ -78,29 +70,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return local
     }
     if (!target) {
-      reply(
-        JSON.stringify(this.buildError(request.id, 'invalid_argument', 'Invalid executionHost'))
-      )
+      refuse('invalid_argument', 'Invalid executionHost')
     } else if (!socket) {
-      reply(
-        JSON.stringify(
-          this.buildError(
-            request.id,
-            'remote_runtime_unavailable',
-            'Servers are reachable only over an encrypted pairing'
-          )
-        )
-      )
+      refuse('remote_runtime_unavailable', 'Servers are reachable only over an encrypted pairing')
     } else if (!this.mobileDesktopRelay) {
-      reply(
-        JSON.stringify(
-          this.buildError(
-            request.id,
-            'remote_runtime_unavailable',
-            'This computer does not relay to servers'
-          )
-        )
-      )
+      refuse('remote_runtime_unavailable', 'This computer does not relay to servers')
     } else {
       this.mobileDesktopRelay.forward(
         {
@@ -108,9 +82,12 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           deviceId: socket.device.deviceId,
           deviceToken: socket.device.clientId,
           clientCapabilities: () => socket.clientCapabilities,
-          reply,
+          reply: (response, method) => reply(response, method ?? 'other'),
           sendBinary: (bytes) => {
-            sendBinary(bytes, { compressible: readTerminalStreamFrameId(bytes) !== null })
+            sendBinary(bytes, {
+              compressible: readTerminalStreamFrameId(bytes) !== null,
+              method: 'other'
+            })
           }
         },
         target.environmentId,
@@ -124,7 +101,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
   // Why: WebSocket dispatch is streaming (multiple responses) and auths via per-device tokens, not the shared token.
   protected async handleWebSocketMessage(
     rawMessage: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender,
     wsTransport?: WebSocketTransport,
     ws?: WebSocket,
@@ -160,6 +137,56 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Device token mismatch')))
       return
     }
+    const share = authenticatedSocket?.device.botShare
+    if (authenticatedSocket && share) {
+      // A share socket is checked against its own store only, and gets none of a pairing's powers.
+      const shareDevice = this.botShareDevices?.resolveAuthenticatedPrincipal(
+        authenticatedSocket.device.deviceId,
+        share
+      )
+      if (!shareDevice) {
+        reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device')))
+        return
+      }
+      const callerScope = botShareCallerScopeOf(shareDevice, authenticatedSocket.clientCapabilities)
+      const route = routePeerViewRequest(
+        request,
+        {
+          scope: callerScope,
+          deviceId: shareDevice.deviceId,
+          view: authenticatedSocket.device.teammateView
+        },
+        this.runtime.bots.list()
+      )
+      if (route.kind === 'refused') {
+        reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
+        return
+      }
+      if (route.kind === 'quiet') {
+        return
+      }
+      const viewed = route.kind === 'view' ? route : null
+      const deviceId = viewed?.deviceId ?? shareDevice.deviceId
+      const admitted = this.stagedReplies.admit(
+        viewed?.request ?? request,
+        rawMessage,
+        deviceId,
+        reply
+      )
+      if (!admitted) {
+        return
+      }
+      await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, authenticatedSocket, {
+        deviceId,
+        parentDeviceId: shareDevice.parentDeviceId,
+        scope: shareDevice.scope,
+        principal: botSharePrincipalOf(shareDevice),
+        callerScope: viewed?.callerScope ?? callerScope,
+        stager: admitted.stager,
+        ...(viewed ? { view: viewed.view } : {})
+      })
+      return
+    }
     // E2EE already proves channel identity; request fields cannot substitute credentials.
     const token = boundToken ?? requestToken
     if (!token && !authenticatedSocket) {
@@ -174,10 +201,45 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
-    const principal = devicePrincipalOf(device)
-    if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
+    const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
+    // The owner's own device naming a teammate's workspace acts there as his window's view does.
+    const route = routeOwnerDeviceViewRequest(
+      request,
+      { deviceId: device.deviceId, view: authenticatedSocket?.device.teammateView },
+      this.runtime.bots.list()
+    )
+    if (route.kind === 'refused') {
+      reply(JSON.stringify(this.buildError(request.id, 'forbidden', 'unknown_tab_list_person')))
       return
     }
+    if (route.kind === 'quiet') {
+      return
+    }
+    const viewed = route.kind === 'view' ? route : null
+    // Part reads are answered here; `rpc.callInParts` continues as the wrapped request with `raw` as its text.
+    const admitted = this.stagedReplies.admit(
+      viewed?.request ?? request,
+      rawMessage,
+      viewed?.deviceId ?? device.deviceId,
+      reply
+    )
+    if (!admitted) {
+      return
+    }
+    if (viewed) {
+      await this.dispatchForDevice(admitted.request, reply, sendBinary, ws, authenticatedSocket, {
+        deviceId: viewed.deviceId,
+        parentDeviceId: device.parentDeviceId,
+        scope: device.scope,
+        principal,
+        callerScope: viewed.callerScope,
+        view: viewed.view,
+        stager: admitted.stager
+      })
+      return
+    }
+    request = admitted.request
+    const raw = admitted.rawMessage
     // Use authenticated scope for dispatcher permissions, never request scope.
     const transport = authenticatedSocket?.transport
     const callerScope = callerScopeOf(
@@ -189,10 +251,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     if (device.scope === 'mobile' && MOBILE_RPC_METHOD_ALLOWLIST.has(request.method)) {
       // Forward desktop-negotiated capabilities to phone server sockets.
       if (authenticatedSocket && request.method === 'runtime.clientCapabilities.update') {
-        this.mobileDesktopRelay?.forwardClientCapabilities(
-          authenticatedSocket.connectionId,
-          rawMessage
-        )
+        this.mobileDesktopRelay?.forwardClientCapabilities(authenticatedSocket.connectionId, raw)
       }
       // A phone relayed in from another desktop already got that desktop's default host.
       if (isUntaggedTrackerCall(request) && authenticatedSocket && !device.parentDeviceId) {
@@ -200,7 +259,7 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       }
       const localRequest = this.relayMobileRequest(
         request,
-        rawMessage,
+        raw,
         reply,
         sendBinary,
         authenticatedSocket
@@ -209,113 +268,47 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
         return
       }
       request = localRequest
+    } else if (
+      device.scope === 'runtime' &&
+      request.executionHost !== undefined &&
+      (await relayRuntimeClientCall(
+        {
+          relay: this.mobileDesktopRelay,
+          clients: this.relayedRuntimeClients,
+          methodPolicy: (method) => this.dispatcher.ensureMethodLoaded(method).catch(() => null),
+          buildError: (id, code, message) => this.buildError(id, code, message)
+        },
+        { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }
+      ))
+    ) {
+      return
     }
 
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.
     if (wsTransport && ws) {
       wsTransport.setClientId(ws, principal.deviceId)
     }
-
-    const longPoll = classifyRuntimeLongPoll(request)
-    const rejection = this.admitLongPoll(longPoll, device.deviceId)
-    if (rejection) {
-      reply(JSON.stringify(this.buildError(request.id, 'runtime_busy', rejection)))
-      return
-    }
-
-    const abortRegistration = ws ? this.registerWebSocketDispatchAbort(ws) : null
-
-    const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
-    const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)
-
-    // Older pairings lack scope metadata; stamp authenticated scope on status.get.
-    const boundedReply = limitRuntimeRpcReplySize(
-      request.id,
+    await this.dispatchForDevice(
+      request,
       reply,
-      (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(caps, request.id, device.deviceId, abortRegistration?.signal)
-    )
-    const replyForRequest =
-      request.method === 'status.get'
-        ? (response: string): void => boundedReply(injectDeviceScope(response, device.scope))
-        : boundedReply
-
-    const connectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
-    try {
-      await this.dispatcher.dispatchStreaming(request, replyForRequest, {
-        // Validated credentials preserve federation ownership without trusting request fields.
-        authenticatedCallerFingerprint: principal.callerFingerprint,
-        connectionId,
-        clientId: principal.clientId,
-        pairedDeviceId: device.deviceId,
-        pairedDeviceParentId: device.parentDeviceId,
-        // Diet only mobile payloads; retain full web/desktop replies.
-        clientKind: device.scope,
+      sendBinary,
+      ws,
+      authenticatedSocket,
+      {
+        deviceId: device.deviceId,
+        parentDeviceId: device.parentDeviceId,
+        scope: device.scope,
+        principal,
         callerScope,
-        clientCapabilities: caps,
-        capabilitySource: authenticatedSocket?.capabilitySource,
-        updateClientCapabilities:
-          authenticatedSocket && device.scope === 'mobile'
-            ? (next) => {
-                authenticatedSocket.clientCapabilities =
-                  effectiveStagedReplyCapabilities(next, relayed) ?? next
-              }
-            : undefined,
-        pairing: socketPairingRpcContext(this.mobileRelayPairingProvider, authenticatedSocket),
-        pairingDirectEndpoints:
-          authenticatedSocket && device.scope === 'mobile'
-            ? this.readPairingDirectEndpoints
-            : undefined,
-        deviceSelf:
-          authenticatedSocket && this.deviceRegistry
-            ? {
-                registerDeviceKey: (params) =>
-                  registerSocketDeviceKey(this.deviceRegistry!, authenticatedSocket, params),
-                exchangePairingTicket: (params) =>
-                  exchangeSocketPairingTicket(this.deviceRegistry!, authenticatedSocket, params),
-                ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
-              }
-            : undefined,
-        mobileRelayHosts: this.mobileRelayHostCatalog ?? undefined,
-        // Only an authenticated desktop socket can say which installation it is.
-        peerDesktops:
-          device.scope === 'runtime' && authenticatedSocket
-            ? {
-                list: (clientInstanceId) =>
-                  this.declaredDesktopClients.peers(
-                    { connectionId: authenticatedSocket.connectionId, clientInstanceId },
-                    (deviceId) => this.deviceRegistry?.getDevice(deviceId) ?? null
-                  ),
-                declare: (clientInstanceId) =>
-                  this.declaredDesktopClients.declare(
-                    authenticatedSocket.connectionId,
-                    device.deviceId,
-                    clientInstanceId
-                  )
-              }
-            : undefined,
-        delegatedMobileDevices:
-          device.scope === 'runtime'
-            ? {
-                sync: (phones, clientInstanceId) =>
-                  this.syncDelegatedMobileDevices(device.deviceId, phones, {
-                    connectionId,
-                    clientInstanceId
-                  })
-              }
-            : undefined,
-        delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
-        signal: abortRegistration?.signal,
-        sendBinary,
-        registerBinaryStreamHandler: (streamId, handler) =>
-          this.registerBinaryStreamHandler(connectionId, streamId, handler),
-        registerBinaryMessageHandler: (handler) =>
-          this.registerBinaryMessageHandler(connectionId, handler)
-      })
-    } finally {
-      abortRegistration?.dispose()
-      this.releaseLongPoll(longPoll, device.deviceId)
-    }
+        stager: admitted.stager,
+        connectionCapabilities: runtimeClientRelayCapabilities(
+          device,
+          authenticatedSocket,
+          this.mobileDesktopRelay
+        )
+      },
+      this.pairedDeviceContext(device, authenticatedSocket, ws)
+    )
   }
 
   // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.

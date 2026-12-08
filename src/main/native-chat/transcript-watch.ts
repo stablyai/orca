@@ -1,7 +1,6 @@
 import { UNFLUSHED_SETTLE_MS } from './transcript-watching/transcript-watch-contract'
 import { subscribeOpenCodeNativeChatTranscript } from './transcript-history/opencode/transcript-opencode-subscribe'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
-import { extname } from 'node:path'
 import type { NativeChatMessage } from '../../shared/native-chat/native-chat-types'
 import {
   needsWslHostResolution,
@@ -9,6 +8,7 @@ import {
   type WslTranscriptResolutionSnapshot
 } from './transcript-discovery/host-readable-transcript-path'
 import { resolveSessionFilePath } from './session-file-resolver'
+import { installCompressedTranscriptWatcher } from './transcript-watching/compressed-transcript-watcher'
 import { installTranscriptWatcher } from './transcript-watching/transcript-watch-engine'
 import type {
   NativeChatTranscriptSubscription,
@@ -20,6 +20,11 @@ import {
   wslTranscriptFsRefusal
 } from './transcript-filesystem/wsl-transcript-fs-error'
 import { observeRunningWslDistros } from './transcript-filesystem/wsl-transcript-running-observer'
+import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
+import {
+  isAcceptedHookTranscriptPath,
+  resolveHookTranscriptPath
+} from './transcript-discovery/codex-transcript-path-resolution'
 
 /** Unresolved files retry; native watch failure still permits reconciliation-only mode. */
 async function attemptInstall(
@@ -27,11 +32,15 @@ async function attemptInstall(
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
   signal?: AbortSignal
 ): Promise<NativeChatTranscriptSubscription | null> {
+  const opts = { ...args, includeCompressedCodex: args.includeCompressedCodex ?? true }
   const filePath =
-    args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, args, signal))
+    args.filePath ?? (await resolveSessionFilePath(args.agent, args.sessionId, opts, signal))
   signal?.throwIfAborted()
   if (!filePath) {
     return null
+  }
+  if (isZstdTranscriptPath(filePath)) {
+    return installCompressedTranscriptWatcher(filePath, decode, args, signal)
   }
   const installed = await installTranscriptWatcher(filePath, decode, args, signal)
   if (signal?.aborted) {
@@ -49,9 +58,12 @@ const FALLBACK_RESOLVE_POLL_MS = 5_000
 const SLOW_RESOLVE_AFTER_MS = 60_000
 const SLOW_RESOLVE_POLL_MS = 30_000
 
+const allowCompressed = (args: SubscribeNativeChatTranscriptArgs) =>
+  resolveNativeChatTranscriptAgent(args.agent) === 'codex' && args.includeCompressedCodex !== false
+
 function exactTranscriptPath(args: SubscribeNativeChatTranscriptArgs): string | null {
   const path = args.transcriptPath?.trim()
-  return path && extname(path) === '.jsonl' ? path : null
+  return path && isAcceptedHookTranscriptPath(path, allowCompressed(args)) ? path : null
 }
 
 /** Return a live subscription while resolve/install retries; pending feedback must not claim settled history. */
@@ -151,10 +163,17 @@ function subscribeViaResolvePoll(
           hostReadableExactPath = exactPath
         } else if (wslSnapshot) {
           // Raw guest paths on Windows can bind a local look-alike on the current drive.
-          hostReadableExactPath = await toHostReadableTranscriptPath(exactPath, {
-            signal: resolveController.signal,
-            wslSnapshot
-          })
+          hostReadableExactPath = await resolveHookTranscriptPath(
+            exactPath,
+            allowCompressed(args),
+            (candidate) =>
+              toHostReadableTranscriptPath(candidate, {
+                signal: resolveController.signal,
+                wslDistro: args.wslDistro,
+                wslSnapshot
+              }),
+            resolveController.signal
+          )
         }
       }
       result = hostReadableExactPath

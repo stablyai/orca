@@ -33,8 +33,9 @@ export function probeWindowsSecurityAddon(
     args: [
       '-e',
       `if (process.platform !== 'win32' || process.arch !== ${JSON.stringify(arch)} || process.versions.electron) process.exit(1);` +
-        `const sid = require(${JSON.stringify(candidate)}).currentUserSid();` +
-        `if (typeof sid !== 'string' || !/^S-1-\\d+(?:-\\d+)+$/.test(sid)) process.exit(2);` +
+        `const addon = require(${JSON.stringify(candidate)});` +
+        `const sid = addon.currentUserSid();` +
+        `if (typeof sid !== 'string' || !/^S-1-\\d+(?:-\\d+)+$/.test(sid) || typeof addon.compareAndWriteGenericCredential !== 'function') process.exit(2);` +
         `process.stdout.write('windows-security-ready');`
     ],
     cwd,

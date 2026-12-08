@@ -98,7 +98,15 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'warp-theme-parser-worker',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
+  'worktree-stat-worker-entry',
   'worker-thread-child-process-entry'
+] as const
+
+// Isolate session-scanner and session-search workers from mega CLI/daemon/worker startup bundles
+// so each V8 isolate loads only transcript/search code instead of ~4.5 MB of unrelated modules.
+export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
+  'session-scanner-service-entry',
+  'session-search-worker-entry'
 ] as const
 
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
@@ -107,6 +115,8 @@ const CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-daemon`, priority: 66 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 64 },
+  { name: `${UNPACKED_CHUNK_PREFIX}scanner-startup`, priority: 63 },
+  { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-startup`, priority: 50 },
@@ -242,6 +252,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const workerCoreIds = reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES)
       const lightweightWorkerIds = reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES)
+      const sessionScannerIds = reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES)
       const daemonIds = reachableFor(['daemon-entry'])
       const cliIds = reachableFor(CLI_ENTRY_SET)
       const unpackedWorkerIds = reachableFor(
@@ -267,6 +278,13 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-daemon`)
         } else if (lightweightWorkerIds.has(id) && (cliIds.has(id) || unpackedWorkerIds.has(id))) {
           chunkNameByModuleId.set(id, `${UNPACKED_CHUNK_PREFIX}worker-shared`)
+        } else if (sessionScannerIds.has(id)) {
+          chunkNameByModuleId.set(
+            id,
+            isMainStatic
+              ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+              : `${UNPACKED_CHUNK_PREFIX}session-scanner`
+          )
         } else if (daemonIds.has(id)) {
           chunkNameByModuleId.set(
             id,

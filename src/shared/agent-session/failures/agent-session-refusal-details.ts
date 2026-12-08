@@ -63,6 +63,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     /** The agent that raised the prompt has ended, so nothing can take its answer. */
     'promptOwnerEnded',
     'optionRejected',
+    /** A pick to an agent with no approval modes, from a chat that asks before the agent acts. */
+    'pickDropsApprovals',
     // The provider
     'providerStarting',
     'goalsUnsupported',
@@ -89,6 +91,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'claudeAccountFolderMissing',
     /** The selected Claude account's folder could not be set up. */
     'claudeAccountSetupFailed',
+    /** Codex's System Default ~/.codex was missing when a shared server would start in it. */
+    'codexSystemHomeMissing',
     /** Settings → Agents → Command names no program this host can run. */
     'agentCommandNotRunnable',
     /** The runtime Orca installs for the agent is not installed on this host. */

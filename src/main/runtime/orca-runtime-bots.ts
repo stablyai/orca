@@ -26,7 +26,7 @@ import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
+import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
 import { watchBotSettingsChangeSources } from '../bots/bot-settings-change-sources'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
 import type { BotChatTreeIndex } from '../bots/bot-chat-tree-index'
@@ -37,8 +37,13 @@ import { runtimeBotItems } from '../bots/runtime-bot-items'
 import { botItemOfReport } from '../bots/bot-item-report-fact'
 import { botItemOwnerOfMail } from '../bots/bot-item-owner-admission'
 import { UnsettledBotSessions } from '../bots/bot-unsettled-sessions'
+import {
+  diffProjectBoundBotMcpScopes,
+  snapshotProjectBoundBotMcpScopes,
+  type ProjectBoundBotMcpScopesSnapshot
+} from '../bots/bot-project-session-context'
 
-export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands {
+export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Set at construction (orcad: as its account installs); a profile switch publishes another
    *  active profile while this store lives on. */
   protected servedOrcaProfileId: string | null = null
@@ -47,11 +52,13 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
-  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
+  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
+    null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
+  private lastProjectBoundBotMcpScopes: ProjectBoundBotMcpScopesSnapshot | null = null
   readonly unsettledBotSessions = new UnsettledBotSessions()
 
   /** Every bot record save or removal on this host, for its own readers (webhooks, avatars, the
@@ -67,6 +74,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.botChatTreeIndex?.botCatalogChanged()
       if (catalogChanged) {
         this.notifyReposChanged()
+      } else {
+        this.syncProjectBoundBotMcpScopesSnapshot()
       }
       this.botWriteListeners.forEach((listener) => listener())
       this.botChangeNotices.changed({ kinds: ['bot'] })
@@ -96,7 +105,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.servedOrcaProfileId
         ? profileAccountUserId(this.servedOrcaProfileId, getProfileUserDataPath())
         : null,
-    forgetBot: (botId) => {
+    forgetBot: async (botId) => {
       void this.botSharePicks()
         .then((picks) => picks.forget(botId))
         .catch(() => undefined)
@@ -104,6 +113,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
       this.bots.memory.removed(botId)
+      await this.forgetSharedBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
@@ -154,9 +164,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
   /** Each bot's looks and Up next, on this host. */
   readonly lookAround = new BotLookAroundStore(
     lookAroundFileIo(() => lookAroundStoreFile(getProfileUserDataPath())),
-    () => {
+    (runSessions) => {
       // A look or tidy-up marks its run's chat as no chat of the bot's.
-      this.botChatTreeIndex?.lookAroundChanged()
+      this.botChatTreeIndex?.lookAroundChanged(runSessions)
       this.botChangeNotices.changed({ kinds: ['lookAround', 'chats'] })
     }
   )
@@ -210,6 +220,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   abstract deleteAutomation(id: string): Promise<{ removed: boolean; id: string }>
   abstract updateAutomation(id: string, updates: { agentId: Bot['agent'] }): Promise<unknown>
+  abstract notifyMcpServersChanged(): void
 
   protected abstract leaveBotGroups(botId: string): Promise<void>
 
@@ -221,10 +232,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
 
   /** Debounced `botsChanged` for clients showing a bot; every source of change calls it. */
   protected readonly botChangeNotices = new BotChangeNotices({
-    emit: (scope) => {
-      this.notifier?.botsChanged?.(scope)
-      this.emitClientEvent({ type: 'botsChanged', ...scope })
-    },
+    emit: (scope) => this.emitBotsChanged(scope),
     hasBots: () => this.bots.list().length > 0,
     needsYouCounts: () => this.botItems.needsYouCounts(Date.now())
   })
@@ -240,10 +248,50 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithLinearCommands 
     this.botChangeNotices.changed({ kinds: ['settings'] })
   )
 
+  private syncProjectBoundBotMcpScopesSnapshot(): void {
+    if (!this.bots.enabled()) {
+      this.lastProjectBoundBotMcpScopes = null
+      return
+    }
+    this.lastProjectBoundBotMcpScopes = snapshotProjectBoundBotMcpScopes(
+      this.bots.list(),
+      this.store ?? undefined
+    )
+  }
+
+  /** Project/repo catalog changes can shift a project-bound bot's MCP workspace key and checklist exclusions. */
+  notifyProjectBoundBotMcpScopesChanged(): void {
+    if (!this.bots.enabled()) {
+      this.lastProjectBoundBotMcpScopes = null
+      return
+    }
+    const next = snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
+    const { changedBotIds, homeKeysChanged } = diffProjectBoundBotMcpScopes(
+      this.lastProjectBoundBotMcpScopes,
+      next
+    )
+    this.lastProjectBoundBotMcpScopes = next
+    if (homeKeysChanged) {
+      this.notifyMcpServersChanged()
+    }
+    if (changedBotIds.length > 0) {
+      this.botChangeNotices.changed({ botIds: changedBotIds, kinds: ['settings'] })
+    }
+  }
+
   /** Something a bot's settings or cards show changed on this host; windows and phones re-read.
    *  Unscoped, every reader re-reads. */
   notifyBotsChanged(scope: BotChangeScope = {}): void {
     this.botChangeNotices.changed(scope)
+  }
+
+  /** The agents shared with this computer's account changed. Sent with no bots of its own too: a
+   *  phone listing those agents reads the notice. */
+  readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
+
+  private emitBotsChanged(scope: BotChangeScope): void {
+    this.notifier?.botsChanged?.(scope)
+    this.emitClientEvent({ type: 'botsChanged', ...scope })
   }
 
   /** This host's waiting access requests changed; windows and phones re-read them. */

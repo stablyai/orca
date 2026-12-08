@@ -17,6 +17,7 @@ import {
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
+import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
 function ScopedUsageFlag({
   p,
@@ -83,6 +84,7 @@ export function UsageRosterRowSummary({
       </span>
     )
   }
+  const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
   const scoped = getUrgentScopedSection(p, t)
   // Why: a nearly spent headline needs its own reset more than a scoped flag the Detailed line repeats.
   const showScoped = scoped !== null && getUsageHealthTone(headline.window.usedPercent) !== 'urgent'
@@ -94,6 +96,11 @@ export function UsageRosterRowSummary({
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
+      {poolLabel ? (
+        <span className="max-w-24 truncate text-[11px] text-muted-foreground" title={poolLabel}>
+          {poolLabel}
+        </span>
+      ) : null}
       {showScoped && scoped ? (
         <ScopedUsageFlag p={p} section={scoped} display={display} />
       ) : resetLabel ? (

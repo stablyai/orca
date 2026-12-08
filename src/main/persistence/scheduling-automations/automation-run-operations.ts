@@ -11,7 +11,7 @@ import {
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
-import { invalidateLocalWorktreeMetadataPruneInputs } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
@@ -103,13 +103,16 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence.
+  // An event run is keyed by its source event; others by their occurrence. A skipped run on a
+  // run-once wait never claimed its run, so retrying the same deadline creates a fresh pending row.
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
       (trigger === 'event'
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
+        : run.trigger !== 'event' &&
+          run.scheduledFor === scheduledFor &&
+          !(automation.once && run.status === 'skipped_unavailable'))
   )
   if (existing) {
     return existing
@@ -273,8 +276,11 @@ export function updateAutomationRun(
   operations.state.automationRuns = nextRuns
   operations.recordAutomationRunsDelta?.(delta, prev, nextRuns)
   if (!isFinalAutomationRunStatus(current.status) && isFinalAutomationRunStatus(updated.status)) {
-    // Final runs stop pinning workspace metadata (#17775).
-    invalidateLocalWorktreeMetadataPruneInputs()
+    // Final runs stop pinning their own workspace's metadata (#17775).
+    invalidateLocalWorktreeMetadataPruneInputsForOwners(
+      [current.workspaceId],
+      'automation-run-finished'
+    )
   }
   touchAutomation(operations.state, updated.automationId, now)
   operations.flush()

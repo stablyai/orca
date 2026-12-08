@@ -3,11 +3,11 @@ import {
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { assertAntigravityAutoOffered } from '../launch/acp-launch-permission-modes'
 import {
-  ACP_OPTION_WRITE_TIMEOUT_MS,
-  type AcpStructuredSessionAdapterDeps
-} from '../session/acp-structured-session-adapter-deps'
+  acpSharedLivePermissionModes,
+  assertAutoPermissionOffered,
+  reconcileAcpHandshakePermissionChild
+} from '../launch/acp-launch-permission-modes'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
@@ -23,50 +23,6 @@ export type AcpDeferredPermissionHooks = {
   isLive?: () => boolean
   onApplied?: () => void
   onFailed?: (mode: AgentChatPermissionMode, error: unknown) => void
-}
-
-/** Shared lifecycle hooks for deferred mode retries on a ready ACP child. */
-export function acpDeferredPermissionHooks(
-  session: Pick<
-    AcpStructuredSession,
-    | 'sessionId'
-    | 'fence'
-    | 'acquisitionGeneration'
-    | 'ended'
-    | 'closeRequested'
-    | 'journalClosed'
-    | 'connection'
-    | 'options'
-    | 'permissionModes'
-  > & { turns: Pick<AcpStructuredTurns, 'running' | 'whenIdle'> | null },
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'optionWriteTimeoutMs' | 'onEvent' | 'logger'>
-): AcpDeferredPermissionHooks {
-  return {
-    timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-    ...(session.turns ? { turns: session.turns } : {}),
-    isLive: () =>
-      !session.ended &&
-      !session.closeRequested &&
-      session.journalClosed === null &&
-      !session.connection.closed &&
-      !session.connection.exited,
-    onApplied: () =>
-      deps.onEvent?.({
-        type: 'options-reported',
-        sessionId: session.sessionId,
-        fence: session.fence,
-        acquisitionGeneration: session.acquisitionGeneration,
-        reportedOptions: session.options.observedCurrent(session.permissionModes),
-        catalogListing: { models: session.options.read().models }
-      }),
-    onFailed: (mode, error) =>
-      deps.logger?.warn('applying deferred permission mode failed', {
-        scope: 'deferred-permission',
-        sessionId: session.sessionId,
-        mode,
-        error
-      })
-  }
 }
 
 // Mode writes per running chat, in pick order, so an earlier pick never lands after a later one.
@@ -130,9 +86,20 @@ export async function applyAcpHandshakePermissionMode(input: {
   agentName: string
   reopen: boolean
   wanted: AgentChatPermissionChoice | undefined
+  launchVersion?: string
+  agentVersion?: string
   assertStarting: () => void
 }): Promise<AgentChatPermissionMode | undefined> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
+  reconcileAcpHandshakePermissionChild({
+    child,
+    options,
+    launchVersion: input.launchVersion,
+    agentVersion: input.agentVersion,
+    wanted: input.wanted,
+    kept: Boolean(connection.kept),
+    agentName
+  })
   const mode = child.spec.permissionModeConfig
   // A kept agent runs with the mode it had; a mid-turn change could be refused and end it.
   if (!mode || input.wanted === 'own' || connection.kept) {
@@ -143,9 +110,9 @@ export async function applyAcpHandshakePermissionMode(input: {
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
-  const configId = options.modeConfigId()
-  if (child.spec.agent === 'antigravity' && wanted === 'auto') {
-    assertAntigravityAutoOffered(options.configOptions, configId, requested)
+  const configId = options.permissionConfigId()
+  if (mode.checkAutoOffered && wanted === 'auto') {
+    assertAutoPermissionOffered(options.configOptions, configId, requested, agentName)
   }
   const current = (configOptions: typeof options.configOptions) =>
     configOptions.find((option) => option.id === configId)?.currentValue
@@ -209,16 +176,17 @@ export function acpModeTakesLive(
   session: LivePermissionSession,
   mode: AgentChatPermissionChoice
 ): boolean {
-  const { kept } = session.connection
+  const sharedModes = acpSharedLivePermissionModes(session, mode)
   const liveCapable =
-    (kept != null && !kept.agentExited) ||
+    sharedModes !== undefined ||
+    session.connection.kept?.agentExited === false ||
     session.spec.permissionModeConfig?.reopenReportsEnforcedMode === true
   if (!liveCapable || mode === 'own' || unansweredModes.has(session) || refusedModes.has(session)) {
     return false
   }
   return session.spec.permissionModeConfig
-    ? session.permissionModes?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess
+    ? (sharedModes ?? session.permissionModes)?.[mode] !== undefined
+    : !session.launchArgsGrantFullAccess && mode !== 'auto'
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */
@@ -280,16 +248,26 @@ async function writeAcpSessionMode(
   timeoutMs: number,
   expectedVersion?: number
 ): Promise<void> {
+  const modes = acpSharedLivePermissionModes(session, mode) ?? session.permissionModes
   // Own has no session mode to set, and a launch-granted mode has none either.
-  const value = mode === 'own' ? undefined : session.permissionModes?.[mode]
+  const value = mode === 'own' ? undefined : modes?.[mode]
   if (value === undefined) {
     return
   }
+  if (mode === 'auto' && session.spec.permissionModeConfig?.checkAutoOffered) {
+    assertAutoPermissionOffered(
+      session.options.configOptions,
+      session.options.permissionConfigId(),
+      value,
+      session.spec.agent
+    )
+  }
+  session.permissionModes = modes
   if (acpRunningPermission(session) === mode) {
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
-  const configId = session.options.modeConfigId()
+  const configId = session.options.permissionConfigId()
   // Not the shared option writer: its revision would supersede a send's model or effort write.
   const reply = await session.connection
     .setConfigOption(configId, value, undefined, undefined, timeoutMs)

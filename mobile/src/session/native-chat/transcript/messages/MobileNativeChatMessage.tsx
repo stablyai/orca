@@ -24,6 +24,8 @@ import { mobileNativeChatBotCardRow } from '../bot-cards/mobile-native-chat-bot-
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { MobileNativeChatPullRequestEventLine } from './MobileNativeChatPullRequestEventLine'
+import { MobileNativeChatBrowserCompletionRow } from './MobileNativeChatBrowserCompletionRow'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../src/shared/agent-session/journal/codex-browser-completion'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
@@ -51,6 +53,8 @@ import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChat
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+
+const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
@@ -116,6 +120,13 @@ function MobileNativeChatMessageImpl({
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
   const isSystem = message.role === 'system'
+  const [firstProse] = drawnProse
+  const browserCompletion =
+    isSystem &&
+    firstProse?.type === 'text' &&
+    firstProse.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION
+      ? firstProse
+      : undefined
   const pullRequestEvent = isSystem
     ? drawnProse.find(
         (block): block is Chat.NativeChatTextBlock =>
@@ -131,6 +142,7 @@ function MobileNativeChatMessageImpl({
       <MobileNativeChatAwaitingInputRow
         subject={nativeChatAskRunSubject(asks)}
         pending={askPending}
+        promptTarget={ASK_PROMPT_TARGET}
         fontScale={fontScale}
         listsQuestions={false}
         disclosureKey={`ask:${rowKey ?? message.id}`}
@@ -141,7 +153,10 @@ function MobileNativeChatMessageImpl({
   useLayoutEffect(() => {
     pressedMessage.current = message
   }, [message])
-  const openActions = useCallback(() => openSheet(pressedMessage.current), [openSheet])
+  const openActions = useCallback(
+    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
+    [openSheet, rewindable]
+  )
   const onLongPress = INLINE_TEXT_SELECTION ? undefined : openActions
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
@@ -155,6 +170,7 @@ function MobileNativeChatMessageImpl({
       workedSeconds={turnStatus.workedSeconds}
       verdict={turnStatus.verdict}
       expanded={turnExpanded ?? false}
+      fontScale={fontScale}
       onToggleExpanded={turnKey && onToggleTurn ? () => onToggleTurn(turnKey) : undefined}
     />
   ) : null
@@ -199,6 +215,7 @@ function MobileNativeChatMessageImpl({
         <MobileNativeChatResolutionReceipt
           body={receipt}
           awaiting={awaiting}
+          itemId={message.id}
           disclosureKey={`receipt:${rowId}`}
           fontScale={fontScale}
         />
@@ -292,6 +309,12 @@ function MobileNativeChatMessageImpl({
                   timestamp={message.timestamp}
                   fontScale={fontScale}
                   onLongPress={onLongPress}
+                />
+              ) : browserCompletion ? (
+                <MobileNativeChatBrowserCompletionRow
+                  title={browserCompletion.text}
+                  timestamp={message.timestamp}
+                  fontScale={fontScale}
                 />
               ) : isSystem ? (
                 <MobileNativeChatNoticeRow

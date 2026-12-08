@@ -4,15 +4,20 @@ import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionCommandRun
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { PromptResponse } from '../generated/acp-protocol.generated'
-import type { AcpPromptOpening } from '../timeline/acp-prompt-turns'
-import { AcpPendingSteers } from './acp-pending-steers'
+import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
+import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
+import {
+  acpPromptRequestedRenameTitle,
+  type AcpRequestedRename
+} from '../timeline/acp-session-title'
+import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
   interruptAcpUnpromptedTurn,
   runAcpCompactTurn,
-  settleAcpEndedTurns
+  settleAcpEndedTurns,
+  type AcpEarlierPromptAnswer
 } from './acp-structured-turn-settlement'
 import type {
   AcpSteerMode,
@@ -30,6 +35,7 @@ export class AcpStructuredTurns {
   private readonly idleWaiters = new AcpTurnIdleWaiters()
   private ended = false
   private stopAt: number | null = null
+  private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
   private preparingSteers = 0
   private withdrawals = 0
 
@@ -48,6 +54,13 @@ export class AcpStructuredTurns {
       cancel: () => this.flight.cancelForSteer(),
       canPromptSteer: () => this.flight.canPromptSteer(),
       launchPromptSteer: (send) => this.flight.launchSteer(send),
+      liveWorkWaitMs: () =>
+        this.flight.active
+          ? deps.lane.translator.ownership.liveWorkWaitMs(
+              acpPromptTurnId(this.flight.active.send.clientMessageId),
+              ACP_PROMPT_REQUIRED_GRACE_MS
+            )
+          : 0,
       onSettled: () => this.notifyIdle()
     })
     this.flight = new AcpTurnFlight({
@@ -55,7 +68,7 @@ export class AcpStructuredTurns {
       sink: this.steers,
       steerCancel: this.steerCancel,
       isEnded: () => this.ended,
-      isStopped: () => this.stopAt !== null,
+      stopCancel: () => this.stopCancel,
       isPreparingSteers: () => this.preparingSteers > 0,
       holdsSteers: () => this.holdsSteers,
       markEnded: () => {
@@ -63,6 +76,7 @@ export class AcpStructuredTurns {
       },
       clearStop: () => {
         this.stopAt = null
+        this.stopCancel = null
       },
       advanceSteers: () => this.steers.advance(),
       notifyIdle: () => this.notifyIdle()
@@ -93,6 +107,16 @@ export class AcpStructuredTurns {
     return this.flight.running
   }
 
+  requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
+    for (const flight of [this.flight.steering, this.flight.active]) {
+      const title = acpPromptRequestedRenameTitle(flight?.send.prompt, availableCommands)
+      if (flight && title !== null) {
+        return { requestId: flight.send.clientMessageId, title }
+      }
+    }
+    return null
+  }
+
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
   get acceptsRequests(): boolean {
     return (
@@ -121,16 +145,22 @@ export class AcpStructuredTurns {
   }
 
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
-  stop(at: number): boolean {
+  stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
-    if ((this.running || agentTurn !== null) && this.stopAt === null) {
-      this.stopAt = at
-      if (agentTurn !== null) {
-        void this.deps.lane.whenTurnLeaves(agentTurn).then(() => {
-          if (this.stopAt === at) {
-            this.stopAt = null
-          }
-        })
+    if (this.running || agentTurn !== null) {
+      if (this.stopAt === null) {
+        this.stopAt = at
+        this.stopCancel = reason
+        if (agentTurn !== null) {
+          void this.deps.lane.whenTurnLeaves(agentTurn).then(() => {
+            if (this.stopAt === at) {
+              this.stopAt = null
+              this.stopCancel = null
+            }
+          })
+        }
+      } else if (reason === 'stop') {
+        this.stopCancel = 'stop'
       }
     }
     this.withdrawals += 1
@@ -211,13 +241,18 @@ export class AcpStructuredTurns {
     this.flight.active = null
     this.flight.steering = null
     this.stopAt = null
+    this.stopCancel = null
     settleAcpEndedTurns(this.deps, this.steers, inFlight, reason, cause)
     this.notifyIdle()
   }
 
   /** An earlier app's prompt to a kept agent: its answer ends the open turn; its send settles here. */
-  adoptEarlier(id: string, answered: () => Promise<PromptResponse>, ...opening: AcpPromptOpening) {
-    if (!this.running && !this.ended && !this.steerCancel.is('recycling')) {
+  adoptEarlier(id: string, answered: AcpEarlierPromptAnswer, ...opening: AcpPromptOpening) {
+    if (
+      (!this.running || this.flight.canAdoptSteer()) &&
+      !this.ended &&
+      !this.steerCancel.is('recycling')
+    ) {
       this.steers.unsettled.add(id)
       this.flight.adoptEarlier(id, answered, ...opening)
     }

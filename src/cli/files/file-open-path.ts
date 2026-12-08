@@ -8,6 +8,7 @@ import {
   resolveRuntimePath
 } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath, parseWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
@@ -17,8 +18,9 @@ import { RuntimeClientError } from '../runtime/connection/types'
 
 // Only UNC roots need Linux-path translation; backslash filenames have no equivalent Windows spelling.
 export function toWorktreeRootPathFlavor(rootPath: string, cwd: string, path: string): string {
-  // Interop may omit WSL_DISTRO_NAME; the launcher's UNC cwd also identifies the caller's distro.
-  const distro = process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
+  // Bridge distro wins on Windows. Off Windows, WSL_DISTRO_NAME or a UNC cwd still names it.
+  const distro =
+    getWslCallerDistro(cwd) || process.env.WSL_DISTRO_NAME || parseWslUncPath(cwd)?.distro
   if (
     !distro ||
     !path.startsWith('/') ||

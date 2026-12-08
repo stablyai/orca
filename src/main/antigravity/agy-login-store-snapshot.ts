@@ -8,6 +8,7 @@ import {
   forcesAntigravityFileStore,
   readAntigravityCredentialFile
 } from './native-file-credentials'
+import { waitForAntigravityCredentialSwitchSettlement } from './native-file-credential-switch-wait'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
@@ -30,6 +31,8 @@ export type AgyLoginStoreSnapshot = {
   /** Whether the store could be read cleanly (`false` for transient errors or invalid files). */
   readable: boolean
   uncertain: boolean
+  /** True while a POSIX credential switch holds the token file aside past the settle wait. */
+  pending?: boolean
 }
 
 /** Where agy keeps its login: its token file everywhere, and on macOS the login keychain, whose
@@ -84,7 +87,8 @@ function fileStoreGrantId(raw: string): string | null {
  *  - Token file: uses `readAntigravityCredentialFile` (symlink, mode, and 64 KiB guards) and
  *    requires a valid parsed credential before producing a `grantId`. */
 export async function readAgyLoginStoreSnapshot(
-  store: AgyLoginStore
+  store: AgyLoginStore,
+  options?: { signal?: AbortSignal }
 ): Promise<AgyLoginStoreSnapshot> {
   if (store.keychain) {
     const revision = await readAntigravityMacOSCredentialRevision().catch(() => undefined)
@@ -112,24 +116,44 @@ export async function readAgyLoginStoreSnapshot(
     }
   }
   const path = join(store.dir, store.file)
-  const file = await stat(path).catch(() => null)
-  if (!file) {
-    return { contents: 'none', grantId: null, readable: true, uncertain: false }
+  const readLive = async (): Promise<AgyLoginStoreSnapshot | null> => {
+    const file = await stat(path).catch(() => null)
+    if (!file) {
+      return null
+    }
+    const contents = `${file.ino}:${file.size}:${file.mtimeMs}`
+    let raw: string | null
+    try {
+      raw = await readAntigravityCredentialFile(path)
+    } catch {
+      return { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
+    }
+    if (raw === null) {
+      return null
+    }
+    const grantId = fileStoreGrantId(raw)
+    return grantId === null
+      ? { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
+      : { contents, grantId, readable: true, uncertain: false }
   }
-  const contents = `${file.ino}:${file.size}:${file.mtimeMs}`
-  let raw: string | null
-  try {
-    raw = await readAntigravityCredentialFile(path)
-  } catch {
+  const initial = await readLive()
+  if (initial || process.platform === 'win32') {
+    return initial ?? { contents: 'none', grantId: null, readable: true, uncertain: false }
+  }
+  const settlement = await waitForAntigravityCredentialSwitchSettlement(path, options?.signal)
+  if (settlement === 'aborted' || settlement === 'conflict') {
     return { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
   }
-  if (raw === null) {
-    return { contents: 'none', grantId: null, readable: true, uncertain: false }
+  if (settlement === 'pending') {
+    return {
+      contents: 'unreadable',
+      grantId: null,
+      readable: false,
+      uncertain: false,
+      pending: true
+    }
   }
-  const grantId = fileStoreGrantId(raw)
-  return grantId === null
-    ? { contents: 'unreadable', grantId: null, readable: false, uncertain: false }
-    : { contents, grantId, readable: true, uncertain: false }
+  return (await readLive()) ?? { contents: 'none', grantId: null, readable: true, uncertain: false }
 }
 
 /** Resolves the effective store snapshot for direct-login attribution from `snapshots`: on macOS
@@ -202,10 +226,8 @@ export async function reconcileAgyDirectLoginFromDisk(
     if (!effective || !effective.readable) {
       return { changed: false, readable: false, grantId: null, snapshots }
     }
-    const changed = observeAgyDirectLoginGrant(
-      effective.grantId,
-      options,
-      invalidateDirectLoginCaches
+    const changed = observeAgyDirectLoginGrant(effective.grantId, options, () =>
+      invalidateDirectLoginCaches(effective.grantId !== null)
     )
     return { changed, readable: true, grantId: effective.grantId, snapshots }
   } catch {
@@ -248,17 +270,24 @@ export async function reconcileInAppAgyDirectLogin(
   }
 }
 
-function invalidateDirectLoginCaches(): void {
+function invalidateDirectLoginCaches(hasCredential: boolean): void {
   noteAgyLoginChanged()
   forgetAntigravityHostAcpChecks()
   agentModelCatalogStore.expireAgent('antigravity')
-  agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
   const currentSignIn = antigravityChatSignIn.get().value
-  if (currentSignIn.auth === 'signedOut') {
-    antigravityChatSignIn.set({ ...currentSignIn, auth: 'unknown' })
-  } else {
-    antigravityChatSignIn.set({ ...currentSignIn })
+  if (hasCredential) {
+    agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
+    antigravityChatSignIn.set({
+      ...currentSignIn,
+      auth: currentSignIn.auth === 'signedOut' ? 'unknown' : currentSignIn.auth
+    })
+    return
   }
+  antigravityChatSignIn.set({
+    ...currentSignIn,
+    auth: currentSignIn.auth === 'signedIn' ? 'unknown' : currentSignIn.auth,
+    invalidation: (currentSignIn.invalidation ?? 0) + 1
+  })
 }
 
 /** Refreshes cached Antigravity sign-in, model catalog, and direct-login state after a store change. */
@@ -276,14 +305,19 @@ export async function publishAgyLoginStoreChange(
       return false
     }
     if (selected === '') {
-      directLoginChanged = observeAgyDirectLoginGrant(
-        effective.grantId,
-        {},
-        invalidateDirectLoginCaches
+      directLoginChanged = observeAgyDirectLoginGrant(effective.grantId, {}, () =>
+        invalidateDirectLoginCaches(effective.grantId !== null)
       )
     }
   }
-  if (!directLoginChanged && wasSignedOut && options?.notifySignedOut !== false) {
+  const hasStoredCredential =
+    effective !== undefined && effective.contents !== 'none' && effective.contents !== 'unreadable'
+  if (
+    !directLoginChanged &&
+    wasSignedOut &&
+    options?.notifySignedOut !== false &&
+    hasStoredCredential
+  ) {
     noteAgyLoginChanged()
     forgetAntigravityHostAcpChecks()
     agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')

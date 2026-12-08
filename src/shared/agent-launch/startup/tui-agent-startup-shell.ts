@@ -2,7 +2,10 @@ import {
   tokenizeCustomCommandTemplate,
   type CommandTokenSpan
 } from '../../source-control/ai/generation/commit-message-prompt'
-import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+import {
+  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
+  quotePowerShellLiteral
+} from '../../shell/launch/powershell-native-argument'
 
 /** posix output must parse identically across Unix shells including fish; remote/WSL shell detection is not reliable enough to choose a separate dialect. */
 export type AgentStartupShell = 'posix' | 'powershell' | 'cmd'
@@ -58,8 +61,12 @@ function tokenizeWindowsStartupCommand(
         tokenStart = index
       }
       tokenStarted = true
-      if (shell === 'powershell' && quote === '"' && (next === 'n' || next === 'r')) {
-        token += next === 'n' ? '\n' : '\r'
+      if (
+        shell === 'powershell' &&
+        quote === '"' &&
+        (next === 'n' || next === 'r' || next === 't')
+      ) {
+        token += next === 'n' ? '\n' : next === 'r' ? '\r' : '\t'
         index += 1
         continue
       }
@@ -83,6 +90,17 @@ function tokenizeWindowsStartupCommand(
         quote === '"' &&
         char === '$' &&
         (value[index + 1] === '(' || value[index + 1] === '{')
+      // quotePowerShellLiteral doubles ‘ ’ ‚ ‛; a lone one stays text so typed smart apostrophes still launch.
+      if (
+        shell === 'powershell' &&
+        quote === "'" &&
+        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(char) &&
+        POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES.includes(value[index + 1])
+      ) {
+        token += value[index + 1]
+        index += 1
+        continue
+      }
       if (char === quote) {
         if (shell === 'cmd' && char === '"') {
           const backslashes = countPrecedingBackslashes(value, index)

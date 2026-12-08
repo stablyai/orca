@@ -9,6 +9,7 @@ import {
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -130,10 +131,14 @@ export async function deleteCheckedWorkspace(args: {
     // Never forced: Git's own dirty-checkout refusal stays the last guard.
     const result = await runtime.removeManagedWorktree(selector, {
       hostId,
-      waitForBackgroundRemoval: true
+      waitForBackgroundRemoval: true,
+      ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {})
     })
     if (result.replacementCheckoutAtPath) {
-      const error = 'A replacement checkout appeared at this path, so the workspace was kept.'
+      const error =
+        keptCheckoutCertainty(result) === 'unconfirmed'
+          ? "Couldn't check with Git, so cleanup didn't finish."
+          : 'A replacement checkout appeared at this path, so the workspace was kept.'
       return { outcome: 'failed', reason: recheck.reason, error }
     }
     return {
@@ -153,7 +158,11 @@ export async function deleteCheckedWorkspace(args: {
         lostContact: deleteLostContact,
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.
-        delete: { key: `cleanup:${recheck.action}`, force: false, label: worktreeId }
+        delete: {
+          key: `cleanup:${recheck.action}${workspace.input.git.missingCheckout ? ':missing' : ''}`,
+          force: false,
+          label: worktreeId
+        }
       }
     )
   } catch (error) {
