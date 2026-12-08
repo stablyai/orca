@@ -1,7 +1,6 @@
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
-import { Suspense, useCallback, useEffect, useLayoutEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
@@ -9,6 +8,7 @@ import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-pro
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
+import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
@@ -51,29 +51,10 @@ import { AddToChatPointMenuHost } from './components/native-chat/selection-quote
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
 import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGate } from './components/orca-profiles/ManagedSignInGate'
-import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { useAppStore } from './store'
 
 // Only the macOS desktop app has a Dock badge.
 const showsDockBadge = isMac && !isWebClientLocation()
-
-function selectManagedAuthBlocked(state: ReturnType<typeof useAppStore.getState>): boolean {
-  return (
-    isManagedAuthBlocked(state.orcaProfileAuthStatus) ||
-    (window.api.orcaProfiles?.initialManagedDevice === true && state.orcaProfileAuthStatus === null)
-  )
-}
-
-const SkillFreshnessNudge = lazy(
-  () =>
-    import('./components/skills/freshness/SkillFreshnessNudge').then((module) => ({
-      default: module.SkillFreshnessNudge
-    })),
-  {
-    reloadKey: 'app.skill-freshness-nudge',
-    canRecover: () => !selectManagedAuthBlocked(useAppStore.getState())
-  }
-)
 
 function AppGlobalKeybindings({
   layout,
@@ -91,7 +72,11 @@ function App(): React.JSX.Element {
   const tilingWindowMode = useAppStore(
     (s) => supportsLinuxTilingWindowMode && s.settings?.linuxTilingWindowMode === true
   )
-  const managedAuthBlocked = useAppStore(selectManagedAuthBlocked)
+  const managedAuthBlocked = useAppStore(
+    (s) =>
+      isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
+      (window.api.orcaProfiles?.initialManagedDevice === true && s.orcaProfileAuthStatus === null)
+  )
   const windowControlsWidth = tilingWindowMode ? '46px' : WINDOW_CONTROLS_WIDTH
   const compactWorkspaceChrome = tilingWindowMode && layout.workspaceChromeActive
   const windowControlsHeight = compactWorkspaceChrome
@@ -181,15 +166,7 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          <RecoverableRenderErrorBoundary
-            boundaryId="overlay.skill-freshness-nudge"
-            surface="overlay"
-            fallback={() => null}
-          >
-            <Suspense fallback={null}>
-              <SkillFreshnessNudge />
-            </Suspense>
-          </RecoverableRenderErrorBoundary>
+          <SkillFreshnessNudge />
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
           <AccountSwitchDialog agent="claude" />

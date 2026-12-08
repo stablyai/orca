@@ -1,14 +1,6 @@
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '../../store/index'
 
 export const QuickOpen = lazy(() => import('../../components/file-actions/quick-open/QuickOpen'))
-export const NewWorkspaceComposerModal = lazy(
-  () => import('../../components/new-workspace/composer/NewWorkspaceComposerModal'),
-  {
-    reloadKey: 'modal.new-workspace-composer',
-    canRecover: () => useAppStore.getState().activeModal === 'new-workspace-composer'
-  }
-)
 export const WorkspaceCleanupDialog = lazy(
   () => import('../../components/workspace-cleanup/WorkspaceCleanupDialog')
 )
