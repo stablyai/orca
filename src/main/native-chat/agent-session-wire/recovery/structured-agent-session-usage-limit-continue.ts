@@ -308,11 +308,14 @@ export class StructuredAgentSessionUsageLimitContinue {
           continue
         }
         const retryAt = attempt ? attempt.at + 60_000 * 2 ** Math.max(0, attempt.count - 1) : 0
-        if (this.holds.ready(id, cut, this.deps.now(), retryAt)) {
+        const skipGrace = this.deps.accountSwitch?.isMoved(id, cut) === true
+        if (this.holds.ready(id, cut, this.deps.now(), retryAt, skipGrace)) {
           due.push({ id, cut, at: attempt?.at ?? 0 })
         }
       }
-      await automatic?.apply()
+      if (await automatic?.apply()) {
+        this.rerun = true
+      }
       // Publish after attribution so account or auth-method moves update loaded chats in the same tick.
       await this.publishScheduled()
       due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)

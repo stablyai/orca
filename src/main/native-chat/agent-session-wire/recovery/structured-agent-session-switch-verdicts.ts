@@ -294,24 +294,24 @@ export function createAccountSwitchVerdicts(
   }
 
   const clear = () => {
-    for (const key of pending) {
+    pending.forEach((key) => {
       const entry = entries.get(key)
       if (entry) {
         resolveWaiters(entry, 'stays')
       }
-    }
+    })
     ;[entries, bySession, settledBySession, byTurn, pending].forEach((c) => c.clear())
   }
 
   return {
-    bind: (next: AccountSwitchRuntimeHooks) => {
-      hooks = next
-    },
+    bind: (next: AccountSwitchRuntimeHooks) => void (hooks = next),
     active,
     cancelling: (id: string, cut: HostUsageLimitCut) => hooks.cancelling(id, cut),
     hasPending: () => pending.size > 0,
     snapshotPending: (): ReadonlySet<string> => new Set(pending),
     holdsEnd,
+    isMoved: (id: string, cut: HostUsageLimitCut | null | undefined) =>
+      cut != null && entries.get(automaticSwitchCutIdentity(id, cut))?.verdict === 'moved',
     awaitSwitch,
     recordCandidates,
     reconcilePass,

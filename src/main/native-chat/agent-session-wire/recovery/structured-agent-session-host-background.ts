@@ -133,6 +133,7 @@ function createAccountSwitchController(
         const released = new Set<string>()
         const deferredKeys = new Set<string>()
         const processedKeys = new Set<string>()
+        let movedAny = false
         for (const [provider, adapter] of adapters) {
           const currentAfter = adapter.after()
           const candidates = (cuts.get(provider) ?? []).filter(
@@ -205,6 +206,10 @@ function createAccountSwitchController(
               ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
+            const movedList = moved.handled?.length ? moved.handled : [moved]
+            if (movedList.some((c) => !verdicts.isMoved(c.id, c.cut))) {
+              movedAny = true
+            }
             skipped.delete(provider)
             record(moved)
             if (active()) {
@@ -221,6 +226,7 @@ function createAccountSwitchController(
           }
         }
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released)
+        return movedAny
       }
     }
   }

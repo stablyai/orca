@@ -3,6 +3,7 @@ import { agentSessionFailureFact } from '../../../../../shared/agent-session/fai
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { selectStructuredAgentSettledTurns } from '../../../../../shared/agent-session/view/structured-agent-session-turn-timing'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
   AutomaticAccountSwitchResult,
@@ -305,6 +306,67 @@ it('resolves an in-flight committed switch to moved even if switching turns off 
 
     expect(await verdictPromise).toBe('moved')
     expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('keeps published status working while switching, folds Failed after into Moved to, and restores failure on stays', async () => {
+  const userKey = (id: string) => agentJournalItemKey({ provider: 'orca', clientMessageId: id })
+  const appendUser = (rig: Awaited<ReturnType<typeof setupQuietSwitchRig>>, id: string) =>
+    rig.rig.journal().appendItem(
+      { provider: 'orca', clientMessageId: id },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'check files' }] },
+      {
+        fence: rig.rig.store.getRecord(SESSION)!.lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+  const ctx = await setupQuietSwitchRig('claude')
+  try {
+    let releaseSwitch!: () => void
+    const gate = new Promise<void>((r) => (releaseSwitch = r))
+    ctx.setSwitch(async ({ cuts }) => {
+      await gate
+      return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }
+    })
+    await appendUser(ctx, 'user-silent')
+    await ctx.startTurn('turn-silent')
+    const turnId = await ctx.failWithUsageLimit('turn-silent', NOW + 10)
+    await eventually(() => {
+      const s = ctx.rig.host.readStatusSummary(SESSION)
+      expect([s?.status, s?.turnOutcome, s?.usageLimitContinue]).toEqual([
+        'working',
+        undefined,
+        undefined
+      ])
+    })
+    const verdict = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
+    releaseSwitch()
+    expect(await verdict).toBe('moved')
+    await eventually(async () => {
+      const { items } = await readTestJournalSnapshot(ctx.rig.journal())
+      expect(selectStructuredAgentSettledTurns(items).get(userKey('user-silent'))).toBeNull()
+    })
+    // Now verify the failure case (stays) restores idle/failure and keeps Failed after visible.
+    ctx.bumpState()
+    ctx.setSwitch(async ({ cuts }) => ({ reasons: [{ cut: cuts[0], reason: 'no-other-account' }] }))
+    await appendUser(ctx, 'user-stays')
+    await ctx.startTurn('turn-stays')
+    const staysTurnId = await ctx.failWithUsageLimit('turn-stays', NOW + 20)
+    expect(await ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, staysTurnId)).toBe(
+      'stays'
+    )
+    await eventually(() =>
+      expect(ctx.rig.host.readStatusSummary(SESSION)).toMatchObject({
+        status: 'idle',
+        turnOutcome: 'failure'
+      })
+    )
+    const { items } = await readTestJournalSnapshot(ctx.rig.journal())
+    expect(selectStructuredAgentSettledTurns(items).get(userKey('user-stays'))?.verdict).toBe(
+      'failure'
+    )
   } finally {
     await ctx.rig.dispose()
   }

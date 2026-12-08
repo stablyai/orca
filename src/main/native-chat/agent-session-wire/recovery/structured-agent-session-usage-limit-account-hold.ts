@@ -36,6 +36,7 @@ import {
 } from './structured-agent-session-usage-limit-account-cache'
 import {
   accountHoldVerdict,
+  isAccountHoldReady,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
 import type {
@@ -48,9 +49,6 @@ type AttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
-
-const GRACE_MS = 15_000
-const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
@@ -210,22 +208,18 @@ export class UsageLimitAccountHolds {
     return holds
   }
 
+  private caches(): Map<string, unknown>[] {
+    return [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]
+  }
+
   retain(shown: ReadonlySet<string>): void {
-    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
-      for (const id of cache.keys()) {
-        if (!shown.has(id)) {
-          cache.delete(id)
-        }
-      }
-    }
+    this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
     this.savedAccounts.retain(shown)
     this.relaunched.retain(shown)
   }
 
   clear(): void {
-    for (const cache of [this.holds, this.scopes, this.bindings, this.providers, this.movedSince]) {
-      cache.clear()
-    }
+    this.caches().forEach((c) => c.clear())
     this.savedAccounts.clear()
     this.relaunched.clear()
     this.beginPass()
@@ -300,27 +294,19 @@ export class UsageLimitAccountHolds {
     id: string,
     cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
     now: number,
-    notBefore = 0
+    notBefore = 0,
+    skipGrace = false
   ): boolean {
-    const hold = this.verdict(id, cut, now)
-    const [record, scope] = [this.holds.get(id), this.scopes.get(id)]
-    if (hold.awaitingRoom) {
-      return false
-    }
-    if (hold.unknownReset) {
-      // The poller may be idle (unfocused, no viewer), and only a reading with room ends this.
-      scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
-      return false
-    }
-    if (now < Math.max(hold.resetsAt + (hold.releasedByRoom ? 0 : GRACE_MS), notBefore)) {
-      return false
-    }
-    const refresh = scope?.account?.refresh ?? scope?.bootstrap
-    const needsRefresh =
-      hold.awaitingReading && record && refresh && record.refreshedFor !== hold.resetsAt
-    if (needsRefresh && refresh()) {
-      record.refreshedFor = hold.resetsAt
-    }
-    return !hold.awaitingReading
+    const moved = this.movedSince.get(id)
+    const movedFree =
+      skipGrace && moved?.cut === switchFreeIdentity(cut) && moved.limitedUntil === undefined
+    return isAccountHoldReady({
+      hold: this.verdict(id, cut, now),
+      record: this.holds.get(id),
+      scope: this.scopes.get(id),
+      now,
+      notBefore,
+      movedFree
+    })
   }
 }

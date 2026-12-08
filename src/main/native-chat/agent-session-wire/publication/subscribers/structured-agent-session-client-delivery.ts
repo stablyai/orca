@@ -89,7 +89,8 @@ export class StructuredAgentSessionClientDelivery {
       deps,
       onAgentStarted,
       onChildWorkChanged,
-      readUsageLimitContinue: usageLimit?.read
+      readUsageLimitContinue: usageLimit?.read,
+      switchHoldsEnd: usageLimit?.holdsEnd
     })
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
