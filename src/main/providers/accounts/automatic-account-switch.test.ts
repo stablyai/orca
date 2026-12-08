@@ -24,6 +24,7 @@ import {
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
+import { HostAccountMutationQueue } from './host-account-mutation-queue'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -490,14 +491,21 @@ it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fail
         }
       ]
     })
-    const markSignedOut = (accountId: string, signedOutAt: number) => {
-      settings = {
-        ...settings,
-        codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
-          a.id === accountId ? { ...a, signedOutAt } : a
-        )
+    const mutationQueue = new HostAccountMutationQueue('codex', {
+      getSettings: () => settings,
+      updateSettings: (patch) => {
+        settings = { ...settings, ...patch }
       }
-    }
+    })
+    const markSignedOut = (accountId: string, signedOutAt: number) =>
+      mutationQueue.person(async () => {
+        settings = {
+          ...settings,
+          codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
+            a.id === accountId ? { ...a, signedOutAt } : a
+          )
+        }
+      })
     const runSwitch = (cut: AutomaticAccountSwitchCut, now: number) =>
       switchAccountAfterLimit(
         {
@@ -522,7 +530,7 @@ it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fail
             return { variable: 'CODEX_HOME', path: active.managedHomePath }
           },
           transcript: async () => fixture.transcriptPath,
-          canPrepare: () => true,
+          canPrepare: mutationQueue.idle,
           select: async (id, beforeCommit) => {
             beforeCommit(() => true)
             settings = {

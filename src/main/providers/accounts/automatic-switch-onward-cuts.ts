@@ -144,6 +144,8 @@ export async function markManagedOnwardSignedOut(
     return null
   }
   await deps.markSignedOut?.(id, signedOutAt)
+  // Let runKeyedSerializedOperation's queued cleanup microtask release the mutation queue before checking idle.
+  await Promise.resolve()
   const settings = deps.settings()
   const latestActive = (deps.lane.accounts(settings) ?? []).find((account) => account.id === id)
   return deps.lane.hostId(settings) === id &&

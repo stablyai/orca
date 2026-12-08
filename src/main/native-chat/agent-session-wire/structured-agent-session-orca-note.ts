@@ -122,14 +122,23 @@ export function createAutomaticSwitchNoteWriter(
         }
         for (const { cut, reason, onwardFrom, hop } of result.skippedReasons ?? []) {
           if (canWriteReason(cut)) {
-            await write(
-              cut.id,
-              cut.cut,
-              onwardFrom
-                ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-                : automaticAccountSwitchReasonText(reason, label),
-              hop
-            )
+            const text = onwardFrom
+              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
+              : automaticAccountSwitchReasonText(reason, label)
+            const wrote = await write(cut.id, cut.cut, text, hop)
+            if (onwardFrom) {
+              const key = noteKey(cut.id, cut.cut, hop)
+              if (wrote) {
+                pendingMoved.delete(key)
+              } else {
+                pendingMoved.set(key, {
+                  id: cut.id,
+                  cut: cut.cut,
+                  text,
+                  ...(hop !== undefined ? { hop } : {})
+                })
+              }
+            }
           }
         }
         return true
@@ -137,14 +146,23 @@ export function createAutomaticSwitchNoteWriter(
       let ok = true
       for (const { cut, reason, onwardFrom, hop } of result.reasons) {
         if (canWriteReason(cut)) {
-          const wrote = await write(
-            cut.id,
-            cut.cut,
-            onwardFrom
-              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-              : automaticAccountSwitchReasonText(reason, label),
-            hop
-          )
+          const text = onwardFrom
+            ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
+            : automaticAccountSwitchReasonText(reason, label)
+          const wrote = await write(cut.id, cut.cut, text, hop)
+          if (onwardFrom) {
+            const key = noteKey(cut.id, cut.cut, hop)
+            if (wrote) {
+              pendingMoved.delete(key)
+            } else {
+              pendingMoved.set(key, {
+                id: cut.id,
+                cut: cut.cut,
+                text,
+                ...(hop !== undefined ? { hop } : {})
+              })
+            }
+          }
           ok = ok && wrote
         }
       }
