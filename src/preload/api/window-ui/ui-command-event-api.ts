@@ -1,5 +1,6 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
+import type { UiIndexShortcutEventApi } from './ui-index-shortcut-event-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -130,8 +131,6 @@ export type UiCommandEventApi = {
   onOpenWorkspaceBoard: (callback: () => void) => () => void
   onOpenTasks: (callback: () => void) => () => void
   onToggleAgentDashboard: (callback: () => void) => () => void
-  onJumpToWorktreeIndex: (callback: (index: number) => void) => () => void
-  onJumpToTabIndex: (callback: (index: number) => void) => () => void
   onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void) => () => void
   onRequestTabCreate: (callback: (data: BrowserTabCreateRequest) => void) => () => void
   replyTabCreate: (reply: { requestId: string; browserPageId?: string; error?: string }) => void
@@ -314,4 +313,5 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & SleepingMailUiApi &
+  UiIndexShortcutEventApi

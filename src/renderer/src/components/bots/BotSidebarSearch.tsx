@@ -16,6 +16,7 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { BotSearchResultRow, type BotSearchEntry } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { setBotSearchShortcutTargets } from './bot-number-shortcuts'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -183,6 +184,14 @@ function BotSidebarSearchPanel({
     [readRowPurpose, rosterPurposes]
   )
   const result = useMemo(() => search(query, readPurpose), [search, query, readPurpose])
+  useLayoutEffect(() => {
+    setBotSearchShortcutTargets(
+      hasQuery
+        ? result.matches.flatMap(({ entry }) => (entry.kind === 'bot' ? [entry.bot] : []))
+        : null
+    )
+    return () => setBotSearchShortcutTargets(null)
+  }, [hasQuery, result])
   // Before the first paint, so the open field never shows at a height typing would then change.
   useLayoutEffect(() => {
     const input = inputRef.current

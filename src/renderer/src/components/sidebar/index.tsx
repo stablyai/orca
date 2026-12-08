@@ -57,6 +57,11 @@ const SidebarBotsSection = lazyWithRetry(() =>
     default: module.SidebarBotsSection
   }))
 )
+const BotShortcutModel = lazyWithRetry(() =>
+  import('@/components/bots/bot-number-shortcuts').then((module) => ({
+    default: module.BotShortcutModel
+  }))
+)
 
 const AgentDashboardSidebarHost = lazyWithRetry(
   () => import('../dashboard/sidebar/AgentDashboardSidebarHost')
@@ -354,6 +359,11 @@ function Sidebar({
               </div>
             </>
           )}
+          {!rowsMounted && botsShown ? (
+            <React.Suspense fallback={null}>
+              <BotShortcutModel />
+            </React.Suspense>
+          ) : null}
 
           {sidebarOpen && affordance.visible ? (
             <div
