@@ -11,37 +11,29 @@ import type {
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import {
-  loadWorkspaceLayoutWithoutReport,
-  workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { workspaceMembership } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import {
-  cachedSessionRefsForSession,
-  loadTiedSlice,
-  memoizedWorkspaceRefs,
-  tieWorkspacesWithRefs
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import {
-  noteSlicedSessionPatch,
-  type SessionRefsIndex
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import type {
-  PartitionHeldLayout,
-  WorkspaceHeldLayout
+  isLoneChooser,
+  type PartitionHeldLayout
 } from '../../loading-store/workspace-sessions/held-layouts'
 import {
-  chatCommandSliceIds,
-  cloneSessionRefsIndex,
+  applyFullStepToFastBatch,
+  asWorkingSession,
+  commitSliceResultToFastBatch,
+  createFastBatchState,
   finalizeWorkingSession,
-  hasLoneChooser,
-  mergeSliceDeltaIntoWorking,
-  pickViewsForKeys
+  pickViewsForKeys,
+  resolveCommandSlice,
+  resolveFastBatchKeys,
+  type FastBatchState
 } from './chat-tab-batch-working-slice'
 import {
-  commandRefs,
   loadPaneCommandLayout,
+  loadPaneCommandSliceWithRefs,
   type PaneCommandIds
 } from './pane-admission-slice-load'
 import { isReplayingFullSlicedOracle } from './sliced-command-load-oracle'
@@ -78,158 +70,6 @@ export type BatchedChatTabStep = {
   reopenAfterClose?: boolean
 }
 
-function applyBatchFast(
-  hostId: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState,
-  steps: readonly BatchedChatTabStep[],
-  views: PartitionHeldLayout | undefined,
-  initialRefs: SessionRefsIndex
-): PaneLayoutChange<BatchedChatTabRefusal[]> | null {
-  const batchRefs = cloneSessionRefsIndex(initialRefs)
-  const working: Record<string, unknown> = { ...session }
-  const clonedMaps = new Set<string>()
-  const emptiedFields = new Set<string>()
-  const workingViews: Record<string, WorkspaceHeldLayout> | undefined = views
-    ? { ...views }
-    : undefined
-  let viewsChanged = false
-  let mutated = false
-  const refused: BatchedChatTabRefusal[] = []
-  const writtenWorkspaces = new Set<string>()
-  const context = nameBasedLoadContext()
-  const workingSession = (): WorkspaceSessionState =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: live view of working session maps during the batch.
-    working as unknown as WorkspaceSessionState
-
-  for (const step of steps) {
-    for (let pass = 0; pass < 2; pass++) {
-      const liveSession = workingSession()
-      if (hasLoneChooser(workingViews, step.worktreeId)) {
-        return null
-      }
-      const resolveKeys = () => workspaceKeys(liveSession)
-      const initialTied = tieWorkspacesWithRefs(
-        batchRefs,
-        resolveKeys,
-        [step.worktreeId],
-        commandRefs(liveSession, step.initialIds)
-      )
-      if (!initialTied) {
-        return null
-      }
-      const initialSlice = loadTiedSlice(hostId, liveSession, initialTied, context)
-      if (!initialSlice) {
-        return null
-      }
-      const command = step.nextCommand(
-        initialSlice.loaded.layout.workspaces[step.worktreeId],
-        initialSlice.loaded.desktopView.activeGroupIdByWorktree?.[step.worktreeId],
-        liveSession
-      )
-      if (!command) {
-        break
-      }
-      if (command.type === 'closeTabs' && command.recordClose) {
-        return null
-      }
-      if (
-        command.type === 'closeTabs' &&
-        step.admitClose &&
-        !step.admitClose(liveSession, command)
-      ) {
-        refused.push({ worktreeId: step.worktreeId, type: command.type, code: 'tab_not_found' })
-        break
-      }
-      const cmdTied = tieWorkspacesWithRefs(
-        batchRefs,
-        resolveKeys,
-        [command.workspace],
-        commandRefs(liveSession, chatCommandSliceIds(command))
-      )
-      if (!cmdTied) {
-        return null
-      }
-      let sliceKeys = new Set<string>([...initialTied.tied, step.worktreeId])
-      let sliceSession = initialSlice.slice
-      const needsReslice =
-        cmdTied.tied.size > initialTied.tied.size ||
-        [...cmdTied.tied].some((key) => !initialTied.tied.has(key))
-      if (needsReslice) {
-        const union = loadTiedSlice(hostId, liveSession, cmdTied, context)
-        if (!union) {
-          return null
-        }
-        sliceSession = union.slice
-        sliceKeys = new Set<string>([...cmdTied.tied, command.workspace])
-      }
-      const visibility = step.visibilityFor?.(command)
-      const applied = applyCommandToSession(
-        hostId,
-        sliceSession,
-        command,
-        pickViewsForKeys(workingViews, sliceKeys),
-        visibility ? { visibility } : undefined
-      )
-      if (!applied.value.ok) {
-        refused.push({ worktreeId: step.worktreeId, type: command.type, code: applied.value.code })
-        break
-      }
-      if (applied.session) {
-        mergeSliceDeltaIntoWorking(
-          working,
-          clonedMaps,
-          emptiedFields,
-          sliceSession,
-          applied.session
-        )
-        mutated = true
-        const updatedSession = workingSession()
-        for (const key of sliceKeys) {
-          if (workspaceMembership(updatedSession, key) === 0) {
-            batchRefs.delete(key)
-          } else {
-            const nextRefs = memoizedWorkspaceRefs(updatedSession, key)
-            if (!nextRefs) {
-              return null
-            }
-            batchRefs.set(key, nextRefs)
-          }
-        }
-        for (const key of applied.workspaces ?? [step.worktreeId]) {
-          writtenWorkspaces.add(key)
-        }
-      }
-      if (workingViews && applied.views !== undefined) {
-        for (const key of sliceKeys) {
-          if (Object.hasOwn(applied.views, key)) {
-            workingViews[key] = applied.views[key]!
-          } else {
-            delete workingViews[key]
-          }
-        }
-        viewsChanged = true
-      }
-      if (!step.reopenAfterClose || command.type !== 'closeTabs') {
-        break
-      }
-    }
-  }
-
-  if (!mutated && !viewsChanged) {
-    return { value: refused, session: null, workspaces: new Set() }
-  }
-  const finalSession = mutated ? finalizeWorkingSession(working, emptiedFields) : null
-  if (finalSession) {
-    noteSlicedSessionPatch(session, finalSession, [...writtenWorkspaces])
-  }
-  return {
-    value: refused,
-    session: finalSession,
-    workspaces: writtenWorkspaces,
-    ...(viewsChanged && workingViews ? { views: workingViews } : {})
-  }
-}
-
 /**
  * Apply a batch of chat-tab changes to one partition step-by-step through `applyCommandToSession`
  * so the final session matches sequential `applyLayoutCommand` exactly while committing once.
@@ -242,31 +82,57 @@ export function applyChatTabBatchToSession(
 ): PaneLayoutChange<BatchedChatTabRefusal[]> {
   const testing = import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test'
   const forceFullLoad = !ORCA_LAYOUT_OWNER_IS_MAIN || (testing && isReplayingFullSlicedOracle())
+  const initialCached =
+    !forceFullLoad && steps.length > 1 ? cachedSessionRefsForSession(session) : null
 
-  if (!forceFullLoad && steps.length > 1) {
-    const cached = cachedSessionRefsForSession(session)
-    if (cached) {
-      const fast = applyBatchFast(hostId, session, steps, views, cached.refs)
-      if (fast) {
-        return fast
-      }
-    }
-  }
-
+  let fast: FastBatchState | null = initialCached
+    ? createFastBatchState(session, views, initialCached.refs)
+    : null
   let currentSession = session
   let currentViews = views
   const refused: BatchedChatTabRefusal[] = []
   const writtenWorkspaces = new Set<string>()
+  const context = nameBasedLoadContext()
+
+  const dropFastMode = (
+    fallbackSession: WorkspaceSessionState,
+    fallbackViews: PartitionHeldLayout | undefined
+  ): void => {
+    currentSession = fallbackSession
+    currentViews = fallbackViews
+    fast = null
+  }
 
   for (const step of steps) {
     for (let pass = 0; pass < 2; pass++) {
-      const loaded = forceFullLoad
-        ? loadWorkspaceLayoutWithoutReport(hostId, currentSession, nameBasedLoadContext())
-        : loadPaneCommandLayout(hostId, currentSession, step.initialIds).loaded
+      const initialSlice =
+        fast && !isLoneChooser(fast.workingViews?.[step.worktreeId])
+          ? loadPaneCommandSliceWithRefs(
+              hostId,
+              asWorkingSession(fast),
+              step.initialIds,
+              fast.batchRefs,
+              () => resolveFastBatchKeys(fast!),
+              context
+            )
+          : null
+
+      const liveSession = fast
+        ? initialSlice
+          ? asWorkingSession(fast)
+          : finalizeWorkingSession(fast.working, fast.emptiedFields, fast.clonedMaps)
+        : currentSession
+
+      const loaded = initialSlice
+        ? initialSlice.loaded
+        : forceFullLoad
+          ? loadWorkspaceLayoutWithoutReport(hostId, liveSession, context)
+          : loadPaneCommandLayout(hostId, liveSession, step.initialIds).loaded
+
       const command = step.nextCommand(
         loaded.layout.workspaces[step.worktreeId],
         loaded.desktopView.activeGroupIdByWorktree?.[step.worktreeId],
-        currentSession
+        liveSession
       )
       if (!command) {
         break
@@ -274,35 +140,150 @@ export function applyChatTabBatchToSession(
       if (
         command.type === 'closeTabs' &&
         step.admitClose &&
-        !step.admitClose(currentSession, command)
+        !step.admitClose(liveSession, command)
       ) {
         refused.push({ worktreeId: step.worktreeId, type: command.type, code: 'tab_not_found' })
         break
       }
+
       const visibility = step.visibilityFor?.(command)
-      const applied = applyCommandToSession(
-        hostId,
-        currentSession,
-        command,
-        currentViews,
-        visibility ? { visibility } : undefined
-      )
-      if (!applied.value.ok) {
-        refused.push({ worktreeId: step.worktreeId, type: command.type, code: applied.value.code })
-        break
-      }
-      if (applied.session) {
-        currentSession = applied.session
-        for (const key of applied.workspaces ?? [step.worktreeId]) {
-          writtenWorkspaces.add(key)
+      const options = visibility ? { visibility } : undefined
+      const sliced =
+        fast && initialSlice
+          ? resolveCommandSlice(
+              hostId,
+              fast,
+              liveSession,
+              command,
+              step.worktreeId,
+              initialSlice,
+              context
+            )
+          : null
+
+      if (fast && sliced) {
+        const { sliceSession, sliceKeys } = sliced
+        const prevMembership = new Map<string, number>()
+        for (const key of sliceKeys) {
+          prevMembership.set(key, workspaceMembership(liveSession, key))
+        }
+        const applied = applyCommandToSession(
+          hostId,
+          sliceSession,
+          command,
+          pickViewsForKeys(fast.workingViews, sliceKeys),
+          options
+        )
+        if (!applied.value.ok) {
+          refused.push({
+            worktreeId: step.worktreeId,
+            type: command.type,
+            code: applied.value.code
+          })
+          break
+        }
+        if (
+          !commitSliceResultToFastBatch(
+            fast,
+            sliceSession,
+            sliceKeys,
+            prevMembership,
+            applied.session,
+            applied.views,
+            applied.workspaces,
+            step.worktreeId,
+            writtenWorkspaces
+          )
+        ) {
+          const materialized = finalizeWorkingSession(
+            fast.working,
+            fast.emptiedFields,
+            fast.clonedMaps
+          )
+          dropFastMode(materialized, fast.viewsChanged ? fast.workingViews : views)
+        }
+      } else if (fast) {
+        // Per-step fallback: apply only this step on the materialized working session without discarding prior work.
+        const fullBefore = finalizeWorkingSession(fast.working, fast.emptiedFields, fast.clonedMaps)
+        const applied = applyCommandToSession(
+          hostId,
+          fullBefore,
+          command,
+          fast.workingViews,
+          options
+        )
+        if (!applied.value.ok) {
+          refused.push({
+            worktreeId: step.worktreeId,
+            type: command.type,
+            code: applied.value.code
+          })
+          break
+        }
+        if (applied.views !== undefined) {
+          fast.workingViews = { ...applied.views }
+          fast.viewsChanged = true
+        }
+        if (
+          applied.session &&
+          !applyFullStepToFastBatch(
+            fast,
+            applied.session,
+            applied.workspaces ?? [step.worktreeId],
+            writtenWorkspaces,
+            applied.workspaces
+          )
+        ) {
+          dropFastMode(applied.session, fast.viewsChanged ? fast.workingViews : views)
+        }
+      } else {
+        const applied = applyCommandToSession(
+          hostId,
+          currentSession,
+          command,
+          currentViews,
+          options
+        )
+        if (!applied.value.ok) {
+          refused.push({
+            worktreeId: step.worktreeId,
+            type: command.type,
+            code: applied.value.code
+          })
+          break
+        }
+        if (applied.session) {
+          currentSession = applied.session
+          for (const key of applied.workspaces ?? [step.worktreeId]) {
+            writtenWorkspaces.add(key)
+          }
+        }
+        if (applied.views !== undefined) {
+          currentViews = applied.views
         }
       }
-      if (applied.views !== undefined) {
-        currentViews = applied.views
-      }
+
       if (!step.reopenAfterClose || command.type !== 'closeTabs') {
         break
       }
+    }
+  }
+
+  if (fast) {
+    if (!fast.mutated && !fast.viewsChanged) {
+      return { value: refused, session: null, workspaces: new Set() }
+    }
+    const finalSession = fast.mutated
+      ? finalizeWorkingSession(fast.working, fast.emptiedFields, fast.clonedMaps)
+      : null
+    if (finalSession && !fast.usedFullStep) {
+      noteSlicedSessionPatch(session, finalSession, [...fast.touchedSliceKeys])
+    }
+    return {
+      value: refused,
+      session: finalSession,
+      workspaces: writtenWorkspaces,
+      ...(fast.viewsChanged && fast.workingViews ? { views: fast.workingViews } : {})
     }
   }
 

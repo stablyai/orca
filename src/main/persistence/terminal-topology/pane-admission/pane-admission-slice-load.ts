@@ -2,6 +2,7 @@
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { resolveWorktreeId } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-records'
 import {
   leafShareRef,
@@ -13,13 +14,16 @@ import {
   groupShareRef,
   loadTiedSlice,
   tabShareRef,
-  tieWorkspaces
+  tieWorkspaces,
+  tieWorkspacesWithRefs,
+  type TiedWorkspaces
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { verifyCachedSessionRefsIndex } from './sliced-command-load-oracle'
 
@@ -52,6 +56,26 @@ export function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds)
   return refs
 }
 
+function finishTiedPaneSlice(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  tied: TiedWorkspaces | null,
+  context: WorkspaceLayoutLoadContext
+): {
+  loaded: LoadedWorkspaceLayout
+  slice: WorkspaceSessionState
+  tied: ReadonlySet<string>
+} | null {
+  if (!tied) {
+    return null
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyCachedSessionRefsIndex(session, tied.refs, () => buildFreshSessionRefsForSession(session))
+  }
+  const sliced = loadTiedSlice(hostId, session, tied, context)
+  return sliced ? { ...sliced, tied: tied.tied } : null
+}
+
 /** The sliced load, or null whenever only a whole-partition load is exact. */
 export function loadPaneCommandSlice(
   hostId: WorkspaceSessionPartitionId,
@@ -59,14 +83,33 @@ export function loadPaneCommandSlice(
   ids: PaneCommandIds,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const tied = tieWorkspaces([session], [ids.workspace], commandRefs(session, ids))
-  if (!tied) {
-    return null
-  }
-  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-    verifyCachedSessionRefsIndex(session, tied.refs, () => buildFreshSessionRefsForSession(session))
-  }
-  return loadTiedSlice(hostId, session, tied, context)
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspaces([session], [ids.workspace], commandRefs(session, ids)),
+    context
+  )
+}
+
+/** The sliced load using a caller-owned `SessionRefsIndex` (checked by the cache oracle in test/e2e). */
+export function loadPaneCommandSliceWithRefs(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  ids: PaneCommandIds,
+  refs: SessionRefsIndex,
+  resolveOrderedKeys: (() => readonly string[]) | null,
+  context: WorkspaceLayoutLoadContext
+): {
+  loaded: LoadedWorkspaceLayout
+  slice: WorkspaceSessionState
+  tied: ReadonlySet<string>
+} | null {
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspacesWithRefs(refs, resolveOrderedKeys, [ids.workspace], commandRefs(session, ids)),
+    context
+  )
 }
 
 /** The sliced load when exact, with the slice it loaded; else the whole partition's. */
@@ -75,9 +118,12 @@ export function loadPaneCommandLayout(
   session: WorkspaceSessionState,
   ids: PaneCommandIds
 ): { loaded: LoadedWorkspaceLayout; slice?: WorkspaceSessionState } {
-  return (
-    loadPaneCommandSlice(hostId, session, ids, nameBasedLoadContext()) ?? {
-      loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-    }
-  )
+  const sliced = loadPaneCommandSlice(hostId, session, ids, nameBasedLoadContext())
+  if (sliced) {
+    return sliced
+  }
+  recordLayoutFallback('pane_admission.slice_fallback')
+  return {
+    loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  }
 }

@@ -10,6 +10,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type * as RecordPatch from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import type * as WorkspaceLoad from '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { applyChatTabBatchToSession, type BatchedChatTabStep } from './chat-tab-batch-admission'
 import { applyCommandToSession } from './terminal-pane-admission'
 
@@ -239,8 +240,49 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
       initial,
       makeSteps(25, 20)
     )
-    expect(batched25.session).toEqual(directSession)
+    expect(JSON.stringify(batched25.session)).toBe(JSON.stringify(directSession))
     expect(batched.value).toEqual(seqRefused)
-    expect(batched.session).toEqual(seqSession)
+    expect(JSON.stringify(batched.session)).toBe(JSON.stringify(seqSession))
+  })
+
+  it('falls back per-step on a lone chooser without discarding prior/subsequent slice work', () => {
+    const initial = fleet(200)
+    const steps = makeSteps(40, 200)
+    const loneChooserViews: PartitionHeldLayout = {
+      [key(10)]: { emptyGroups: [{ groupId: 'empty-lone-10' }] }
+    }
+
+    work.loads = 0
+    work.patchedMapEntries = 0
+    const batched = applyChatTabBatchToSession(
+      LOCAL_EXECUTION_HOST_ID,
+      initial,
+      steps,
+      loneChooserViews
+    )
+    const batchedEntries = work.patchedMapEntries
+
+    let seqSession = initial
+    let seqViews: PartitionHeldLayout | undefined = loneChooserViews
+    for (const step of steps) {
+      const single = applyChatTabBatchToSession(
+        LOCAL_EXECUTION_HOST_ID,
+        seqSession,
+        [step],
+        seqViews
+      )
+      if (single.session) {
+        seqSession = single.session
+      }
+      if (single.views !== undefined) {
+        seqViews = single.views
+      }
+    }
+
+    expect(batched.value).toEqual([])
+    expect(JSON.stringify(batched.session)).toBe(JSON.stringify(seqSession))
+    expect(JSON.stringify(batched.views)).toBe(JSON.stringify(seqViews))
+    // Only the 1 lone-chooser step falls back to full-map patching (~200 entries); the other 39 stay sliced.
+    expect(batchedEntries).toBeLessThanOrEqual(400)
   })
 })
