@@ -61,7 +61,7 @@ import {
   verifyNarrowedViewSaveOracle,
   verifySlicedViewRecordMergeOracle
 } from './window-save-view-oracle-verify'
-import { runtimePassThroughTouched } from './window-session-written-workspaces'
+import { runtimePassThroughTouched } from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
 
 export const isLayoutField = isLayoutSessionField
 

@@ -8,7 +8,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../shared/workspace-session/workspace-session-state-types'
-import { isLayoutSessionField } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { isLayoutField } from './window-save-view'
 import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
 import {
   addKey,
@@ -86,11 +86,11 @@ function recordFieldKeys(args: {
   }
   const prevValue = storedFields[field]
   const nextValue = nextFields[field]
-  if (!isLayoutSessionField(field) && prevValue === nextValue) {
+  if (!isLayoutField(field) && prevValue === nextValue) {
     return true
   }
   let keys: Iterable<string>
-  if (isLayoutSessionField(field)) {
+  if (isLayoutField(field)) {
     keys = touched.has(field) ? touched.get(field)! : []
   } else {
     const reported = entries ? reportedKeys(entries, field) : null
@@ -128,70 +128,6 @@ function recordFieldKeys(args: {
     }
   }
   return true
-}
-
-/**
- * Changed layout-field keys for a pass-through `runtime:*` partition save or patch; null when a
- * whole-partition layout field (e.g. legacy surface tombstones) changed and only a whole load is exact.
- */
-export function runtimePassThroughTouched(
-  stored: WorkspaceSessionState,
-  next: WorkspaceSessionPatch,
-  entries?: WorkspaceSessionEntriesPatch,
-  isFullSave = false
-): TouchedSessionRecords | null {
-  const touched: TouchedSessionRecords = new Map()
-  const storedFields: Readonly<Record<string, unknown>> = stored
-  const nextFields: Readonly<Record<string, unknown>> = next
-  const fieldNames = isFullSave
-    ? new Set([...Object.keys(storedFields), ...Object.keys(nextFields)])
-    : Object.keys(nextFields)
-  for (const field of fieldNames) {
-    if (!isLayoutSessionField(field)) {
-      continue
-    }
-    const kind = keyedBy(field)
-    if (kind === 'none') {
-      continue
-    }
-    const prevValue = storedFields[field]
-    const nextValue = nextFields[field]
-    if (prevValue === nextValue) {
-      continue
-    }
-    const reported = entries ? reportedKeys(entries, field) : null
-    if (reported !== null) {
-      if (kind === 'whole') {
-        if (reported.length === 0) {
-          continue
-        }
-        return null
-      }
-      if (reported.length > 0) {
-        touched.set(field, new Set(reported))
-      }
-      continue
-    }
-    if (kind === 'whole') {
-      if (
-        (isEmptyOptionalRecord(prevValue) && isEmptyOptionalRecord(nextValue)) ||
-        structuralValuesEqual(prevValue, nextValue)
-      ) {
-        continue
-      }
-      return null
-    }
-    const prevRecord = isWorkspaceSessionRecord(prevValue) ? prevValue : undefined
-    const nextRecord = isWorkspaceSessionRecord(nextValue) ? nextValue : undefined
-    if ((prevValue !== undefined && !prevRecord) || (nextValue !== undefined && !nextRecord)) {
-      return null
-    }
-    const keys = collectRecordDiffKeys(prevRecord, nextRecord, kind !== 'workspace-claim')
-    if (keys.length > 0) {
-      touched.set(field, new Set(keys))
-    }
-  }
-  return touched
 }
 
 /**
