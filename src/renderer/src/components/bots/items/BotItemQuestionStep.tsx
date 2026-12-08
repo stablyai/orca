@@ -277,7 +277,11 @@ export function BotItemQuestionStep({
               key={decision.question}
               question={decision.question}
               skipped
-              onOpen={() => skip(index, false)}
+              onOpen={() => {
+                // The shown line's uncommitted words are held first, as Change does.
+                holdShown()
+                skip(index, false)
+              }}
             />
           )
         }

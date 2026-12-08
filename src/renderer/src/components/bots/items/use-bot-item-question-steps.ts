@@ -128,7 +128,12 @@ export function useBotItemQuestionSteps(
     open,
     boxEmpty,
     botItemWaitsOnNoQuestion(item, asked, eventsRead),
-    waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : []
+    // A skipped line's draft names no line: it keeps its words, answering nothing.
+    waiting
+      ? lines.flatMap((index) =>
+          skipped.includes(index) ? [] : [botItemAskLine(askId, shape, index)]
+        )
+      : []
   )
   // Stored picks: a line a comment answered by name loses its pick; one on its way keeps it, to
   // recover if the host refuses it.
