@@ -116,7 +116,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
       const store = useAppStore.getState()
-      // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
+      // Why: mirror the title-bar arrows, swipe, and the in-renderer Cmd+Alt+Left/Right gate on every platform.
       if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
         return
       }
