@@ -205,17 +205,157 @@ describe('structured mail wake notes', () => {
   const readerHandle = `orca_session_id:${readerSession}`
   const peerHandle = `orca_session_id:${testOrcaSessionId('44444444-4444-4444-8444-444444444444')}`
   const threadPlace = 'Slack #release-check'
+  const itemAnswer =
+    "if this needs an answer, give it on the item with `orca bot item comment <n> --text '...'`, attaching any files with `--file <path>` on that comment."
+  const staysInOrca = `this mail did not come from ${threadPlace}, so your final message stays in Orca.`
+  const threadReply = `[Orca: your final message and \`orca bot reply\` (with any files) go to ${threadPlace}.]`
 
   afterEach(() => db?.close())
 
-  function renderNote(
-    message: MessageRow,
-    options?: { mailboxHandle?: string; bound?: boolean }
-  ): { note: string; answersThere: boolean } {
-    const bound = options?.bound ?? true
+  const itemMail = (kind: 'commented' | 'status', askedInConversation?: string) => ({
+    message: db.insertMessage({
+      from: BOT_ITEM_MAIL_SENDER,
+      orcaAuthored: 'item-mail',
+      to: readerHandle,
+      subject: kind === 'status' ? 'Owner marked Done (item 17)' : 'Owner commented (item 17)',
+      body: kind === 'status' ? 'If nothing needs doing, stay silent.' : 'Please attach the page.',
+      type: 'status',
+      payload: JSON.stringify({
+        botItems: [{ uid: 'item-17', number: 17, eventId: 'ev_1', kind }],
+        ...(askedInConversation ? { askedInConversation } : {})
+      })
+    })
+  })
+
+  const peerAnswer = () => {
+    const asked = db.admitBotRequest({
+      rootKey: 'root-thread-ask',
+      fromBotId: 'agent-reader',
+      toBotId: 'agent-peer',
+      purpose: 'question',
+      depth: 1,
+      record: JSON.stringify({ askedInConversation: readerSession }),
+      message: { from: readerHandle, to: peerHandle, subject: 'Check notes', type: 'question' }
+    })
+    return {
+      message: db.insertMessage({
+        from: peerHandle,
+        to: readerHandle,
+        subject: 'Re: Check notes',
+        body: 'Ready.',
+        type: 'status',
+        payload: JSON.stringify({
+          botAnswer: true,
+          requestId: asked.kind === 'sent' ? asked.message.id : ''
+        })
+      })
+    }
+  }
+
+  const workerReport = (turnSource?: 'connector') => {
+    const run = db.createRun({
+      objective: 'verify release',
+      coordinatorHandle: readerHandle,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: readerSession
+    })
+    const task = db.createTask({ runId: run.id, spec: 'check' })
+    const assigneeHandle = turnSource ? 'term_thread_worker' : 'term_orca_worker'
+    const dispatch = db.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle,
+      creator: {
+        kind: 'session',
+        orcaSessionId: readerSession,
+        ...(turnSource ? { turnSource } : {})
+      },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    })
+    const mailboxHandle = `run:${run.id}`
+    return {
+      mailboxHandle,
+      message: db.insertMessage({
+        runId: run.id,
+        from: assigneeHandle,
+        to: mailboxHandle,
+        subject: 'Done',
+        body: 'Checks passed.',
+        type: 'worker_done',
+        payload: JSON.stringify({ dispatchId: dispatch.id }),
+        senderDispatchId: dispatch.id
+      })
+    }
+  }
+
+  const peerQuestion = () => ({
+    message: db.insertMessage({
+      from: peerHandle,
+      to: readerHandle,
+      subject: 'Need a quick look',
+      body: 'Confirm rollout window?',
+      type: 'question'
+    })
+  })
+
+  it.each<
+    readonly [
+      string,
+      () => { message: MessageRow; mailboxHandle?: string },
+      boolean,
+      boolean,
+      string
+    ]
+  >([
+    [
+      'item mail answering a thread ask',
+      () => itemMail('commented', readerSession),
+      true,
+      true,
+      `[Orca: ${itemAnswer} Your final message goes to ${threadPlace} with the outcome.]`
+    ],
+    [
+      'item mail on a bound chat without a thread ask',
+      () => itemMail('commented'),
+      true,
+      false,
+      `[Orca: ${itemAnswer} This mail did not come from ${threadPlace}, so your final message stays in Orca.]`
+    ],
+    [
+      'non-comment item mail (owner close) on an unbound chat',
+      () => itemMail('status'),
+      false,
+      false,
+      `[Orca: ${itemAnswer}]`
+    ],
+    ['thread-routed peer answer mail', peerAnswer, true, true, threadReply],
+    ['connector-started worker report', () => workerReport('connector'), true, true, threadReply],
+    [
+      'Orca-started worker report on a bound chat',
+      () => workerReport(),
+      true,
+      false,
+      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: ${staysInOrca}]`
+    ],
+    [
+      'peer agent mail on a bound chat',
+      peerQuestion,
+      true,
+      false,
+      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: ${staysInOrca}]`
+    ],
+    [
+      'peer agent mail on an unbound chat',
+      peerQuestion,
+      false,
+      false,
+      `[Agent mail. ${AGENT_STATUS_RULE}]`
+    ]
+  ])('pins note and routing for %s', (_name, setup, bound, answersThere, note) => {
+    db = new OrchestrationDb(':memory:')
+    const { message, mailboxHandle } = setup()
     const { body } = structuredMailMessage({
       db,
-      mailboxHandle: options?.mailboxHandle ?? readerHandle,
+      mailboxHandle: mailboxHandle ?? readerHandle,
       dispatchId: null,
       message,
       cliCommand: 'orca',
@@ -229,170 +369,10 @@ describe('structured mail wake notes', () => {
           })
         : () => null
     })
-    const block = body.blocks[0]
-    const text = block?.type === 'text' ? block.text : ''
+    const text = body.blocks[0]?.type === 'text' ? body.blocks[0].text : ''
     const marker = `\n${'─'.repeat(60)}\n\n`
     const at = text.lastIndexOf(marker)
-    return {
-      note: at === -1 ? '' : text.slice(at + marker.length),
-      answersThere: isConversationReport(body)
-    }
-  }
-
-  function insertItemMail(numbers: readonly number[], askedInConversation?: string): MessageRow {
-    return db.insertMessage({
-      from: BOT_ITEM_MAIL_SENDER,
-      orcaAuthored: 'item-mail',
-      to: readerHandle,
-      subject: 'Your owner commented (item 17)',
-      body: 'Please attach the summary page.',
-      type: 'status',
-      payload: JSON.stringify({
-        botItems: numbers.map((number, index) => ({
-          uid: `item-${number}`,
-          number,
-          eventId: `ev_${index + 1}`,
-          kind: index === 0 ? 'commented' : 'status'
-        })),
-        ...(askedInConversation ? { askedInConversation } : {})
-      })
-    })
-  }
-
-  it('pins item mail notes for thread-asked, bound non-thread, unbound, and multi-item mail while keeping routing', () => {
-    db = new OrchestrationDb(':memory:')
-
-    // Thread-asked question answered on an item: answers on the item (with files) and routes outcome to the thread.
-    const threadAsked = renderNote(insertItemMail([17, 17], readerSession))
-    expect(threadAsked.answersThere).toBe(true)
-    expect(threadAsked.note).toBe(
-      `[Orca: answer on item 17 with \`orca bot item comment 17 --text '...'\`, attaching any files with \`--file <path>\` on that comment. Your final message goes to ${threadPlace} with the outcome.]`
-    )
-
-    // Bound chat, item mail not answering a thread question: answers on the item, final message stays in Orca.
-    const boundPlain = renderNote(insertItemMail([17]))
-    expect(boundPlain.answersThere).toBe(false)
-    expect(boundPlain.note).toBe(
-      `[Orca: answer on item 17 with \`orca bot item comment 17 --text '...'\`, attaching any files with \`--file <path>\` on that comment. This mail did not come from ${threadPlace}, so your final message stays in Orca.]`
-    )
-
-    // Unbound chat: still directs answer and files to the item.
-    const unboundSingle = renderNote(insertItemMail([17]), { bound: false })
-    expect(unboundSingle.answersThere).toBe(false)
-    expect(unboundSingle.note).toBe(
-      `[Orca: answer on item 17 with \`orca bot item comment 17 --text '...'\`, attaching any files with \`--file <path>\` on that comment.]`
-    )
-
-    // Multiple items or missing item number: falls back to generic item placeholder.
-    const multiItem = renderNote(insertItemMail([17, 18]), { bound: false })
-    expect(multiItem.note).toBe(
-      `[Orca: answer on the item with \`orca bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.]`
-    )
-    const emptyPayload = renderNote(insertItemMail([]), { bound: false })
-    expect(emptyPayload.note).toBe(
-      `[Orca: answer on the item with \`orca bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.]`
-    )
-  })
-
-  it('keeps thread-routed peer answer mail notes unchanged', () => {
-    db = new OrchestrationDb(':memory:')
-    const asked = db.admitBotRequest({
-      rootKey: 'root-thread-ask',
-      fromBotId: 'agent-reader',
-      toBotId: 'agent-peer',
-      purpose: 'question',
-      depth: 1,
-      record: JSON.stringify({ askedInConversation: readerSession }),
-      message: {
-        from: readerHandle,
-        to: peerHandle,
-        subject: 'Check release notes',
-        type: 'question'
-      }
-    })
-    expect(asked.kind).toBe('sent')
-    const requestId = asked.kind === 'sent' ? asked.message.id : ''
-    const reply = db.insertMessage({
-      from: peerHandle,
-      to: readerHandle,
-      subject: 'Re: Check release notes',
-      body: 'Ready to ship.',
-      type: 'status',
-      payload: JSON.stringify({ botAnswer: true, requestId })
-    })
-
-    const result = renderNote(reply)
-    expect(result.answersThere).toBe(true)
-    expect(result.note).toBe(
-      `[Orca: your final message and \`orca bot reply\` (with any files) go to ${threadPlace}.]`
-    )
-  })
-
-  it('keeps worker mail notes unchanged for thread-started and Orca-started dispatches', () => {
-    db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
-      objective: 'verify release',
-      coordinatorHandle: readerHandle,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: readerSession
-    })
-    const mailboxHandle = `run:${run.id}`
-    const makeWorkerReport = (turnSource?: 'connector') => {
-      const task = db.createTask({ runId: run.id, spec: 'check' })
-      const assigneeHandle = turnSource ? 'term_thread_worker' : 'term_orca_worker'
-      const dispatch = db.createDispatchContext({
-        taskId: task.id,
-        assigneeHandle,
-        creator: {
-          kind: 'session',
-          orcaSessionId: readerSession,
-          ...(turnSource ? { turnSource } : {})
-        },
-        maxDepth: Number.MAX_SAFE_INTEGER
-      })
-      return db.insertMessage({
-        runId: run.id,
-        from: assigneeHandle,
-        to: mailboxHandle,
-        subject: 'Done',
-        body: 'Checks passed.',
-        type: 'worker_done',
-        payload: JSON.stringify({ dispatchId: dispatch.id }),
-        senderDispatchId: dispatch.id
-      })
-    }
-
-    const threadWorker = renderNote(makeWorkerReport('connector'), { mailboxHandle })
-    expect(threadWorker.answersThere).toBe(true)
-    expect(threadWorker.note).toBe(
-      `[Orca: your final message and \`orca bot reply\` (with any files) go to ${threadPlace}.]`
-    )
-
-    const orcaWorker = renderNote(makeWorkerReport(), { mailboxHandle })
-    expect(orcaWorker.answersThere).toBe(false)
-    expect(orcaWorker.note).toBe(
-      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: this mail did not come from ${threadPlace}, so your final message stays in Orca.]`
-    )
-  })
-
-  it('keeps peer agent mail notes unchanged on bound and unbound chats', () => {
-    db = new OrchestrationDb(':memory:')
-    const peerQuestion = db.insertMessage({
-      from: peerHandle,
-      to: readerHandle,
-      subject: 'Need a quick look',
-      body: 'Can you confirm the rollout window?',
-      type: 'question'
-    })
-
-    const boundPeer = renderNote(peerQuestion, { bound: true })
-    expect(boundPeer.answersThere).toBe(false)
-    expect(boundPeer.note).toBe(
-      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: this mail did not come from ${threadPlace}, so your final message stays in Orca.]`
-    )
-
-    const unboundPeer = renderNote(peerQuestion, { bound: false })
-    expect(unboundPeer.answersThere).toBe(false)
-    expect(unboundPeer.note).toBe(`[Agent mail. ${AGENT_STATUS_RULE}]`)
+    expect(isConversationReport(body)).toBe(answersThere)
+    expect(at === -1 ? '' : text.slice(at + marker.length)).toBe(note)
   })
 })

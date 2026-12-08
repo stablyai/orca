@@ -76,13 +76,9 @@ export function structuredMailMessage(input: {
           }).text
         : formatted.text
       // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
-      const noted = withConversationNotes(
-        guided,
-        from,
-        input,
-        input.message.from_handle,
-        input.message.payload
-      ).find((blocks) => !structuredAgentSessionBlocksTooLarge(blocks))
+      const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
+        (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
+      )
       return {
         body: {
           kind: 'message',
@@ -117,52 +113,11 @@ export function structuredMailMessage(input: {
   }
 }
 
-function itemMailNumber(payload: string | null | undefined): number | null {
-  if (!payload?.includes('"botItems"')) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(payload)
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      !('botItems' in parsed) ||
-      !Array.isArray(parsed.botItems)
-    ) {
-      return null
-    }
-    const nums = new Set(
-      parsed.botItems.map((e) => (e && typeof e === 'object' && 'number' in e ? e.number : null))
-    )
-    const [only] = nums
-    return nums.size === 1 && typeof only === 'number' && Number.isInteger(only) && only > 0
-      ? only
-      : null
-  } catch {
-    return null
-  }
-}
-
-function itemMailNote(
-  cliCommand: OrchestrationCliCommand,
-  bound: ChatMailPlace | null | undefined,
-  payload: string | null | undefined
-): string {
-  const n = itemMailNumber(payload)
-  const answer = `answer on ${n !== null ? `item ${n}` : 'the item'} with \`${cliCommand} bot item comment ${n ?? '<n>'} --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
-  const tail = !bound
-    ? ''
-    : bound.answersThere
-      ? ` Your final message goes to ${bound.place} with the outcome.`
-      : ` This mail did not come from ${bound.place}, so your final message stays in Orca.`
-  return `[Orca: ${answer}${tail}]`
-}
-
-/** Mail says where the agent's answer lands: item mail always names the item (and its files), adding
- *  where the final message goes on a bound chat; other mail in a bound chat goes there for its own
- *  workers' reports and other agents' answers to its asks, else Orca. Peer agent mail whose answer
- *  stays in Orca also carries the agent status and mail rule; owner item mail and mail answered in a
- *  thread never do, so a person's instruction never reads as "answer only if asked".
+/** Mail says where the agent's answer lands: item mail names the item (and its files) if an answer
+ *  is needed, plus where the final message goes on a bound chat; other mail in a bound chat goes
+ *  there for its own workers' reports and other agents' answers to its asks, else Orca. Peer agent
+ *  mail whose answer stays in Orca also carries the agent status and mail rule; owner item mail and
+ *  mail answered in a thread never do, so a person's instruction never reads as "answer only if asked".
  *  Returns the fullest note first, then one without the rule. */
 export function withConversationNotes(
   text: string,
@@ -174,22 +129,26 @@ export function withConversationNotes(
     cliCommand: OrchestrationCliCommand
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
-  sender: string,
-  payload?: string | null
+  sender: string
 ): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
-  if (sender === BOT_ITEM_MAIL_SENDER) {
-    return [
-      [{ type: 'text' as const, text: `${text}\n\n${itemMailNote(cliCommand, bound, payload)}` }]
-    ]
-  }
-  const place = !bound
-    ? null
-    : bound.answersThere
-      ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
-      : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
+  const itemMail = sender === BOT_ITEM_MAIL_SENDER
+  const itemAnswer = `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
+  const place = itemMail
+    ? `[Orca: ${itemAnswer}${
+        !bound
+          ? ''
+          : bound.answersThere
+            ? ` Your final message goes to ${bound.place} with the outcome.`
+            : ` This mail did not come from ${bound.place}, so your final message stays in Orca.`
+      }]`
+    : !bound
+      ? null
+      : bound.answersThere
+        ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
+        : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
   const placed = [{ type: 'text' as const, text: place ? `${text}\n\n${place}` : text }]
-  if (bound?.answersThere) {
+  if (itemMail || bound?.answersThere) {
     return [placed]
   }
   const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
