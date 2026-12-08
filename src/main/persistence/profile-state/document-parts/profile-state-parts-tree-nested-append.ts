@@ -101,6 +101,15 @@ export function planNestedAppendOrdinals(
   nestedAppends: readonly PartsTreeNestedAppend[],
   initialMaxOrdinal: number
 ): { ordinals: number[]; maxOrdinal: number } | undefined {
+  const remainingByBeforeKey = new Map<string, number>()
+  for (const entry of nestedAppends) {
+    if (entry.beforeKey !== undefined) {
+      remainingByBeforeKey.set(
+        entry.beforeKey,
+        (remainingByBeforeKey.get(entry.beforeKey) ?? 0) + 1
+      )
+    }
+  }
   const assigned = new Map<string, number>()
   const ordinals: number[] = []
   let maxOrdinal = initialMaxOrdinal
@@ -125,12 +134,8 @@ export function planNestedAppendOrdinals(
       if (high === undefined || high - low < 2) {
         return undefined
       }
-      let remainingSameGap = 1
-      for (let j = i + 1; j < nestedAppends.length; j++) {
-        if (nestedAppends[j]!.beforeKey === entry.beforeKey) {
-          remainingSameGap += 1
-        }
-      }
+      const remainingSameGap = remainingByBeforeKey.get(entry.beforeKey)!
+      remainingByBeforeKey.set(entry.beforeKey, remainingSameGap - 1)
       const step = Math.min(
         PROFILE_STATE_PART_INTERIOR_STEP,
         Math.floor((high - low) / (remainingSameGap + 1))

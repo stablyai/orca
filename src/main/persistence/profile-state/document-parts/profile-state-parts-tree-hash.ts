@@ -54,12 +54,28 @@ export function computeMinMutatedOrdinal(
   }
   if (leafDelta.nestedAppends.length > 0) {
     const nestedAfter = new Map(leafDelta.nestedAppends.map((entry) => [entry.key, entry.afterKey]))
+    const resolvedAnchor = new Map<string, string>()
     for (const entry of leafDelta.nestedAppends) {
-      let anchor = entry.afterKey
-      while (nestedAfter.has(anchor)) {
-        anchor = nestedAfter.get(anchor)!
+      let storedAnchor = resolvedAnchor.get(entry.afterKey)
+      if (storedAnchor === undefined) {
+        let cursor = entry.afterKey
+        const chain: string[] = []
+        const visited = new Set<string>()
+        while (nestedAfter.has(cursor) && !resolvedAnchor.has(cursor)) {
+          if (visited.has(cursor)) {
+            return -Infinity
+          }
+          visited.add(cursor)
+          chain.push(cursor)
+          cursor = nestedAfter.get(cursor)!
+        }
+        storedAnchor = resolvedAnchor.get(cursor) ?? cursor
+        for (const key of chain) {
+          resolvedAnchor.set(key, storedAnchor)
+        }
       }
-      const ordinal = rows.get(anchor)?.ordinal
+      resolvedAnchor.set(entry.key, storedAnchor)
+      const ordinal = rows.get(storedAnchor)?.ordinal
       if (ordinal === undefined) {
         return -Infinity
       }
