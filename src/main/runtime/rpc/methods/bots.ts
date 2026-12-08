@@ -167,7 +167,7 @@ export const BOT_METHODS = [
       const listed = paired ? withPairedBotRosters(own, await paired) : { bots: own }
       // Computers paired to this one, connected now, and the bots each lets this Orca's agents ask:
       // only for this host's own callers, so a paired computer reading it never lists itself.
-      const clients = paired ? connectedClientRosters(runtime) : []
+      const clients = paired ? connectedClientRosters(runtime, caller?.id ?? null) : []
       return clients.length > 0 ? { ...listed, clients } : listed
     }
   }),
