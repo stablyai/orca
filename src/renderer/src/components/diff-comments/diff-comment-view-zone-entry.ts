@@ -26,6 +26,7 @@ export type DraftZoneEntry = {
     lineNumber: number
     startLine?: number
     body: string
+    actionId?: string
   }) => Promise<boolean>
   // A save is in flight: the body must not be carried to another card, or the note could post twice.
   submitting: boolean

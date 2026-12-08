@@ -24,7 +24,8 @@ const GITHUB_PROJECT_VIEW_CHANNELS = [
 const GITHUB_PR_REVIEW_CHANNELS = [
   'gh:setPRFileViewed',
   'gh:addPRReviewCommentReply',
-  'gh:addPRReviewComment'
+  'gh:addPRReviewComment',
+  'gh:submitPRReview'
 ] as const
 
 const GITHUB_PR_MUTATION_CHANNELS = [

@@ -163,6 +163,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.addIssueComment',
   'github.addPRReviewComment',
   'github.addPRReviewCommentReply',
+  'github.submitPRReview',
   'github.countWorkItems',
   'github.createIssue',
   'github.uploadAttachment',

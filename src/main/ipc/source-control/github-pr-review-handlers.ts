@@ -8,6 +8,14 @@ import {
   addPRReviewComment,
   addPRReviewCommentReply
 } from '../../github/client/create/add-pr-review-comment'
+import { submitPRReview } from '../../github/client/create/submit-pr-review'
+import { codeHostFailure } from '../../../shared/source-control/code-host-failure-copy'
+import {
+  GITHUB_PR_REVIEW_EVENTS,
+  getPRReviewSubmitProblem,
+  type GitHubPRReviewDraftComment,
+  type GitHubPRReviewEvent
+} from '../../../shared/github/comments/comment-types'
 import { setPRFileViewed } from '../../github/client/update/pr-file-viewed'
 import type { Store } from '../../persistence/loading-store/store'
 import {
@@ -189,5 +197,103 @@ export function registerGitHubPRReviewHandlers(
       }
       return result
     }
+  )
+
+  ipc.handle(
+    'gh:submitPRReview',
+    async (
+      event,
+      args: {
+        repoPath: string
+        prNumber: number
+        prRepo?: GitHubOwnerRepo | null
+        commitId: string
+        event: GitHubPRReviewEvent
+        body?: string
+        comments?: GitHubPRReviewDraftComment[]
+      }
+    ) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      if (
+        typeof args.prNumber !== 'number' ||
+        !Number.isInteger(args.prNumber) ||
+        args.prNumber < 1
+      ) {
+        return { ok: false, error: 'Invalid PR number' }
+      }
+      if (!GITHUB_PR_REVIEW_EVENTS.includes(args.event)) {
+        return { ok: false, error: 'Invalid review event' }
+      }
+      if (typeof args.commitId !== 'string' || !args.commitId.trim()) {
+        return { ok: false, error: 'Missing PR head SHA' }
+      }
+      const comments = Array.isArray(args.comments) ? args.comments : []
+      if (!comments.every(isValidReviewDraftComment)) {
+        return { ok: false, error: 'Invalid review comment' }
+      }
+      const body = typeof args.body === 'string' ? args.body : ''
+      const problem = getPRReviewSubmitProblem({
+        event: args.event,
+        body,
+        commentCount: comments.length
+      })
+      if (problem) {
+        return codeHostFailure(REVIEW_PROBLEM_CODES[problem])
+      }
+      const result = await submitPRReview({
+        repoPath: repo.path,
+        prRepo: args.prRepo ?? null,
+        prNumber: args.prNumber,
+        commitId: args.commitId.trim(),
+        event: args.event,
+        body,
+        comments: comments.map((comment) => ({
+          path: comment.path,
+          line: comment.line,
+          ...(comment.startLine !== undefined ? { startLine: comment.startLine } : {}),
+          body: comment.body.trim()
+        })),
+        connectionId: getGitHubRepoConnectionId(repo),
+        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+      })
+      if (result.ok) {
+        broadcastGitHubWorkItemMutation(
+          { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },
+          event.sender.id
+        )
+      }
+      return result
+    }
+  )
+}
+
+const REVIEW_PROBLEM_CODES = {
+  bodyRequired: 'github.reviewBodyRequired',
+  emptyReview: 'github.reviewEmpty',
+  tooManyComments: 'github.reviewTooManyComments'
+} as const
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+}
+
+function isValidReviewDraftComment(value: unknown): value is GitHubPRReviewDraftComment {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('path' in value) ||
+    !('body' in value) ||
+    !('line' in value)
+  ) {
+    return false
+  }
+  const startLine = 'startLine' in value ? value.startLine : undefined
+  return (
+    typeof value.path === 'string' &&
+    value.path.trim().length > 0 &&
+    typeof value.body === 'string' &&
+    value.body.trim().length > 0 &&
+    isPositiveInteger(value.line) &&
+    (startLine === undefined || (isPositiveInteger(startLine) && startLine <= value.line))
   )
 }

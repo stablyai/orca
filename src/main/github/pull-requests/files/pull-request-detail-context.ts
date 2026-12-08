@@ -32,7 +32,7 @@ function detailContextQuery(includeContext: boolean): string {
   repository(owner: $owner, name: $repo) {
     ${context}
     viewedPullRequest: pullRequest(number: $number) {
-      id
+      id viewerDidAuthor
       files(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
         nodes { path viewerViewedState }
@@ -76,6 +76,7 @@ const metadataSchema = lazyZodSchema(() =>
 const filesSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
+    viewerDidAuthor: z.boolean().nullish().catch(undefined),
     files: z.object({
       pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }),
       nodes: z.array(
@@ -93,6 +94,8 @@ const filesSchema = lazyZodSchema(() =>
 export type PRFileViewedStatesResult = {
   pullRequestId: string
   viewedStates: Map<string, GitHubPRFileViewedState>
+  /** Undefined when GitHub did not say; the review UI then offers every verdict. */
+  viewerDidAuthor?: boolean
 }
 type PRDetailContext = {
   participants: GitHubAssignableUser[]
@@ -197,7 +200,13 @@ async function readPRDetailContext(
       }
       const page = files.data.files.pageInfo
       if (!page.hasNextPage || fetched === 200) {
-        result.viewedStates = { pullRequestId: files.data.id, viewedStates }
+        result.viewedStates = {
+          pullRequestId: files.data.id,
+          viewedStates,
+          ...(typeof files.data.viewerDidAuthor === 'boolean'
+            ? { viewerDidAuthor: files.data.viewerDidAuthor }
+            : {})
+        }
         break
       }
       if (!page.endCursor || page.endCursor === after) {

@@ -44,6 +44,7 @@ export function PullRequestPageHeader({
   localState,
   Icon,
   stateActions,
+  reviewControl,
   onOpenOrUsePR,
   onUseWorkItem
 }: {
@@ -57,6 +58,8 @@ export function PullRequestPageHeader({
   localState: GitHubWorkItem['state']
   Icon: React.ComponentType<{ className?: string }>
   stateActions: PullRequestStateActions
+  /** Submits reviews from Orca; without it Review opens the PR's review on GitHub. */
+  reviewControl?: React.ReactNode
   onOpenOrUsePR: () => void
   onUseWorkItem: () => void
 }): React.JSX.Element {
@@ -113,8 +116,9 @@ export function PullRequestPageHeader({
         ) : null}
         <span className="shrink-0 font-mono">#{workItem.number}</span>
         <span className="min-w-0 flex-1" />
-        {/* Why: Orca cannot submit a review yet, so this opens the PR's review on GitHub. */}
-        {canReview ? (
+        {reviewControl ? (
+          reviewControl
+        ) : canReview ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -192,6 +196,14 @@ export function PullRequestPageHeader({
               <ExternalLink className="size-4" />
               {t('auto.components.PullRequestPage.8ecda455a0', 'Open on GitHub')}
             </DropdownMenuItem>
+            {reviewControl && canReview ? (
+              <DropdownMenuItem
+                onSelect={() => openAppHttpLink(reviewUrl, { destination: 'system' })}
+              >
+                <MessageSquareText className="size-4" />
+                {reviewOnGitHubLabel}
+              </DropdownMenuItem>
+            ) : null}
             {canClose ? (
               <>
                 <DropdownMenuSeparator />

@@ -14,6 +14,12 @@ import {
 import { toast } from 'sonner'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 
+/** Submit ids come back through onSubmit, so callers act on the button the user saw. */
+export type DiffCommentDraftActions = {
+  primaryId?: string
+  secondary?: { id: string; label: string }
+}
+
 export type DiffCommentDraftCardProps = {
   lineNumber: number
   startLine?: number
@@ -21,10 +27,11 @@ export type DiffCommentDraftCardProps = {
   placeholder?: string
   submitLabel?: string
   submittingLabel?: string
+  actions?: DiffCommentDraftActions
   initialBody?: string
   onBodyChange?: (body: string) => void
   onCancel: () => void
-  onSubmit: (body: string) => Promise<boolean>
+  onSubmit: (body: string, actionId?: string) => Promise<boolean>
   onContentResize?: () => void
 }
 
@@ -42,6 +49,7 @@ export function DiffCommentDraftCard({
   placeholder,
   submitLabel,
   submittingLabel,
+  actions,
   onCancel,
   onSubmit,
   onContentResize,
@@ -160,7 +168,7 @@ export function DiffCommentDraftCard({
     return () => document.removeEventListener('mousedown', onDocumentMouseDown)
   }, [onCancel])
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (secondaryActionId?: string): Promise<void> => {
     if (submitting || imagePending.pendingRef.current) {
       return
     }
@@ -181,7 +189,7 @@ export function DiffCommentDraftCard({
     textareaRef.current?.focus()
     setSubmitting(true)
     try {
-      const result = await onSubmit(bodyState.body)
+      const result = await onSubmit(bodyState.body, secondaryActionId ?? primaryActionId)
       if (result === false && mountedRef.current) {
         setSubmitting(false)
       }
@@ -219,6 +227,8 @@ export function DiffCommentDraftCard({
     }
   }
 
+  const primaryActionId = actions?.primaryId
+  const secondaryAction = actions?.secondary
   const canSubmit = !imagePending.pending && !submitting && hasBoundedCommentBodyText(body)
 
   return (
@@ -261,6 +271,17 @@ export function DiffCommentDraftCard({
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
+          {secondaryAction ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSubmit(secondaryAction.id)}
+              disabled={!canSubmit}
+            >
+              {secondaryAction.label}
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"

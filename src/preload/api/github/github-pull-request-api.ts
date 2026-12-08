@@ -6,6 +6,8 @@ import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/ch
 import type {
   GitHubCommentResult,
   GitHubPRReviewCommentInput,
+  GitHubPRReviewSubmitInput,
+  GitHubPRReviewSubmitResult,
   GitHubReactionContent,
   PRComment
 } from '../../../shared/github/comments/comment-types'
@@ -211,6 +213,12 @@ export type GithubPullRequestApi = {
       sourceContext?: TaskSourceContext | null
     }
   ) => Promise<GitHubCommentResult>
+  submitPRReview: (
+    args: GitHubPRReviewSubmitInput & {
+      repoId?: string
+      sourceContext?: TaskSourceContext | null
+    }
+  ) => Promise<GitHubPRReviewSubmitResult>
   checkOrcaStarred: () => Promise<boolean | null>
   starOrca: (source: AppStarSource) => Promise<boolean>
   /** Quota-exempt; cached for 30s unless force is true. */

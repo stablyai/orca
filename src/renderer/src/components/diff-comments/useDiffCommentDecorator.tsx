@@ -29,6 +29,8 @@ import { useDiffCommentDraftZone, type DiffCommentDraft } from './diff-comment-d
 
 export type { DiffCommentDraft }
 
+type DraftZoneArgs = Parameters<typeof useDiffCommentDraftZone>[0]
+
 type DecoratorArgs = {
   captureCreateComment?: boolean
   commentOwner?: DiffCommentOwner | null
@@ -43,14 +45,11 @@ type DecoratorArgs = {
   pendingCommentTarget?: DiffCommentLineTarget | null
   // Markdown editors already bind this chord through their input bindings.
   addNoteShortcutEnabled?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneArgs['onCreateComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string
+  draftActions?: DraftZoneArgs['draftActions']
   canOpenDraft?: boolean
   onAddCommentClick?: (args: { lineNumber: number; startLine?: number; top: number }) => void
   onDeleteComment: (commentId: string) => void
@@ -78,6 +77,7 @@ export function useDiffCommentDecorator({
   imageUploadAddress,
   draftPlaceholder,
   draftSubmitLabel,
+  draftActions,
   canOpenDraft,
   onAddCommentClick,
   onDeleteComment,
@@ -126,6 +126,7 @@ export function useDiffCommentDecorator({
     onCreateComment,
     draftPlaceholder,
     draftSubmitLabel,
+    draftActions,
     canOpenDraft,
     onAddCommentClick
   })

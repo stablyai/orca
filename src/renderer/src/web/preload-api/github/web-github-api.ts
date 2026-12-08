@@ -153,6 +153,8 @@ export function createGitHubApi(): WebGitHubApi {
       ),
     addPRReviewComment: (args) =>
       route<WebGitHubResult<'addPRReviewComment'>>(GITHUB_WEB_RPC_METHODS.addPRReviewComment, args),
+    submitPRReview: (args) =>
+      route<WebGitHubResult<'submitPRReview'>>(GITHUB_WEB_RPC_METHODS.submitPRReview, args),
     listLabels: ({ ownerRepo, expectedGhAccount, ...args }) =>
       callGitHubTargetOperation<WebGitHubResult<'listLabels'>>({
         target: { kind: 'environment', environmentId: requireActiveEnvironment().id },

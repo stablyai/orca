@@ -29,6 +29,7 @@ export type WebGitHubRouteKey =
   | 'addIssueComment'
   | 'addPRReviewCommentReply'
   | 'addPRReviewComment'
+  | 'submitPRReview'
   | 'listLabels'
   | 'listAssignableUsers'
   | 'rateLimit'
@@ -82,6 +83,7 @@ export type WebGitHubRuntimeMethod =
   | 'github.addIssueComment'
   | 'github.addPRReviewCommentReply'
   | 'github.addPRReviewComment'
+  | 'github.submitPRReview'
   | 'github.listLabels'
   | 'github.listAssignableUsers'
   | 'github.rateLimit'
@@ -135,6 +137,7 @@ export const GITHUB_WEB_RPC_METHODS = {
   addIssueComment: 'github.addIssueComment',
   addPRReviewCommentReply: 'github.addPRReviewCommentReply',
   addPRReviewComment: 'github.addPRReviewComment',
+  submitPRReview: 'github.submitPRReview',
   listLabels: 'github.listLabels',
   listAssignableUsers: 'github.listAssignableUsers',
   rateLimit: 'github.rateLimit',
