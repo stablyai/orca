@@ -2755,7 +2755,18 @@
         "unvetted": "Непроверенные сборки могут не работать; переход на более раннюю сборку разрешён."
       }
     },
+    "tasks": {
+      "providerCardsDescription": "На каждой карточке видны шаги настройки и указано, отображается ли источник в разделе «Задачи».",
+      "providersDescription": "Выберите, какие системы отслеживания задач отображаются в разделе «Задачи».",
+      "setupDescription": "Настройте источники задач и выберите, какие из них отображаются в разделе «Задачи»."
+    },
     "integrations": {
+      "description": "Подключайте сервисы хостинга кода и выбирайте, какие интеграции для задач отображаются в Orca.",
+      "showJira": "Показывать Jira в Orca",
+      "showLinear": "Показывать Linear в Orca",
+      "taskProviderVisibility": "Показывать эту интеграцию в Orca. Если скрыть её, подключение и настройки сохранятся.",
+      "taskProviderVisibilityDisabled": "Снова показать эту интеграцию.",
+      "taskProviderVisibilityFailed": "Не удалось сохранить настройку видимости интеграции.",
       "gitea": {
         "tokenNeedsServerUrlMessage": "Переменная <tokenEnv>{{tokenEnv}}</tokenEnv> задана. Укажите ниже URL своего сервера Gitea (или задайте <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), чтобы Orca отправляла ваш токен только на ваш хост Gitea.",
         "invalidServerUrl": "Введите действительный URL сервера Gitea, начинающийся с http:// или https://.",

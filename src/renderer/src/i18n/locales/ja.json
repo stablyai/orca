@@ -1615,7 +1615,18 @@
         "unvetted": "未検証のバージョンは正常に動作しない場合があります。ダウングレードも可能です。"
       }
     },
+    "tasks": {
+      "providerCardsDescription": "各カードには設定手順と、その提供元がタスクに表示されるかどうかが示されます。",
+      "providersDescription": "タスクに表示する課題管理ツールを選択します。",
+      "setupDescription": "提供元を設定し、タスクに表示するものを選択します。"
+    },
     "integrations": {
+      "description": "コードホスティングサービスを接続し、Orca に表示するタスク連携を選択します。",
+      "showJira": "Orca に Jira を表示",
+      "showLinear": "Orca に Linear を表示",
+      "taskProviderVisibility": "この連携を Orca に表示します。非表示にしても、接続や設定は保持されます。",
+      "taskProviderVisibilityDisabled": "この連携を再表示します。",
+      "taskProviderVisibilityFailed": "連携の表示設定を保存できませんでした。",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> は設定済みです。Orca がトークンを送信する先をお使いの Gitea ホストに限定するには、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",
         "configureServerUrlMessage": "公開リポジトリは Git のリモートから検出されます。非公開リポジトリの場合は、<tokenEnv>{{tokenEnv}}</tokenEnv> を設定し、下に Gitea サーバーの URL を入力してください（または <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定してください）。",

@@ -37,14 +37,6 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
-    "integrations": {
-      "description": "连接代码托管服务，并选择要在 Orca 中显示的任务集成。",
-      "showJira": "在 Orca 中显示 Jira",
-      "showLinear": "在 Orca 中显示 Linear",
-      "taskProviderVisibility": "关闭后会隐藏此集成，保留已有连接和设置。",
-      "taskProviderVisibilityDisabled": "重新显示此集成。",
-      "taskProviderVisibilityFailed": "无法保存集成的显示设置。"
-    },
     "tasks": {
       "providerCardsDescription": "每张卡片显示配置步骤，以及该来源是否在任务页显示。",
       "providersDescription": "选择要在任务页显示的任务来源。",
@@ -1638,6 +1630,12 @@
       }
     },
     "integrations": {
+      "description": "连接代码托管服务，并选择要在 Orca 中显示的任务集成。",
+      "showJira": "在 Orca 中显示 Jira",
+      "showLinear": "在 Orca 中显示 Linear",
+      "taskProviderVisibility": "关闭后会隐藏此集成，保留已有连接和设置。",
+      "taskProviderVisibilityDisabled": "重新显示此集成。",
+      "taskProviderVisibilityFailed": "无法保存集成的显示设置。",
       "gitea": {
         "invalidServerUrl": "请输入有效的 http:// 或 https:// Gitea 服务器 URL。",
         "serverUrlPlaceholder": "https://git.company.com",

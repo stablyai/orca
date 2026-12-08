@@ -891,14 +891,6 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
-    "integrations": {
-      "description": "Connect code hosts and choose which task integrations appear in Orca.",
-      "showJira": "Show Jira in Orca",
-      "showLinear": "Show Linear in Orca",
-      "taskProviderVisibility": "Show this integration in Orca. Turning it off keeps your connection and settings.",
-      "taskProviderVisibilityDisabled": "Show this integration again.",
-      "taskProviderVisibilityFailed": "Could not save integration visibility."
-    },
     "tasks": {
       "providerCardsDescription": "Each card shows its setup steps and whether the provider appears in Tasks.",
       "providersDescription": "Choose which issue trackers appear in Tasks.",
@@ -2650,6 +2642,12 @@
       "unlinkTitleIn": "Unlink {{name}} in {{workspace}}?"
     },
     "integrations": {
+      "description": "Connect code hosts and choose which task integrations appear in Orca.",
+      "showJira": "Show Jira in Orca",
+      "showLinear": "Show Linear in Orca",
+      "taskProviderVisibility": "Show this integration in Orca. Turning it off keeps your connection and settings.",
+      "taskProviderVisibilityDisabled": "Show this integration again.",
+      "taskProviderVisibilityFailed": "Could not save integration visibility.",
       "gitea": {
         "invalidServerUrl": "Enter a valid http:// or https:// Gitea server URL.",
         "serverUrlPlaceholder": "https://git.company.com",

@@ -2075,7 +2075,18 @@
         "unvetted": "Les versions non vérifiées peuvent ne pas fonctionner ; le retour à une version antérieure est possible."
       }
     },
+    "tasks": {
+      "providerCardsDescription": "Chaque carte présente les étapes de configuration et indique si le fournisseur apparaît dans Tâches.",
+      "providersDescription": "Choisissez les outils de suivi qui apparaissent dans Tâches.",
+      "setupDescription": "Configurez les fournisseurs et choisissez ceux qui apparaissent dans Tâches."
+    },
     "integrations": {
+      "description": "Connectez des services d’hébergement de code et choisissez les intégrations de tâches qui apparaissent dans Orca.",
+      "showJira": "Afficher Jira dans Orca",
+      "showLinear": "Afficher Linear dans Orca",
+      "taskProviderVisibility": "Affichez cette intégration dans Orca. La masquer ne supprime ni la connexion ni les paramètres.",
+      "taskProviderVisibilityDisabled": "Affichez à nouveau cette intégration.",
+      "taskProviderVisibilityFailed": "Impossible d’enregistrer la visibilité de l’intégration.",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> est défini. Saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) pour qu’Orca envoie votre jeton uniquement à votre hôte Gitea.",
         "configureServerUrlMessage": "Les dépôts publics sont détectés à partir de leur dépôt distant Git. Pour les dépôts privés, définissez <tokenEnv>{{tokenEnv}}</tokenEnv> et saisissez l’URL de votre serveur Gitea ci-dessous (ou définissez <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",

@@ -2398,7 +2398,18 @@
         "unvetted": "Doğrulanmamış sürümler çalışmayabilir; eski sürümlere dönmek mümkündür."
       }
     },
+    "tasks": {
+      "providerCardsDescription": "Her kart, kurulum adımlarını ve sağlayıcının Görevler bölümünde görünüp görünmediğini gösterir.",
+      "providersDescription": "Görevler bölümünde hangi sorun takip araçlarının görüneceğini seçin.",
+      "setupDescription": "Sağlayıcıları kurun ve hangilerinin Görevler bölümünde görüneceğini seçin."
+    },
     "integrations": {
+      "description": "Kod barındırma hizmetlerine bağlanın ve Orca’da hangi görev entegrasyonlarının görüneceğini seçin.",
+      "showJira": "Jira’yı Orca’da göster",
+      "showLinear": "Linear’ı Orca’da göster",
+      "taskProviderVisibility": "Bu entegrasyonu Orca’da gösterin. Gizlediğinizde bağlantınız ve ayarlarınız korunur.",
+      "taskProviderVisibilityDisabled": "Bu entegrasyonu yeniden gösterin.",
+      "taskProviderVisibilityFailed": "Entegrasyonun görünürlük ayarı kaydedilemedi.",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ayarlanmış. Orca'nın belirtecinizi yalnızca Gitea ana makinenize göndermesi için aşağıya Gitea sunucunuzun URL'sini girin (veya <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> değişkenini ayarlayın).",
         "configureServerUrlMessage": "Herkese açık repository'ler, kendi Git remote'ları üzerinden algılanır. Özel repository'ler için <tokenEnv>{{tokenEnv}}</tokenEnv> değişkenini ayarlayın ve aşağıya Gitea sunucunuzun URL'sini girin (veya <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> değişkenini ayarlayın).",

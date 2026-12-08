@@ -1663,7 +1663,18 @@
         "unvetted": "Las versiones sin verificar pueden fallar; puedes volver a una versión anterior."
       }
     },
+    "tasks": {
+      "providerCardsDescription": "Cada tarjeta indica los pasos de configuración y si el proveedor aparece en Tareas.",
+      "providersDescription": "Elige qué sistemas de seguimiento aparecen en Tareas.",
+      "setupDescription": "Configura los proveedores y elige cuáles aparecen en Tareas."
+    },
     "integrations": {
+      "description": "Conecta servicios de alojamiento de código y elige qué integraciones de tareas aparecen en Orca.",
+      "showJira": "Mostrar Jira en Orca",
+      "showLinear": "Mostrar Linear en Orca",
+      "taskProviderVisibility": "Muestra esta integración en Orca. Si la ocultas, se conservan la conexión y la configuración.",
+      "taskProviderVisibilityDisabled": "Vuelve a mostrar esta integración.",
+      "taskProviderVisibilityFailed": "No se pudo guardar la visibilidad de la integración.",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> está configurado. Introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>) para que Orca solo envíe tu token a tu host de Gitea.",
         "configureServerUrlMessage": "Los repositorios públicos se detectan a partir de su repositorio remoto de Git. Para los repositorios privados, configura <tokenEnv>{{tokenEnv}}</tokenEnv> e introduce abajo la URL de tu servidor de Gitea (o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",

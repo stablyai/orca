@@ -2396,7 +2396,18 @@
         "unvetted": "Ungeprüfte Versionen funktionieren möglicherweise nicht; Downgrades sind erlaubt."
       }
     },
+    "tasks": {
+      "providerCardsDescription": "Jede Karte zeigt die Einrichtungsschritte und ob der Anbieter im Bereich Aufgaben angezeigt wird.",
+      "providersDescription": "Wähle, welche Issue-Tracker im Bereich Aufgaben angezeigt werden.",
+      "setupDescription": "Richte die Anbieter ein und wähle, welche im Bereich Aufgaben angezeigt werden."
+    },
     "integrations": {
+      "description": "Verbinde Code-Hosting-Dienste und wähle, welche Aufgabenintegrationen in Orca angezeigt werden.",
+      "showJira": "Jira in Orca anzeigen",
+      "showLinear": "Linear in Orca anzeigen",
+      "taskProviderVisibility": "Zeige diese Integration in Orca an. Beim Ausblenden bleiben die Verbindung und die Einstellungen erhalten.",
+      "taskProviderVisibilityDisabled": "Zeige diese Integration wieder an.",
+      "taskProviderVisibilityFailed": "Die Sichtbarkeit der Integration konnte nicht gespeichert werden.",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca deinen Token nur an deinen Gitea-Host sendet.",
         "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",

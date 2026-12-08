@@ -769,14 +769,6 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
-    "integrations": {
-      "description": "連接程式碼託管服務，並選擇要在 Orca 中顯示的任務整合。",
-      "showJira": "在 Orca 中顯示 Jira",
-      "showLinear": "在 Orca 中顯示 Linear",
-      "taskProviderVisibility": "關閉後會隱藏此整合，並保留既有的連線和設定。",
-      "taskProviderVisibilityDisabled": "重新顯示此整合。",
-      "taskProviderVisibilityFailed": "無法儲存整合的顯示設定。"
-    },
     "tasks": {
       "providerCardsDescription": "每張卡片會顯示設定步驟，以及該來源是否顯示於任務頁面。",
       "providersDescription": "選擇要在任務頁面顯示的任務來源。",
@@ -2361,6 +2353,12 @@
       }
     },
     "integrations": {
+      "description": "連接程式碼託管服務，並選擇要在 Orca 中顯示的任務整合。",
+      "showJira": "在 Orca 中顯示 Jira",
+      "showLinear": "在 Orca 中顯示 Linear",
+      "taskProviderVisibility": "關閉後會隱藏此整合，並保留既有的連線和設定。",
+      "taskProviderVisibilityDisabled": "重新顯示此整合。",
+      "taskProviderVisibilityFailed": "無法儲存整合的顯示設定。",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> 已設定。請在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>），讓 Orca 只將你的權杖傳送至你的 Gitea 主機。",
         "configureServerUrlMessage": "Orca 會透過 Git 遠端偵測公開存放庫。若要使用私人存放庫，請設定 <tokenEnv>{{tokenEnv}}</tokenEnv>，並在下方輸入你的 Gitea 伺服器 URL（或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>）。",
