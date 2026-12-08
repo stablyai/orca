@@ -164,8 +164,8 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
 }
 
 export async function composeForward(api: GoogleApi, args: GmailDraftArgs): Promise<Composed> {
-  if (args.to.length === 0) {
-    throw new GoogleToolError('Say who to forward it to with --to.')
+  if (args.to.length + args.cc.length + args.bcc.length === 0) {
+    throw new GoogleToolError('Say who to forward it to with --to, --cc or --bcc.')
   }
   const original = await originalMessage(api, args.forward ?? '')
   return {
@@ -208,8 +208,8 @@ export async function composeRevision(
 }
 
 export function composeNew(args: GmailDraftArgs): Composed {
-  if (args.to.length === 0) {
-    throw new GoogleToolError('Say who it is to with --to.')
+  if (args.to.length + args.cc.length + args.bcc.length === 0) {
+    throw new GoogleToolError('Say who it is to with --to, --cc or --bcc.')
   }
   if (!args.subject?.trim()) {
     throw new GoogleToolError('Give it a --subject.')
