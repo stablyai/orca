@@ -8,8 +8,18 @@ import type {
   WorkspaceSessionEntriesDiff,
   WorkspaceSessionFieldEntries
 } from './workspace-session-acknowledged-entries'
-import { sendHostEntries } from './workspace-session-host-entries-write'
+import {
+  isEmptyEntriesPatch,
+  sendHostEntries,
+  type CarriedRelayStatus
+} from './workspace-session-host-entries-write'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import {
+  hasWindowLayoutCopy,
+  keyedEntriesWithMainOwnedView,
+  mainOwnsLayoutOf
+} from './main-owned-session-saves'
 import {
   buildHostSessionRouting,
   type HostPersistenceState,
@@ -45,7 +55,7 @@ export function patchWorkspaceSessionEntriesByHost(
   acknowledged: AcknowledgedWorkspaceSessionEntries
 ): Promise<SessionWriteOutcome | void> | null {
   const { patchEntries } = api
-  if (ORCA_LAYOUT_OWNER_IS_MAIN || !patchEntries) {
+  if (!patchEntries) {
     return null
   }
   const routing = buildHostSessionRouting(state, true)
@@ -69,27 +79,73 @@ export function patchWorkspaceSessionEntriesByHost(
       ) {
         return null
       }
-      let entries = entriesByHost.get(hostId)
-      if (!entries) {
-        entries = {}
-        entriesByHost.set(hostId, entries)
+      let hostEntries = entriesByHost.get(hostId)
+      if (!hostEntries) {
+        hostEntries = {}
+        entriesByHost.set(hostId, hostEntries)
       }
-      ;(entries[field] ??= {})[worktreeId] = value
+      ;(hostEntries[field] ??= {})[worktreeId] = value
     }
   }
+  // Switch-on skips untouched partitions entirely; switch-off preserves empty saves for unchanged-save handling.
+  const targetHosts = ORCA_LAYOUT_OWNER_IS_MAIN ? [...entriesByHost.keys()] : [...hostIds]
   const diffs: [ExecutionHostId, WorkspaceSessionEntriesDiff][] = []
-  for (const hostId of hostIds) {
+  for (const hostId of targetHosts) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && mainOwnsLayoutOf(hostId) && !hasWindowLayoutCopy(hostId)) {
+      return null
+    }
     const diff = acknowledged.diffEntries(hostId, entriesByHost.get(hostId) ?? {})
     if (!diff) {
       return null
     }
     diffs.push([hostId, diff])
   }
-  let skipped = false
-  const writes = diffs.map(([hostId, diff]) =>
-    sendHostEntries(patchEntries, diff, hostId, acknowledged, undefined, undefined, () => {
-      skipped ||= Object.keys(diff.patch.entries).length > 0
+  type PreparedKeyedWrite = {
+    hostId: ExecutionHostId
+    diff: WorkspaceSessionEntriesDiff
+    view?: WindowViewRecord
+    hadChanges: boolean
+  }
+  const prepared: PreparedKeyedWrite[] = []
+  for (const [hostId, diff] of diffs) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+      if (isEmptyEntriesPatch(diff.patch)) {
+        diff.acknowledge()
+        continue
+      }
+      const mapped = keyedEntriesWithMainOwnedView(hostId, diff.patch, {
+        hasResentKeys: diff.hasResentKeys
+      })
+      if (!mapped) {
+        return null
+      }
+      if (isEmptyEntriesPatch(mapped.patch) && !mapped.view) {
+        diff.acknowledge()
+        continue
+      }
+      prepared.push({
+        hostId,
+        diff: { ...diff, patch: mapped.patch },
+        view: mapped.view,
+        hadChanges: Object.keys(diff.patch.entries).length > 0 || Boolean(mapped.view)
+      })
+      continue
+    }
+    prepared.push({
+      hostId,
+      diff,
+      hadChanges: Object.keys(diff.patch.entries).length > 0
     })
+  }
+  if (prepared.length === 0) {
+    return Promise.resolve(undefined)
+  }
+  let skipped = false
+  const writes: Promise<CarriedRelayStatus | void>[] = prepared.map(
+    ({ hostId, diff, view, hadChanges }) =>
+      sendHostEntries(patchEntries, diff, hostId, acknowledged, undefined, view, () => {
+        skipped ||= hadChanges
+      })
   )
   return settleSessionWrites(writes, null).then(() =>
     skipped ? { pendingFields: fields } : undefined

@@ -14,6 +14,8 @@ import type { HostSessionRouting } from './workspace-session-host-persistence'
 
 export type WorkspaceSessionEntriesDiff = {
   patch: WorkspaceSessionEntriesPatch
+  /** True when any key in `patch` was forced by `unsettled` (main normalized/unkept it earlier). */
+  hasResentKeys?: boolean
   /** Record this slice as what main now holds for its fields; call only after main accepted it. */
   acknowledge: () => void
 }
@@ -43,6 +45,7 @@ export class AcknowledgedWorkspaceSessionEntries {
     const acknowledged = this.byHost.get(hostId)
     const generation = this.generation
     const patch: WorkspaceSessionEntriesPatch = { fields: {}, entries: {} }
+    let hasResentKeys = false
     const sliceFields: Record<string, unknown> = slice
     const fields = Object.keys(slice)
     for (const field of fields) {
@@ -57,13 +60,13 @@ export class AcknowledgedWorkspaceSessionEntries {
         let changed = false
         const resend = this.unsettled.get(hostId)?.get(field)
         for (const [key, entry] of Object.entries(value)) {
-          if (
-            !Object.hasOwn(previous, key) ||
-            resend?.has(key) ||
-            !sameValue(previous[key], entry)
-          ) {
+          const isResent = Boolean(resend?.has(key))
+          if (!Object.hasOwn(previous, key) || isResent || !sameValue(previous[key], entry)) {
             set[key] = entry
             changed = true
+            if (isResent) {
+              hasResentKeys = true
+            }
           }
         }
         const remove = Object.keys(previous).filter((key) => !Object.hasOwn(value, key))
@@ -78,6 +81,7 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
     return {
       patch,
+      ...(hasResentKeys ? { hasResentKeys } : {}),
       acknowledge: () => {
         if (generation !== this.generation) {
           return
@@ -102,6 +106,7 @@ export class AcknowledgedWorkspaceSessionEntries {
   ): WorkspaceSessionEntriesDiff | null {
     const acknowledged = this.byHost.get(hostId)
     const patch: WorkspaceSessionEntriesPatch = { fields: {}, entries: {} }
+    let hasResentKeys = false
     // Only changed keys are acknowledged: an unchanged field's baseline already matches main.
     const sent: {
       field: string
@@ -118,9 +123,13 @@ export class AcknowledgedWorkspaceSessionEntries {
       let changed = false
       const resend = this.unsettled.get(hostId)?.get(field)
       for (const [key, entry] of Object.entries(values)) {
-        if (!Object.hasOwn(previous, key) || resend?.has(key) || !sameValue(previous[key], entry)) {
+        const isResent = Boolean(resend?.has(key))
+        if (!Object.hasOwn(previous, key) || isResent || !sameValue(previous[key], entry)) {
           set[key] = entry
           changed = true
+          if (isResent) {
+            hasResentKeys = true
+          }
         }
       }
       if (changed) {
@@ -130,6 +139,7 @@ export class AcknowledgedWorkspaceSessionEntries {
     }
     return {
       patch,
+      ...(hasResentKeys ? { hasResentKeys } : {}),
       acknowledge: () => {
         const host = this.byHost.get(hostId)
         if (!host) {
