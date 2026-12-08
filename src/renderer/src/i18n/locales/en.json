@@ -22625,6 +22625,8 @@
         "permissionDenied": "{{agent}} denied permission. View details.",
         "safetyReviewApproved": "{{agent}} approved this action. View details.",
         "safetyReview": "{{agent}} reported a safety review warning. View details.",
+        "configurationWarning": "{{agent}} configuration warning. View details.",
+        "deprecationNotice": "{{agent}} deprecation notice. View details.",
         "autoReviewDenied": "{{agent}}'s automatic review denied: {{action}}",
         "autoReviewNoReason": "No reason was given.",
         "autoReviewApprove": "Approve once",
