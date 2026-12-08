@@ -83,6 +83,22 @@ export const SVG_VIEW_MODE_METADATA: Partial<Record<MarkdownViewMode, ViewModeMe
   rich: DEFAULT_VIEW_MODE_METADATA.preview
 }
 
+export const MARKDOWN_DIFF_VIEW_MODE_METADATA: Partial<Record<MarkdownViewMode, ViewModeMetadata>> =
+  {
+    source: {
+      get label() {
+        return translate('editor.markdownDiff.sourceToggle', 'Source diff')
+      },
+      icon: Code
+    },
+    preview: {
+      get label() {
+        return translate('editor.markdownDiff.renderedToggle', 'Rendered diff')
+      },
+      icon: Eye
+    }
+  }
+
 /** With custom editors, plain-file editing is the file's Source. */
 export const CUSTOM_EDITOR_SOURCE_METADATA: Partial<Record<'edit', ViewModeMetadata>> = {
   edit: DEFAULT_VIEW_MODE_METADATA.source

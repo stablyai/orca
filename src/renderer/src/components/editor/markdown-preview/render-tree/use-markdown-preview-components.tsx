@@ -185,13 +185,30 @@ const annotatedBlockComponents = {
   h6: annotatedHeading('h6')
 } satisfies Components
 
+export type MarkdownPreviewComponentsFoundation = Pick<
+  MarkdownPreviewFoundation,
+  | 'markdownDocumentIndex'
+  | 'activateMarkdownLink'
+  | 'isMac'
+  | 'imageRuntimeContext'
+  | 'sourceRoutingWorktreeId'
+  | 'worktreeRoot'
+  | 'resolvedSourceRuntimeEnvironmentId'
+  | 'sourceOwner'
+  | 'worktreesByRepo'
+  | 'sourceWorktree'
+  | 'openFile'
+  | 'openMarkdownPreview'
+  | 'setMarkdownViewMode'
+>
+
 export function useMarkdownPreviewComponents({
   foundation,
   viewport,
   filePath,
   onOpenDocument
 }: {
-  foundation: MarkdownPreviewFoundation
+  foundation: MarkdownPreviewComponentsFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
   onOpenDocument?: (

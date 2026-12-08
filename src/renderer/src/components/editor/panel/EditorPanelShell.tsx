@@ -1,4 +1,4 @@
-import { Suspense, type JSX, type Ref } from 'react'
+import { Suspense, useEffect, type JSX, type Ref } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { useAppStore } from '@/store/index'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
@@ -42,6 +42,7 @@ type EditorPanelShellProps = {
   onOpenMarkdownPreview: () => void
   onToggleSideBySide: () => void
   onEditorToggleChange: (next: EditorToggleValue) => void
+  onSwitchMarkdownDiffToSource?: () => void
   onToggleMarkdownTableOfContents: () => void
   onToggleMarkdownFrontmatter: () => void
   onExportMarkdownToPdf: () => void
@@ -84,6 +85,7 @@ export function EditorPanelShell({
   onOpenMarkdownPreview,
   onToggleSideBySide,
   onEditorToggleChange,
+  onSwitchMarkdownDiffToSource,
   onToggleMarkdownTableOfContents,
   onToggleMarkdownFrontmatter,
   onExportMarkdownToPdf,
@@ -100,6 +102,12 @@ export function EditorPanelShell({
   onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
+  useEffect(() => {
+    if (model.shouldLockAutoMarkdownSourceFallback) {
+      onSwitchMarkdownDiffToSource?.()
+    }
+  }, [model.shouldLockAutoMarkdownSourceFallback, onSwitchMarkdownDiffToSource])
+
   return (
     <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (
@@ -109,6 +117,7 @@ export function EditorPanelShell({
           copiedPathVisible={copiedPathVisible}
           isSingleDiff={model.isSingleDiff}
           isDiffSurface={model.isDiffSurface}
+          isRenderedMarkdownDiff={model.isRenderedMarkdownDiff}
           isMarkdown={model.isMarkdown}
           isCsv={model.isCsv}
           isNotebook={model.isNotebook}
@@ -172,6 +181,7 @@ export function EditorPanelShell({
           showMarkdownTableOfContents={showMarkdownTableOfContents}
           showMarkdownFrontmatter={markdownFrontmatterVisible}
           onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
+          onSwitchMarkdownDiffToSource={onSwitchMarkdownDiffToSource}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         />
       </Suspense>

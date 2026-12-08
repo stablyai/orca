@@ -1,6 +1,7 @@
 import { combinedDiffHeaderAttributes } from '../../combined-diff/scroll-viewport/combined-diff-viewport'
-import { ChevronDown, ExternalLink } from 'lucide-react'
+import { ChevronDown, Code, ExternalLink, Eye } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import type { MarkdownDiffViewPreference } from '../../markdown-diff/markdown-diff-mode'
 import {
   changedFileOpenLabel,
   type ChangedFileOpenTarget
@@ -20,6 +21,7 @@ export function DiffSectionHeader({
   onOpenSection,
   openSectionTitle,
   preview,
+  markdownDiffView,
   trailingContent
 }: {
   path: string
@@ -32,6 +34,10 @@ export function DiffSectionHeader({
   openSectionTitle: string
   /** Opens the working file rendered beside the diff; the target names where it lands. */
   preview?: { target: ChangedFileOpenTarget; onOpen: (event: MouseEvent) => void }
+  markdownDiffView?: {
+    mode: MarkdownDiffViewPreference
+    onChange: (next: MarkdownDiffViewPreference) => void
+  }
   trailingContent?: ReactNode
 }): ReactElement {
   const t = useTranslate()
@@ -94,6 +100,46 @@ export function DiffSectionHeader({
       </span>
       <div className="diff-section-header-actions flex items-center gap-1 shrink-0 ml-2">
         {trailingContent}
+        {markdownDiffView != null && (
+          <div
+            role="group"
+            aria-label={t('editor.markdownDiff.viewToggleGroup', 'Markdown diff view')}
+            className="inline-flex items-center rounded border border-border bg-background/60 p-0.5"
+            onMouseDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={cn(
+                'rounded-xs px-1 py-0.5 transition-colors',
+                markdownDiffView.mode === 'source'
+                  ? 'bg-accent text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+              aria-pressed={markdownDiffView.mode === 'source'}
+              aria-label={t('editor.markdownDiff.sourceToggle', 'Source diff')}
+              title={t('editor.markdownDiff.sourceToggle', 'Source diff')}
+              onClick={() => markdownDiffView.onChange('source')}
+            >
+              <Code className="size-3" />
+            </button>
+            <button
+              type="button"
+              className={cn(
+                'rounded-xs px-1 py-0.5 transition-colors',
+                markdownDiffView.mode === 'rendered'
+                  ? 'bg-accent text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+              aria-pressed={markdownDiffView.mode === 'rendered'}
+              aria-label={t('editor.markdownDiff.renderedToggle', 'Rendered diff')}
+              title={t('editor.markdownDiff.renderedToggle', 'Rendered diff')}
+              onClick={() => markdownDiffView.onChange('rendered')}
+            >
+              <Eye className="size-3" />
+            </button>
+          </div>
+        )}
         {preview != null && (
           <button
             type="button"

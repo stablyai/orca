@@ -118,6 +118,7 @@ export function CombinedDiffSectionList({
                   isDark={isDark}
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
+                  worktreePath={file.filePath}
                   noteSource={file}
                   loadSection={loadSection}
                   loadDeferredSection={loadDeferredSection}

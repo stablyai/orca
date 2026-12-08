@@ -10,10 +10,12 @@ import type { DiffSection } from './diff-section-types'
 
 export function useDiffSectionLayoutMetrics({
   section,
-  sectionHeight
+  sectionHeight,
+  useIntrinsicBodyHeight = false
 }: {
   section: DiffSection
   sectionHeight: number | undefined
+  useIntrinsicBodyHeight?: boolean
 }): {
   lineStats: ReturnType<typeof computeLineStats> | null
   sectionBodyHeight: number | undefined
@@ -48,8 +50,9 @@ export function useDiffSectionLayoutMetrics({
     }
     return (section.added ?? 0) + (section.removed ?? 0)
   }, [lineStats, section.added, section.removed, isLargeDiffLimited])
-  // Use intrinsic image height because line-count fallback would squash screenshots in combined diffs.
-  const useIntrinsicImageHeight = isIntrinsicHeightImageDiff(section.diffResult)
+  // Use intrinsic height for images and rendered Markdown so virtualized rows never clip or squash.
+  const useIntrinsicImageHeight =
+    isIntrinsicHeightImageDiff(section.diffResult) || useIntrinsicBodyHeight
   const sectionBodyHeight = isLargeDiffLimited
     ? getLargeDiffFallbackBodyHeight()
     : getDiffSectionBodyHeight({

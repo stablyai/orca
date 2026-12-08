@@ -70,6 +70,7 @@ export function EditorContent({
   showMarkdownTableOfContents = false,
   showMarkdownFrontmatter = false,
   onCloseMarkdownTableOfContents = noopCloseMarkdownTableOfContents,
+  onSwitchMarkdownDiffToSource,
   markdownAnnotationsEnabled = true,
   pendingEditorReveal,
   handleContentChange,
@@ -101,6 +102,7 @@ export function EditorContent({
   showMarkdownTableOfContents?: boolean
   showMarkdownFrontmatter?: boolean
   onCloseMarkdownTableOfContents?: () => void
+  onSwitchMarkdownDiffToSource?: () => void
   markdownAnnotationsEnabled?: boolean
   pendingEditorReveal: PendingEditorReveal | null
   handleContentChange: (content: string) => void
@@ -319,10 +321,8 @@ export function EditorContent({
       diffViewStateKey={diffViewStateKey}
       mdViewMode={mdViewMode}
       isMarkdown={isMarkdown}
-      showMarkdownTableOfContents={showMarkdownTableOfContents}
-      onCloseMarkdownTableOfContents={onCloseMarkdownTableOfContents}
-      markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       markdownDocuments={markdownDocuments}
+      onSwitchToSource={onSwitchMarkdownDiffToSource}
       onContentChange={handleContentChange}
       onSave={handleSave}
       reloadContent={reloadContent}
