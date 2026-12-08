@@ -140,7 +140,8 @@ export class AcpTimelineTranslator {
     nextTurn?: string
   ): ProviderTimelineEvent[] {
     const hookBlock = this.dialect.hookBlock?.(_meta)
-    return this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
+    const end = this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn })
+    return [...end, ...this.context.promptResult(_meta, at, this.dialect, this.providerSessionId)]
   }
 
   /** Only agent-authored failures supply diagnostic text; connection loss is handled separately. */
@@ -230,7 +231,8 @@ export class AcpTimelineTranslator {
     // Host command IDs cannot join provider-keyed turns, even when their late frames outlive `last`.
     const settledCommand =
       owner.turn?.startsWith('compact:') === true && this.prompts.current?.turn !== owner.turn
-    const turn = this.prompts.compacting(owner.turn) || settledCommand ? undefined : owner.turn
+    const compacting = this.prompts.compacting(owner.turn) !== undefined
+    const turn = compacting || settledCommand ? undefined : owner.turn
     const drop = this.ownership.messages.rejection(update, owner, this.options.sessionId, turn)
     if (drop) {
       this.ownership.messages.observe(owner.turn, update)
@@ -243,7 +245,7 @@ export class AcpTimelineTranslator {
     }
     this.ownership.messages.observe(owner.turn, update)
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
-    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext))
+    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, compacting))
     if (settledCommand || this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
     }
