@@ -14,6 +14,8 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
 import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hidden-projects'
 import { buildProjectGroupingIndex } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -70,8 +72,9 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const workspaceFilterRepoIds = useAppStore((s) => s.filterRepoIds)
   const { setFilterRepoIds: setWorkspaceFilterRepoIds } = getAppStoreState()
   const allRepos = useUserManagedRepos()
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const projectHostSetupProjection = useProjectHostSetupProjection()
+  const settings = useAppStore((s) => s.settings)
+  const groupingSettings = useMemo(() => getProjectGroupingSettings(settings), [settings])
   const repos = useMemo(
     () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),
     [allRepos, includeHidden]
@@ -79,16 +82,21 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const filterRepoIds = filterRepoIdsProp ?? workspaceFilterRepoIds
   const setFilterRepoIds = setFilterRepoIdsProp ?? setWorkspaceFilterRepoIds
 
+  // Why: group by the sidebar's own resolved projection and settings, or the filter splits what it shows joined.
   const projectIndex = useMemo(
-    () => buildProjectGroupingIndex({ projects, projectHostSetups }),
-    [projects, projectHostSetups]
+    () =>
+      buildProjectGroupingIndex({
+        projects: projectHostSetupProjection.projects,
+        projectHostSetups: projectHostSetupProjection.setups,
+        groupingSettings
+      }),
+    [projectHostSetupProjection, groupingSettings]
   )
   const entries = useMemo(
     () => buildProjectFilterEntries(repos, projectIndex),
     [repos, projectIndex]
   )
 
-  const canFilterRepos = entries.length > 1
   // Ignore removed repo IDs so counts cannot imply a stale active filter.
   const selectedRepoIdSet = useMemo(() => {
     if (filterRepoIds.length === 0) {
@@ -111,13 +119,17 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   )
   const selectedCount = selectedEntries.length
   const hasRepoFilter = selectedCount > 0
+  // A partial filter arrives from before grouping, or from a host added later; keep it selectable to complete.
   const availableEntries = useMemo(
     () =>
-      entries.filter(
-        (entry) => projectFilterEntrySelection(entry, selectedRepoIdSet).selected === 0
-      ),
+      entries.filter((entry) => {
+        const selection = projectFilterEntrySelection(entry, selectedRepoIdSet)
+        return selection.selected < entry.repoIds.length
+      }),
     [entries, selectedRepoIdSet]
   )
+  // Show the controls whenever a filter is active, even for one project: a per-host filter needs clearing.
+  const canFilterRepos = entries.length > 1 || hasRepoFilter
   const visibilityLabel = getProjectFilterVisibilityLabel(
     { selectedCount, selectedEntries, selectedRepoIds: selectedRepoIdSet },
     t

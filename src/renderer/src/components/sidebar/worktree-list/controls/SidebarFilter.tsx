@@ -42,6 +42,8 @@ import {
   type ProjectFilterEntry
 } from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
 import { buildProjectGroupingIndex } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -75,12 +77,19 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
   const filterRepoIds = useAppStore((s) => s.filterRepoIds)
   const allRepos = useAppStore((s) => s.repos)
-  const projects = useAppStore((s) => s.projects)
-  const projectHostSetups = useAppStore((s) => s.projectHostSetups)
+  const projectHostSetupProjection = useProjectHostSetupProjection()
+  const settings = useAppStore((s) => s.settings)
+  const groupingSettings = useMemo(() => getProjectGroupingSettings(settings), [settings])
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
+  // Why: group by the sidebar's own resolved projection and settings, or the filter splits what it shows joined.
   const projectIndex = useMemo(
-    () => buildProjectGroupingIndex({ projects, projectHostSetups }),
-    [projects, projectHostSetups]
+    () =>
+      buildProjectGroupingIndex({
+        projects: projectHostSetupProjection.projects,
+        projectHostSetups: projectHostSetupProjection.setups,
+        groupingSettings
+      }),
+    [projectHostSetupProjection, groupingSettings]
   )
   // Why: the sidebar lists one section per project, so this drawer's filter lists one row per project too.
   const entries = useMemo(
@@ -124,7 +133,6 @@ const SidebarFilter = React.memo(function SidebarFilter({
     [filterRepoIds, setFilterRepoIds]
   )
 
-  const canFilterRepos = entries.length > 1
   // Ignore removed repo IDs so they cannot inflate counts or imply an active filter.
   const selectedRepoIdSet = useMemo(() => {
     if (filterRepoIds.length === 0) {
@@ -147,6 +155,8 @@ const SidebarFilter = React.memo(function SidebarFilter({
     [entries, selectedRepoIdSet]
   )
   const hasRepoFilter = selectedCount > 0
+  // Show the controls whenever a filter is active, even for one project: a per-host filter needs clearing.
+  const canFilterRepos = entries.length > 1 || hasRepoFilter
   const { hasAnyFilter, activeFilterCount } = useWorkspaceOptionsFilterBadge()
 
   const filteredEntries = useMemo(() => searchProjectEntries(entries, query), [entries, query])

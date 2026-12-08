@@ -115,6 +115,22 @@ function HostsPage({ controller, hosts }: WorkspaceOptionProps) {
 function projectsValue({ controller }: WorkspaceOptionProps, t: Translate): string {
   const repos = controller.sectionsResult.uniqueRepos
   const selected = controller.state.view.filters.filterRepoIds
+  // A filter saved per host holds only some copies, so hosts, not projects, are what it narrows.
+  const selectedHosts = repos.reduce(
+    (count, repo) => count + repo.repoIds.filter((id) => selected.includes(id)).length,
+    0
+  )
+  const totalHosts = repos.reduce((count, repo) => count + repo.repoIds.length, 0)
+  const anyPartial = repos.some((repo) => {
+    const here = repo.repoIds.filter((id) => selected.includes(id)).length
+    return here > 0 && here < repo.repoIds.length
+  })
+  if (anyPartial) {
+    return t('hostScreen.workspaceOptionControls.selectedCount', '{{count}} of {{total}}', {
+      count: selectedHosts,
+      total: totalHosts
+    })
+  }
   const checked =
     selected.length === 0
       ? repos

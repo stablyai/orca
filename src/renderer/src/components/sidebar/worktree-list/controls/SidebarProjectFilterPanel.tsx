@@ -101,6 +101,7 @@ export function SidebarProjectFilterPanel({
           event.preventDefault()
           event.stopPropagation()
           onSelectEntry(entry)
+          setQuery('')
         }
         return
       }
@@ -165,33 +166,42 @@ export function SidebarProjectFilterPanel({
                 'No projects match'
               )}
         </CommandEmpty>
-        {availableEntries.map((entry) => (
-          <CommandItem
-            key={entry.key}
-            value={entry.key}
-            keywords={[entry.label, entry.repo.path]}
-            onSelect={() => {
-              onSelectEntry(entry)
-              setQuery('')
-            }}
-            className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
-          >
-            <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
-              <RepoBadgeLabel
-                name={entry.label}
-                color={entry.repo.badgeColor}
-                repo={entry.repo}
-                className="max-w-full"
-              />
-              {entry.allRemote && (
-                <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
-                  <Server className="size-2.5" />
-                  {t('auto.components.sidebar.SidebarRepositoryFilterSection.2656053db4', 'SSH')}
+        {availableEntries.map((entry) => {
+          const selection = projectFilterEntrySelection(entry, selectedRepoIds)
+          return (
+            <CommandItem
+              key={entry.key}
+              value={entry.key}
+              keywords={[entry.label, ...entry.paths]}
+              onSelect={() => {
+                onSelectEntry(entry)
+                setQuery('')
+              }}
+              className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
+            >
+              <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
+                <RepoBadgeLabel
+                  name={entry.label}
+                  color={entry.repo.badgeColor}
+                  repo={entry.repo}
+                  className="max-w-full"
+                />
+                {entry.allRemote && (
+                  <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
+                    <Server className="size-2.5" />
+                    {t('auto.components.sidebar.SidebarRepositoryFilterSection.2656053db4', 'SSH')}
+                  </span>
+                )}
+              </span>
+              {/* A per-host filter selected part of this project; picking the row completes it. */}
+              {selection.partial && (
+                <span className="shrink-0 text-[9px] leading-none text-muted-foreground">
+                  {selection.selected}/{entry.repoIds.length}
                 </span>
               )}
-            </span>
-          </CommandItem>
-        ))}
+            </CommandItem>
+          )
+        })}
       </CommandList>
     </Command>
   )

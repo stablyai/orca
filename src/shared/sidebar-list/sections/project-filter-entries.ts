@@ -12,6 +12,8 @@ export type ProjectFilterEntry<R extends ProjectSectionRepo = Repo> = {
   label: string
   repo: R
   repoIds: string[]
+  /** Every copy's path, so a search for one host's path still finds the project. */
+  paths: string[]
   allRemote: boolean
 }
 
@@ -27,6 +29,7 @@ export function buildProjectFilterEntries<R extends ProjectSectionRepo>(
     const entry = byKey.get(grouping.key)
     if (entry) {
       entry.repoIds.push(repo.id)
+      entry.paths.push(repo.path)
       entry.allRemote &&= getRepoRoutingConnectionId(repo) !== null
       continue
     }
@@ -35,6 +38,7 @@ export function buildProjectFilterEntries<R extends ProjectSectionRepo>(
       label: grouping.label,
       repo: grouping.repo ?? repo,
       repoIds: [repo.id],
+      paths: [repo.path],
       allRemote: getRepoRoutingConnectionId(repo) !== null
     })
   }
