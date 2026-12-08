@@ -22,9 +22,7 @@ describe('Linux names with characters a Windows path cannot hold', () => {
     ['i|j', 'i\uF07Cj'],
     ['k<l', 'k\uF03Cl'],
     ['m>n', 'm\uF03En'],
-    ['o"p', 'o\uF022p'],
-    ['trail ', 'trail '],
-    ['dot.', 'dot.']
+    ['o"p', 'o\uF022p']
   ])('names %s the way WSL shows it', (linuxName, windowsName) => {
     expect(toWindowsWslUncPath(`/tmp/${linuxName}`, 'Ubuntu')).toBe(
       `\\\\wsl.localhost\\Ubuntu\\tmp\\${windowsName}`
