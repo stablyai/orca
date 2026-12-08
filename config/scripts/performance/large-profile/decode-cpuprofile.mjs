@@ -80,10 +80,11 @@ export function decodeCpuProfile(profile, { topN = 25, dropIdle = true } = {}) {
   let idleAllUs = 0
   let gcAllUs = 0
 
-  for (let i = 0; i < samples.length; i += 1) {
+  // Skip timeDeltas[0] (Profiler.start lead-in before samples[0]); attribute deltas[i] to samples[i - 1].
+  for (let i = 1; i < samples.length; i += 1) {
     const dt = Math.max(0, deltas[i] ?? 0)
     totalAllUs += dt
-    const leaf = nodeById.get(samples[i])
+    const leaf = nodeById.get(samples[i - 1])
     if (!leaf) {
       continue
     }

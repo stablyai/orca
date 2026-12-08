@@ -153,8 +153,8 @@ export class MainOwnedSessionRows {
           previous,
           projected,
           report,
-          // When `shown` is absent, `projected` is already main's order projection for `report?.view`.
-          shown === undefined ? (projected ?? undefined) : undefined
+          // `withMainTabOrder` reads only group order, activeGroupId, and tabGroupLayout, none of which depend on `shown`.
+          projected ?? undefined
         )
       ) {
         anyChanged = true

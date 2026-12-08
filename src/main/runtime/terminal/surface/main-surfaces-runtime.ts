@@ -137,7 +137,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
       viewReports: this.windowPublishers.views,
       heldRows: this.mobileSessionTabsByWorktree,
       hasHostWindow: () => this.hasHostWindow(),
-      rendererGeneration: () => this.rendererGeneration
+      rendererGeneration: () => this.authoritativeRendererGeneration()
     })
     return this.readExternalRowChanges(since)
   }
@@ -152,10 +152,7 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
 
   /** A window page's live row fields changed: main's rows of its workspace take them. */
   windowBrowserPageChanged(worktreeId: string): void {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
-    if (this.mainWritesSessionRows(worktreeId)) {
+    if (ORCA_LAYOUT_OWNER_IS_MAIN && this.mainWritesSessionRows(worktreeId)) {
       this.refreshMainOwnedRows([worktreeId])
     }
   }
@@ -188,22 +185,25 @@ export abstract class OrcaRuntimeWithMainSurfaces extends OrcaRuntimeWithSyncWin
     return true
   }
 
+  private authoritativeRendererGeneration(): string | null {
+    return (
+      this.windowPublishers.views.generationOf(this.authoritativeWindowId) ??
+      this.rendererGeneration
+    )
+  }
+
   /** The epoch main's rows go out under: the authoritative window's generation, else a headless epoch
    *  (headless activation reads that prefix), kept stable across N windows while authority stays the same. */
   private mainRowsEpoch(previous: string | undefined): string {
     if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
       return ''
     }
-    const generation = this.hasHostWindow()
-      ? (this.windowPublishers.views.generationOf(this.authoritativeWindowId) ??
-        this.rendererGeneration)
-      : null
-    if (generation) {
-      return generation
-    }
-    return previous && isHeadlessBuiltPublication(previous)
-      ? previous
-      : `headless:${Date.now().toString(36)}`
+    return (
+      (this.hasHostWindow() && this.authoritativeRendererGeneration()) ||
+      (previous && isHeadlessBuiltPublication(previous)
+        ? previous
+        : `headless:${Date.now().toString(36)}`)
+    )
   }
 
   protected savedStructuredSessionTabOrder(worktreeId: string): MainSessionTabRows | undefined {

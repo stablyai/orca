@@ -36,13 +36,13 @@ export function verifyScopedSessionTitleAuthority(
   }
 }
 
-/** Scoped main-row status member updates must not miss any changed workspace. */
-export function verifyMainRowStatusMembersScope(missed: readonly string[]): void {
-  if (missed.length > 0) {
+/** Incremental main-row status member updates must match an independent full recompute. */
+export function verifyMainRowStatusMembersScope(diffs: readonly string[]): void {
+  if (diffs.length > 0) {
     failMainLayoutCacheOracle(
       'main-row-status-members-scope',
-      `missed=${missed.length}`,
-      missed.slice(0, 8).map((id) => `missed worktree ${JSON.stringify(id)}`)
+      `diffs=${diffs.length}`,
+      diffs.slice(0, 8)
     )
   }
 }
