@@ -30756,7 +30756,8 @@
       "offline": "オフライン",
       "connecting": "接続中…",
       "thisComputer": "このコンピューター",
-      "unknownAccount": "不明なアカウント"
+      "unknownAccount": "不明なアカウント",
+      "usageElsewhere": "WSL ランタイムの選択中は使用状況を利用できません"
     },
     "hostView": {
       "aria": "表示するホスト",

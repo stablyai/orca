@@ -33199,7 +33199,8 @@
       "offline": "Offline",
       "connecting": "Connecting…",
       "thisComputer": "This computer",
-      "unknownAccount": "Unknown account"
+      "unknownAccount": "Unknown account",
+      "usageElsewhere": "Usage unavailable while a WSL runtime is selected"
     },
     "hostView": {
       "aria": "Hosts shown",

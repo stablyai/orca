@@ -612,3 +612,95 @@ it('retains a first failed WSL attempt without attributing unowned quota', () =>
   }).find((item) => item.accountId === 'ubuntu')!
   expect([unknownRow.snapshotState, unknownRow.limits.session]).toEqual([null, null])
 })
+
+it('attaches a first failed live attempt to the Ubuntu account that made it', () => {
+  const ubuntu = {
+    ...account('ubuntu', 'ubuntu@example.com'),
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Ubuntu'
+  }
+  const failedFor = (wslDistro: string): ProviderRateLimits => ({
+    ...reading('claude'),
+    session: null,
+    status: 'error',
+    error: 'failed',
+    usageMetadata: { attemptedAccount: { accountId: 'ubuntu', runtime: 'wsl', wslDistro } }
+  })
+  const own = {
+    roster: {
+      ...roster,
+      accounts: [ubuntu],
+      activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'ubuntu' } }
+    },
+    usageTarget: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' },
+    inactiveAccounts: []
+  }
+  const [row] = hostUsageRows([failedFor('Ubuntu')], { claude: own })
+  expect([row.accountId, row.inactive, row.snapshotState]).toEqual(['ubuntu', false, 'error'])
+  const [other] = hostUsageRows([failedFor('Debian')], { claude: own })
+  expect([other.accountId, other.snapshotState]).toEqual([null, null])
+})
+
+it('uses a saved Ubuntu account reading stamped for Ubuntu and rejects one stamped for Debian', () => {
+  const now = 1_800_000_000_000
+  const ubuntu = {
+    ...account('ubuntu', 'ubuntu@example.com'),
+    managedAuthRuntime: 'wsl' as const,
+    wslDistro: 'Ubuntu'
+  }
+  const cachedFor = (wslDistro: string) => ({
+    accountId: 'ubuntu',
+    rateLimits: {
+      ...reading('claude'),
+      updatedAt: now,
+      session: {
+        usedPercent: 33,
+        windowMinutes: 300,
+        resetsAt: now + 60_000,
+        resetDescription: null
+      },
+      usageMetadata: { readingAccount: { accountId: 'ubuntu', runtime: 'wsl' as const, wslDistro } }
+    },
+    updatedAt: now,
+    isFetching: false
+  })
+  const rowFor = (wslDistro: string) =>
+    hostUsageRows(
+      [],
+      {
+        claude: {
+          roster: {
+            ...roster,
+            accounts: [ubuntu],
+            activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: null } }
+          },
+          usageTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+          inactiveAccounts: [cachedFor(wslDistro)]
+        }
+      },
+      now
+    ).find((row) => row.accountId === 'ubuntu')
+  expect(rowFor('Ubuntu')?.limits.session?.usedPercent).toBe(33)
+  expect(rowFor('Debian')?.limits.session).toBeNull()
+})
+
+it('marks the selected host account as read elsewhere while a WSL runtime is live', () => {
+  const live = {
+    ...reading('claude'),
+    usageMetadata: {
+      readingAccount: { accountId: 'a', runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    }
+  }
+  const rows = hostUsageRows([live], {
+    claude: {
+      roster,
+      inactiveAccounts: [],
+      usageTarget: { runtime: 'host', wslDistro: null },
+      liveTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' }
+    }
+  })
+  expect(rows.map((row) => [row.accountId, row.inactive, row.usageElsewhere])).toEqual([
+    ['a', false, true],
+    ['b', true, false]
+  ])
+})

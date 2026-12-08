@@ -31169,7 +31169,8 @@
       "offline": "Offline",
       "connecting": "Verbinde…",
       "thisComputer": "Dieser Computer",
-      "unknownAccount": "Unbekanntes Konto"
+      "unknownAccount": "Unbekanntes Konto",
+      "usageElsewhere": "Nutzung nicht verfügbar, solange eine WSL-Laufzeit ausgewählt ist"
     },
     "hostView": {
       "aria": "Angezeigte Hosts",

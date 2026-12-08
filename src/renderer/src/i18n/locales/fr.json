@@ -31667,7 +31667,8 @@
       "offline": "Hors ligne",
       "connecting": "Connexion…",
       "thisComputer": "Cet ordinateur",
-      "unknownAccount": "Compte inconnu"
+      "unknownAccount": "Compte inconnu",
+      "usageElsewhere": "Utilisation indisponible tant qu'un runtime WSL est sélectionné"
     },
     "hostView": {
       "aria": "Hôtes affichés",

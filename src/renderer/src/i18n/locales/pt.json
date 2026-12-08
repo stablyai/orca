@@ -32098,7 +32098,8 @@
       "offline": "Desconectado",
       "connecting": "Conectando…",
       "thisComputer": "Este computador",
-      "unknownAccount": "Conta desconhecida"
+      "unknownAccount": "Conta desconhecida",
+      "usageElsewhere": "Uso indisponível enquanto um runtime WSL está selecionado"
     },
     "hostView": {
       "aria": "Hosts exibidos",

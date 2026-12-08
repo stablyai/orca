@@ -153,6 +153,13 @@ function HostUsageSection({
     )
     return {
       ...rows,
+      // Why: a WSL host's saved accounts are read by this desktop; scopeAccountRows drops readings stamped for another distro.
+      ...(remote && distro
+        ? {
+            inactiveAccounts:
+              provider === 'claude' ? local.inactiveClaudeAccounts : local.inactiveCodexAccounts
+          }
+        : {}),
       // Why: This computer lists native accounts; a reading for a picked WSL runtime belongs to that distro.
       ...(remote ? {} : { usageTarget: HOST_RUNTIME, liveTarget: rows.usageTarget }),
       rosterKnown:
@@ -226,7 +233,7 @@ function HostUsageSection({
               (!remote || !!distro) && localRosterPending
             )}
             onRefresh={
-              ownReading && needsUsageRefresh(row.limits, now)
+              ownReading && needsUsageRefresh(row.resetReading ?? row.limits, now)
                 ? () => refreshContext.onRefreshProvider(provider)
                 : undefined
             }

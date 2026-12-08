@@ -181,16 +181,29 @@ export abstract class RateLimitServiceState {
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected inactiveClaudeFetching = new Set<string>()
-  protected inactiveClaudeFetchInFlight = false
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
-  protected inactiveCodexFetchInFlight = false
+  protected inactiveFetchInFlight: Partial<Record<'claude' | 'codex', Promise<void>>> = {}
   protected lastInactiveClaudeFetchAt = 0
   protected inactiveClaudeAccountsGeneration = 0
   protected lastInactiveCodexFetchAt = 0
   protected inactiveCodexAccountsGeneration = 0
   protected switchAccountChecks = new Map<string, SwitchAccountCheckEntry>()
   constructor() {}
+
+  /** One saved-account fetch runs per provider; a request made meanwhile joins it. */
+  protected joinInactiveFetch(
+    provider: 'claude' | 'codex',
+    start: () => Promise<void>
+  ): Promise<void> {
+    const running =
+      this.inactiveFetchInFlight[provider] ??
+      start().finally(() => {
+        delete this.inactiveFetchInFlight[provider]
+      })
+    this.inactiveFetchInFlight[provider] = running
+    return running
+  }
 
   protected abstract getState(): Promise<RateLimitState>
   protected abstract pushToRenderer(): void

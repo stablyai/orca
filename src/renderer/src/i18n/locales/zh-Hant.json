@@ -30747,7 +30747,8 @@
       "offline": "離線",
       "connecting": "正在連線…",
       "thisComputer": "這台電腦",
-      "unknownAccount": "未知帳戶"
+      "unknownAccount": "未知帳戶",
+      "usageElsewhere": "選擇 WSL 執行階段期間無法取得用量"
     },
     "hostView": {
       "aria": "顯示的主機",

@@ -31676,7 +31676,8 @@
       "offline": "Sin conexión",
       "connecting": "Conectando…",
       "thisComputer": "Este equipo",
-      "unknownAccount": "Cuenta desconocida"
+      "unknownAccount": "Cuenta desconocida",
+      "usageElsewhere": "Uso no disponible mientras hay un entorno WSL seleccionado"
     },
     "hostView": {
       "aria": "Hosts mostrados",

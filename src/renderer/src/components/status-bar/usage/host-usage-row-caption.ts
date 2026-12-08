@@ -44,17 +44,19 @@ export function hostUsageRowCaption(
           ? t('usage.allHosts.notSelected', 'not selected')
           : null,
       row.limits.provider === 'claude' || row.limits.provider === 'codex'
-        ? row.lastUpdatedAt
-          ? t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
-              time: new Date(row.lastUpdatedAt).toLocaleString(locale, {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: 'numeric',
-                minute: '2-digit'
+        ? row.usageElsewhere
+          ? t('usage.allHosts.usageElsewhere', 'Usage unavailable while a WSL runtime is selected')
+          : row.lastUpdatedAt
+            ? t('auto.components.stats.usageFormatters.updatedAt', 'Updated {{time}}', {
+                time: new Date(row.lastUpdatedAt).toLocaleString(locale, {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit'
+                })
               })
-            })
-          : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
+            : t('auto.components.status.bar.tooltip.notYetUpdated', 'Not yet updated')
         : null,
       row.snapshotState === 'reset'
         ? t('usage.allHosts.awaitingRefresh', '{{windows}} awaiting refresh', {

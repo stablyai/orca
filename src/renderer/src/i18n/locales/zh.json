@@ -31267,7 +31267,8 @@
       "offline": "离线",
       "connecting": "正在连接…",
       "thisComputer": "此电脑",
-      "unknownAccount": "未知账户"
+      "unknownAccount": "未知账户",
+      "usageElsewhere": "选择 WSL 运行时期间无法获取用量"
     },
     "hostView": {
       "aria": "显示的主机",

@@ -31559,7 +31559,8 @@
       "offline": "Çevrimdışı",
       "connecting": "Bağlanıyor…",
       "thisComputer": "Bu bilgisayar",
-      "unknownAccount": "Bilinmeyen hesap"
+      "unknownAccount": "Bilinmeyen hesap",
+      "usageElsewhere": "Bir WSL çalışma zamanı seçiliyken kullanım kullanılamıyor"
     },
     "hostView": {
       "aria": "Gösterilen ana makineler",

@@ -33,6 +33,8 @@ export type HostUsageRow = {
   resetReading?: ProviderRateLimits | null
   creditsExpired?: boolean
   snapshotState?: 'stale' | 'error' | 'unavailable' | 'reset' | null
+  /** The selected account's usage is read from another runtime, so this host has no reading for it. */
+  usageElsewhere?: boolean
 }
 
 function accountLabel(
@@ -83,7 +85,20 @@ export function hostUsageRows(
       liveElsewhere.add(provider)
       continue
     }
-    const reading = limits.usageMetadata?.readingAccount
+    const readingAccount = limits.usageMetadata?.readingAccount
+    const attempt = limits.usageMetadata?.attemptedAccount
+    // Why: a first failed read names no reading account, but the attempt still ties the failure to this row.
+    const failedAttempt =
+      !readingAccount &&
+      (limits.status === 'error' || Boolean(limits.error)) &&
+      attempt?.wslDistro &&
+      attempt.accountId === own?.activeId &&
+      provider &&
+      own &&
+      matchesRuntime(provider, own.target, attempt)
+        ? attempt
+        : undefined
+    const reading = readingAccount ?? failedAttempt
     const knownOtherOwner = Boolean(
       own &&
       reading?.accountId &&
@@ -165,6 +180,7 @@ export function hostUsageRows(
       result.push({
         key: `${provider}:${rawId}`,
         ...presentation,
+        usageElsewhere: liveElsewhere.has(provider) && !reading && own.activeId === accountId,
         accountId,
         accountLabel:
           own.rosterKnown !== false

@@ -219,3 +219,39 @@ it('skips future retryAtMs inactive Codex accounts even with force=true and resu
     clock.mockRestore()
   }
 })
+
+it('makes a forced request wait for the saved-account fetch already running', async () => {
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver(() => 'enabled')
+  vi.mocked(fetchInactiveClaudeAccountUsage).mockClear()
+  const started = Promise.withResolvers<void>()
+  const claudeReading = Promise.withResolvers<ProviderRateLimits>()
+  vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementationOnce(() => {
+    started.resolve()
+    return claudeReading.promise
+  })
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'team' }])
+  try {
+    const open = service.fetchInactiveClaudeAccountsOnOpen()
+    await started.promise
+    let joined = false
+    const forced = service.fetchInactiveClaudeAccountsOnOpen(false, true).then(() => {
+      joined = true
+    })
+    await Promise.resolve()
+    expect(joined).toBe(false)
+    claudeReading.resolve({
+      provider: 'claude',
+      session: null,
+      weekly: null,
+      updatedAt: 1,
+      error: null,
+      status: 'ok'
+    })
+    await Promise.all([open, forced])
+    expect(joined).toBe(true)
+    expect(fetchInactiveClaudeAccountUsage).toHaveBeenCalledTimes(1)
+  } finally {
+    service.stop()
+  }
+})

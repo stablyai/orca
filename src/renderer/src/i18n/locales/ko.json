@@ -31528,7 +31528,8 @@
       "offline": "오프라인",
       "connecting": "연결 중…",
       "thisComputer": "이 컴퓨터",
-      "unknownAccount": "알 수 없는 계정"
+      "unknownAccount": "알 수 없는 계정",
+      "usageElsewhere": "WSL 런타임을 선택한 동안에는 사용량을 확인할 수 없음"
     },
     "hostView": {
       "aria": "표시할 호스트",
