@@ -2868,11 +2868,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新瀏覽器分頁"
-            }
-          },
           "availability": {
             "desktopOnly": "僅可在桌面應用程式中使用。"
           }
@@ -4739,7 +4734,6 @@
         "0037b21794": "不儲存",
         "21295c6b8c": "未儲存的變更",
         "5c1d2a32bb": "正在載入編輯器...",
-        "f0600556b3": "無法建立無標題 Markdown 檔案。",
         "37da0d736f": "新瀏覽器分頁",
         "a2a279b32a": "儲存逾時或失敗。關閉前修復錯誤。",
         "46e08bc5c8": "該檔案有未儲存的變更。",
@@ -15122,7 +15116,10 @@
           "samePublisher": "更多列為 {{value0}} 的外掛"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca 會讀取 {{host}} 環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。"
+          "usingEnvOnHostHelp": "Orca 會讀取 {{host}} 環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
+          "keyStoredOnHostHelpNoName": "金鑰儲存在遠端伺服器上，且只會從該伺服器傳送至 api.deepseek.com 以查詢餘額。已儲存的金鑰優先於 DEEPSEEK_API_KEY。",
+          "usingEnvOnHostHelpNoName": "Orca 會讀取遠端伺服器環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
+          "notConfiguredOnHostHelpNoName": "在下方儲存 DeepSeek API 金鑰，或在遠端伺服器上設定 DEEPSEEK_API_KEY。"
         }
       },
       "right": {
@@ -17237,8 +17234,7 @@
             "bbc177f98f": "啟用",
             "adc281394d": "關閉",
             "8cf80db43b": "設定 Orca CLI 和代理程式技能，以便代理程式可以透過 Orca 進行協調。",
-            "2a3c5ddf5e": "啟用編排",
-            "8b14ba6c17": "新瀏覽器分頁"
+            "2a3c5ddf5e": "啟用編排"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "顯示浮動工作區",
@@ -24341,7 +24337,6 @@
       "filesDropFailed": "無法拖放檔案。",
       "filesUploadFailed": "無法上傳檔案。",
       "filesResolveDroppedFailed": "無法解析拖放的檔案。",
-      "markdownCreateFailed": "無法建立無標題 Markdown 檔案。",
       "markdownOpenFailed": "無法開啟 Markdown 檔案。",
       "fileDuplicateFailed": "無法建立「{{name}}」的副本。",
       "fileCreateFailed": "無法建立「{{name}}」。",

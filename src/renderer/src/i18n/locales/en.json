@@ -3452,11 +3452,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "New Browser Tab"
-            }
-          },
           "availability": {
             "desktopOnly": "Only in the desktop app."
           }
@@ -5359,7 +5354,6 @@
         "0037b21794": "Don't Save",
         "21295c6b8c": "Unsaved Changes",
         "5c1d2a32bb": "Loading editor...",
-        "f0600556b3": "Failed to create untitled markdown file.",
         "37da0d736f": "New Browser Tab",
         "a2a279b32a": "Save timed out or failed. Fix errors before closing.",
         "46e08bc5c8": "This file has unsaved changes.",
@@ -18282,8 +18276,7 @@
             "bbc177f98f": "Enable",
             "adc281394d": "Dismiss",
             "8cf80db43b": "Set up the Orca CLI and agent skill so agents can coordinate through Orca.",
-            "2a3c5ddf5e": "Enable orchestration",
-            "8b14ba6c17": "New Browser Tab"
+            "2a3c5ddf5e": "Enable orchestration"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Show floating workspace",
@@ -25187,7 +25180,19 @@
         "folderSetupDescription": "Local and shared scripts that run after a new workspace is created.",
         "folderArchiveDescription": "Local and shared scripts that run before a workspace is removed.",
         "folderSetupFieldDescription": "Runs after a new workspace is created; create child worktrees, install deps, copy env files.",
-        "folderArchiveFieldDescription": "Runs before a workspace is removed."
+        "folderArchiveFieldDescription": "Runs before a workspace is removed.",
+        "orcaYamlApprovalTitle": "orca.yaml scripts",
+        "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
+        "orcaYamlApproved": "Approved",
+        "orcaYamlNeedsApproval": "Needs approval",
+        "approveOrcaYaml": "Approve",
+        "approveOrcaYamlAria": "Approve orca.yaml scripts",
+        "revokeOrcaYamlApproval": "Revoke",
+        "revokeOrcaYamlApprovalAria": "Revoke approval of orca.yaml scripts",
+        "keywordApprove": "approve",
+        "keywordApproval": "approval",
+        "keywordTrust": "trust",
+        "keywordRevoke": "revoke"
       },
       "workspaceCleanup": {
         "title": "Workspace Cleanup",
@@ -25738,7 +25743,6 @@
       "filesDropFailed": "Failed to drop files.",
       "filesUploadFailed": "Failed to upload files.",
       "filesResolveDroppedFailed": "Failed to resolve dropped files.",
-      "markdownCreateFailed": "Failed to create untitled markdown file.",
       "markdownOpenFailed": "Failed to open markdown file.",
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
@@ -27319,6 +27323,12 @@
       "alwaysTrust": "Always trust",
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
+    "archiveTrust": {
+      "deletedApproveTitle": "Approve archive script from {{repo}}?",
+      "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
+      "inspectionFailed": "Couldn't load orca.yaml for approval.",
+      "inspectionFailedDescription": "Check that the repository host is reachable and orca.yaml is valid, then try again."
+    },
     "archiveWarning": {
       "failedExited": "Archive script failed (exit {{exitCode}}) before deletion.",
       "failedHowToRun": "Deletion continued anyway. Run the archive script manually from the repository, or check Project Settings › Hooks.",
@@ -27330,10 +27340,12 @@
       "hostUnsupportedHowToRun": "Update Orca on the workspace host, or run the archive script manually from the repository.",
       "unapproved": "Archive script didn't run: orca.yaml hasn't been approved.",
       "reviewHowToRun": "Review it in Project Settings › Hooks, or run the archive script manually from the repository.",
+      "orManualHowToRun": "Or run the archive script manually from the repository.",
       "trustCheckFailed": "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
       "undecided": "Archive script didn't run: hook approval wasn't finished before deletion.",
       "notAttempted": "Archive script didn't run: it wasn't attempted during deletion.",
-      "openSettings": "Project settings"
+      "openSettings": "Project settings",
+      "reviewAndApprove": "Review & approve"
     },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",

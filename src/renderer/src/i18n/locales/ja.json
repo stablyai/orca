@@ -2136,11 +2136,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新規ブラウザタブ"
-            }
-          },
           "availability": {
             "desktopOnly": "デスクトップアプリでのみ利用できます。"
           }
@@ -3996,7 +3991,6 @@
         "0037b21794": "保存しないでください",
         "21295c6b8c": "未保存の変更",
         "5c1d2a32bb": "エディターを読み込み中…",
-        "f0600556b3": "無題の markdown ファイルの作成に失敗しました。",
         "37da0d736f": "新規ブラウザタブ",
         "a2a279b32a": "保存がタイムアウトしたか失敗しました。閉じる前にエラーを修正してください。",
         "46e08bc5c8": "このファイルには保存されていない変更が含まれています。",
@@ -14377,7 +14371,10 @@
           "samePublisher": "{{value0}} として掲載された他のプラグイン"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca は {{host}} の環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。"
+          "usingEnvOnHostHelp": "Orca は {{host}} の環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
+          "keyStoredOnHostHelpNoName": "キーはリモートサーバーに保存され、残高を確認するためにそのサーバーから api.deepseek.com にのみ送信されます。保存したキーは DEEPSEEK_API_KEY より優先されます。",
+          "usingEnvOnHostHelpNoName": "Orca はリモートサーバーの環境変数 DEEPSEEK_API_KEY を読み取ります。下でキーを保存すると、そのキーが代わりに使われます。",
+          "notConfiguredOnHostHelpNoName": "下で DeepSeek API キーを保存するか、リモートサーバーで DEEPSEEK_API_KEY を設定してください。"
         }
       },
       "right": {
@@ -16492,8 +16489,7 @@
             "bbc177f98f": "有効化",
             "adc281394d": "閉じる",
             "8cf80db43b": "Agent が Orca を通じて調整できるように、Orca CLI と Agent スキルをセットアップします。",
-            "2a3c5ddf5e": "オーケストレーションを有効にする",
-            "8b14ba6c17": "新規ブラウザタブ"
+            "2a3c5ddf5e": "オーケストレーションを有効にする"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "フローティングワークスペースを表示",
@@ -23608,7 +23604,6 @@
       "filesDropFailed": "ファイルをドロップできませんでした。",
       "filesUploadFailed": "ファイルをアップロードできませんでした。",
       "filesResolveDroppedFailed": "ドロップしたファイルを解決できませんでした。",
-      "markdownCreateFailed": "無題の Markdown ファイルを作成できませんでした。",
       "markdownOpenFailed": "Markdown ファイルを開けませんでした。",
       "fileDuplicateFailed": "「{{name}}」を複製できませんでした。",
       "fileCreateFailed": "「{{name}}」を作成できませんでした。",
