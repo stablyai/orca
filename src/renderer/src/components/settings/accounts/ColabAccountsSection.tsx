@@ -93,9 +93,8 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
       await task()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   async function refreshUsage(id: string) {
     const value = await call<ColabUsage>({ action: 'usage', id })
@@ -126,220 +125,226 @@ export function ColabAccountsSection({ owner }: { owner: RuntimeClientTarget }) 
               {t('colabSettings.runs', 'Runs')}
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="accounts" className="space-y-3">
-            {accounts.map((a) => (
-              <div key={a.id} className="space-y-1 border-b border-border py-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{a.label}</span>
-                  <span className="text-xs text-muted-foreground">{a.email}</span>
-                  <Button
-                    variant="outline"
-                    size="xs"
+          <TabsContent value="accounts">
+            <div className="space-y-3">
+              {accounts.map((a) => (
+                <div key={a.id} className="space-y-1 border-b border-border py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{a.label}</span>
+                    <span className="text-xs text-muted-foreground">{a.email}</span>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() => void perform(() => refreshUsage(a.id))}
+                    >
+                      {t('colabSettings.refreshCredits', 'Refresh credits')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={busy}
+                      onClick={() =>
+                        void perform(async () => {
+                          await call({ action: 'forget', id: a.id })
+                          setAccounts(await call({ action: 'accounts' }))
+                          setUsage((prior) => {
+                            const next = { ...prior }
+                            delete next[a.id]
+                            return next
+                          })
+                        })
+                      }
+                    >
+                      {t('colabSettings.forget', 'Forget profile')}
+                    </Button>
+                  </div>
+                  {usage[a.id] ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        'colabSettings.usage',
+                        '{{balance}} CU remaining · {{rate}} CU/hour · Active runtimes: {{runtimes}} · {{time}}',
+                        {
+                          balance: usage[a.id].balance.toLocaleString(locale),
+                          rate: usage[a.id].unitsPerHour.toLocaleString(locale),
+                          runtimes: usage[a.id].runtimes.toLocaleString(locale),
+                          time: new Date(usage[a.id].checkedAt).toLocaleTimeString(locale)
+                        }
+                      )}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t('colabSettings.noUsage', 'No credit reading available yet.')}
+                    </p>
+                  )}
+                </div>
+              ))}
+              {adding ? (
+                <form
+                  className="grid gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void perform(async () => {
+                      const account = await call<ColabAccount>({ action: 'add', label, file })
+                      setAccounts(await call({ action: 'accounts' }))
+                      setAdding(false)
+                      setFile('')
+                      setLabel('')
+                      await refreshUsage(account.id)
+                    })
+                  }}
+                >
+                  <label className="grid gap-1 text-sm">
+                    {t('colabSettings.label', 'Account label')}
+                    <Input
+                      required
+                      maxLength={80}
+                      value={label}
+                      onChange={(e) => setLabel(e.target.value)}
+                      placeholder={t('colabSettings.example', 'University')}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-sm">
+                    {t('colabSettings.credentials', 'Google user ADC file on this host')}
+                    <Input
+                      required
+                      value={file}
+                      onChange={(e) => setFile(e.target.value)}
+                      placeholder={t('colabSettings.path', 'Absolute path to credentials file')}
+                    />
+                  </label>
+                  <div className="flex gap-2">
+                    <Button size="sm" disabled={busy} type="submit">
+                      {t('colabSettings.verify', 'Verify and save')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setAdding(false)}
+                    >
+                      {t('common.cancel', 'Cancel')}
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => setAdding(true)}>
+                  {t('colabSettings.add', 'Add Colab account')}
+                </Button>
+              )}
+            </div>
+          </TabsContent>
+          <TabsContent value="runs">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Select
+                  value={workspace || 'all'}
+                  disabled={busy}
+                  onValueChange={(v) => {
+                    setWorkspace(v === 'all' ? '' : v)
+                    setSelected(undefined)
+                    setMetric(undefined)
+                  }}
+                >
+                  <SelectTrigger aria-label={t('colabSettings.filter', 'Filter runs by workspace')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('colabSettings.all', 'All workspaces')}</SelectItem>
+                    {[...new Set(runs.map((r) => r.workspace))].map((w) => (
+                      <SelectItem key={w} value={w}>
+                        {w}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void perform(refreshRuns)}
+                >
+                  {t('colabSettings.refreshRuns', 'Refresh runs')}
+                </Button>
+              </div>
+              {runs.length === 0 && !busy && (
+                <p className="text-sm text-muted-foreground">
+                  {t('colabSettings.empty', 'No recorded Colab runs on this host.')}
+                </p>
+              )}
+              {runs
+                .filter((r) => !workspace || r.workspace === workspace)
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={selected?.id === r.id}
                     disabled={busy}
-                    onClick={() => void perform(() => refreshUsage(a.id))}
-                  >
-                    {t('colabSettings.refreshCredits', 'Refresh credits')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    disabled={busy}
+                    className="block w-full rounded-md border border-border p-2 text-left text-sm hover:bg-accent"
                     onClick={() =>
                       void perform(async () => {
-                        await call({ action: 'forget', id: a.id })
-                        setAccounts(await call({ action: 'accounts' }))
-                        setUsage((prior) => {
-                          const next = { ...prior }
-                          delete next[a.id]
-                          return next
-                        })
+                        setMetric(undefined)
+                        setSelected(await call({ action: 'status', id: r.id }))
                       })
                     }
                   >
-                    {t('colabSettings.forget', 'Forget profile')}
-                  </Button>
-                </div>
-                {usage[a.id] ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      'colabSettings.usage',
-                      '{{balance}} CU remaining · {{rate}} CU/hour · Active runtimes: {{runtimes}} · {{time}}',
-                      {
-                        balance: usage[a.id].balance.toLocaleString(locale),
-                        rate: usage[a.id].unitsPerHour.toLocaleString(locale),
-                        runtimes: usage[a.id].runtimes.toLocaleString(locale),
-                        time: new Date(usage[a.id].checkedAt).toLocaleTimeString(locale)
-                      }
-                    )}
-                  </p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    {t('colabSettings.noUsage', 'No credit reading available yet.')}
-                  </p>
-                )}
-              </div>
-            ))}
-            {adding ? (
-              <form
-                className="grid gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void perform(async () => {
-                    const account = await call<ColabAccount>({ action: 'add', label, file })
-                    setAccounts(await call({ action: 'accounts' }))
-                    setAdding(false)
-                    setFile('')
-                    setLabel('')
-                    await refreshUsage(account.id)
-                  })
-                }}
-              >
-                <label className="grid gap-1 text-sm">
-                  {t('colabSettings.label', 'Account label')}
-                  <Input
-                    required
-                    maxLength={80}
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    placeholder={t('colabSettings.example', 'University')}
-                  />
-                </label>
-                <label className="grid gap-1 text-sm">
-                  {t('colabSettings.credentials', 'Google user ADC file on this host')}
-                  <Input
-                    required
-                    value={file}
-                    onChange={(e) => setFile(e.target.value)}
-                    placeholder={t('colabSettings.path', 'Absolute path to credentials file')}
-                  />
-                </label>
-                <div className="flex gap-2">
-                  <Button size="sm" disabled={busy} type="submit">
-                    {t('colabSettings.verify', 'Verify and save')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setAdding(false)}
-                  >
-                    {t('common.cancel', 'Cancel')}
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => setAdding(true)}>
-                {t('colabSettings.add', 'Add Colab account')}
-              </Button>
-            )}
-          </TabsContent>
-          <TabsContent value="runs" className="space-y-2">
-            <div className="flex items-center gap-2">
-              <Select
-                value={workspace || 'all'}
-                disabled={busy}
-                onValueChange={(v) => {
-                  setWorkspace(v === 'all' ? '' : v)
-                  setSelected(undefined)
-                  setMetric(undefined)
-                }}
-              >
-                <SelectTrigger aria-label={t('colabSettings.filter', 'Filter runs by workspace')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t('colabSettings.all', 'All workspaces')}</SelectItem>
-                  {[...new Set(runs.map((r) => r.workspace))].map((w) => (
-                    <SelectItem key={w} value={w}>
-                      {w}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void perform(refreshRuns)}
-              >
-                {t('colabSettings.refreshRuns', 'Refresh runs')}
-              </Button>
-            </div>
-            {runs.length === 0 && !busy && (
-              <p className="text-sm text-muted-foreground">
-                {t('colabSettings.empty', 'No recorded Colab runs on this host.')}
-              </p>
-            )}
-            {runs
-              .filter((r) => !workspace || r.workspace === workspace)
-              .map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  aria-pressed={selected?.id === r.id}
-                  disabled={busy}
-                  className="block w-full rounded-md border border-border p-2 text-left text-sm hover:bg-accent"
-                  onClick={() =>
-                    void perform(async () => {
-                      setMetric(undefined)
-                      setSelected(await call({ action: 'status', id: r.id }))
-                    })
-                  }
-                >
-                  <span className="font-medium">{r.scripts.join(' → ')}</span> ·{' '}
-                  {phaseLabels[r.phase]}
-                  <span className="block text-xs text-muted-foreground">
-                    {r.email} · {r.hardware} · {new Date(r.startedAt).toLocaleString(locale)} ·{' '}
-                    {r.workspace}
-                  </span>
-                </button>
-              ))}
-            {selected && (
-              <div className="space-y-2 rounded-md border border-border p-3 text-sm">
-                <p className="font-medium">
-                  {t('colabSettings.run', 'Run {{id}}', { id: selected.id })}
-                </p>
-                {selected.log && (
-                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs">
-                    {selected.log}
-                  </pre>
-                )}
-                {selected.outputs.map((name) => (
-                  <div key={name} className="flex flex-wrap items-center gap-2">
-                    <span className="break-all">{selected.artifacts[name] ?? name}</span>
-                    {name.toLowerCase().endsWith('.json') && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() =>
-                          void perform(async () => {
-                            setMetric(undefined)
-                            setMetric(await call({ action: 'result', id: selected.id, file: name }))
-                          })
-                        }
-                      >
-                        {t('colabSettings.metrics', 'Read metrics')}
-                      </Button>
-                    )}
-                  </div>
+                    <span className="font-medium">{r.scripts.join(' → ')}</span> ·{' '}
+                    {phaseLabels[r.phase]}
+                    <span className="block text-xs text-muted-foreground">
+                      {r.email} · {r.hardware} · {new Date(r.startedAt).toLocaleString(locale)} ·{' '}
+                      {r.workspace}
+                    </span>
+                  </button>
                 ))}
-                {metric && (
-                  <div>
-                    <p>
-                      {metric.file} ·{' '}
-                      {metric.source === 'runtime'
-                        ? t('colabSettings.runtime', 'Runtime')
-                        : t('colabSettings.workspace', 'Workspace')}
-                    </p>
-                    <pre className="max-h-48 overflow-auto text-xs">
-                      {JSON.stringify(metric.value, null, 2)}
+              {selected && (
+                <div className="space-y-2 rounded-md border border-border p-3 text-sm">
+                  <p className="font-medium">
+                    {t('colabSettings.run', 'Run {{id}}', { id: selected.id })}
+                  </p>
+                  {selected.log && (
+                    <pre className="scrollbar-sleek max-h-48 overflow-auto whitespace-pre-wrap text-xs">
+                      {selected.log}
                     </pre>
-                  </div>
-                )}
-              </div>
-            )}
+                  )}
+                  {selected.outputs.map((name) => (
+                    <div key={name} className="flex flex-wrap items-center gap-2">
+                      <span className="break-all">{selected.artifacts[name] ?? name}</span>
+                      {name.toLowerCase().endsWith('.json') && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() =>
+                            void perform(async () => {
+                              setMetric(undefined)
+                              setMetric(
+                                await call({ action: 'result', id: selected.id, file: name })
+                              )
+                            })
+                          }
+                        >
+                          {t('colabSettings.metrics', 'Read metrics')}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  {metric && (
+                    <div>
+                      <p>
+                        {metric.file} ·{' '}
+                        {metric.source === 'runtime'
+                          ? t('colabSettings.runtime', 'Runtime')
+                          : t('colabSettings.workspace', 'Workspace')}
+                      </p>
+                      <pre className="scrollbar-sleek max-h-48 overflow-auto text-xs">
+                        {JSON.stringify(metric.value, null, 2)}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </TabsContent>
         </Tabs>
         {busy && (
