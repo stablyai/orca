@@ -41,7 +41,9 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { newHomeChatOf } from '../runtime/rpc/methods/bots-caller-home'
+import { listBotChats } from '../runtime/rpc/methods/bots-chats'
 import { botChatSessions } from './bot-chat-session'
+import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 const ALICE = { accountId: 'acct-alice' }
@@ -320,6 +322,40 @@ describe('a Home Chat for each person', () => {
     expect(await shown(bot)).toEqual(everywhere('Alice Lee’s Home'))
     // The same stored row, untouched: nothing was written, so a quit mid-update loses nothing.
     expect(raw(ALICE_HOME)).toBe(stored)
+  })
+
+  it('keeps an unnamed teammate’s email out of the agent prompt recent-chats block', async () => {
+    const { bot, bots } = await setup('alice@example.com’s Home')
+    await unnamed(bots)
+    const host = hostOf(bot)
+    const recentSection = () => {
+      const rows = listBotChats(
+        conversationRecordReader(rig!.store),
+        host.db(),
+        bot(),
+        HOST_TEST_SESSION,
+        host.backgroundRuns
+      )
+      const now = rows.reduce((max, row) => Math.max(max, row.lastActivityAt), 0)
+      const candidates = rows.map((row) => ({
+        id: row.id,
+        title: row.title,
+        lastActivityAt: row.lastActivityAt,
+        lastSaid: row.lastSaid,
+        workers: [],
+        self: row.self
+      }))
+      return botRecentChatsSection(bot().name, visibleBotRecentChats(candidates, now), now)
+    }
+
+    const unnamedSection = recentSection()
+    expect(unnamedSection?.text).toContain('Teammate’s Home')
+    expect(unnamedSection?.text).not.toContain('alice@example.com')
+
+    await nameArrives(bots, 'Alice Lee')
+    const namedSection = recentSection()
+    expect(namedSection?.text).toContain('Alice Lee’s Home')
+    expect(namedSection?.text).not.toContain('alice@example.com')
   })
 
   it('shows a rename from Alice to Alice Lee everywhere, with the chat host closed or open', async () => {

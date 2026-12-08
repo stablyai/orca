@@ -2,7 +2,10 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import {
+  formatResetDuration,
+  validResetAt
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
@@ -85,9 +88,10 @@ export function buildUsageFormatValues(
     const candidate = pick(p)
     const window = minutes === null || candidate?.windowMinutes === minutes ? candidate : null
     values[key] = window ? percent(window, options.display) : ''
-    values[`${key}.reset`] =
-      window?.resetsAt != null ? formatResetDuration(window.resetsAt - options.now) : ''
-    values[`${key}.resetAt`] = window?.resetsAt != null ? resetClock(window.resetsAt, options) : ''
+    // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
+    const resetsAt = window ? validResetAt(window.resetsAt) : null
+    values[`${key}.reset`] = resetsAt != null ? formatResetDuration(resetsAt - options.now) : ''
+    values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)

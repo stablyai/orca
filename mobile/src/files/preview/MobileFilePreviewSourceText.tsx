@@ -1,12 +1,18 @@
 import { useMemo, useRef, useState } from 'react'
-import { FlatList, Platform, Text, View, type ViewStyle } from 'react-native'
+import {
+  Platform,
+  Text,
+  View,
+  VirtualizedList,
+  type ViewStyle,
+  type VirtualizedListInstance
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MobileHighlightedDiffLine } from '../session-documents/mobile-file-syntax'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 import {
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
-  mobileCodeLineColumns,
   mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
@@ -16,7 +22,10 @@ import {
   MOBILE_FILE_PREVIEW_LINE_HEIGHT,
   scrollOffsetForPreviewLine
 } from './mobile-file-preview-line-column'
-import { buildMobileFilePreviewLines } from './mobile-file-preview-syntax'
+import {
+  createMobileFilePreviewDocument,
+  type MobileFilePreviewDocument
+} from './mobile-file-preview-syntax'
 import { filePreviewStylesSheet } from './mobile-file-preview-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
@@ -27,6 +36,9 @@ type PreviewLine = MobileHighlightedDiffLine<MobileDiffLine>
 const NO_NOTES: readonly never[] = []
 const NO_STALE: ReadonlySet<string> = new Set()
 const noop = () => {}
+const getPreviewLineCount = (document: MobileFilePreviewDocument): number => document.lineCount
+const getPreviewLine = (document: MobileFilePreviewDocument, index: number): PreviewLine =>
+  document.getLine(index)
 // codeListContent's top padding: room above line 1, so it doesn't sit against the bar.
 const LIST_TOP = spacing.sm
 
@@ -46,17 +58,13 @@ export function MobileFilePreviewSourceText({
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
-  const lines = useMemo(
-    () => buildMobileFilePreviewLines(relativePath, content),
+  const document = useMemo(
+    () => createMobileFilePreviewDocument(relativePath, content),
     [content, relativePath]
   )
   const [charWidth, setCharWidth] = useState(0)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
-  const numberWidth = mobileDiffReviewNumberWidth(String(lines.length).length, charWidth)
-  const codeColumns = useMemo(
-    () => lines.reduce((widest, line) => Math.max(widest, mobileCodeLineColumns(line.text)), 0),
-    [lines]
-  )
+  const numberWidth = mobileDiffReviewNumberWidth(String(document.lineCount).length, charWidth)
   const rowFrame: ViewStyle =
     Platform.OS === 'web' && charWidth > 0
       ? {
@@ -64,20 +72,20 @@ export function MobileFilePreviewSourceText({
             viewport.width,
             mobileCodeRowWidth(
               mobileDiffReviewGutterWidth(numberWidth, 'file'),
-              codeColumns,
+              document.maxColumns,
               charWidth
             )
           )
         }
       : {}
   const t = useMobileTranslation()
-  const target = initialLine && initialLine <= lines.length ? initialLine : null
+  const target = initialLine && initialLine <= document.lineCount ? initialLine : null
   // A line past what loaded (a truncated file, or one that shrank since the link) opens at the end, saying so.
-  const pastEnd = initialLine !== undefined && initialLine > lines.length
+  const pastEnd = initialLine !== undefined && initialLine > document.lineCount
   const bottomPadding = insets.bottom + spacing.xl
 
   // One jump per file and target, once the list knows its height.
-  const listRef = useRef<FlatList<PreviewLine>>(null)
+  const listRef = useRef<VirtualizedListInstance>(null)
   const revealedRef = useRef<string | null>(null)
   const revealKey = initialLine ? `${relativePath}:${initialLine}` : null
   const reveal = (viewportHeight: number) => {
@@ -85,7 +93,7 @@ export function MobileFilePreviewSourceText({
       return
     }
     revealedRef.current = revealKey
-    const listEnd = LIST_TOP + lines.length * MOBILE_FILE_PREVIEW_LINE_HEIGHT + bottomPadding
+    const listEnd = LIST_TOP + document.lineCount * MOBILE_FILE_PREVIEW_LINE_HEIGHT + bottomPadding
     listRef.current?.scrollToOffset({
       offset: target
         ? scrollOffsetForPreviewLine(target, { topInset: LIST_TOP, viewportHeight })
@@ -115,12 +123,16 @@ export function MobileFilePreviewSourceText({
         </Text>
       ) : null}
       <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} />
-      <FlatList<PreviewLine>
+      <VirtualizedList
         ref={listRef}
-        data={lines}
+        data={document}
+        getItemCount={getPreviewLineCount}
+        getItem={getPreviewLine}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
         style={styles.scroll}
         contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
-        keyExtractor={(line) => String(line.newLineNumber)}
+        keyExtractor={(line: PreviewLine) => String(line.newLineNumber)}
         getItemLayout={(_data, index) => ({
           length: MOBILE_FILE_PREVIEW_LINE_HEIGHT,
           offset: LIST_TOP + index * MOBILE_FILE_PREVIEW_LINE_HEIGHT,
@@ -131,7 +143,7 @@ export function MobileFilePreviewSourceText({
           setViewport({ width, height })
           reveal(height)
         }}
-        renderItem={({ item: line }) => (
+        renderItem={({ item: line }: { item: PreviewLine }) => (
           <View style={rowFrame}>
             <MobileDiffReviewLine
               line={line}

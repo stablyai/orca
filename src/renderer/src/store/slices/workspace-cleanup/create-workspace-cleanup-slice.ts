@@ -86,7 +86,7 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
             ([, viewed]) => now - viewed.viewedAt <= VIEWED_FROM_CLEANUP_MS
           )
         ),
-        [candidate.worktreeId]: {
+        [getWorkspaceCleanupCandidateIdentity(candidate)]: {
           viewedAt: now,
           fingerprint: candidate.fingerprint
         }

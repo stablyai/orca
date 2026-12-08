@@ -289,41 +289,48 @@ export function ProviderSegment({
   )
 
   const compactBar = barMode === 'compact'
+  const chipClass = compactBar
+    ? 'inline-flex items-center gap-[5px]'
+    : 'inline-flex items-center gap-1.5'
   const hasData = p ? hasUsageData(p) : false
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
   if (!p || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
     return (
-      <span className="inline-flex items-center gap-1 text-muted-foreground">
+      <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
-        <span>···</span>
-      </span>
-    )
-  }
-
-  if (p.status === 'unavailable') {
-    return (
-      <span className="inline-flex items-center gap-1 text-muted-foreground/50">
-        <ProviderIcon provider={provider} size={12} /> --
+        <span>{provider === 'antigravity' ? '--' : '···'}</span>
       </span>
     )
   }
 
   const description = getUsageChipDescription(p, t)
+  const chipTitle =
+    description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
+
+  if (p.status === 'unavailable') {
+    return (
+      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+        <ProviderIcon provider={provider} size={12} />
+        <span>--</span>
+      </span>
+    )
+  }
+
   if (description) {
     // Why "--", not the alert: not set up, unavailable and similar states are not failures to fix.
     if (isUsageStatusNotice(p)) {
       return (
-        <span className="inline-flex items-center gap-1 text-muted-foreground">
+        <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
           <ProviderIcon provider={provider} size={12} />
-          --
+          <span>--</span>
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1 text-muted-foreground">
-        <UsageErrorAlert label={description} />
+      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
         <ProviderIcon provider={provider} size={12} />
+        <UsageErrorAlert label={description} />
       </span>
     )
   }
@@ -331,7 +338,7 @@ export function ProviderSegment({
   // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
   if (p.status === 'error' && !hasData) {
     return (
-      <span className="inline-flex items-center gap-1 text-muted-foreground">
+      <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
         {!compact && <span className="text-[11px] font-medium">{statusLabel}</span>}
       </span>
@@ -359,12 +366,7 @@ export function ProviderSegment({
       : undefined
 
   return (
-    <span
-      className={
-        compactBar ? 'inline-flex items-center gap-[5px]' : 'inline-flex items-center gap-1.5'
-      }
-      title={compactTitle}
-    >
+    <span className={chipClass} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />

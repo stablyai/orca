@@ -1,6 +1,7 @@
 import { getStatus } from '../../git/source-control/status/status-read'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
@@ -39,6 +40,7 @@ export type WorkspaceCleanupGitEvidence = {
   checkedAt: number | null
   dirtyFileCount?: number | null
   merge?: WorkspaceCleanupMergeEvidence
+  headOnRemote?: boolean
   atRiskLocalFiles: WorktreeAtRiskLocalFiles | null
   blockers: WorkspaceCleanupBlocker[]
 }
@@ -75,6 +77,8 @@ export type WorkspaceCleanupLocalGitEvidence = {
 export type WorkspaceCleanupRefGitEvidence = {
   merge?: WorkspaceCleanupMergeEvidence
   unpushed: 'unpushed-commits' | 'unknown-base' | null
+  /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
+  headOnRemote?: boolean
 }
 
 export type WorkspaceCleanupGitEvidenceHalves = {
@@ -227,7 +231,8 @@ async function readRefGitEvidence(
         ? 'unknown-base'
         : unpushedCommitCount > 0
           ? 'unpushed-commits'
-          : null
+          : null,
+    ...(unpushedCommitCount === 0 ? { headOnRemote: true } : {})
   }
 }
 
@@ -252,6 +257,7 @@ function combineGitEvidence({
     checkedAt: local.checkedAt,
     dirtyFileCount: local.dirtyFileCount,
     ...(refs.merge ? { merge: refs.merge } : {}),
+    ...(refs.headOnRemote ? { headOnRemote: true } : {}),
     atRiskLocalFiles: local.atRiskLocalFiles,
     blockers
   }
@@ -284,6 +290,7 @@ async function readUnpushedCommitCount(
       (signal) =>
         gitExecFileAsync(['rev-list', '--count', 'HEAD', '--not', '--remotes'], {
           cwd: worktree.path,
+          env: offlineGitEnv(),
           signal
         }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,

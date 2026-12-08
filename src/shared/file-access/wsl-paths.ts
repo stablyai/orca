@@ -202,3 +202,21 @@ export function wslUncDrivePathToWindows(path: string, distro: string): string |
   const tail = (match[2] ?? '').replace(/\/+$/, '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`
 }
+
+/** Normalize Windows hook transcript paths so `/C:/...` and `\\?\UNC\wsl...` / `\\.\UNC\wsl...` hit the normal gates. */
+export function normalizeWindowsTranscriptPath(
+  path: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const trimmed = path.trim()
+  if (platform !== 'win32' || !trimmed) {
+    return trimmed
+  }
+  if (/^\/[A-Za-z]:(\/|$)/.test(trimmed)) {
+    return trimmed.slice(1)
+  }
+  if (/^[\\/]{2}[?.][\\/]UNC[\\/](wsl\.localhost|wsl\$)[\\/]/i.test(trimmed)) {
+    return `\\\\${trimmed.slice('\\\\?\\UNC\\'.length)}`
+  }
+  return trimmed
+}

@@ -1,6 +1,5 @@
 import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner-qoder-parser'
 import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
-import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
 import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
 import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
@@ -52,9 +51,7 @@ export function resumableStateFactoryFor(
         ? (messages) => createGeminiJsonlSessionResumeState(candidate.file, messages)
         : null
     case 'antigravity':
-      return isAntigravityChunkTranscriptPath(candidate.file.path)
-        ? null
-        : (messages) => createAntigravitySessionResumeState(candidate.file, messages)
+      return (messages) => createAntigravitySessionResumeState(candidate.file, messages)
     case 'dsh':
       return (messages) => createDshSessionResumeState(candidate.file, messages)
     case 'devin':

@@ -94,7 +94,7 @@ function createLegacyProviderSpawnSpec(spec: ProviderSpawnSpec): PipedProcessSpe
   const legacy = supervisedPosixLaunch(
     { command: spec.command, args: spec.args.slice(7), cwd: spec.cwd },
     spec.env,
-    spec
+    { ...spec, ownerDeathFd: 4 }
   )
   return {
     program: legacy.command,
@@ -103,6 +103,6 @@ function createLegacyProviderSpawnSpec(spec: ProviderSpawnSpec): PipedProcessSpe
     // Keep the supervisor itself out of untrusted repo cwds (it forwards spec.cwd to the provider).
     cwd: dirname(process.execPath),
     detached: true,
-    stdio: ['pipe', 'pipe', 'pipe', 'ipc']
+    stdio: ['pipe', 'pipe', 'pipe', 'ipc', 'pipe']
   }
 }

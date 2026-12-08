@@ -34,9 +34,7 @@ import {
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
   ORCAD_EMOJI_SHORTCODE_DATASET,
-  ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_VERSION,
   ORCAD_VERSION_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
   orcadRipgrepArtifact
@@ -46,6 +44,7 @@ import {
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
+import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
 import { stageOrcadLinearSdk } from './orcad-linear-sdk-package.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
@@ -175,6 +174,17 @@ function resolveRustBinary(crateName, binName) {
   return [...targetQualified, ...hostFallbacks].find((candidate) => existsSync(candidate)) ?? null
 }
 
+const allowUnsafeOutDir =
+  argv.includes('--allow-unsafe-out-dir') || process.env.ORCAD_BUN_ALLOW_UNSAFE_OUT_DIR === '1'
+// Generous: a first run of a fresh ~100MB binary can sit behind an AV/Gatekeeper scan on CI.
+const SMOKE_PROBE_TIMEOUT_MS = 60_000
+const SMOKE_SHUTDOWN_TIMEOUT_MS = 15_000
+assertSafeOrcadBunOutDir(outDir, {
+  root: ROOT,
+  tmpDir: tmpdir(),
+  runnerTemp: process.env.RUNNER_TEMP ?? '',
+  allowUnsafe: allowUnsafeOutDir
+})
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
 
@@ -364,30 +374,13 @@ if (existsSync(join(ROOT, 'out', 'mobile-web', 'manifest.json'))) {
   stageOrcadMobileWebBundle(outDir)
 }
 
-// Compute `.version` after all staged assets are in place.
-let fullVersion
-if (existsSync(join(outDir, ORCAD_MOBILE_WEB_MANIFEST))) {
-  fullVersion = computeOrcadFullVersion(outDir, {
-    target: serverTarget,
-    agentBrowserFilename: stagedAgentBrowserFilename,
-    standalone: true
-  })
-} else {
-  // Match `listOrcadArtifactFilenames` / `readOrcadArtifactIdentity` fallback when mobile-web is absent.
-  const exeSuffix = isWindowsTarget ? '.exe' : ''
-  const artifactHash = createHash('sha256')
-  for (const rel of [
-    `orcad${exeSuffix}`,
-    `bin/orca-terminal-host${exeSuffix}`,
-    `bin/orca-sidecar${exeSuffix}`
-  ]) {
-    const filePath = join(outDir, rel)
-    if (existsSync(filePath)) {
-      artifactHash.update(readFileSync(filePath))
-    }
-  }
-  fullVersion = `${ORCAD_VERSION}+${artifactHash.digest('hex').slice(0, 12)}`
-}
+// Compute `.version` after all staged assets are in place (covers CLI, workers, addons, and assets
+// even when `out/mobile-web/manifest.json` is absent).
+const fullVersion = computeOrcadFullVersion(outDir, {
+  target: serverTarget,
+  agentBrowserFilename: stagedAgentBrowserFilename,
+  standalone: true
+})
 writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
 
 console.log(
@@ -409,26 +402,37 @@ if (shouldSmoke) {
     }
     const versionCheck = spawnSync(orcadBinPath, ['--version'], {
       cwd: isolatedCwd,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      timeout: SMOKE_PROBE_TIMEOUT_MS
     })
-    if (versionCheck.status !== 0 || versionCheck.stdout.trim() !== fullVersion) {
+    if (
+      versionCheck.error ||
+      versionCheck.status !== 0 ||
+      versionCheck.stdout.trim() !== fullVersion
+    ) {
       throw new Error(
-        `Version check failed (expected ${fullVersion}): status=${versionCheck.status} stdout=${versionCheck.stdout} stderr=${versionCheck.stderr}`
+        `Version check failed (expected ${fullVersion}): status=${versionCheck.status} signal=${versionCheck.signal} error=${versionCheck.error?.message ?? 'none'} stdout=${versionCheck.stdout} stderr=${versionCheck.stderr}`
       )
     }
     const preflight = spawnSync(orcadBinPath, ['--orcad-native-preflight'], {
       cwd: isolatedCwd,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      timeout: SMOKE_PROBE_TIMEOUT_MS
     })
-    if (preflight.status !== 0 || !preflight.stdout.includes('"status":"ok"')) {
-      throw new Error(`Native preflight failed: ${preflight.stdout} ${preflight.stderr}`)
+    if (preflight.error || preflight.status !== 0 || !preflight.stdout.includes('"status":"ok"')) {
+      throw new Error(
+        `Native preflight failed (status=${preflight.status} signal=${preflight.signal} error=${preflight.error?.message ?? 'none'}): ${preflight.stdout} ${preflight.stderr}`
+      )
     }
     const loadCheck = spawnSync(orcadBinPath, ['--orcad-smoke-load-check'], {
       cwd: isolatedCwd,
-      encoding: 'utf8'
+      encoding: 'utf8',
+      timeout: SMOKE_PROBE_TIMEOUT_MS
     })
-    if (loadCheck.status !== 0) {
-      throw new Error(`Smoke load check failed: ${loadCheck.stdout} ${loadCheck.stderr}`)
+    if (loadCheck.error || loadCheck.status !== 0) {
+      throw new Error(
+        `Smoke load check failed (status=${loadCheck.status} signal=${loadCheck.signal} error=${loadCheck.error?.message ?? 'none'}): ${loadCheck.stdout} ${loadCheck.stderr}`
+      )
     }
     const userDataDir = join(isolatedCwd, 'user-data')
     mkdirSync(userDataDir, { recursive: true })
@@ -477,7 +481,18 @@ if (shouldSmoke) {
             return
           }
           child.kill('SIGTERM')
-          child.once('exit', () => resolveSmoke())
+          const shutdownTimer = setTimeout(() => {
+            child.kill('SIGKILL')
+            rejectSmoke(
+              new Error(
+                `orcad serve did not exit within ${SMOKE_SHUTDOWN_TIMEOUT_MS}ms after SIGTERM.\nstdout: ${stdout}\nstderr: ${stderr}`
+              )
+            )
+          }, SMOKE_SHUTDOWN_TIMEOUT_MS)
+          child.once('exit', () => {
+            clearTimeout(shutdownTimer)
+            resolveSmoke()
+          })
         }
       })
       child.stderr.on('data', (chunk) => {

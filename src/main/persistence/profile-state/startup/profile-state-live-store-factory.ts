@@ -12,6 +12,10 @@ import {
   ProfileStateWorkerAuthority,
   type ProfileStateWorkerAuthorityOptions
 } from '../profile-state-worker-authority'
+import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
+import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
+import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 
 // Startup waits on this copy; a stalled disk must fall back to skipping the repairs, not hang the boot.
 const STARTUP_BACKUP_TIMEOUT_MS = 30_000
@@ -23,7 +27,9 @@ export async function createLiveProfileStateStore(
   },
   workerOptions: ProfileStateWorkerAuthorityOptions = {}
 ): Promise<ProfileStateStoreFactoryResult> {
-  const { initialState: initial, ...prepared } = prepareProfileStateStore(options)
+  const { initialState: initial, ...prepared } = prepareProfileStateStore(options, {
+    verifyBootstrapReadIntegrity: false
+  })
 
   // Consume before retirement to preserve the bootstrap revision fence.
   const parsed = initial.takeParsedState?.()
@@ -32,8 +38,10 @@ export async function createLiveProfileStateStore(
     initial.authority.retireForWorker(),
     workerOptions
   )
+  let workerReady = false
   try {
     await authority.ready
+    workerReady = true
     // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
       ORCA_LAYOUT_OWNER_IS_MAIN &&
@@ -72,6 +80,23 @@ export async function createLiveProfileStateStore(
       await authority.close()
     } catch (closeError) {
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
+    }
+    if (!workerReady) {
+      if (error instanceof ProfileStateDatabaseOpenError && error.code !== 'newer-schema') {
+        throw new ProfileStateRecoveryRequiredError(options, error)
+      }
+      if (error instanceof ProfileStateWriterError) {
+        try {
+          openProfileStateDatabaseReadOnly(options.databaseFile, options.profileId).db.close()
+        } catch (openError) {
+          if (
+            openError instanceof ProfileStateDatabaseOpenError &&
+            openError.code !== 'newer-schema'
+          ) {
+            throw new ProfileStateRecoveryRequiredError(options, openError)
+          }
+        }
+      }
     }
     throw error
   }
