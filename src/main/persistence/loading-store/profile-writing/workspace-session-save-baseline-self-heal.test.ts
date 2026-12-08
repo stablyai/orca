@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
+import { createRendererShutdownCheckpointService } from '../../../core-desktop/renderer-shutdown-checkpoint-service'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
 import { Store } from '../store'
 import { DelayedAuthority } from './profile-state-delayed-authority-fixture'
@@ -259,6 +260,60 @@ describe('WorkspaceSessionSaveBaseline self-healing (H1)', () => {
       expect(readDiskState().workspaceSession.tabsByWorktree[wtKey]).toEqual([
         initialTab,
         pushedTab
+      ])
+    }
+  )
+
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'reseeds skipped entry hashes after an aborted quit so later in-place edits are still caught',
+    async () => {
+      resetLayoutFallbackCounters()
+      const { store, readDiskState } = await createHealStore({
+        verifyMode: 'heal',
+        auditEveryNSaves: 100,
+        idleAuditMs: 40
+      })
+
+      store.setWorkspaceSession({
+        ...store.getWorkspaceSession(),
+        activeWorktreeIdsOnShutdown: ['wt-before-quit']
+      })
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      expect(readDiskState().workspaceSession.activeWorktreeIdsOnShutdown).toEqual([
+        'wt-before-quit'
+      ])
+
+      // Simulate before-quit + renderer shutdown checkpoint staging fresh cloned entries (skipping hashing).
+      store.suspendSaveBaselineHashingForQuit()
+      const clonedSession = structuredClone(store.getWorkspaceSession())
+      clonedSession.activeWorktreeIdsOnShutdown = ['wt-staged-during-quit']
+      const checkpoints = createRendererShutdownCheckpointService(store)
+      const stageResult = checkpoints.stage({
+        sessions: [{ state: clonedSession }],
+        ui: {}
+      })
+      expect(stageResult.staged).toEqual({ ok: true })
+      expect(await stageResult.durable).toEqual({ ok: true })
+      expect(readDiskState().workspaceSession.activeWorktreeIdsOnShutdown).toEqual([
+        'wt-staged-during-quit'
+      ])
+
+      // Abort quit: baseline hash state must be marked stale and reseeded in slices before idle auditing.
+      store.resumeSaveBaselineHashingAfterQuitAborted()
+
+      // Mutate the staged leaf array in place once the initial seed slice completes.
+      store.getWorkspaceSession().activeWorktreeIdsOnShutdown!.push('wt-mutated-after-abort')
+      expect(readDiskState().workspaceSession.activeWorktreeIdsOnShutdown).toEqual([
+        'wt-staged-during-quit'
+      ])
+
+      await vi.waitFor(() => {
+        expect(readLayoutFallbackCounter('save_baseline.in_place_mismatch')).toBe(1)
+      })
+      await store.waitForPendingWrite()
+      expect(readDiskState().workspaceSession.activeWorktreeIdsOnShutdown).toEqual([
+        'wt-staged-during-quit',
+        'wt-mutated-after-abort'
       ])
     }
   )

@@ -37,6 +37,30 @@ export function isContentPatchedSaveDomain(domain: string): boolean {
   return CONTENT_PATCHED.has(domain)
 }
 
+/** Saved domains derived from another domain's state must be written with it. */
+const DEPENDENT_SAVE_DOMAINS = new Map<string, readonly string[]>([
+  ['folderWorkspaces', ['folderWorkspaceDiffComments']],
+  ...WORKTREE_METADATA_DOMAINS.map((domain): [string, readonly string[]] => [
+    domain,
+    WORKTREE_METADATA_DOMAINS
+  ])
+])
+
+export function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<string> {
+  const saved = new Set<string>()
+  for (const domain of domains) {
+    // Memory-only state never reaches disk.
+    if (domain === 'githubCache') {
+      continue
+    }
+    saved.add(domain)
+    for (const dependent of DEPENDENT_SAVE_DOMAINS.get(domain) ?? []) {
+      saved.add(dependent)
+    }
+  }
+  return saved
+}
+
 /** Records that carry sort stamps and unread flags: worktree metadata and folder workspaces. */
 export const WORKSPACE_RECORD_DOMAINS: readonly string[] = [
   ...WORKTREE_METADATA_DOMAINS,

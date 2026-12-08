@@ -18,6 +18,7 @@ export function clearSaveBaselineAuditTimer(
 function isIdleAuditBlocked(runtime: PrimaryStateWriteOperationsRuntime): boolean {
   return (
     runtime.writesFrozen ||
+    runtime.quitPending ||
     runtime.quitFlushStarted ||
     runtime.profileMaintenancePending ||
     runtime.pendingWrite !== null ||
@@ -90,6 +91,7 @@ export function scheduleSaveBaselineAudit(
     !serialization.sessionSaveBaseline.isSelfHealMode ||
     !serialization.sessionSaveBaseline.hasAcknowledgedContainers() ||
     runtime.writesFrozen ||
+    runtime.quitPending ||
     runtime.quitFlushStarted ||
     runtime.profileMaintenancePending
   ) {
@@ -128,4 +130,16 @@ export function scheduleSaveBaselineAudit(
     }
   }
   armIdleAuditTimer(context, enqueueRepairWrite)
+}
+
+/** Re-arm sliced entry-hash seeding and idle auditing once an aborted quit returns to normal operation. */
+export function resumeSaveBaselineAuditIfIdle(
+  context: PrimaryStateWriteOperationsContext,
+  enqueueRepairWrite: () => void
+): void {
+  const { runtime } = context
+  if (runtime.pendingWrite !== null || runtime.writeTimer !== null) {
+    return
+  }
+  scheduleSaveBaselineAudit(context, enqueueRepairWrite)
 }

@@ -195,7 +195,8 @@ export class WorkspaceSessionSaveBaseline {
     serializeEntry: (
       key: string,
       entryValue: unknown
-    ) => string | undefined | null = serializeProfileStateDomainEntry
+    ) => string | undefined | null = serializeProfileStateDomainEntry,
+    options?: { skipEntryHashing?: boolean }
   ): { patch?: ProfileStateDomainPatch; candidate: WorkspaceSessionSaveCandidate } {
     const depth = PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(domain) ?? 0
     const content = isContentPatchedSaveDomain(domain)
@@ -267,8 +268,10 @@ export class WorkspaceSessionSaveBaseline {
       }
     }
     const operations: ProfileStateDomainPatchOperation[] = []
+    const trackEntryHashes = reuseUnchanged && this.verifyMode === 'heal' && !content
+    const skipEntryHashing = options?.skipEntryHashing === true
     const entryHashState: EntryHashDiffState | undefined =
-      reuseUnchanged && this.verifyMode === 'heal' && !content
+      trackEntryHashes && !skipEntryHashing
         ? { hashLeaf: structuralEntryHash, hasUnseededContainer: false }
         : undefined
     diffSavedNodes(node, previous, [], operations, entryHashState)
@@ -277,8 +280,10 @@ export class WorkspaceSessionSaveBaseline {
       epoch: this.epoch,
       node,
       hasUnseededLeaves: Boolean(
-        entryHashState &&
-        (entryHashState.hasUnseededContainer || !this.seededEntryHashDomains.has(domain))
+        trackEntryHashes &&
+        (skipEntryHashing ||
+          entryHashState?.hasUnseededContainer ||
+          !this.seededEntryHashDomains.has(domain))
       )
     }
     return { patch: { domain, operations }, candidate }

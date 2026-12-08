@@ -18,7 +18,8 @@ export async function writeProfileStateInWorker(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
   wholeSessions = false,
-  allowAutomationRunsPatch = !wholeSessions
+  allowAutomationRunsPatch = !wholeSessions,
+  skipEntryHashing = false
 ): Promise<boolean> {
   const { runtime, serialization } = context
   authority.assertWritable()
@@ -51,6 +52,7 @@ export async function writeProfileStateInWorker(
       dirtyDomains,
       wholeSessions,
       allowAutomationRunsPatch,
+      skipEntryHashing,
       (token) => {
         restoreToken = token
       }
@@ -84,7 +86,7 @@ export async function writeProfileStateInWorker(
       runtime.automationRunsChanges.markReplace()
       runtime.dirtyProfileStateDomains?.add('automationRuns')
       if (runtime.writeGeneration === generation) {
-        return writeProfileStateInWorker(context, authority, wholeSessions, false)
+        return writeProfileStateInWorker(context, authority, wholeSessions, false, skipEntryHashing)
       }
       return false
     }
@@ -109,6 +111,7 @@ function startWorkerWrite(
   dirtyDomains: ReadonlySet<string> | null,
   wholeSessions: boolean,
   allowAutomationRunsPatch: boolean,
+  skipEntryHashing: boolean,
   onRestoreToken: (token: AutomationRunsRestoreToken) => void
 ) {
   const { runtime, serialization } = context
@@ -129,7 +132,8 @@ function startWorkerWrite(
     capturedRuns,
     runtime.lastWrittenStateHash,
     () => runtime.writeGeneration === generation,
-    wholeSessions
+    wholeSessions,
+    skipEntryHashing || runtime.quitPending || runtime.quitFlushStarted
   )
 }
 
@@ -141,7 +145,8 @@ function beginWrite(
   automationRuns: CapturedAutomationRunsWrite,
   lastWrittenStateHash: string | null,
   isCurrent: () => boolean,
-  wholeSessions: boolean
+  wholeSessions: boolean,
+  skipEntryHashing: boolean
 ) {
   const baseline = serialization.sessionSaveBaseline
   const selective = prepareSelectiveProfileStateWrite(
@@ -149,7 +154,8 @@ function beginWrite(
     serialization,
     dirtyDomains,
     automationRuns,
-    true
+    true,
+    skipEntryHashing
   )
   if (selective) {
     if (!isCurrent()) {
@@ -179,7 +185,8 @@ function beginWrite(
   const complete = serialization.buildStateToSave(
     true,
     wholeSessions ? 'whole' : 'patch',
-    omitAutomationRuns
+    omitAutomationRuns,
+    skipEntryHashing
   )
   if (!isCurrent()) {
     return undefined
@@ -220,7 +227,8 @@ export async function writeProfileStateInWorkerWithSealing(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
   wholeSessions: boolean,
-  enqueueRepairWrite: () => void
+  enqueueRepairWrite: () => void,
+  skipEntryHashing = false
 ): Promise<boolean> {
   const { runtime } = context
   clearSaveBaselineAuditTimer(runtime)
@@ -228,7 +236,13 @@ export async function writeProfileStateInWorkerWithSealing(
     if (!(await sealProtectedSecretsBeforeCapture(context))) {
       return false
     }
-    const written = await writeProfileStateInWorker(context, authority, wholeSessions)
+    const written = await writeProfileStateInWorker(
+      context,
+      authority,
+      wholeSessions,
+      !wholeSessions,
+      skipEntryHashing
+    )
     if (written) {
       scheduleSaveBaselineAudit(context, enqueueRepairWrite)
     }

@@ -7,9 +7,11 @@ import {
 import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type {
+  EnqueueWriteOptions,
   PrimaryStateWriteOperationsContext,
   QueuedDurableMutationBatch,
-  QueuedDurableMutationEntry
+  QueuedDurableMutationEntry,
+  WriteToDiskAsyncOptions
 } from './primary-state-write-context'
 import { writeToDiskSync } from './primary-state-write-sync'
 import { writeProfileStateInWorkerWithSealing } from './primary-state-write-worker'
@@ -203,7 +205,7 @@ export class PrimaryStateWriteOperations {
 
 export function enqueueWrite(
   owner: PrimaryStateWriteOperations,
-  options: { fullCheckpoint?: boolean; skipIfClean?: boolean; signal?: AbortSignal } = {}
+  options: EnqueueWriteOptions = {}
 ): Promise<void> {
   const context = owner[primaryStateWriteOperationsContext]
   const { runtime } = context
@@ -214,12 +216,14 @@ export function enqueueWrite(
     queued.capture.skipIfClean &&= options.skipIfClean === true
     // Explicit flushes must still save every domain for getter edits outside tracked domains.
     queued.capture.allDomains ||= !queued.capture.skipIfClean
+    queued.capture.skipEntryHashing ||= options.skipEntryHashing === true
     queued.capture.pendingSnapshotFileWork = runtime.pendingSnapshotFileWork
     return queued.completion
   }
   const capture = {
     skipIfClean: options.skipIfClean === true,
     allDomains: options.fullCheckpoint === true,
+    skipEntryHashing: options.skipEntryHashing === true,
     pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
   }
   const completion = enqueuePrimaryStateOperation(owner, async () => {
@@ -246,7 +250,10 @@ export function enqueueWrite(
     if (capture.allDomains) {
       runtime.dirtyProfileStateDomains = null
     }
-    await writeToDiskAsync(owner, { wholeSessions: options.fullCheckpoint === true })
+    await writeToDiskAsync(owner, {
+      wholeSessions: options.fullCheckpoint === true,
+      skipEntryHashing: capture.skipEntryHashing
+    })
   })
   if (batchable) {
     context.queuedSnapshot = { completion, capture }
@@ -291,8 +298,9 @@ export function enqueuePrimaryStateOperation<T>(
  *  catching in-place edits below entry depth; checkpoints and exports need it. */
 export async function writeToDiskAsync(
   owner: PrimaryStateWriteOperations,
-  { wholeSessions = false }: { wholeSessions?: boolean } = {}
+  options: WriteToDiskAsyncOptions = {}
 ): Promise<boolean> {
+  const { wholeSessions = false, skipEntryHashing = false } = options
   const { runtime } = owner[primaryStateWriteOperationsContext]
   if (runtime.fatalMutationError) {
     throw runtime.fatalMutationError
@@ -308,7 +316,8 @@ export async function writeToDiskAsync(
       wholeSessions,
       () => {
         void enqueueWrite(owner, { skipIfClean: true }).catch(() => {})
-      }
+      },
+      skipEntryHashing
     )
   }
   return writeToDiskSync(owner[primaryStateWriteOperationsContext], { expectedGeneration: gen })

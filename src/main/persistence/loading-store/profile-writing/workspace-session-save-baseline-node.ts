@@ -235,11 +235,7 @@ export function diffSavedNodes(
         }
       }
       operations.push({ kind: 'set', path: [...path], payload: JSON.stringify(current.value) })
-    } else if (
-      entryHashState &&
-      current.entryHash === undefined &&
-      previous.entryHash !== undefined
-    ) {
+    } else if (current.entryHash === undefined && previous.entryHash !== undefined) {
       // Carry forward the baseline hash on unchanged references so sibling COW never masks in-place edits.
       current.entryHash = previous.entryHash
     }

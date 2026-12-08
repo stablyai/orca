@@ -75,7 +75,8 @@ export function prepareSelectiveProfileStateWrite(
   serialization: StateSerializationSecretHandlingOperations,
   dirtyDomains: ReadonlySet<string> | null,
   automationRunsWrite: CapturedAutomationRunsWrite | undefined,
-  patchSessions = false
+  patchSessions = false,
+  skipEntryHashing = false
 ): PreparedSelectiveProfileStateWrite | undefined {
   if (
     !authority ||
@@ -102,7 +103,8 @@ export function prepareSelectiveProfileStateWrite(
   // Run-row deltas and split-domain patches travel together in one atomic worker command.
   const built = serialization.buildStateDomainsToSave(
     serializableDomains,
-    patchSessions ? 'patch' : undefined
+    patchSessions ? 'patch' : undefined,
+    skipEntryHashing
   )
   if (built === undefined) {
     return undefined
