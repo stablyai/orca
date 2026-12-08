@@ -136,7 +136,7 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id)
+        state.activateTab?.(item.id, { worktreeId })
       }
     },
 
