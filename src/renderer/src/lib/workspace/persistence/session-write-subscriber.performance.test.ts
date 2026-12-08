@@ -13,6 +13,7 @@ import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture
 import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
 
 // Perf contract (#45731): one background title change rebuilt and routed every workspace's saved tabs and layouts,
 // so the write walked and deep-compared the whole fleet. Counts deep compares and keys routed to a host.
@@ -89,7 +90,9 @@ async function workForTitleChanges(size: number) {
     // Saved scrollback on every tab: a live local tab's copy is stripped on save, a dormant one's kept,
     // and two dormant tabs hold more than the session cap in both scrollback homes, so they are capped.
     const { tabsByWorktree, terminalLayoutsByTabId } = store.getState()
-    const overCap = 'x'.repeat(600 * 1024)
+    // Orca Cloud keeps a saved pane copy up to TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT (2 MiB, N-02), so
+    // the persist-time cap is proven past that, not upstream's 512 KiB session limit.
+    const overCap = 'x'.repeat(TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT + 88 * 1024)
     const scrollbackOf = (tabId: string) =>
       OVER_CAP_TAB_IDS.has(tabId) ? overCap : `scrollback of ${tabId}`
     store.setState({

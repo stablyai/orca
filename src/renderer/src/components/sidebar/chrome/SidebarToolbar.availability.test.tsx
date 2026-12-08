@@ -63,10 +63,12 @@ it('drops the board and its moved hint for a new profile', () => {
 })
 
 it.each([true, false])(
-  'renders no footer row when the rail is on (board available: %s)',
+  'leaves only the account menu in the footer when the rail is on (board available: %s)',
   (boardAvailable) => {
-    // The rail owns Settings, Help, Reveal current and the board toggle.
-    const container = renderToolbar({ appRail: true, boardAvailable })
-    expect(container.innerHTML).toBe('')
+    // The rail owns Settings, Help, Reveal current and the board toggle. Orca Cloud: the account and
+    // team menu (team, billing, console) has no rail twin yet, so it stays in the footer.
+    renderToolbar({ appRail: true, boardAvailable })
+    expect(revealButton()).toBeNull()
+    expect(boardButton()).toBeNull()
   }
 )

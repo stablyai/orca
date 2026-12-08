@@ -3,7 +3,7 @@
 // already in the worktree is recognised (reverse check) and skipped, a patch that no longer applies
 // is never forced (no 3-way, no conflict markers; it is kept in `unapplied/` and its paths are
 // reported), untracked files never overwrite what is there, and sessions never replace local files.
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
@@ -114,7 +114,7 @@ export async function applyPatchIdempotent(
   }
   // Keep the user's work even if it no longer applies (e.g. they edited those files since).
   await mkdir(leftovers, { recursive: true })
-  await cp(patch, saved)
+  await copyFile(patch, saved)
   return { outcome: 'conflict', conflicts: conflictPathsFromGitApply(check.stderr) }
 }
 
@@ -160,7 +160,7 @@ export async function applyTransferToWorktree(
     // the cloud copy stays blocked.
     if (skippedUntracked.length > 0) {
       await mkdir(leftovers, { recursive: true })
-      await cp(join(entry.dir, 'untracked.tgz'), join(leftovers, 'untracked.tgz'))
+      await copyFile(join(entry.dir, 'untracked.tgz'), join(leftovers, 'untracked.tgz'))
       await writeFile(
         join(leftovers, 'untracked-not-written.txt'),
         `${skippedUntracked.join('\n')}\n`

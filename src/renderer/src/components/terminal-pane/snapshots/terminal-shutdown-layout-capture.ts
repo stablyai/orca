@@ -4,14 +4,14 @@ import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-ter
 import { mergeCapturedLeafState } from './merge-captured-leaf-state'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
-import { TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
+import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import { serializeWithAbsoluteCursor } from '../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
 import {
   getUtf8ByteLength,
   isUtf8ByteLengthWithinLimit
 } from '../../../../../shared/text/utf8-byte-limits'
 
-const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SAVED_PANE_BYTE_LIMIT
+const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
 // Saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells.
 const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false }
 
@@ -41,6 +41,9 @@ type CaptureTerminalShutdownLayoutArgs = {
   priorBuffersByLeafId?: Record<string, string>
   captureBuffers?: boolean
   clearedScrollbackLeafIds?: ReadonlySet<string>
+  /** Byte cap per pane buffer; defaults to the session buffer limit. Orca Cloud: the shared (quit)
+   *  capture passes the saved-pane limit so a remote/cloud pane keeps about 5000 rows. */
+  maxBufferBytes?: number
 }
 
 function omitClearedLeafState(
@@ -56,22 +59,24 @@ function omitClearedLeafState(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-function fitsSessionScrollbackByteLimit(serialized: string): boolean {
-  return isUtf8ByteLengthWithinLimit(serialized, MAX_BUFFER_BYTES)
-}
-
 // Bound full-serialize probes because force-park pays their scrollback-sized cost synchronously per pane.
 const MAX_SCROLLBACK_FIT_PROBES = 4
-// Aim under the cap so mode and cursor bytes outside the row estimate still fit on the first probe.
-const SCROLLBACK_FIT_TARGET_BYTES = Math.floor(MAX_BUFFER_BYTES * 0.97)
-// A tail this close to the cap is kept; more probes would cost whole serializes for a few rows.
-const SCROLLBACK_TIGHT_FIT_BYTES = Math.floor(MAX_BUFFER_BYTES * 0.9)
 // Deep buffers start from a tail of this size, because a first pass over all rows usually exceeds the cap.
 const SCROLLBACK_SEED_ROWS = 4096
 const SCROLLBACK_SEED_MIN_ROWS = SCROLLBACK_SEED_ROWS * 4
 
 /** The whole buffer when it fits the session byte cap, else the largest tail found in a few probes. */
-function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollback: number): string {
+function serializeWithinSessionScrollbackByteLimit(
+  pane: ShutdownPane,
+  scrollback: number,
+  maxBytes: number
+): string {
+  const fitsSessionScrollbackByteLimit = (serialized: string): boolean =>
+    isUtf8ByteLengthWithinLimit(serialized, maxBytes)
+  // Aim under the cap so mode and cursor bytes outside the row estimate still fit on the first probe.
+  const SCROLLBACK_FIT_TARGET_BYTES = Math.floor(maxBytes * 0.97)
+  // A tail this close to the cap is kept; more probes would cost whole serializes for a few rows.
+  const SCROLLBACK_TIGHT_FIT_BYTES = Math.floor(maxBytes * 0.9)
   const terminal = pane.terminal
   const viewportRows = terminal.rows
   // The addon clamps to the rows present, so asking for more only repeats the same full serialize.
@@ -117,11 +122,11 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
     if (overRows === null) {
       if (fitBytes >= SCROLLBACK_TIGHT_FIT_BYTES) {
         // Older rows cost a byte or more each, so stop unless the rest could still fit whole.
-        if (fitBytes + (maxRows - fitRows) > MAX_BUFFER_BYTES) {
+        if (fitBytes + (maxRows - fitRows) > maxBytes) {
           break
         }
         rows = maxRows
-      } else if (estimateRows(fitRows, fitBytes, MAX_BUFFER_BYTES) >= maxRows) {
+      } else if (estimateRows(fitRows, fitBytes, maxBytes) >= maxRows) {
         rows = maxRows
       } else {
         const projected = estimateRows(fitRows, fitBytes, SCROLLBACK_FIT_TARGET_BYTES)
@@ -193,7 +198,8 @@ export function captureTerminalShutdownLayout({
   existingLayout,
   priorBuffersByLeafId = existingLayout.buffersByLeafId,
   captureBuffers = true,
-  clearedScrollbackLeafIds
+  clearedScrollbackLeafIds,
+  maxBufferBytes = MAX_BUFFER_BYTES
 }: CaptureTerminalShutdownLayoutArgs): TerminalLayoutSnapshot {
   const panes = manager.getPanes()
   const buffers: Record<string, string> = {}
@@ -207,7 +213,8 @@ export function captureTerminalShutdownLayout({
         // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
         const serialized = serializeWithinSessionScrollbackByteLimit(
           pane,
-          pane.terminal.options.scrollback ?? 10_000
+          pane.terminal.options.scrollback ?? 10_000,
+          maxBufferBytes
         )
         if (serialized.length > 0) {
           buffers[leafId] = serialized

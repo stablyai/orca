@@ -291,8 +291,9 @@ export function WorktreeCardStatusSlot({
   const statusTooltipLabel = vmState ? getVmStateLabel(vmState, t) : passiveStatusLabel
   // A running or blocked turn is newer than the prior turn's unread, so it keeps its glyph and the bell becomes a dot.
   // Monitoring keeps the bell: that turn has ended and its result is waiting for the user.
+  // Any VM state (not only the failures the lane shows) means the turn isn't live, so the bell stays.
   const showsUnreadBell =
-    isUnread && !(showStatus && !vmState && (status === 'working' || status === 'permission'))
+    isUnread && !(showStatus && !vmHostState && (status === 'working' || status === 'permission'))
   const tooltip = [
     showStatus && !showsUnreadBell ? statusTooltipLabel : null,
     hasHeldBrowserPrompt ? pendingPromptLabel : null,
