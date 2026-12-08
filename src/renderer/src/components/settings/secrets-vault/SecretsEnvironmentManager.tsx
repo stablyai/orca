@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import type { GlobalSecretsSnapshot } from '../../../../../preload/api/cli-vault/cli-vault-api'
 import type { Project } from '../../../../../shared/project/project-types'
 import type { ProjectSecretBindingSummary } from '../../../../../shared/project/secrets/project-secret-types'
@@ -141,6 +142,9 @@ export function SecretsEnvironmentManager(): React.JSX.Element {
       batch,
       project: targetProject,
       latestConfig: targetProject.config,
+      getLatestConfig: () =>
+        useAppStore.getState().projects.find((p) => p.id === targetProject.id)?.config ??
+        targetProject.config,
       updateProject: (projectId, updates) => window.api.projects.update({ projectId, updates }),
       saveBinding: async (binding) => {
         if (binding.kind === 'host-vault') {

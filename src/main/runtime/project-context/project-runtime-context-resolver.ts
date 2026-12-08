@@ -7,10 +7,12 @@ import type {
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
 import * as execHost from '../../../shared/execution-host/execution-host'
-import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
-import { normalizeMatchPath } from '../../../shared/project/secrets/secret-scope-matching'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import {
+  findVerifiedLinkedWorktreeForRoots,
+  isPathEqualOrDescendant
+} from '../../cli-vault/verified-git-worktree'
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
 import { mergeSecretDeclarations } from '../../credentials/project-secrets/project-runtime-secret-env'
 import * as scoped from '../../credentials/project-secrets/scoped-secret-resolution'
@@ -32,6 +34,10 @@ export type ResolveProjectRuntimeContextArgs = {
   stage?: 'build' | 'runtime'
   timeoutMs?: number
   resolveSecrets?: scoped.ResolveBindingsFn
+  globalSecrets?: {
+    envVars: Record<string, string>
+    secretDeclarations: ProjectSecretDeclaration[]
+  }
 }
 
 export type ResolvedProjectRuntimeContext = {
@@ -162,23 +168,19 @@ async function resolveLinkedGitWorktreeRoot(
   if (!cwd?.trim() || knownRoots.length === 0) {
     return null
   }
-  const ci = process.platform === 'win32' || process.platform === 'darwin'
-  const toKey = (p: string): string =>
-    ci ? normalizeMatchPath(p).toLowerCase() : normalizeMatchPath(p)
-  const rootKeys = new Set(knownRoots.map(toKey))
-  const cwdKey = toKey(cwd)
-  if ([...rootKeys].some((k) => cwdKey === k || cwdKey.startsWith(k.endsWith('/') ? k : `${k}/`))) {
+  const canonicalCwd = await fs.realpath(cwd).catch(() => null)
+  if (!canonicalCwd) {
     return null
   }
-  for (let dir = path.resolve(cwd), prev = ''; dir !== prev; prev = dir, dir = path.dirname(dir)) {
-    const commonDir = await resolveGitCommonDirectory(dir).catch(() => null)
-    if (commonDir) {
-      return rootKeys.has(toKey(path.dirname(commonDir))) || rootKeys.has(toKey(commonDir))
-        ? dir
-        : null
-    }
+  const ci = process.platform === 'win32' || process.platform === 'darwin'
+  const canonicalRoots = (
+    await Promise.all(knownRoots.map((root) => fs.realpath(root).catch(() => null)))
+  ).filter((r): r is string => Boolean(r))
+  if (canonicalRoots.some((root) => isPathEqualOrDescendant(canonicalCwd, root, ci))) {
+    return null
   }
-  return null
+  const linked = await findVerifiedLinkedWorktreeForRoots(canonicalCwd, canonicalRoots, ci)
+  return linked?.worktreeRoot ?? null
 }
 
 export async function resolveProjectRuntimeContext(
@@ -191,52 +193,53 @@ export async function resolveProjectRuntimeContext(
   const projectId = args.projectId ?? setupForRepo?.projectId
   const project =
     store && projectId ? (store.getProjects().find((e) => e.id === projectId) ?? null) : null
-  if (!project || !store) {
-    return EMPTY_CONTEXT
-  }
   const stage = args.stage ?? 'runtime'
-  const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(store, project)
-  const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
+  const primaryMemberRepoIds = project && store ? resolvePrimaryMemberRepoIds(store, project) : []
+  const yamlRepoId = project && store ? (args.repoId ?? primaryMemberRepoIds[0]) : undefined
   const [yamlSecrets, globalSecrets] = await Promise.all([
-    readLocalOrcaYamlSecrets(store, yamlRepoId),
-    args.resolveSecrets
-      ? Promise.resolve({ envVars: {}, secretDeclarations: [] })
-      : scoped.readGlobalSecretsSafe()
+    project && store ? readLocalOrcaYamlSecrets(store, yamlRepoId) : Promise.resolve([]),
+    args.globalSecrets
+      ? Promise.resolve(args.globalSecrets)
+      : args.resolveSecrets
+        ? Promise.resolve({ envVars: {}, secretDeclarations: [] })
+        : scoped.readGlobalSecretsSafe()
   ])
-  const mergedDeclarations = mergeSecretDeclarations(
-    project.config?.secretDeclarations,
-    yamlSecrets
-  )
-  const targetRepo = args.repoId ? store.getRepo(args.repoId) : undefined
-  const targetHostId = targetRepo
-    ? execHost.getRepoExecutionHostId(targetRepo)
-    : setupForRepo
-      ? setupHostId(setupForRepo)
-      : execHost.LOCAL_EXECUTION_HOST_ID
-  const memberRepoIds = [
-    ...new Set([...primaryMemberRepoIds, ...(args.repoId ? [args.repoId] : [])])
-  ]
-  const baseRoots = [
-    ...new Set([
-      ...memberRepoIds
-        .map((id) => store.getRepo(id))
-        .filter((r): r is NonNullable<typeof r> =>
-          Boolean(r?.path && execHost.getRepoExecutionHostId(r) === targetHostId)
-        )
-        .map((r) => r.path),
-      ...store
-        .getProjectHostSetups()
-        .filter((s) => s.projectId === project.id && setupHostId(s) === targetHostId && s.path)
-        .map((s) => s.path!),
-      ...collectStoreWorktreeRoots(store, memberRepoIds, targetHostId)
-    ])
-  ]
-  const effectiveCwd = args.cwd ?? (yamlRepoId ? store.getRepo(yamlRepoId)?.path : undefined)
-  const linkedRoot =
-    targetHostId === execHost.LOCAL_EXECUTION_HOST_ID
-      ? await resolveLinkedGitWorktreeRoot(effectiveCwd, baseRoots)
-      : null
-  const projectRoots = linkedRoot ? [...new Set([...baseRoots, linkedRoot])] : baseRoots
+  const mergedDeclarations = project
+    ? mergeSecretDeclarations(project.config?.secretDeclarations, yamlSecrets)
+    : []
+  const effectiveCwd = args.cwd
+  let projectRoots: string[] = []
+  if (project && store) {
+    const targetRepo = args.repoId ? store.getRepo(args.repoId) : undefined
+    const targetHostId = targetRepo
+      ? execHost.getRepoExecutionHostId(targetRepo)
+      : setupForRepo
+        ? setupHostId(setupForRepo)
+        : execHost.LOCAL_EXECUTION_HOST_ID
+    const memberRepoIds = [
+      ...new Set([...primaryMemberRepoIds, ...(args.repoId ? [args.repoId] : [])])
+    ]
+    const baseRoots = [
+      ...new Set([
+        ...memberRepoIds
+          .map((id) => store.getRepo(id))
+          .filter((r): r is NonNullable<typeof r> =>
+            Boolean(r?.path && execHost.getRepoExecutionHostId(r) === targetHostId)
+          )
+          .map((r) => r.path),
+        ...store
+          .getProjectHostSetups()
+          .filter((s) => s.projectId === project.id && setupHostId(s) === targetHostId && s.path)
+          .map((s) => s.path!),
+        ...collectStoreWorktreeRoots(store, memberRepoIds, targetHostId)
+      ])
+    ]
+    const linkedRoot =
+      targetHostId === execHost.LOCAL_EXECUTION_HOST_ID
+        ? await resolveLinkedGitWorktreeRoot(effectiveCwd, baseRoots)
+        : null
+    projectRoots = linkedRoot ? [...new Set([...baseRoots, linkedRoot])] : baseRoots
+  }
   const { effectiveGlobalDeclarations, effectiveProjectDeclarations, suppressedSpecificity } =
     scoped.selectWinningLayeredDeclarationsForPrincipal({
       globalDeclarations: globalSecrets.secretDeclarations,
@@ -248,8 +251,8 @@ export async function resolveProjectRuntimeContext(
     })
   const layeredPlain = scoped.resolveLayeredPlainEnvVarsWithSpecificity({
     globalEnvVars: globalSecrets.envVars,
-    projectEnvVars: project.config?.envVars,
-    scopedEnvVars: project.config?.scopedEnvVars,
+    projectEnvVars: project?.config?.envVars,
+    scopedEnvVars: project?.config?.scopedEnvVars,
     cwd: effectiveCwd,
     projectRoots
   })
@@ -261,9 +264,9 @@ export async function resolveProjectRuntimeContext(
       resolvedSpecificity: {},
       suppressedSpecificity
     }).env,
-    mcpServers: { ...project.config?.mcpServers },
-    disabledSkills: { ...project.config?.disabledSkills },
-    instructionsPath: project.config?.instructionsPath ?? null,
+    mcpServers: { ...project?.config?.mcpServers },
+    disabledSkills: { ...project?.config?.disabledSkills },
+    instructionsPath: project?.config?.instructionsPath ?? null,
     primaryMemberRepoIds
   }
   if (effectiveProjectDeclarations.length === 0 && effectiveGlobalDeclarations.length === 0) {
@@ -271,10 +274,10 @@ export async function resolveProjectRuntimeContext(
   }
   const settled = await resolveWithOptionalTimeout(
     scoped.resolveLayeredSecrets({
-      projectId: project.id,
+      projectId: project?.id ?? '',
       projectDeclarations: effectiveProjectDeclarations,
       globalDeclarations: effectiveGlobalDeclarations,
-      connectors: project.config?.secretConnectors,
+      connectors: project?.config?.secretConnectors,
       stage,
       cwd: effectiveCwd,
       projectRoots,
@@ -284,7 +287,7 @@ export async function resolveProjectRuntimeContext(
   )
   if (settled.timedOut) {
     console.warn('[project-runtime-context] secret resolution timed out', {
-      projectId: project.id,
+      projectId: project?.id ?? null,
       principal: args.principal.kind,
       timeoutMs: args.timeoutMs
     })
@@ -300,13 +303,5 @@ export async function resolveProjectRuntimeContext(
     ...settled.value,
     suppressedSpecificity: { ...suppressedSpecificity, ...settled.value.suppressedSpecificity }
   })
-  if (missingRequiredSecrets.length > 0 || failedRequiredSecrets.length > 0) {
-    console.warn('[project-runtime-context] unresolved required secrets', {
-      projectId: project.id,
-      principal: args.principal.kind,
-      missingRequiredSecrets,
-      failedRequiredSecrets: failedRequiredSecrets.map((i) => i.name)
-    })
-  }
   return { ...baseResult, env, missingRequiredSecrets, failedRequiredSecrets }
 }

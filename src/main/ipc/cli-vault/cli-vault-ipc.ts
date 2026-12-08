@@ -91,7 +91,7 @@ export function registerLazyCliVaultHandlers(): void {
         setShieldCustomHomeSubpathsProvider(async () => {
           const listed = await cliVaultStore().list()
           if (!listed.ok) {
-            return []
+            throw new Error('Could not list CLI vault profiles for Shield custom paths.')
           }
           return listed.value
             .map((e) => (e.provider === 'custom' ? e.customConfig?.nativePath.trim() : undefined))

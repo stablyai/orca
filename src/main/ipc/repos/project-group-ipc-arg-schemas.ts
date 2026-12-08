@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { normalizeSecretPathScope } from '../../../shared/project/secrets/secret-scope-matching'
 import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
@@ -99,7 +100,13 @@ const ProjectSecretDeclarationIpcArgs = lazyZodSchema(() =>
     required: z.boolean().optional(),
     stage: z.enum(['build', 'runtime', 'both']).optional(),
     agentExposure: z.enum(['direct', 'sealed']).optional(),
-    pathScope: z.string().min(1).max(256).optional()
+    pathScope: z
+      .string()
+      .min(1)
+      .max(256)
+      .refine((v) => normalizeSecretPathScope(v) !== undefined, 'Invalid folder scope path')
+      .transform((v) => normalizeSecretPathScope(v))
+      .optional()
   })
 )
 

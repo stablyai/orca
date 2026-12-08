@@ -144,7 +144,7 @@ async function finalizeHostImport(
       warning = `Credentials were sealed into the vault, but the original files could not be removed from ${nativeDir}.`
     } else if (deletion.unwipedPaths.length > 0) {
       auditResult = 'imported-source-unzeroed'
-      warning = `Credentials were sealed and unlinked from ${nativeDir}, but hard-linked or symlinked entries were not zeroed in place: ${deletion.unwipedPaths.join(', ')}.`
+      warning = `Credentials were sealed and unlinked from ${nativeDir}, but some entries could not be overwritten in place (hard-linked, symlinked, or overwrite failed): ${deletion.unwipedPaths.join(', ')}.`
     } else {
       auditResult = 'imported-and-wiped-source'
     }

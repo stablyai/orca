@@ -50,7 +50,7 @@ export function AgentFileProtectionCard({
 }: AgentFileProtectionCardProps): React.JSX.Element {
   const t = useTranslate()
   const config = shield?.config ?? createDefaultAgentSecretShieldConfig()
-  const controlsDisabled = saving || shield === null
+  const controlsDisabled = saving || !shield?.config
   const [rulesOpen, setRulesOpen] = useState(true)
   const [homePathsOpen, setHomePathsOpen] = useState(false)
   const [newPattern, setNewPattern] = useState('')
@@ -62,18 +62,27 @@ export function AgentFileProtectionCard({
   const activeRuleCount = config.fileRules.filter((r) => r.enabled).length
 
   const updateRule = (id: string, patch: Partial<FileProtectionRule>): void => {
-    const nextRules = config.fileRules.map((rule) =>
+    if (!shield?.config) {
+      return
+    }
+    const nextRules = shield.config.fileRules.map((rule) =>
       rule.id === id ? { ...rule, ...patch } : rule
     )
     void onUpdateConfig({ fileRules: nextRules })
   }
 
   const removeRule = (id: string): void => {
-    const nextRules = config.fileRules.filter((rule) => rule.id !== id)
+    if (!shield?.config) {
+      return
+    }
+    const nextRules = shield.config.fileRules.filter((rule) => rule.id !== id)
     void onUpdateConfig({ fileRules: nextRules })
   }
 
   const addRule = (): void => {
+    if (!shield?.config) {
+      return
+    }
     const pattern = newPattern.trim()
     if (!pattern) {
       return
@@ -86,11 +95,14 @@ export function AgentFileProtectionCard({
       enabled: true
     }
     setNewPattern('')
-    void onUpdateConfig({ fileRules: [...config.fileRules, nextRule] })
+    void onUpdateConfig({ fileRules: [...shield.config.fileRules, nextRule] })
   }
 
   const toggleHomeSubpath = (subpath: string, enabled: boolean): void => {
-    const current = new Set(config.disabledHomeSubpaths)
+    if (!shield?.config) {
+      return
+    }
+    const current = new Set(shield.config.disabledHomeSubpaths)
     if (enabled) {
       current.delete(subpath)
     } else {

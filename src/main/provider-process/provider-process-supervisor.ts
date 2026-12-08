@@ -299,13 +299,12 @@ export function createProviderSpawnSpec(
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
-  const supervised = platform !== 'win32'
-  // Always synchronize Shield policy from disk in the spawning process (including daemon workers).
-  const effective = wrapLaunchWithAgentSecretShield(launch, { osSandbox: supervised })
+  const [supervised, cwd] = [platform !== 'win32', launch.cwd ?? process.cwd()]
+  const effective = wrapLaunchWithAgentSecretShield({ ...launch, cwd }, { osSandbox: supervised })
   const ownerArgs = [
     '--cli-input-fd7',
-    String(stdinEndGraceMs),
-    String(sigtermGraceMs),
+    `${stdinEndGraceMs}`,
+    `${sigtermGraceMs}`,
     lifetime,
     closeRequest,
     '--',
@@ -319,7 +318,7 @@ export function createProviderSpawnSpec(
     args: supervised ? ownerArgs : effective.args,
     command: effective.command,
     env: resolveProviderChildEnv(launch, baseEnv),
-    cwd: launch.cwd ?? process.cwd(),
+    cwd,
     detached: supervised,
     supervised,
     lifetime,

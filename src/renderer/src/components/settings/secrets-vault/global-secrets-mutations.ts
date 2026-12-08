@@ -39,9 +39,14 @@ export async function toggleGlobalSecretRow(row: SecretScopeRow): Promise<void> 
     const value = snapshot.envVars[row.name] ?? row.value
     const hadBinding = snapshot.bindings.some((b) => b.name === row.name)
     await window.api.cliVault.setGlobalSecretBinding({ name: row.name, literalValue: value })
+    const existingDecl = snapshot.secretDeclarations.find((d) => d.name === row.name)
+    const sealedDecl = {
+      ...(existingDecl ?? { name: row.name, required: false }),
+      agentExposure: 'sealed' as const
+    }
     const nextDecls = [
       ...snapshot.secretDeclarations.filter((d) => d.name !== row.name),
-      { name: row.name, required: false, agentExposure: 'sealed' as const }
+      sealedDecl
     ]
     try {
       await window.api.cliVault.saveGlobalSecretDeclarations({ declarations: nextDecls })

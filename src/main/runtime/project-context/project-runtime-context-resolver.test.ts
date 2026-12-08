@@ -287,4 +287,49 @@ describe('resolveProjectRuntimeContext', () => {
       await fs.rm(tmpDir, { recursive: true, force: true })
     }
   })
+
+  it('applies Global plain vars and eligible Global secrets when no project resolves', async () => {
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async (ref) => `val:${ref}`
+    })
+    const result = await resolveProjectRuntimeContext({
+      store: undefined,
+      principal: { kind: 'agent' },
+      resolveSecrets: (args) =>
+        resolver.resolve({
+          projectId: args.projectId,
+          declarations: args.declarations,
+          stage: args.stage,
+          bindings: [
+            {
+              projectId: '__global__',
+              hostId: 'local',
+              name: 'DIRECT_TOKEN',
+              value: { kind: 'host-vault', sealedRef: 'ref-direct' },
+              updatedAt: 1
+            },
+            {
+              projectId: '__global__',
+              hostId: 'local',
+              name: 'SEALED_TOKEN',
+              value: { kind: 'host-vault', sealedRef: 'ref-sealed' },
+              updatedAt: 1
+            }
+          ]
+        }),
+      globalSecrets: {
+        envVars: { GLOBAL_PLAIN: 'hello-world' },
+        secretDeclarations: [
+          { name: 'DIRECT_TOKEN', required: true, agentExposure: 'direct' },
+          { name: 'SEALED_TOKEN', required: true, agentExposure: 'sealed' }
+        ]
+      }
+    })
+    expect(result.project).toBeNull()
+    expect(result.env).toEqual({
+      GLOBAL_PLAIN: 'hello-world',
+      DIRECT_TOKEN: 'val:ref-direct'
+    })
+    expect(result.missingRequiredSecrets).toEqual([])
+  })
 })

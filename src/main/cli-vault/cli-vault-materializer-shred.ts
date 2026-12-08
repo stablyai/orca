@@ -9,8 +9,14 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { CLI_VAULT_MAX_FILE_BYTES } from '../../shared/cli-vault/cli-vault-types'
-import { isSafeVaultRelativePath } from './cli-vault-file'
-import { clearPendingCleanupDir, markPendingCleanupDir } from './cli-vault-materializer-cleanup'
+import {
+  clearPendingCleanupDir,
+  markPendingCleanupDir,
+  secureDeleteHostCredentialFiles,
+  type ApprovedBaseIdentity
+} from './cli-vault-materializer-cleanup'
+
+export { secureDeleteHostCredentialFiles }
 import {
   isErrnoCode,
   isPathWithinBase,
@@ -99,7 +105,20 @@ async function zeroAndRemoveInPinnedDir(
             if (!boundOk || !sameNode) {
               return { removed: false, zeroed: false }
             }
-            await handle.write(Buffer.alloc(fdInfo.size, 0), 0, fdInfo.size, 0)
+            const zeros = Buffer.alloc(fdInfo.size, 0)
+            let written = 0
+            while (written < fdInfo.size) {
+              const { bytesWritten } = await handle.write(
+                zeros,
+                written,
+                fdInfo.size - written,
+                written
+              )
+              if (bytesWritten <= 0) {
+                throw new Error('Incomplete overwrite while zeroing credential file.')
+              }
+              written += bytesWritten
+            }
             await handle.sync()
             zeroed = true
           }
@@ -236,26 +255,41 @@ async function shredSubdirectory(
 
 export async function shredDirectory(
   dirPath: string,
-  allowedBaseDir: string
+  allowedBaseDir: string,
+  expectedBaseIdentity?: ApprovedBaseIdentity
 ): Promise<ShredDirectoryResult> {
   if (!isPathWithinBase(dirPath, allowedBaseDir)) {
+    clearPendingCleanupDir(dirPath)
     return { removed: false, dirPath, error: 'Cleanup path escapes allowed base directory.' }
   }
   let realBase: string
+  let baseIdentity: ApprovedBaseIdentity
   try {
     realBase = await realpath(allowedBaseDir)
+    const baseStat = await lstat(realBase)
+    baseIdentity = { realBase, dev: baseStat.dev, ino: baseStat.ino }
   } catch (error) {
     if (isErrnoCode(error, 'ENOENT')) {
       clearPendingCleanupDir(dirPath)
       return { removed: true, dirPath }
     }
-    markPendingCleanupDir(dirPath)
+    markPendingCleanupDir(dirPath, allowedBaseDir, expectedBaseIdentity ?? null)
     return { removed: false, dirPath, error: String(error) }
+  }
+  if (
+    expectedBaseIdentity &&
+    (baseIdentity.realBase !== expectedBaseIdentity.realBase ||
+      (expectedBaseIdentity.ino > 0 &&
+        (baseIdentity.dev !== expectedBaseIdentity.dev ||
+          baseIdentity.ino !== expectedBaseIdentity.ino)))
+  ) {
+    clearPendingCleanupDir(dirPath)
+    return { removed: false, dirPath, error: 'Cleanup base directory identity changed.' }
   }
   const shredErr = await shredSubdirectory(dirPath, realBase)
   try {
     await lstat(dirPath)
-    markPendingCleanupDir(dirPath)
+    markPendingCleanupDir(dirPath, allowedBaseDir, expectedBaseIdentity ?? baseIdentity)
     return {
       removed: false,
       dirPath,
@@ -266,51 +300,7 @@ export async function shredDirectory(
       clearPendingCleanupDir(dirPath)
       return { removed: true, dirPath }
     }
-    markPendingCleanupDir(dirPath)
+    markPendingCleanupDir(dirPath, allowedBaseDir, expectedBaseIdentity ?? baseIdentity)
     return { removed: false, dirPath, error: shredErr ?? String(error) }
   }
-}
-
-export async function secureDeleteHostCredentialFiles(
-  rootDir: string,
-  relPaths: readonly string[]
-): Promise<SecureDeleteResult> {
-  let info
-  try {
-    info = await lstat(rootDir)
-  } catch (error) {
-    if (isErrnoCode(error, 'ENOENT')) {
-      return { removedAll: true, remainingPaths: [], unwipedPaths: [] }
-    }
-    return { removedAll: false, remainingPaths: [rootDir], unwipedPaths: [] }
-  }
-  if (info.isSymbolicLink()) {
-    await zeroAndRemoveFile(rootDir, path.dirname(rootDir))
-    return {
-      removedAll: false,
-      remainingPaths: [rootDir],
-      unwipedPaths: [rootDir],
-      symlinkedRoot: true
-    }
-  }
-  if (info.isFile()) {
-    const res = await zeroAndRemoveFile(rootDir, path.dirname(rootDir))
-    const unwipedPaths = res.removed && res.skippedZeroReason === 'hard-linked' ? [rootDir] : []
-    return { removedAll: res.removed, remainingPaths: res.removed ? [] : [rootDir], unwipedPaths }
-  }
-  const remainingPaths: string[] = []
-  const unwipedPaths: string[] = []
-  for (const rel of relPaths) {
-    if (!isSafeVaultRelativePath(rel)) {
-      continue
-    }
-    const target = path.join(rootDir, ...rel.split('/'))
-    const res = await zeroAndRemoveFile(target, rootDir)
-    if (!res.removed) {
-      remainingPaths.push(rel)
-    } else if (res.skippedZeroReason === 'hard-linked' || res.skippedZeroReason === 'symlink') {
-      unwipedPaths.push(rel)
-    }
-  }
-  return { removedAll: remainingPaths.length === 0, remainingPaths, unwipedPaths }
 }

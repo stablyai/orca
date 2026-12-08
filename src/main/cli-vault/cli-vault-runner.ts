@@ -97,6 +97,7 @@ export async function runCliProfileForAgent(
   const audited = browserPasswordAgentAuditCaller(caller.rpc, caller.agentSessionId, caller.bot)
   const found = await deps.store.byName(input.profile)
   if (!found.ok) {
+    const isMissing = found.reason === 'not-found'
     await deps.audit.append({
       at: deps.now(),
       entryId: null,
@@ -105,12 +106,17 @@ export async function runCliProfileForAgent(
       caller: audited,
       action: 'cli-run',
       approval: 'none',
-      result: 'no_profile'
+      result: isMissing ? 'no_profile' : 'vault_unavailable'
     })
-    return {
-      status: 'no_profile',
-      detail: `No vaulted CLI profile named "${input.profile}". Run \`orca cli list\`.`
-    }
+    return isMissing
+      ? {
+          status: 'no_profile',
+          detail: `No vaulted CLI profile named "${input.profile}". Run \`orca cli list\`.`
+        }
+      : {
+          status: 'failed',
+          detail: 'Orca could not read its CLI vault.'
+        }
   }
   const entry = found.value
   if (entry.accessMode === 'never') {
@@ -131,7 +137,7 @@ export async function runCliProfileForAgent(
   }
 
   const projects = deps.listProjects ? deps.listProjects() : []
-  const scopeCheck = checkCliVaultScope(entry.scope, input.cwd, projects)
+  const scopeCheck = await checkCliVaultScope(entry.scope, input.cwd, projects)
   if (!scopeCheck.allowed) {
     await deps.audit.append({
       at: deps.now(),
@@ -196,7 +202,7 @@ export async function runCliProfileForAgent(
   }
 
   const admissionProjects = deps.listProjects ? deps.listProjects() : []
-  const admissionScope = checkCliVaultScope(entry.scope, input.cwd, admissionProjects)
+  const admissionScope = await checkCliVaultScope(entry.scope, input.cwd, admissionProjects)
   if (!admissionScope.allowed) {
     await deps.audit.append({
       at: deps.now(),

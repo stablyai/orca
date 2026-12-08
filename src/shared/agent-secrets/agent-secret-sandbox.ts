@@ -288,9 +288,18 @@ export async function wrapCommandInAgentSecretSandbox(
   if (!status.available) {
     return { ok: false, detail: status.detail }
   }
-  const workspaceHard = options.cwd
-    ? scanWorkspaceProtectedFilesSync(options.cwd, config.fileRules).hardEntries
-    : []
+  const workspaceScan = options.cwd
+    ? scanWorkspaceProtectedFilesSync(options.cwd, config.fileRules)
+    : null
+  const hasHardRules = config.fileRules.some((r) => r.enabled && r.mode === 'hard')
+  if (hasHardRules && workspaceScan?.truncated) {
+    return {
+      ok: false,
+      detail:
+        'Workspace scan hit the file-protection traversal limit; Hard isolation cannot guarantee coverage of omitted paths.'
+    }
+  }
+  const workspaceHard = workspaceScan?.hardEntries ?? []
   if (status.backend === 'bubblewrap') {
     const homeEntries = await collectSensitiveCredentialEntries({
       orcaVaultDirs,

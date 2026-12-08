@@ -1,6 +1,7 @@
 import { app } from 'electron'
-import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { VaultScope } from '../../shared/agent-secrets/vault-scope'
 import type { CliVaultEntry } from '../../shared/cli-vault/cli-vault-types'
 import type { Project } from '../../shared/project/project-types'
@@ -14,6 +15,10 @@ import { hasProfileStateDatabaseFiles } from '../persistence/profile-state/datab
 import { readProfileStateParsedSnapshot } from '../persistence/profile-state/documents/profile-state-documents'
 import Database from '../sqlite/sync-database'
 import { projectRootsOf } from './project-secrets-project-match'
+import {
+  findVerifiedLinkedWorktreeForRoots,
+  isPathEqualOrDescendant
+} from './verified-git-worktree'
 
 let liveProjectsProvider: (() => readonly Project[]) | null = null
 
@@ -58,9 +63,9 @@ function isCaseInsensitivePlatform(platform: NodeJS.Platform = process.platform)
   return platform === 'win32' || platform === 'darwin'
 }
 
-function resolveCanonicalPath(targetPath: string): string | null {
+async function resolveCanonicalPath(targetPath: string): Promise<string | null> {
   try {
-    return realpathSync(targetPath)
+    return await realpath(targetPath)
   } catch {
     return null
   }
@@ -71,127 +76,35 @@ function normalizeComparablePath(p: string, caseInsensitive: boolean): string {
   return caseInsensitive ? norm.toLowerCase() : norm
 }
 
-function isPathEqualOrDescendant(
-  candidate: string,
-  root: string,
-  caseInsensitive: boolean
-): boolean {
-  const c = normalizeComparablePath(candidate, caseInsensitive)
-  const r = normalizeComparablePath(root, caseInsensitive)
-  const prefix = r.endsWith('/') ? r : `${r}/`
-  return c === r || c.startsWith(prefix)
-}
-
-type VerifiedLinkedWorktree = {
-  worktreeRoot: string
-  owningRepoRoots: string[]
-}
-
-/**
- * Resolves a verified git linked worktree enclosing `resolvedCwd`. Requires the owning
- * repo's `<gitdir>/gitdir` back-pointer to match `<worktreeRoot>/.git` so arbitrary
- * directories cannot spoof membership in a project.
- */
-function resolveVerifiedLinkedWorktree(
+async function resolveProjectRealRoots(
+  project: Project,
   resolvedCwd: string,
   caseInsensitive: boolean
-): VerifiedLinkedWorktree | null {
-  let dir = resolvedCwd
-  while (true) {
-    try {
-      const gitPath = join(dir, '.git')
-      const st = statSync(gitPath)
-      if (st.isDirectory()) {
-        return null
-      }
-      if (st.isFile()) {
-        const match = /^gitdir:\s*(.+)$/m.exec(readFileSync(gitPath, 'utf8'))
-        if (!match?.[1]) {
-          return null
-        }
-        const gitDir = resolveCanonicalPath(resolve(dir, match[1].trim()))
-        if (!gitDir) {
-          return null
-        }
-        const backRaw = readFileSync(join(gitDir, 'gitdir'), 'utf8').trim()
-        const backGitFile = backRaw ? resolveCanonicalPath(resolve(gitDir, backRaw)) : null
-        const canonicalGitFile = resolveCanonicalPath(gitPath)
-        if (
-          !backGitFile ||
-          !canonicalGitFile ||
-          normalizeComparablePath(backGitFile, caseInsensitive) !==
-            normalizeComparablePath(canonicalGitFile, caseInsensitive)
-        ) {
-          return null
-        }
-        let rawCommon: string | null = null
-        try {
-          const commonRel = readFileSync(join(gitDir, 'commondir'), 'utf8').trim()
-          if (commonRel) {
-            rawCommon = resolve(gitDir, commonRel)
-          }
-        } catch {
-          if (basename(dirname(gitDir)) === 'worktrees') {
-            rawCommon = dirname(dirname(gitDir))
-          }
-        }
-        const commonGitDir = rawCommon ? resolveCanonicalPath(rawCommon) : null
-        if (!commonGitDir) {
-          return null
-        }
-        const owningRepoRoots: string[] = []
-        const parentRepo = resolveCanonicalPath(dirname(commonGitDir))
-        if (parentRepo) {
-          owningRepoRoots.push(parentRepo)
-        }
-        if (basename(commonGitDir) !== '.git') {
-          owningRepoRoots.push(commonGitDir)
-        }
-        return owningRepoRoots.length > 0 ? { worktreeRoot: dir, owningRepoRoots } : null
-      }
-    } catch {
-      // Not a git root; continue walking up.
-    }
-    const parent = dirname(dir)
-    if (parent === dir) {
-      return null
-    }
-    dir = parent
-  }
-}
-
-function resolveProjectRealRoots(
-  project: Project,
-  linkedWorktree: VerifiedLinkedWorktree | null,
-  caseInsensitive: boolean
-): string[] {
+): Promise<string[]> {
   const out: string[] = []
   for (const root of projectRootsOf(project)) {
-    const resolved = resolveCanonicalPath(root)
+    const resolved = await resolveCanonicalPath(root)
     if (resolved) {
       out.push(resolved)
     }
   }
-  if (linkedWorktree) {
-    const ownerKeys = new Set(
-      linkedWorktree.owningRepoRoots.map((r) => normalizeComparablePath(r, caseInsensitive))
-    )
-    if (out.some((root) => ownerKeys.has(normalizeComparablePath(root, caseInsensitive)))) {
-      out.push(linkedWorktree.worktreeRoot)
+  if (!out.some((root) => isPathEqualOrDescendant(resolvedCwd, root, caseInsensitive))) {
+    const linked = await findVerifiedLinkedWorktreeForRoots(resolvedCwd, out, caseInsensitive)
+    if (linked) {
+      out.push(linked.worktreeRoot)
     }
   }
   return out
 }
 
-function findProjectByCwd(
+async function findProjectByCwd(
   projects: readonly Project[],
   resolvedCwd: string,
-  caseInsensitive: boolean,
-  linkedWorktree: VerifiedLinkedWorktree | null
-): Project | null {
+  caseInsensitive: boolean
+): Promise<Project | null> {
   let best: { project: Project; len: number } | null = null
   for (const project of projects) {
-    for (const root of resolveProjectRealRoots(project, linkedWorktree, caseInsensitive)) {
+    for (const root of await resolveProjectRealRoots(project, resolvedCwd, caseInsensitive)) {
       const comparableRoot = normalizeComparablePath(root, caseInsensitive)
       if (
         isPathEqualOrDescendant(resolvedCwd, root, caseInsensitive) &&
@@ -234,12 +147,12 @@ export type CliVaultScopeCheckResult =
  * Validates that the caller's real working directory satisfies a vaulted CLI profile's scope.
  * Global profiles always pass; project and folder scopes resolve symlinks and fail closed.
  */
-export function checkCliVaultScope(
+export async function checkCliVaultScope(
   scope: VaultScope | undefined,
   cwd: string | undefined,
   projects: readonly Project[],
   platform: NodeJS.Platform = process.platform
-): CliVaultScopeCheckResult {
+): Promise<CliVaultScopeCheckResult> {
   if (!scope || scope.kind === 'global') {
     return { allowed: true }
   }
@@ -249,7 +162,7 @@ export function checkCliVaultScope(
       reason: `Profile is restricted to ${scope.kind} scope and requires a matching workspace cwd.`
     }
   }
-  const resolvedCwd = resolveCanonicalPath(cwd)
+  const resolvedCwd = await resolveCanonicalPath(cwd)
   if (!resolvedCwd) {
     return {
       allowed: false,
@@ -257,10 +170,9 @@ export function checkCliVaultScope(
     }
   }
   const caseInsensitive = isCaseInsensitivePlatform(platform)
-  const linkedWorktree = resolveVerifiedLinkedWorktree(resolvedCwd, caseInsensitive)
 
   if (scope.kind === 'project') {
-    const matched = findProjectByCwd(projects, resolvedCwd, caseInsensitive, linkedWorktree)
+    const matched = await findProjectByCwd(projects, resolvedCwd, caseInsensitive)
     if (matched && matched.id === scope.projectId) {
       return { allowed: true, resolvedCwd }
     }
@@ -277,7 +189,7 @@ export function checkCliVaultScope(
       matchResolvedFolderScope(
         resolvedCwd,
         scope.pathScope,
-        resolveProjectRealRoots(project, linkedWorktree, caseInsensitive),
+        await resolveProjectRealRoots(project, resolvedCwd, caseInsensitive),
         caseInsensitive
       )
     ) {
@@ -289,9 +201,9 @@ export function checkCliVaultScope(
       reason: `Profile is restricted to folder "${scope.pathScope}" in project "${label}".`
     }
   }
-  const allRoots = projects.flatMap((p) =>
-    resolveProjectRealRoots(p, linkedWorktree, caseInsensitive)
-  )
+  const allRoots = (
+    await Promise.all(projects.map((p) => resolveProjectRealRoots(p, resolvedCwd, caseInsensitive)))
+  ).flat()
   if (matchResolvedFolderScope(resolvedCwd, scope.pathScope, allRoots, caseInsensitive)) {
     return { allowed: true, resolvedCwd }
   }

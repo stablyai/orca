@@ -222,8 +222,12 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     const seq = ++readinessSeqRef.current
     setCheckingReadiness(true)
     setCheckError(null)
+    const scopedDeclarations = declarations.map((decl) => ({
+      ...decl,
+      name: scopedSecretBindingKey(decl.name, decl.pathScope)
+    }))
     void checkProjectSecretsReadiness(
-      { projectId: project.id, declarations, fresh: true },
+      { projectId: project.id, declarations: scopedDeclarations, fresh: true },
       activeHostId
     ).then(
       (result) => {

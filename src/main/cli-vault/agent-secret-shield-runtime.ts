@@ -6,13 +6,17 @@ import * as sandbox from '../../shared/agent-secrets/agent-secret-sandbox'
 import * as fileRules from '../../shared/agent-secrets/file-protection-rules'
 import * as toolGuard from '../../shared/agent-secrets/file-protection-tool-guard'
 import { rememberKnownSecretValue } from '../../shared/observability/known-secret-values'
-import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { writePrivateSecretStoreFile } from '../credentials/project-secrets/project-secret-sealing'
-import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
+import {
+  normalizeCustomSubpaths,
+  persistRuntimePathsBestEffort,
+  readMtimeSync,
+  readRuntimePathsFromDiskSync,
+  SHIELD_SETTINGS_FILE,
+  shieldFilePath
+} from './agent-secret-shield-paths'
 import { syncFileProtectionHooks } from './file-protection-hook-installer'
 
-const SHIELD_SETTINGS_FILE = path.join('cli-vault', 'shield-settings.json')
-const SHIELD_RUNTIME_PATHS_FILE = path.join('cli-vault', 'shield-runtime-paths.json')
 const MAX_SCRUB_FILE_BYTES = 256 * 1024
 const SCRUB_PRIME_TTL_MS = 30_000
 
@@ -41,57 +45,12 @@ const enqueueHookSync = (settingsFile: string): Promise<void> => {
   return run
 }
 
-function shieldFilePath(relativePath: string): string | null {
-  try {
-    return path.join(getProfileUserDataPath(), relativePath)
-  } catch {
-    const envPath = process.env.ORCA_USER_DATA_PATH?.trim()
-    return envPath ? path.join(path.resolve(envPath), relativePath) : null
-  }
-}
-
 function effectiveVaultDirs(explicitDirs: readonly string[] = []): string[] {
   if (explicitDirs.length > 0 || snapshot.orcaVaultDirs.length > 0) {
     return explicitDirs.length > 0 ? [...explicitDirs] : snapshot.orcaVaultDirs
   }
   const [cliDir, apiDir] = [shieldFilePath('cli-vault'), shieldFilePath('api-keys')]
   return cliDir && apiDir ? [cliDir, apiDir] : []
-}
-
-function normalizeCustomSubpaths(values: readonly unknown[]): string[] {
-  const out = new Set<string>()
-  for (const v of values) {
-    if (typeof v === 'string' && sandbox.isSafeRelativeHomeSubpath(v.trim())) {
-      out.add(v.trim())
-    }
-  }
-  return [...out].sort()
-}
-
-function readRuntimePathsFromDiskSync(): void {
-  const filePath = shieldFilePath(SHIELD_RUNTIME_PATHS_FILE)
-  const mtimeMs = filePath ? readMtimeSync(filePath) : null
-  if (!filePath || mtimeMs === null || snapshot.runtimePathsMtimeMs === mtimeMs) {
-    return
-  }
-  try {
-    const raw = fsSync.readFileSync(filePath, 'utf8')
-    const rec = JSON.parse(raw) as Record<string, unknown> | null
-    if (rec && typeof rec === 'object') {
-      if (Array.isArray(rec.orcaVaultDirs)) {
-        snapshot.orcaVaultDirs = rec.orcaVaultDirs.filter(
-          (v): v is string => typeof v === 'string' && v.trim().length > 0
-        )
-      }
-      if (Array.isArray(rec.customHomeSubpaths)) {
-        snapshot.customHomeSubpaths = normalizeCustomSubpaths(rec.customHomeSubpaths)
-      }
-    }
-    snapshot.runtimePathsMtimeMs = mtimeMs
-    snapshot.lastPersistedRuntimePathsJson = raw
-  } catch {
-    // Optional cross-process cache; built-in defaults still apply.
-  }
 }
 
 export function syncAgentSecretShieldRuntimeSync(options: { probeBackend?: boolean } = {}): void {
@@ -115,17 +74,9 @@ export function syncAgentSecretShieldRuntimeSync(options: { probeBackend?: boole
       }
     }
   }
-  readRuntimePathsFromDiskSync()
+  readRuntimePathsFromDiskSync(snapshot)
   if (options.probeBackend && snapshot.config.enabled && snapshot.backend === 'none') {
     snapshot.backend = sandbox.probeAgentSecretSandboxBackendSync()
-  }
-}
-
-const readMtimeSync = (filePath: string): number | null => {
-  try {
-    return fsSync.statSync(filePath, { throwIfNoEntry: false })?.mtimeMs ?? null
-  } catch {
-    return null
   }
 }
 
@@ -142,31 +93,6 @@ async function collectRegisteredCustomHomeSubpaths(): Promise<string[]> {
     return normalizeCustomSubpaths(await customHomeSubpathsProvider())
   } catch {
     return snapshot.customHomeSubpaths
-  }
-}
-
-async function persistRuntimePathsBestEffort(
-  orcaVaultDirs: readonly string[],
-  customHomeSubpaths: readonly string[],
-  generation: number
-): Promise<void> {
-  const filePath = shieldFilePath(SHIELD_RUNTIME_PATHS_FILE)
-  if (!filePath) {
-    return
-  }
-  const serialized = JSON.stringify({ orcaVaultDirs, customHomeSubpaths }, null, 2)
-  try {
-    await inCredentialFileOrder(filePath, async () => {
-      const unchanged = serialized === snapshot.lastPersistedRuntimePathsJson
-      if (generation !== refreshGeneration || unchanged) {
-        return
-      }
-      await writePrivateSecretStoreFile(filePath, serialized)
-      snapshot.lastPersistedRuntimePathsJson = serialized
-      snapshot.runtimePathsMtimeMs = readMtimeSync(filePath)
-    })
-  } catch {
-    // Best-effort cross-process cache; never fail status checks.
   }
 }
 
@@ -234,7 +160,12 @@ export async function refreshAgentSecretShieldRuntime(
   if (generation === refreshGeneration) {
     snapshot.orcaVaultDirs = resolvedVaultDirs
     snapshot.customHomeSubpaths = customHomeSubpaths
-    void persistRuntimePathsBestEffort(resolvedVaultDirs, customHomeSubpaths, generation)
+    void persistRuntimePathsBestEffort(
+      snapshot,
+      resolvedVaultDirs,
+      customHomeSubpaths,
+      () => generation === refreshGeneration
+    )
   }
   const cfg = snapshot.config
   const [status, entries] = await Promise.all([
@@ -305,9 +236,26 @@ export function wrapLaunchWithAgentSecretShield<
     extraHomeSubpaths: snapshot.customHomeSubpaths
   })
   snapshot.hiddenEntries = liveHomeEntries
-  const hardEntries = launch.cwd
-    ? sandbox.scanWorkspaceProtectedFilesSync(launch.cwd, cfg.fileRules).hardEntries
-    : []
+  const workspaceScan = launch.cwd
+    ? sandbox.scanWorkspaceProtectedFilesSync(launch.cwd, cfg.fileRules)
+    : null
+  const hasHardRules = cfg.fileRules.some((r) => r.enabled && r.mode === 'hard')
+  const hardEntries = [...(workspaceScan?.hardEntries ?? [])]
+  if (hasHardRules && launch.cwd && workspaceScan?.truncated) {
+    const rootAbs = path.resolve(launch.cwd)
+    const canCoverSubdirs =
+      workspaceScan.omittedDirs.length > 0 &&
+      workspaceScan.omittedDirs.every((dir) => path.resolve(dir) !== rootAbs)
+    if (canCoverSubdirs) {
+      for (const dir of workspaceScan.omittedDirs) {
+        hardEntries.push({ path: dir, isFile: false })
+      }
+    } else {
+      throw new Error(
+        `Hard Agent File Protection scan was truncated for "${rootAbs}"; refusing to launch with incomplete Hard isolation.`
+      )
+    }
+  }
   const allEntries = [...liveHomeEntries, ...hardEntries]
   if (allEntries.length === 0) {
     return launch

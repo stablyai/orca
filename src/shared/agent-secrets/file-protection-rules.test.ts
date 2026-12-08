@@ -129,6 +129,23 @@ describe('file-protection-rules', () => {
         DEFAULT_FILE_PROTECTION_RULES
       ).allowed
     ).toBe(true)
+
+    // Shell wrappers, background &, substitutions, subshells, compound keywords, and env -S must be blocked.
+    for (const cmd of [
+      'env cat apps/api/.env',
+      "bash -c 'cat apps/api/.env'",
+      'sleep 0 & cat apps/api/.env',
+      'echo $(cat apps/api/.env)',
+      'echo `cat apps/api/.env`',
+      'if true; then cat apps/api/.env; fi',
+      '(cat apps/api/.env)',
+      '{ cat apps/api/.env; }',
+      "env -S 'cat apps/api/.env'"
+    ]) {
+      expect(
+        evaluateAgentToolFileAccess('Bash', { command: cmd }, DEFAULT_FILE_PROTECTION_RULES).allowed
+      ).toBe(false)
+    }
   })
 
   it('extracts secret-like values from .env while ignoring booleans, ports, and localhost URLs', () => {

@@ -88,7 +88,7 @@ export function ProjectSecretsSection({
 
   const bindingByName = new Map(state.bindings.map((b) => [b.name, b]))
   const checkedEntries = state.declarations
-    .map((decl) => state.readinessByName[decl.name])
+    .map((decl) => state.readinessByName[scopedSecretBindingKey(decl.name, decl.pathScope)])
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
   const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
   const hasChecked = checkedEntries.length > 0
@@ -139,6 +139,7 @@ export function ProjectSecretsSection({
         batch,
         project,
         latestConfig: getLatestConfig(),
+        getLatestConfig,
         updateProject,
         saveBinding: state.saveBinding,
         hostId: state.activeHostId,
@@ -341,7 +342,7 @@ export function ProjectSecretsSection({
                     key={bindingKey}
                     name={decl.name}
                     summary={bindingByName.get(bindingKey)}
-                    readiness={state.readinessByName[decl.name]}
+                    readiness={state.readinessByName[bindingKey]}
                     hasChecked={hasChecked}
                     isYamlDeclared={!decl.pathScope && state.yamlSecretNames.has(decl.name)}
                     agentExposure={decl.agentExposure ?? 'direct'}

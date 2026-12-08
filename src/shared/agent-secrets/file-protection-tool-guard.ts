@@ -1,10 +1,20 @@
 /**
  * PreToolUse inspector for Hybrid Agent File Protection (`soft-scrub` & `hard` rules).
  * Blocks direct AI read, write, edit, copy, rename/move, symlink, archive, and delete operations
- * targeting protected files, while letting normal app/test/service commands (`npm run start:dev`,
- * `pnpm test:e2e`, etc.) run unobstructed so `.env`-based apps keep working.
+ * targeting protected files, while letting normal app/test/service commands run unobstructed.
  */
+import fs from 'node:fs'
+import path from 'node:path'
 import { evaluateFileProtectionPath, type FileProtectionRule } from './file-protection-rules'
+import { findProtectedDescendantSync, hasRecursiveFlag } from './file-protection-descendant-scan'
+import {
+  NESTED_SHELLS,
+  SHELL_COMPOUND_KEYWORDS,
+  SHELL_WRAPPERS,
+  splitShellSegments,
+  tokenizeShellSegment,
+  WRAPPER_VALUE_OPTIONS
+} from './shell-command-parser'
 
 const FILE_TOOL_NAMES = new Set(
   'read read_file view_file edit edit_file multiedit write write_file create_file delete_file remove_file move_file rename_file copy_file patch_file apply_patch notebookedit grep grep_search glob find_by_name replace_file_content multi_replace_file_content'.split(
@@ -19,111 +29,13 @@ const FILE_INPUT_KEYS =
     ' '
   )
 
-const SHELL_WRAPPERS = new Set(['env', 'command', 'nohup', 'sudo', 'time', 'xargs'])
-const NESTED_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
-const MAX_SHELL_SEGMENTS = 32
-const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
-  env: new Set(['-u', '--unset', '-C', '--chdir']),
-  sudo: new Set(
-    '-u --user -g --group -h --host -p --prompt -r --role -t --type -C --close-from -D --chdir -R --chroot -T --command-timeout -U --other-user'.split(
-      ' '
-    )
-  ),
-  xargs: new Set(
-    '-a --arg-file -d --delimiter -E -e -I -i -L -l --max-lines -n --max-args -P --max-procs -s --max-chars --process-slot-var'.split(
-      ' '
-    )
-  ),
-  time: new Set(['-f', '--format', '-o', '--output'])
-}
-
 const SHELL_PROTECTED_COMMANDS = new Set(
-  'cat head tail less more bat nl tac rev grep egrep fgrep rg ag ack sed awk gawk cut sort uniq wc strings xxd od hexdump base64 source . cp mv ln install rsync tar zip unzip gzip bzip2 xz dd scp sftp curl wget rm unlink shred truncate chmod chown touch tee git code vi vim nano python python3 node perl ruby php'.split(
+  'cat head tail less more bat nl tac rev grep egrep fgrep rg ag ack sed awk gawk cut sort uniq wc strings xxd od hexdump base64 source . cp mv ln install rsync tar zip unzip gzip bzip2 xz dd scp sftp curl wget rm unlink shred truncate chmod chown touch tee git code vi vim nano python python3 node perl ruby php find'.split(
     ' '
   )
 )
 
-function splitShellSegments(commandStr: string): string[] {
-  const segments: string[] = []
-  let current = ''
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < commandStr.length; i += 1) {
-    const ch = commandStr[i]!
-    if (quote) {
-      if (ch === quote) {
-        quote = null
-      } else if (ch === '\\' && quote === '"' && i + 1 < commandStr.length) {
-        current += ch + commandStr[++i]!
-        continue
-      }
-      current += ch
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      current += ch
-      continue
-    }
-    if (ch === '\\' && i + 1 < commandStr.length) {
-      current += ch + commandStr[++i]!
-      continue
-    }
-    const next = commandStr[i + 1]
-    if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
-      segments.push(current)
-      current = ''
-      i += 1
-      continue
-    }
-    if (ch === ';' || ch === '|' || ch === '\n') {
-      segments.push(current)
-      current = ''
-      continue
-    }
-    current += ch
-  }
-  segments.push(current)
-  return segments
-}
-
-function tokenizeShellSegment(segment: string): string[] {
-  const tokens: string[] = []
-  let current = ''
-  let quote: '"' | "'" | null = null
-  for (let i = 0; i < segment.length; i += 1) {
-    const ch = segment[i]!
-    if (quote) {
-      if (ch === quote) {
-        quote = null
-      } else if (ch === '\\' && quote === '"' && i + 1 < segment.length) {
-        current += segment[++i]!
-      } else {
-        current += ch
-      }
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-      continue
-    }
-    if (/\s/.test(ch)) {
-      if (current) {
-        tokens.push(current)
-        current = ''
-      }
-      continue
-    }
-    if (ch === '\\' && i + 1 < segment.length) {
-      current += segment[++i]!
-      continue
-    }
-    current += ch
-  }
-  if (current) {
-    tokens.push(current)
-  }
-  return tokens
-}
+const MAX_SHELL_SEGMENTS = 32
 
 function extractCommandString(input: unknown): string | null {
   if (typeof input === 'string') {
@@ -139,6 +51,19 @@ function extractCommandString(input: unknown): string | null {
     }
   }
   return null
+}
+
+function extractCwdFromInput(input: unknown): string | undefined {
+  if (typeof input !== 'object' || input === null) {
+    return undefined
+  }
+  const rec = input as Record<string, unknown>
+  for (const key of ['cwd', 'Cwd', 'workingDirectory', 'working_directory', 'workdir']) {
+    if (typeof rec[key] === 'string' && rec[key].trim()) {
+      return rec[key].trim()
+    }
+  }
+  return undefined
 }
 
 function extractCandidatePathsFromToolInput(input: unknown): string[] {
@@ -163,6 +88,26 @@ function extractCandidatePathsFromToolInput(input: unknown): string[] {
   return out
 }
 
+function scanCommandTextFallback(
+  commandStr: string,
+  activeRules: readonly FileProtectionRule[]
+): ToolFileProtectionDecision | null {
+  const tokens = commandStr.match(/[A-Za-z0-9_./~-]+/g) ?? []
+  for (const token of tokens) {
+    const match = evaluateFileProtectionPath(token, activeRules)
+    if (match && match.mode !== 'allow') {
+      return {
+        allowed: false,
+        mode: match.mode,
+        rule: match.rule,
+        target: token,
+        reason: `Blocked by Orca File Protection (${match.mode}, rule "${match.rule.pattern}"): unparseable shell command references protected path "${token}".`
+      }
+    }
+  }
+  return null
+}
+
 export type ToolFileProtectionDecision =
   | { allowed: true }
   | {
@@ -176,7 +121,8 @@ export type ToolFileProtectionDecision =
 export function evaluateAgentToolFileAccess(
   toolName: string,
   input: unknown,
-  rules: readonly FileProtectionRule[]
+  rules: readonly FileProtectionRule[],
+  cwd?: string
 ): ToolFileProtectionDecision {
   const normalizedTool = toolName.trim().toLowerCase()
   const activeRules = rules.filter((r) => r.enabled)
@@ -206,7 +152,15 @@ export function evaluateAgentToolFileAccess(
     if (!commandStr) {
       return { allowed: true }
     }
-    const segments = splitShellSegments(commandStr)
+    const effectiveCwd = cwd ?? extractCwdFromInput(input) ?? process.cwd()
+    const parsed = splitShellSegments(commandStr)
+    if (parsed.unreliable) {
+      const fallbackDeny = scanCommandTextFallback(commandStr, activeRules)
+      if (fallbackDeny) {
+        return fallbackDeny
+      }
+    }
+    const segments = [...parsed.segments]
     for (let segIdx = 0; segIdx < segments.length && segIdx < MAX_SHELL_SEGMENTS; segIdx += 1) {
       const rawSegment = segments[segIdx]!
       const tokens = tokenizeShellSegment(rawSegment.trim())
@@ -215,11 +169,15 @@ export function evaluateAgentToolFileAccess(
       }
       let cmdIdx = 0
       while (cmdIdx < tokens.length) {
-        if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[cmdIdx]!)) {
+        const tok = tokens[cmdIdx]!
+        if (
+          /^[A-Za-z_][A-Za-z0-9_]*=/.test(tok) ||
+          SHELL_COMPOUND_KEYWORDS.has(tok.toLowerCase())
+        ) {
           cmdIdx += 1
           continue
         }
-        const wrapper = (tokens[cmdIdx]!.split('/').pop() ?? tokens[cmdIdx]!).toLowerCase()
+        const wrapper = (tok.split('/').pop() ?? tok).toLowerCase()
         if (SHELL_WRAPPERS.has(wrapper)) {
           const valueOpts = WRAPPER_VALUE_OPTIONS[wrapper]
           cmdIdx += 1
@@ -228,6 +186,17 @@ export function evaluateAgentToolFileAccess(
             cmdIdx += 1
             if (flag === '--') {
               break
+            }
+            if (wrapper === 'env') {
+              if ((flag === '-S' || flag === '--split-string') && cmdIdx < tokens.length) {
+                segments.push(...splitShellSegments(tokens[cmdIdx]!).segments)
+                cmdIdx += 1
+                continue
+              }
+              if (flag.startsWith('-S=') || flag.startsWith('--split-string=')) {
+                segments.push(...splitShellSegments(flag.slice(flag.indexOf('=') + 1)).segments)
+                continue
+              }
             }
             if (!flag.includes('=') && valueOpts?.has(flag) && cmdIdx < tokens.length) {
               cmdIdx += 1
@@ -246,7 +215,14 @@ export function evaluateAgentToolFileAccess(
       if (NESTED_SHELLS.has(cmdBase)) {
         const cFlagIdx = tokens.findIndex((t, i) => i > cmdIdx && /^-[a-zA-Z]*c$/.test(t))
         if (cFlagIdx !== -1 && tokens[cFlagIdx + 1]) {
-          segments.push(...splitShellSegments(tokens[cFlagIdx + 1]!))
+          const nested = splitShellSegments(tokens[cFlagIdx + 1]!)
+          segments.push(...nested.segments)
+          if (nested.unreliable) {
+            const fallbackDeny = scanCommandTextFallback(tokens[cFlagIdx + 1]!, activeRules)
+            if (fallbackDeny) {
+              return fallbackDeny
+            }
+          }
           nestedBodyIdx = cFlagIdx + 1
         }
       }
@@ -257,6 +233,7 @@ export function evaluateAgentToolFileAccess(
       if (!SHELL_PROTECTED_COMMANDS.has(cmdBase) && !hasRedirect) {
         continue
       }
+      const isRecursive = hasRecursiveFlag(cmdBase, tokens, cmdIdx)
       for (let i = cmdIdx + 1; i < tokens.length; i += 1) {
         if (i === nestedBodyIdx) {
           continue
@@ -287,6 +264,26 @@ export function evaluateAgentToolFileAccess(
               target: candidate,
               reason: `Blocked by Orca File Protection (${match.mode}, rule "${match.rule.pattern}"): command "${cmdBase}" cannot access, copy, rename, or delete "${candidate}".`
             }
+          }
+        }
+        if (isRecursive && effectiveCwd) {
+          const resolvedDir = path.resolve(effectiveCwd, cleaned)
+          try {
+            if (fs.statSync(resolvedDir).isDirectory()) {
+              const hit = findProtectedDescendantSync(resolvedDir, activeRules)
+              if (hit) {
+                const descTarget = `${cleaned.replace(/\/+$/, '')}/${hit.target}`
+                return {
+                  allowed: false,
+                  mode: hit.mode,
+                  rule: hit.rule,
+                  target: descTarget,
+                  reason: `Blocked by Orca File Protection (${hit.mode}, rule "${hit.rule.pattern}"): recursive "${cmdBase}" on "${cleaned}" would touch protected file "${descTarget}".`
+                }
+              }
+            }
+          } catch {
+            // Non-existent operand or unreadable path; skip descendant check.
           }
         }
       }

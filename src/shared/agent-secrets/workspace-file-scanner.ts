@@ -20,6 +20,8 @@ export type SandboxHiddenEntry = {
 export type WorkspaceProtectedFilesScan = {
   hardEntries: SandboxHiddenEntry[]
   softScrubFiles: string[]
+  truncated: boolean
+  omittedDirs: string[]
 }
 
 const EXTRA_SENSITIVE_HOME_SUBPATHS = ['.ssh', '.gnupg', '.netrc', '.npmrc']
@@ -202,15 +204,19 @@ export function scanWorkspaceProtectedFilesSync(
 ): WorkspaceProtectedFilesScan {
   const hardEntries: SandboxHiddenEntry[] = []
   const softScrubFiles: string[] = []
+  const omittedDirs: string[] = []
+  let truncated = false
   const activeRules = rules.filter((r) => r.enabled)
   if (!workspaceRoot || activeRules.length === 0) {
-    return { hardEntries, softScrubFiles }
+    return { hardEntries, softScrubFiles, truncated, omittedDirs }
   }
   const rootAbs = path.resolve(workspaceRoot)
   let visited = 0
 
   const walk = (dir: string, relPrefix: string, depth: number): void => {
     if (depth > MAX_SCAN_DEPTH || visited >= MAX_SCAN_ENTRIES) {
+      truncated = true
+      omittedDirs.push(dir)
       return
     }
     let entries: fs.Dirent[]
@@ -221,6 +227,8 @@ export function scanWorkspaceProtectedFilesSync(
     }
     for (const entry of entries) {
       if (visited >= MAX_SCAN_ENTRIES) {
+        truncated = true
+        omittedDirs.push(dir)
         return
       }
       visited += 1
@@ -249,5 +257,5 @@ export function scanWorkspaceProtectedFilesSync(
   }
 
   walk(rootAbs, '', 0)
-  return { hardEntries, softScrubFiles }
+  return { hardEntries, softScrubFiles, truncated, omittedDirs: [...new Set(omittedDirs)] }
 }
