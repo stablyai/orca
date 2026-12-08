@@ -89,7 +89,7 @@ export async function openServerLoopbackInSystemBrowser(
       return
     }
   }
-  if (await openWslHostLoopbackDirectly(rawUrl, environmentId, port)) {
+  if (await openWslHostLoopbackDirectly(rawUrl, environmentId)) {
     return
   }
   const api = window.api.runtimeEnvironments.portForwards

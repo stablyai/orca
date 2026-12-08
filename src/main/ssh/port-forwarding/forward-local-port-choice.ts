@@ -65,11 +65,6 @@ export function registerForwardPortHolder(holder: () => readonly number[]): void
   portHolders.add(holder)
 }
 
-/** Whether a server other than a forward here answers on this computer's loopback port. */
-export async function loopbackPortAnswersOutsideForwards(port: number): Promise<boolean> {
-  return !heldByForwardHere(port) && (await loopbackPortAnswers(port))
-}
-
 /** Taken without probing: connecting to a forward's own listener would open its remote stream. */
 function heldByForwardHere(port: number): boolean {
   return (

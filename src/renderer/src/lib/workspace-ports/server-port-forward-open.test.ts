@@ -28,10 +28,11 @@ const environments = [
   {
     id: 'wsl',
     orcadDeployment: { kind: 'wsl' as const, distro: 'Ubuntu', localPort: 1, remotePort: 2 }
-  }
+  },
+  { id: 'paired' }
 ]
 
-function stubApi(answers: boolean) {
+function stubApi(shares: boolean) {
   const ensure = vi.fn(async (args: { environmentId: string; remotePort: number }) => ({
     entry: {
       id: 'pf-1',
@@ -42,11 +43,11 @@ function stubApi(answers: boolean) {
     },
     created: true
   }))
-  const wslHostPortAnswersOnLoopback = vi.fn(async () => answers)
+  const wslHostSharesLoopback = vi.fn(async () => shares)
   vi.stubGlobal('window', {
-    api: { runtimeEnvironments: { portForwards: { ensure, wslHostPortAnswersOnLoopback } } }
+    api: { runtimeEnvironments: { portForwards: { ensure, wslHostSharesLoopback } } }
   })
-  return { ensure, wslHostPortAnswersOnLoopback }
+  return { ensure, wslHostSharesLoopback }
 }
 
 beforeEach(() => {
@@ -59,21 +60,33 @@ afterEach(() => {
 })
 
 describe('openServerLoopbackInSystemBrowser', () => {
-  // Mirrored networking: Windows localhost:3000 is the distro's server, so a forward would take 3001.
-  it('opens a WSL host port Windows loopback reaches as is, without a forward', async () => {
+  // Mirrored mode: Windows localhost:3000 is the distro's port, up or not, so a forward would take 3001.
+  it('opens a mirrored WSL host port as is, without a forward', async () => {
     const { ensure } = stubApi(true)
 
-    await openServerLoopbackInSystemBrowser('http://localhost:3000/app', 'wsl', null)
-
-    expect(ensure).not.toHaveBeenCalled()
-    expect(opened.urls).toEqual(['http://localhost:3000/app'])
-  })
-
-  it('opens a wildcard bind through 127.0.0.1', async () => {
-    stubApi(true)
-
+    await openServerLoopbackInSystemBrowser('http://127.0.0.1:3000/app', 'wsl', null)
     await openServerLoopbackInSystemBrowser('http://0.0.0.0:3000/', 'wsl', null)
 
-    expect(opened.urls).toEqual(['http://127.0.0.1:3000/'])
+    expect(ensure).not.toHaveBeenCalled()
+    expect(opened.urls).toEqual(['http://127.0.0.1:3000/app', 'http://localhost:3000/'])
+  })
+
+  it('forwards a WSL host port outside mirrored mode, as before', async () => {
+    const { ensure } = stubApi(false)
+
+    await openServerLoopbackInSystemBrowser('http://localhost:3000/', 'wsl', null)
+
+    expect(ensure).toHaveBeenCalledWith({ environmentId: 'wsl', remotePort: 3000, verify: true })
+    expect(opened.urls).toEqual(['http://localhost:3001/'])
+  })
+
+  it('never asks about sharing for a host that is not a WSL distro here', async () => {
+    const { ensure, wslHostSharesLoopback } = stubApi(true)
+
+    await openServerLoopbackInSystemBrowser('http://localhost:3000/', 'paired', null)
+
+    expect(wslHostSharesLoopback).not.toHaveBeenCalled()
+    expect(opened.urls).toEqual(['http://localhost:3001/'])
+    expect(ensure).toHaveBeenCalledOnce()
   })
 })

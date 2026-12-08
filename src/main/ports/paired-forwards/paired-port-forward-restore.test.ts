@@ -17,6 +17,7 @@ import {
   restorePairedPortForwards
 } from './paired-port-forwards'
 import { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
+import { restoreOrDropPairedPortForwards } from './wsl-host-shared-loopback'
 
 function connectionWithHostKey(hostPublicKeyB64: string): PairedRuntimeConnection {
   return {
@@ -85,6 +86,25 @@ describe('paired port forward restore', () => {
 
     configureWithSaved(record, 'server-key-a')
     await restorePairedPortForwards('env-1')
+    expect(listPairedPortForwards('env-1').map((entry) => entry.localPort)).toEqual([localPort])
+  })
+
+  // Older builds forwarded a mirrored WSL host's 5173 to 5174; that forward only holds 5174 now.
+  it("drops a mirrored WSL host's saved forwards instead of restoring them", async () => {
+    const localPort = await freePort()
+    const record = {
+      hostKeyFingerprint: runtimeHostKeyFingerprint('server-key-a'),
+      forwards: [{ localPort, remoteHost: 'localhost', remotePort: 5173 }]
+    }
+
+    const saved = configureWithSaved(record, 'server-key-a')
+    await restoreOrDropPairedPortForwards('env-1', async () => true)
+    expect(listPairedPortForwards('env-1')).toEqual([])
+    expect(saved.has('env-1')).toBe(false)
+
+    // Any other server's saved forwards restore as before.
+    configureWithSaved(record, 'server-key-a')
+    await restoreOrDropPairedPortForwards('env-1', async () => false)
     expect(listPairedPortForwards('env-1').map((entry) => entry.localPort)).toEqual([localPort])
   })
 

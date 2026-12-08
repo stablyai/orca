@@ -32,8 +32,8 @@ export type RuntimePortForwardsPreloadApi = {
     /** Verify the server's forward tunnel attaches before returning the local port. */
     verify?: boolean
   }) => Promise<{ entry: PortForwardEntry; created: boolean }>
-  /** Whether this computer's loopback already reaches the port on a WSL host of this computer. */
-  wslHostPortAnswersOnLoopback?: (args: { environmentId: string; port: number }) => Promise<boolean>
+  /** Whether the host is a WSL distro here in mirrored networking, sharing this loopback. */
+  wslHostSharesLoopback?: (args: { environmentId: string }) => Promise<boolean>
   /** Ends a session: its forwards close and a pending ensure for it opens nothing. */
   endSession: (args: { session: string }) => Promise<void>
   /** Restored forwards that moved off a busy port here; each is returned to one caller, once. */
@@ -47,8 +47,8 @@ export const runtimePortForwardsApi: RuntimePortForwardsPreloadApi = {
   update: (args) => ipcRenderer.invoke('runtimeEnvironments:updatePortForward', args),
   remove: (args) => ipcRenderer.invoke('runtimeEnvironments:removePortForward', args),
   ensure: (args) => ipcRenderer.invoke('runtimeEnvironments:ensurePortForward', args),
-  wslHostPortAnswersOnLoopback: (args) =>
-    ipcRenderer.invoke('runtimeEnvironments:wslHostPortAnswersOnLoopback', args),
+  wslHostSharesLoopback: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:wslHostSharesLoopback', args),
   endSession: (args) => ipcRenderer.invoke('runtimeEnvironments:endPortForwardSession', args),
   takeRestoredMoves: () => ipcRenderer.invoke('runtimeEnvironments:takeRestoredPortForwardMoves'),
   onChanged: (callback) => {

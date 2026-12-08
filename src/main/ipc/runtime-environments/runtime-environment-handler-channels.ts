@@ -16,7 +16,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:updatePortForward',
   'runtimeEnvironments:removePortForward',
   'runtimeEnvironments:ensurePortForward',
-  'runtimeEnvironments:wslHostPortAnswersOnLoopback',
+  'runtimeEnvironments:wslHostSharesLoopback',
   'runtimeEnvironments:endPortForwardSession',
   'runtimeEnvironments:takeRestoredPortForwardMoves',
   'runtimeEnvironments:getStatus',
