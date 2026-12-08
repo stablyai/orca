@@ -92,7 +92,11 @@ export async function deleteHostAiVaultSession(
 }
 
 /** Bytes a removal frees; symlinks count as themselves, never their targets. */
-export async function measureAiVaultRemovalBytes(path: string): Promise<number> {
+export async function measureAiVaultRemovalBytes(
+  path: string,
+  signal?: AbortSignal
+): Promise<number> {
+  signal?.throwIfAborted()
   const stats = await lstat(path).catch(() => null)
   if (!stats?.isDirectory()) {
     return stats?.size ?? 0
@@ -100,7 +104,7 @@ export async function measureAiVaultRemovalBytes(path: string): Promise<number> 
   const entries = await readdir(path).catch(() => [])
   let total = 0
   for (const entry of entries) {
-    total += await measureAiVaultRemovalBytes(join(path, entry))
+    total += await measureAiVaultRemovalBytes(join(path, entry), signal)
   }
   return total
 }
@@ -124,7 +128,7 @@ export async function deleteHostAiVaultSessionsPermanently(
   // Measured per validated removal, so companion folders count and a refused removal doesn't.
   const removeAndMeasure: AiVaultSessionPathRemover = async (removal) => {
     signal?.throwIfAborted()
-    const sizeBytes = await measureAiVaultRemovalBytes(removal.path)
+    const sizeBytes = await measureAiVaultRemovalBytes(removal.path, signal)
     signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     freedBytes += sizeBytes
@@ -143,7 +147,8 @@ export async function deleteHostAiVaultSessionsPermanently(
             filePath: target.filePath,
             sessionId: target.sessionId,
             executionHostId: LOCAL_EXECUTION_HOST_ID,
-            wslHomeDirs
+            wslHomeDirs,
+            signal
           })
         : await deleteAiVaultSessionFile(
             { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },

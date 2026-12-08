@@ -60,7 +60,15 @@ export async function listSessionsInScope(
       scopePaths.slice(i, i + AI_VAULT_SCOPE_PATHS_MAX_COUNT),
       signal
     )) {
-      sessions.set(s.filePath, s)
+      const key = s.sessionId ? `${s.agent}\0${s.filePath}\0${s.sessionId}` : s.filePath
+      sessions.set(key, {
+        agent: s.agent,
+        filePath: s.filePath,
+        cwd: s.cwd,
+        modifiedAt: s.modifiedAt,
+        executionHostId: s.executionHostId,
+        ...(s.sessionId ? { sessionId: s.sessionId } : {})
+      })
     }
   }
   return [...sessions.values()]
@@ -100,6 +108,8 @@ function readLiveSleepingClaims(store: RuntimeStore): Set<string> {
   return claims
 }
 
+const OTHER_AGENT_DELETE_CHUNK_SIZE = 25
+
 export async function deleteOtherAgentsInGoneFolder(args: {
   store: RuntimeStore
   folderKey: string
@@ -118,53 +128,61 @@ export async function deleteOtherAgentsInGoneFolder(args: {
   if (args.targets.length === 0 || args.removedAt === undefined) {
     return result
   }
-  const claims = readLiveSleepingClaims(args.store)
-  const batch: DeleteSessionIfUnchangedTarget[] = []
-  for (const t of args.targets) {
-    if (!isOtherDeletableAgent(t.agent)) {
+  const deleteOther = args.deleteOtherAgentSessions ?? deleteHostOtherAgentSessions
+  for (let start = 0; start < args.targets.length; start += OTHER_AGENT_DELETE_CHUNK_SIZE) {
+    if (args.signal?.aborted) {
+      break
+    }
+    const claims = readLiveSleepingClaims(args.store)
+    const batch: DeleteSessionIfUnchangedTarget[] = []
+    for (const t of args.targets.slice(start, start + OTHER_AGENT_DELETE_CHUNK_SIZE)) {
+      if (!isOtherDeletableAgent(t.agent)) {
+        continue
+      }
+      const modMs = t.modifiedAt ? Date.parse(t.modifiedAt) : Number.NaN
+      if (Number.isFinite(modMs) && modMs > args.removedAt) {
+        args.kept.idleGrace += 1
+        continue
+      }
+      const id = t.sessionId?.trim()
+      if (
+        claims.has(`path:${normalizeRuntimePathForComparison(t.filePath)}`) ||
+        (id && claims.has(`id:${t.agent}\0${id}`))
+      ) {
+        args.kept.resumedElsewhere += 1
+        continue
+      }
+      batch.push({
+        agent: t.agent,
+        filePath: t.filePath,
+        sessionId: t.sessionId ?? '',
+        listedModifiedAt: t.modifiedAt ?? '',
+        folderKey: args.folderKey,
+        removedAt: args.removedAt
+      })
+    }
+    if (batch.length === 0) {
       continue
     }
-    const modMs = t.modifiedAt ? Date.parse(t.modifiedAt) : Number.NaN
-    if (Number.isFinite(modMs) && modMs > args.removedAt) {
-      args.kept.idleGrace += 1
-      continue
-    }
-    const id = t.sessionId?.trim()
-    if (
-      claims.has(`path:${normalizeRuntimePathForComparison(t.filePath)}`) ||
-      (id && claims.has(`id:${t.agent}\0${id}`))
-    ) {
-      args.kept.resumedElsewhere += 1
-      continue
-    }
-    batch.push({
-      agent: t.agent,
-      filePath: t.filePath,
-      sessionId: t.sessionId ?? '',
-      listedModifiedAt: t.modifiedAt ?? '',
-      folderKey: args.folderKey,
-      removedAt: args.removedAt
-    })
-  }
-  if (batch.length === 0 || !(await args.stillGone())) {
-    if (batch.length > 0) {
+    if (!(await args.stillGone())) {
       args.groupKept.stillAllowedFalse += batch.length
+      continue
     }
-    return result
-  }
-  const deleteOther = args.deleteOtherAgentSessions ?? deleteAiVaultSessionsIfUnchangedInBackground
-  try {
-    const r = await deleteOther({ targets: batch, now: Date.now() }, args.signal)
-    Object.assign(result, { deleted: r.deleted, failed: r.failed, freedBytes: r.freedBytes })
-    for (const k of ['idleGrace', 'resumedElsewhere', 'changedMidCheck', 'unreadable'] as const) {
-      args.kept[k] += r.kept[k]
+    try {
+      const r = await deleteOther({ targets: batch, now: Date.now() }, args.signal)
+      result.deleted += r.deleted
+      result.failed += r.failed
+      result.freedBytes += r.freedBytes
+      for (const k of ['idleGrace', 'resumedElsewhere', 'changedMidCheck', 'unreadable'] as const) {
+        args.kept[k] += r.kept[k]
+      }
+    } catch (error) {
+      if (args.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+        throw error
+      }
+      console.warn('[workspace-cleanup] Off-main chat history delete failed:', error)
+      result.failed += batch.length
     }
-  } catch (error) {
-    if (args.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
-      throw error
-    }
-    console.warn('[workspace-cleanup] Off-main chat history delete failed:', error)
-    result.failed = batch.length
   }
   return result
 }

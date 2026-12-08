@@ -147,7 +147,8 @@ type SweptTarget = Pick<AiVaultSession, 'agent' | 'filePath'> & {
 export function partitionSessionsForSweep(
   sessions: readonly SweptSession[],
   now: number,
-  agents: AgentBuckets
+  agents: AgentBuckets,
+  hasTombstones = false
 ): {
   candidates: { path: string; chat: SweptTarget }[]
   otherAgentCwds: string[]
@@ -169,6 +170,9 @@ export function partitionSessionsForSweep(
     }
     if (status === 'unsupportedAgent') {
       otherAgentCwds.push(session.cwd)
+      continue
+    }
+    if (!hasTombstones && session.agent !== 'claude' && session.agent !== 'codex') {
       continue
     }
     if (status === 'idleGrace') {

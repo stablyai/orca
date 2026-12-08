@@ -29,6 +29,7 @@ export type OpenCodeHostSessionDeleteArgs = {
   executionHostId?: ExecutionHostId
   wslHomeDirs: readonly string[]
   extraDataDirs?: readonly string[]
+  signal?: AbortSignal
 }
 
 /** Delete one OpenCode row through `opencode session delete`, pointing it at this row's store. */
@@ -61,9 +62,11 @@ export async function deleteHostOpenCodeSession(
     return { outcome: 'deleted' }
   }
 
+  args.signal?.throwIfAborted()
   const result = await deleteOpenCodeSessionWithCli({
     dbPath: target.dbPath,
     sessionId: targetRow.sessionId,
+    signal: args.signal,
     ...(target.wslDistro ? { wslDistro: target.wslDistro } : {})
   })
   if (result.outcome === 'deleted' || result.outcome === 'not-found') {

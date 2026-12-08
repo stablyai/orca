@@ -14,8 +14,14 @@ import {
   readLocalAntigravityHistory,
   type AntigravityWorkspaceResolver
 } from '../scanners/antigravity/session-scanner-antigravity-history'
-import { antigravityConversationDirFromTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import { readCursorDesktopProjectCwd } from '../scanners/cursor/session-scanner-cursor-chat-meta'
+import {
+  antigravityConversationDirFromTranscriptPath,
+  isAntigravityChunkTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  readCursorDesktopProjectCwd,
+  withCursorChatMetaScan
+} from '../scanners/cursor/session-scanner-cursor-chat-meta'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { removeAiVaultSessionPathPermanently } from './ai-vault-remote-delete-registry'
@@ -113,13 +119,15 @@ async function deleteOpenCodeIfUnchanged(
   if (!(await inGoneFolder(parsed.cwd, target.folderKey))) {
     return { outcome: 'kept', reason: 'resumedElsewhere' }
   }
+  signal?.throwIfAborted()
   const res = await deleteHostOpenCodeSession({
     agent: 'opencode2',
     filePath: target.filePath,
     sessionId: target.sessionId,
     executionHostId: LOCAL_EXECUTION_HOST_ID,
     wslHomeDirs: [],
-    extraDataDirs: request.rootOptions?.opencodeAccountDataDirs
+    extraDataDirs: request.rootOptions?.opencodeAccountDataDirs,
+    signal
   })
   return res.outcome === 'deleted' ? { outcome: 'deleted', bytes: 0 } : { outcome: 'failed' }
 }
@@ -135,9 +143,13 @@ async function deleteFileTargetIfUnchanged(
     return { outcome: 'kept', reason: 'unreadable' }
   }
   const mainMs = mtimeMs(mainBefore.mtimeNs)
-  const timeIssue = timeGuardFailure(mainMs, target, request.now)
-  if (timeIssue) {
-    return { outcome: 'kept', reason: timeIssue }
+  const chunkedAgy =
+    target.agent === 'antigravity' && isAntigravityChunkTranscriptPath(target.filePath)
+  if (!chunkedAgy) {
+    const timeIssue = timeGuardFailure(mainMs, target, request.now)
+    if (timeIssue) {
+      return { outcome: 'kept', reason: timeIssue }
+    }
   }
   const deleteArgs: ValidateAiVaultSessionDeleteTargetArgs = {
     agent: target.agent,
@@ -154,6 +166,19 @@ async function deleteFileTargetIfUnchanged(
   const beforeSnap = await snapshotRemovals(validation.removals, signal)
   if (!beforeSnap) {
     return { outcome: 'kept', reason: 'unreadable' }
+  }
+  if (chunkedAgy) {
+    const chunkDir = dirname(target.filePath)
+    let maxChunkMs = mainMs
+    for (const [p, s] of beforeSnap) {
+      if (dirname(p) === chunkDir) {
+        maxChunkMs = Math.max(maxChunkMs, mtimeMs(s.mtimeNs))
+      }
+    }
+    const timeIssue = timeGuardFailure(maxChunkMs, target, request.now)
+    if (timeIssue) {
+      return { outcome: 'kept', reason: timeIssue }
+    }
   }
   if (
     ![...beforeSnap.values()].every((s) =>
@@ -206,7 +231,7 @@ async function deleteFileTargetIfUnchanged(
   let bytes = 0
   const res = await deleteAiVaultSessionFile(deleteArgs, async (removal) => {
     signal?.throwIfAborted()
-    const sizeBytes = await measureAiVaultRemovalBytes(removal.path)
+    const sizeBytes = await measureAiVaultRemovalBytes(removal.path, signal)
     signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     bytes += sizeBytes
@@ -233,25 +258,30 @@ export async function deleteAiVaultSessionsIfUnchanged(
       readLocalAntigravityHistory(h, signal, onErr)
     ))
 
-  for (const target of request.targets) {
-    if (signal?.aborted) {
-      break
-    }
-    const result = isAiVaultDatabaseRowAgent(target.agent)
-      ? await deleteOpenCodeIfUnchanged(target, request, signal)
-      : await deleteFileTargetIfUnchanged(target, request, getAgyResolver, signal)
-    if (result.outcome === 'deleted') {
-      deleted += 1
-      freedBytes += result.bytes
-      for (const p of deletedAiVaultCachePaths(target.agent, target.filePath, target.sessionId)) {
-        invalidateSessionParseCacheEntry(p)
-        deletedPaths.push(p)
+  const run = async (): Promise<DeleteSessionsIfUnchangedResult> => {
+    for (const target of request.targets) {
+      if (signal?.aborted) {
+        break
       }
-    } else if (result.outcome === 'failed') {
-      failed += 1
-    } else {
-      kept[result.reason] += 1
+      const result = isAiVaultDatabaseRowAgent(target.agent)
+        ? await deleteOpenCodeIfUnchanged(target, request, signal)
+        : await deleteFileTargetIfUnchanged(target, request, getAgyResolver, signal)
+      if (result.outcome === 'deleted') {
+        deleted += 1
+        freedBytes += result.bytes
+        for (const p of deletedAiVaultCachePaths(target.agent, target.filePath, target.sessionId)) {
+          invalidateSessionParseCacheEntry(p)
+          deletedPaths.push(p)
+        }
+      } else if (result.outcome === 'failed') {
+        failed += 1
+      } else {
+        kept[result.reason] += 1
+      }
     }
+    return { deleted, failed, freedBytes, kept, deletedPaths }
   }
-  return { deleted, failed, freedBytes, kept, deletedPaths }
+  return request.targets.some((t) => t.agent === 'cursor')
+    ? withCursorChatMetaScan({ cursorProjectsDir: request.rootOptions?.cursorProjectsDir }, run)
+    : run()
 }

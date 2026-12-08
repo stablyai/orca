@@ -17,12 +17,16 @@ export async function snapshotRemovals(
   signal?: AbortSignal
 ): Promise<Map<string, FileSnap> | null> {
   const files = new Map<string, FileSnap>()
+  let visited = 0
   const add = async (p: string): Promise<boolean> => {
+    if (++visited > COMPANION_FILE_LIMIT) {
+      return false
+    }
     const snap = await statFileBigInt(p)
     if (snap && snap !== 'missing') {
       files.set(p, snap)
     }
-    return snap !== null && files.size <= COMPANION_FILE_LIMIT
+    return snap !== null
   }
   for (const r of removals) {
     signal?.throwIfAborted()
@@ -34,6 +38,9 @@ export async function snapshotRemovals(
     }
     for (const stack = [r.path]; stack.length > 0;) {
       signal?.throwIfAborted()
+      if (++visited > COMPANION_FILE_LIMIT) {
+        return null
+      }
       const dir = stack.pop()!
       const entries = await readdir(dir, { withFileTypes: true }).catch((e) =>
         isENOENT(e) ? [] : null

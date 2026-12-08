@@ -8,7 +8,9 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { deleteHostAiVaultSessionsPermanently } from '../../../ai-vault/deletion/host-session-delete'
+import { deleteHostOpenCodeSession } from '../../../ai-vault/deletion/opencode-session-delete'
 import { deleteAiVaultSessionsIfUnchanged } from '../../../ai-vault/deletion/session-delete-if-unchanged'
+import { listSessionsInScope } from './deleted-workspace-other-agents'
 import * as sessionDeleteCommand from '../../../ai-vault/deletion/session-delete-command'
 import * as cursorChatMeta from '../../../ai-vault/scanners/cursor/session-scanner-cursor-chat-meta'
 import {
@@ -359,6 +361,49 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
     ])
     expect(ocResult).toMatchObject({ deleted: 1, failed: 0 })
     expect(deletedOpenCodeIds.has(ocFixture.sessionId)).toBe(true)
+
+    // Regression checks: listSessionsInScope keeps distinct opencode2 rows & strips previewMessages,
+    // and deleteHostOpenCodeSession respects an already-aborted signal.
+    const dbPath = join(home, '.local', 'share', 'opencode', 'opencode.db')
+    const scoped = await listSessionsInScope(
+      async () => [
+        Object.assign(
+          {
+            agent: 'opencode2' as const,
+            filePath: dbPath,
+            sessionId: 'ses_a',
+            cwd: tombstonedWs,
+            modifiedAt: OLD_ISO,
+            executionHostId: 'local' as const
+          },
+          { previewMessages: [{ role: 'user', text: 'drop-me', timestamp: null }] }
+        ),
+        {
+          agent: 'opencode2' as const,
+          filePath: dbPath,
+          sessionId: 'ses_b',
+          cwd: tombstonedWs,
+          modifiedAt: OLD_ISO,
+          executionHostId: 'local' as const
+        }
+      ],
+      [workspaces]
+    )
+    expect(scoped.map((s) => s.sessionId)).toEqual(['ses_a', 'ses_b'])
+    expect('previewMessages' in scoped[0]!).toBe(false)
+
+    const aborted = new AbortController()
+    aborted.abort()
+    await expect(
+      deleteHostOpenCodeSession({
+        agent: 'opencode2',
+        filePath: ocFixture.filePath,
+        sessionId: ocFixture.sessionId,
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        wslHomeDirs: [],
+        signal: aborted.signal
+      })
+    ).rejects.toThrow()
   })
 
   it('recovers when helper-process delete rejects mid-sweep and stops at maxDeletes group boundary', async () => {
