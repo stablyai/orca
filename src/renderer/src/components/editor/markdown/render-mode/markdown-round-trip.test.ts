@@ -217,7 +217,7 @@ describe('rich markdown inline html beside destinations', () => {
   })
 })
 
-function reopenedLinkHrefs(markdown: string): (string | null)[] {
+function reopenedNodes<T>(markdown: string, pick: (node: ProseMirrorNode) => T[]): T[] {
   const codec = createRichMarkdownEditorCodec()
   const editor = new Editor({
     element: null,
@@ -226,18 +226,24 @@ function reopenedLinkHrefs(markdown: string): (string | null)[] {
     contentType: 'markdown'
   })
   try {
-    const hrefs: (string | null)[] = []
+    const found: T[] = []
     editor.state.doc.descendants((node: ProseMirrorNode) => {
-      for (const mark of node.marks) {
-        if (mark.type.name === 'link') {
-          hrefs.push(mark.attrs.href)
-        }
-      }
+      found.push(...pick(node))
     })
-    return hrefs
+    return found
   } finally {
     editor.destroy()
   }
+}
+
+function reopenedLinkHrefs(markdown: string): (string | null)[] {
+  return reopenedNodes(markdown, (node) =>
+    node.marks.filter((mark) => mark.type.name === 'link').map((mark) => mark.attrs.href)
+  )
+}
+
+function reopenedImageSrcs(markdown: string): string[] {
+  return reopenedNodes(markdown, (node) => (node.type.name === 'image' ? [node.attrs.src] : []))
 }
 
 describe('rich markdown link destinations', () => {
@@ -279,6 +285,36 @@ describe('rich markdown link destinations', () => {
       saved: '[x](<my file.pdf> "t")'
     },
     {
+      name: 'a trailing backslash after a space',
+      source: '[x](<a b\\\\>)',
+      href: 'a b\\',
+      saved: '[x](<a b\\\\>)'
+    },
+    {
+      name: 'a backslash before a space',
+      source: '[x](<a\\b c>)',
+      href: 'a\\b c',
+      saved: '[x](<a\\b c>)'
+    },
+    {
+      name: 'a trailing backslash alone',
+      source: '[x](x\\\\)',
+      href: 'x\\',
+      saved: '[x](x\\\\)'
+    },
+    {
+      name: 'a windows drive path (control)',
+      source: '[x](C:\\docs\\a.md)',
+      href: 'C:\\docs\\a.md',
+      saved: '[x](C:\\docs\\a.md)'
+    },
+    {
+      name: 'a windows relative path (control)',
+      source: '[x](..\\img\\a.md)',
+      href: '..\\img\\a.md',
+      saved: '[x](..\\img\\a.md)'
+    },
+    {
       name: 'balanced parens (control)',
       source: '[x](https://a.b/a_(b))',
       href: 'https://a.b/a_(b)',
@@ -315,14 +351,34 @@ describe('rich markdown link destinations', () => {
 
 describe('rich markdown image destinations', () => {
   it.each([
-    ['a space in the path', '![a](<https://a.b/my pic.png>)', '![a](<https://a.b/my pic.png>)'],
-    ['an unbalanced closing paren', '![a](https://a.b/x\\).png)', '![a](<https://a.b/x).png>)'],
-    ['a space in a relative name', '![a](<my pic.png>)', '![a](<my pic.png>)'],
-    ['balanced parens (control)', '![a](x_(1).png)', '![a](x_(1).png)'],
-    ['a plain path (control)', '![a](pic.png "t")', '![a](pic.png "t")']
-  ])('keeps the image source across a save with %s', (_name, source, saved) => {
+    [
+      'a space in the path',
+      '![a](<https://a.b/my pic.png>)',
+      '![a](<https://a.b/my pic.png>)',
+      'https://a.b/my pic.png'
+    ],
+    [
+      'an unbalanced closing paren',
+      '![a](https://a.b/x\\).png)',
+      '![a](<https://a.b/x).png>)',
+      'https://a.b/x).png'
+    ],
+    ['a space in a relative name', '![a](<my pic.png>)', '![a](<my pic.png>)', 'my pic.png'],
+    ['a trailing backslash after a space', '![a](<a b\\\\>)', '![a](<a b\\\\>)', 'a b\\'],
+    ['a backslash before a space', '![a](<a\\b c>)', '![a](<a\\b c>)', 'a\\b c'],
+    [
+      'a windows relative path (control)',
+      '![a](..\\img\\a.png)',
+      '![a](..\\img\\a.png)',
+      '..\\img\\a.png'
+    ],
+    ['balanced parens (control)', '![a](x_(1).png)', '![a](x_(1).png)', 'x_(1).png'],
+    ['a plain path (control)', '![a](pic.png "t")', '![a](pic.png "t")', 'pic.png']
+  ])('keeps the image source across a save with %s', (_name, source, saved, src) => {
+    expect(reopenedImageSrcs(source)).toEqual([src])
     const once = roundTripMarkdown(source)
     expect(once).toBe(saved)
+    expect(reopenedImageSrcs(once)).toEqual([src])
     expect(roundTripMarkdown(once)).toBe(saved)
   })
 })
