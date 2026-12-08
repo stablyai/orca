@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localFile, saveDownload } from './slack-action-files'
 
 // The distro's files are reached through \\wsl.localhost, which no test host has; record what is opened instead.
-const touched = vi.hoisted(() => ({ paths: [] as string[] }))
+const touched = vi.hoisted((): { paths: string[] } => ({ paths: [] }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fsPromises>()
