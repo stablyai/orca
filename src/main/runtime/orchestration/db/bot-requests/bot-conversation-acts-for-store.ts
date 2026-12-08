@@ -93,16 +93,45 @@ export function listBotConversationActsFor(
   return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))
 }
 
+/** Removes acts-for rows for a deleted bot's sessions and teammate tab lists. */
+export function deleteBotConversationActsFor(
+  this: OrchestrationDb,
+  input: { sessionIds?: readonly string[]; listHolderPrefix?: string }
+): number {
+  let deleted = 0
+  if (input.sessionIds && input.sessionIds.length > 0) {
+    deleted += Number(
+      this.db
+        .prepare(
+          'DELETE FROM bot_conversation_acts_for WHERE session_id IN (SELECT value FROM json_each(?))'
+        )
+        .run(JSON.stringify(input.sessionIds)).changes
+    )
+  }
+  if (input.listHolderPrefix) {
+    deleted += Number(
+      this.db
+        .prepare(
+          'DELETE FROM bot_conversation_acts_for WHERE substr(list_holder, 1, length(?)) = ?'
+        )
+        .run(input.listHolderPrefix, input.listHolderPrefix).changes
+    )
+  }
+  return deleted
+}
+
 export type BotConversationActsForMethods = {
   recordBotConversationActsFor: typeof recordBotConversationActsFor
   getBotConversationActsFor: typeof getBotConversationActsFor
   listBotConversationActsFor: typeof listBotConversationActsFor
+  deleteBotConversationActsFor: typeof deleteBotConversationActsFor
 }
 
 export function attachBotConversationActsForStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     recordBotConversationActsFor,
     getBotConversationActsFor,
-    listBotConversationActsFor
+    listBotConversationActsFor,
+    deleteBotConversationActsFor
   })
 }

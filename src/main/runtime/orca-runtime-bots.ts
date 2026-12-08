@@ -16,6 +16,7 @@ import {
 } from '../bots/bot-look-around-store'
 import { botsRootFolder, localBotHomeFilesystem } from '../bots/bot-home'
 import { journaledItemsNotice } from '../bots/bot-memory-journal-runtime'
+import { hostSalvageStore } from '../bots/bot-memory-salvage-store'
 import type { BotSharePicksStore } from '../bots/sharing/bot-share-picks-store'
 import type { BotShareDownloadPolicy } from '../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../bots/sharing/bot-share-service'
@@ -112,7 +113,11 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
+      await this.botItems.forgetBot(botId)
       this.bots.memory.removed(botId)
+      void hostSalvageStore()
+        .forget(botId)
+        .catch(() => undefined)
       await this.forgetSharedBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }

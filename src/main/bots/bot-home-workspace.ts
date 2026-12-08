@@ -1,4 +1,7 @@
+import { dirname, join, relative, resolve } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
@@ -92,6 +95,52 @@ export function botsProjectGroupId(store: HomeStore, botsRoot: string): string {
       createdFrom: 'manual'
     })
   ).id
+}
+
+/** Resolves `<bots root>/group-<slug>` only when it is a direct child under `botsRoot`. */
+export function resolveBotGroupHomeFolder(botsRoot: string, folder: string): string | null {
+  if (!folder.startsWith('group-') || /[/\\\0]/.test(folder) || folder === '..') {
+    return null
+  }
+  const root = resolve(botsRoot)
+  const target = resolve(root, folder)
+  return relative(root, target) === folder &&
+    normalizeRuntimePathForComparison(dirname(target)) === normalizeRuntimePathForComparison(root)
+    ? target
+    : null
+}
+
+/** Removes `<bots root>/group-<slug>` on disk after containment and non-bot ownership checks. */
+export async function removeBotGroupHomeFolder(
+  deps: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem'>,
+  folder: string
+): Promise<boolean> {
+  const target = resolveBotGroupHomeFolder(deps.botsRoot(), folder)
+  if (!target || (await deps.filesystem.readText(join(target, 'bot.json'))) !== null) {
+    return false
+  }
+  await deps.filesystem.removeTree(target).catch((error: unknown) => {
+    if (errnoCodeOrUnknown(error) !== 'ENOENT') {
+      throw error
+    }
+  })
+  return true
+}
+
+/** Removes a group's folder workspace and its `<bots root>/group-<slug>` directory on disk. */
+export async function removeBotGroupHome(
+  runtime: {
+    deleteFolderWorkspace: (id: string, options?: { allowBotHome?: boolean }) => Promise<unknown>
+    bots?: { removeGroupHomeFolder?: (folder: string) => Promise<boolean> }
+  },
+  home: { folderWorkspaceId: string; folder?: string }
+): Promise<void> {
+  await runtime.deleteFolderWorkspace(home.folderWorkspaceId, { allowBotHome: true })
+  if (home.folder) {
+    await runtime.bots?.removeGroupHomeFolder?.(home.folder).catch((error: unknown) => {
+      console.warn('[bot-groups] could not remove group home folder', error)
+    })
+  }
 }
 
 /** A folder already on disk may be a kept or another profile's bot, so it is never reused. */

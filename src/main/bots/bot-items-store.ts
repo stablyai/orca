@@ -4,7 +4,7 @@ import SyncDatabase from '../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
-import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
 import {
@@ -95,6 +95,61 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+
+  /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
+  forgetBot(
+    botId: string,
+    now = Date.now()
+  ): { closedItems: number; clearedOwedMail: number; deletedPrWatches: boolean } {
+    if (this.readOnly) {
+      return { closedItems: 0, clearedOwedMail: 0, deletedPrWatches: false }
+    }
+    return this.transaction(() => {
+      const clearedOwedMail = Number(
+        this.db
+          .prepare(
+            `UPDATE item_events
+                SET mail = NULL
+              WHERE mail = 'owed'
+                AND item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)`
+          )
+          .run(botId).changes
+      )
+      const closedItems = Number(
+        this.db
+          .prepare(
+            `UPDATE items
+                SET status = 'canceled',
+                    question_event = NULL,
+                    wait_event = NULL,
+                    snoozed_until = NULL,
+                    close_note = 'Bot deleted',
+                    closed_at = ?,
+                    updated_at = ?,
+                    version = version + 1
+              WHERE owner_bot_id = ?
+                AND status NOT IN ('done', 'canceled')`
+          )
+          .run(now, now, botId).changes
+      )
+      this.db
+        .prepare(
+          `DELETE FROM active_item_links
+            WHERE item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)`
+        )
+        .run(botId)
+      if (hasKeptWaitingAsks(this.db)) {
+        this.db
+          .prepare(
+            `DELETE FROM item_waiting_asks
+              WHERE item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)`
+          )
+          .run(botId)
+      }
+      const deletedPrWatches = this.prWatches.deleteBotRows(botId)
+      return { closedItems, clearedOwedMail, deletedPrWatches }
+    })
+  }
 
   shrinkMemory(): void {
     if (!this.db.isTransaction) {

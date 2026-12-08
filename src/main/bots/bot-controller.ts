@@ -1,7 +1,9 @@
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
+  type BotControllerDependencies,
   type BotEdit,
+  type BotOrigin,
   type BotStore,
   persistBotStore,
   requireBotStore,
@@ -21,9 +23,7 @@ import {
   type BotCreateParams,
   type BotDeleteParams
 } from '../../shared/rpc-contract/bots-params'
-import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
-import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, botHomeFolder, writeBotHome } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
 import { stampBotLinkOwners } from '../../shared/bot-link-owners'
@@ -33,40 +33,13 @@ import {
   readBotHomePicture,
   writeBotAvatarImage
 } from './bot-avatar-revision'
-import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { botOfferCreation } from './bot-offer-creation'
+import { allocateBotHome, makeBotsHome, removeBotGroupHomeFolder } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { botHome, withBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 
-/** Where a new bot came from, kept on its record. */
-export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
-
-export type BotControllerDependencies = {
-  getStore: () => RuntimeStore | null
-  /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
-   *  or removed with it, which the project catalog also announces. */
-  notifyBotsWritten: (catalogChanged: boolean) => void
-  /** The project-group controller's own create, so path checks match any folder workspace's. */
-  createFolderWorkspace: (input: BotsHomeCreateInput) => Promise<FolderWorkspace>
-  /** Ends the work held in the workspace (terminals, agent status) before it is forgotten. */
-  deleteFolderWorkspace: (folderWorkspaceId: string) => Promise<unknown>
-  /** Removes the automations that run as the bot, as their own delete does. */
-  deleteBotAutomations: (botId: string) => Promise<void>
-  /** Saved on another agent: its automations that follow it record that agent. */
-  botAgentChanged?: (bot: Bot) => void
-  /** Takes the bot out of every group room, as removing it from each would. */
-  leaveBotGroups?: (botId: string) => Promise<void>
-  botsRoot: () => string
-  /** App-owned folder for the bots' drawn Slack icons, outside their homes. */
-  slackIconsRoot: () => string
-  filesystem: BotHomeFilesystem
-  /** The Orca account signed in now, recorded on the links a bot gets. */
-  accountUserId?: () => string | null
-  /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
-   *  the delete answers after it, so teammates' devices are ended by then. */
-  forgetBot?: (botId: string) => Promise<void>
-}
+export type { BotControllerDependencies, BotOrigin }
 
 export class BotController {
   // One change at a time: two creates must never write the same home folder.
@@ -89,11 +62,9 @@ export class BotController {
   enabled(): boolean {
     return areHostBotsEnabled(this.deps.getStore()?.getSettings())
   }
-
   assertEnabled(): void {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())
   }
-
   list(): Bot[] {
     return this.deps.getStore()?.getBots?.() ?? []
   }
@@ -201,6 +172,10 @@ export class BotController {
     )
   }
 
+  /** Removes a deleted or rolled-back bot group's `<bots root>/group-<slug>` folder. */
+  removeGroupHomeFolder = (folder: string): Promise<boolean> =>
+    this.serialize(() => removeBotGroupHomeFolder(this.deps, folder))
+
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
@@ -210,9 +185,10 @@ export class BotController {
       if (updates === null) {
         return home.bot
       }
-      const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
-        (value) => value !== undefined
-      )
+      const pictureChoice =
+        updates.avatar !== undefined ||
+        updates.avatarColor !== undefined ||
+        updates.avatarOutfit !== undefined
       const bot =
         updates.avatar !== undefined
           ? botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
