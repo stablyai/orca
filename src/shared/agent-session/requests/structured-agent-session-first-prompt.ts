@@ -94,7 +94,7 @@ export function createStructuredChatNamingPromptWindow(): {
       }
       if (!overflow) {
         overflow = true
-        while (head.length > 0 && headUnits > STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {
+        while (head.length > 1 && headUnits > STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {
           const moved = head.pop()
           if (!moved) {
             break
@@ -103,6 +103,14 @@ export function createStructuredChatNamingPromptWindow(): {
           headUnits -= movedUnits
           tail.unshift(moved)
           tailUnits += movedUnits
+        }
+        if (head.length === 1 && headUnits > STRUCTURED_CHAT_NAME_PROMPT_LIMIT) {
+          const maxOpeningChars = Math.max(
+            1,
+            STRUCTURED_CHAT_NAME_PROMPT_LIMIT - NAMING_PROMPT_NUMBER_SLACK
+          )
+          head[0] = sliceAtCodeUnitLimit(head[0], maxOpeningChars)
+          headUnits = cost(head[0])
         }
       }
       tail.push(prompt)
