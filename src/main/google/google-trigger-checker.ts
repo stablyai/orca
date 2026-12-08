@@ -79,6 +79,9 @@ export class GoogleTriggerChecker {
 
   private async check(): Promise<void> {
     const { fallback, targets } = await currentGoogleRuleTargets(this.deps)
+    if (this.stopped) {
+      return
+    }
     // Once per stretch, not every tick: rules without an account wait for a readable default.
     const paused = accountlessRulesPausedBy(fallback, this.deps.automations(), this.deps.bots())
     if (paused && !this.warnedUnreadableDefault) {
@@ -110,7 +113,7 @@ export class GoogleTriggerChecker {
         this.checkCalendar(account, calendar, state, now)
       )
     }
-    if (JSON.stringify(state) !== before) {
+    if (!this.stopped && JSON.stringify(state) !== before) {
       this.deps.writeState(state)
     }
   }
@@ -147,7 +150,7 @@ export class GoogleTriggerChecker {
   ): Promise<void> {
     const key = `${account} ${service}`
     const paused = this.backoff.get(key)
-    if (paused && now < paused.until) {
+    if (this.stopped || (paused && now < paused.until)) {
       return
     }
     try {
@@ -305,6 +308,9 @@ export class GoogleTriggerChecker {
 
   /** False when the run path failed, so the caller keeps its cursor and the next check retries. */
   private async fire(target: GoogleRuleTarget, event: AutomationRunEvent): Promise<boolean> {
+    if (this.stopped) {
+      return false
+    }
     const id = `${target.automationId} ${event.key}`
     if (this.fired.has(id) || !googleTargetStillAllowed(this.deps.bots(), target)) {
       return true
