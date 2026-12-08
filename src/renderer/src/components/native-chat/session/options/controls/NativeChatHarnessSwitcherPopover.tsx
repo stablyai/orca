@@ -1,8 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -29,6 +31,50 @@ import {
 } from './native-chat-harness-switcher-options'
 
 type Agent = AgentPickerEntry['agent']
+
+let cachedClientAppVersion: string | null = null
+let clientAppVersionPromise: Promise<string | null> | null = null
+
+function readClientAppVersionOnce(): Promise<string | null> {
+  if (cachedClientAppVersion !== null) {
+    return Promise.resolve(cachedClientAppVersion)
+  }
+  clientAppVersionPromise ??= Promise.resolve(window.api?.updater?.getVersion?.())
+    .then((version) => {
+      const trimmed = typeof version === 'string' ? version.trim() : ''
+      cachedClientAppVersion = trimmed || null
+      return cachedClientAppVersion
+    })
+    .catch(() => null)
+    .finally(() => {
+      clientAppVersionPromise = null
+    })
+  return clientAppVersionPromise
+}
+
+function useClientAppVersion(enabled: boolean): string | null {
+  const [version, setVersion] = useState<string | null>(() => cachedClientAppVersion)
+  useEffect(() => {
+    if (!enabled || cachedClientAppVersion !== null) {
+      return
+    }
+    let cancelled = false
+    void readClientAppVersionOnce().then((resolved) => {
+      if (!cancelled && resolved !== null) {
+        setVersion(resolved)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [enabled])
+  return cachedClientAppVersion ?? version
+}
+
+export function resetClientAppVersionForTests(): void {
+  cachedClientAppVersion = null
+  clientAppVersionPromise = null
+}
 
 type NativeChatHarnessSwitcherPopoverProps = {
   harnessSwitch: NativeChatHarnessSwitchControl
@@ -65,6 +111,14 @@ function HarnessSwitcherBody({
         null
       : null
   )
+  const needHostVersion = unavailable?.reason === 'host-unsupported'
+  const hostAppVersion = useRuntimeHostStatusViewSelector(
+    needHostVersion ? unavailable.environmentId : null,
+    (entry) => entry?.status?.appVersion?.trim() || entry?.appVersion?.trim() || null
+  )
+  const clientAppVersion = useClientAppVersion(needHostVersion && hostAppVersion !== null)
+  const hostOutdated =
+    needHostVersion && isRemoteServerOlderThanClientVersion(hostAppVersion, clientAppVersion)
   const agentDisabledReason = useMemo(() => {
     if (!unavailable) {
       return undefined
@@ -74,18 +128,18 @@ function HarnessSwitcherBody({
       if (entry.agent === activeAgent) {
         return null
       }
-      if (unavailable.reason === 'host-outdated') {
-        return t(
-          'components.native-chat.harnessSwitch.updateHostToSwitch',
-          'Update Orca on {{host}} to switch to {{agent}}',
-          { host, agent: entry.label }
-        )
-      }
       if (unavailable.reason === 'host-unreachable') {
         return t(
           'components.native-chat.harnessSwitch.hostUnreachable',
           "Can't reach {{host}}, so agents can't be switched right now",
           { host }
+        )
+      }
+      if (hostOutdated) {
+        return t(
+          'components.native-chat.harnessSwitch.updateHostToSwitch',
+          'Update Orca on {{host}} to switch to {{agent}}',
+          { host, agent: entry.label }
         )
       }
       return hostName
@@ -94,7 +148,7 @@ function HarnessSwitcherBody({
           })
         : t('components.native-chat.harnessSwitch.serverOff', "This server can't switch agents yet")
     }
-  }, [activeAgent, hostName, unavailable, t])
+  }, [activeAgent, hostName, hostOutdated, unavailable, t])
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
