@@ -26,6 +26,8 @@ export type AgentSessionClaudeAccount =
       history: AgentSessionClaudeAccountRef | null
       /** The next send is refused as history in another Claude account. */
       mismatch: boolean
+      /** The chat's `--account` or its bot pins its account, so the host selection can't move it. */
+      pinned?: true
     }
   // Not a host Claude chat, or no Claude account is saved on this host.
   | { status: 'none' }
