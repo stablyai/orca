@@ -58,6 +58,7 @@ export type SourceControlFileProjection = {
   >
   filteredBranchEntries: GitBranchChangeEntry[]
   hiddenBranchTestCount: number
+  scopedBranchEntries: GitBranchChangeEntry[]
   visibleTreeRowsBySection: Partial<
     Record<SourceControlDisplaySectionId, RenderableSourceControlNode[]>
   >
@@ -318,6 +319,7 @@ export function useSourceControlFileProjection({
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
     hiddenBranchTestCount: nameFilteredBranchEntries.length - filteredBranchEntries.length,
+    scopedBranchEntries,
     visibleTreeRowsBySection,
     visibleListRowsBySection,
     visibleBranchTreeRows,
