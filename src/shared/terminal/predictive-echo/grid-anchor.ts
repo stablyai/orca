@@ -1,6 +1,8 @@
 import type { MutableGridCell, TerminalGridLine, TerminalGridSnapshot } from './contracts'
 import { MAX_VERTICAL_SHIFT } from './policy'
 import {
+  captureRowBaseline,
+  createRowSimState,
   resolveCellCharForRow,
   sameGridShape,
   type ConfirmedAnchor,
@@ -224,4 +226,13 @@ export function resolveReconcileTarget(
     return null
   }
   return { liveLine, sameAbsoluteRow: grid.baseY === active.baseY && rowShift === 0 }
+}
+
+export function captureActiveRow(grid: TerminalGridSnapshot): ActiveRowState | null {
+  const baseline = captureRowBaseline(grid)
+  const contextRows = baseline ? captureContextRows(grid) : null
+  if (!baseline || !contextRows) {
+    return null
+  }
+  return { baseline, baseY: grid.baseY, sim: createRowSimState(baseline), contextRows }
 }

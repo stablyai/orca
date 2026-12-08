@@ -224,20 +224,24 @@ describe('PredictiveEchoEngine', () => {
 
   it('keeps overlay hidden over scrollback when mode or style changes and respects exclusions', () => {
     const grid = new FakeGrid()
-    grid.resetRow(0, '$ ', 2)
+    grid.baseY = 20
+    grid.viewportY = 20
+    grid.resetRow(20, '$ ', 2)
     const engine = new PredictiveEchoEngine({ mode: 'always' })
     confirmChar(engine, grid, 'a', 0)
     expect(engine.onUserInput({ data: 'b', now: 110 }, grid).visible).toBe(true)
-    grid.baseY = 20
     grid.viewportY = 10
     expect(engine.expireStale(120, grid).visible).toBe(false)
     expect(engine.setStyle('dim').visible).toBe(false)
     expect(engine.setMode('auto').visible).toBe(false)
     expect(engine.setMode('always').visible).toBe(false)
-    // Re-pinning to live viewport resumes retained predictions.
     grid.viewportY = 20
     expect(engine.expireStale(130, grid).visible).toBe(true)
-    grid.resetRow(20, '$ ', 2)
+    grid.viewportY = 10
+    engine.expireStale(135, grid)
+    grid.baseY = grid.viewportY = 21
+    expect(engine.expireStale(140, grid).visible).toBe(false)
+    grid.resetRow(21, '$ ', 2)
     engine.reset()
     confirmChar(engine, grid, 'a', 200)
     expect(engine.onUserInput({ data: 'b', now: 305 }, grid).visible).toBe(true)

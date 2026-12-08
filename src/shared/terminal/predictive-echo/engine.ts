@@ -14,7 +14,7 @@ import {
   stampPendingInputAck
 } from './epoch-promotion'
 import {
-  captureContextRows,
+  captureActiveRow,
   captureIdleAnchor,
   hasValidGridCoords,
   matchesIdleAnchor,
@@ -31,13 +31,7 @@ import {
   classifyPredictiveInput,
   isExcludedPredictiveEchoProgram
 } from './policy'
-import {
-  applyRowOp,
-  captureRowBaseline,
-  createRowSimState,
-  simulateRowOps,
-  type PredictionOp
-} from './row-ops'
+import { applyRowOp, captureRowBaseline, simulateRowOps, type PredictionOp } from './row-ops'
 import {
   findFirstMatchingOpPrefix,
   transitionHiddenOverlay,
@@ -81,6 +75,9 @@ export class PredictiveEchoEngine {
   getSmoothedRttMs = (): number | null => this.rttGate.getSmoothedRttMs()
   isAdaptiveActive = (): boolean => this.rttGate.isActive()
   hasPendingPredictions = (): boolean => this.pendingOps.length > 0
+  getNextDeadlineAt = (): number | null =>
+    resolveEarliestDeadlineAt(this.pendingOps, this.rttGate.getSmoothedRttMs())
+
   recordRttSample(sampleMs: number): void {
     const wasActive = this.rttGate.isActive()
     this.rttGate.recordSample(sampleMs)
@@ -89,29 +86,22 @@ export class PredictiveEchoEngine {
     }
   }
 
-  /** Earliest effective expiry timestamp across pending ops, or null when idle. */
-  getNextDeadlineAt(): number | null {
-    return resolveEarliestDeadlineAt(this.pendingOps, this.rttGate.getSmoothedRttMs())
-  }
-
   setMode(mode: PredictiveEchoMode): PredictiveEchoOverlayState {
-    if (this.mode === mode) {
-      return this.overlay
+    if (this.mode !== mode) {
+      this.mode = mode
+      if (mode === 'off') {
+        return this.invalidateConfidence()
+      }
+      this.recomputeOverlay()
     }
-    this.mode = mode
-    if (mode === 'off') {
-      return this.invalidateConfidence()
-    }
-    this.recomputeOverlay()
     return this.overlay
   }
 
   setStyle(style: PredictiveEchoStyle): PredictiveEchoOverlayState {
-    if (this.style === style) {
-      return this.overlay
+    if (this.style !== style) {
+      this.style = style
+      this.recomputeOverlay()
     }
-    this.style = style
-    this.recomputeOverlay()
     return this.overlay
   }
 
@@ -124,7 +114,6 @@ export class PredictiveEchoEngine {
     return excluded ? this.invalidateConfidence() : this.overlay
   }
 
-  /** Record host PTY-write settlement for sequenced input to tighten expiry on non-echoing apps. */
   noteInputAck(appliedSeq: number, now: number): PredictiveEchoOverlayState {
     stampPendingInputAck(this.pendingOps, appliedSeq, now)
     return this.overlay
@@ -159,12 +148,10 @@ export class PredictiveEchoEngine {
       if (isArrow && this.confirmedEpoch !== this.predictionEpoch) {
         return this.invalidateConfidence()
       }
-      const baseline = captureRowBaseline(grid)
-      const contextRows = baseline ? captureContextRows(grid) : null
-      if (!baseline || !contextRows) {
+      this.active = captureActiveRow(grid)
+      if (!this.active) {
         return this.invalidateConfidence()
       }
-      this.active = { baseline, baseY: grid.baseY, sim: createRowSimState(baseline), contextRows }
     } else if (!matchesPendingBaseline(grid, this.active, this.ctx())) {
       return this.invalidateConfidence()
     }
@@ -229,7 +216,11 @@ export class PredictiveEchoEngine {
     if (deadline !== null && now >= deadline) {
       return this.invalidateConfidence()
     }
-    if (!this.viewportPinned || this.viewportPinned !== wasPinned) {
+    const repinned = this.viewportPinned && !wasPinned
+    if (repinned && grid && this.active && !matchesPendingBaseline(grid, this.active, this.ctx())) {
+      return this.invalidateConfidence()
+    }
+    if (!this.viewportPinned || repinned) {
       this.recomputeOverlay()
     }
     return this.overlay
@@ -293,8 +284,9 @@ export class PredictiveEchoEngine {
     this.confirmedEpoch === this.predictionEpoch ? this.confirmedContextRows : null
 
   private verifyIdleAnchor(grid: TerminalGridSnapshot): void {
+    const confirmed = this.confirmedEpoch === this.predictionEpoch
     if (
-      this.confirmedEpoch === this.predictionEpoch &&
+      confirmed &&
       (!this.lastConfirmedAnchor || !matchesIdleAnchor(grid, this.lastConfirmedAnchor))
     ) {
       this.invalidateConfidence()
