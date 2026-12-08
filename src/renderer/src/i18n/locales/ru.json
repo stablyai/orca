@@ -29920,10 +29920,8 @@
       "reports": "Сообщает",
       "takesOver": "Берёт на себя",
       "agentsKeepRunning": "Их агенты продолжают работать.",
-      "uploadOrPaste": "<upload>Загрузите изображение</upload> или вставьте его",
       "purposeLabel": "Личность",
       "purposePlaceholder": "Кто это и чем занимается",
-      "uploadPasteOrDrop": "или загрузите, вставьте либо перетащите своё",
       "pasteHint": "Вставьте изображение с помощью {{shortcut}}",
       "changePicture": "Сменить картинку",
       "validation": {
@@ -31365,7 +31363,6 @@
         "failedFor": "Не удалось сгенерировать изображение для {{name}}.",
         "cancel": "Отмена",
         "cancelRunning": "Отменить создание",
-        "edit": "Изменить описание",
         "signedOut": "В {{agent}} не выполнен вход. Войдите и повторите попытку.",
         "signIn": "Войти",
         "signInAgent": "Войти в {{agent}}",

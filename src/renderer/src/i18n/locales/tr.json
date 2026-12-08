@@ -28630,10 +28630,8 @@
       "reports": "Raporlar",
       "takesOver": "Devralır",
       "agentsKeepRunning": "Ajanları çalışmaya devam eder.",
-      "uploadOrPaste": "<upload>Yükleyin</upload> veya yapıştırın",
       "purposeLabel": "Kimlik",
       "purposePlaceholder": "Botun kimliği ve görevi",
-      "uploadPasteOrDrop": "veya kendi görselinizi yükleyin, yapıştırın ya da sürükleyip bırakın",
       "pasteHint": "{{shortcut}} ile görsel yapıştırın",
       "changePicture": "Resmi değiştir",
       "parts": {
@@ -30737,7 +30735,6 @@
         "failedFor": "{{name}} için resim oluşturulamadı.",
         "cancel": "İptal",
         "cancelRunning": "Oluşturmayı iptal et",
-        "edit": "Açıklamayı düzenle",
         "signedOut": "{{agent}} oturumu açık değil. Oturum açıp yeniden deneyin.",
         "signIn": "Oturum aç",
         "signInAgent": "{{agent}} oturumu aç",
