@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { createPageToggleHandlers } from './page-toggle-handlers'
 
-// Invariant: the built-in page toggle is decided at the keypress, but a plugin replacement may run it
-// later. That late call still opens or closes the page, and it does not leave Settings.
+// Invariant: a plugin replacement may run the built-in page toggle later. That call chooses open or
+// close from the view at that moment, and it leaves a page the user opened after the keypress.
 
 const initial = useAppStore.getState()
 
@@ -15,10 +15,10 @@ afterEach(() => {
   useAppStore.setState(initial, true)
 })
 
-function deferredBuiltIn(): () => void {
+function deferredBuiltIn(capturedView: 'terminal' | 'automations' = 'terminal'): () => void {
   let builtIn: (() => void) | undefined
   const handled = createPageToggleHandlers(
-    'terminal',
+    capturedView,
     () => useAppStore.getState(),
     (_id, run) => {
       builtIn = run
@@ -41,4 +41,28 @@ it('runs a deferred page toggle unless Settings is open', () => {
   useAppStore.setState({ activeView: 'settings' })
   leaveSettings()
   expect(useAppStore.getState().activeView).toBe('settings')
+})
+
+it('does not change a page opened after the keypress', () => {
+  useAppStore.setState({ activeView: 'terminal' })
+  const openLater = deferredBuiltIn()
+  useAppStore.setState({ activeView: 'tasks' })
+  openLater()
+  expect(useAppStore.getState().activeView).toBe('tasks')
+
+  useAppStore.setState({ activeView: 'automations', previousViewBeforeAutomations: 'terminal' })
+  const closeLater = deferredBuiltIn('automations')
+  useAppStore.setState({ activeView: 'tasks' })
+  closeLater()
+  expect(useAppStore.getState().activeView).toBe('tasks')
+})
+
+it('opens and then closes when two deferred fallbacks run', () => {
+  useAppStore.setState({ activeView: 'terminal' })
+  const first = deferredBuiltIn()
+  const second = deferredBuiltIn()
+  first()
+  expect(useAppStore.getState().activeView).toBe('automations')
+  second()
+  expect(useAppStore.getState().activeView).toBe('terminal')
 })
