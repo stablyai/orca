@@ -6,6 +6,8 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { getClaudeAccountRosterSyncKey } from '@/components/status-bar/accounts/provider-account-sync-key'
 import { useAppStore } from '@/store'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   readOwnerAccounts,
   subscribeOwnerAccounts,
@@ -32,8 +34,8 @@ function remoteAccountsKey(state: OwnerAccountsState | null): string {
 }
 
 /** The Claude account a chat runs on and holds its history in, read as soon as the chat opens.
- *  Re-read after each turn and when the owning host's accounts change: this desktop's settings,
- *  or a paired host's accounts stream. */
+ *  Re-read after each turn, when the owning host's accounts change (this desktop's settings, or a
+ *  paired host's accounts stream) and when that host's bots change. */
 export function useNativeChatClaudeAccount(args: {
   sessionId: string
   target: RuntimeClientTarget
@@ -71,6 +73,20 @@ export function useNativeChatClaudeAccount(args: {
     null
   )
   const key = JSON.stringify([sessionId, target])
+  // A bot's account pin lives in its bot record, which no account key covers.
+  const [botRevision, setBotRevision] = useState(0)
+  useEffect(() => {
+    if (!readable) {
+      return
+    }
+    return onBotsChanged(
+      () => setBotRevision((revision) => revision + 1),
+      getRuntimeTargetHostId(target),
+      {
+        kinds: ['bot']
+      }
+    )
+  }, [readable, target])
   useEffect(() => {
     if (!readable || isWorking) {
       return
@@ -83,13 +99,14 @@ export function useNativeChatClaudeAccount(args: {
     )
       .catch(() => null)
       .then((result) => {
-        if (live && result) {
-          setShown({ key, result })
+        // A failed read drops the last answer: the selection or pin may have moved since.
+        if (live) {
+          setShown(result ? { key, result } : null)
         }
       })
     return () => {
       live = false
     }
-  }, [readable, isWorking, sessionId, target, key, selectionKey])
+  }, [readable, isWorking, sessionId, target, key, selectionKey, botRevision])
   return readable && !unreachable && shown?.key === key ? shown.result : null
 }
