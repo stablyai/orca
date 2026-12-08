@@ -2,8 +2,11 @@ import {
   readBrowserAttachmentFile,
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
+import { basename } from '@/lib/path'
+import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
 import {
+  nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
@@ -13,6 +16,10 @@ import {
   startNativeChatStagedUploads
 } from '../../drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  isCommittedAgentSessionAttachmentPath
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -58,6 +65,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
+    const failedImages: string[] = []
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -66,13 +74,50 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         setNotice(nativeChatAttachmentOwnerChangedNotice())
         return
       }
+      const browserFile = readBrowserAttachmentFile(entry.path)
+      const preserveImage =
+        owner.kind === 'local' &&
+        !!owner.structuredSessionId &&
+        !browserFile &&
+        isAgentInlineImagePath(entry.path) &&
+        !isCommittedAgentSessionAttachmentPath(entry.path)
       try {
-        if (!readBrowserAttachmentFile(entry.path)) {
-          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+        if (preserveImage) {
+          // The selected file can be a clipboard temporary file. Only the chat's snapshot
+          // survives its removal, and copying the original keeps alpha and animation intact.
+          const read = await readRuntimeFileBytes(
+            { target: { kind: 'local' }, filePath: entry.path, access: userNamedFileAccess() },
+            AGENT_SESSION_ATTACHMENT_MAX_BYTES
+          )
+          if (isAbandoned() || !ownerStillCurrent()) {
+            break
+          }
+          if (read.kind !== 'ok') {
+            throw new Error('Image cannot be read into the attachment store')
+          }
+          const path = await window.api.fs.saveConvertedImage({
+            name: basename(entry.path),
+            bytes: read.bytes,
+            destination: 'chat-store',
+            preserveOriginal: true
+          })
+          if (isAbandoned() || !ownerStillCurrent()) {
+            break
+          }
+          readable.push({ ...entry, path })
+        } else {
+          if (!browserFile) {
+            await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+          }
+          readable.push(entry)
         }
-        readable.push(entry)
       } catch {
-        // Skip unreadable paths, matching workspace composer drops.
+        if (preserveImage) {
+          if (isAbandoned() || !ownerStillCurrent()) {
+            break
+          }
+          failedImages.push(basename(entry.path))
+        }
         chips.drop(entry.chipId)
       }
     }
@@ -84,7 +129,11 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     if (readable.length === 0) {
-      setNotice(nativeChatAttachmentUnreadableNotice())
+      setNotice(
+        failedImages.length
+          ? nativeChatAttachFailedNotice(failedImages)
+          : nativeChatAttachmentUnreadableNotice()
+      )
       return
     }
     const prepared = pending.splice(0)
@@ -139,6 +188,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
         }
       }
     )
+    if (failedImages.length) {
+      setNotice(nativeChatAttachFailedNotice(failedImages))
+    }
   } catch {
     setNotice(nativeChatAttachmentUnreadableNotice())
   } finally {

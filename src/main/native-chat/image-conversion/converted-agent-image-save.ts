@@ -4,7 +4,11 @@ import path from 'node:path'
 import { AGENT_IMAGE_MAX_BYTES } from '../../../shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import {
+  agentInlineImageMimeType,
+  type AgentImageSaveArgs
+} from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { shellInertFileName } from '../../window/clipboard/clipboard-image-temp-file'
 import { nativeChatPasteFolder } from '../paste-files/native-chat-paste-files'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
@@ -12,11 +16,23 @@ import { getAgentSessionAttachmentStore } from '../agent-session-attachments/age
 // Temp copies an upload or staging read once; only these may be discarded.
 const temporaryCopies = new Set<string>()
 
-export async function saveConvertedAgentImage(args: {
-  name: string
-  bytes: Uint8Array
-  destination: ConvertedImageDestination
-}): Promise<string> {
+export async function saveConvertedAgentImage(args: AgentImageSaveArgs): Promise<string> {
+  if (args.preserveOriginal === true) {
+    const store = getAgentSessionAttachmentStore()
+    const name = shellInertFileName(path.basename(String(args.name)))
+    const mimeType = agentInlineImageMimeType(name)
+    if (
+      args.destination !== 'chat-store' ||
+      !store ||
+      !mimeType ||
+      !(args.bytes instanceof Uint8Array) ||
+      args.bytes.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES ||
+      detectImageFileSignature(args.bytes)?.mimeType !== mimeType
+    ) {
+      throw new Error('Not an inline image for the local chat store')
+    }
+    return store.storeFile(name, Buffer.from(args.bytes))
+  }
   if (
     !(args.bytes instanceof Uint8Array) ||
     args.bytes.byteLength > AGENT_IMAGE_MAX_BYTES ||

@@ -33,6 +33,7 @@ import type {
   LocalLogTailReadResult,
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
+import type { AgentImageSaveArgs } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type { PreloadApi } from '../../api-types'
 
 export const fsApi = {
@@ -192,11 +193,8 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
   }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
-  saveConvertedImage: (args: {
-    name: string
-    bytes: Uint8Array
-    destination: 'chat-store' | 'paste-folder' | 'temp'
-  }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
+  saveConvertedImage: (args: AgentImageSaveArgs): Promise<string> =>
+    ipcRenderer.invoke('fs:saveConvertedImage', args),
   discardConvertedImages: (paths: string[]): Promise<void> =>
     ipcRenderer.invoke('fs:discardConvertedImages', paths),
   findSymlinkBelowRoot: (args: {

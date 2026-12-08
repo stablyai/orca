@@ -44,7 +44,7 @@ import type {
   AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
-import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+import type { AgentImageSaveArgs } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths
@@ -197,12 +197,8 @@ export type FilesystemApi = {
       access?: LocalFileAccess
       wakeWslDistro?: boolean
     }) => Promise<PathStat>
-    /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
-    saveConvertedImage: (args: {
-      name: string
-      bytes: Uint8Array
-      destination: ConvertedImageDestination
-    }) => Promise<string>
+    /** Saves a converted JPEG, or original inline image bytes for a local structured chat. */
+    saveConvertedImage: (args: AgentImageSaveArgs) => Promise<string>
     /** Removes temp copies once their upload or staging settled. */
     discardConvertedImages: (paths: string[]) => Promise<void>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
