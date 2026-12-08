@@ -128,7 +128,7 @@ export function BotSidebarEntry({
     setBotSidebarChildren(entryKey, { workspaces: workspaces.length > 0, available: !offline })
   }, [entryKey, workspaces.length, offline])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
-  const canFold = !offline && (!hideChats || workspaces.length > 0)
+  const canFold = !offline && !hideChats
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStore((s) => s.hideBotCreatedWorkspaces !== false)
@@ -137,13 +137,15 @@ export function BotSidebarEntry({
     const changed = observeBotActiveLine(groupKey, activeLineId, listedOnlyHere)
     if (
       changed &&
+      !hideChats &&
       listedOnlyHere &&
       activeLineId &&
       useAppStore.getState().collapsedGroups.has(groupKey)
     ) {
       toggleCollapsedGroup(groupKey)
     }
-  }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup])
+  }, [activeLineId, groupKey, hideChats, listedOnlyHere, toggleCollapsedGroup])
+  useBotsRevealSettle(entryKey, hideChats)
   return (
     <BotSidebarDragFrame id={botSidebarEntryKey(bot)} drag={frameDrag}>
       <BotRow

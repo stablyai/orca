@@ -204,12 +204,9 @@ function targetFrom(
     frontTab: selectFrontTab(state),
     activeIsArchived: activeWorkspaceId ? activeIsArchived(state, activeWorkspaceId) : false
   })
-  if (
-    target.section === 'bots' &&
-    target.chatId &&
-    shouldHideBotSidebarChats(state.botSidebarView)
-  ) {
+  if (target.section === 'bots' && shouldHideBotSidebarChats(state.botSidebarView)) {
     delete target.chatId
+    delete target.worker
   }
   return target
 }

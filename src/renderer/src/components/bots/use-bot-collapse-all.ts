@@ -133,5 +133,5 @@ export function useBotCollapseAll(
     }
     setCollapsedGroups(recordCollapsedGroupChanges(collapsedGroups, next, toFold))
   }, [allCollapsed, foldable, saved])
-  return state === NONE ? null : { allCollapsed, toggle }
+  return hideChats || state === NONE ? null : { allCollapsed, toggle }
 }
