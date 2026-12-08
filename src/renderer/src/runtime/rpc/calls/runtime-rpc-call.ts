@@ -14,6 +14,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
 import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 
 type RuntimeRpcCallOptions = {
   timeoutMs?: number
@@ -110,6 +111,9 @@ export async function callRuntimeRpcResponse<TResult>(
   try {
     return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
   } catch (error) {
+    if (relayedHostRefused(target, error)) {
+      relistRelayedWslHostAfterRefusal(target.environmentId)
+    }
     if (!relayedRuntimeMoved(target, error)) {
       throw error
     }
@@ -122,6 +126,18 @@ export async function callRuntimeRpcResponse<TResult>(
     }
     return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
   }
+}
+
+function relayedHostRefused(
+  target: RuntimeClientTarget,
+  error: unknown
+): target is Extract<RuntimeClientTarget, { kind: 'environment' }> {
+  return (
+    target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(target.environmentId) !== null &&
+    error instanceof RuntimeRpcCallError &&
+    error.code === 'remote_runtime_unavailable'
+  )
 }
 
 function relayedRuntimeMoved(

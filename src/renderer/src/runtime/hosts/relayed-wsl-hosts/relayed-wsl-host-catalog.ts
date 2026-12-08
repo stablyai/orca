@@ -4,7 +4,12 @@ import type {
   RelayedWslHostMachine,
   RelayedWslHostView
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
-import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  loadableRelayedWslHostIds,
+  relayedWslHostOf,
+  setRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   syncRelayedWslHostStatuses,
   type RelayedWslHostStatusStore
@@ -85,4 +90,13 @@ const catalog = new RelayedWslHostCatalog(
 
 export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]> {
   return catalog.refresh()
+}
+
+/** A relayed host its machine just refused while it is still listed as ready (it stopped since):
+ *  read the list again so every surface shows the machine's reason. Once relisted, never again. */
+export function relistRelayedWslHostAfterRefusal(environmentId: string): void {
+  const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
+  if (view && loadableRelayedWslHostIds([view]).length > 0) {
+    void catalog.refresh()
+  }
 }

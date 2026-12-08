@@ -125,7 +125,21 @@ export async function callRelayedWslHost<TResult = unknown>(
     { idlePassive: call.background }
   )
   noteRelayedWslHostAnswer(target, environment.runtimeId, method, response)
-  return response
+  return machineRefusalForThisClient(response, environment)
+}
+
+/** The paired machine refuses a host it can't reach in words for its own phone ("on your
+ *  computer"); here that computer is the machine, so the refusal names it instead. */
+function machineRefusalForThisClient<TResult>(
+  response: RuntimeRpcResponse<TResult>,
+  machine: { name: string; runtimeId?: string | null }
+): RuntimeRpcResponse<TResult> {
+  const fromMachine = !response._meta?.runtimeId || response._meta.runtimeId === machine.runtimeId
+  if (response.ok || response.error.code !== 'remote_runtime_unavailable' || !fromMachine) {
+    return response
+  }
+  const message = `${machine.name} can’t reach this WSL host right now. If it’s stopped, start it in Orca on ${machine.name}, then try again.`
+  return { ...response, error: { ...response.error, message } }
 }
 
 /** A window's call to a relayed WSL host, sent through its paired machine; null for any other host. */

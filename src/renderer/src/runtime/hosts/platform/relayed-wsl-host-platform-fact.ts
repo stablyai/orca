@@ -68,7 +68,7 @@ export function relayedWslHostUnavailable(
   if (view && view.relay !== 'ready') {
     const reason = translate(
       'auto.lib.executionHostFacts.relayedWslHostUnreachable',
-      '{{machine}} cannot reach this WSL host right now. Reconnect to {{machine}} and try again.',
+      '{{machine}} can’t reach this WSL host right now. If it’s stopped, start it in Orca on {{machine}}, then try again.',
       { machine }
     )
     return withheld(reason, 'reconnectServer')

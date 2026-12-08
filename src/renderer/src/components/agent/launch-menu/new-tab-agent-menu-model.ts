@@ -74,6 +74,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       a.detection.detectionFailed,
       a.detection.needsServerUpdate,
       a.detection.hostUnavailableReason,
+      a.detection.hostChecking,
       ...(a.detection.detectedIds ?? []),
       ...a.rows.flatMap((row) => [
         row.agent,
@@ -106,6 +107,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       b.detection.detectionFailed,
       b.detection.needsServerUpdate,
       b.detection.hostUnavailableReason,
+      b.detection.hostChecking,
       ...(b.detection.detectedIds ?? []),
       ...b.rows.flatMap((row) => [
         row.agent,

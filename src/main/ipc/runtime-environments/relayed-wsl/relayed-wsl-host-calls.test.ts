@@ -7,13 +7,15 @@ import {
   toRelayedWslHostEnvironmentId
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-const { snapshots, sent, disconnected, replyMeta } = vi.hoisted(() => {
+const { snapshots, sent, disconnected, replyMeta, refusal } = vi.hoisted(() => {
   const calls: unknown[][] = []
+  const refusal: { next: { code: string; message: string } | null } = { next: null }
   return {
     snapshots: new Map<string, unknown>(),
     sent: calls,
     disconnected: new Set<string>(),
-    replyMeta: { runtimeId: 'wsl-runtime' }
+    replyMeta: { runtimeId: 'wsl-runtime' },
+    refusal
   }
 })
 vi.mock('../connections/runtime-environment-request-connections', () => ({
@@ -30,6 +32,11 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
+      const error = refusal.next
+      refusal.next = null
+      if (error) {
+        return { id: 'r', ok: false, error, _meta: { runtimeId: 'windows-runtime' } }
+      }
       const result = args[0] === 'status.get' ? { runtimeId: 'wsl-runtime' } : { hosts: [] }
       return { id: 'r', ok: true, result, _meta: { ...replyMeta } }
     }
@@ -231,6 +238,20 @@ describe('relayed WSL host calls', () => {
       })
     expect(await pinned('wsl-restarted')).toMatchObject({ ok: true })
     expect(await pinned('wsl-runtime')).toMatchObject({ ok: false })
+  })
+
+  it('names the machine, not "your computer", when the machine can’t reach its host', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    refusal.next = {
+      code: 'remote_runtime_unavailable',
+      message: 'The WSL host Ubuntu is stopped. … on your computer.'
+    }
+    const response = await callRelayedWslHost('/data', target, { method: 'terminal.create' })
+    expect(response).toMatchObject({
+      ok: false,
+      error: { message: expect.stringMatching(/start it in Orca on Windows/) }
+    })
+    expect(JSON.stringify(response)).not.toContain('your computer')
   })
 
   it('never updates a host it reaches through another computer', async () => {

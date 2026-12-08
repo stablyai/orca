@@ -104,7 +104,12 @@ describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL 
   it.each([
     ['stopped', { stopped: true as const }, 'reconnectServer', /Start it in Orca on Windows PC/],
     ['outdated', { needsUpdate: true as const }, 'updateServer', /Update Orca .* on Windows PC/],
-    ['unreachable', { relay: 'unavailable' as const }, 'reconnectServer', /Reconnect to Windows PC/]
+    [
+      'unreachable',
+      { relay: 'unavailable' as const },
+      'reconnectServer',
+      /start it in Orca on Windows PC/
+    ]
   ])('withholds a launch on a %s host as its machine lists it', (_c, patch, recovery, reason) => {
     setRelayedWslHosts([
       {

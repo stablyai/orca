@@ -11,6 +11,7 @@ import type {
 import { notifyWebRuntimeTerminalCreateFailure } from './web-runtime-terminal-create-failure-notice'
 import { webTerminalMirroredTabId } from '../placement/web-session-terminal-placement'
 import { relayedWslHostUnavailable } from '../../hosts/platform/relayed-wsl-host-platform-fact'
+import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   startStoppedWslHostForUserAct,
@@ -76,6 +77,9 @@ async function createWebRuntimeTerminal(
     return { status: 'failed', message: relayed.reason }
   }
   const created = await create()
+  if (created.hostFailed && environmentId) {
+    relistRelayedWslHostAfterRefusal(environmentId)
+  }
   // A New Terminal the user asked for always says why it failed, even before reaching the host.
   if (created.outcome.status === 'failed' && (created.hostFailed || options.userAct)) {
     notify(created.outcome.message)

@@ -10,8 +10,22 @@ import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
 let views: ReadonlyMap<string, RelayedWslHostView> = new Map()
 
+const listeners = new Set<() => void>()
+
 export function setRelayedWslHosts(next: readonly RelayedWslHostView[]): void {
   views = new Map(next.map((view) => [view.environmentId, view]))
+  listeners.forEach((listener) => listener())
+}
+
+/** For views that show what a machine lists (a stopped host's reason): each new list notifies. */
+export function subscribeRelayedWslHosts(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** The current list's identity, which changes with every list read. */
+export function relayedWslHostsSnapshot(): ReadonlyMap<string, RelayedWslHostView> {
+  return views
 }
 
 export function readRelayedWslHosts(): readonly RelayedWslHostView[] {
