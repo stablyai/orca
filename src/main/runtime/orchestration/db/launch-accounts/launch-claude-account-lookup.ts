@@ -20,12 +20,14 @@ export function launchClaudeAccountOf(
 }
 
 /** Creates of a chat id in progress on this host: the account they bind (null for none), how many
- *  are running, whether one recorded a binding, and whether one committed the chat. */
+ *  are running, whether one recorded a binding, whether one committed the chat, and the binding
+ *  step they share (null until a create with a db runs it): true once the chat is bound. */
 type CreateInProgress = {
   accountId: string | null
   count: number
   recorded: boolean
   committed: boolean
+  prepared: Promise<boolean> | null
 }
 const creating = new Map<string, CreateInProgress>()
 
@@ -72,31 +74,30 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
     }
     throw new AgentLaunchSessionAlreadyExistsError()
   }
-  const entry = running ?? {
+  const entry: CreateInProgress = running ?? {
     accountId,
     count: 0,
     recorded: false,
-    committed: false
+    committed: false,
+    prepared: null
   }
   entry.count += 1
   creating.set(sessionId, entry)
   try {
-    let bound = !accountId
     if (db) {
-      try {
-        await input.ensureHost()
-        if (!exists(sessionId)) {
-          if (accountId) {
-            db.recordLaunchClaudeAccount(sessionId, accountId)
-            entry.recorded = true
-          } else if (!running) {
-            db.deleteLaunchClaudeAccount(sessionId)
-          }
-        }
-        bound = true
-      } catch {
-        // The create installs the host again and refuses with its own reason.
-      }
+      // Set before any await, so a create joining meanwhile waits for it; one that failed is tried
+      // again, and one that succeeded is reused.
+      const earlier = entry.prepared
+      entry.prepared = (async () =>
+        (earlier !== null && (await earlier)) ||
+        bindLaunchAccount(db, sessionId, accountId, entry, input.ensureHost, exists))()
+    }
+    // A create that binds nothing itself waits for one that does, so a plain create cannot found
+    // the chat before a crash-left binding is cleared; without a binding step, only an
+    // account-less create is bound.
+    const bound = entry.prepared ? await entry.prepared : !accountId
+    if (!db && !bound) {
+      throw new AgentLaunchSessionAlreadyExistsError()
     }
     const result = await input.create(() => {
       if (!bound) {
@@ -116,6 +117,33 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
         db.deleteLaunchClaudeAccount(sessionId)
       }
     }
+  }
+}
+
+/** Installs the host, then binds a chat that does not exist yet to `accountId`, or clears a binding
+ *  a crash left when it names none. False on a host or store failure: the create then installs
+ *  the host again and refuses with its own reason. */
+async function bindLaunchAccount(
+  db: Pick<LaunchAccountStore, 'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'>,
+  sessionId: string,
+  accountId: string | null,
+  entry: CreateInProgress,
+  ensureHost: () => Promise<unknown>,
+  exists: (sessionId: string) => boolean
+): Promise<boolean> {
+  try {
+    await ensureHost()
+    if (!exists(sessionId)) {
+      if (accountId) {
+        db.recordLaunchClaudeAccount(sessionId, accountId)
+        entry.recorded = true
+      } else {
+        db.deleteLaunchClaudeAccount(sessionId)
+      }
+    }
+    return true
+  } catch {
+    return false
   }
 }
 
