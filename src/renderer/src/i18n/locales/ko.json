@@ -22822,11 +22822,11 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "relativeTime": {
-          "never": "없음",
           "justNow": "방금",
           "minutesAgo": "{{value0}}분 전",
           "hoursAgo": "{{value0}}시간 전",
-          "daysAgo": "{{value0}}일 전"
+          "daysAgo": "{{value0}}일 전",
+          "unknown": "활동 알 수 없음"
         },
         "host": {
           "label": "호스트: {{value0}}",

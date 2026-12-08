@@ -23615,11 +23615,11 @@
           "pairedScanStreamClosed": "Stream der Suche nach zu bereinigenden Arbeitsbereichen geschlossen"
         },
         "relativeTime": {
-          "never": "Nie",
           "justNow": "Gerade eben",
           "minutesAgo": "vor {{value0}} Min.",
           "hoursAgo": "vor {{value0}} Std.",
-          "daysAgo": "vor {{value0}} Tagen"
+          "daysAgo": "vor {{value0}} Tagen",
+          "unknown": "Aktivität unbekannt"
         },
         "host": {
           "label": "Host: {{value0}}",

@@ -22467,11 +22467,11 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "relativeTime": {
-          "never": "从未",
           "justNow": "刚刚",
           "minutesAgo": "{{value0}} 分钟前",
           "hoursAgo": "{{value0}} 小时前",
-          "daysAgo": "{{value0}} 天前"
+          "daysAgo": "{{value0}} 天前",
+          "unknown": "活动未知"
         },
         "host": {
           "label": "主机：{{value0}}",

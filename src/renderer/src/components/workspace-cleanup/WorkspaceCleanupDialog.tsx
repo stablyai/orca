@@ -28,7 +28,6 @@ import { WorkspaceCleanupPickFooter } from './dialog/workspace-cleanup-pick-foot
 import { useWorkspaceCleanupPickRows } from './dialog/use-workspace-cleanup-pick-rows'
 import { useWorkspaceCleanupSettleResortGate } from './candidate-list/use-workspace-cleanup-settle-resort-gate'
 import { listActiveWorkspaceCleanupFacetGroups } from './browse/workspace-cleanup-active-facets'
-import type { WorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { WorkspaceCleanupConfirmStopAgents } from './removal/agent-consent/workspace-cleanup-confirm-stop-agents'
 import { WorkspaceCleanupDialogHeader } from './dialog/workspace-cleanup-dialog-header'
 import {
@@ -74,11 +73,17 @@ function WorkspaceCleanupDialogContent({
   closeModal,
   selectedIds,
   setSelectedIds,
+  clearSelection,
+  expandedRowIds,
+  setExpandedRowIds,
+  activeGroup,
+  setActiveGroup,
   removal,
   startWorkspaceCleanupScan
 }: WorkspaceCleanupDialogLifecycle): React.JSX.Element {
   const t = useTranslate()
   const scan = useAppStore((s) => s.workspaceCleanupScan)
+  const scanRevision = useAppStore((s) => s.workspaceCleanupScanRevision)
   const scanProgress = useAppStore((s) => s.workspaceCleanupProgress)
   const error = useAppStore((s) => s.workspaceCleanupError)
   const repos = useAppStore((s) => s.repos)
@@ -89,10 +94,8 @@ function WorkspaceCleanupDialogContent({
   )
   const browse = useWorkspaceCleanupBrowseState()
   const [facetPanelOpen, setFacetPanelOpen] = useState(false)
-  const [activeGroup, setActiveGroup] = useState<WorkspaceCleanupGroup>('nothing-local')
   const run = useWorkspaceCleanupRunStore((s) => s.run)
   const dismissRun = useWorkspaceCleanupRunStore((s) => s.dismissRun)
-  const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(() => new Set())
   const [rowsScrollElement, setRowsScrollElement] = useState<HTMLDivElement | null>(null)
   const wasOpenRef = useRef(open)
 
@@ -105,8 +108,7 @@ function WorkspaceCleanupDialogContent({
     }
     wasOpenRef.current = open
   }, [open])
-
-  const { removalInFlightRef } = removal
+  const { openConfirmRemove, removalInFlightRef } = removal
   const deletionPhaseByIdentity = useMemo(
     () =>
       getWorkspaceCleanupDeletionPhaseByIdentity(
@@ -123,11 +125,11 @@ function WorkspaceCleanupDialogContent({
 
   const candidates = useMemo(() => scan?.candidates ?? [], [scan?.candidates])
   // Fill deferred broad-scan Git reads while open so every browse row gets evidence.
-  const gitEvidenceNeeded = open
   const gitEvidence = useWorkspaceCleanupGitEvidence({
-    enabled: gitEvidenceNeeded,
+    enabled: open,
     candidates,
-    scannedAt: scan?.scannedAt ?? null
+    scannedAt: scan?.scannedAt ?? null,
+    scanRevision
   })
   const evidencedCandidates = useMemo(
     () => applyWorkspaceCleanupGitEvidence(candidates, gitEvidence.evidenceByIdentity),
@@ -200,36 +202,29 @@ function WorkspaceCleanupDialogContent({
   // the list (at the end), and nothing else moves.
   const ignoreCandidate = useCallback(
     (candidate: WorkspaceCleanupCandidate) => {
-      void recordIgnore(candidate).then((done) => {
-        if (done) {
-          releaseRows([getWorkspaceCleanupCandidateIdentity(candidate)])
-        }
-      })
+      void recordIgnore(candidate).then(
+        (done) => done && releaseRows([getWorkspaceCleanupCandidateIdentity(candidate)])
+      )
     },
     [recordIgnore, releaseRows]
   )
   const restoreCandidate = useCallback(
     (candidate: WorkspaceCleanupCandidate) => {
-      void recordRestore(candidate).then((done) => {
-        if (done) {
-          releaseRows([getWorkspaceCleanupCandidateIdentity(candidate)])
-        }
-      })
+      void recordRestore(candidate).then(
+        (done) => done && releaseRows([getWorkspaceCleanupCandidateIdentity(candidate)])
+      )
     },
     [recordRestore, releaseRows]
   )
 
   const toggleExpandedRow = useCallback(
     (identity: string) => setExpandedRowIds((current) => toggleSetMember(current, identity)),
-    []
+    [setExpandedRowIds]
   )
-
   const toggleSelectedRow = useCallback(
     (identity: string) => setSelectedIds((current) => toggleSetMember(current, identity)),
     [setSelectedIds]
   )
-
-  const selectedCount = selectedCandidates.length
   const hasActiveFilters = useMemo(
     () =>
       browse.filters.query.trim().length > 0 ||
@@ -249,7 +244,6 @@ function WorkspaceCleanupDialogContent({
     loading
   })
 
-  const openConfirmRemove = removal.openConfirmRemove
   // Back returns focus to whichever control opened confirmation.
   const confirmOpenerRef = useRef<WorkspaceCleanupConfirmOpener | null>(null)
   const liveConfirmCandidates = useMemo(
@@ -411,8 +405,9 @@ function WorkspaceCleanupDialogContent({
             </ScrollArea>
 
             <WorkspaceCleanupPickFooter
-              selectedCount={selectedCount}
+              selectedCount={selectedCandidates.length}
               deleteBlocked={removal.removalInFlight}
+              onClearSelection={clearSelection}
               onDelete={() => {
                 confirmOpenerRef.current = { kind: 'bulk' }
                 openConfirmRemove(selectedCandidates)

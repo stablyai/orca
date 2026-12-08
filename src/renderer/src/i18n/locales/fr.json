@@ -23488,11 +23488,11 @@
           "pairedScanStreamClosed": "Le flux du scan de nettoyage des espaces de travail est fermé"
         },
         "relativeTime": {
-          "never": "Jamais",
           "justNow": "À l'instant",
           "minutesAgo": "il y a {{value0}} min",
           "hoursAgo": "il y a {{value0}} h",
-          "daysAgo": "il y a {{value0}} j"
+          "daysAgo": "il y a {{value0}} j",
+          "unknown": "Activité inconnue"
         },
         "host": {
           "label": "Hôte : {{value0}}",
