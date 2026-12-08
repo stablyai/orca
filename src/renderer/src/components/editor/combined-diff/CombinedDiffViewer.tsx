@@ -190,7 +190,12 @@ export default function CombinedDiffViewer({
     },
     [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
   )
-  useCollapseTestSections(sidebarHidesTests || treeHidesTests, sections, toggleSection)
+  useCollapseTestSections({
+    hide: sidebarHidesTests || treeHidesTests,
+    sections,
+    toggleSection,
+    generation
+  })
 
   const treeNavigation = useCombinedDiffTreeNavigation({
     ensureSectionLoaded,
