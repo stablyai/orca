@@ -1,10 +1,8 @@
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -13,15 +11,20 @@ import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runt
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import {
+  loadMarkdownDocumentsWithFallback,
+  nextWorkspaceCapacityOverflow,
+  resolveContainingDirectoryInsideRoot,
+  selectActiveMarkdownDocuments,
+  type MarkdownDocumentsSnapshot,
+  type WorkspaceCapacityOverflow
+} from './markdown-directory-documents'
+import {
   getMarkdownDocumentIndex,
   getMarkdownDocLinkAnchor,
   resolveMarkdownDocLink
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
-import {
-  getMarkdownDocumentRelativePaths,
-  requestSharedMarkdownDocumentList
-} from './markdown-document-list-request'
+import { getMarkdownDocumentRelativePaths } from './markdown-document-list-request'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../../file-ownership/restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
@@ -80,10 +83,15 @@ export function useMarkdownDocuments(
     worktreeId,
     worktreePath
   ])
-  const [snapshot, setSnapshot] = useState<{ key: string; documents: MarkdownDocument[] } | null>(
-    null
+  const activeDirectory = useMemo(
+    () =>
+      worktreePath ? resolveContainingDirectoryInsideRoot(worktreePath, activeFile.filePath) : null,
+    [activeFile.filePath, worktreePath]
   )
+  const [snapshot, setSnapshot] = useState<MarkdownDocumentsSnapshot | null>(null)
   const requestRef = useRef(0)
+  // Remember workspace capacity overflow until a newer file-tree change so switching notes does not respawn rg.
+  const capacityOverflowRef = useRef<WorkspaceCapacityOverflow | null>(null)
   // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
   const settledListingRef = useRef<{
     requestId: number
@@ -132,46 +140,57 @@ export function useMarkdownDocuments(
       const requestId = requestRef.current + 1
       requestRef.current = requestId
       try {
-        const documents = await requestSharedMarkdownDocumentList(
-          {
-            target,
-            worktreeId,
-            worktreePath,
-            connectionId: connectionId ?? undefined
-          },
+        const result = await loadMarkdownDocumentsWithFallback({
+          context: { target, worktreeId, worktreePath, connectionId: connectionId ?? undefined },
           worktreePath,
-          { requireFresh, ...(freshAfter === undefined ? {} : { freshAfter }) }
-        )
+          scopeKey,
+          activeDirectory,
+          requireFresh,
+          freshAfter,
+          cachedOverflow: capacityOverflowRef.current
+        })
         if (requestRef.current !== requestId) {
           return
         }
-        settledListingRef.current = { requestId, documents }
-        setSnapshot({ key: scopeKey, documents })
-      } catch (err) {
-        const capacityExceeded = readIpcErrorDetail(err) === MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE
-        if (!capacityExceeded) {
-          console.error('Failed to list markdown documents:', err)
+        capacityOverflowRef.current = nextWorkspaceCapacityOverflow(
+          capacityOverflowRef.current,
+          scopeKey,
+          result
+        )
+        if (result.kind === 'capacity-overflow-empty') {
+          if (!background) {
+            settledListingRef.current = null
+            setSnapshot({ key: scopeKey, fallbackDirKey: null, documents: [] })
+          }
+          return
         }
+        settledListingRef.current = { requestId, documents: result.documents }
+        setSnapshot({
+          key: scopeKey,
+          fallbackDirKey: result.kind === 'directory-fallback' ? result.fallbackDirKey : null,
+          documents: result.documents
+        })
+      } catch (err) {
+        console.error('Failed to list markdown documents:', err)
         // Watcher refreshes are background work: keep the last good list and stay quiet.
         if (background || requestRef.current !== requestId) {
           return
         }
         // The index is optional when opening or saving a Markdown file.
-        if (!capacityExceeded) {
-          toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.editor.useMarkdownDocuments.listFailed',
-                  'Failed to list Markdown documents.'
-                )
-          )
-        }
+        toast.error(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'auto.components.editor.useMarkdownDocuments.listFailed',
+                'Failed to list Markdown documents.'
+              )
+        )
         settledListingRef.current = null
-        setSnapshot({ key: scopeKey, documents: [] })
+        setSnapshot({ key: scopeKey, fallbackDirKey: null, documents: [] })
       }
     },
     [
+      activeDirectory,
       activeFile.filePath,
       activeFile.externalSshTargetId,
       activeFile.operationProvenance,
@@ -208,31 +227,20 @@ export function useMarkdownDocuments(
         return
       }
 
-      if (options.anchor || activeFile.mode === 'markdown-preview' || viewMode === 'preview') {
-        // Preserve the reading surface; fragments only choose a heading within it.
-        openMarkdownPreview(
-          {
-            filePath: document.filePath,
-            relativePath: document.relativePath,
-            worktreeId,
-            language: 'markdown',
-            runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
-            operationProvenance: acquisition.provenance
-          },
-          { anchor: options.anchor }
-        )
-        return
-      }
-
-      openFile({
+      const targetFile = {
         filePath: document.filePath,
         relativePath: document.relativePath,
         worktreeId,
-        language: 'markdown',
+        language: 'markdown' as const,
         runtimeEnvironmentId: acquisition.provenance.generation.route.runtimeEnvironmentId,
-        operationProvenance: acquisition.provenance,
-        mode: 'edit'
-      })
+        operationProvenance: acquisition.provenance
+      }
+      if (options.anchor || activeFile.mode === 'markdown-preview' || viewMode === 'preview') {
+        // Preserve the reading surface; fragments only choose a heading within it.
+        openMarkdownPreview(targetFile, { anchor: options.anchor })
+        return
+      }
+      openFile({ ...targetFile, mode: 'edit' })
     },
     [
       activeFile,
@@ -276,8 +284,8 @@ export function useMarkdownDocuments(
   })
 
   const markdownDocuments = useMemo(
-    () => (snapshot?.key === scopeKey ? snapshot.documents : []),
-    [scopeKey, snapshot]
+    () => selectActiveMarkdownDocuments(snapshot, scopeKey, activeDirectory?.dirKey ?? null),
+    [activeDirectory?.dirKey, scopeKey, snapshot]
   )
 
   const previewProps = useMemo(
