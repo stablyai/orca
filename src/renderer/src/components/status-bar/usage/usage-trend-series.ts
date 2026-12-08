@@ -1,28 +1,39 @@
 import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 
+// Single-hue shades of Orca's theme chart blue, ordered with index 0 strongest (active account)
+// and >=3:1 graphical contrast in both light and dark themes.
 export const USAGE_ACCOUNT_CHART_STROKE = [
-  'stroke-blue-500 dark:stroke-blue-400',
-  'stroke-emerald-600 dark:stroke-emerald-400',
-  'stroke-violet-500 dark:stroke-violet-400',
-  'stroke-amber-500 dark:stroke-amber-400',
-  'stroke-rose-500 dark:stroke-rose-400'
+  'stroke-blue-600 dark:stroke-blue-500',
+  'stroke-blue-500 dark:stroke-blue-200',
+  'stroke-blue-900 dark:stroke-blue-600',
+  'stroke-blue-700 dark:stroke-blue-300',
+  'stroke-blue-950 dark:stroke-blue-400'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_DOT = [
-  'bg-blue-500 dark:bg-blue-400',
-  'bg-emerald-600 dark:bg-emerald-400',
-  'bg-violet-500 dark:bg-violet-400',
-  'bg-amber-500 dark:bg-amber-400',
-  'bg-rose-500 dark:bg-rose-400'
+  'bg-blue-600 dark:bg-blue-500',
+  'bg-blue-500 dark:bg-blue-200',
+  'bg-blue-900 dark:bg-blue-600',
+  'bg-blue-700 dark:bg-blue-300',
+  'bg-blue-950 dark:bg-blue-400'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_FILL = [
-  'fill-blue-500 dark:fill-blue-400',
-  'fill-emerald-600 dark:fill-emerald-400',
-  'fill-violet-500 dark:fill-violet-400',
-  'fill-amber-500 dark:fill-amber-400',
-  'fill-rose-500 dark:fill-rose-400'
+  'fill-blue-600 dark:fill-blue-500',
+  'fill-blue-500 dark:fill-blue-200',
+  'fill-blue-900 dark:fill-blue-600',
+  'fill-blue-700 dark:fill-blue-300',
+  'fill-blue-950 dark:fill-blue-400'
 ] as const
+
+/** Put the active/selected account first so it always receives shade 0 (strongest). */
+export function buildAccountColorOrder(
+  accounts: readonly { id: string; active?: boolean }[]
+): string[] {
+  const active = accounts.filter((a) => a.active).map((a) => a.id)
+  const rest = accounts.filter((a) => !a.active).map((a) => a.id)
+  return [...active, ...rest]
+}
 
 export type UsageTrendPoint = {
   tMs: number

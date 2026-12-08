@@ -21,7 +21,11 @@ import { UsageTrendChart } from './UsageTrendChart'
 import { UsagePaceChart } from './UsagePaceChart'
 import type { UsageDetailsAgentSection, UsageDetailsWindowPool } from './usage-details-model'
 import { RingSegmentTooltipContent, RunOutCaption } from './UsageDetailsRow'
-import { USAGE_ACCOUNT_CHART_DOT, usageAccountColorIndex } from './usage-trend-series'
+import {
+  buildAccountColorOrder,
+  USAGE_ACCOUNT_CHART_DOT,
+  usageAccountColorIndex
+} from './usage-trend-series'
 
 export function isUsageViewPickerTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('[data-usage-view-picker]'))
@@ -203,7 +207,7 @@ export function UsageDetailsWindowCell({
     readings
   })
 
-  const accountRowIds = section.accounts.map((a) => a.id)
+  const accountRowIds = buildAccountColorOrder(section.accounts)
   const accountLabelsById = new Map(section.accounts.map((a) => [a.id, a.label]))
   const handleRingHover = (accountId: string | null): void => {
     setRingHoveredId(accountId)

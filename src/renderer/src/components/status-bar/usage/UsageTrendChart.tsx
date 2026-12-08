@@ -8,6 +8,8 @@ import type {
 import {
   buildUsageTrendAccountLines,
   USAGE_ACCOUNT_CHART_DOT,
+  USAGE_ACCOUNT_CHART_FILL,
+  USAGE_ACCOUNT_CHART_STROKE,
   usageAccountColorIndex,
   type UsageTrendPoint
 } from './usage-trend-series'
@@ -112,11 +114,11 @@ export function UsageTrendChart({
     pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.tMs)} ${yOf(p.value)}`).join(' ')
   const resolvedRowIds = accountRowIds ?? trend.accountOrder.map((a) => a.id)
   const accountLines = buildUsageTrendAccountLines(trend, resolvedRowIds)
-  const hasHighlight =
-    highlightedAccountId !== null && accountLines.some((line) => line.id === highlightedAccountId)
-  const highlightedLine = hasHighlight
-    ? (accountLines.find((line) => line.id === highlightedAccountId) ?? null)
-    : null
+  const highlightedLine = accountLines.find((line) => line.id === highlightedAccountId) ?? null
+  const hasHighlight = highlightedLine !== null
+  const isSingle = accountLines.length === 0
+  const mainStrokeClass = isSingle ? USAGE_ACCOUNT_CHART_STROKE[0] : 'stroke-foreground'
+  const mainFillClass = isSingle ? USAGE_ACCOUNT_CHART_FILL[0] : 'fill-foreground'
   const solidPath = pathOf(trend.samples)
   const firstSolid = trend.samples[0]
   const lastSolid = trend.samples.at(-1)
@@ -198,8 +200,8 @@ export function UsageTrendChart({
           if (highlightedLine && line.id === highlightedLine.id) {
             return null
           }
-          const opacity = hasHighlight ? 0.2 : 0.75
-          const dottedOpacity = hasHighlight ? 0.15 : 0.45
+          const opacity = hasHighlight ? 0.2 : 1
+          const dottedOpacity = hasHighlight ? 0.15 : 1
           return (
             <g key={line.id} data-usage-trend-account={line.id}>
               {line.dottedPoints.length > 1 ? (
@@ -230,8 +232,8 @@ export function UsageTrendChart({
             fill="none"
             strokeWidth={1.75}
             strokeDasharray="2 3"
-            className="stroke-foreground/65"
-            style={{ opacity: hasHighlight ? 0.4 : 1 }}
+            className={mainStrokeClass}
+            style={{ opacity: hasHighlight ? 0.4 : 0.85 }}
           />
         ) : null}
         {solidPath ? (
@@ -239,7 +241,7 @@ export function UsageTrendChart({
             d={solidPath}
             fill="none"
             strokeWidth={2.5}
-            className="stroke-foreground"
+            className={mainStrokeClass}
             style={{ opacity: hasHighlight ? 0.45 : 1 }}
           />
         ) : null}
@@ -249,8 +251,8 @@ export function UsageTrendChart({
             fill="none"
             strokeWidth={1.75}
             strokeDasharray="4 3"
-            className="stroke-foreground/65"
-            style={{ opacity: hasHighlight ? 0.4 : 1 }}
+            className={mainStrokeClass}
+            style={{ opacity: hasHighlight ? 0.4 : 0.85 }}
           />
         ) : null}
         {highlightedLine ? (
@@ -281,7 +283,7 @@ export function UsageTrendChart({
             cy={yOf(lastSolid.pooled)}
             r={3}
             strokeWidth={1.5}
-            className="fill-foreground stroke-popover"
+            className={`${mainFillClass} stroke-popover`}
             style={{ opacity: hasHighlight ? 0.45 : 1 }}
           />
         ) : null}
@@ -309,7 +311,7 @@ export function UsageTrendChart({
               cy={yOf(hovered.pooled)}
               r={3.5}
               strokeWidth={1.5}
-              className="fill-foreground stroke-popover"
+              className={`${mainFillClass} stroke-popover`}
             />
           </>
         ) : null}
