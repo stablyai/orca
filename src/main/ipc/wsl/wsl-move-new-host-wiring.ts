@@ -1,5 +1,14 @@
 /** Production ports for R38: the moved distros to check at startup, and the Move to a new host. */
-import { WSL_MOVE_CUTOVER_PHASES } from '../../../shared/wsl-move/wsl-move-cutover'
+import {
+  WSL_MOVE_CUTOVER_PHASES,
+  wslMoveJournalKey
+} from '../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  wslMovedProjectKey,
+  type WslMovedProject
+} from '../../../shared/wsl-move/wsl-moved-project'
+import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { scanWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
   releaseWslMovesForNewHost,
@@ -11,6 +20,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
+import { readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
@@ -21,6 +31,30 @@ import {
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
+
+/** The moved list without the projects the user removed after a replaced distro lacked them. */
+export function withoutRemovedWslMovedProjects(
+  projects: WslMovedProject[],
+  records: readonly WslMoveOrchestratorRecord[] = currentWslMoveOrchestrator()?.list() ?? []
+): WslMovedProject[] {
+  const removed = new Set(
+    records.flatMap((record) =>
+      record.notFoundInNewDistro?.removed
+        ? record.notFoundInNewDistro.projects.map((project) =>
+            wslMovedProjectKey({ ...project, distro: wslMoveJournalKey(record.distro) })
+          )
+        : []
+    )
+  )
+  return removed.size === 0
+    ? projects
+    : projects.filter(
+        (project) =>
+          !removed.has(
+            wslMovedProjectKey({ ...project, distro: wslMoveJournalKey(project.distro) })
+          )
+      )
+}
 
 /** One name per distro with a committed move. */
 export function movedWslDistros(userDataPath: string): string[] {
@@ -98,6 +132,7 @@ export function releaseWslMovesForNewHostNow(
       return host ? { environmentId: host.environmentId, holding: await host.readHolding() } : null
     },
     readRegistrations: () => readWslDistroRegistrations(),
+    foldersPresent: (environmentId, paths) => readWslFoldersPresent(environmentId, distro, paths),
     adoptDistroGuid: (environmentId, distroGuid) =>
       setWslHostDistroId(userDataPath, environmentId, distroGuid),
     localRowKeys: () =>

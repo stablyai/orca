@@ -27,14 +27,13 @@ import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,
   applyWslMoveUserAction,
+  applyWslMoveUserMoveCommitted,
   settleWslMoveOrchestratorRecord
 } from './orchestration/wsl-move-orchestrator-external-transitions'
 import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrator-sidecar'
 import { pruneWslMoveOrchestratorRecords } from './orchestration/wsl-move-orchestrator-prune'
 import { recheckWslMovedDistros } from './orchestration/wsl-move-orchestrator-r38-recheck'
-
-/** A project opened again within this window does not read the running distros again. */
-export const WSL_MOVE_ORCHESTRATOR_PROJECT_OPENED_THROTTLE_MS = 60_000
+import { WslMoveProjectOpenedThrottle } from './orchestration/wsl-move-project-opened-throttle'
 
 export class WslMoveOrchestrator {
   private readonly records = new Map<string, WslMoveOrchestratorRecord>()
@@ -43,7 +42,7 @@ export class WslMoveOrchestrator {
   /** Distros whose next user step is a Move to a replaced distro's host. */
   private readonly newHostMoves = new Set<string>()
   private readonly timers = new Map<string, () => void>()
-  private readonly projectOpenedAt = new Map<string, number>()
+  private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new Map<
     string,
@@ -113,13 +112,8 @@ export class WslMoveOrchestrator {
       }
       return
     }
-    if (trigger === 'project-opened') {
-      const now = this.ports.now()
-      const last = this.projectOpenedAt.get(key)
-      if (last !== undefined && now - last < WSL_MOVE_ORCHESTRATOR_PROJECT_OPENED_THROTTLE_MS) {
-        return
-      }
-      this.projectOpenedAt.set(key, now)
+    if (trigger === 'project-opened' && !this.projectOpened.take(key, this.ports.now())) {
+      return
     }
     await this.run(key, distro, trigger)
   }
@@ -245,7 +239,7 @@ export class WslMoveOrchestrator {
     const key = wslMoveJournalKey(distro)
     const current = this.recordFor(key, distro)
     // A choice that only records lands mid-step too: every step re-reads, so the user's wins.
-    if (this.busy.has(key) && action !== 'not-now' && action !== 'decline') {
+    if (this.busy.has(key) && action === 'retry') {
       return { record: current }
     }
     if (action === 'retry' && current.state.kind === 'distro-replaced') {
@@ -314,6 +308,15 @@ export class WslMoveOrchestrator {
       distro,
       trigger
     )
+  }
+
+  /** The user's own move from a project's menu finished: its distro's record says done, for R38. */
+  userMoveCommitted(distro: string, migrationId: string): void {
+    this.retryLoad()
+    const key = wslMoveJournalKey(distro)
+    const done = (record: WslMoveOrchestratorRecord) =>
+      applyWslMoveUserMoveCommitted(record, migrationId, this.ports.now())
+    this.commit(key, 'user', done(this.recordFor(key, distro)), undefined, done)
   }
 
   /** Stores, reports and schedules a record; `replay` re-applies it to a sidecar read later. */

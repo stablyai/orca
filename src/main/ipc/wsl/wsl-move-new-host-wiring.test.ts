@@ -31,7 +31,17 @@ import {
 } from '../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support'
 import { releaseWslMovesForNewHostNow } from './wsl-move-new-host-wiring'
 
-const wiring = vi.hoisted((): { service: unknown } => ({ service: null }))
+const wiring = vi.hoisted((): { service: unknown; foldersAsked: unknown[][] } => ({
+  service: null,
+  foldersAsked: []
+}))
+// The new distro has every folder it is asked about; the exec itself is covered on its own.
+vi.mock('./wsl-move-new-host-folders', () => ({
+  readWslFoldersPresent: async (environmentId: string, distro: string, paths: string[]) => {
+    wiring.foldersAsked.push([environmentId, distro, paths])
+    return new Set(paths)
+  }
+}))
 // The worker-backed store runs its operations in-process, on the test's profile.
 vi.mock(
   '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store',
@@ -103,6 +113,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   })
   afterEach(async () => {
     wiring.service = null
+    wiring.foldersAsked = []
     resetWslMoveDesktopRewriteStoresForTests()
     await removeTempDirs([userDataPath])
   })
@@ -130,7 +141,7 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   it('connects a restored backup on its own pairing and accepts what it holds', async () => {
     const holding = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
     const { rig, result } = moveToHost('restored', holding)
-    await expect(result).resolves.toEqual({ kind: 'held', distroGuid: NEW_GUID })
+    await expect(result).resolves.toEqual({ kind: 'held', distroGuid: NEW_GUID, notFound: [] })
     expect(rig.deploys).toHaveLength(1)
     expect(chain()).toEqual(['m0'])
     expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
@@ -142,7 +153,14 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
   it('deploys and pairs a fresh distro’s new server, then frees the projects to move again', async () => {
     const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0 }
     const { rig, result } = moveToHost('fresh', holding)
-    await expect(result).resolves.toEqual({ kind: 'released' })
+    await expect(result).resolves.toEqual({
+      kind: 'released',
+      distroGuid: NEW_GUID,
+      remaining: null,
+      notFound: []
+    })
+    // Asked of the running distro through its host, by the Linux path the move journaled.
+    expect(wiring.foldersAsked).toEqual([[ENVIRONMENT_ID, 'Ubuntu', ['/home/dev/repo-1']]])
     expect(rig.deploys.map((options) => options.pairedOffer?.publicKeyB64 ?? null)).toEqual([
       OLD_KEY,
       null

@@ -3,6 +3,7 @@
  * (Retry, Not now, Don't ask again, a host Add or Remove), R38 distro verdicts, and startup settling.
  */
 import type {
+  WslMoveNotFoundProject,
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState,
@@ -80,17 +81,57 @@ function isDeclined(record: WslMoveOrchestratorRecord): boolean {
   )
 }
 
-/** The user's Move found the replaced distro's host holding every moved project: it is theirs now. */
+/** The moved projects a replaced distro lacked, named in place of any named before. */
+function withNotFound(
+  record: WslMoveOrchestratorRecord,
+  notFound: readonly WslMoveNotFoundProject[]
+): WslMoveOrchestratorRecord {
+  const { notFoundInNewDistro: _previous, ...rest } = record
+  return notFound.length > 0 ? { ...rest, notFoundInNewDistro: { projects: [...notFound] } } : rest
+}
+
+/**
+ * The user's Move found nothing to re-take: the replaced distro's GUID stands for the finished
+ * move, so the offer is not made again, and what it has neither on its host nor as a folder is named.
+ */
 export function applyWslMoveNewHostAccepted(
   record: WslMoveOrchestratorRecord,
   finished: { migrationId: string },
-  distroGuid: string | undefined,
+  distroGuid: string,
+  notFound: readonly WslMoveNotFoundProject[],
   now: number
 ): WslMoveOrchestratorRecord {
+  const { migrationId } = finished
   return {
-    ...keepingAnswer(record, { kind: 'done', migrationId: finished.migrationId }, now),
-    ...(distroGuid ? { acceptedDistro: { migrationId: finished.migrationId, distroGuid } } : {})
+    ...withNotFound(keepingAnswer(record, { kind: 'done', migrationId }, now), notFound),
+    acceptedDistro: { migrationId, distroGuid }
   }
+}
+
+/** The user's Move dropped the newest moves to re-take them; the GUID stands for what is left. */
+export function applyWslMoveNewHostReleased(
+  record: WslMoveOrchestratorRecord,
+  release: { distroGuid: string; remaining: string | null; notFound: WslMoveNotFoundProject[] },
+  now: number
+): WslMoveOrchestratorRecord {
+  const { acceptedDistro: _previous, ...rest } = withNotFound(record, release.notFound)
+  const { distroGuid, remaining } = release
+  return {
+    ...rest,
+    updatedAt: now,
+    ...(remaining ? { acceptedDistro: { migrationId: remaining, distroGuid } } : {})
+  }
+}
+
+/** A move the user started from a project's menu finished: R38 checks its distro from now on. */
+export function applyWslMoveUserMoveCommitted(
+  record: WslMoveOrchestratorRecord,
+  migrationId: string,
+  now: number
+): WslMoveOrchestratorRecord {
+  return record.state.kind === 'moving'
+    ? record
+    : keepingAnswer(record, { kind: 'done', migrationId }, now)
 }
 
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
@@ -109,6 +150,12 @@ export function applyWslMoveUserAction(
   now: number,
   appVersion: string
 ): WslMoveOrchestratorRecord {
+  if (action === 'remove-not-found') {
+    const notFound = record.notFoundInNewDistro
+    return notFound && !notFound.removed
+      ? { ...record, notFoundInNewDistro: { ...notFound, removed: true }, updatedAt: now }
+      : record
+  }
   if (record.state.kind === 'moving') {
     return record
   }

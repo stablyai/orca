@@ -11,6 +11,7 @@ import type { WslMoveBlocker } from '../../../../shared/wsl-move/wsl-move-driver
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-copy'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorLine, type WslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import { WslMoveNotFoundLine } from './WslMoveNotFoundLine'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
@@ -85,57 +86,70 @@ export function WslMoveOrchestratorStatusLine({
     wslMoveOrchestratorRecordFor(s.records, distro)
   )
   const line = wslMoveOrchestratorLine(record, t)
+  const notFound = record?.notFoundInNewDistro
+  const notFoundLine =
+    notFound && !notFound.removed && notFound.projects.length > 0 ? (
+      <WslMoveNotFoundLine distro={distro} projects={notFound.projects} />
+    ) : null
   if (!line || !record) {
-    return null
+    return notFoundLine
   }
   const blockers = record.state.kind === 'deferred' ? record.state.blockers : []
   const paneKey = blockers.find((blocker) => PANE_BLOCKERS.has(blocker.kind))?.ids[0]
   return (
-    <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
-      {line.kind === 'deferred' ? (
-        <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      ) : (
-        <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-      )}
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="text-muted-foreground">{line.text}</div>
-        {blockers.map((blocker) => (
-          <div key={blocker.kind} className="text-muted-foreground">
-            {t('wslMove.orchestrator.blocker', '{{title}}. {{hint}}', {
-              title: wslMoveBlockerTitle(blocker.kind, blocker.ids.length, t),
-              hint: wslMoveBlockerHint(blocker.kind, t)
-            })}
+    <>
+      {notFoundLine}
+      <div className="flex gap-2 text-xs" data-testid="wsl-move-orchestrator-status">
+        {line.kind === 'deferred' ? (
+          <Info className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        ) : (
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        )}
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="text-muted-foreground">{line.text}</div>
+          {blockers.map((blocker) => (
+            <div key={blocker.kind} className="text-muted-foreground">
+              {t('wslMove.orchestrator.blocker', '{{title}}. {{hint}}', {
+                title: wslMoveBlockerTitle(blocker.kind, blocker.ids.length, t),
+                hint: wslMoveBlockerHint(blocker.kind, t)
+              })}
+            </div>
+          ))}
+          <div className="flex gap-1.5">
+            {paneKey ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => showBlockingTerminal(paneKey)}
+              >
+                {t('wslMove.orchestrator.showTerminal', 'Show terminal')}
+              </Button>
+            ) : null}
+            {line.kind === 'distro-gone' ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => retry(record.distro)}
+              >
+                {retryLabel(record, line.kind, t)}
+              </Button>
+            )}
+            {line.kind === 'distro-gone' || line.kind === 'distro-replaced' ? (
+              // Secondary beside Move: a restored distro's host may be working fine.
+              <Button
+                type="button"
+                size="xs"
+                variant={line.kind === 'distro-gone' ? 'outline' : 'ghost'}
+                onClick={onRemoveHost}
+              >
+                {t('wslMove.orchestrator.removeHost', 'Remove host…')}
+              </Button>
+            ) : null}
           </div>
-        ))}
-        <div className="flex gap-1.5">
-          {paneKey ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => showBlockingTerminal(paneKey)}
-            >
-              {t('wslMove.orchestrator.showTerminal', 'Show terminal')}
-            </Button>
-          ) : null}
-          {line.kind === 'distro-gone' ? null : (
-            <Button type="button" size="xs" variant="outline" onClick={() => retry(record.distro)}>
-              {retryLabel(record, line.kind, t)}
-            </Button>
-          )}
-          {line.kind === 'distro-gone' || line.kind === 'distro-replaced' ? (
-            // Secondary beside Move: a restored distro's host may be working fine.
-            <Button
-              type="button"
-              size="xs"
-              variant={line.kind === 'distro-gone' ? 'outline' : 'ghost'}
-              onClick={onRemoveHost}
-            >
-              {t('wslMove.orchestrator.removeHost', 'Remove host…')}
-            </Button>
-          ) : null}
         </div>
       </div>
-    </div>
+    </>
   )
 }

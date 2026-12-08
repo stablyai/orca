@@ -104,14 +104,26 @@ export type WslMoveOrchestratorRecord = {
    * projects, so its GUID counts as that move's distro from then on.
    */
   acceptedDistro?: { migrationId: string; distroGuid: string }
+  /**
+   * R38: moved projects the user's Move found neither on the replaced distro's host nor as a
+   * folder in it. They stay journaled; `removed`: the user removed them from Orca's lists.
+   */
+  notFoundInNewDistro?: { projects: WslMoveNotFoundProject[]; removed?: true }
 }
+
+export type WslMoveNotFoundProject = { kind: 'repo' | 'folder'; id: string; name: string }
 
 export type WslMoveOrchestratorAnswer =
   | { choice: 'not-now'; until: number }
   | { choice: 'not-asked' }
 
 /** What the user asked of a distro's move from its status line or its move prompt. */
-export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'decline'
+export type WslMoveOrchestratorUserAction =
+  | 'retry'
+  | 'not-now'
+  | 'decline'
+  /** Removes the projects a replaced distro lacked from Orca's lists. */
+  | 'remove-not-found'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */

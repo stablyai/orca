@@ -112,6 +112,21 @@ const recordSchema = lazyZodSchema(() =>
     acceptedDistro: z
       .object({ migrationId: z.string(), distroGuid: z.string() })
       .optional()
+      .catch(undefined),
+    notFoundInNewDistro: z
+      .object({
+        projects: z
+          .array(
+            z.object({
+              kind: z.enum(['repo', 'folder']),
+              id: z.string(),
+              name: z.string().max(500)
+            })
+          )
+          .max(500),
+        removed: z.literal(true).optional()
+      })
+      .optional()
       .catch(undefined)
   })
 )

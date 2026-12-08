@@ -69,7 +69,12 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 // The R38 Restore is retired: an older window's `restore` is refused like any unknown action.
-const USER_ACTIONS: WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'decline']
+const USER_ACTIONS: WslMoveOrchestratorUserAction[] = [
+  'retry',
+  'not-now',
+  'decline',
+  'remove-not-found'
+]
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
   const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(

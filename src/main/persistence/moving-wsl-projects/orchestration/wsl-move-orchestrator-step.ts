@@ -16,6 +16,7 @@ import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-hos
 import {
   applyWslMoveNewHostAccepted,
   applyWslMoveNewHostRefused,
+  applyWslMoveNewHostReleased,
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
@@ -154,11 +155,18 @@ export async function runWslMoveOrchestratorStep(
     if (release.kind !== 'released') {
       commit(
         release.kind === 'held'
-          ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, now())
+          ? applyWslMoveNewHostAccepted(
+              record,
+              finished,
+              release.distroGuid,
+              release.notFound,
+              now()
+            )
           : applyWslMoveNewHostRefused(record, newHostRefusal(release), now())
       )
       return
     }
+    record = commit(applyWslMoveNewHostReleased(record, release, now()))
   }
   // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
   if (trigger !== 'user' && !ports.autoMovesBridgeProjects()) {
