@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
 import {
+  BOT_DISCORD_GUILD_IN_USE,
   BOT_DISCORD_OFF,
   ConnectorDiscordState,
   discordGlobalDefaultBot,
@@ -31,7 +32,9 @@ describe('Discord cloud client, RPC methods, and scoped views', () => {
       },
       { ok: true, raw: undefined },
       { ok: true, raw: undefined },
-      { ok: true, raw: { leftGuild: true } }
+      { ok: true, raw: { leftGuild: true } },
+      { ok: false, status: 409, error: 'some_other_code', retryAfterMs: null },
+      { ok: false, status: 409, error: null, retryAfterMs: null }
     ]
     const calls: { path: string; body: unknown; method?: string }[] = []
     const call: ConnectorCloud['call'] = async <TSchema extends z.ZodType>(
@@ -76,6 +79,14 @@ describe('Discord cloud client, RPC methods, and scoped views', () => {
     expect(await client.disconnectDiscordGuild(GUILD_ID)).toEqual({
       ok: true,
       value: { leftGuild: true }
+    })
+    expect(await client.disconnectDiscordGuild(GUILD_ID)).toEqual({
+      ok: false,
+      error: BOT_DISCORD_GUILD_IN_USE
+    })
+    expect(await client.disconnectDiscordGuild(GUILD_ID)).toEqual({
+      ok: false,
+      error: BOT_DISCORD_GUILD_IN_USE
     })
   })
 
