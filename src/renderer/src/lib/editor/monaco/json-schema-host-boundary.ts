@@ -5,7 +5,8 @@ import { JSONSchemaService } from 'monaco-editor/esm/external/vscode-json-langua
 const BLOCKED_SCHEMA_PREFIX = 'orca-blocked-schema://'
 const BLOCKED_SCHEMA_ERRORS: Record<string, string> = {
   'cross-host': 'A JSON schema must be on the same host as the file that uses it',
-  literal: 'A JSON schema reference cannot point into an enum, const, default, or examples value'
+  literal: 'A JSON schema reference cannot point into an enum, const, default, or examples value',
+  container: 'A JSON schema reference must point to a schema, not to a map of named schemas'
 }
 // The values of these keywords are data, not subschemas.
 const LITERAL_KEYWORDS = new Set(['const', 'default', 'enum', 'examples'])
@@ -45,35 +46,43 @@ function sameHostSchemaId(target: string, referrer: string): string {
     : `${BLOCKED_SCHEMA_PREFIX}cross-host/${target}`
 }
 
-/** Follows a JSON pointer the way Monaco does. A literal value that a pointer reaches acts as a schema that restrictRefs did not check. */
-function pointsIntoLiteral(fragment: string): boolean {
+type BlockedPointer = 'literal' | 'container'
+
+/**
+ * Follows a JSON pointer the way Monaco does. restrictRefs checks only the subschemas of a schema, so a pointer
+ * must not turn anything else into a schema: a literal value, or a map of named schemas such as `properties`,
+ * whose members would become keywords (its `$ref` member, or a literal under a member named `default`).
+ */
+function blockedPointer(fragment: string): BlockedPointer | undefined {
   if (!fragment.startsWith('/')) {
-    return false
+    return undefined
   }
   let path: string
   try {
     path = decodeURIComponent(fragment)
   } catch {
-    // Monaco fails on the same pointer, so the pointer does not reach a literal.
-    return false
+    // Monaco fails on the same pointer, so the pointer does not reach anything.
+    return undefined
   }
   let named = false
   for (const segment of path.slice(1).split('/')) {
     const key = segment.replace(/~1/g, '/').replace(/~0/g, '~')
     if (!named && LITERAL_KEYWORDS.has(key)) {
-      return true
+      return 'literal'
     }
     named = !named && NAMED_SCHEMA_KEYWORDS.has(key)
   }
-  return false
+  // `named` is still set when the last segment is a map keyword, so the pointer ends on the map itself.
+  return named ? 'container' : undefined
 }
 
 function restrictRef(ref: string, schemaUri: string): string {
   const hash = ref.indexOf('#')
   const target = hash === -1 ? ref : ref.slice(0, hash)
   const suffix = hash === -1 ? '' : ref.slice(hash)
-  if (pointsIntoLiteral(suffix.slice(1).split('#', 1)[0])) {
-    return `${BLOCKED_SCHEMA_PREFIX}literal/${target || schemaUri}${suffix}`
+  const blocked = blockedPointer(suffix.slice(1).split('#', 1)[0])
+  if (blocked) {
+    return `${BLOCKED_SCHEMA_PREFIX}${blocked}/${target || schemaUri}${suffix}`
   }
   return /^[a-z][\w+.-]*:/i.test(target) ? sameHostSchemaId(target, schemaUri) + suffix : ref
 }

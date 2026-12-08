@@ -8,6 +8,7 @@ const SHARED = 'https://schemas.example.com'
 const CROSS_HOST = 'A JSON schema must be on the same host as the file that uses it'
 const LITERAL =
   'A JSON schema reference cannot point into an enum, const, default, or examples value'
+const CONTAINER = 'A JSON schema reference must point to a schema, not to a map of named schemas'
 const files: Record<string, string> = {
   'file:///local/schema.json': '{"properties":{"name":{"type":"string"}}}',
   'file:///local/config.json': '{"$schema":"file:///local/schema.json","name":1}',
@@ -29,7 +30,18 @@ const files: Record<string, string> = {
   [`${SHARED}/pointer.json`]: '{"$ref":"#/default","default":{"$ref":"file:///local/schema.json"}}',
   'file:///local/named.json': `{"$schema":"${SHARED}/named.json","name":1}`,
   [`${SHARED}/named.json`]:
-    '{"properties":{"default":{"type":"string"},"name":{"$ref":"#/properties/default"}}}'
+    '{"properties":{"default":{"type":"string"},"name":{"$ref":"#/properties/default"}}}',
+  // The properties map has its own `$ref` member, which restrictRefs never checks as a schema.
+  'file:///local/map-ref.json': `{"$schema":"${SHARED}/map-ref.json","name":1}`,
+  [`${SHARED}/map-ref.json`]:
+    '{"$ref":"#/properties","properties":{"$ref":"file:///local/schema.json"}}',
+  // The `default` member is a property schema in the map, but a literal once the map acts as a schema.
+  'file:///local/map-literal.json': `{"$schema":"${SHARED}/map-literal.json","name":1}`,
+  [`${SHARED}/map-literal.json`]:
+    '{"$ref":"#/properties","properties":{"properties":{"default":{"$ref":"file:///local/schema.json"}}}}',
+  'file:///local/nested-map.json': `{"$schema":"${SHARED}/nested-map.json","name":1}`,
+  [`${SHARED}/nested-map.json`]:
+    '{"$ref":"#/$defs/a/patternProperties","$defs":{"a":{"patternProperties":{"$ref":"file:///local/schema.json"}}}}'
 }
 // Mirrors the worker's fetch: blocked ids fail before they reach the renderer.
 const fetchSchema = vi.fn(async (url: string) => {
@@ -108,6 +120,17 @@ describe('JSON schema host boundary', () => {
     expect(found.some((message) => message.includes(LITERAL))).toBe(true)
     expect(fetchSchema).not.toHaveBeenCalledWith('file:///local/schema.json')
   })
+
+  it.each(['map-ref', 'map-literal', 'nested-map'])(
+    'does not use a map of named schemas as a schema through a JSON pointer (%s)',
+    async (name) => {
+      vi.stubGlobal('fetch', fetchSchema)
+      const found = await messages(createWorker(), `file:///local/${name}.json`)
+      expect(typeErrors(found)).toBe(0)
+      expect(found.some((message) => message.includes(CONTAINER))).toBe(true)
+      expect(fetchSchema).not.toHaveBeenCalledWith('file:///local/schema.json')
+    }
+  )
 
   it('still follows a pointer to a property that has a keyword name', async () => {
     vi.stubGlobal('fetch', fetchSchema)
