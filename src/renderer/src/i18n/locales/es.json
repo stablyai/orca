@@ -16637,11 +16637,11 @@
           },
           "ProjectCombobox": {
             "empty": "Ningún proyecto coincide con tu búsqueda.",
-            "addProject": "Add a new project",
-            "label": "Project",
-            "browse": "Browse projects",
-            "listLabel": "Projects",
-            "noProjects": "No projects yet.",
+            "addProject": "Agregar proyecto",
+            "label": "Proyecto",
+            "browse": "Explorar proyectos",
+            "listLabel": "Proyectos",
+            "noProjects": "Aún no hay proyectos.",
             "projectDetail": "Proyecto",
             "manageProjects": "Gestionar proyectos"
           },
