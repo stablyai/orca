@@ -219,7 +219,7 @@ export const usageDetailsNormal = defineFixture({
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
           view="ring"
-          onViewChange={noop}
+          onAgentViewChange={noop}
           now={NOW}
           oldestUpdatedAt={NOW - 2 * MIN}
           canSignIn={() => true}
@@ -379,7 +379,7 @@ function chartFixture(view: 'trend' | 'pace', readings: UsageReadingsSnapshot, w
           sections={buildSeededSections('remaining', 'normal')}
           display="remaining"
           view={view}
-          onViewChange={noop}
+          onAgentViewChange={noop}
           readings={readings}
           now={NOW}
           oldestUpdatedAt={NOW - 2 * MIN}

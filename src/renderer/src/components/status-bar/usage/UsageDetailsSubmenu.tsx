@@ -21,7 +21,7 @@ import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { canOfferReset } from './usage-row-actions'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildUsageDetailsSubmenuData } from './usage-details-readings-fallback'
-import { isUsageViewPickerTarget, useUsageDetailsChartState } from './UsageDetailsViewPicker'
+import { useUsageDetailsChartState } from './UsageDetailsViewPicker'
 import { useUsageDetailsSubmenuLayout } from './usage-details-submenu-layout'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
 import { useProviderAccountList } from '../accounts/use-provider-account-list'
@@ -264,7 +264,7 @@ export function UsageDetailsSubmenu({
         style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
         className="flex w-[min(460px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
         onInteractOutside={(event) => {
-          if (isUsageDialogTarget(event.target) || isUsageViewPickerTarget(event.target)) {
+          if (isUsageDialogTarget(event.target)) {
             event.preventDefault()
           }
         }}
@@ -272,8 +272,9 @@ export function UsageDetailsSubmenu({
         <UsageDetailsSubContentView
           sections={sections}
           display={display}
-          view={chartState.view}
-          onViewChange={chartState.setView}
+          view={chartState.legacyGlobalView}
+          viewByAgent={chartState.viewByAgent}
+          onAgentViewChange={chartState.setViewForAgent}
           readings={chartState.readings}
           readingsHostId={envId ?? LOCAL_USAGE_READINGS_HOST_ID}
           now={now}
