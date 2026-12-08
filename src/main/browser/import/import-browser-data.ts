@@ -57,12 +57,16 @@ export async function importBrowserDataFromBrowser(
   inFlightImports.add(flightKey)
 
   try {
-    let browser = await detectInstalledBrowserByFamily(request.browserFamily)
+    let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
+      requireCookies: false
+    })
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
     if (request.browserProfile && request.browserProfile !== browser.selectedProfile) {
-      const reselected = await selectBrowserProfile(browser, request.browserProfile)
+      const reselected = await selectBrowserProfile(browser, request.browserProfile, {
+        requireCookies: false
+      })
       if (!reselected) {
         return { ok: false, reason: `Profile "${request.browserProfile}" was not found.` }
       }

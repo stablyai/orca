@@ -173,6 +173,9 @@ export async function importPasswordsCategory(
   if (signal?.aborted) {
     return { status: 'error', ...emptyCounts, error: 'Import was canceled.' }
   }
+  if (!browserSessionRegistry.getProfile(profileId)) {
+    return { status: 'error', ...emptyCounts, error: 'Session profile not found.' }
+  }
   const vault = browserPasswordVaultFor(profileId)
   const availability = vault.availability()
   if (!availability.available) {
