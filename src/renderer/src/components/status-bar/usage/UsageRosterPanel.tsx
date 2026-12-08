@@ -8,7 +8,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-panel'
-import { UsageRefreshButton } from './UsageRefreshButton'
+import { handleUsageRosterTab, UsageRefreshButton } from './UsageRefreshButton'
 import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
@@ -256,7 +256,7 @@ export function UsageRosterPanel({
   )
 
   return (
-    <div className="@container w-full text-xs">
+    <div className="@container w-full text-xs" onKeyDownCapture={handleUsageRosterTab}>
       <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
         <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
           <span className="text-[13px] font-semibold text-foreground">

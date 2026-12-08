@@ -13,6 +13,29 @@ import { canRefreshProviderUsage } from './usage-row-actions'
 
 type ProviderId = ProviderRateLimits['provider']
 
+export function handleUsageRosterTab(event: React.KeyboardEvent<HTMLDivElement>): void {
+  if (
+    event.key !== 'Tab' ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    !event.currentTarget.contains(event.target as Node)
+  ) {
+    return
+  }
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>(
+      ':is(button:not([tabindex="-1"]), [role="menuitem"]):not(:disabled):not([data-disabled])'
+    )
+  )
+  const index = items.indexOf(event.target as HTMLElement)
+  if (index === -1) {
+    return
+  }
+  event.preventDefault()
+  items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length].focus()
+}
+
 export function stopRowKeyDown(enabled: boolean): React.KeyboardEventHandler | undefined {
   return enabled
     ? (e) => {
@@ -45,7 +68,11 @@ export function RowActionGuard({
   return (
     <span
       {...props}
-      className="inline-flex shrink-0"
+      className={cn(
+        'inline-flex shrink-0',
+        enabled &&
+          'focus-within:[&_button]:bg-accent focus-within:[&_button]:text-accent-foreground dark:focus-within:[&_button]:bg-accent/50'
+      )}
       onPointerDown={wrap(onPointerDown)}
       onPointerUp={wrap(onPointerUp)}
       onClick={wrap(onClick, true)}
