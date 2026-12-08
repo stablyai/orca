@@ -94,6 +94,8 @@ export abstract class RateLimitServiceState {
   protected usageViewers = 0
   protected detachWindowListeners: (() => void) | null = null
   protected isFetching = false
+  // A thrown cycle saves no reading to pace the next automatic refresh.
+  protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean } | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
