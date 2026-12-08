@@ -39,6 +39,9 @@ function entry(fetchedAt: number): PrCacheEntry {
   return { fetchedAt } as PrCacheEntry
 }
 
+// Each test imports a fresh persistence module; this restores the one it stubbed.
+let restoreWriter: (() => void) | null = null
+
 async function openStoreWithSaveInFlight() {
   vi.resetModules()
   const { Store } = await import('./loading-store/store')
@@ -56,21 +59,51 @@ async function openStoreWithSaveInFlight() {
     })
   })
   _internals.setOffMainWriterForTests(writer)
+  restoreWriter = () => _internals.setOffMainWriterForTests(null)
   const store = createSqliteTestStore(Store)
   // Past the routine interval, so this change starts an off-main save that stays in flight.
   vi.setSystemTime(Date.now() + 4 * 60_000)
   store.setGitHubCache({ pr: { 'o/r#1': entry(1) }, issue: {} })
   expect(writer).toHaveBeenCalledTimes(1)
   store.setGitHubCache({ pr: { 'o/r#1': entry(2) }, issue: {} })
-  return { Store, store, finishSave: () => finishSave(), reset: _internals }
+  return { Store, store, finishSave: () => finishSave() }
 }
 
-/** Gives a barrier that skips the drain time to open the cache on main beside the save. */
-async function barrierOpenedBesideSave(): Promise<boolean> {
-  await vi
-    .waitFor(() => expect(probe.openedDuringSave).toBe(true), { timeout: 1_000 })
-    .catch(() => {})
-  return probe.openedDuringSave
+type SaveInFlight = Awaited<ReturnType<typeof openStoreWithSaveInFlight>>
+
+// Short on purpose: a path that never settles fails on an assertion, not the test timeout.
+const SETTLE_TIMEOUT_MS = 2_000
+
+/**
+ * Whether `operation` settled (or opened the cache on main) while the save was still in flight.
+ * A path that drains stays pending, so it is given a bounded moment before the save finishes.
+ */
+async function ranBesideSave(
+  { finishSave }: SaveInFlight,
+  operation: Promise<unknown>
+): Promise<boolean> {
+  let settledBesideSave: boolean | null = null
+  const record = () => {
+    settledBesideSave = probe.saveInFlight
+  }
+  void operation.then(record, record)
+  const settledOrOpened = () => settledBesideSave !== null || probe.openedDuringSave
+  await vi.waitFor(() => expect(settledOrOpened()).toBe(true), { timeout: 1_000 }).catch(() => {})
+  finishSave()
+  await vi.waitFor(() => expect(settledBesideSave).not.toBeNull(), {
+    timeout: SETTLE_TIMEOUT_MS
+  })
+  return probe.openedDuringSave || settledBesideSave === true
+}
+
+/** Store internals the fatal-stop and rejected-quit paths need to reach. */
+type StoreInternals = {
+  runtime: { pendingProfileFlushes: Set<Promise<void>> }
+}
+
+function internalsOf(store: SaveInFlight['store']): StoreInternals {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test reaches the private runtime to stage a rejected profile flush.
+  return store as unknown as StoreInternals
 }
 
 describe('GitHub cache barriers with an off-main save in flight', () => {
@@ -82,31 +115,62 @@ describe('GitHub cache barriers with an off-main save in flight', () => {
   })
 
   afterEach(async () => {
+    restoreWriter?.()
+    restoreWriter = null
     vi.useRealTimers()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
   it('an explicit flush waits for the save, then commits the newer cache', async () => {
-    const { Store, store, finishSave, reset } = await openStoreWithSaveInFlight()
+    const saving = await openStoreWithSaveInFlight()
 
-    const flush = store.flushPendingOrThrowAsync()
-    expect(await barrierOpenedBesideSave()).toBe(false)
+    expect(await ranBesideSave(saving, saving.store.flushPendingOrThrowAsync())).toBe(false)
 
-    finishSave()
-    await flush
-    reset.setOffMainWriterForTests(null)
-    expect(createSqliteTestStore(Store).getGitHubCache().pr['o/r#1']).toEqual({ fetchedAt: 2 })
+    const reopened = createSqliteTestStore(saving.Store)
+    expect(reopened.getGitHubCache().pr['o/r#1']).toEqual({ fetchedAt: 2 })
   })
 
   it('the quit flush waits for the save before its own write', async () => {
-    const { store, finishSave, reset } = await openStoreWithSaveInFlight()
+    const saving = await openStoreWithSaveInFlight()
 
-    const quit = store.flushFinalOrThrowAsync()
-    expect(await barrierOpenedBesideSave()).toBe(false)
+    expect(await ranBesideSave(saving, saving.store.flushFinalOrThrowAsync())).toBe(false)
+  })
 
-    finishSave()
-    await quit
-    reset.setOffMainWriterForTests(null)
+  it('a quit whose final flush is skipped still waits for the save', async () => {
+    const saving = await openStoreWithSaveInFlight()
+    // A rejected profile flush skips the final save, leaving only the quit's own drain.
+    const rejected = Promise.reject(new Error('profile flush failed'))
+    rejected.catch(() => {})
+    internalsOf(saving.store).runtime.pendingProfileFlushes.add(rejected)
+
+    const quit = saving.store.flushFinalOrThrowAsync()
+    expect(await ranBesideSave(saving, quit)).toBe(false)
+    await expect(quit).rejects.toThrow('profile flush failed')
+    internalsOf(saving.store).runtime.pendingProfileFlushes.delete(rejected)
+  })
+
+  it('profile maintenance waits for the save before pausing the profile', async () => {
+    const saving = await openStoreWithSaveInFlight()
+
+    const maintenance = saving.store.beginProfileMaintenance({ flush: false })
+    expect(await ranBesideSave(saving, maintenance)).toBe(false)
+    await maintenance
+  })
+
+  it('an async freeze waits for the save', async () => {
+    const saving = await openStoreWithSaveInFlight()
+
+    expect(await ranBesideSave(saving, saving.store.freezeWritesAsync())).toBe(false)
+  })
+
+  it('a thrown durable mutation stops persistence only after the save', async () => {
+    const saving = await openStoreWithSaveInFlight()
+
+    const failed = saving.store.runDurableMutation(() => {
+      throw new Error('mutation failed')
+    })
+    expect(await ranBesideSave(saving, failed)).toBe(false)
+    await expect(failed).rejects.toThrow('mutation failed')
   })
 })

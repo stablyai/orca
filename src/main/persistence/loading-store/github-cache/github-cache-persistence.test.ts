@@ -123,6 +123,25 @@ describe('persistGithubCache routine saves', () => {
     expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
   })
 
+  it('retries a snapshot that cannot serialize instead of throwing from the timer', async () => {
+    writer.mockResolvedValue(undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = runtime()
+    const cache = r.state.githubCache
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a BigInt makes JSON.stringify throw, the failure under test.
+    cache.pr['o/r#1'] = { fetchedAt: 1n } as unknown as (typeof cache.pr)[string]
+
+    expect(() => persistGithubCache(r, 'routine')).not.toThrow()
+    expect(writer).not.toHaveBeenCalled()
+    expect(r.githubCacheDirty).toBe(true)
+
+    cache.pr['o/r#1'] = { data: null, fetchedAt: 2 }
+    await vi.advanceTimersByTimeAsync(5_000)
+    await drainGithubCacheWrites(r)
+    expect(writer).toHaveBeenCalledTimes(1)
+    expect(r.githubCacheDirty).toBe(false)
+  })
+
   it('keeps draining until a failed writer has exited', async () => {
     const exited = deferred()
     writer.mockRejectedValue(new GitHubCacheWriteError('GitHub cache write timed out', false))

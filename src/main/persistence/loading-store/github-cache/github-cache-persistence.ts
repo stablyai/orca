@@ -138,7 +138,17 @@ function isFenced(runtime: GitHubCachePersistenceRuntime): boolean {
 function writeGithubCacheOffMain(runtime: GitHubCachePersistenceRuntime): void {
   clearGithubCacheTimer(runtime)
   const legacyFileHash = runtime.githubCacheLegacyFileHash
-  const rows = githubCacheRowsOf(runtime.state.githubCache)
+  let rows: ReturnType<typeof githubCacheRowsOf>
+  try {
+    rows = githubCacheRowsOf(runtime.state.githubCache)
+  } catch (error) {
+    // An entry that cannot serialize (a cycle, a BigInt) must not escape a timer; retry later.
+    backOffGithubCacheSave(runtime, error)
+    if (!isFenced(runtime)) {
+      armGithubCacheTimer(runtime, runtime.githubCacheRetryDelayMs, 'retry')
+    }
+    return
+  }
   // Cleared now: a change made while the worker commits marks it dirty again for the next save.
   runtime.githubCacheDirty = false
   const write = writeRowsOffMain(runtime.dataFile, rows, {
@@ -154,14 +164,7 @@ function writeGithubCacheOffMain(runtime: GitHubCachePersistenceRuntime): void {
         runtime.githubCacheRetryDelayMs = 0
       },
       (error: unknown) => {
-        runtime.githubCacheDirty = true
-        runtime.githubCacheRetryDelayMs = nextRetryDelayMs(runtime.githubCacheRetryDelayMs, {
-          minMs: GITHUB_CACHE_FIRST_RETRY_MS,
-          maxMs: GITHUB_CACHE_PERSIST_INTERVAL_MS
-        })
-        if (!(error instanceof GitHubCacheWriteError && error.busy)) {
-          console.warn('[persistence] Failed to write github cache snapshot:', error)
-        }
+        backOffGithubCacheSave(runtime, error)
         // A timed-out or crashed writer may still hold the file; drains wait until it exits.
         return writerRetired()
       }
@@ -182,6 +185,18 @@ function writeGithubCacheOffMain(runtime: GitHubCachePersistenceRuntime): void {
       }
     })
   inFlightWrites.set(runtime, write)
+}
+
+/** A failed routine save stays dirty and backs off; a busy lock is expected, so it stays quiet. */
+function backOffGithubCacheSave(runtime: GitHubCachePersistenceRuntime, error: unknown): void {
+  runtime.githubCacheDirty = true
+  runtime.githubCacheRetryDelayMs = nextRetryDelayMs(runtime.githubCacheRetryDelayMs, {
+    minMs: GITHUB_CACHE_FIRST_RETRY_MS,
+    maxMs: GITHUB_CACHE_PERSIST_INTERVAL_MS
+  })
+  if (!(error instanceof GitHubCacheWriteError && error.busy)) {
+    console.warn('[persistence] Failed to write github cache snapshot:', error)
+  }
 }
 
 /** Barriers (an admitted maintenance or final flush) still save synchronously, after draining. */
