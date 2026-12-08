@@ -7371,6 +7371,11 @@
             "granted": "Granted {{amount}}",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
+          },
+          "ProviderDetailsMenu": {
+            "hideFromStatusBar": "Hide from status bar",
+            "hiddenToast": "{{provider}} hidden from the status bar",
+            "hiddenToastHint": "Turn it back on in Settings → Appearance → Status bar."
           }
         }
       },
