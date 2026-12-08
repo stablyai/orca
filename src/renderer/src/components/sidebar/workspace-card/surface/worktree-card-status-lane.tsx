@@ -3,7 +3,6 @@ import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-
 import React from 'react'
 
 import { cn } from '@/lib/class-names'
-import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeCardStatusSlot } from './WorktreeCardStatusSlot'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -29,24 +28,15 @@ export function WorktreeCardStatusLane({
   const lineageStatus = useWorktreeCardLineageLaneStatus()
 
   if (isWindowMarker) {
-    const showCompactGlyph = card.compactCards && Boolean(card.windowMarkerOwnerKey)
     return (
       <div
         className={cn(
           'flex shrink-0 justify-center',
-          card.newCardStyle
-            ? 'mr-1 w-5 items-center'
-            : showCompactGlyph
-              ? 'w-4 items-center'
-              : 'w-4 items-start pt-[2px]',
+          card.newCardStyle ? 'mr-1 w-5 items-center' : 'w-4 items-center',
           card.affiliateListMode && 'px-1'
         )}
         data-worktree-card-status-slot=""
-      >
-        {showCompactGlyph && card.windowMarkerOwnerKey ? (
-          <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
-        ) : null}
-      </div>
+      />
     )
   }
 

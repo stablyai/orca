@@ -38,23 +38,27 @@ function WindowMarkerPill({
 export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
   windowKey,
   variant = 'pill',
+  plural = false,
   className
 }: {
   readonly windowKey: string
   readonly variant?: 'pill' | 'icon'
+  readonly plural?: boolean
   readonly className?: string
 }): React.JSX.Element {
   const t = useTranslate()
 
   if (variant === 'icon') {
-    const poppedOutLabel = t('sidebar.windowMarker.poppedOutTooltip', 'Popped out, click to show')
+    const label = plural
+      ? t('sidebar.windowMarker.inOtherWindows', 'In other windows')
+      : t('sidebar.windowMarker.inAnotherWindow', 'In another window')
     return (
       <Tooltip>
         <TooltipTrigger asChild>
           <span
             data-window-marker-badge={windowKey}
             role="img"
-            aria-label={poppedOutLabel}
+            aria-label={label}
             className={cn(
               'inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground',
               className
@@ -64,55 +68,11 @@ export const WindowMarkerBadge = React.memo(function WindowMarkerBadge({
           </span>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {poppedOutLabel}
+          {label}
         </TooltipContent>
       </Tooltip>
     )
   }
 
   return <WindowMarkerPill windowKey={windowKey} className={className} />
-})
-
-/** Second line for popped-out workspace and bot rows: window glyph + italic "In another window" with tooltip. */
-export const WindowMarkerLine = React.memo(function WindowMarkerLine({
-  windowKey,
-  className
-}: {
-  readonly windowKey: string
-  readonly className?: string
-}): React.JSX.Element {
-  const t = useTranslate()
-  const poppedOutLabel = t('sidebar.windowMarker.poppedOutTooltip', 'Popped out, click to show')
-  const inAnotherWindowLabel = t('sidebar.windowMarker.inAnotherWindow', 'In another window')
-
-  return (
-    <div
-      data-window-marker-line=""
-      className={cn(
-        'flex min-w-0 items-center gap-[5px] text-xs leading-4 text-muted-foreground',
-        className
-      )}
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex min-w-0 items-center gap-[5px]">
-            <span
-              data-window-marker-badge={windowKey}
-              role="img"
-              aria-label={poppedOutLabel}
-              className="inline-flex size-3 shrink-0 items-center justify-center"
-            >
-              <SquareArrowOutUpRight className="size-3 shrink-0" aria-hidden="true" />
-            </span>
-            <span data-window-marker-note="" className="min-w-0 truncate pr-0.5 italic">
-              {inAnotherWindowLabel}
-            </span>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={6}>
-          {poppedOutLabel}
-        </TooltipContent>
-      </Tooltip>
-    </div>
-  )
 })

@@ -131,10 +131,10 @@ describe('BotRow context menu', () => {
     const markerSurface = container.querySelector('[data-bot-window-marker="win-3"]')
     expect(markerSurface).not.toBeNull()
     expect(markerSurface?.querySelector('[data-window-marker-avatar]')).not.toBeNull()
-    const markerLine = markerSurface?.querySelector('[data-window-marker-line]')
-    expect(markerLine).not.toBeNull()
-    expect(container.querySelectorAll('[data-window-marker-badge="win-3"]')).toHaveLength(1)
-    expect(markerLine?.querySelector('[data-window-marker-badge="win-3"]')).not.toBeNull()
+    expect(markerSurface?.querySelector('[data-window-marker-line]')).toBeNull()
+    const badges = container.querySelectorAll('[data-window-marker-badge="win-3"]')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]?.getAttribute('aria-label')).toBe('In another window')
     expect(container.querySelector('svg.lucide-moon')).toBeNull()
 
     // Once returned to main with its awake Home Chat tab drawn, row is crisp with no moon.
@@ -154,7 +154,7 @@ describe('BotRow context menu', () => {
     )
     const returnedSurface = container.querySelector('[data-worktree-card-surface="true"]')
     expect(returnedSurface?.getAttribute('data-bot-window-marker')).toBeNull()
-    expect(returnedSurface?.querySelector('[data-window-marker-line]')).toBeNull()
+    expect(returnedSurface?.querySelector('[data-window-marker-badge]')).toBeNull()
     expect(returnedSurface?.querySelector('[data-window-marker-avatar]')).toBeNull()
     expect(container.querySelector('svg.lucide-moon')).toBeNull()
 

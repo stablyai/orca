@@ -24792,7 +24792,6 @@
     "windowMarker": {
       "inAnotherWindow": "다른 창에 있음",
       "inOtherWindows": "다른 창들에 있음",
-      "poppedOutTooltip": "별도 창에 열림, 클릭하여 표시",
       "aggregateNeedsYou": "{{count}}개 확인 필요",
       "aggregateFailed": "{{count}}개 실패",
       "aggregateWorking": "{{count}}개 작업 중",

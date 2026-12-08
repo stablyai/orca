@@ -24472,7 +24472,6 @@
     "windowMarker": {
       "inAnotherWindow": "別のウィンドウで開いています",
       "inOtherWindows": "他のウィンドウで開いています",
-      "poppedOutTooltip": "別ウィンドウで表示中、クリックして表示",
       "aggregateNeedsYou": "{{count}} 件の要対応",
       "aggregateFailed": "{{count}} 件失敗",
       "aggregateWorking": "{{count}} 件作業中",
