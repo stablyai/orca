@@ -159,7 +159,7 @@ function sessionDeleteRemovals(args: {
     ) {
       return null
     }
-    return [{ path: sessionDir, kind: 'directory', roots }]
+    return [{ path: sessionDir, kind: 'directory', roots: [matchedRoot] }]
   }
 
   if (agent === 'claude') {

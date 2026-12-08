@@ -35,6 +35,8 @@ export const GROK_AGENT_SOURCE: AiVaultAgentSource = {
       )
     ]),
   extensions: ['.json', '.jsonl'],
+  // Legacy summaries sit at depth 2; agent-host transcripts sit at depth 3.
+  directoryPredicate: (_name, depth) => depth <= 2,
   filePredicate: (file) =>
     grokAgentHostMetadataPath(file) !== undefined ||
     (isGrokLegacySummaryPath(file) && !isInsideGrokAgentHostStore(file)),

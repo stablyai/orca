@@ -71,7 +71,9 @@ export async function readGrokSessionScopeCwd(
     }
     return { cwd: (await readGrokAgentHostMetadata(filePath, signal))?.cwd ?? null }
   }
-  const summary = await readMetadata(filePath, signal)
+  const content = await wslGatedReadFile(filePath, 'utf-8', 'scan', signal)
+  noteAiVaultScanContentRead(signal, Buffer.byteLength(content))
+  const summary = asRecord(JSON.parse(content) as unknown)
   return { cwd: summary ? grokSessionCwd(summary) : null }
 }
 

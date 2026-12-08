@@ -6,6 +6,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   utimes,
   writeFile
 } from 'node:fs/promises'
@@ -253,6 +254,25 @@ it('indexes Grok agent-host transcripts with their own metadata and keeps histor
       'C:\\Users\\me\\.grok\\Agent-Host-Daemon\\Projects\\summary.json'
     )
   ).toBe(false)
+
+  const crossRootLink = join(home.dir, '.grok', 'sessions', 'escape-link')
+  await symlink(
+    join(home.dir, '.grok', 'agent-host-daemon'),
+    crossRootLink,
+    process.platform === 'win32' ? 'junction' : 'dir'
+  )
+  expect(
+    await deleteAiVaultSessionFile(
+      {
+        agent: 'grok',
+        filePath: join(crossRootLink, 'projects', 'summary.json'),
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        rootOptions: roots
+      },
+      ({ path, kind }) => rm(path, { recursive: kind === 'directory' })
+    )
+  ).toEqual({ outcome: 'rejected', agent: 'grok', reason: 'path-outside-known-roots' })
+  await rm(crossRootLink, { recursive: true })
 })
 
 it('keeps readable transcripts visible while failed metadata is retried', async () => {
