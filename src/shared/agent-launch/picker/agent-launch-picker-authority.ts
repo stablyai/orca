@@ -55,6 +55,7 @@ export type AgentPickerRetainedSetup = {
   preset?: { model: string; effort?: string }
   source: AgentPickerDraft | undefined
   draft: AgentPickerDraft
+  edited?: boolean
   active: boolean
 }
 
