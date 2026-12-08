@@ -38,46 +38,98 @@ export function chatOpenStillWanted(
 }
 
 export type ChatOpenPickFence = {
+  setSessionId: (sessionId: string | null) => void
   stillWanted: (sessionId?: string | null) => boolean
   resetBaseline: () => void
   stop: () => void
 }
 
 /** Watches same-workspace tab picks and latches cancellation on the first superseding pick,
- *  so switching A -> B -> A while an open is in flight never restores permission. */
+ *  so switching A -> B -> A while an open is in flight never restores permission. When
+ *  `sessionId` is omitted until the host answers, picks are checked once `setSessionId` lands. */
 export function watchChatOpenPickFence(target: {
   worktreeId: string
-  sessionId?: string | null
+  sessionId?: string
 }): ChatOpenPickFence {
   let baseline = readChatOpenView(useAppStore.getState())
+  let knownSession = target.sessionId !== undefined
+  let resolvedSessionId = target.sessionId ?? ''
+  const pendingPickedSessions = new Set<string>()
   let superseded = false
   let unsubscribe: (() => void) | null = null
-  const check = (state: AppState, sessionId?: string | null): boolean => {
-    if (superseded) {
-      return false
-    }
-    const ok = chatOpenStillWanted(baseline, readChatOpenView(state), {
-      worktreeId: target.worktreeId,
-      sessionId: sessionId ?? target.sessionId ?? ''
-    })
-    if (!ok) {
-      superseded = true
-      unsubscribe?.()
-      unsubscribe = null
-    }
-    return ok
+  const supersede = (): false => {
+    superseded = true
+    pendingPickedSessions.clear()
+    unsubscribe?.()
+    unsubscribe = null
+    return false
   }
-  unsubscribe = observeActiveChatOpen((state) => {
-    check(state)
-  })
+  const observe = (state: AppState): void => {
+    if (superseded) {
+      return
+    }
+    const now = readChatOpenView(state)
+    const pickedHereSince =
+      baseline.activeWorktreeId === target.worktreeId &&
+      now.activeWorktreeId === target.worktreeId &&
+      now.focusedTabId !== baseline.focusedTabId
+    if (!pickedHereSince) {
+      return
+    }
+    if (knownSession) {
+      if (now.focusedSessionId !== resolvedSessionId) {
+        supersede()
+      }
+      return
+    }
+    if (!now.focusedSessionId) {
+      supersede()
+      return
+    }
+    pendingPickedSessions.add(now.focusedSessionId)
+    if (pendingPickedSessions.size > 1) {
+      supersede()
+    }
+  }
+  unsubscribe = observeActiveChatOpen(observe)
   return {
-    stillWanted: (sessionId) => check(useAppStore.getState(), sessionId),
+    setSessionId: (sessionId) => {
+      if (superseded) {
+        return
+      }
+      knownSession = true
+      resolvedSessionId = sessionId ?? ''
+      for (const picked of pendingPickedSessions) {
+        if (picked !== resolvedSessionId) {
+          supersede()
+          return
+        }
+      }
+      pendingPickedSessions.clear()
+      observe(useAppStore.getState())
+    },
+    stillWanted: (sessionId) => {
+      if (superseded) {
+        return false
+      }
+      const expected = sessionId !== undefined ? (sessionId ?? '') : resolvedSessionId
+      if (
+        !chatOpenStillWanted(baseline, readChatOpenView(useAppStore.getState()), {
+          worktreeId: target.worktreeId,
+          sessionId: expected
+        })
+      ) {
+        return supersede()
+      }
+      return true
+    },
     resetBaseline: () => {
       if (!superseded) {
         baseline = readChatOpenView(useAppStore.getState())
       }
     },
     stop: () => {
+      pendingPickedSessions.clear()
       unsubscribe?.()
       unsubscribe = null
     }

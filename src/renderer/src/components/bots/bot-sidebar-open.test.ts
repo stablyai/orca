@@ -239,4 +239,49 @@ describe('bot sidebar Home open', () => {
     await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
     expect(mocks.revealHome).toHaveBeenCalledOnce()
   })
+
+  it('does not falsely supersede when bot.chatSessionId is null and host focuses the new Home tab before activation resolves', async () => {
+    const newBot: Bot = { ...BOT, chatSessionId: null }
+    const hostActivate = Promise.withResolvers<unknown>()
+    mocks.rpc.mockImplementation(async (_host, method) => {
+      if (method === 'bots.chat.open') {
+        return { sessionId: 'created-home-chat' }
+      }
+      if (method === 'bots.list') {
+        return { bots: [{ ...newBot, chatSessionId: 'created-home-chat' }] }
+      }
+      if (method === 'session.tabs.activate') {
+        return hostActivate.promise
+      }
+      return {}
+    })
+
+    useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+    useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'side-chat',
+      label: 'Side chat',
+      activate: true
+    })
+
+    const onOpened = vi.fn()
+    openBotHomePanelFromSidebar(newBot, onOpened)
+
+    await vi.waitFor(() =>
+      expect(mocks.rpc).toHaveBeenCalledWith({ kind: 'local' }, 'session.tabs.activate', {
+        worktree: `id:${HOME_KEY}`,
+        tabId: 'agent-session:created-home-chat'
+      })
+    )
+    // Simulate host tab sync focusing the newly created Home tab while activation is still in flight.
+    useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+      entityId: 'created-home-chat',
+      label: 'Home',
+      activate: true
+    })
+
+    hostActivate.resolve({})
+    await vi.waitFor(() => expect(onOpened).toHaveBeenCalledOnce())
+    expect(mocks.revealHome).toHaveBeenCalledOnce()
+    expect(useAppStore.getState().getActiveTab(HOME_KEY)?.entityId).toBe('created-home-chat')
+  })
 })

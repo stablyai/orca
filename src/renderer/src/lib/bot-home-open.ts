@@ -58,7 +58,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const pickFence = watchChatOpenPickFence({ worktreeId, sessionId: bot.chatSessionId })
+  const pickFence = watchChatOpenPickFence({ worktreeId })
   const stillWanted = (sessionId?: string | null): boolean =>
     options?.current?.() !== false && !intent.moved() && pickFence.stillWanted(sessionId)
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
@@ -71,6 +71,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       console.error('Failed to open the bot chat:', error)
       return null
     })
+    pickFence.setSessionId(chatSessionId)
     if (!stillWanted(chatSessionId)) {
       return false
     }
