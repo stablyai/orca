@@ -114,6 +114,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
+  'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   'stt-worker': 1024 * 1024

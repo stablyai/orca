@@ -2,9 +2,11 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS,
   GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS,
+  githubCacheRowsOf,
   openGitHubCacheRows,
   writeGitHubCacheDatabase
 } from './github-cache-database'
+import { GitHubCacheWriteError, writeGitHubCacheRowsOffMain } from './github-cache-writer-client'
 import {
   classifyRowCacheFailure,
   nextRetryDelayMs
@@ -34,6 +36,18 @@ type GitHubCachePersistenceRuntime = Pick<
 const GITHUB_CACHE_PERSIST_INTERVAL_MS = 3 * 60_000
 const GITHUB_CACHE_FIRST_RETRY_MS = 5_000
 
+// Routine saves commit on a worker thread: opening the cache (its WAL pragma) and committing can
+// stall main for seconds on a loaded disk (#60825). One save per runtime is in flight at a time.
+let writeRowsOffMain = writeGitHubCacheRowsOffMain
+// Keyed by the store runtime that owns the save.
+type GitHubCacheWriteOwner = Pick<StoreRuntimeState, 'githubCacheRows'>
+const inFlightWrites = new WeakMap<GitHubCacheWriteOwner, Promise<void>>()
+
+/** Resolves once the routine save in flight (if any) has finished; it never rejects. */
+export function drainGithubCacheWrites(runtime: GitHubCacheWriteOwner): Promise<void> {
+  return inFlightWrites.get(runtime) ?? Promise.resolve()
+}
+
 /**
  * `routine` saves wait for the interval (or a pending retry) and never run while maintenance,
  * finalization or a freeze owns the profile. `barrier` is an admitted maintenance or final flush:
@@ -53,16 +67,21 @@ export function persistGithubCache(
     return
   }
   if (mode === 'barrier') {
-    writeGithubCacheNow(runtime, true)
+    writeGithubCacheNow(runtime)
     return
   }
-  // An armed timer is the next save: the interval or a busy retry's backoff.
-  if (isFenced(runtime) || runtime.githubCachePersistTimer !== null) {
+  // An armed timer is the next save (the interval or a busy retry's backoff); a save in flight
+  // re-applies the cadence when it ends.
+  if (
+    isFenced(runtime) ||
+    runtime.githubCachePersistTimer !== null ||
+    inFlightWrites.has(runtime)
+  ) {
     return
   }
   const remaining = runtime.githubCachePersistedAt + GITHUB_CACHE_PERSIST_INTERVAL_MS - Date.now()
   if (remaining <= 0) {
-    writeGithubCacheNow(runtime, false)
+    writeGithubCacheOffMain(runtime)
   } else {
     armGithubCacheTimer(runtime, remaining, 'interval')
   }
@@ -100,7 +119,7 @@ function armGithubCacheTimer(
     if (kind === 'interval') {
       persistGithubCache(runtime, 'routine')
     } else if (runtime.githubCacheDirty && !isFenced(runtime)) {
-      writeGithubCacheNow(runtime, false)
+      writeGithubCacheOffMain(runtime)
     }
   }, delayMs)
   runtime.githubCachePersistTimer.unref?.()
@@ -110,16 +129,63 @@ function isFenced(runtime: GitHubCachePersistenceRuntime): boolean {
   return runtime.writesFrozen || runtime.profileMaintenancePending || runtime.quitFlushStarted
 }
 
-function writeGithubCacheNow(runtime: GitHubCachePersistenceRuntime, barrier: boolean): void {
+/** Snapshots the rows on main, then commits them on the writer thread. */
+function writeGithubCacheOffMain(runtime: GitHubCachePersistenceRuntime): void {
   clearGithubCacheTimer(runtime)
-  // Reopening per save cost 100-170 ms of main-thread SQLite under load; routine saves reuse it.
+  const legacyFileHash = runtime.githubCacheLegacyFileHash
+  const rows = githubCacheRowsOf(runtime.state.githubCache)
+  // Cleared now: a change made while the worker commits marks it dirty again for the next save.
+  runtime.githubCacheDirty = false
+  const write = writeRowsOffMain(runtime.dataFile, rows, {
+    busyTimeoutMs: GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS,
+    importedLegacyFileHash: legacyFileHash
+  })
+    .then(
+      () => {
+        if (runtime.githubCacheLegacyFileHash === legacyFileHash) {
+          runtime.githubCacheLegacyFileHash = null
+        }
+        runtime.githubCachePersistedAt = Date.now()
+        runtime.githubCacheRetryDelayMs = 0
+      },
+      (error: unknown) => {
+        runtime.githubCacheDirty = true
+        runtime.githubCacheRetryDelayMs = nextRetryDelayMs(runtime.githubCacheRetryDelayMs, {
+          minMs: GITHUB_CACHE_FIRST_RETRY_MS,
+          maxMs: GITHUB_CACHE_PERSIST_INTERVAL_MS
+        })
+        if (!(error instanceof GitHubCacheWriteError && error.busy)) {
+          console.warn('[persistence] Failed to write github cache snapshot:', error)
+        }
+      }
+    )
+    .finally(() => {
+      inFlightWrites.delete(runtime)
+      // A failure retries at its backoff; changes made meanwhile wait for the routine interval.
+      if (
+        runtime.githubCacheDirty &&
+        !isFenced(runtime) &&
+        runtime.githubCachePersistTimer === null
+      ) {
+        if (runtime.githubCacheRetryDelayMs > 0) {
+          armGithubCacheTimer(runtime, runtime.githubCacheRetryDelayMs, 'retry')
+        } else {
+          persistGithubCache(runtime, 'routine')
+        }
+      }
+    })
+  inFlightWrites.set(runtime, write)
+}
+
+/** Barriers (an admitted maintenance or final flush) still save synchronously, after draining. */
+function writeGithubCacheNow(runtime: GitHubCachePersistenceRuntime): void {
+  clearGithubCacheTimer(runtime)
+  // Kept open for later barriers; fenced barriers close it below.
   runtime.githubCacheRows ??= openGitHubCacheRows(runtime.dataFile)
   try {
     // Synchronous: no later mutation can interleave, so the cache is clean once this returns.
     writeGitHubCacheDatabase(runtime.githubCacheRows, runtime.state.githubCache, {
-      busyTimeoutMs: barrier
-        ? GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS
-        : GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS,
+      busyTimeoutMs: GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS,
       importedLegacyFileHash: runtime.githubCacheLegacyFileHash
     })
     runtime.githubCacheDirty = false
@@ -144,5 +210,11 @@ function writeGithubCacheNow(runtime: GitHubCachePersistenceRuntime, barrier: bo
     if (isFenced(runtime)) {
       closeGithubCacheRows(runtime)
     }
+  }
+}
+
+export const _internals = {
+  setOffMainWriterForTests(writer: typeof writeGitHubCacheRowsOffMain | null): void {
+    writeRowsOffMain = writer ?? writeGitHubCacheRowsOffMain
   }
 }

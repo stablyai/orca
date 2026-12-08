@@ -108,7 +108,7 @@ export function writeGitHubCacheDatabase(
   })
 }
 
-function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
+export function githubCacheRowsOf(cache: GitHubCache): KeyedJsonRow[] {
   const rows: KeyedJsonRow[] = []
   for (const kind of KINDS) {
     for (const [key, entry] of Object.entries(cache[kind] ?? {})) {
