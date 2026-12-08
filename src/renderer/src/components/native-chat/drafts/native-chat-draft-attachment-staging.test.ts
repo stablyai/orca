@@ -16,6 +16,17 @@ import {
   getNativeChatStagedUploadState,
   retryNativeChatStagedUpload
 } from './native-chat-staged-uploads'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from './native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
+import { FILE_REFERENCE_NODE } from '../composer/editor/native-chat-prompt-document-text'
+import {
+  dismissStructuredAgentSessionPendingSend,
+  resetStructuredAgentSessionSendsForTests,
+  sendStructuredAgentSessionMessage
+} from '../session/structured/delivery/structured-agent-session-message-sender'
 
 const OWNER = {
   kind: 'runtime-session' as const,
@@ -386,5 +397,61 @@ describe('native-chat staged remote uploads', () => {
     const readsFor5 = await measureReadsForBatch(5)
     const readsFor40 = await measureReadsForBatch(40)
     expect(readsFor40).toBe(readsFor5)
+  })
+
+  it('restores a file-reference chip (not raw @path text) and clean staged state when dismissing an uploading .mov send', async () => {
+    const draftScope = structuredAgentSessionDraftScopeKey('session-1')
+    const movPath = '/tmp/demo-recording.mov'
+    const pendingUpload = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(pendingUpload.promise)
+    stageNativeChatDraftFile(draftScope, movPath)
+    await startNativeChatStagedUploads(draftScope, OWNER, [movPath])
+    const requestId = String(uploadMocks.upload.mock.calls[0]?.[2] ?? '')
+
+    const text = `@${movPath} dismiss-during-upload`
+    const captured = captureNativeChatStagedInput(draftScope, { text, attachments: [] })
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: 'session-1',
+      target: { kind: 'environment', environmentId: 'env-1' },
+      text,
+      prepareAttachments: (input, _isCurrent, controls) =>
+        captured.prepare(input, { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }, controls)
+    })
+    expect(sent).not.toBeNull()
+    void sent!.outcome.then(() => captured.release())
+    // Simulate composer clearing after submit so only the send lease holds the file.
+    reconcileNativeChatStagedDraft(draftScope, { text: '', images: [] })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    dismissStructuredAgentSessionPendingSend(sent!.clientMessageId)
+    expect(await sent!.outcome).toBe('returned')
+    await vi.waitFor(() => expect(uploadMocks.abort).toHaveBeenCalledWith(requestId))
+
+    const restored = readNativeChatComposerDraft(draftScope)
+    expect(restored.text).toBe(text)
+    expect(restored.document).toEqual({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: FILE_REFERENCE_NODE, attrs: { token: `@${movPath}`, path: movPath } },
+            { type: 'text', text: ' dismiss-during-upload' }
+          ]
+        }
+      ]
+    })
+    expect(getNativeChatStagedUploadState(movPath)).toBeUndefined()
+    expect(isNativeChatStagedUploadPath(movPath)).toBe(true)
+
+    pendingUpload.reject(new Error('Aborted'))
+    await Promise.resolve()
+    updateNativeChatComposerDraft(
+      draftScope,
+      { text: '', images: [], document: undefined },
+      'immediate'
+    )
+    releaseNativeChatStagedFiles(draftScope)
+    resetStructuredAgentSessionSendsForTests()
   })
 })

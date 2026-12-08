@@ -1,21 +1,51 @@
+import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,
   restoreNativeChatReplyTarget
 } from '../../../composer/reply/native-chat-reply-target'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  nativeChatAttachmentPaths,
+  nativeChatTextAttachmentParts
+} from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { AgentJournalMessageItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   NativeChatComposerDraftImage,
   NativeChatComposerDraftOwner
 } from '../../../drafts/native-chat-composer-draft-storage'
 import { appendToNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
+import { isNativeChatStagedUploadPath } from '../../../drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
 import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-persistence'
 import { promptMarkersToImageReferences } from '../../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
+  FILE_REFERENCE_NODE,
   promptTextContent,
   seedPromptSkillReferences
 } from '../../../composer/editor/native-chat-prompt-document-text'
+
+function seedPromptFileReferences(node: JSONContent, filePaths: ReadonlySet<string>): JSONContent {
+  if ((node.type === 'text' && node.text) || filePaths.size === 0) {
+    return node
+  }
+  return {
+    ...node,
+    content: node.content?.flatMap((child): JSONContent[] => {
+      if (child.type !== 'text' || !child.text) {
+        return [seedPromptFileReferences(child, filePaths)]
+      }
+      const parts = nativeChatTextAttachmentParts(child.text, true, (path) => filePaths.has(path))
+      if (!parts.some((part) => part.path)) {
+        return [child]
+      }
+      return parts.map((part) =>
+        part.path
+          ? { type: FILE_REFERENCE_NODE, attrs: { token: part.text, path: part.path } }
+          : { type: 'text', text: part.text }
+      )
+    })
+  }
+}
 
 export function structuredAgentSessionMessageText(body: AgentJournalMessageItem): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
@@ -71,15 +101,28 @@ export function returnMessageToComposer(
   if (text === '' && images.length === 0) {
     return true
   }
+  const attachmentPaths = new Set(nativeChatAttachmentPaths(text))
+  const filePaths = new Set(
+    nativeChatTextAttachmentParts(
+      text,
+      true,
+      (path) => attachmentPaths.has(path) || isNativeChatStagedUploadPath(path)
+    ).flatMap((part) => (part.path ? [part.path] : []))
+  )
+  let document = skills?.length || filePaths.size > 0 ? promptTextContent(text) : undefined
+  if (document && filePaths.size > 0) {
+    document = seedPromptFileReferences(document, filePaths)
+  }
+  if (document && skills?.length) {
+    document = seedPromptSkillReferences(document, skills)
+  }
   // Stable image ids make repeated hand-back idempotent despite later typing.
   return appendToNativeChatComposerDraft(
     composerScopeKey,
     {
       text,
       images,
-      ...(skills?.length
-        ? { document: seedPromptSkillReferences(promptTextContent(text), skills) }
-        : {})
+      ...(document ? { document } : {})
     },
     owner
   )
