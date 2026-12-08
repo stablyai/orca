@@ -8,7 +8,7 @@ import {
   type DesktopLayoutView,
   type LayoutContentFacts
 } from './workspace-layout-beside'
-import { pickStoredFields } from './stored-record-fields'
+import { pickStoredFields, setSafeProp } from './stored-record-fields'
 import { structuralValuesEqual } from '../../collections/structural-value-equality'
 import { loadWorkspaceLayoutWithoutReport } from './workspace-layout-load'
 import { loadTiedSlice, tieWorkspaces } from './workspace-layout-load-ties'
@@ -90,20 +90,7 @@ export function presentViewRecordMaps(record: WindowViewRecord): WindowViewRecor
   return RECORD_MAPS.filter((map) => record[map] !== undefined)
 }
 
-function setSafeProp<T>(target: Record<string, T>, key: string, value: T): void {
-  if (key === '__proto__') {
-    Object.defineProperty(target, key, {
-      value,
-      enumerable: true,
-      configurable: true,
-      writable: true
-    })
-  } else {
-    target[key] = value
-  }
-}
-
-function picked<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
+export function picked<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const out: Record<string, T> = {}
   for (const key of keys) {
     if (Object.hasOwn(record, key)) {
@@ -118,10 +105,10 @@ function loadWindowWorkspaces(
   hostId: ExecutionHostId,
   session: WorkspaceSessionState,
   workspaces: readonly string[] | null,
-  options?: { alreadySliced?: boolean; skipTie?: boolean }
+  options?: { skipSlice?: boolean }
 ): LoadedWorkspaceLayout {
   const context = nameBasedLoadContext()
-  if (options?.alreadySliced || options?.skipTie) {
+  if (options?.skipSlice) {
     return loadWorkspaceLayoutWithoutReport(hostId, session, context)
   }
   const tied = workspaces ? tieWorkspaces([session], workspaces, [], { adaptiveCap: true }) : null
@@ -132,38 +119,13 @@ function loadWindowWorkspaces(
   return slice?.loaded ?? loadWorkspaceLayoutWithoutReport(hostId, session, context)
 }
 
-/**
- * The window's view of these workspaces (null: every workspace), from the window's own copy of the partition.
- * `changed`: the saved fields this save changed; only maps read from them go (null: every map).
- */
-export function windowViewRecordOf(
-  hostId: ExecutionHostId,
-  session: WorkspaceSessionState,
-  workspaces: readonly string[] | null,
-  changed: ReadonlySet<string> | null = null,
-  options?: {
-    alreadySliced?: boolean
-    skipTie?: boolean
-    maps?: readonly WindowViewRecordMapName[]
-  }
+/** Extract `maps` for `covered` workspaces directly from an already-loaded layout. */
+export function windowViewRecordFromLoaded(
+  loaded: LoadedWorkspaceLayout,
+  covered: readonly string[],
+  maps: readonly WindowViewRecordMapName[] = RECORD_MAPS
 ): WindowViewRecord {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { workspaces: [] }
-  }
-  const keys = workspaces ? [...workspaces] : null
-  const maps =
-    options?.maps ??
-    RECORD_MAPS.filter((map) => !changed || MAP_SOURCES[map].some((field) => changed.has(field)))
-  if (maps.length === 0 && keys) {
-    return { workspaces: keys }
-  }
-  const { layout, desktopView, facts } = loadWindowWorkspaces(hostId, session, keys, options)
-  const covered = keys ?? [
-    ...new Set([
-      ...Object.keys(layout.workspaces),
-      ...Object.keys(session.lastVisitedAtByWorktreeId ?? {})
-    ])
-  ]
+  const { layout, desktopView, facts } = loaded
   const needRows = maps.includes('panes') || maps.includes('terminalRows')
   const rows = needRows ? terminalTabIds(layout, covered) : []
   const entries = maps.map((map): [WindowViewRecordMapName, unknown] => {
@@ -180,7 +142,41 @@ export function windowViewRecordOf(
               )
     return [map, val]
   })
-  return { workspaces: covered, ...Object.fromEntries(entries) }
+  return { workspaces: [...covered], ...Object.fromEntries(entries) }
+}
+
+/**
+ * The window's view of these workspaces (null: every workspace), from the window's own copy of the partition.
+ * `changed`: the saved fields this save changed; only maps read from them go (null: every map).
+ */
+export function windowViewRecordOf(
+  hostId: ExecutionHostId,
+  session: WorkspaceSessionState,
+  workspaces: readonly string[] | null,
+  changed: ReadonlySet<string> | null = null,
+  options?: {
+    skipSlice?: boolean
+    maps?: readonly WindowViewRecordMapName[]
+  }
+): WindowViewRecord {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { workspaces: [] }
+  }
+  const keys = workspaces ? [...workspaces] : null
+  const maps =
+    options?.maps ??
+    RECORD_MAPS.filter((map) => !changed || MAP_SOURCES[map].some((field) => changed.has(field)))
+  if (maps.length === 0 && keys) {
+    return { workspaces: keys }
+  }
+  const loaded = loadWindowWorkspaces(hostId, session, keys, options)
+  const covered = keys ?? [
+    ...new Set([
+      ...Object.keys(loaded.layout.workspaces),
+      ...Object.keys(session.lastVisitedAtByWorktreeId ?? {})
+    ])
+  ]
+  return windowViewRecordFromLoaded(loaded, covered, maps)
 }
 
 function replaced<T>(

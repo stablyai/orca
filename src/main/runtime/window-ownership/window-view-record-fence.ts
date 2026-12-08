@@ -11,6 +11,7 @@ import {
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type {
   WorkspaceSessionPatch,
@@ -67,19 +68,6 @@ export function collectOwnedTabAndLeafIds(
   return { ownedTabIds, ownedLeafIds }
 }
 
-function setProp<T>(target: Record<string, T>, key: string, value: T): void {
-  if (key === '__proto__') {
-    Object.defineProperty(target, key, {
-      value,
-      enumerable: true,
-      configurable: true,
-      writable: true
-    })
-    return
-  }
-  target[key] = value
-}
-
 export function filterRecordByKeys<T>(
   record: Readonly<Record<string, T>> | undefined,
   keep: (key: string) => boolean
@@ -90,7 +78,7 @@ export function filterRecordByKeys<T>(
   const filtered: Record<string, T> = {}
   for (const [key, value] of Object.entries(record)) {
     if (keep(key)) {
-      setProp(filtered, key, value)
+      setSafeProp(filtered, key, value)
     }
   }
   return filtered
@@ -110,7 +98,7 @@ export function mergeOwnedRecord<T>(
   let hasOwnedStored = false
   for (const [key, value] of Object.entries(stored ?? {})) {
     if (!isOwned(key)) {
-      setProp(merged, key, value)
+      setSafeProp(merged, key, value)
     } else {
       hasOwnedStored = true
     }
@@ -118,7 +106,7 @@ export function mergeOwnedRecord<T>(
   let hasOwnedIncoming = false
   for (const [key, value] of Object.entries(incoming)) {
     if (isOwned(key)) {
-      setProp(merged, key, value)
+      setSafeProp(merged, key, value)
       hasOwnedIncoming = true
     } else {
       onForeignRejected?.()
@@ -212,46 +200,27 @@ export function fenceWindowViewRecordByWorkspace(
     Object.keys(record.panes ?? {}).length > 0 ||
     Object.keys(record.scrollback ?? {}).length > 0 ||
     Object.keys(record.terminalRows ?? {}).length > 0
-  if (!hasTabOrLeafEntries) {
-    return {
-      workspaces: ownedWorkspaces,
-      ...(record.groups !== undefined
-        ? { groups: filterRecordByKeys(record.groups, ownsWorkspace) }
-        : {}),
-      ...(record.lastFocusedAt !== undefined
-        ? { lastFocusedAt: filterRecordByKeys(record.lastFocusedAt, ownsWorkspace) }
-        : {}),
-      ...(record.editorDrafts !== undefined
-        ? { editorDrafts: filterRecordByKeys(record.editorDrafts, ownsWorkspace) }
-        : {}),
-      ...(record.panes !== undefined ? { panes: {} } : {}),
-      ...(record.scrollback !== undefined ? { scrollback: {} } : {}),
-      ...(record.terminalRows !== undefined ? { terminalRows: {} } : {}),
-      ...(record.tabLabels !== undefined
-        ? { tabLabels: filterRecordByKeys(record.tabLabels, ownsWorkspace) }
-        : {}),
-      ...(record.browserTabs !== undefined
-        ? { browserTabs: filterRecordByKeys(record.browserTabs, ownsWorkspace) }
-        : {})
+  let ownsTab: (tabId: string) => boolean = () => false
+  let ownsLeaf: (leafId: string) => boolean = () => false
+  if (hasTabOrLeafEntries) {
+    const foreignStored = workspaceKeys(stored).filter((ws) => !ownsWorkspace(ws))
+    // Single-window identity: when this sender owns every workspace in both the record and stored
+    // partition, preserve every map entry untouched (including window-only tabs and reminted leaves).
+    if (allRecordWorkspacesOwned && foreignStored.length === 0) {
+      return record
     }
+    const { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds } =
+      collectPartitionedTabAndLeafIds(stored, record, ownsWorkspace, partition, {
+        foreignWorkspaces: foreignStored,
+        ownedWorkspaces,
+        allRecordWorkspacesOwned
+      })
+    const allowWindowOnly = allRecordWorkspacesOwned && ownedWorkspaces.length > 0
+    ownsTab = (tabId: string): boolean =>
+      ownedTabIds.has(tabId) || (allowWindowOnly && !foreignTabIds.has(tabId))
+    ownsLeaf = (leafId: string): boolean =>
+      ownedLeafIds.has(leafId) || (allowWindowOnly && !foreignLeafIds.has(leafId))
   }
-  const foreignStored = workspaceKeys(stored).filter((ws) => !ownsWorkspace(ws))
-  // Single-window identity: when this sender owns every workspace in both the record and stored
-  // partition, preserve every map entry untouched (including window-only tabs and reminted leaves).
-  if (allRecordWorkspacesOwned && foreignStored.length === 0) {
-    return record
-  }
-  const { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds } =
-    collectPartitionedTabAndLeafIds(stored, record, ownsWorkspace, partition, {
-      foreignWorkspaces: foreignStored,
-      ownedWorkspaces,
-      allRecordWorkspacesOwned
-    })
-  const allowWindowOnly = allRecordWorkspacesOwned && ownedWorkspaces.length > 0
-  const ownsTab = (tabId: string): boolean =>
-    ownedTabIds.has(tabId) || (allowWindowOnly && !foreignTabIds.has(tabId))
-  const ownsLeaf = (leafId: string): boolean =>
-    ownedLeafIds.has(leafId) || (allowWindowOnly && !foreignLeafIds.has(leafId))
 
   return {
     workspaces: ownedWorkspaces,

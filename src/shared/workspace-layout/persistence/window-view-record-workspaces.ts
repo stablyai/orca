@@ -33,6 +33,7 @@ export function viewRecordWorkspacesOf(
   ) {
     return null
   }
+  // A visit keeps an empty workspace's owner rows, so a recorded close survives relaunch.
   for (const key of Object.keys(patch.fields.lastVisitedAtByWorktreeId ?? {})) {
     changed.add(key)
   }
@@ -55,6 +56,7 @@ export function viewRecordWorkspacesOf(
   return changed
 }
 
+/** Row id → every workspace whose rows list it in any of the copies: a row two workspaces list is changed in both. */
 function workspacesListingRows(windows: readonly WorkspaceSessionPatch[]): Map<string, string[]> {
   const listed = new Map<string, string[]>()
   const lists = windows.flatMap((window) => Object.entries(window.tabsByWorktree ?? {}))

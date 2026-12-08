@@ -141,7 +141,7 @@ export type TiedWorkspaces = {
  * before pane layouts, whose pane id comes from partition-wide records.
  */
 /** Adaptive slice cap for window-view writes: up to 512 workspaces when at most 1/4 of a large partition. */
-const MAX_ADAPTIVE_SLICED_WORKSPACES = 512
+export const MAX_ADAPTIVE_SLICED_WORKSPACES = 512
 
 export function tieWorkspaces(
   sessions: readonly WorkspaceSessionState[],

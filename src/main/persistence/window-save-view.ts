@@ -29,15 +29,18 @@ import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdo
 import {
   presentViewRecordMaps,
   unkeptViewRecordEntries,
+  windowViewRecordFromLoaded,
   windowViewRecordOf,
   withWindowViewRecord,
   type WindowViewRecord
 } from '../../shared/workspace-layout/persistence/window-view-record'
+import { mergeKeptViewRecords, narrowLoadedViewRecord } from './window-save-view-post-load'
 import { patchSlicedSession } from './terminal-topology/pane-admission/pane-admission-change'
 import {
   loadTiedSlice,
   tieWorkspaces
 } from '../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { workspaceMembership } from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
 import {
   shouldCheckSlicedSession,
@@ -67,34 +70,123 @@ function withVisitedRowOwners(
   return { ...layout, legacy: { ...layout.legacy, terminalRowOwners: owners } }
 }
 
+/** Workspaces in `stored` that `visited` would add to `terminalRowOwners` (absent from `tabsByWorktree`). */
+function missingVisitedRowOwners(
+  stored: WorkspaceSessionState,
+  visited: Readonly<Record<string, number>> | undefined
+): string[] {
+  if (!visited) {
+    return []
+  }
+  const missing: string[] = []
+  for (const key of Object.keys(visited)) {
+    if (
+      !Object.hasOwn(stored.tabsByWorktree ?? {}, key) &&
+      workspaceMembership(stored, key) !== 0
+    ) {
+      missing.push(key)
+    }
+  }
+  return missing
+}
+
 /** The stored partition with the record's view and facts written into main's own records (a slice when one is exact). */
 function storedWithViewRecord(
   partition: ExecutionHostId,
   stored: WorkspaceSessionState,
   save: WorkspaceSessionPatch,
   record: WindowViewRecord,
-  touched?: TouchedSessionRecords
-): { session: WorkspaceSessionState; joined: WorkspaceSessionState; sliced: boolean } {
+  touched?: TouchedSessionRecords,
+  computeKept = false
+): { session: WorkspaceSessionState; kept?: WindowViewRecord } {
   const saved = { ...stored, ...save }
+  const presentMaps = presentViewRecordMaps(record)
+  // A visit-only record carries no view/fact maps; it can only add missing `terminalRowOwners`.
+  let effectiveRecord = record
+  if (presentMaps.length === 0) {
+    const missingOwners = missingVisitedRowOwners(stored, saved.lastVisitedAtByWorktreeId)
+    if (missingOwners.length === 0) {
+      return { session: stored }
+    }
+    effectiveRecord = { workspaces: missingOwners }
+  }
   const context = nameBasedLoadContext()
-  const tied = tieWorkspaces([stored], record.workspaces, [], { adaptiveCap: true })
+  const tied = tieWorkspaces([stored], effectiveRecord.workspaces, [], { adaptiveCap: true })
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
   if (!slice) {
     recordLayoutFallback('window_view_save.whole_partition_load')
   }
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
-  // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
-  const joined = saveWorkspaceLayout({
-    ...withWindowViewRecord(loaded, record, slice ? slice.slice : saved),
-    layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
-  })
-  const before = saveWorkspaceLayout(loaded)
-  const session = slice
-    ? patchSlicedSession(stored, before, joined, touched)
-    : patchStoredSession(stored, before, joined, touched)
+  let session: WorkspaceSessionState = stored
+  let kept: WindowViewRecord | undefined
+  let narrowedUsed = false
+
+  if (!slice && presentMaps.length > 0) {
+    const keptMaps = computeKept ? presentMaps : []
+    const narrowed = narrowLoadedViewRecord(
+      loaded,
+      effectiveRecord,
+      saved.lastVisitedAtByWorktreeId,
+      keptMaps
+    )
+    if (narrowed && narrowed.changedWorkspaces.length === 0) {
+      session = stored
+      kept = computeKept
+        ? windowViewRecordFromLoaded(loaded, effectiveRecord.workspaces, presentMaps)
+        : undefined
+      narrowedUsed = true
+    } else if (narrowed) {
+      const subTied = tieWorkspaces([stored], narrowed.changedWorkspaces, [], { adaptiveCap: true })
+      const subSlice = subTied ? loadTiedSlice(partition, stored, subTied, context) : null
+      if (subSlice) {
+        const subJoined = saveWorkspaceLayout({
+          ...withWindowViewRecord(subSlice.loaded, narrowed.subRecord, subSlice.slice),
+          layout: withVisitedRowOwners(subSlice.loaded.layout, saved.lastVisitedAtByWorktreeId)
+        })
+        const subBefore = saveWorkspaceLayout(subSlice.loaded)
+        session = patchSlicedSession(stored, subBefore, subJoined, touched)
+        if (computeKept) {
+          const baseKept = windowViewRecordFromLoaded(
+            loaded,
+            narrowed.unchangedWorkspaces,
+            presentMaps
+          )
+          const subKept = windowViewRecordOf(
+            partition,
+            subJoined,
+            narrowed.changedWorkspaces,
+            null,
+            { skipSlice: true, maps: presentMaps }
+          )
+          kept = mergeKeptViewRecords(effectiveRecord.workspaces, baseKept, subKept, presentMaps)
+        }
+        narrowedUsed = true
+      }
+    }
+  }
+
+  if (!narrowedUsed) {
+    // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
+    const joined = saveWorkspaceLayout({
+      ...withWindowViewRecord(loaded, effectiveRecord, slice ? slice.slice : saved),
+      layout: withVisitedRowOwners(loaded.layout, saved.lastVisitedAtByWorktreeId)
+    })
+    const before = saveWorkspaceLayout(loaded)
+    session = slice
+      ? patchSlicedSession(stored, before, joined, touched)
+      : patchStoredSession(stored, before, joined, touched)
+    kept =
+      computeKept && presentMaps.length > 0
+        ? windowViewRecordOf(partition, joined, effectiveRecord.workspaces, null, {
+            skipSlice: true,
+            maps: presentMaps
+          })
+        : undefined
+  }
+
   if (
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
-    slice &&
+    (slice || narrowedUsed) &&
     isMainLayoutCacheOracleEnabled() &&
     shouldCheckSlicedSession(stored)
   ) {
@@ -116,8 +208,7 @@ function storedWithViewRecord(
       { session: fullSession, touched: fullTouched }
     )
   }
-  // `joined`: only the loaded workspaces' records, cheap to read back.
-  return { session, joined, sliced: slice !== null }
+  return { session, kept }
 }
 
 function withMainLayoutFields<T extends WorkspaceSessionPatch>(
@@ -207,22 +298,10 @@ export function windowViewPatchForMain(
   const own = withoutLayoutSessionFields(patch)
   const touched: TouchedSessionRecords = new Map()
   const written = record?.workspaces.length
-    ? storedWithViewRecord(partition, stored, own, record, touched)
+    ? storedWithViewRecord(partition, stored, own, record, touched, true)
     : null
   const result = written ? withMainLayoutFields(own, written.session, touched.keys()) : own
-  // What main kept, read back from the slice it saved (without evicting the refs cache on full saves).
-  const presentMaps = record ? presentViewRecordMaps(record) : []
-  const unkept =
-    written && record && presentMaps.length > 0
-      ? unkeptViewRecordEntries(
-          record,
-          windowViewRecordOf(partition, written.joined, record.workspaces, null, {
-            alreadySliced: written.sliced,
-            skipTie: !written.sliced,
-            maps: presentMaps
-          })
-        )
-      : undefined
+  const unkept = written?.kept && record ? unkeptViewRecordEntries(record, written.kept) : undefined
   // Replace only reconnect fields actually present in the patch.
   const carried = RECONNECT_FACT_FIELDS.filter((field) => Object.hasOwn(patch, field))
   return {
