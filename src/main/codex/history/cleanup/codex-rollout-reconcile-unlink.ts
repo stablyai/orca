@@ -35,7 +35,7 @@ import type {
   ReconcileBeforeUnlinkArgs
 } from './codex-rollout-state-reconciliation'
 
-const pathKey = (p: string): string => (process.platform === 'linux' ? p : norm(p))
+export const pathKey = (p: string): string => (process.platform === 'linux' ? p : norm(p))
 
 /** Returns dev:ino filesystem identity, false if absent, or null on non-ENOENT error. */
 export const fsIdentityKey = (p: string): Promise<string | false | null> =>
@@ -126,16 +126,16 @@ export async function inspectReconcileDbGroup(args: {
     if (args.isReverted) {
       return checks.some(inGroup)
         ? { kind: 'blocked', block: 'protected' }
-        : { kind: 'ok', tracked: [], childIds: [] }
+        : { kind: 'ok', tracked: [], children: [] }
     }
     if (checks.some((c) => c.exists && !inGroup(c))) {
       return { kind: 'blocked', block: 'protected' }
     }
   } else if (args.isReverted) {
-    return { kind: 'ok', tracked: [], childIds: [] }
+    return { kind: 'ok', tracked: [], children: [] }
   }
   let tracked: TrackedChildFile[] = []
-  let childIds: string[] = []
+  let children: [string, string][] = []
   if (info.children.length > 0) {
     const toPrepare = [
       ...new Set(info.children.map((c) => c.id).filter((id) => !args.isPendingTargetThread?.(id)))
@@ -147,7 +147,7 @@ export async function inspectReconcileDbGroup(args: {
     if (vet.kind !== 'ok') {
       return vet
     }
-    ;({ tracked, childIds } = vet)
+    ;({ tracked, children } = vet)
   }
   const siblings = await Promise.all(
     args.group.homes.map(async ({ homePath }) => {
@@ -171,7 +171,7 @@ export async function inspectReconcileDbGroup(args: {
     ? { kind: 'unreadable', error: 'Could not list archived_sessions.' }
     : siblings.includes('sibling')
       ? { kind: 'blocked', block: 'protected' }
-      : { kind: 'ok', tracked, childIds }
+      : { kind: 'ok', tracked, children }
 }
 
 /** Reconciles Codex SQLite state when present, then unlinks any remaining verified rollout names. */

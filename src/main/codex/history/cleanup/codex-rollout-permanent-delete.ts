@@ -164,7 +164,9 @@ async function deleteRollout(
       versions,
       shouldDeletePath: (filePath) => ctx.shouldDelete({ agent: 'codex', filePath }),
       isOpen: () => ctx.writerLocks.isOpen(homes, stem, ctx.signal),
-      ...unlinkGuard
+      ...(unlinkGuard ?? {
+        beforeUnlink: async () => ((await ctx.stillAllowed()) ? null : 'stillAllowedFalse')
+      })
     })
     if (outcome !== 'deleted' && outcome !== 'deletedUnreconciled') {
       return outcome === 'kept' ? 'done' : outcome

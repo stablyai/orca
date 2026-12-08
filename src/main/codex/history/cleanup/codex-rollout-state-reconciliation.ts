@@ -2,7 +2,6 @@ import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { WorkspaceCleanupCodexReconciliationReason as Reason } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { normalizeRuntimePathForComparison as norm } from '../../../../shared/file-access/cross-platform-path'
 import {
   CODEX_DELETE_SESSION_ID_PATTERN,
   deleteCodexSessionWithCli,
@@ -24,6 +23,7 @@ import {
   probeCodexDeleteSupport,
   readHomeStateDbStatus,
   recordCodexReconciliationIssue,
+  rolloutPathWithZstTwin,
   type CodexDeleteSupportProbe,
   type DbGroup,
   type TrackedChildFile
@@ -31,7 +31,8 @@ import {
 import {
   fsIdentityKey,
   groupDbEntries,
-  inspectReconcileDbGroup
+  inspectReconcileDbGroup,
+  pathKey
 } from './codex-rollout-reconcile-unlink'
 
 export { mergeCodexReconciliationSummaries, recordCodexReconciliationIssue }
@@ -67,8 +68,9 @@ export type ReconcileBeforeUnlinkArgs = {
   onAttemptCli?: (children: readonly TrackedChildFile[]) => void
   signal?: AbortSignal
 }
+type Result = CodexRolloutReconcileResult
 export type CodexRolloutStateReconciler = {
-  reconcileBeforeUnlink(args: ReconcileBeforeUnlinkArgs): Promise<CodexRolloutReconcileResult>
+  reconcileBeforeUnlink(args: ReconcileBeforeUnlinkArgs): Promise<Result>
 }
 
 /** Sweep-scoped reconciler: verifies state_*.sqlite invariants and reconciles via `codex delete`. */
@@ -98,28 +100,21 @@ export function createCodexRolloutStateReconciler(
   }
 
   return {
-    async reconcileBeforeUnlink(args): Promise<CodexRolloutReconcileResult> {
+    async reconcileBeforeUnlink(args): Promise<Result> {
       let attemptedCli = false
       const trackedByPath = new Map<string, TrackedChildFile>()
+      const groupChildren = new Map<DbGroup, Map<string, string>>()
       const vettedChildIds = new Set<string>()
       const tracked = () => (trackedByPath.size > 0 ? [...trackedByPath.values()] : undefined)
       const meta = (): ReconcileMeta => ({ attemptedCli, trackedChildren: tracked() })
-      const fail = (reason: FailReason, error: string): CodexRolloutReconcileResult => ({
+      const fail = (reason: FailReason, error: string): Result => ({
         outcome: 'failed',
         reason,
         error,
         ...meta()
       })
-      const blk = (block: Block): CodexRolloutReconcileResult => ({
-        outcome: 'blocked',
-        block,
-        ...meta()
-      })
-      const skip = (reason: SkipReason): CodexRolloutReconcileResult => ({
-        outcome: 'skipped',
-        reason,
-        ...meta()
-      })
+      const blk = (block: Block): Result => ({ outcome: 'blocked', block, ...meta() })
+      const skip = (reason: SkipReason): Result => ({ outcome: 'skipped', reason, ...meta() })
 
       const grouped = await groupDbEntries(args.found, readHomeStateDbStatus)
       if (!grouped.ok) {
@@ -137,29 +132,17 @@ export function createCodexRolloutStateReconciler(
 
       const inspections = await Promise.all(
         groups.map((group) =>
-          inspectReconcileDbGroup({
-            ...args,
-            group,
-            sessionId,
-            isReverted,
-            readInfo,
-            archivedOf
-          })
+          inspectReconcileDbGroup({ ...args, group, sessionId, isReverted, readInfo, archivedOf })
         )
       )
-      for (const res of inspections) {
-        if (res.kind === 'unreadable') {
-          return fail('state-db-unreadable', res.error)
+      for (let i = 0; i < inspections.length; i += 1) {
+        const res = inspections[i]
+        if (res.kind !== 'ok') {
+          return res.kind === 'unreadable' ? fail('state-db-unreadable', res.error) : blk(res.block)
         }
-        if (res.kind === 'blocked') {
-          return blk(res.block)
-        }
-        for (const id of res.childIds) {
-          vettedChildIds.add(id)
-        }
-        for (const f of res.tracked) {
-          trackedByPath.set(process.platform === 'linux' ? f.path : norm(f.path), f)
-        }
+        groupChildren.set(groups[i], new Map(res.children))
+        res.children.forEach(([id]) => vettedChildIds.add(id))
+        res.tracked.forEach((f) => trackedByPath.set(pathKey(f.path), f))
       }
       if (isReverted) {
         return { outcome: 'no-state-db' }
@@ -189,6 +172,14 @@ export function createCodexRolloutStateReconciler(
         ) {
           return 'changedMidCheck'
         }
+        const liveInfo = await readInfo(liveDb.stateDbPath, sessionId)
+        const vetted = groupChildren.get(g)
+        if (
+          !liveInfo.ok ||
+          liveInfo.children.some((c) => !c.rolloutPath || vetted?.get(c.id) !== c.rolloutPath)
+        ) {
+          return 'spawnedChild'
+        }
         const p = await checkGroupPaths(g)
         if (p !== 'ok') {
           return p
@@ -202,28 +193,35 @@ export function createCodexRolloutStateReconciler(
             return 'spawnedChild'
           }
         }
-        if (trackedByPath.size > 0) {
-          const ok = await Promise.all(
-            [...trackedByPath.values()].map(async (f) => {
-              const st = await lstat(f.path, { bigint: true }).catch((e: unknown) =>
-                isDefinitiveAbsence(e) ? 'absent' : null
-              )
-              if (st === 'absent') {
-                return true
-              }
-              if (!st?.isFile() || !args.shouldDeletePath) {
-                return false
-              }
-              const safe = await isPathSafeOutsideProtectedRoots(f.path, args.protectedRoots)
-              return (
-                safe.safe &&
-                (!safe.exists || (await args.shouldDeletePath(f.path).catch(() => false)))
-              )
-            })
+        const unseen = [
+          ...new Set(
+            liveInfo.children.flatMap((c) =>
+              rolloutPathWithZstTwin(c.rolloutPath!).filter((fp) => !trackedByPath.has(pathKey(fp)))
+            )
           )
-          if (ok.includes(false)) {
-            return 'spawnedChild'
-          }
+        ]
+        const childChecks = await Promise.all([
+          ...unseen.map((fp) =>
+            isPathSafeOutsideProtectedRoots(fp, args.protectedRoots).then(
+              (r) => r.safe && !r.exists
+            )
+          ),
+          ...[...trackedByPath.values()].map(async (f) => {
+            const safe = await isPathSafeOutsideProtectedRoots(f.path, args.protectedRoots)
+            if (!safe.safe || !safe.exists) {
+              return safe.safe
+            }
+            const st = await lstat(f.path, { bigint: true }).catch((e: unknown) =>
+              isDefinitiveAbsence(e) ? 'absent' : null
+            )
+            return (
+              st === 'absent' ||
+              Boolean(st?.isFile() && (await args.shouldDeletePath?.(f.path).catch(() => false)))
+            )
+          })
+        ])
+        if (childChecks.includes(false)) {
+          return 'spawnedChild'
         }
         return args.verifyUnchanged && !(await args.verifyUnchanged())
           ? 'forkIndexIncomplete'
@@ -271,11 +269,7 @@ export function createCodexRolloutStateReconciler(
         const cli = await deleteSession({ homePath, sessionId, signal: args.signal })
         args.signal?.throwIfAborted()
         const remaining = await Promise.all(group.entries.map((e) => readName(e.name)))
-        group.entries.forEach((e, i) => {
-          if (!remaining[i] && e.content) {
-            reconciled.add(e.content)
-          }
-        })
+        group.entries.forEach((e, i) => !remaining[i] && e.content && reconciled.add(e.content))
         if (cli.outcome === 'deleted' || cli.outcome === 'not-found') {
           timeouts = failures = 0
           return step(gi + 1, 0)

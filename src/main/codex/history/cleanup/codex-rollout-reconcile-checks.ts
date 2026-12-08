@@ -30,7 +30,7 @@ import type { RolloutTarget } from './codex-rollout-workspace-references'
 
 const STATE_DB = /^state_(\d+)\.sqlite$/
 const CLI_UNSUPPORTED =
-  /unrecognized subcommand|unknown (?:sub)?command|invalid subcommand|no such command|unexpected argument ['"]?(?:delete|--force)['"]?|Usage:\s+codex\s+\[OPTIONS\]\s+\[PROMPT\]/i
+  /unrecognized subcommand|unknown (?:sub)?command|invalid subcommand|no such command|unexpected argument ['"]?(?:--no-daemon|delete|--force)['"]?|Usage:\s+codex\s+\[OPTIONS\]\s+\[PROMPT\]/i
 const CLI_UNAVAILABLE =
   /\bENOENT\b|not recognized as an internal or external command|command not found|spawn\b.*\bno such file or directory/i
 
@@ -113,7 +113,7 @@ export async function probeCodexDeleteSupport(
   const res = await runProcess(
     {
       program,
-      args: ['delete', '--help'],
+      args: ['--no-daemon', 'delete', '--help'],
       env: process.env,
       timeoutMs: 10_000,
       maxOutputBytes: 65536,
@@ -212,7 +212,7 @@ export const rolloutPathWithZstTwin = (filePath: string): [string, string] => [
 ]
 
 export type GroupInspectOutcome =
-  | { kind: 'ok'; tracked: TrackedChildFile[]; childIds: string[] }
+  | { kind: 'ok'; tracked: TrackedChildFile[]; children: [string, string][] }
   | { kind: 'blocked'; block: 'protected' | 'spawnedChild' | RolloutUnlinkBlock }
   | { kind: 'unreadable'; error: string }
 
@@ -278,21 +278,21 @@ export async function vetSpawnedChildDescendants(args: {
         ? { kind: 'blocked' as const, block: 'spawnedChild' as const }
         : {
             kind: 'ok' as const,
-            childId: child.id,
+            entry: [child.id, child.rolloutPath] satisfies [string, string],
             files: checks.filter((x): x is TrackedChildFile => typeof x === 'object')
           }
     })
   )
   const tracked = new Map<string, TrackedChildFile>()
-  const childIds: string[] = []
+  const children: [string, string][] = []
   for (const r of results) {
     if (r.kind !== 'ok') {
       return r
     }
-    childIds.push(r.childId)
+    children.push(r.entry)
     r.files.forEach((f) => tracked.set(process.platform === 'linux' ? f.path : norm(f.path), f))
   }
-  return { kind: 'ok', tracked: [...tracked.values()], childIds }
+  return { kind: 'ok', tracked: [...tracked.values()], children }
 }
 
 export function createPendingThreadTracker(targets: readonly RolloutTarget[]) {
