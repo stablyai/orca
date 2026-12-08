@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isShortcutLetterKey } from '../../../../../shared/keybindings/input-key-identities'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
 import { SkillRow } from './SkillRow'
@@ -74,7 +76,7 @@ export function SkillsList({
   const selectedNames = selectedShareSkillNameKeys(allSkills, selectedIds)
   const focusTargetId = skills.some((skill) => skill.id === focusedId) ? focusedId : skills[0]?.id
 
-  const isMac = navigator.userAgent.includes('Mac')
+  const platform = getShortcutPlatform()
 
   const deleteReasonFor = (skill: DiscoveredSkill): string | null =>
     deleteSupported ? skillDeleteEligibilityReason(skill, t) : deleteUnsupportedReason
@@ -107,8 +109,8 @@ export function SkillsList({
       focusEdgeOption(listRef.current, 'last')
     } else if (
       selectionMode &&
-      event.key.toLowerCase() === 'a' &&
-      (isMac ? event.metaKey : event.ctrlKey)
+      (platform === 'darwin' ? event.metaKey : event.ctrlKey) &&
+      isShortcutLetterKey(event, 'a', platform)
     ) {
       event.preventDefault()
       onSelectResults(skills)

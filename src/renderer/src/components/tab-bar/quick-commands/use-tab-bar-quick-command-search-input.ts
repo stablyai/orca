@@ -1,6 +1,8 @@
 import { useCallback, type KeyboardEvent, type RefObject } from 'react'
 
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isShortcutLetterKey } from '../../../../../shared/keybindings/input-key-identities'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 
 type SearchInputOptions<TCommand> = {
@@ -39,9 +41,11 @@ export function useTabBarQuickCommandSearchInput<TCommand>({
         onRun(selectedCommand)
         return
       }
-      const moveDown =
-        event.key === 'ArrowDown' || (event.ctrlKey && ['n', 'j'].includes(event.key))
-      const moveUp = event.key === 'ArrowUp' || (event.ctrlKey && ['p', 'k'].includes(event.key))
+      const platform = getShortcutPlatform()
+      const isCtrlLetter = (letter: string): boolean =>
+        event.ctrlKey && isShortcutLetterKey(event, letter, platform)
+      const moveDown = event.key === 'ArrowDown' || isCtrlLetter('n') || isCtrlLetter('j')
+      const moveUp = event.key === 'ArrowUp' || isCtrlLetter('p') || isCtrlLetter('k')
       if (
         (moveDown || moveUp || event.key === 'Home' || event.key === 'End') &&
         filteredCommands.length > 0

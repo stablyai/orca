@@ -36,15 +36,13 @@ export function getNativeClipboardChordCommand(
   event: ClipboardChordEvent,
   isMac: boolean
 ): NativeClipboardChordCommand | null {
-  // Non-Latin layouts report the typed letter in key; Chromium still acts on the physical key.
-  const key = logicalKeyTokenFromInput(event) ?? physicalCodeKeyTokenFromInput(event)
-  const letterCommand = key === 'C' ? 'copy' : key === 'X' ? 'cut' : key === 'V' ? 'paste' : null
   if (isMac) {
     return event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
-      ? letterCommand
+      ? clipboardLetterCommand(event)
       : null
   }
   if (event.ctrlKey && !event.metaKey && !event.altKey) {
+    const letterCommand = clipboardLetterCommand(event)
     // Ctrl+Shift+V also pastes on Windows/Linux; Ctrl+Shift+C and X are other browser shortcuts.
     if (event.shiftKey) {
       return letterCommand === 'paste' ? 'paste' : null
@@ -55,6 +53,12 @@ export function getNativeClipboardChordCommand(
     return event.key === 'Insert' ? 'paste' : event.key === 'Delete' ? 'cut' : null
   }
   return null
+}
+
+function clipboardLetterCommand(event: ClipboardChordEvent): NativeClipboardChordCommand | null {
+  // Non-Latin layouts report the typed letter in key; Chromium still acts on the physical key.
+  const key = logicalKeyTokenFromInput(event) ?? physicalCodeKeyTokenFromInput(event)
+  return key === 'C' ? 'copy' : key === 'X' ? 'cut' : key === 'V' ? 'paste' : null
 }
 
 // Only native paste chords can use ClipboardEvent on insecure web; consume remapped chords to avoid sending control characters.
