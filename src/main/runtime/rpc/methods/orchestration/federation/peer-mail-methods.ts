@@ -24,7 +24,7 @@ import {
   clientAskPullStarted
 } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import { settleReplacedClientPairing } from '../../../../orchestration/federation/client-asks/client-ask-queue'
-import { peerMailRequestHash } from './peer-mail-worker-provenance'
+import { peerMailRequestMatches } from './peer-mail-worker-provenance'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 const MAX_PULL_WAIT_MS = 25_000
@@ -139,12 +139,10 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             NOTHING_DELIVERED
           )
         }
-        const requestHash =
-          message.recipient_dispatch_id && message.recipient_payload_hash
-            ? peerMailRequestHash(params)
-            : undefined
         const answer = receipt(
-          requestHash && requestHash === message.recipient_payload_hash
+          message.recipient_dispatch_id &&
+            message.recipient_payload_hash &&
+            peerMailRequestMatches(params, message.recipient_payload_hash)
             ? message.recipient_dispatch_id
             : undefined
         )

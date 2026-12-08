@@ -272,6 +272,7 @@ export class RpcDispatcher {
             answer(() =>
               method.handler(effectiveParams, {
                 ...context,
+                captureWorkerMailRecipients: Boolean(workerMailReceipt),
                 authenticatedCallerFingerprint:
                   mutation?.identity.callerFingerprint ?? callerFingerprint,
                 recordMutationReceipt: mutation?.recordReceipt,

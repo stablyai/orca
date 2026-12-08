@@ -276,6 +276,24 @@ it('records only paired worker mail and recovers its receipt on replay', async (
   )
   expect(raw).toMatchObject({ ok: true, result: { workerDispatchId: own } })
   expect(peer.db.getPeerMailMessage(delivered!.id)?.recipient_dispatch_id).toBe(own)
+  const sender = 'sender' in firstPeerDelivery ? firstPeerDelivery.sender : undefined
+  if (!sender || typeof sender !== 'object' || Array.isArray(sender)) {
+    throw new Error('The original peer sender was not captured')
+  }
+  const renamed = await peerDispatcher.dispatch(
+    {
+      id: 'renamed',
+      authToken: 'peer',
+      method: 'orchestration.peerMailDeliver',
+      params: {
+        ...firstPeerDelivery,
+        senderLabel: 'Renamed computer',
+        sender: { ...sender, computer: 'Renamed computer' }
+      }
+    },
+    { clientKind: 'runtime', pairedDeviceId: 'home-device', authenticatedCallerFingerprint: 'home' }
+  )
+  expect(renamed).toMatchObject({ ok: true, result: { workerDispatchId: own } })
   const changedPayload = await peerDispatcher.dispatch(
     {
       id: 'changed-payload',
@@ -290,7 +308,33 @@ it('records only paired worker mail and recovers its receipt on replay', async (
   peer.db.db
     .prepare('UPDATE dispatch_contexts SET assignee_handle = ? WHERE id = ?')
     .run('term_own', own)
-
+  const competing = { ...firstPeerDelivery, messageId: 'msg_eeeeeeeeeeee' }
+  const deliverCompeting = (id: string) =>
+    peerDispatcher.dispatch(
+      { id, authToken: 'peer', method: 'orchestration.peerMailDeliver', params: competing },
+      {
+        clientKind: 'runtime',
+        pairedDeviceId: 'home-device',
+        authenticatedCallerFingerprint: 'home'
+      }
+    )
+  const competingResults = await Promise.all([
+    deliverCompeting('race-a'),
+    deliverCompeting('race-b')
+  ])
+  expect(competingResults).toEqual([
+    expect.objectContaining({
+      ok: true,
+      result: expect.objectContaining({ workerDispatchId: own })
+    }),
+    expect.objectContaining({
+      ok: true,
+      result: expect.objectContaining({ workerDispatchId: own })
+    })
+  ])
+  expect(
+    peer.db.getUnreadMessages(`dispatch:${own}`).filter((row) => row.id === 'msg_eeeeeeeeeeee')
+  ).toHaveLength(1)
   const outsiderConversation = home.db.openHomePeerMailConversation({
     environmentId: 'env_outsider',
     peerFingerprint: 'outsider',

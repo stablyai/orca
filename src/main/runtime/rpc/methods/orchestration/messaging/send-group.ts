@@ -19,6 +19,7 @@ import {
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessages } from './mailbox-message-receipt'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
+import { insertWorkerMailMessages } from './worker-mail-recipient'
 import {
   isLegacyAttachmentRefusal,
   legacyAttachmentError
@@ -112,6 +113,7 @@ export async function sendGroupMessage(args: {
   params: SendParamsInput
   runtime: OrcaRuntimeService
   db: OrchestrationDb
+  captureWorkerMailRecipients: boolean
   from: string
   groupAddress: string
   sender: OrchestrationCallerIdentity
@@ -282,7 +284,8 @@ export async function sendGroupMessage(args: {
 
   const threadId = params.threadId ?? `thread_${Date.now()}`
   const senderDispatchId = db.getActiveDispatchForIdentity(from, senderPaneKey)?.id
-  const messages = db.insertMessages(
+  const { value: messages, evidence } = insertWorkerMailMessages(
+    args,
     uniqueRecipients.map((resolution) => ({
       from,
       to: resolution.to,
@@ -304,13 +307,10 @@ export async function sendGroupMessage(args: {
       delegation: false
     }))
   )
-  groupWarnings.push(
-    ...resolvedRecipients.flatMap((resolution) =>
-      resolution.ok ? (resolution.warning ? [resolution.warning] : []) : [resolution.warning]
-    )
-  )
+  groupWarnings.push(...resolvedRecipients.flatMap(({ warning }) => (warning ? [warning] : [])))
   const receipt = {
     messages: exposeMessages(messages),
+    ...evidence,
     recipients: messages.length,
     ...(groupWarnings.length > 0 ? { warnings: groupWarnings } : {})
   }

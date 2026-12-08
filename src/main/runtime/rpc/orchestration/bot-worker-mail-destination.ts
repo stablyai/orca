@@ -6,7 +6,7 @@ export function workerMailDestination(
   db: OrchestrationDb,
   sessionRoot: string,
   receiptId: string,
-  captured: AgentStartDestination,
+  captured: AgentStartDestination | null,
   replayed: boolean
 ): AgentStartDestination | null {
   const select = db.db.prepare(
@@ -14,10 +14,10 @@ export function workerMailDestination(
      WHERE session_root = ? AND receipt_id = ?`
   )
   const existing = select.get(sessionRoot, receiptId)
-  if (!existing && replayed) {
-    return null
-  }
   if (!existing) {
+    if (replayed || !captured) {
+      return null
+    }
     db.db
       .prepare(`DELETE FROM bot_worker_mail_destinations
       WHERE created_at < datetime('now', '-30 days')`)

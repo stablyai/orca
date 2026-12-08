@@ -18,6 +18,7 @@ export function NativeChatWorkerMailReceipt({
 }): React.JSX.Element {
   const t = useTranslate()
   const preview = workerMailPreview(card)
+  const detail = card.body || card.subject
   const heading = card.relayed
     ? t('components.native-chat.workerMail.queued', 'Queued for')
     : t('components.native-chat.workerMail.sent', 'Sent to')
@@ -28,9 +29,9 @@ export function NativeChatWorkerMailReceipt({
       label={[heading, card.recipient, card.type, preview].filter(Boolean).join(' · ')}
       disclosureKey={`worker-mail:${cardId}`}
       details={
-        card.body ? (
+        detail ? (
           <div className="whitespace-pre-wrap">
-            {card.body}
+            {detail}
             {card.truncated ? (
               <p>{t('components.native-chat.workerMail.truncated', 'Message was truncated.')}</p>
             ) : null}

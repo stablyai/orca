@@ -37,7 +37,7 @@ export async function storePeerMailForAgent<R>(
     /** A reply coming home to this Orca's own asker keeps its routing. */
     keepLegacyAttachedRouting?: true
     /** Record provenance for a direct paired-server delivery. */
-    captureWorkerRecipient?: { request: unknown }
+    captureWorkerRecipient?: { request: z.infer<typeof PeerMailDeliverParams> }
     onWorkerRecipient?: (dispatchId: string) => void
   },
   landedAgain: () => R | null | Promise<R | null>,
@@ -123,7 +123,12 @@ export async function storePeerMailForAgent<R>(
       answerSenderSnapshot: params.senderSnapshot
     }
   })
-  if (!stored.duplicate) {
+  if (stored.duplicate) {
+    const landed = await landedAgain()
+    if (landed) {
+      return landed
+    }
+  } else {
     runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
   }
   return received ? received(recipient.to, takenByWaiter) : null

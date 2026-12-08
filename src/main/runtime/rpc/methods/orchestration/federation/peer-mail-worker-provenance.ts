@@ -2,12 +2,28 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import { hashCanonical } from '../../../orchestration/mutations/orchestration-mutation-receipt'
+import type { z } from 'zod'
+import type { PeerMailDeliverParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
-export function peerMailRequestHash(params: unknown): string | undefined {
+type PeerMailRequest = z.infer<typeof PeerMailDeliverParams>
+
+export function peerMailRequestHash(params: PeerMailRequest): string | undefined {
   try {
-    return hashCanonical(params)
+    const { senderLabel: _label, sender, ...content } = params
+    const { computer: _computer, ...senderIdentity } = sender ?? {}
+    return `v2:${hashCanonical({ ...content, ...(sender ? { sender: senderIdentity } : {}) })}`
   } catch {
     return undefined
+  }
+}
+
+export function peerMailRequestMatches(params: PeerMailRequest, stored: string): boolean {
+  try {
+    return stored.startsWith('v2:')
+      ? peerMailRequestHash(params) === stored
+      : hashCanonical(params) === stored
+  } catch {
+    return false
   }
 }
 
@@ -17,7 +33,7 @@ export function recordPeerMailWorkerRecipient(
   messageId: string,
   addressed: string,
   peerFingerprint: string,
-  request: unknown
+  request: PeerMailRequest
 ): string | undefined {
   try {
     const db = runtime.getOrchestrationDb()

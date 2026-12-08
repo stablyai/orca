@@ -16,7 +16,6 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../orchestration/addressing/orchestration-caller-identity'
-import { resolveOrchestrationParty } from '../../orchestration/addressing/orchestration-party'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
@@ -29,7 +28,8 @@ import {
   workerIdentityName
 } from '../../orchestration/workers/identity/worker-identity'
 import { workerMailDestination } from './bot-worker-mail-destination'
-import { readPeerWorkerMailEvidence } from './peer-worker-mail-evidence'
+import { readPeerWorkerMailEvidence, readWorkerMailRecipient } from './peer-worker-mail-evidence'
+import { workerForAddress } from '../methods/orchestration/messaging/worker-mail-recipient'
 
 type RecordValue = Record<string, unknown>
 
@@ -68,27 +68,6 @@ function creatorOf(db: OrchestrationDb, dispatchId: string): string | null {
     id = dispatch.creator_dispatch_id ?? dispatch.follow_up_of_dispatch_id
   }
   return null
-}
-
-function dispatchForAddress(
-  runtime: OrcaRuntimeService,
-  db: OrchestrationDb,
-  address: string
-): string | undefined {
-  if (address.startsWith('dispatch:')) {
-    return address.slice('dispatch:'.length)
-  }
-  const run = address.startsWith('run:') ? db.getRun(address.slice('run:'.length)) : undefined
-  const target =
-    run?.coordinator_handle ??
-    (run?.coordinator_orca_session_id
-      ? `orca_session_id:${run.coordinator_orca_session_id}`
-      : address)
-  const party = resolveOrchestrationParty(target, db)
-  const handle = party.terminalHandle ?? party.address
-  const paneKey = party.paneKey ?? runtime.getTerminalPaneKey(handle) ?? undefined
-  const candidates = db.getActiveDispatchMailboxOwners(handle, paneKey)
-  return candidates.length === 1 ? candidates[0]?.id : undefined
 }
 
 function acceptedRows(result: unknown): RecordValue[] {
@@ -182,37 +161,57 @@ export function prepareBotWorkerMailReceipt(
       !values.onClient &&
       (!values.on || explicit.startsWith('dispatch:'))
     ) {
-      target = dispatchForAddress(runtime, db, explicit)
+      target = workerForAddress(runtime, db, explicit)
     }
     if (target && !isOwnWorker(target)) {
       target = undefined
     }
-    if (!target && !peerMail && !(method === 'orchestration.send' && explicit?.startsWith('@'))) {
+    const remoteTarget =
+      target &&
+      explicit?.startsWith('dispatch:') &&
+      (db.getFederatedDispatch(target) || getRemoteDispatch(db, target))
+        ? target
+        : undefined
+    if (
+      !target &&
+      !peerMail &&
+      !(
+        method === 'orchestration.send' &&
+        (explicit?.startsWith('@') || explicit?.startsWith('run:'))
+      )
+    ) {
       return null
     }
-    const destination = host.captureAgentStartDestination(session.sessionId)
-    if (!destination) {
-      return null
-    }
-    const captured = destination.catch(() => null)
+    const captured = (() => {
+      try {
+        return host.captureAgentStartDestination(session.sessionId)?.catch(() => null)
+      } catch {
+        return undefined
+      }
+    })()
     return async (result) => {
       try {
         const peerRecipient = peerMail ? readPeerWorkerMailEvidence(result) : undefined
         const rows = acceptedRows(result).flatMap((row) => {
           const address = string(row.to_handle)
-          const resolved = address ? dispatchForAddress(runtime, db, address) : undefined
-          const recipient = peerMail ? peerRecipient : (resolved ?? target)
+          const id = string(row.id)
+          const resolved =
+            address && !address.startsWith('run:')
+              ? workerForAddress(runtime, db, address)
+              : undefined
+          const recipient = peerMail
+            ? peerRecipient
+            : address?.startsWith('run:')
+              ? (id && readWorkerMailRecipient(result, id)) || remoteTarget
+              : (resolved ?? target)
           return recipient && isOwnWorker(recipient) ? [{ row, recipient }] : []
         })
         if (!rows.length) {
           return
         }
-        const current = await captured
-        if (!current) {
-          return
-        }
         const value = object(result)
         const replayed = object(value?.mutation)?.replayed === true || value?.duplicate === true
+        const current = replayed ? null : ((await captured) ?? null)
         const receiptId = string(rows[0]?.row.id)
         if (!receiptId) {
           return
@@ -230,6 +229,8 @@ export function prepareBotWorkerMailReceipt(
           const name = identity ? workerIdentityName(identity) : null
           const rawBody = typeof row.body === 'string' ? row.body : (string(values.body) ?? '')
           const body = sliceAtCodeUnitLimit(rawBody, 16000)
+          const rawSubject = string(row.subject) ?? string(values.subject) ?? ''
+          const subject = sliceAtCodeUnitLimit(rawSubject, 300)
           const card: WorkerMailReceipt = {
             recipient: sliceAtCodeUnitLimit(name || `dispatch:${recipient}`, 200),
             type: sliceAtCodeUnitLimit(
@@ -238,9 +239,11 @@ export function prepareBotWorkerMailReceipt(
                 : (string(row.type) ?? string(values.type) ?? 'status'),
               80
             ),
-            subject: sliceAtCodeUnitLimit(string(row.subject) ?? string(values.subject) ?? '', 300),
+            subject,
             body,
-            ...(body.length < rawBody.length ? { truncated: true } : {}),
+            ...(body.length < rawBody.length || (!body && subject.length < rawSubject.length)
+              ? { truncated: true }
+              : {}),
             ...(row.relayed === true || db.getFederatedDispatch(recipient) ? { relayed: true } : {})
           }
           await host.appendAgentStart(

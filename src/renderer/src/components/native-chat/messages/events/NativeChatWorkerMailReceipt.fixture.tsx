@@ -22,3 +22,23 @@ export const expanded = defineFixture({
   render: () => <Receipt />,
   interact: (frame) => frame.querySelector<HTMLButtonElement>('button')?.click()
 })
+
+export const subjectOnly = defineFixture({
+  width: 600,
+  render: () => (
+    <div className="bg-chat-pane p-4">
+      <NativeChatWorkerMailReceipt
+        card={{
+          recipient: 'Parser review',
+          type: 'status',
+          subject:
+            'Review the parser, confirm the compatibility check, inspect the error handling, and report any failures. Include the results from the remote worker and describe anything that needs a follow-up before the work is complete.',
+          body: ''
+        }}
+        cardId="subject-only"
+        timestamp={null}
+      />
+    </div>
+  ),
+  interact: (frame) => frame.querySelector<HTMLButtonElement>('button')?.click()
+})

@@ -32,6 +32,7 @@ export function MobileWorkerMailReceipt({
     ? t('chat.workerMail.queued', 'Queued for')
     : t('chat.workerMail.sent', 'Sent to')
   const preview = workerMailPreview(card)
+  const detail = card.body || card.subject
   return (
     <MobileNativeChatEventRow
       icon={<Send size={14} color={colors.textMuted} strokeWidth={2} />}
@@ -40,9 +41,9 @@ export function MobileWorkerMailReceipt({
       label={[heading, card.recipient, card.type, preview].filter(Boolean).join(' · ')}
       disclosureKey={`worker-mail:${cardId}`}
       details={
-        card.body ? (
+        detail ? (
           <Text selectable style={[styles.body, scaledType(typography.bodySize, fontScale)]}>
-            {card.body}
+            {detail}
             {card.truncated ? `\n${t('chat.workerMail.truncated', 'Message was truncated.')}` : ''}
           </Text>
         ) : null
