@@ -1,6 +1,12 @@
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { z } from 'zod'
+import { knowledgeSourceSchema } from './knowledge-source'
 import { KNOWLEDGE_TIME_FIELDS } from './knowledge-temporal'
+import { knowledgeVerificationRecordsSchema } from './knowledge-verification'
+import {
+  agentMemoryReadSchema,
+  agentMemorySearchSchema
+} from '../agent-memory/agent-memory-provider'
 
 const paging = {
   limit: lazyZodSchema(() => z.number().int().min(1).max(50).default(20)),
@@ -29,6 +35,16 @@ const filters = {
 }
 export const knowledgeQuerySchema = lazyZodSchema(() =>
   z.discriminatedUnion('operation', [
+    z.strictObject({ operation: z.literal('source_check'), source: knowledgeSourceSchema }),
+    agentMemorySearchSchema.extend({ operation: z.literal('memory_search') }),
+    agentMemoryReadSchema.extend({ operation: z.literal('memory_read') }),
+    z.strictObject({ operation: z.literal('memory_status') }),
+    z.strictObject({
+      operation: z.literal('verify'),
+      records: knowledgeVerificationRecordsSchema,
+      ...paging,
+      limit: z.number().int().min(1).max(100).default(20)
+    }),
     z.strictObject({
       operation: z.literal('attachment'),
       id: z.string().min(1).max(200),

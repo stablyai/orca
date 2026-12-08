@@ -39,6 +39,10 @@ Atomic section extraction and parser-position link preservation follow OpenClaw
 revision, adapted to Orca’s common Markdown parser, scoped link graph, and
 multi-record publication journal.
 
+Structural verification follows the behavior of OpenClaw
+`extensions/knowledge/src/verification.ts` at the same revision, using Orca's
+scoped catalog, authored-link graph and reconciled keyword projection.
+
 MIT License
 
 Copyright (c) 2026 OpenClaw Foundation

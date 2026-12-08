@@ -1,3 +1,4 @@
+import { assertKnowledgeSourcePredecessor } from './knowledge-source'
 import { KnowledgeUploadStore } from './knowledge-upload-store'
 import { migrateKnowledgeUploads } from './knowledge-upload-schema'
 import type SyncDatabase from '../sqlite/sync-database'
@@ -123,6 +124,7 @@ export class KnowledgePublicationJournal {
       plan.requestId !== requestId ||
       receipt.operation !== plan.operation ||
       receipt.agentId !== plan.agentId ||
+      JSON.stringify(receipt.source) !== JSON.stringify(plan.source) ||
       receipt.state !== row.state
     ) {
       throw new Error('Knowledge publication state is inconsistent; recovery review required')
@@ -180,12 +182,17 @@ export class KnowledgePublicationJournal {
       }
       this.assertReadable()
       this.assertCheckpoint(plan.before)
+      const source = assertKnowledgeSourcePredecessor(this.db, this, plan)
+      if (source?.state === 'unchanged') {
+        throw new Error('Knowledge source is already published; reuse its receipt')
+      }
       const receipt = knowledgePublicationReceiptSchema.parse({
         requestId: plan.requestId,
         operation: plan.operation,
         state: 'pending',
         at: now,
         agentId: plan.agentId,
+        ...(plan.source ? { source: plan.source } : {}),
         ...(plan.items ? { items: plan.items } : {}),
         ...(plan.impact ? { impact: plan.impact } : {}),
         ...(plan.undoOfRequestId ? { undoOfRequestId: plan.undoOfRequestId } : {}),

@@ -1,3 +1,4 @@
+import { runKnowledgeMaintenance } from './knowledge-maintenance'
 import { knowledgeMemoryFlushSchema } from '../../shared/knowledge/knowledge-memory-flush'
 import { knowledgeAccessStampSchema } from '../../shared/knowledge/knowledge-access'
 import { join } from 'node:path'
@@ -51,9 +52,25 @@ export class KnowledgeWorkerService {
         request.operation === 'mutate' ||
         request.operation === 'attach' ||
         request.operation === 'attachPinned' ||
+        (request.operation === 'relink' && !request.input.dryRun) ||
         (request.operation === 'recover' && request.input.operation === 'resume'))
     ) {
       throw new Error('Knowledge memory flush permits only remember and save_page persistence')
+    }
+    if (request.operation === 'maintenance') {
+      if (
+        authority.audience.kind !== 'operator' ||
+        authority.audience.botId !== 'knowledge-maintenance' ||
+        !authority.writesEnabled ||
+        memoryFlush
+      ) {
+        throw new Error('Knowledge maintenance requires host-owned maintenance authority')
+      }
+      const registry = await this.registry(request.registryDirectory, false)
+      if (!registry) {
+        return { state: 'unconfigured', nextSlot: null, wakeAt: request.input.now + 60_000 }
+      }
+      return runKnowledgeMaintenance(registry, request.input, () => assertAuthority(authority))
     }
     const botId = authority.audience.botId
     if (request.operation === 'configure') {
@@ -186,21 +203,23 @@ export class KnowledgeWorkerService {
       return { filePath: join(binding.folder, 'private', record.path) }
     }
     const result =
-      request.operation === 'attach' || request.operation === 'attachPinned'
-        ? await store.attach(request.input, access)
-        : request.operation === 'memoryContext'
-          ? await store.memoryContext(request.input, access)
-          : request.operation === 'read'
-            ? await store.read(access)
-            : request.operation === 'mutate'
-              ? await store.mutate(request.input, access)
-              : request.operation === 'recover'
-                ? await store.recover(request.input, access)
-                : request.operation === 'remember'
-                  ? await store.remember(request.input, access)
-                  : request.operation === 'query'
-                    ? await store.query(request.input, access)
-                    : await store.savePage(knowledgeSavePageSchema.parse(request.input), access)
+      request.operation === 'relink'
+        ? await store.relink(request.input, access)
+        : request.operation === 'attach' || request.operation === 'attachPinned'
+          ? await store.attach(request.input, access)
+          : request.operation === 'memoryContext'
+            ? await store.memoryContext(request.input, access)
+            : request.operation === 'read'
+              ? await store.read(access)
+              : request.operation === 'mutate'
+                ? await store.mutate(request.input, access)
+                : request.operation === 'recover'
+                  ? await store.recover(request.input, access)
+                  : request.operation === 'remember'
+                    ? await store.remember(request.input, access)
+                    : request.operation === 'query'
+                      ? await store.query(request.input, access)
+                      : await store.savePage(knowledgeSavePageSchema.parse(request.input), access)
     access.assertCurrent()
     if (
       request.operation === 'query' &&

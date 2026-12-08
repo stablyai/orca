@@ -10,7 +10,10 @@ import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { PiRpcSession } from './rpc-session'
 import { openPiMemoryFlushBridge, withPiMemoryFlushBridge } from './rpc-memory-flush'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
+import { writePiExtensionFile } from './launch/pi-extension-file'
+import * as piRelay from './relay/pi-relay-launch'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { piStartFailure } from './rpc-startup-outcome'
@@ -114,29 +117,61 @@ export async function createPiRpcSession(
   launch: PiRpcResolvedLaunch,
   spec: ProviderProcessLaunch,
   fresh: boolean,
-  assertCurrent: (session: PiRpcSession) => void,
+  isCurrent: (session: PiRpcSession) => boolean,
   signal: AbortSignal
-): Promise<PiRpcSession> {
+): Promise<{
+  session: PiRpcSession
+  relayed: piRelay.PiRelayedProcess | null
+  releaseAdmission?: () => void
+}> {
   let session: PiRpcSession | undefined
   const bridge = await openPiMemoryFlushBridge(deps, input, launch, () => {
-    if (!session || session.requestedClose || session.failure || session.connection.closed) {
+    if (
+      !session ||
+      !isCurrent(session) ||
+      session.requestedClose ||
+      session.failure ||
+      session.connection.closed
+    ) {
       throw new Error('Pi memory preservation provider changed')
     }
-    assertCurrent(session)
   })
+  let relayed: piRelay.PiRelayedProcess | null = null
+  let releaseAdmission: (() => void) | undefined
   try {
+    const configurationFile =
+      bridge && launch.memoryFlushExtension
+        ? await writePiExtensionFile(
+            dirname(launch.memoryFlushExtension),
+            `memory-flush-${createHash('sha256').update(input.identity.sessionId).digest('hex')}.json`,
+            bridge.configuration,
+            { mode: 0o600 }
+          )
+        : undefined
+    const processLaunch = withPiMemoryFlushBridge(spec, bridge, configurationFile)
+    ;({ relayed, releaseAdmission } = await piRelay.preparePiRelayOrAdmit(
+      deps,
+      input,
+      launch,
+      processLaunch,
+      signal
+    ))
     signal.throwIfAborted()
     session = new PiRpcSession(
       input,
       randomUUID(),
-      withPiMemoryFlushBridge(spec, bridge),
+      processLaunch,
       deps,
       launch,
       fresh,
+      relayed ?? undefined,
+      () => session !== undefined && isCurrent(session),
       bridge
     )
-    return session
+    return { session, relayed, releaseAdmission }
   } catch (error) {
+    releaseAdmission?.()
+    await piRelay.releaseUnusedPiRelay(relayed)
     await bridge?.close()
     throw error
   }

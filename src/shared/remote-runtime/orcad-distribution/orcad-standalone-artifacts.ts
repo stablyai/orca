@@ -90,17 +90,23 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
   return files
 }
 
-/** Standalone Bun slot files in hash order for `<os>-<arch>[-<libc>]`. */
+const STANDALONE_MOBILE_WEB_MANIFEST = 'out/mobile-web/manifest.json'
+
+/** Standalone Bun slot files in hash order for `<os>-<arch>[-<libc>]`. Pass `null` when mobile-web is absent. */
 export function orcadStandaloneArtifactFilenames(
   target: string,
-  mobileWebAssets: readonly string[]
+  mobileWebAssets: readonly string[] | null
 ): string[] {
+  const commonFiles =
+    mobileWebAssets === null
+      ? STANDALONE_COMMON_FILES.filter((file) => file !== STANDALONE_MOBILE_WEB_MANIFEST)
+      : STANDALONE_COMMON_FILES
   return [
-    ...STANDALONE_COMMON_FILES,
+    ...commonFiles,
     '.server-target',
     '.build-hash',
     ...orcadStandaloneTargetNativeArtifacts(target),
-    ...mobileWebAssets
+    ...(mobileWebAssets ?? [])
   ]
 }
 

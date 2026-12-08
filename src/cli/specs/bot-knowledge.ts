@@ -3,6 +3,17 @@ import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
 export const BOT_KNOWLEDGE_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['bot', 'knowledge', 'relink'],
+    usage: 'orca bot knowledge relink --value <json> | --value-stdin',
+    summary: 'Link clear entity subjects to unlinked remembered claims without a model.',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'value', 'value-stdin'],
+    notes: [
+      'Input: dryRun (default true), limit (1–500, default500), optional cursor. No bot, folder or scope selector; authority is the calling bot session.',
+      'Only active valid unlinked claims citing retained remember excerpts are considered, in stable ID order. Prefer an active entity source_page, then one exact subject_hint, then one unambiguous ID/title/alias mention. Ambiguous or absent subjects remain unlinked.',
+      'Pass dryRun:false to publish entities annotations through normal fenced history; writes must be enabled. Each claim uses a stable request ID and interrupted relinks resume before continuing. Follow nextCursor with the same dryRun mode; at most20 item details are returned alongside complete counts for this page.'
+    ]
+  },
+  {
     path: ['bot', 'knowledge', 'attach-file'],
     usage: 'orca bot knowledge attach-file --value <json> | --value-stdin',
     summary:
@@ -39,7 +50,9 @@ export const BOT_KNOWLEDGE_COMMAND_SPECS: CommandSpec[] = [
       'Publish evidence-backed assertions or correct, withdraw, supersede and merge fenced knowledge.',
     allowedFlags: [...CLI_GLOBAL_FLAGS, 'value', 'value-stdin'],
     notes: [
-      'JSON operations: create_claim, create_relationship, edit_body, recall, correct, withdraw, supersede, merge, annotate, extract_section. No bot, folder or scope selector.',
+      'JSON operations: publish_batch, create_claim, create_relationship, edit_body, recall, correct, withdraw, supersede, merge, annotate, extract_section. No bot, folder or scope selector.',
+      'publish_batch accepts 1–25 items:{key,kind:page|claim|relationship,input}, at most 1 MiB total JSON. Keys use lowercase letters/digits/_/-, beginning with a letter, at most 40 characters. Creates receive server IDs; edits require id/revision/hash fences. Use @key in reference fields or [[@key|label]] in bodies. Upload originals first; all items validate and publish in one journal entry or none are saved. Receipt items include their key. Retry identical input with the same requestId after uncertainty.',
+      'A batch may bind source:{provider,key,sha256}. Use query source_check first. Unchanged returns the old receipt without saving; changed requires expectedPreviousRequestId from the latest receipt. One binding per publication unit, scoped to the calling session partition.',
       'extract_section requires source:{id,expectedRevision,expectedHash}, sectionStart, destination:{title,type,aliases?} or a connected page fence, summary and reason. It moves the full heading section atomically, retaining links, evidence and claim subjects.',
       'Every request requires requestId, expectedVaultId, expectedOntologyFingerprint; existing records require id, expectedRevision and expectedHash (nested in source/destination for extraction).',
       'annotate requires reason and annotations (source_page, source_event, identity, attribution_confidence, continuity, record_class), entities, aliases:{add?,remove?}, or addEvidence. It preserves prose and lifecycle; historical records allow fixture classification only.',
@@ -76,7 +89,10 @@ export const BOT_KNOWLEDGE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Consult the knowledge partition authorized for this bot session.',
     allowedFlags: [...CLI_GLOBAL_FLAGS, 'value', 'value-stdin'],
     notes: [
-      'JSON operations: status, ontology, lookup, grep, records, record, evidence_read, connections, timeline, attachment. No bot, folder or scope selector.',
+      'Provider-neutral projection: memory_search accepts query, minScore, limit and cursor; memory_read accepts the exact returned reference, startLine (1-based) and maxLines (100 default, 200 max). memory_status returns readiness only. References and cursors reject provider, store, partition, revision, hash or index changes.',
+      'JSON operations: status, ontology, lookup, grep, records, record, evidence_read, connections, timeline, attachment, verify, source_check. No bot, folder or scope selector.',
+      'source_check takes source:{provider,key,sha256} and returns missing|unchanged|changed with the latest completed receipt (null if missing). It reads the scoped journal without rescanning all records. Pending publications are not completed ingestion.',
+      'verify checks 1–100 unique records against optional expectedRevision/expectedHash, structured fields (null means absent), expectedEntities/expectedDependencies subsets and expectedLinks:[{id,href?}]. Follow nextOffset with the same records and snapshot. Structural only; it does not verify truth or command execution.',
       'evidence_read requires id, expectedHash and evidenceIndex from an observed record. Pass nextOffset as offset to read another UTF-8 window (maxChars at most 3000).',
       'timeline supports list, day (date/week/timezone), last_seen (entity); filter exact kind/timeField/since/until/order, group:source with entity, eligibility:include_inactive for non-withdrawn history. Carry snapshot when paging.',
       'Run from a bot session. Authority comes from the host, never the JSON input.'

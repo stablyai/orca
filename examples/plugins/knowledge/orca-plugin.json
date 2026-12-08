@@ -18,6 +18,24 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "settings": [
+      {
+        "key": "maintenance.cron",
+        "title": "Maintenance schedule",
+        "description": "Zero-model relinking when writes are enabled. Five-field cron in the maintenance time zone. Invalid schedules pause maintenance without disabling Knowledge.",
+        "type": "string",
+        "default": "30 3 * * *",
+        "maxLength": 200
+      },
+      {
+        "key": "maintenance.timezone",
+        "title": "Maintenance time zone",
+        "description": "IANA time zone, such as America/Los_Angeles. Leave empty to use this storage host’s current time zone.",
+        "type": "string",
+        "default": "",
+        "maxLength": 100
+      }
     ]
   },
   "capabilities": [
@@ -29,6 +47,9 @@
     },
     {
       "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
     }
   ]
 }

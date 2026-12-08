@@ -1,6 +1,6 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
-import { codexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
+import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import type { acquireCodexStructuredSession } from './codex-structured-session-acquire'
 import type {
   CodexAcquisitionAttempt,
@@ -44,10 +44,9 @@ export async function prepareCodexThreadLaunch(
   deps: CodexStructuredSessionAdapterDeps
 ): Promise<CodexStructuredLaunch> {
   const launch = (await deps.memoryFlushes?.threadLaunch(sessionId, connection, source)) ?? source
-  const mcpOff = launch.readOnly ? await codexReadOnlyMcpOff(connection, launch.cwd) : null
-  return withCodexSkillRootsThreadConfig(
-    connection,
-    mcpOff ? { ...launch, threadConfig: { ...launch.threadConfig, ...mcpOff } } : launch,
-    { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
-  )
+  const opening = await withCodexReadOnlyMcpOff(connection, launch, deps.requestTimeoutMs)
+  return withCodexSkillRootsThreadConfig(connection, opening, {
+    sessionId,
+    ...(deps.logger ? { logger: deps.logger } : {})
+  })
 }

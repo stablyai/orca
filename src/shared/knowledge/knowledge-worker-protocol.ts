@@ -1,3 +1,5 @@
+import type { KnowledgeMaintenanceInput } from './knowledge-maintenance'
+import type { KnowledgeRelinkInput } from './knowledge-relink'
 import type { KnowledgeUpload } from './knowledge-attachment'
 import type { KnowledgeMemoryFlush } from './knowledge-memory-flush'
 import type { KnowledgeAccessStamp } from './knowledge-access'
@@ -26,6 +28,7 @@ export type KnowledgeWorkerAuthority = {
 
 export type KnowledgeWorkerCall = { registryDirectory: string } & (
   | { operation: 'configure'; input: KnowledgeConfigureInput }
+  | { operation: 'maintenance'; input: KnowledgeMaintenanceInput }
   | { operation: 'authorization' | 'binding' | 'read'; input?: undefined }
   | { operation: 'savePage'; input: KnowledgeSavePageInput }
   | { operation: 'attach'; input: KnowledgeUpload }
@@ -37,6 +40,7 @@ export type KnowledgeWorkerCall = { registryDirectory: string } & (
   | { operation: 'remember'; input: KnowledgeRememberInput }
   | { operation: 'mutate'; input: KnowledgeMutation }
   | { operation: 'recover'; input: KnowledgeRecovery }
+  | { operation: 'relink'; input: KnowledgeRelinkInput }
 )
 export type KnowledgeWorkerRequest = KnowledgeWorkerCall & {
   id: number

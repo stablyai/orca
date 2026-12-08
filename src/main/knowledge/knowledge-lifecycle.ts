@@ -1,9 +1,16 @@
+import {
+  publishKnowledgeMutation,
+  type KnowledgeMutationContext,
+  type KnowledgeMutationAccess
+} from './knowledge-mutation-publisher'
+import { prepareKnowledgeBatch } from './knowledge-batch'
 import { prepareKnowledgeSectionExtraction } from './knowledge-extract-section'
 import { prepareKnowledgeAnnotation } from './knowledge-annotate'
 import { prepareKnowledgeRecall } from './knowledge-recall'
-import type {
-  KnowledgeMutation,
-  PreparedKnowledgePublication
+import {
+  knowledgeMutationSchema,
+  type KnowledgeMutation,
+  type PreparedKnowledgePublication
 } from '../../shared/knowledge/knowledge-mutation'
 import type { KnowledgeScope } from '../../shared/knowledge/knowledge-record'
 import type { KnowledgeCatalog } from './knowledge-catalog'
@@ -37,6 +44,9 @@ export function prepareKnowledgeMutation(
     throw new Error('Knowledge undo requires its original publication request ID')
   }
   const guards = journal.guards(scope)
+  if (input.operation === 'publish_batch') {
+    return prepareKnowledgeBatch(input, catalog, scope, agentId, now, guards)
+  }
   if (input.operation === 'extract_section') {
     return prepareKnowledgeSectionExtraction(input, catalog, scope, agentId, now, guards)
   }
@@ -110,4 +120,31 @@ export function prepareKnowledgeMutation(
     impact,
     guards: [{ id: target.metadata.id, state: 'superseded' }]
   }
+}
+
+export function publishKnowledgeLifecycleMutation(
+  input: KnowledgeMutation,
+  context: KnowledgeMutationContext,
+  access: KnowledgeMutationAccess,
+  readCatalog: () => Promise<KnowledgeCatalog>
+) {
+  const value = knowledgeMutationSchema.parse(input)
+  const operation =
+    'undoOfRequestId' in value && value.undoOfRequestId
+      ? `${value.operation}_undo`
+      : value.operation
+  return publishKnowledgeMutation(
+    context,
+    value.requestId,
+    operation,
+    value,
+    value.expectedVaultId,
+    access,
+    readCatalog,
+    async (catalog, now) =>
+      prepareKnowledgeMutation(value, catalog, access.scope, access.agentId, now, context.journal),
+    value.operation === 'publish_batch'
+      ? { source: value.source, expectedPreviousRequestId: value.expectedPreviousRequestId }
+      : undefined
+  )
 }

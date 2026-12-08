@@ -33,6 +33,7 @@ export function useAppChromeLayout() {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
+  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const settings = useAppStore((s) => s.settings)
   const appRailVisible = useAppStore(selectAppRailVisible)
   // Zero while the rail auto-hides: it floats over the content instead of taking a column.
@@ -150,6 +151,7 @@ export function useAppChromeLayout() {
     sidebarWidth,
     listHiddenByRailPage,
     stackedSidebarOpen,
+    statusBarShown: statusBarVisible,
     // Retained workbench panes need a separate visibility condition.
     terminalWorkbenchVisible: workspaceChromeActive,
     titlebarLeftControlsRef,

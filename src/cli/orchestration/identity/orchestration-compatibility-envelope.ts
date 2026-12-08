@@ -46,12 +46,16 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 
 const KNOWLEDGE_SESSION_METHODS: ReadonlySet<string> = new Set([
   'bots.knowledge.preCompact',
+  'memory.search',
+  'memory.read',
+  'memory.status',
   'bots.knowledge.sessionQuery',
   'bots.knowledge.sessionAttach',
   'bots.knowledge.sessionAttachFile',
   'bots.knowledge.sessionSave',
   'bots.knowledge.sessionRemember',
   'bots.knowledge.sessionMutation',
+  'bots.knowledge.sessionRelink',
   'bots.knowledge.sessionRecovery'
 ])
 

@@ -1,3 +1,4 @@
+import { startKnowledgeMaintenance } from '../../knowledge/knowledge-maintenance-host'
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
@@ -228,6 +229,7 @@ export async function initializeMainProcessPlugins(core: DesktopCore, store: Sto
   void core.pluginService
     .initialize()
     .then(() => {
+      startKnowledgeMaintenance(pluginService, runtime)
       logStartupMilestone('plugin-system-initialized', {
         durationMs: Number((performance.now() - pluginSystemStartupStartedAt).toFixed(2)),
         installedPlugins: core.pluginService?.getDiscovered().length ?? 0

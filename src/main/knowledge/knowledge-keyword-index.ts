@@ -48,11 +48,28 @@ function reconcile(db: SyncDatabase, table: string, records: readonly KnowledgeR
   }
 }
 
+export function verifyKnowledgeKeywordProjection(
+  db: SyncDatabase,
+  partitionKey: string,
+  records: readonly KnowledgeRecord[]
+): Map<string, string> {
+  const table = `knowledge_fts_${knowledgeDigest(partitionKey)}`
+  reconcile(db, table, records)
+  const indexed = new Map<string, string>()
+  for (const row of db.prepare(`SELECT id,hash FROM ${table}`).all()) {
+    if (typeof row.id !== 'string' || typeof row.hash !== 'string' || indexed.has(row.id)) {
+      throw new Error('Knowledge keyword projection contains an invalid or duplicate identity')
+    }
+    indexed.set(row.id, row.hash)
+  }
+  return indexed
+}
+
 export function searchKnowledgeKeywords(
   db: SyncDatabase,
   partitionKey: string,
   records: readonly KnowledgeRecord[],
-  query: Extract<KnowledgeQuery, { operation: 'grep' }>
+  query: Pick<Extract<KnowledgeQuery, { operation: 'grep' }>, 'query' | 'mode' | 'offset'>
 ): { record: KnowledgeRecord; score: number; snippet: string; matchLocated: boolean }[] {
   const tokens = normalized(query.query).match(/[\p{L}\p{N}_]+/gu) ?? []
   if (!tokens.length || tokens.length > 64 || query.offset > 500) {

@@ -266,6 +266,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
+  if (rest.discordServers) {
+    // Drop Discord access entries for servers removed from this record.
+    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'discord' ||
+        member.workspaceId === undefined ||
+        guilds.has(member.workspaceId)
+    )
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

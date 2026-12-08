@@ -26,11 +26,21 @@ export async function openPiMemoryFlushBridge(
 
 export function withPiMemoryFlushBridge(
   launch: ProviderProcessLaunch,
-  bridge: StructuredMemoryFlushBridge | undefined
+  bridge: StructuredMemoryFlushBridge | undefined,
+  configurationFile?: string
 ): ProviderProcessLaunch {
   return {
     ...launch,
-    env: { ...launch.env, ...(bridge ? { [PI_MEMORY_FLUSH_ENV]: bridge.configuration } : {}) },
+    env: {
+      ...launch.env,
+      ...(bridge
+        ? {
+            [PI_MEMORY_FLUSH_ENV]: configurationFile
+              ? JSON.stringify({ configurationFile })
+              : bridge.configuration
+          }
+        : {})
+    },
     envToDelete: [...(launch.envToDelete ?? []), ...(bridge ? [] : [PI_MEMORY_FLUSH_ENV])]
   }
 }

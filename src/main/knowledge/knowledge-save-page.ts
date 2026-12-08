@@ -4,7 +4,11 @@ import {
   knowledgeSavePageSchema,
   type KnowledgeSavePageInput
 } from '../../shared/knowledge/knowledge-save'
-import type { KnowledgeScope, KnowledgeEnvelope } from '../../shared/knowledge/knowledge-record'
+import type {
+  KnowledgeScope,
+  KnowledgeEnvelope,
+  KnowledgeRecord
+} from '../../shared/knowledge/knowledge-record'
 import type { KnowledgePublication } from '../../shared/knowledge/knowledge-publication'
 import { encodeKnowledgeRecord, knowledgeDigest } from './knowledge-record-codec'
 import {
@@ -25,17 +29,14 @@ function slug(title: string): string {
   )
 }
 
-export function prepareKnowledgePage(
+export function draftKnowledgePage(
   value: KnowledgeSavePageInput,
   catalog: KnowledgeCatalog,
   scope: KnowledgeScope,
   agentId: string,
   now: string,
-  guards: ReadonlyMap<string, 'withdrawn' | 'superseded'>
-): {
-  path: string
-  metadata: KnowledgeEnvelope
-  body: string
+  id: string = randomUUID()
+): KnowledgeRecord & {
   change: KnowledgePublication['changes'][number]
 } {
   const input = knowledgeSavePageSchema.parse(value)
@@ -75,7 +76,7 @@ export function prepareKnowledgePage(
     ...prior?.metadata,
     ...input.metadata,
     format: 'knowledge-record-v1',
-    id: prior?.metadata.id ?? randomUUID(),
+    id: prior?.metadata.id ?? id,
     revision: (prior?.metadata.revision ?? 0) + 1,
     kind: 'page',
     title,
@@ -98,6 +99,28 @@ export function prepareKnowledgePage(
   const body = input.body ?? prior?.body ?? ''
   const raw = encodeKnowledgeRecord(metadata, body)
   const proposed = { path, metadata, body, raw, hash: knowledgeDigest(raw) }
+  return {
+    ...proposed,
+    change: {
+      path: `${scope.visibility === 'private' ? 'private' : `conversations/${scope.sessionId}`}/${path}`,
+      beforeHash: prior?.hash ?? null,
+      beforeBytesBase64: prior ? Buffer.from(prior.raw).toString('base64') : null,
+      bytesBase64: Buffer.from(raw).toString('base64')
+    }
+  }
+}
+
+export function prepareKnowledgePage(
+  value: KnowledgeSavePageInput,
+  catalog: KnowledgeCatalog,
+  scope: KnowledgeScope,
+  agentId: string,
+  now: string,
+  guards: ReadonlyMap<string, 'withdrawn' | 'superseded'>
+) {
+  const proposed = draftKnowledgePage(value, catalog, scope, agentId, now)
+  const { path, metadata } = proposed
+  const prior = catalog.records.find((record) => record.metadata.id === metadata.id)
   assertNoMergedKnowledgeReferences([proposed], catalog)
   const validation = validateKnowledgeCatalog(
     { ...catalog, records: [...catalog.records.filter((record) => record !== prior), proposed] },
@@ -112,17 +135,7 @@ export function prepareKnowledgePage(
         .join('; ')}`
     )
   }
-  return {
-    path,
-    metadata,
-    body,
-    change: {
-      path: `${scope.visibility === 'private' ? 'private' : `conversations/${scope.sessionId}`}/${path}`,
-      beforeHash: prior?.hash ?? null,
-      beforeBytesBase64: prior ? Buffer.from(prior.raw).toString('base64') : null,
-      bytesBase64: Buffer.from(raw).toString('base64')
-    }
-  }
+  return proposed
 }
 
 export function prepareKnowledgePagePublication(

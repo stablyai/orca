@@ -1,3 +1,7 @@
+import {
+  KnowledgeMaintenanceState,
+  migrateKnowledgeMaintenanceState
+} from './knowledge-maintenance-state'
 import { randomUUID } from 'node:crypto'
 import { lstatSync, realpathSync, readFileSync } from 'node:fs'
 import { lstat, mkdir, realpath, readFile } from 'node:fs/promises'
@@ -23,11 +27,14 @@ CREATE TABLE conversation_grants (vault_id TEXT NOT NULL REFERENCES stores(vault
 `
 
 export class KnowledgeRegistry {
+  readonly maintenance: KnowledgeMaintenanceState
   private constructor(
     readonly directory: string,
     private readonly db: SyncDatabase,
     private readonly identity: { dev: bigint; ino: bigint; id: string }
-  ) {}
+  ) {
+    this.maintenance = new KnowledgeMaintenanceState(db)
+  }
 
   static async open(directory: string, provision = false): Promise<KnowledgeRegistry | null> {
     return provision
@@ -96,9 +103,10 @@ export class KnowledgeRegistry {
         throw new Error('Knowledge registry sentinel is not a regular file')
       }
       const sentinel = await readFile(join(root, 'registry.id'), 'utf8')
-      if (!identity || identity.version !== 1 || identity.id !== sentinel) {
+      if (!identity || identity.id !== sentinel) {
         throw new Error('Knowledge registry identity mismatch; recovery review required')
       }
+      migrateKnowledgeMaintenanceState(db, identity.version)
       hardenSqliteDatabaseFiles(path)
       const stamp = await lstat(path, { bigint: true })
       return new KnowledgeRegistry(root, db, { dev: stamp.dev, ino: stamp.ino, id: sentinel })

@@ -1,3 +1,9 @@
+import {
+  normalizedKnowledgeSubject,
+  exactKnowledgeSubjects,
+  knowledgeRememberSubjects,
+  knowledgeEntityPages
+} from './knowledge-subjects'
 import { randomUUID } from 'node:crypto'
 import type { KnowledgeRememberInput } from '../../shared/knowledge/knowledge-remember'
 import type {
@@ -11,66 +17,9 @@ import { encodeKnowledgeRecord, knowledgeDigest } from './knowledge-record-codec
 import { canonicalKnowledgeSource } from './knowledge-evidence'
 import { validateKnowledgeCatalog, type KnowledgeCatalog } from './knowledge-catalog'
 
-function normalized(text: string): string {
-  return text.normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ')
-}
-
-function exact(pages: readonly KnowledgeRecord[], name: string): KnowledgeRecord[] {
-  return pages.filter(
-    (page) =>
-      page.metadata.id === name ||
-      [page.metadata.title, ...(page.metadata.aliases ?? [])].some(
-        (alias) => normalized(alias) === normalized(name)
-      )
-  )
-}
-
-function subjects(
-  pages: readonly KnowledgeRecord[],
-  item: KnowledgeRememberInput['items'][number]
-): KnowledgeRecord[] {
-  if (item.subject) {
-    return exact(pages, item.subject)
-  }
-  if (!item.infer_subject) {
-    return []
-  }
-  const hinted = item.about
-    ? [item.about, ...item.about.split(/[,;]/)].flatMap((hint) => exact(pages, hint))
-    : []
-  const uniqueHints = [...new Map(hinted.map((page) => [page.metadata.id, page])).values()]
-  if (uniqueHints.length) {
-    return uniqueHints
-  }
-  const text = ` ${normalized(item.text)} `
-  const mentioned = (phrase: string) =>
-    new RegExp(
-      `(?:^|[^\\p{L}\\p{N}_])${normalized(phrase).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}_])`,
-      'u'
-    ).test(text)
-  const matched = pages.filter((page) =>
-    [page.metadata.id, page.metadata.title, ...(page.metadata.aliases ?? [])].some(
-      (name) =>
-        !(page.metadata.type === 'person' && !normalized(name).includes(' ')) && mentioned(name)
-    )
-  )
-  if (matched.length !== 1) {
-    return matched
-  }
-  const competitors = pages.filter(
-    (page) =>
-      page !== matched[0] &&
-      ['person', 'company', 'project'].includes(page.metadata.type ?? '') &&
-      [page.metadata.title, ...(page.metadata.aliases ?? [])].some((name) =>
-        mentioned(normalized(name).split(' ')[0]!)
-      )
-  )
-  return [...matched, ...competitors]
-}
-
 function duplicateKey(metadata: KnowledgeEnvelope, text: string): string {
   return JSON.stringify([
-    normalized(text),
+    normalizedKnowledgeSubject(text),
     metadata.claim_kind,
     [...(metadata.entities ?? [])].sort(),
     metadata.assertion_origin,
@@ -111,20 +60,7 @@ export function prepareKnowledgeRemember(
     beforeBytesBase64: null,
     bytesBase64: bytes.toString('base64')
   })
-  const entityTypes = new Set(
-    catalog.ontology.definitions
-      .filter(
-        (definition) =>
-          definition.kind === 'page' &&
-          (definition.primitive === 'entity' ||
-            ['concept', 'project', 'deal'].includes(definition.name))
-      )
-      .map((definition) => definition.name)
-  )
-  const pages = catalog.current.filter(
-    (record) =>
-      record.metadata.kind === 'page' && entityTypes.has(catalog.types.get(record.path) ?? '')
-  )
+  const pages = knowledgeEntityPages(catalog)
   const keys = new Map(
     catalog.current
       .filter((record) => record.metadata.kind === 'claim')
@@ -134,11 +70,11 @@ export function prepareKnowledgeRemember(
   const inserted: KnowledgeRecord[] = []
   for (const [index, item] of input.items.entries()) {
     const resolved = item.subject
-      ? exact(
+      ? exactKnowledgeSubjects(
           catalog.current.filter((record) => record.metadata.kind === 'page'),
           item.subject
         )
-      : subjects(pages, item)
+      : knowledgeRememberSubjects(pages, item)
     const metadata: KnowledgeEnvelope = {
       format: 'knowledge-record-v1',
       id: randomUUID(),

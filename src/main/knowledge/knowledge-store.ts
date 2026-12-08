@@ -1,3 +1,9 @@
+import { relinkKnowledgeClaims } from './knowledge-relink'
+import {
+  knowledgeRelinkSchema,
+  type KnowledgeRelinkInput
+} from '../../shared/knowledge/knowledge-relink'
+import { queryKnowledgeSource } from './knowledge-source'
 import type { KnowledgeUpload } from '../../shared/knowledge/knowledge-attachment'
 import { attachKnowledgeChunks } from './knowledge-attach'
 import { readKnowledgeAttachment } from './knowledge-attachment-read'
@@ -33,17 +39,16 @@ import {
   knowledgeQueryIncludesInactive
 } from './knowledge-query'
 import { prepareKnowledgeRemember } from './knowledge-remember'
-import {
-  knowledgeMutationSchema,
-  type KnowledgeMutation,
-  type PreparedKnowledgePublication
+import type {
+  KnowledgeMutation,
+  PreparedKnowledgePublication
 } from '../../shared/knowledge/knowledge-mutation'
 import { recoverKnowledgeMutation } from './knowledge-recovery'
 import {
   knowledgeRecoverySchema,
   type KnowledgeRecovery
 } from '../../shared/knowledge/knowledge-recovery'
-import { prepareKnowledgeMutation } from './knowledge-lifecycle'
+import { publishKnowledgeLifecycleMutation } from './knowledge-lifecycle'
 import {
   publishKnowledgeMutation,
   type KnowledgeMutationContext
@@ -143,6 +148,9 @@ export class KnowledgeStore {
   query(input: KnowledgeQuery, access: KnowledgeStoreAccess): Promise<unknown> {
     const query = knowledgeQuerySchema.parse(input)
     return this.run(access, false, async () => {
+      if (query.operation === 'source_check') {
+        return queryKnowledgeSource(this.mutationContext(), access.scope, query.source)
+      }
       const catalog = await this.catalog(access, knowledgeQueryIncludesInactive(query))
       if (query.operation === 'attachment') {
         return readKnowledgeAttachment(this.root, access.scope, catalog, query)
@@ -213,6 +221,16 @@ export class KnowledgeStore {
     }
   }
 
+  relink(input: KnowledgeRelinkInput, access: KnowledgeStoreAccess) {
+    const value = knowledgeRelinkSchema.parse(input)
+    if (access.memoryFlush && !value.dryRun) {
+      throw new Error('Knowledge memory flush permits only remember and save_page persistence')
+    }
+    return this.run(access, !value.dryRun, () =>
+      relinkKnowledgeClaims(value, this.mutationContext(), access, () => this.catalog(access))
+    )
+  }
+
   recover(input: KnowledgeRecovery, access: KnowledgeStoreAccess): Promise<unknown> {
     const value = knowledgeRecoverySchema.parse(input)
     if (access.memoryFlush && value.operation === 'resume') {
@@ -230,26 +248,10 @@ export class KnowledgeStore {
     if (access.memoryFlush) {
       throw new Error('Knowledge memory flush permits only remember and save_page persistence')
     }
-    const value = knowledgeMutationSchema.parse(input)
-    const operation =
-      'undoOfRequestId' in value && value.undoOfRequestId
-        ? `${value.operation}_undo`
-        : value.operation
-    return this.publishPrepared(
-      value.requestId,
-      operation,
-      value,
-      value.expectedVaultId,
-      access,
-      async (catalog, now) =>
-        prepareKnowledgeMutation(
-          value,
-          catalog,
-          access.scope,
-          access.agentId,
-          now,
-          this.opened.journal
-        )
+    return this.run(access, true, () =>
+      publishKnowledgeLifecycleMutation(input, this.mutationContext(), access, () =>
+        this.catalog(access)
+      )
     )
   }
 

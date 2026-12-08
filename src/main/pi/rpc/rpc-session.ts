@@ -21,7 +21,10 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
-import { closeFailedPiSession } from './rpc-failure-cleanup'
+import { reportPiSessionFailure } from './rpc-failure-cleanup'
+import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
+import type { PiRelayedProcess } from './relay/pi-relay-launch'
+import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
 
 export type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 
@@ -55,6 +58,8 @@ export class PiRpcSession {
   private releaseAfterExit?: () => void
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
+  private readonly probeDirectory: string | null
+  readonly endedBeforeAcquire: boolean
 
   get shrinksImages(): boolean {
     return this.resolvedLaunch.shrinksImages === true
@@ -66,8 +71,9 @@ export class PiRpcSession {
     launch: ProviderProcessLaunch,
     private readonly deps: PiRpcSessionDeps,
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
-    /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
     readonly resolvesConfig = false,
+    readonly relayed?: PiRelayedProcess,
+    private readonly isCurrentSession: () => boolean = () => true,
     readonly memoryFlush?: StructuredMemoryFlushBridge
   ) {
     void this.startupFailure.promise.catch(() => {})
@@ -75,11 +81,16 @@ export class PiRpcSession {
     if (!sink) {
       throw new Error('Pi structured chat requires the shared timeline sink')
     }
+    this.endedBeforeAcquire = relayed?.reattached === true && relayed.agentExited
+    this.probeDirectory = relayed
+      ? relayed.probeDirectory
+      : (resolvedLaunch.backgroundWork?.directory ?? null)
     this.lane = new JsonlRpcTimelineLane({
       sink,
       sessionId: input.identity.sessionId,
       agent: 'pi',
       generation,
+      ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
       namespace: input.identity.sessionId,
       ...this.reading.control('lane'),
       onFailed: (reason) => this.fail(new Error(reason)),
@@ -89,6 +100,8 @@ export class PiRpcSession {
     this.turns = new PiRpcTurns({
       lane: this.lane,
       generation,
+      reattached: relayed?.reattached === true,
+      endedReplay: relayed?.agentExited === true,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
       prepareStateObservation: () =>
@@ -112,11 +125,12 @@ export class PiRpcSession {
       this.lane,
       (frame) => this.connection.send(frame),
       (error) => this.fail(error),
-      resolvedLaunch.backgroundWork?.directory ?? null,
+      this.probeDirectory,
       (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence, input.events)
     )
     this.connection = (
-      deps.openConnection ?? ((spec, handlers) => new JsonlRpcAgentConnection(spec, handlers))
+      deps.openConnection ??
+      ((spec, handlers) => new JsonlRpcAgentConnection(relayed?.managed ?? spec, handlers))
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
       onRecord: (frame) =>
@@ -139,6 +153,9 @@ export class PiRpcSession {
           .finally(() => this.releaseAfterExit?.())
       }
     })
+    if (relayed?.reattached && this.connection.requestIdPrefix) {
+      relayed.setReplyPrefix(this.connection.requestIdPrefix)
+    }
     this.startup = new PiRpcSessionStartup(
       input,
       this.connection,
@@ -150,7 +167,9 @@ export class PiRpcSession {
       },
       () => this.failure,
       this.startupFailure.promise,
-      () => this.optionObservations.prepare()
+      () => this.optionObservations.prepare(),
+      relayed ? this : undefined,
+      this.isCurrentSession
     )
   }
 
@@ -172,8 +191,10 @@ export class PiRpcSession {
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
       this.startup.run(this.resolvedLaunch, current)
     )
-    await this.memoryFlush?.waitUntilReady(signal)
-    this.startup.assertLive(signal)
+    if (!this.relayed?.reattached) {
+      await this.memoryFlush?.waitUntilReady(signal)
+    }
+    this.startup.assertLive(signal, this.endedBeforeAcquire)
     // Startup replies stay readable; journal pressure paces only later output.
     if (!this.publishedExit) {
       this.unbindReadingControl = this.input.events?.bindReadingControl?.(
@@ -194,7 +215,9 @@ export class PiRpcSession {
   async close(requested = true): ReturnType<PiRpcConnection['close']> {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
-    this.dialogs.cancelAll()
+    if (!piSessionKeptForQuit(this)) {
+      this.dialogs.cancelAll()
+    }
     await this.memoryFlush?.close()
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
@@ -207,15 +230,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort(error)
     this.failure ??= error
     this.startupFailure.reject(this.failure)
-    this.deps.logger.error('Pi RPC session failed', {
-      scope: 'pi-rpc',
-      sessionId: this.input.identity.sessionId,
-      error
-    })
-    if (!this.openedLink) {
-      return
-    }
-    closeFailedPiSession(this, this.deps.logger)
+    reportPiSessionFailure(this, error, this.deps.logger)
   }
 
   drainObservedExit(): Promise<void> {
@@ -247,6 +262,7 @@ export class PiRpcSession {
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     const cause = (this.failure ??= error)
     this.dialogs.close()
+    trackPiProbeFolder(this.probeDirectory, false)
     await this.memoryFlush?.close()
     this.turns.end()
     // The lane is sealed once finalized, so the end event travels with the final transfer.
@@ -274,6 +290,7 @@ export class PiRpcSession {
     })
     this.deps.onLifecycle({
       type: 'ended',
+      ...(this.endedBeforeAcquire ? { endedBeforeAcquire: true as const } : {}),
       ...(this.connection.lastCloseResult?.killDelivered && this.connection.rootVerdict !== 'exited'
         ? { deathEvidenceKind: 'kill-delivered' as const }
         : {}),

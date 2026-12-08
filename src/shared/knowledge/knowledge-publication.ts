@@ -2,6 +2,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { knowledgeBlobReferenceSchema } from './knowledge-attachment'
 import { z } from 'zod'
 import { knowledgeScopeSchema } from './knowledge-record'
+import { knowledgeSourceSchema } from './knowledge-source'
 import { knowledgePageBudgetSchema } from './knowledge-page-budget'
 
 export const knowledgeManifestSchema = lazyZodSchema(() =>
@@ -18,6 +19,10 @@ const items = lazyZodSchema(() =>
     .array(
       z.strictObject({
         id: z.string().min(1),
+        key: z
+          .string()
+          .regex(/^[a-z][a-z0-9_-]{0,39}$/)
+          .optional(),
         revision: z.number().int().positive(),
         hash: z.string().regex(/^[a-f0-9]{64}$/),
         ontologyFingerprint: z.string().regex(/^[a-f0-9]{64}$/)
@@ -67,6 +72,8 @@ export const knowledgePublicationSchema = lazyZodSchema(() =>
     payloadHash: z.string().regex(/^[a-f0-9]{64}$/),
     agentId: z.string().min(1).max(200),
     scope: knowledgeScopeSchema,
+    source: knowledgeSourceSchema.optional(),
+    expectedPreviousRequestId: z.uuid().optional(),
     before: knowledgeManifestSchema,
     after: knowledgeManifestSchema,
     items: items.optional(),
@@ -119,6 +126,7 @@ export const knowledgePublicationReceiptSchema = lazyZodSchema(() =>
     operation: z.string().min(1).max(100),
     state: z.enum(['pending', 'published', 'conflicted', 'rejected']),
     budget: knowledgePageBudgetSchema.optional(),
+    source: knowledgeSourceSchema.optional(),
     at: z.string().datetime(),
     agentId: z.string().min(1).max(200),
     items: items.optional(),

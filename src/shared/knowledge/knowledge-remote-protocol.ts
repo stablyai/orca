@@ -1,3 +1,4 @@
+import { knowledgeRelinkSchema } from './knowledge-relink'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { knowledgeAccessStampSchema } from './knowledge-access'
 import { knowledgeUploadSchema } from './knowledge-attachment'
@@ -40,6 +41,7 @@ export const knowledgeRemoteWorkerOperationSchema = lazyZodSchema(() =>
     z.strictObject({ operation: z.literal('remember'), input: knowledgeRememberSchema }),
     z.strictObject({ operation: z.literal('mutate'), input: knowledgeMutationSchema }),
     z.strictObject({ operation: z.literal('recover'), input: knowledgeRecoverySchema }),
+    z.strictObject({ operation: z.literal('relink'), input: knowledgeRelinkSchema }),
     z.strictObject({
       operation: z.literal('memoryContext'),
       input: knowledgeMemoryContextInputSchema

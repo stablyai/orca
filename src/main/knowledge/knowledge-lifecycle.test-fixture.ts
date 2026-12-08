@@ -49,6 +49,7 @@ export async function knowledgeLifecycleFixture() {
     expectedHash: record.hash
   })
   return {
+    registry,
     folder,
     access,
     fence,

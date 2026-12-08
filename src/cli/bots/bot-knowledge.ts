@@ -1,3 +1,4 @@
+import { knowledgeRelinkSchema } from '../../shared/knowledge/knowledge-relink'
 import {
   knowledgeUploadSchema,
   knowledgeAttachFileSchema
@@ -13,6 +14,13 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { printResult } from '../output/command-result-output'
 
 export const BOT_KNOWLEDGE_HANDLERS: Record<string, CommandHandler> = {
+  'bot knowledge relink': async ({ flags, client, json }) => {
+    const input = knowledgeRelinkSchema.parse(
+      JSON.parse(await getFlagOrStdinPayload(flags, 'value'))
+    )
+    const response = await client.call('bots.knowledge.sessionRelink', { input })
+    printResult(response, json, (value) => JSON.stringify(value, null, 2))
+  },
   'bot knowledge attach-file': async ({ flags, client, json }) => {
     const input = knowledgeAttachFileSchema.parse(
       JSON.parse(await getFlagOrStdinPayload(flags, 'value'))

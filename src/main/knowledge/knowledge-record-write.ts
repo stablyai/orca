@@ -113,7 +113,8 @@ export function prepareKnowledgeAssertion(
   scope: KnowledgeScope,
   agentId: string,
   now: string,
-  prior?: KnowledgeRecord
+  prior?: KnowledgeRecord,
+  id: string = randomUUID()
 ): KnowledgeRecord {
   assertKnowledgeMetadata(input.metadata)
   if (prior && input.kind !== prior.metadata.kind) {
@@ -125,7 +126,7 @@ export function prepareKnowledgeAssertion(
     ...extras,
     ...fields,
     format: 'knowledge-record-v1',
-    id: randomUUID(),
+    id,
     revision: 1,
     kind: input.kind,
     title: input.title ?? body?.slice(0, 200) ?? prior?.metadata.title ?? '',

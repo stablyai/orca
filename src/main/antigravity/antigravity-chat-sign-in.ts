@@ -8,7 +8,7 @@ import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agyOpensHostBrowser } from './antigravity-chat-credential'
-import { agyLoginFailure } from './antigravity-sign-in-failure'
+import { agyLoginFailure, agyLoginLogSummary } from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 
 // Google's sign-in page stays usable about this long.
@@ -155,9 +155,13 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
   const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
+  let tailTruncated = false
   let pending = ''
   const read = (chunk: Buffer | string): void => {
     const text = chunk.toString()
+    if (tail.length + text.length > OUTPUT_TAIL_CHARS) {
+      tailTruncated = true
+    }
     tail = (tail + text).slice(-OUTPUT_TAIL_CHARS)
     pending += text
     const lines = pending.split(/\r?\n/)
@@ -166,6 +170,8 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
       receiveLine(current, line)
     }
   }
+  agy.stdout.setEncoding('utf8')
+  agy.stderr.setEncoding('utf8')
   agy.stdout.on('data', read)
   agy.stderr.on('data', read)
   agy.stdin.on('error', () => {})
@@ -174,11 +180,25 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
   }
   signal.addEventListener('abort', stop, { once: true })
   try {
-    const code = await new Promise<number | null>((resolve, reject) => {
-      agy.once('error', reject)
-      agy.once('close', resolve)
-    })
-    return code === 0 ? null : agyLoginFailure(tail)
+    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (resolve, reject) => {
+        agy.once('error', reject)
+        agy.once('close', (code, exitSignal) => resolve({ code, signal: exitSignal }))
+      }
+    )
+    if (exit.code === 0) {
+      return null
+    }
+    const beforeLink = !current.link
+    if (beforeLink && !signal.aborted) {
+      const exitLabel =
+        exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
+      const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
+      console.warn(
+        `[antigravity] agy acp --login exited before sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
+      )
+    }
+    return agyLoginFailure(tail, { beforeLink, truncated: tailTruncated })
   } finally {
     signal.removeEventListener('abort', stop)
   }

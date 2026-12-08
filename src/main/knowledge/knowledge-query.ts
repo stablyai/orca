@@ -10,6 +10,8 @@ import { connectedKnowledgeRecords } from './knowledge-connections'
 import { knowledgeListRow as row } from './knowledge-query-row'
 import { queryKnowledgeTimeline } from './knowledge-timeline'
 import { knowledgeTemporalPredicate } from './knowledge-temporal'
+import { verifyKnowledgeRecords } from './knowledge-verification'
+import { queryKnowledgeMemory } from './knowledge-memory-provider'
 
 export function knowledgeQueryIncludesInactive(query: KnowledgeQuery): boolean {
   return query.operation === 'timeline'
@@ -43,8 +45,22 @@ function queryCatalog(
   )
   const redirects = knowledgeRecordRedirects(catalog, guards)
   const coverage = { complete: catalog.diagnostics.length === 0 }
-  if (query.operation === 'evidence_read' || query.operation === 'attachment') {
+  if (
+    query.operation === 'evidence_read' ||
+    query.operation === 'attachment' ||
+    query.operation === 'source_check'
+  ) {
     throw new Error('Knowledge evidence must be read through the authorized store')
+  }
+  if (
+    query.operation === 'memory_search' ||
+    query.operation === 'memory_read' ||
+    query.operation === 'memory_status'
+  ) {
+    return queryKnowledgeMemory(query, catalog, db, partitionKey, manifest.vaultId, snapshot)
+  }
+  if (query.operation === 'verify') {
+    return verifyKnowledgeRecords(query, catalog, db, partitionKey, snapshot, guards)
   }
   if (query.operation === 'status') {
     return {
@@ -215,7 +231,7 @@ export function queryKnowledgeCatalog(
 export function boundedKnowledgeResponse(result: unknown): unknown {
   if (Buffer.byteLength(JSON.stringify(result), 'utf8') > 24 * 1024) {
     throw new Error(
-      'Knowledge response exceeds 24 KiB; use a smaller limit or maxChars. No partial results were returned.'
+      'Knowledge response exceeds 24 KiB; use a smaller limit, maxChars or maxLines. No partial results were returned.'
     )
   }
   return result

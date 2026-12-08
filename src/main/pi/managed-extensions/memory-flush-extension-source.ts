@@ -2,6 +2,7 @@ export const PI_MEMORY_FLUSH_ENV = 'ORCA_PI_MEMORY_FLUSH'
 export const PI_MEMORY_FLUSH_EXTENSION_FILE = 'orca-memory-flush.ts'
 
 export const PI_MEMORY_FLUSH_EXTENSION_SOURCE = String.raw`
+import { readFile } from 'node:fs/promises'
 import { Agent } from '@mariozechner/pi-agent-core'
 import { streamSimple } from '@mariozechner/pi-ai'
 import { convertToLlm, serializeConversation } from '@mariozechner/pi-coding-agent'
@@ -12,8 +13,12 @@ export default function (pi) {
   delete process.env.ORCA_PI_MEMORY_FLUSH
   const raw = globalThis[KEPT]
   if (!raw) return
-  const configuration = JSON.parse(raw)
+  const initial = JSON.parse(raw)
   const call = async (request, requestSignal) => {
+    const configuration = initial.configurationFile
+      ? JSON.parse(await readFile(initial.configurationFile, 'utf8'))
+      : initial
+    requestSignal?.throwIfAborted()
     const response = await fetch(configuration.endpoint, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + configuration.token, 'content-type': 'application/json' },

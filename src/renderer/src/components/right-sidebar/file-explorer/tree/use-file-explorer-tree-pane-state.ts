@@ -48,6 +48,7 @@ type UseFileExplorerTreePaneStateParams = {
   /** Search results cover the tree. */
   hasNameFilterQuery: boolean
   clearNameFilter: () => void
+  onOpenSearch?: (seed?: string) => void
   tree: ReturnType<typeof useFileExplorerTree>
   selection: ReturnType<typeof useFileExplorerSelection>
   selectedNode: TreeNode | null
@@ -87,6 +88,7 @@ export function useFileExplorerTreePaneState({
   openFiles,
   hasNameFilterQuery,
   clearNameFilter,
+  onOpenSearch,
   tree,
   selection,
   selectedNode,
@@ -295,6 +297,7 @@ export function useFileExplorerTreePaneState({
     handleClick: handlers.handleClick,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
+    onOpenSearch,
     pathOwner
   })
 

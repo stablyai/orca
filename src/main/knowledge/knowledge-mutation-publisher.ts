@@ -1,3 +1,5 @@
+import { assertKnowledgeSourcePredecessor } from './knowledge-source'
+import type { KnowledgeSource } from '../../shared/knowledge/knowledge-source'
 import { knowledgeRecordEvidence } from './knowledge-annotations'
 import type SyncDatabase from '../sqlite/sync-database'
 import { randomUUID } from 'node:crypto'
@@ -52,7 +54,8 @@ export async function publishKnowledgeMutation(
   expectedVaultId: string | undefined,
   access: KnowledgeMutationAccess,
   readCatalog: () => Promise<KnowledgeCatalog>,
-  prepare: (catalog: KnowledgeCatalog, now: string) => Promise<PreparedKnowledgePublication>
+  prepare: (catalog: KnowledgeCatalog, now: string) => Promise<PreparedKnowledgePublication>,
+  binding?: { source?: KnowledgeSource; expectedPreviousRequestId?: string }
 ): Promise<KnowledgePublicationReceipt> {
   const payloadHash = knowledgeDigest(JSON.stringify(payload))
   const existing = context.journal.mutation(requestId)
@@ -74,11 +77,22 @@ export async function publishKnowledgeMutation(
       access
     )
   }
-  const catalog = await readCatalog()
   const before = await context.publisher.manifest()
   if (expectedVaultId && expectedVaultId !== before.vaultId) {
     throw new Error('Knowledge write targets a different configured vault')
   }
+  if (binding?.source) {
+    context.journal.assertCheckpoint(before)
+    await context.partitions.ensure(access.scope, false)
+    const checked = assertKnowledgeSourcePredecessor(context.db, context.journal, {
+      ...binding,
+      scope: access.scope
+    })
+    if (checked?.state === 'unchanged') {
+      return checked.receipt!
+    }
+  }
+  const catalog = await readCatalog()
   const now = new Date().toISOString()
   const prepared = await prepare(catalog, now)
   const prefix =
@@ -146,6 +160,7 @@ export async function publishKnowledgeMutation(
     payloadHash,
     agentId: access.agentId,
     scope: access.scope,
+    ...binding,
     before,
     after,
     ...prepared,

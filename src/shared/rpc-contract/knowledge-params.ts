@@ -1,3 +1,8 @@
+import { knowledgeRelinkSchema } from '../knowledge/knowledge-relink'
+import {
+  agentMemoryReadSchema,
+  agentMemorySearchSchema
+} from '../agent-memory/agent-memory-provider'
 import { knowledgeOpenRecordSchema } from '../knowledge/knowledge-record-location'
 import { knowledgeUploadSchema, knowledgeAttachFileSchema } from '../knowledge/knowledge-attachment'
 import {
@@ -72,4 +77,16 @@ export const KnowledgeSessionAttachFileParams = lazyZodSchema(() =>
 
 export const KnowledgeOpenRecordParams = lazyZodSchema(() =>
   z.strictObject({ workspaceId: z.string().min(1).max(4096), input: knowledgeOpenRecordSchema })
+)
+
+export const AgentMemorySearchParams = lazyZodSchema(() =>
+  z.strictObject({ input: agentMemorySearchSchema })
+)
+export const AgentMemoryReadParams = lazyZodSchema(() =>
+  z.strictObject({ input: agentMemoryReadSchema })
+)
+export const AgentMemoryStatusParams = lazyZodSchema(() => z.strictObject({}))
+
+export const KnowledgeSessionRelinkParams = lazyZodSchema(() =>
+  z.strictObject({ input: knowledgeRelinkSchema })
 )
