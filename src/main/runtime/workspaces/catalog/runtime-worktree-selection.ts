@@ -49,6 +49,8 @@ export type RemoveManagedWorktreeOptions = {
   waitForBackgroundRemoval?: boolean
   /** Archive marks the row after every refusal, before Git deletes the checkout; purge then keeps it. */
   archive?: { markArchived: (worktree: GitWorktreeInfo) => Promise<void> }
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -60,6 +62,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'allowFailedArchiveHook'
     | 'deleteBranch'
     | 'archive'
+    | 'requireMissingCheckout'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -73,7 +76,8 @@ export function getRuntimeWorktreeRemovalOptionsKey(
       : options.deleteBranch
         ? 'delete-branch'
         : 'keep-branch'
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}`
+  const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

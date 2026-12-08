@@ -21,6 +21,7 @@ import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-t
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
+import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './execution/source-control-generation-limits'
 import { managedGenerationBinary } from './execution/managed-generation-binary'
 import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
@@ -66,18 +67,32 @@ export async function runGenerationRequest(input: {
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
-  const managedBinary =
-    local && !params.agentCommandOverride?.trim()
-      ? await runCancelableLocalGeneration(
-          input.operation,
-          local.cwd,
-          () => managedGenerationBinary(params.agentId, planned.plan, local),
-          local.laneId
-        )
-      : null
+  const lookupTarget = local && !params.agentCommandOverride?.trim() ? local : null
+  const lookupStartedAt = Date.now()
+  const managedBinary = lookupTarget
+    ? await runCancelableLocalGeneration(
+        input.operation,
+        lookupTarget.cwd,
+        (_isCanceled, signal) =>
+          managedGenerationBinary(params.agentId, planned.plan, lookupTarget, true, signal),
+        lookupTarget.laneId,
+        SOURCE_CONTROL_GENERATION_TIMEOUT_MS
+      )
+    : null
   if (managedBinary !== null && typeof managedBinary !== 'string') {
     return managedBinary
   }
+  // The lookup and the agent share one budget, so a timeout names all of it, never the remainder.
+  const timedOut = {
+    success: false as const,
+    ...textGenerationFailure('timedOut', { seconds: SOURCE_CONTROL_GENERATION_TIMEOUT_MS / 1000 })
+  }
+  const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
+  if (lookupElapsedMs >= SOURCE_CONTROL_GENERATION_TIMEOUT_MS) {
+    return timedOut
+  }
+  const remainingTimeoutMs =
+    lookupElapsedMs > 0 ? SOURCE_CONTROL_GENERATION_TIMEOUT_MS - lookupElapsedMs : undefined
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
       ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
@@ -87,7 +102,7 @@ export async function runGenerationRequest(input: {
     args: plan.args.map(generationArgumentText)
   })
   const plan = localPlan(planned)
-  const execute = (
+  const launch = (
     plan: CommitMessagePlan<GenerationArgument>
   ): Promise<InternalTextGenerationResult> =>
     input.target.kind === 'remote'
@@ -103,6 +118,7 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
+            ...(remainingTimeoutMs !== undefined ? { timeoutMs: remainingTimeoutMs } : {}),
             legacyVariantFlag:
               input.params.agentId === 'opencode' && input.operation !== 'jira-issue-summary'
           })
@@ -112,8 +128,17 @@ export async function runGenerationRequest(input: {
             target: input.target,
             operation: input.operation,
             spawnAgent: input.spawnAgent,
-            shouldExecute: input.shouldExecute
+            shouldExecute: input.shouldExecute,
+            ...(remainingTimeoutMs !== undefined ? { timeoutMs: remainingTimeoutMs } : {})
           })
+  const execute = (
+    plan: CommitMessagePlan<GenerationArgument>
+  ): Promise<InternalTextGenerationResult> =>
+    remainingTimeoutMs === undefined
+      ? launch(plan)
+      : launch(plan).then((result) =>
+          !result.success && result.errorCode === 'timedOut' ? { ...result, ...timedOut } : result
+        )
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
@@ -125,7 +150,7 @@ export async function runGenerationRequest(input: {
       if (params.toolFree && !attempt.strictMcp && attempt.legacyToolPolicy) {
         return Promise.resolve({
           success: false,
-          error: 'This Claude CLI can’t run without tools under its MCP policy. Update Claude Code.'
+          ...textGenerationFailure('claudeCliCannotRunToolFree')
         })
       }
       const retry = planCommitMessageGeneration(

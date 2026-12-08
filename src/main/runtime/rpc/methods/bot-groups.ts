@@ -2,6 +2,7 @@ import {
   BotGroupList,
   BotGroupCreate,
   BotGroupRead,
+  BotGroupTurnRows,
   BotGroupSend,
   BotGroupUpdate,
   BotGroupStop,
@@ -98,6 +99,19 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
       return runtimeBotGroups(context.runtime).read(params)
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.turnRows',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupTurnRows,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      return {
+        items: await runtimeBotGroups(context.runtime).turnRows(params, context.signal)
+      }
     }
   }),
   defineMethod({

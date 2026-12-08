@@ -103,13 +103,16 @@ export function createAutomationRun(
   // Chosen ahead when something must name the run before it exists.
   id: string = randomUUID()
 ): AutomationRun {
-  // An event run is keyed by its source event; others by their occurrence.
+  // An event run is keyed by its source event; others by their occurrence. A skipped run on a
+  // run-once wait never claimed its run, so retrying the same deadline creates a fresh pending row.
   const existing = (operations.state.automationRuns ?? []).find(
     (run) =>
       run.automationId === automation.id &&
       (trigger === 'event'
         ? run.trigger === 'event' && event !== undefined && runHasEvent(run, event.key)
-        : run.trigger !== 'event' && run.scheduledFor === scheduledFor)
+        : run.trigger !== 'event' &&
+          run.scheduledFor === scheduledFor &&
+          !(automation.once && run.status === 'skipped_unavailable'))
   )
   if (existing) {
     return existing

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { BOT_AGENTS } from '../bot-types'
+import { AGENT_TURN_OUTCOMES } from '../agent-status/lifecycle/agent-turn-outcome'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
@@ -56,6 +57,10 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     replyAt: z.number().optional(),
     /** The journal item id of the assistant message starting `reply`. */
     replyMessageId: z.string().optional(),
+    /** How the turn ended, saved beside `reply`. */
+    outcome: z.enum(AGENT_TURN_OUTCOMES).optional().catch(undefined),
+    /** How long the turn worked, in milliseconds, saved beside `reply`. */
+    durationMs: z.number().finite().nonnegative().optional().catch(undefined),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** When the peer answer mail was recorded. */

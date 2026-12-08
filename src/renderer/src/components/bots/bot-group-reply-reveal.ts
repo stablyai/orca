@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isBotProseBlock } from '../../../../shared/bot-quiet-result'
 import { botGroupCompletedReply } from '../../../../shared/bots/bot-group'
+import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { openNativeChatSubagent } from '../native-chat/subagents/native-chat-open-subagent'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -25,16 +27,84 @@ export {
   type BotGroupReplyReveal
 } from './bot-group-reply-reveal-store'
 
+/** Computes synthetic-reply provenance from projected prose and auto-expands a collapsed turn when
+ *  its revealed reply row is hidden inside the fold. */
+export function useBotGroupTurnReveal(input: {
+  operationId: string
+  reply: string | null | undefined
+  revealReplyId: string | undefined
+  subagentOpen: boolean
+  expanded: boolean
+  toggleExpanded: () => void
+  projectedConversation: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[]
+  slots: readonly { kind: string; message?: { id: string }; drawsMessage?: boolean }[]
+}): string | undefined {
+  const {
+    operationId,
+    reply,
+    revealReplyId,
+    subagentOpen,
+    expanded,
+    toggleExpanded,
+    projectedConversation,
+    messages,
+    slots
+  } = input
+  const hasProjectedProse = useMemo(
+    () =>
+      projectedConversation.some(
+        (message) => message.role === 'assistant' && message.blocks.some(isBotProseBlock)
+      ),
+    [projectedConversation]
+  )
+  const syntheticReplyId =
+    Boolean(reply) && !hasProjectedProse ? `${operationId}:answer` : undefined
+  useLayoutEffect(() => {
+    if (!revealReplyId || subagentOpen || expanded) {
+      return
+    }
+    const syntheticId = `${operationId}:answer`
+    const canUseSynthetic = revealReplyId === syntheticId || syntheticReplyId === syntheticId
+    const targetId = messages.some((message) => message.id === revealReplyId)
+      ? revealReplyId
+      : canUseSynthetic && messages.some((message) => message.id === syntheticId)
+        ? syntheticId
+        : undefined
+    if (
+      targetId &&
+      !slots.some(
+        (slot) => slot.kind === 'message' && slot.message?.id === targetId && slot.drawsMessage
+      )
+    ) {
+      toggleExpanded()
+    }
+  }, [
+    revealReplyId,
+    subagentOpen,
+    expanded,
+    toggleExpanded,
+    messages,
+    slots,
+    operationId,
+    syntheticReplyId
+  ])
+  return syntheticReplyId
+}
+
 export function useBotGroupReplyJump(
   room: { hostId: ExecutionHostId | undefined; roomId: string; threadId: string | undefined },
-  replyReveal: BotGroupReplyReveal | null,
-  transcript: ReturnType<typeof useBotGroupTranscript>,
-  follow: ReturnType<typeof useBotTranscriptFollow>,
-  sessions: ReadonlyMap<string, BotGroupSession>,
-  error: string | null,
-  visible: boolean
+  state: {
+    replyReveal: BotGroupReplyReveal | null
+    transcript: ReturnType<typeof useBotGroupTranscript>
+    follow: ReturnType<typeof useBotTranscriptFollow>
+    sessions: ReadonlyMap<string, BotGroupSession>
+    error: string | null
+    visible: boolean
+  }
 ) {
   const { hostId, roomId, threadId } = room
+  const { replyReveal, transcript, follow, sessions, error, visible } = state
   const t = useTranslate()
   const [missingReply, setMissingReply] = useState(false)
   const clearMissingReply = useCallback(() => setMissingReply(false), [])

@@ -256,12 +256,7 @@ export function BotGroupChat({
   const { jumpToLatest } = follow
   const jump = useBotGroupReplyJump(
     { hostId: group?.hostId ?? placeGroup?.hostId, roomId, threadId },
-    replyReveal,
-    transcript,
-    follow,
-    sessions,
-    error,
-    isVisible && isFocusedGroup
+    { replyReveal, transcript, follow, sessions, error, visible: isVisible && isFocusedGroup }
   )
   const onSent = useCallback(
     (message: BotGroupMessage) => {
@@ -354,6 +349,8 @@ export function BotGroupChat({
                           <BotGroupTurn
                             key={turn.operationId}
                             hostId={data.group.hostId}
+                            groupId={data.group.id}
+                            threadId={threadId}
                             turn={turn}
                             line={
                               message.fromItems && message.turns.length === 1 ? message : undefined

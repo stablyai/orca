@@ -284,6 +284,7 @@ export type BrowserApi = {
 export type DetectedBrowserProfileInfo = {
   name: string
   directory: string
+  account?: string
 }
 
 export type DetectedBrowserInfo = {

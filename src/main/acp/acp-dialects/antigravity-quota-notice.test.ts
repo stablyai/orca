@@ -15,18 +15,19 @@ function limitOf(text: string) {
     agentName: 'Antigravity'
   })
   lane.openPrompt('prompt-1', 1)
-  const rows = lane
-    .notification(
+  const rows = [
+    ...lane.notification(
       'session/update',
       {
         sessionId: 'root',
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } }
       },
       AT
-    )
-    .flatMap((event) =>
-      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
-    )
+    ),
+    ...lane.promptResult('prompt-1', { stopReason: 'end_turn' }, AT + 1)
+  ].flatMap((event) =>
+    event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+  )
   const fact = readAgentSessionFailureFact(rows[0]?.failure)
   return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
