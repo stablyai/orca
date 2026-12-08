@@ -124,6 +124,8 @@ export type ActingSender = {
   triggeredBy?: AutomationTriggeredBy | null
   /** A bot's worker's Dispatch: it acts for its conversation's record, not another asker's newer turn. */
   worker?: string
+  /** The sender has neither an identified chat session nor a worker Dispatch. */
+  sessionless?: true
 }
 
 const OWNER_TURN: BotActingTurn = {
@@ -257,7 +259,7 @@ async function readOwnActingSender(
     }
   }
   if (!callerSessionId) {
-    return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null }
+    return { sessionId: null, bot: null, turn: OWNER_TURN, conversation: null, sessionless: true }
   }
   const bot = botOfSession(runtime.bots, callerSessionId)
   const { turn, conversation, triggeredBy } = await readBotTurn(runtime, db, callerSessionId)
