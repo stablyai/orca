@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -26,6 +27,37 @@ export function WakaTimeTrackingGroup({
   patchWakaTime
 }: WakaTimeTrackingGroupProps): React.JSX.Element {
   const t = useTranslate()
+  const [minDraft, setMinDraft] = useState(String(waka.relayIntervalSeconds))
+  const [maxDraft, setMaxDraft] = useState(String(waka.relayIntervalMaxSeconds))
+
+  useEffect(() => {
+    setMinDraft(String(waka.relayIntervalSeconds))
+  }, [waka.relayIntervalSeconds])
+
+  useEffect(() => {
+    setMaxDraft(String(waka.relayIntervalMaxSeconds))
+  }, [waka.relayIntervalMaxSeconds])
+
+  const commitInterval = (editedField: 'min' | 'max'): void => {
+    const parsedMin = Number.parseInt(minDraft.trim(), 10)
+    const parsedMax = Number.parseInt(maxDraft.trim(), 10)
+    const rawMin = Number.isFinite(parsedMin)
+      ? Math.max(30, Math.min(1800, parsedMin))
+      : waka.relayIntervalSeconds
+    const rawMax = Number.isFinite(parsedMax)
+      ? Math.max(30, Math.min(1800, parsedMax))
+      : waka.relayIntervalMaxSeconds
+    const nextMin = editedField === 'max' ? Math.min(rawMin, rawMax) : rawMin
+    const nextMax = editedField === 'min' ? Math.max(rawMin, rawMax) : rawMax
+    setMinDraft(String(nextMin))
+    setMaxDraft(String(nextMax))
+    if (nextMin !== waka.relayIntervalSeconds || nextMax !== waka.relayIntervalMaxSeconds) {
+      patchWakaTime({
+        relayIntervalSeconds: nextMin,
+        relayIntervalMaxSeconds: nextMax
+      })
+    }
+  }
 
   return (
     <SettingsGroup
@@ -147,8 +179,7 @@ export function WakaTimeTrackingGroup({
               target={target}
               selectedProjects={waka.relayProjects}
               primaryProjects={waka.relayPrimaryProjects}
-              onChange={(relayProjects) => patchWakaTime({ relayProjects })}
-              onPrimaryChange={(relayPrimaryProjects) => patchWakaTime({ relayPrimaryProjects })}
+              onUpdate={patchWakaTime}
             />
           ) : null}
           <SettingsRow
@@ -169,14 +200,13 @@ export function WakaTimeTrackingGroup({
                     'wakatime.settings.relayIntervalMinSecondsLabel',
                     'Minimum relay interval (seconds)'
                   )}
-                  value={waka.relayIntervalSeconds}
-                  onChange={(event) => {
-                    const parsed = Number.parseInt(event.target.value, 10)
-                    if (Number.isFinite(parsed)) {
-                      patchWakaTime({
-                        relayIntervalSeconds: parsed,
-                        relayIntervalMaxSeconds: Math.max(parsed, waka.relayIntervalMaxSeconds)
-                      })
+                  value={minDraft}
+                  onChange={(event) => setMinDraft(event.target.value)}
+                  onBlur={() => commitInterval('min')}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commitInterval('min')
                     }
                   }}
                   className="h-8 w-20"
@@ -192,14 +222,13 @@ export function WakaTimeTrackingGroup({
                     'wakatime.settings.relayIntervalMaxSecondsLabel',
                     'Maximum relay interval (seconds)'
                   )}
-                  value={waka.relayIntervalMaxSeconds}
-                  onChange={(event) => {
-                    const parsed = Number.parseInt(event.target.value, 10)
-                    if (Number.isFinite(parsed)) {
-                      patchWakaTime({
-                        relayIntervalSeconds: Math.min(waka.relayIntervalSeconds, parsed),
-                        relayIntervalMaxSeconds: parsed
-                      })
+                  value={maxDraft}
+                  onChange={(event) => setMaxDraft(event.target.value)}
+                  onBlur={() => commitInterval('max')}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      commitInterval('max')
                     }
                   }}
                   className="h-8 w-20"

@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   getDefaultWakaTimeSettings,
+  normalizeWakaTimeSettings,
   WAKATIME_CATEGORIES,
   type WakaTimeActivityEvent,
   type WakaTimeOpenProject,
@@ -12,32 +13,34 @@ import {
 export { getDefaultWakaTimeSettings }
 
 export const WakaTimeSettingsSchema: z.ZodType<WakaTimeSettings, unknown> = lazyZodSchema(() =>
-  z.object({
-    enabled: z.boolean(),
-    apiUrl: z.string(),
-    statusBarEnabled: z.boolean(),
-    statusBarShowToday: z.boolean(),
-    statusBarShowActivity: z.boolean(),
-    trackEditor: z.boolean(),
-    trackTerminal: z.boolean(),
-    trackAgents: z.boolean(),
-    trackBrowser: z.boolean(),
-    browserTrackMode: z.enum(['domain', 'url']),
-    trackGitReview: z.boolean(),
-    syncAiHeartbeats: z.boolean(),
-    relayModeEnabled: z.boolean(),
-    relayTargetMode: z.enum(['open', 'selected']).default('open'),
-    relayProjects: z.array(z.string()).default([]),
-    relayPrimaryProjects: z.array(z.string()).default([]),
-    relayIntervalSeconds: z.number().int().min(30).max(1800).default(60),
-    relayIntervalMaxSeconds: z.number().int().min(30).max(1800).default(240),
-    relayIntervalMinutes: z.number().int().min(1).max(30).default(1),
-    relayIntervalMaxMinutes: z.number().int().min(1).max(30).optional().default(4),
-    heartbeatIntervalSeconds: z.number().int().min(30).max(600),
-    flushIntervalSeconds: z.number().int().min(10).max(120),
-    debugLogging: z.boolean(),
-    excludePatterns: z.array(z.string())
-  })
+  z
+    .object({
+      enabled: z.boolean(),
+      apiUrl: z.string(),
+      statusBarEnabled: z.boolean(),
+      statusBarShowToday: z.boolean(),
+      statusBarShowActivity: z.boolean(),
+      trackEditor: z.boolean(),
+      trackTerminal: z.boolean(),
+      trackAgents: z.boolean(),
+      trackBrowser: z.boolean(),
+      browserTrackMode: z.enum(['domain', 'url']),
+      trackGitReview: z.boolean(),
+      syncAiHeartbeats: z.boolean(),
+      relayModeEnabled: z.boolean(),
+      relayTargetMode: z.enum(['open', 'selected']).default('open'),
+      relayProjects: z.array(z.string()).default([]),
+      relayPrimaryProjects: z.array(z.string()).default([]),
+      relayIntervalSeconds: z.number().int().min(30).max(1800).optional(),
+      relayIntervalMaxSeconds: z.number().int().min(30).max(1800).optional(),
+      relayIntervalMinutes: z.number().int().min(1).max(30).optional(),
+      relayIntervalMaxMinutes: z.number().int().min(1).max(30).optional(),
+      heartbeatIntervalSeconds: z.number().int().min(30).max(600),
+      flushIntervalSeconds: z.number().int().min(10).max(120),
+      debugLogging: z.boolean(),
+      excludePatterns: z.array(z.string())
+    })
+    .transform((data) => normalizeWakaTimeSettings(data, getDefaultWakaTimeSettings()))
 )
 
 export const WakaTimeActivityEventParam: z.ZodType<WakaTimeActivityEvent> = lazyZodSchema(() =>
@@ -61,6 +64,7 @@ export const WakaTimeActivityEventParam: z.ZodType<WakaTimeActivityEvent> = lazy
       isUnsavedEntity: z.boolean().optional(),
       project: z.string().optional(),
       projectFolder: z.string().optional(),
+      explicitProject: z.boolean().optional(),
       branch: z.string().optional(),
       language: z.string().optional(),
       lineNumber: z.number().optional(),

@@ -122,13 +122,17 @@ class WakaTimeService {
     return resolveSelectedRelayProjects({
       names: this.currentSettings.relayProjects,
       store: this.store,
-      openProjectsBySource: this.openProjectsBySource
+      openProjectsBySource: this.openProjectsBySource,
+      remoteOwnedHosts: this.remoteOwnedHosts
     })
   }
 
   public setRemoteOwnedHosts(environmentIds: readonly string[]): void {
     this.remoteOwnedHosts = new Set(environmentIds)
     this.agentTracker?.reconcileRemoteOwnership()
+    if (this.currentSettings.relayTargetMode === 'selected') {
+      this.relayScheduler?.setSelectedProjects(this.getSelectedRelayProjects())
+    }
   }
 
   public recordActivity(event: WakaTimeActivityEvent): void {

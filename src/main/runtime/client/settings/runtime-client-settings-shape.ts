@@ -25,7 +25,6 @@ import {
   normalizeWakaTimeSettings,
   type WakaTimeSettings
 } from '../../../../shared/wakatime/wakatime-types'
-import { WakaTimeSettingsSchema } from '../../../../shared/rpc-contract/wakatime/wakatime-params'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -181,9 +180,11 @@ export function projectHostNotificationSettings(
 }
 
 export function projectHostWakaTimeSettings(settings: unknown): WakaTimeSettings {
-  const parsed = WakaTimeSettingsSchema.safeParse(settings)
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+    return getDefaultWakaTimeSettings()
+  }
   return normalizeWakaTimeSettings(
-    parsed.success ? parsed.data : undefined,
+    settings as Partial<WakaTimeSettings>,
     getDefaultWakaTimeSettings()
   )
 }

@@ -311,6 +311,7 @@ export class WakaTimeRelayScheduler {
       isWrite: true,
       project: item.project,
       projectFolder: item.projectFolder || undefined,
+      ...(this.targetMode === 'selected' ? { explicitProject: true } : {}),
       branch: item.branch,
       isRemote: item.isRemote,
       time

@@ -42,10 +42,8 @@ export function getDefaultWakaTimeSettings(): WakaTimeSettings {
 }
 
 function clampInteger(value: unknown, fallback: number, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return fallback
-  }
-  return Math.max(min, Math.min(max, Math.round(value)))
+  const raw = typeof value === 'number' && Number.isFinite(value) ? value : fallback
+  return Math.max(min, Math.min(max, Math.round(raw)))
 }
 
 function normalizeStringList(

@@ -101,6 +101,7 @@ export type WakaTimeActivityEvent = {
   isUnsavedEntity?: boolean
   project?: string
   projectFolder?: string
+  explicitProject?: boolean
   branch?: string
   language?: string
   lineNumber?: number

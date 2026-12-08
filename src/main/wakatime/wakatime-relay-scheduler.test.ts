@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WakaTimeActivityEvent } from '../../shared/wakatime/wakatime-types'
+import { resolveSelectedRelayProjects } from './wakatime-relay-project-resolver'
 import { WakaTimeRelayScheduler } from './wakatime-relay-scheduler'
+import type { WakaTimeServiceStore } from './wakatime-service'
 
 function createSeededRandom(seed = 42): () => number {
   let state = seed >>> 0
@@ -171,5 +173,43 @@ describe('WakaTimeRelayScheduler', () => {
     expect(primaryCount / events.length).toBeGreaterThan(0.6)
 
     scheduler.dispose()
+  })
+
+  it('prefers local repos over same-named remote repos regardless of array order', () => {
+    const store = {
+      getRepos: () => [
+        {
+          id: 'remote-1',
+          path: '/srv/api',
+          displayName: 'api',
+          executionHostId: 'runtime:env-1'
+        },
+        {
+          id: 'local-1',
+          path: '/Users/dev/api',
+          displayName: 'api',
+          executionHostId: 'local'
+        },
+        {
+          id: 'remote-owned-only',
+          path: '/srv/owned',
+          displayName: 'owned',
+          executionHostId: 'runtime:env-1'
+        }
+      ],
+      getFolderWorkspaces: () => []
+    } as unknown as WakaTimeServiceStore
+
+    const resolved = resolveSelectedRelayProjects({
+      names: ['api', 'owned'],
+      store,
+      openProjectsBySource: new Map(),
+      remoteOwnedHosts: new Set(['env-1'])
+    })
+
+    expect(resolved).toEqual([
+      { project: 'api', projectFolder: '/Users/dev/api', isRemote: false },
+      { project: 'owned', projectFolder: '', isRemote: false }
+    ])
   })
 })

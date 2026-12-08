@@ -2,8 +2,18 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_WAKATIME_API_URL } from '../../shared/wakatime/wakatime-types'
-import { buildWakaTimeBaseCliArgs, buildWakaTimeHeartbeatArgs } from './wakatime-cli-codec'
+import {
+  DEFAULT_WAKATIME_API_URL,
+  getDefaultWakaTimeSettings,
+  normalizeWakaTimeSettings
+} from '../../shared/wakatime/wakatime-types'
+import { WakaTimeSettingsSchema } from '../../shared/rpc-contract/wakatime/wakatime-params'
+import { projectHostWakaTimeSettings } from '../runtime/client/settings/runtime-client-settings-shape'
+import {
+  buildWakaTimeBaseCliArgs,
+  buildWakaTimeHeartbeatArgs,
+  serializeExtraHeartbeats
+} from './wakatime-cli-codec'
 import {
   isValidWakaTimeApiKey,
   normalizeWakaTimeApiUrl,
@@ -109,5 +119,61 @@ describe('wakatime-config-file', () => {
       { syncAiHeartbeats: true }
     )
     expect(enabledArgs).not.toContain('--sync-ai-disabled')
+  })
+
+  it('uses --project when explicitProject is set on local events and --alternate-project otherwise', () => {
+    const baseArgs = ['--plugin', 'orca/1.0']
+    const explicitEvent = {
+      entity: 'Orca (Client)',
+      entityType: 'app' as const,
+      category: 'coding' as const,
+      source: 'relay' as const,
+      project: 'Client',
+      projectFolder: '/repos/api',
+      explicitProject: true,
+      isRemote: false
+    }
+    const implicitEvent = { ...explicitEvent, explicitProject: false }
+
+    const explicitArgs = buildWakaTimeHeartbeatArgs(baseArgs, explicitEvent, false)
+    expect(explicitArgs).toContain('--project')
+    expect(explicitArgs).not.toContain('--alternate-project')
+
+    const implicitArgs = buildWakaTimeHeartbeatArgs(baseArgs, implicitEvent, false)
+    expect(implicitArgs).toContain('--alternate-project')
+    expect(implicitArgs).not.toContain('--project')
+
+    const extras = JSON.parse(serializeExtraHeartbeats([explicitEvent, implicitEvent])) as {
+      project?: string
+      alternate_project?: string
+    }[]
+    expect(extras[0].project).toBe('Client')
+    expect(extras[0].alternate_project).toBeUndefined()
+    expect(extras[1].alternate_project).toBe('Client')
+    expect(extras[1].project).toBeUndefined()
+  })
+
+  it('clamps minute-only relay fallbacks and keeps host projection aligned with service normalization', () => {
+    const legacyMinutes = {
+      ...getDefaultWakaTimeSettings(),
+      enabled: true,
+      relayIntervalMinutes: 2
+    }
+    delete (legacyMinutes as Partial<typeof legacyMinutes>).relayIntervalSeconds
+    delete (legacyMinutes as Partial<typeof legacyMinutes>).relayIntervalMaxSeconds
+
+    const normalized = normalizeWakaTimeSettings(legacyMinutes)
+    expect(normalized.relayIntervalSeconds).toBe(120)
+    expect(projectHostWakaTimeSettings(legacyMinutes).relayIntervalSeconds).toBe(120)
+    expect(WakaTimeSettingsSchema.parse(legacyMinutes).relayIntervalSeconds).toBe(120)
+
+    const outOfRange = normalizeWakaTimeSettings({ relayIntervalMinutes: 31 })
+    expect(outOfRange.relayIntervalSeconds).toBe(1800)
+    expect(outOfRange.relayIntervalMaxSeconds).toBe(1800)
+    expect(projectHostWakaTimeSettings({ enabled: true, relayIntervalMinutes: 31 })).toMatchObject({
+      enabled: true,
+      relayIntervalSeconds: 1800,
+      relayIntervalMaxSeconds: 1800
+    })
   })
 })

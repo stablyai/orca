@@ -13,8 +13,7 @@ type WakaTimeRelayProjectsRowProps = {
   target: RuntimeClientTarget
   selectedProjects: readonly string[]
   primaryProjects: readonly string[]
-  onChange: (next: string[]) => void
-  onPrimaryChange: (next: string[]) => void
+  onUpdate: (patch: { relayProjects?: string[]; relayPrimaryProjects?: string[] }) => void
 }
 
 function matchesTargetHost(
@@ -39,8 +38,7 @@ export function WakaTimeRelayProjectsRow({
   target,
   selectedProjects,
   primaryProjects,
-  onChange,
-  onPrimaryChange
+  onUpdate
 }: WakaTimeRelayProjectsRowProps): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStore((s) => s.repos)
@@ -107,24 +105,29 @@ export function WakaTimeRelayProjectsRow({
     if (selectedLower.has(trimmed.toLowerCase())) {
       return
     }
-    onChange([...selectedProjects, trimmed])
+    onUpdate({ relayProjects: [...selectedProjects, trimmed] })
   }
 
   const removeProject = (name: string): void => {
     const needle = name.toLowerCase()
-    onChange(selectedProjects.filter((item) => item.toLowerCase() !== needle))
+    const nextProjects = selectedProjects.filter((item) => item.toLowerCase() !== needle)
     if (primaryLower.has(needle)) {
-      onPrimaryChange(primaryProjects.filter((item) => item.toLowerCase() !== needle))
+      onUpdate({
+        relayProjects: nextProjects,
+        relayPrimaryProjects: primaryProjects.filter((item) => item.toLowerCase() !== needle)
+      })
+      return
     }
+    onUpdate({ relayProjects: nextProjects })
   }
 
   const togglePrimary = (name: string): void => {
     const needle = name.toLowerCase()
-    if (primaryLower.has(needle)) {
-      onPrimaryChange(primaryProjects.filter((item) => item.toLowerCase() !== needle))
-    } else {
-      onPrimaryChange([...primaryProjects, name])
-    }
+    onUpdate({
+      relayPrimaryProjects: primaryLower.has(needle)
+        ? primaryProjects.filter((item) => item.toLowerCase() !== needle)
+        : [...primaryProjects, name]
+    })
   }
 
   const handleAddCustom = (): void => {
