@@ -8,7 +8,7 @@ import { basename, extname, resolve } from 'node:path'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
-import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
+import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** A file to attach, as found where the bot's agent named it; its bytes are read only to send them. */
@@ -182,7 +182,7 @@ export async function saveDownload(
       await streamDownload(handle, file, link, request)
     }
     saved = true
-    return path
+    return toWslCallerPath(path)
   } finally {
     await handle.close()
     if (!saved) {
