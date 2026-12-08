@@ -1,16 +1,17 @@
+import { ICON_STROKE } from '../../ui/icon'
 import { useState } from 'react'
 import { Activity } from 'lucide-react-native'
-import { View } from 'react-native'
+import type { ViewStyle } from 'react-native'
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, type MobilePalette } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { View } from '../../ui/primitives'
+import type { UiColors } from '../../ui/theme/tokens'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
 import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
-import { AGENT_FAILURE_COLOR, AgentQuestionIcon, WorkingRing } from './AgentStateDot'
+import { AgentQuestionIcon, WorkingRing } from './AgentStateDot'
 
 const STATUS_SLOT_SIZE = 12
 
@@ -18,16 +19,16 @@ export type AgentSpinnerStatus = WorktreeStatus | 'blocked' | 'waiting'
 
 // Match desktop sidebar StatusIndicator colors/sizes for the worktree rollup; palette distinguishes moving/alive/completed states.
 const agentStatusColors = (
-  colors: MobilePalette
+  colors: UiColors
 ): Record<Exclude<WorktreeStatus, 'permission'>, string> => ({
-  working: colors.agentWorking,
-  monitoring: colors.agentWorking,
-  active: colors.agentDone,
-  done: colors.agentDone,
-  failed: AGENT_FAILURE_COLOR,
-  interrupted: colors.textMuted,
-  unconfirmed: colors.statusAmber,
-  inactive: 'rgba(115,115,115,0.4)'
+  working: colors.warning,
+  monitoring: colors.warning,
+  active: colors.success,
+  done: colors.success,
+  failed: colors.danger,
+  interrupted: colors.mutedForeground,
+  unconfirmed: colors.warning,
+  inactive: colors.faintForeground
 })
 
 /** `status` null is a state not known yet (rows from the phone's store): the slot keeps its width, empty. */
@@ -38,13 +39,12 @@ export function AgentSpinner({
   status: AgentSpinnerStatus | null
   workingMode?: AgentWorkingMode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const [startedEmpty] = useState(status === null)
   if (startedEmpty) {
     return <ArrivingAgentStatus status={status} workingMode={workingMode} />
   }
   return status === null ? (
-    <View style={styles.wrapper} />
+    <View className={WRAPPER} />
   ) : (
     <AgentStatusGlyph status={status} workingMode={workingMode} />
   )
@@ -58,10 +58,9 @@ function ArrivingAgentStatus({
   status: AgentSpinnerStatus | null
   workingMode?: AgentWorkingMode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReducedMotionEnabled()
   if (status === null) {
-    return <View style={styles.wrapper} />
+    return <View className={WRAPPER} />
   }
   return (
     <ArrivalFade animate={reducedMotion === false}>
@@ -78,11 +77,10 @@ function AgentStatusGlyph({
   workingMode?: AgentWorkingMode
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   if (status === 'blocked' || status === 'waiting' || status === 'permission') {
     return (
-      <View accessible style={styles.wrapper} accessibilityLabel={agentStateLabel(status, t)}>
+      <View accessible className={WRAPPER} accessibilityLabel={agentStateLabel(status, t)}>
         <AgentQuestionIcon size={STATUS_SLOT_SIZE} />
       </View>
     )
@@ -98,10 +96,10 @@ function AgentStatusGlyph({
     return (
       <View
         accessible
-        style={styles.wrapper}
+        className={WRAPPER}
         accessibilityLabel={t('components.agentSpinner.monitoring', 'Monitoring background tasks')}
       >
-        <Activity size={STATUS_SLOT_SIZE} color={palette.working} />
+        <Activity strokeWidth={ICON_STROKE} size={STATUS_SLOT_SIZE} color={palette.working} />
       </View>
     )
   }
@@ -109,54 +107,31 @@ function AgentStatusGlyph({
   if (status === 'unconfirmed') {
     return (
       <View
-        style={styles.wrapper}
+        className={WRAPPER}
         accessibilityLabel={t('components.agentSpinner.unconfirmed', 'Couldn’t confirm')}
       >
-        <View style={styles.dashedRing} />
+        <View className="size-2 rounded-full border-[1.5px] border-dashed border-warning" />
       </View>
     )
   }
 
   if (status === 'working') {
     return (
-      <View style={styles.wrapper}>
-        <WorkingRing color={color} style={styles.spinner} />
+      <View className={WRAPPER}>
+        <WorkingRing color={color} style={WORKING_RING} />
       </View>
     )
   }
 
   return (
-    <View style={styles.wrapper}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
+    <View className={WRAPPER}>
+      <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  // Match desktop 12px shell/8px glyph so row baseline remains stable through status transitions.
-  wrapper: {
-    width: STATUS_SLOT_SIZE,
-    height: STATUS_SLOT_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: radii.pill
-  },
-  dashedRing: {
-    width: 8,
-    height: 8,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: agentStatusColors(colors).unconfirmed
-  },
-  spinner: {
-    width: 8,
-    height: 8,
-    borderRadius: radii.pill,
-    borderWidth: 2
-  }
-}))
+// Match desktop 12px shell/8px glyph so row baseline remains stable through status transitions.
+const WRAPPER = 'size-3 items-center justify-center'
+
+// WorkingRing's Animated.View takes no className.
+const WORKING_RING: ViewStyle = { width: 8, height: 8, borderRadius: 9999, borderWidth: 2 }

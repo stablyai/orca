@@ -2,7 +2,7 @@ import { ArrowUpRight, Copy, Eye, EyeOff, Folder, X } from 'lucide-react-native'
 import { useCallback, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
-import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { Toast, useToast } from '../ui/components/Toast'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
@@ -26,7 +26,7 @@ export function useAgentListRowActions(
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
   const clipboard = useClipboardWriter()
-  const { message, showToast } = useTransientToast()
+  const { toast, showToast, dismiss } = useToast()
   const [target, setTarget] = useState<AgentListRow | null>(null)
 
   const open = useCallback(
@@ -156,7 +156,7 @@ export function useAgentListRowActions(
         actions={target ? actions(target) : []}
         onClose={() => setTarget(null)}
       />
-      <TransientToast message={message} bottomInset={toastBottomInset} />
+      <Toast toast={toast} bottomInset={toastBottomInset} onDismiss={dismiss} />
     </>
   )
   return { handlers, sheet }

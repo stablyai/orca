@@ -1,24 +1,25 @@
-import { Fragment, memo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { memo, useState } from 'react'
 import type { AgentListRow } from '../agents/agent-list-rows'
-import { MobileAgentListRows, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
+import {
+  AGENT_ROW_TEXT_INSET,
+  AgentRowSeparator,
+  MobileAgentListRows,
+  type AgentListRowHandlers
+} from '../agents/MobileAgentListRows'
 import { ArrivalFade } from '../components/motion/ArrivalFade'
 import { AutoHeight } from '../components/motion/AutoHeight'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
-import { type } from '../theme/mobile-theme'
-import { useThemedStyles } from '../theme/themed-styles'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
-import { homeListStylesSheet } from './home-list-styles'
+import { Text } from '../ui/components/Text'
+import { View } from '../ui/primitives'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 
 // Enough to act on without pushing Desktops off the first screen; the Agents tab has the rest.
 const ACTIVE_ROWS_SHOWN = 3
 // One per row Active may show: the room a row that hasn't arrived yet keeps.
 const RESTING_SLOTS = ['first', 'second', 'third'] as const
-// An agent row's text box: its top and bottom padding and the gap between its lines.
-const restingRowStyle = { paddingTop: 9, paddingBottom: 10, gap: 3 }
 /**
  * Room for one agent row: its three lines (title, one preview line, place) drawn empty in the row's own
  * type, so the room scales with the reader's text size as the row that fills it does. Hidden from
@@ -27,13 +28,13 @@ const restingRowStyle = { paddingTop: 9, paddingBottom: 10, gap: 3 }
 function RestingRow() {
   return (
     <View
-      style={restingRowStyle}
+      className="px-4 py-3"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Text style={type.rowTitle}> </Text>
-      <Text style={type.rowSubtitle}> </Text>
-      <Text style={type.meta}> </Text>
+      <Text variant="body"> </Text>
+      <Text variant="subhead"> </Text>
+      <Text variant="footnote"> </Text>
     </View>
   )
 }
@@ -55,7 +56,6 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
   onSeeAll: () => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(homeListStylesSheet)
   const reduceMotion = useReduceMotion()
   const shown = props.rows.slice(0, ACTIVE_ROWS_SHOWN)
   const slots = Math.min(ACTIVE_ROWS_SHOWN, props.rows.length + props.expected)
@@ -73,7 +73,7 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
             onAsidePress={props.onSeeAll}
             first={props.first}
           />
-          <View style={styles.group}>
+          <View>
             {shown.length > 0 ? (
               <ArrivalFade animate={arriving && !reduceMotion}>
                 <MobileAgentListRows
@@ -88,10 +88,12 @@ export const MobileHomeActiveAgents = memo(function MobileHomeActiveAgents(props
               </ArrivalFade>
             ) : null}
             {RESTING_SLOTS.slice(shown.length, slots).map((slot) => (
-              <Fragment key={slot}>
-                {slot !== RESTING_SLOTS[0] ? <View style={styles.separator} /> : null}
+              <View key={slot}>
+                {slot !== RESTING_SLOTS[0] ? (
+                  <AgentRowSeparator inset={AGENT_ROW_TEXT_INSET} />
+                ) : null}
                 <RestingRow />
-              </Fragment>
+              </View>
             ))}
           </View>
         </>

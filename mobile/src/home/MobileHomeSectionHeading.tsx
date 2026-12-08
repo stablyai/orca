@@ -1,14 +1,13 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
-import { SectionHeader } from '../components/list/ListGroup'
-import { pressedStyle, spacing, type } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { Text } from '../ui/components/Text'
+import { Icon } from '../ui/icon'
+import { cn, Pressable, View } from '../ui/primitives'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 
 // (44 - 18) / 2: the link's real touch target reaches 44 pt.
 const LINK_HIT_SLOP = { top: 13, bottom: 13, left: 12, right: 12 } as const
 
-/** A Home section's header, Settings' SectionHeader: a count after the title, and a muted note or a link at its end. */
+/** A Home section's plain-list header (footnote muted, 24 above, 8 below): a count after the title, and a muted note or a link at its end. */
 export function MobileHomeSectionHeading(props: {
   title: string
   first: boolean
@@ -18,45 +17,47 @@ export function MobileHomeSectionHeading(props: {
   /** Turns the aside into a link. */
   onAsidePress?: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
-  const AsideIcon = props.asideIcon
-  const link =
-    props.aside && props.onAsidePress ? (
-      <Pressable
-        accessibilityRole="link"
-        hitSlop={LINK_HIT_SLOP}
-        onPress={props.onAsidePress}
-        style={({ pressed }) => pressed && pressedStyle}
-      >
-        <Text style={styles.link}>{props.aside}</Text>
-      </Pressable>
-    ) : undefined
-  const note =
-    props.aside && !props.onAsidePress ? (
-      <View style={styles.noteRow}>
-        {AsideIcon ? <AsideIcon size={13} color={colors.textMuted} /> : null}
-        <Text style={styles.note} numberOfLines={1}>
-          {props.aside}
-        </Text>
-      </View>
-    ) : undefined
+  const colors = useUiColors()
+  const isLink = Boolean(props.aside && props.onAsidePress)
+  const note = props.aside && !props.onAsidePress ? props.aside : undefined
   return (
-    <SectionHeader
-      title={props.title}
-      count={props.count}
-      accessibilityLabel={[props.title, props.count, note ? props.aside : undefined]
-        .filter((part) => part !== undefined)
-        .join(', ')}
-      trailing={note}
-      action={link}
-      first={props.first}
-    />
+    <View className={cn('flex-row items-center gap-3 px-4 pb-2', props.first ? 'pt-4' : 'pt-6')}>
+      <View
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={[props.title, props.count, note]
+          .filter((part) => part !== undefined)
+          .join(', ')}
+        className="min-w-0 flex-1 flex-row items-center gap-1"
+      >
+        <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
+          {props.title}
+        </Text>
+        {props.count !== undefined ? (
+          <Text variant="footnote" tone="muted" numberOfLines={1}>
+            {props.count}
+          </Text>
+        ) : null}
+      </View>
+      {note ? (
+        <View className="shrink flex-row items-center gap-1">
+          {props.asideIcon ? (
+            <Icon icon={props.asideIcon} size={16} color={colors.mutedForeground} />
+          ) : null}
+          <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
+            {note}
+          </Text>
+        </View>
+      ) : null}
+      {isLink ? (
+        <Pressable accessibilityRole="link" hitSlop={LINK_HIT_SLOP} onPress={props.onAsidePress}>
+          {({ pressed }) => (
+            <Text variant="footnote" tone="brand" className={pressed ? 'opacity-85' : undefined}>
+              {props.aside}
+            </Text>
+          )}
+        </Pressable>
+      ) : null}
+    </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  link: { ...type.sectionHeader, color: colors.accentBlue },
-  noteRow: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  note: { ...type.footnote, flexShrink: 1, color: colors.textMuted, fontVariant: ['tabular-nums'] }
-}))

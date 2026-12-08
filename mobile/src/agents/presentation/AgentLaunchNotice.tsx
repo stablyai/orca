@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
-import { Pressable, Text, View, type StyleProp, type TextStyle } from 'react-native'
+import type { StyleProp, TextStyle } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileAgentLaunchAvailability } from '../../session/agent-launch/mobile-agent-launch-availability'
@@ -8,8 +8,8 @@ import {
   useLaunchedAgentOpener,
   type LaunchedAgentOpens
 } from '../../session/agent-launch/launched-agent-opener'
-import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { Text } from '../../ui/components/Text'
+import { Pressable, Text as BareText, View } from '../../ui/primitives'
 type Props = {
   availability: MobileAgentLaunchAvailability
   /** The confirmation that the agent started with its prompt. */
@@ -38,7 +38,6 @@ export function AgentLaunchNotice({
   errorStyle
 }: Props) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   const clipboard = useClipboardWriter()
   const openAgent = useLaunchedAgentOpener(opens)
   // Too old to start an agent from a phone: the shared update line, with its Update link.
@@ -69,46 +68,43 @@ export function AgentLaunchNotice({
         : t('components.agentLaunchNotice.copyFailed', "Couldn't copy")
       : t('components.agentLaunchNotice.copyPrompt', 'Copy prompt')
   return (
-    <View style={styles.notice}>
-      {confirmation ? <Text style={styles.successText}>{confirmation}</Text> : null}
-      {message ? <Text style={errorStyle}>{message}</Text> : null}
-      {note ? <Text style={styles.warningText}>{note}</Text> : null}
+    <View className="gap-1">
+      {confirmation ? (
+        <Text variant="footnote" tone="success">
+          {confirmation}
+        </Text>
+      ) : null}
+      {/* The caller's error style, as it gives it. */}
+      {message ? <BareText style={errorStyle}>{message}</BareText> : null}
+      {note ? (
+        <Text variant="footnote" tone="muted">
+          {note}
+        </Text>
+      ) : null}
       {needsUpdate && update.action ? (
-        <View style={styles.controls}>
-          <Pressable
-            style={({ pressed }) => [styles.control, pressed && pressedStyle]}
-            onPress={update.action.onPress}
-            accessibilityRole="button"
-          >
-            <Text style={styles.linkText}>{update.action.label}</Text>
-          </Pressable>
+        <View className={CONTROLS}>
+          <NoticeLink label={update.action.label} onPress={update.action.onPress} />
         </View>
       ) : null}
       {undeliveredPrompt || (opens && openAgent) ? (
-        <View style={styles.controls}>
+        <View className={CONTROLS}>
           {undeliveredPrompt ? (
-            <Pressable
-              style={({ pressed }) => [styles.control, pressed && pressedStyle]}
+            <NoticeLink
+              label={copyLabel}
+              accessibilityLabel={t('components.agentLaunchNotice.copyPrompt', 'Copy prompt')}
               onPress={() => {
                 clipboard.writeText(undeliveredPrompt).then(
                   () => setCopyState({ prompt: undeliveredPrompt, status: 'copied' }),
                   () => setCopyState({ prompt: undeliveredPrompt, status: 'failed' })
                 )
               }}
-              accessibilityRole="button"
-              accessibilityLabel={t('components.agentLaunchNotice.copyPrompt', 'Copy prompt')}
-            >
-              <Text style={styles.linkText}>{copyLabel}</Text>
-            </Pressable>
+            />
           ) : null}
           {opens && openAgent ? (
-            <Pressable
-              style={({ pressed }) => [styles.control, pressed && pressedStyle]}
+            <NoticeLink
+              label={t('automations.mobile.openAgent', 'Open agent')}
               onPress={openAgent}
-              accessibilityRole="button"
-            >
-              <Text style={styles.linkText}>{t('automations.mobile.openAgent', 'Open agent')}</Text>
-            </Pressable>
+            />
           ) : null}
         </View>
       ) : null}
@@ -116,32 +112,27 @@ export function AgentLaunchNotice({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  notice: {
-    gap: spacing.xs
-  },
-  // Side by side, so two full-height tap areas never stack into each other.
-  controls: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: spacing.lg
-  },
-  control: {
-    minHeight: 44,
-    minWidth: 44,
-    justifyContent: 'center'
-  },
-  successText: {
-    color: colors.statusGreen,
-    fontSize: typography.metaSize
-  },
-  warningText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
-  linkText: {
-    color: colors.accentBlue,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  }
-}))
+// Side by side, so two full-height tap areas never stack into each other.
+const CONTROLS = 'flex-row flex-wrap gap-x-4'
+
+function NoticeLink(props: { label: string; accessibilityLabel?: string; onPress: () => void }) {
+  return (
+    <Pressable
+      className="min-h-11 min-w-11 justify-center"
+      onPress={props.onPress}
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel}
+    >
+      {({ pressed }) => (
+        <Text
+          variant="footnote"
+          weight="semibold"
+          tone="brand"
+          className={pressed ? 'opacity-85' : undefined}
+        >
+          {props.label}
+        </Text>
+      )}
+    </Pressable>
+  )
+}

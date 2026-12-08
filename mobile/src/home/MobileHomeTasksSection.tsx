@@ -1,14 +1,11 @@
 import { memo } from 'react'
 import { ListTodo, type LucideIcon } from 'lucide-react-native'
-import { View } from 'react-native'
-import { ListRow } from '../components/list/ListGroup'
+import { ListRow } from '../ui/components/ListRow'
+import { View } from '../ui/primitives'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { useConnectedHostPicker } from '../host-catalog/selection/use-connected-host-picker'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { homeListStylesSheet } from './home-list-styles'
-import { useThemedStyles } from '../theme/themed-styles'
 
 type HomeHostSectionProps = {
   connectedHosts: HostProfile[]
@@ -43,10 +40,7 @@ function HomeSection(
     pickerTitle: string
   }
 ) {
-  const styles = useThemedStyles(homeListStylesSheet)
-  const colors = useMobileColors()
   const hostPicker = useConnectedHostPicker(props.connectedHosts)
-  const Icon = props.icon
   // Nothing to browse until a computer is connected; the row appears then.
   if (props.connectedHosts.length === 0) {
     return null
@@ -54,12 +48,11 @@ function HomeSection(
   return (
     <>
       {/* The row already says Tasks, so it needs no heading of its own. */}
-      <View style={[styles.group, styles.headinglessGroup]}>
+      <View className="pt-6">
         <ListRow
           title={props.title}
-          leading={<Icon size={18} color={colors.textSecondary} />}
-          navigates={props.connectedHosts.length === 1}
-          picker={props.connectedHosts.length > 1}
+          leading={{ kind: 'tile', icon: props.icon }}
+          navigates
           onPress={() => hostPicker.pickHost(props.onOpen)}
         />
       </View>

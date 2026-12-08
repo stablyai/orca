@@ -1,16 +1,20 @@
-import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { Bell } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Text } from '../../../ui/components/Text'
+import { ChevronDownGlyph, ChevronRightGlyph } from '../../../ui/glyphs'
+import { ICON_STROKE, Icon } from '../../../ui/icon'
+import { PRESS_OPACITY } from '../../../ui/motion'
+import { Pressable, View } from '../../../ui/primitives'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import type { AgentListStatus as AgentDotState } from '../../../../../src/shared/agent-status/presentation/agent-list-status'
 import { AgentStateDot } from '../../../agents/presentation/AgentStateDot'
 import { AGENT_ROW_INDENT_PER_DEPTH } from './WorktreeAgentRow'
 
-// Grow the 14 pt controls toward 44 pt downward only: later siblings win hit tests, so top slop would steal taps from the row above.
-const CHILD_TOGGLE_HIT_SLOP = { top: 0, bottom: 15, left: 8, right: 8 } as const
-const IDLE_GROUP_HIT_SLOP = { top: 0, bottom: 15 } as const
+const PRESSED = { opacity: PRESS_OPACITY }
+
+// Grow the 16 pt controls toward 44 pt downward only: later siblings win hit tests, so top slop would steal taps from the row above.
+const CHILD_TOGGLE_HIT_SLOP = { top: 0, bottom: 14, left: 8, right: 8 } as const
+const IDLE_GROUP_HIT_SLOP = { top: 0, bottom: 14 } as const
 
 type ChildToggleProps = {
   count: number
@@ -30,8 +34,7 @@ export function WorktreeAgentChildToggle({
   onToggle
 }: ChildToggleProps) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const label = expanded
     ? count === 1
       ? t('components.worktreeAgentList.hideChildAgents_one', 'Hide {{count}} child agent', {
@@ -49,7 +52,8 @@ export function WorktreeAgentChildToggle({
         })
   return (
     <Pressable
-      style={({ pressed }) => [styles.toggle, pressed && pressedStyle]}
+      className="h-4 flex-row items-center gap-0.5"
+      style={({ pressed }) => (pressed ? PRESSED : undefined)}
       hitSlop={CHILD_TOGGLE_HIT_SLOP}
       accessibilityRole="button"
       accessibilityLabel={
@@ -64,15 +68,24 @@ export function WorktreeAgentChildToggle({
       {expanded ? null : (
         <>
           {signalState ? <AgentStateDot state={signalState} /> : null}
-          {unread ? <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} /> : null}
-          <Text style={styles.count}>+{count}</Text>
+          {unread ? (
+            <Bell
+              strokeWidth={ICON_STROKE}
+              size={16}
+              color={colors.warning}
+              fill={colors.warning}
+            />
+          ) : null}
+          <Text variant="caption" tone="muted" className="tabular-nums">
+            +{count}
+          </Text>
         </>
       )}
-      {expanded ? (
-        <ChevronDown size={12} color={colors.textMuted} />
-      ) : (
-        <ChevronRight size={12} color={colors.textMuted} />
-      )}
+      <Icon
+        icon={expanded ? ChevronDownGlyph : ChevronRightGlyph}
+        size={16}
+        color={colors.mutedForeground}
+      />
     </Pressable>
   )
 }
@@ -95,15 +108,14 @@ export function WorktreeAgentIdleGroupRow({
   onToggle
 }: IdleGroupProps) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.idleRow,
-        { paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH },
-        pressed && pressedStyle
-      ]}
+      className="mt-0.5 flex-row items-center gap-1 self-start"
+      style={({ pressed }) => ({
+        paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH,
+        ...(pressed ? PRESSED : null)
+      })}
       hitSlop={IDLE_GROUP_HIT_SLOP}
       accessibilityRole="button"
       accessibilityLabel={
@@ -130,50 +142,21 @@ export function WorktreeAgentIdleGroupRow({
         onToggle()
       }}
     >
-      <View style={styles.idleDot}>
+      {/* Group header is meta, not an agent: dim it so it doesn't read as another row. */}
+      <View className="opacity-60">
         <AgentStateDot state="idle" />
       </View>
-      <Text style={styles.idleLabel} numberOfLines={1}>
+      <Text variant="footnote" tone="muted" numberOfLines={1} className="opacity-80">
         {t('components.worktreeAgentList.idleChildCount', '{{count}} idle', { count })}
       </Text>
       {!expanded && unread ? (
-        <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
+        <Bell strokeWidth={ICON_STROKE} size={16} color={colors.warning} fill={colors.warning} />
       ) : null}
-      {expanded ? (
-        <ChevronDown size={12} color={colors.textMuted} />
-      ) : (
-        <ChevronRight size={12} color={colors.textMuted} />
-      )}
+      <Icon
+        icon={expanded ? ChevronDownGlyph : ChevronRightGlyph}
+        size={16}
+        color={colors.mutedForeground}
+      />
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  toggle: {
-    height: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2
-  },
-  count: {
-    fontSize: 10,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  },
-  idleRow: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: 3
-  },
-  // Group header is meta, not an agent: dim it so it doesn't read as another row.
-  idleDot: {
-    opacity: 0.6
-  },
-  idleLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    opacity: 0.8
-  }
-}))

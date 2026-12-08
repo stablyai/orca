@@ -1,6 +1,3 @@
-import { ChevronRight } from 'lucide-react-native'
-import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
 import type {
   MobileAutomationRow,
   MobileAutomationRun
@@ -13,16 +10,17 @@ import {
 } from '../../automations/automation-run-presentation'
 import { automationRowSubtitle } from '../../automations/AutomationList'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
-import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { mobileTuiAgentLabel } from '../../agents/mobile-tui-agents'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
-import { homeListStylesSheet as listSheet } from '../home-list-styles'
+import { Switch } from '../../ui/components/Switch'
+import { Text } from '../../ui/components/Text'
+import { MotionSurface, Pressable, View } from '../../ui/primitives'
+import { pressFillStyle } from '../../ui/press'
+import { useUiColors } from '../../ui/theme/use-ui-colors'
+import { HomeRow, HomeRowSeparator } from '../home-row'
 
 /** A scheduled automation, as the Automations page draws it: its name, one line of schedule and
  *  project, and the switch that pauses or resumes it. Tap opens the page. */
@@ -31,43 +29,46 @@ export function MobileHomeAutomationRow(props: {
   project: string | undefined
   enabled: boolean
   disabled: boolean
+  separator?: boolean
   onToggle: (enabled: boolean) => void
   onOpen: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
-  const list = useThemedStyles(listSheet)
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const [pressed, setPressed] = useState(false)
   const { automation } = props.row
   const { subtitle, orphan } = automationRowSubtitle(props.row, props.project, t, intlLocale)
   return (
     // Siblings, not nested, so screen readers reach the switch apart from the row.
-    <View style={[list.row, pressed && list.rowPressed]}>
+    <View className="flex-row items-center">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${automation.name}, ${mobileTuiAgentLabel(automation.agentId)}, ${subtitle}`}
-        onPressIn={() => setPressed(true)}
-        onPressOut={() => setPressed(false)}
         onPress={props.onOpen}
-        style={list.text}
+        className="absolute inset-0"
       >
-        <Text style={list.title} numberOfLines={1}>
+        {({ pressed }) => (
+          <MotionSurface className="flex-1" style={pressFillStyle(pressed, colors.fillPressed)} />
+        )}
+      </Pressable>
+      <View pointerEvents="none" className="min-w-0 flex-1 py-3 pl-4">
+        <Text variant="headline" numberOfLines={1}>
           {automation.name}
         </Text>
-        <View style={styles.subtitleLine}>
-          {orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={12} />}
+        <View className="flex-row items-center gap-1">
+          {orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={16} />}
           <Text
-            style={[list.subtitle, styles.subtitle, orphan && { color: colors.statusRed }]}
+            variant="subhead"
+            tone={orphan ? 'danger' : 'muted'}
             numberOfLines={1}
+            className="shrink"
           >
             {subtitle}
           </Text>
         </View>
-      </Pressable>
-      <View style={list.trailing}>
-        <MobileSwitch
+      </View>
+      <View className="px-4">
+        <Switch
           value={props.enabled}
           onValueChange={props.onToggle}
           disabled={props.disabled}
@@ -76,6 +77,7 @@ export function MobileHomeAutomationRow(props: {
           })}
         />
       </View>
+      {props.separator ? <HomeRowSeparator inset={16} /> : null}
     </View>
   )
 }
@@ -84,46 +86,40 @@ export function MobileHomeAutomationRow(props: {
 export function MobileHomeAutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
+  separator?: boolean
   onOpen: () => void
 }) {
-  const list = useThemedStyles(listSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { run } = props
   const status = automationRunStatusLabel(run.status, t)
   const reason = automationRunErrorText(run, t)
   return (
-    <Pressable
-      accessibilityRole="button"
+    <HomeRow
       accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
         title: run.title,
         status,
         date: automationDate(run.scheduledFor, t, intlLocale)
       })}
       onPress={props.onOpen}
-      style={({ pressed }) => [list.row, pressed && list.rowPressed]}
-    >
-      <View style={list.status}>
-        <AgentSpinner status={runSpinnerStatus(run)} />
-      </View>
-      <View style={list.text}>
-        <Text style={list.title} numberOfLines={1}>
-          {run.title}
-        </Text>
-        <Text style={list.subtitle} numberOfLines={2}>
-          {reason ? `${status} · ${reason}` : status}
-        </Text>
-      </View>
-      <View style={list.trailing}>
-        <Text style={list.meta}>
-          {formatTimeAgo(run.startedAt ?? run.scheduledFor, props.now, t)}
-        </Text>
-        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
-      </View>
-    </Pressable>
+      leading={
+        <View className="size-6 items-center justify-center">
+          <AgentSpinner status={runSpinnerStatus(run)} />
+        </View>
+      }
+      title={run.title}
+      subtitle={reason ? `${status} · ${reason}` : status}
+      subtitleLines={2}
+      meta={formatTimeAgo(run.startedAt ?? run.scheduledFor, props.now, t)}
+      navigates
+      separator={props.separator}
+      separatorInset={RUN_TEXT_INSET}
+    />
   )
 }
+
+// 16 + the 24 status slot + 12.
+const RUN_TEXT_INSET = 52
 
 function runSpinnerStatus(run: MobileAutomationRun) {
   if (runMatchesOutcome(run, 'active')) {
@@ -134,8 +130,3 @@ function runSpinnerStatus(run: MobileAutomationRun) {
   }
   return run.status === 'dispatch_failed' ? 'failed' : 'inactive'
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  subtitle: { flexShrink: 1 }
-}))

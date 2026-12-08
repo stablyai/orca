@@ -6,6 +6,7 @@ import { ActionSheetContent } from '../components/sheets/ActionSheetModal'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { Dialog } from '../ui/components/Dialog'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { NewWorktreeModalController } from '../new-workspace/creation/modal/NewWorktreeModalController'
 import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
@@ -23,7 +24,7 @@ import type { HostScreenController } from './use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { MobileRepoIcon } from '../components/icons/MobileRepoIcon'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useUiColors } from '../ui/theme/use-ui-colors'
 import { useRepoLookById } from './catalog/host-repo-looks'
 import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
@@ -37,7 +38,7 @@ function workspaceSubjectLine(row: Worktree): string {
 }
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   // A workspace on a server the computer reaches: its refusal names that server.
@@ -165,8 +166,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                 actionTarget ? (
                   <MobileRepoIcon
                     repoIcon={repoLook?.icon ?? null}
-                    size={17}
-                    color={repoLook?.color ?? colors.textSecondary}
+                    size={20}
+                    color={repoLook?.color ?? colors.mutedForeground}
                   />
                 ) : undefined
               }
@@ -227,7 +228,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         {...(hostId ? { hostId } : {})}
       />
 
-      <ConfirmModal
+      <Dialog
         visible={state.confirmRemoveHost}
         title={t('hostScreen.hostScreenOverlays.removeHost', 'Remove Host')}
         message={t(
@@ -235,10 +236,11 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           'Remove "{{name}}"? You can re-pair later.',
           { name: state.hostName }
         )}
+        cancelLabel={t('common.cancel', 'Cancel')}
         confirmLabel={t('common.remove', 'Remove')}
         destructive
         onConfirm={() => void actions.handleRemoveHost()}
-        onCancel={() => state.setConfirmRemoveHost(false)}
+        onClose={() => state.setConfirmRemoveHost(false)}
       />
 
       <NewWorktreeModalController

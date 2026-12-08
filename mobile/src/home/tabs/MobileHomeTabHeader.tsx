@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native'
+import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native'
 import { NavBar, NavBarTitleButton } from '../../components/nav-bar/NavBar'
-import { PageTitle, useCollapsingTitle } from '../../components/nav-bar/PageTitle'
+import { useCollapsingTitle } from '../../components/nav-bar/PageTitle'
+import { Bar, LargeTitle } from '../../ui/components/Bar'
+import { View } from '../../ui/primitives'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
@@ -79,22 +81,43 @@ export function useMobileHomeTabTitle(options: { refreshable?: boolean } = {}) {
 export function MobileHomeTabHeader(props: {
   title: string
   tabTitle: MobileHomeTabTitleState
-  /** At most two NavBarButtons. */
+  /** At most two IconButtons. */
   trailing?: ReactNode
   computer?: HomeTabComputer | null
+}) {
+  const { tabTitle, computer } = props
+  if (!computer) {
+    return (
+      <Bar
+        title={props.title}
+        trailing={props.trailing}
+        titleOpacity={tabTitle.collapsing.barTitleOpacity}
+        hairline={tabTitle.collapsing.barDividerOpacity}
+      />
+    )
+  }
+  return <HomeTabComputerBar {...props} computer={computer} />
+}
+
+// Paper's Bar has no subtitle: a tab that shows one computer keeps the bar whose folded title names
+// it and opens the picker.
+function HomeTabComputerBar(props: {
+  title: string
+  tabTitle: MobileHomeTabTitleState
+  trailing?: ReactNode
+  computer: HomeTabComputer
 }) {
   const { tabTitle, computer } = props
   // Only a folded bar takes touches on its title: unfolded, the page title's own line is the picker.
   const folded = useSyncExternalStore(tabTitle.fold.subscribe, tabTitle.fold.get)
   return (
     <NavBar
-      grouped
       title={props.title}
-      subtitle={computer ? computer.label : undefined}
+      subtitle={computer.label}
       center={
-        computer?.choose ? (
+        computer.choose ? (
           <View
-            style={styles.centerButton}
+            className="max-w-full"
             pointerEvents={folded ? 'auto' : 'none'}
             accessibilityElementsHidden={!folded}
             importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}
@@ -115,21 +138,20 @@ export function MobileHomeTabHeader(props: {
   )
 }
 
-/** The tab's 24 pt title at the top of its list, or above an empty state; the computer it shows under it. */
+/** The tab's large title at the top of its list, or above an empty state; the computer it shows under it. */
 export function MobileHomeTabTitle(props: {
   title: string
   tabTitle: MobileHomeTabTitleState
   computer?: HomeTabComputer | null
 }) {
   return (
-    <PageTitle
-      title={props.title}
-      subtitle={
-        props.computer ? <MobileHomeTabComputerLine computer={props.computer} /> : undefined
-      }
-      onLayout={props.tabTitle.onTitleLayout}
-    />
+    <>
+      <LargeTitle title={props.title} onLayout={props.tabTitle.onTitleLayout} />
+      {props.computer ? (
+        <View className="flex-row px-4 pb-2">
+          <MobileHomeTabComputerLine computer={props.computer} />
+        </View>
+      ) : null}
+    </>
   )
 }
-
-const styles = StyleSheet.create({ centerButton: { maxWidth: '100%' } })
