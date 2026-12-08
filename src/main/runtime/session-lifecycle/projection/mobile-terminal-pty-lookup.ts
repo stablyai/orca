@@ -13,6 +13,7 @@ export type MobileTerminalPtyLookup = {
     tab: RuntimeMobileSessionTerminalTab,
     options?: { allowWorktreeOnlyMatch?: boolean }
   ) => RuntimePtyWorktreeRecord | null
+  invalidate: () => void
 }
 
 type IndexedPtyEntry = {
@@ -66,6 +67,10 @@ export function createMobileTerminalPtyLookup(
   }
 
   return {
+    invalidate() {
+      paneOf = null
+      byTabAndPaneKey = null
+    },
     findPty(worktreeId, tab, options = {}) {
       const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null
       if (snapshotPtyId) {

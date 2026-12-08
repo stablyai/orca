@@ -8,10 +8,12 @@
 
 import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { PtyPane, PtyPaneOf } from '../../terminal/surface/pty-pane-query'
+import type { PtyPane, PtyPaneOf, PtyPaneSource } from '../../terminal/surface/pty-pane-query'
 import { createMobileTerminalPtyLookup } from './mobile-terminal-pty-lookup'
 
 function paneKeyOf(tab: RuntimeMobileSessionTerminalTab): string {
@@ -146,5 +148,159 @@ describe('mobile-terminal-pty-lookup scale contract (paired-client-snapshot)', (
     // Before fix: captureCalls/surfaces() was called ~165,000 times (7,850 tabs * 21 ptys).
     expect(captureCalls).toBe(1)
     expect(paneOfCalls).toBeLessThanOrEqual(ptysById.size + 4)
+
+    // Mid-slice pane mutation + invalidate() must match a fresh full scan (no stale old-pane hit).
+    const movedTab = makeTerminalTab('tab-0-0', '00000000-0000-4000-8000-000000000000', null)
+    const destTab = makeTerminalTab('tab-99-0', 'pane:2', null)
+    expect(lookup.findPty('repo::/fleet/wt-0', movedTab)?.ptyId).toBe('pty-0')
+    paneByPtyId.set('pty-0', {
+      tabId: 'tab-99-0',
+      paneKey: 'tab-99-0:pane:2',
+      recordedAtGraphSequence: 2
+    })
+    lookup.invalidate()
+    for (const [wt, tab] of [
+      ['repo::/fleet/wt-0', movedTab],
+      ['repo::/fleet/wt-99', destTab]
+    ] as const) {
+      expect(lookup.findPty(wt, tab)).toBe(oracleFindPty(ptysById, rawPaneOf, wt, tab))
+    }
+    expect(lookup.findPty('repo::/fleet/wt-0', movedTab)).toBeNull()
+    expect(lookup.findPty('repo::/fleet/wt-99', destTab)?.ptyId).toBe('pty-0')
+  })
+
+  it('collectMobileSessionTabsFrames shares one pane lookup per slice and invalidates on host.recordPty', async () => {
+    const paneByPtyId = new Map<string, PtyPane>()
+    let captureCalls = 0
+    let directPaneOfCalls = 0
+    let paneReadCalls = 0
+
+    class CountingSliceRuntime extends OrcaRuntimeService {
+      protected override paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane {
+        directPaneOfCalls += 1
+        paneReadCalls += 1
+        if (!pty) {
+          return { tabId: null, paneKey: null, recordedAtGraphSequence: 0 }
+        }
+        return (
+          paneByPtyId.get(pty.ptyId) ?? {
+            tabId: pty.tabId ?? null,
+            paneKey: pty.paneKey ?? null,
+            recordedAtGraphSequence: 0
+          }
+        )
+      }
+
+      protected override captureTerminalPaneReader(): PtyPaneOf {
+        captureCalls += 1
+        return (pty) => {
+          paneReadCalls += 1
+          return (
+            paneByPtyId.get(pty.ptyId) ?? {
+              tabId: pty.tabId ?? null,
+              paneKey: pty.paneKey ?? null,
+              recordedAtGraphSequence: 0
+            }
+          )
+        }
+      }
+
+      seedForSliceTest(): void {
+        for (let i = 0; i < 15; i += 1) {
+          const worktreeId = `repo::/fleet/wt-${i * 8}`
+          const tabId = `tab-${i * 8}-0`
+          const leafId = `${i.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+          const paneKey = makePaneKey(tabId, leafId)
+          const pty = this.recordPtyWorktree(`pty-${i}`, worktreeId, {
+            tabId,
+            paneKey,
+            connected: i < 3
+          })
+          paneByPtyId.set(`pty-${i}`, { tabId, paneKey, recordedAtGraphSequence: 1 })
+          if (i < 3) {
+            this.issuePtyHandle(pty)
+          }
+        }
+        for (let w = 0; w < 120; w += 1) {
+          const worktreeId = `repo::/fleet/wt-${w}`
+          const matched = w % 8 === 0 && w / 8 < 15
+          const leafId0 = matched
+            ? `${(w / 8).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+            : `${(w + 1000).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
+          const snapshot: RuntimeMobileSessionTabsSnapshot = {
+            worktree: worktreeId,
+            publicationEpoch: 'pub:1',
+            snapshotVersion: 1,
+            activeGroupId: null,
+            activeTabId: `tab-${w}-0:${leafId0}`,
+            activeTabType: 'terminal',
+            tabs: [
+              makeTerminalTab(`tab-${w}-0`, leafId0, null),
+              makeTerminalTab(`tab-${w}-1`, 'pane:2', null)
+            ]
+          }
+          this.storeMobileSessionSnapshot(worktreeId, snapshot)
+        }
+      }
+
+      async runCollectAll() {
+        return await this.collectMobileSessionTabsFrames(
+          () => this.mobileSessionTabsByWorktree.values(),
+          false
+        )
+      }
+
+      readProjectionHost() {
+        return this.getMobileSessionProjectionHost()
+      }
+    }
+
+    const runtime = new CountingSliceRuntime()
+    runtime.seedForSliceTest()
+    captureCalls = 0
+    directPaneOfCalls = 0
+    paneReadCalls = 0
+    const { snapshots } = await runtime.runCollectAll()
+
+    expect(snapshots).toHaveLength(120)
+    // Reverting beginSlice / sliceHost wiring calls captureTerminalPaneReader once per snapshot (120+)
+    // or paneOfPty O(tabs * ptys) = 3,600+ times. Only the 3 connected PTYs invoke issuePtyHandle.
+    expect(directPaneOfCalls).toBeLessThanOrEqual(120)
+    expect(captureCalls).toBeGreaterThanOrEqual(1)
+    expect(captureCalls).toBeLessThanOrEqual(4)
+    expect(paneReadCalls - directPaneOfCalls).toBeLessThanOrEqual(15 * captureCalls + 15)
+
+    // Verify host.recordPty invalidates the host's cached lookup mid-slice (switch-off and switch-on).
+    const host = runtime.readProjectionHost()
+    const oldTab = makeTerminalTab('tab-0-0', '00000000-0000-4000-8000-000000000000', null)
+    const newTab = makeTerminalTab('tab-50-1', 'pane:2', null)
+    expect(host.findPty('repo::/fleet/wt-0', oldTab, {})?.ptyId).toBe('pty-0')
+    paneByPtyId.set('pty-0', {
+      tabId: 'tab-50-1',
+      paneKey: 'tab-50-1:pane:2',
+      recordedAtGraphSequence: 2
+    })
+    host.recordPty('pty-0', 'repo::/fleet/wt-50', {
+      tabId: 'tab-50-1',
+      paneKey: 'tab-50-1:pane:2',
+      connected: true
+    })
+    expect(host.findPty('repo::/fleet/wt-0', oldTab, {})).toBeNull()
+    expect(host.findPty('repo::/fleet/wt-50', newTab, {})?.ptyId).toBe('pty-0')
+
+    // Newly recorded mid-slice PTY must also appear immediately after host.recordPty invalidation.
+    const createdTab = makeTerminalTab('tab-60-1', 'pane:2', null)
+    expect(host.findPty('repo::/fleet/wt-60', createdTab, {})).toBeNull()
+    paneByPtyId.set('pty-new', {
+      tabId: 'tab-60-1',
+      paneKey: 'tab-60-1:pane:2',
+      recordedAtGraphSequence: 3
+    })
+    host.recordPty('pty-new', 'repo::/fleet/wt-60', {
+      tabId: 'tab-60-1',
+      paneKey: 'tab-60-1:pane:2',
+      connected: true
+    })
+    expect(host.findPty('repo::/fleet/wt-60', createdTab, {})?.ptyId).toBe('pty-new')
   })
 })
