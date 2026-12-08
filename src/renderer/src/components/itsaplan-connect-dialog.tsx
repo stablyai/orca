@@ -1,6 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { LoaderCircle, Lock } from 'lucide-react'
-import type { ItsaplanFailure } from '../../../shared/itsaplan/itsaplan-types'
+import type { ItsaplanFailure, ItsaplanResult } from '../../../shared/itsaplan/itsaplan-types'
+import type {
+  ItsaplanConnectArgs,
+  ItsaplanConnectResult
+} from '@/runtime/itsaplan/runtime-itsaplan-host-client'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
@@ -18,9 +22,18 @@ import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outsid
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 
+/** An explicitly picked host that takes the key, in place of the default host. */
+export type ItsaplanConnectDialogHost = {
+  label: string
+  remote: boolean
+  connect: (args: ItsaplanConnectArgs) => Promise<ItsaplanConnectResult>
+  detectApiUrl: (appUrl: string) => Promise<ItsaplanResult<{ appUrl: string; apiUrl: string }>>
+}
+
 type ItsaplanConnectDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  host?: ItsaplanConnectDialogHost
 }
 
 type ConnectState = 'idle' | 'connecting' | 'error'
@@ -58,7 +71,8 @@ function failureMessage(failure: ItsaplanFailure, t: Translate): string {
 
 export function ItsaplanConnectDialog({
   open,
-  onOpenChange
+  onOpenChange,
+  host
 }: ItsaplanConnectDialogProps): React.JSX.Element {
   const t = useTranslate()
   const connectItsaplan = useAppStore((s) => s.connectItsaplan)
@@ -129,7 +143,7 @@ export function ItsaplanConnectDialog({
     const run = ++detectRunRef.current
     setDetecting(true)
     try {
-      const result = await detectItsaplanApiUrl(trimmed)
+      const result = await (host ? host.detectApiUrl(trimmed) : detectItsaplanApiUrl(trimmed))
       if (!mountedRef.current || run !== detectRunRef.current) {
         return
       }
@@ -161,11 +175,12 @@ export function ItsaplanConnectDialog({
     setState('connecting')
     setError(null)
     try {
-      const result = await connectItsaplan({
+      const args = {
         appUrl: trimmedAppUrl,
         ...(trimmedApiUrl ? { apiUrl: trimmedApiUrl } : {}),
         apiKey: trimmedApiKey
-      })
+      }
+      const result = await (host ? host.connect(args) : connectItsaplan(args))
       if (!mountedRef.current) {
         return
       }
@@ -299,10 +314,18 @@ export function ItsaplanConnectDialog({
             </p>
             <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
               <Lock className="size-3 shrink-0" />
-              {t(
-                'components.itsaplanConnectDialog.storage',
-                "The API key is saved on the Orca runtime that connects to It's a Plan, encrypted when that runtime supports it."
-              )}
+              {host?.remote
+                ? t(
+                    'components.itsaplanConnectDialog.hostKeyStorage',
+                    'This key is stored on {{host}}.',
+                    {
+                      host: host.label
+                    }
+                  )
+                : t(
+                    'components.itsaplanConnectDialog.storage',
+                    "The API key is saved on the Orca runtime that connects to It's a Plan, encrypted when that runtime supports it."
+                  )}
             </p>
           </div>
           <DialogFooter>

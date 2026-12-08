@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeWorkspaceAttachment } from './workspace-attachment-normalization'
+import {
+  normalizeWorkspaceAttachment,
+  normalizeWorkspaceAttachments
+} from './workspace-attachment-normalization'
 import { normalizeWorkspaceLinkedItem } from './workspace-linked-item'
 
 describe("It's a Plan linked items", () => {
@@ -26,5 +29,20 @@ describe("It's a Plan linked items", () => {
     }
 
     expect(normalizeWorkspaceAttachment(attachment)).toEqual(attachment)
+  })
+  it('keeps same-numbered issues from different projects apart and collapses repeats', () => {
+    const issue = (identifier: string, id: number) => ({
+      provider: 'itsaplan',
+      type: 'issue',
+      number: 1,
+      identifier,
+      url: `https://plan.example.com/issue/${id}`
+    })
+
+    expect(
+      normalizeWorkspaceAttachments([issue('A-1', 101), issue('B-1', 202), issue('A-1', 101)]).map(
+        (item) => item.identifier
+      )
+    ).toEqual(['A-1', 'B-1'])
   })
 })

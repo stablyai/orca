@@ -17,6 +17,10 @@ export type ItsaplanFailure = { ok: false; error: ItsaplanFailureCode; message: 
 
 export type ItsaplanResult<T extends object> = ({ ok: true } & T) | ItsaplanFailure
 
+export function itsaplanRequestFailure(message: string): ItsaplanFailure {
+  return { ok: false, error: 'requestFailed', message }
+}
+
 export type ItsaplanViewer = {
   id: string
   name: string

@@ -31,7 +31,8 @@ const READ_INTEGRATION_WRITES: Record<
   (settings: HostSettingsReply) => boolean
 > = {
   linear: (settings) => hostAcceptsIntegrationWrite(settings, 'linear'),
-  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira')
+  jira: (settings) => hostAcceptsIntegrationWrite(settings, 'jira'),
+  itsaplan: (settings) => hostAcceptsIntegrationWrite(settings, 'itsaplan')
 }
 
 type HostRead<Status> =

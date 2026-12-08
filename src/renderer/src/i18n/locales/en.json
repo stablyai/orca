@@ -25837,6 +25837,7 @@
         "unreachable": "Could not reach It's a Plan. Check the URL and your network.",
         "connectionFailed": "Connection failed"
       },
+      "hostKeyStorage": "This key is stored on {{host}}.",
       "title": "Connect It's a Plan",
       "description": "Use your It's a Plan URL and an API key to browse issues.",
       "appUrl": "App URL",
@@ -25901,6 +25902,10 @@
         "disconnectFailed": "Couldn't disconnect Jira.",
         "updateHostToChange": "Update Orca on {{host}} to change its Jira access from here.",
         "hostUnreachable": "Couldn't read Jira access from {{host}}. Nothing from this computer is shown in its place."
+      },
+      "itsaplan": {
+        "updateHostToChange": "Update Orca on {{host}} to change its It's a Plan access from here.",
+        "hostUnreachable": "Couldn't read It's a Plan access from {{host}}. Nothing from this computer is shown in its place."
       },
       "statusUnavailable": "Unavailable"
     }

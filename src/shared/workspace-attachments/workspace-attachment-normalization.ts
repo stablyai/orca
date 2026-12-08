@@ -109,10 +109,18 @@ function attachmentIdentity(item: WorkspaceAttachment): string {
   return JSON.stringify([
     item.provider,
     item.type,
-    item.provider === 'linear' || item.provider === 'jira'
-      ? (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.number)
-      : item.number
+    item.provider === 'itsaplan'
+      ? itsaplanIssueIdentity(item)
+      : item.provider === 'linear' || item.provider === 'jira'
+        ? (item.identifier ?? item.linearIdentifier ?? item.jiraIdentifier ?? item.number)
+        : item.number
   ])
+}
+
+// Why: It's a Plan numbers restart per project, so the instance-wide issue id in the URL is the identity.
+function itsaplanIssueIdentity(item: WorkspaceAttachment): string | number {
+  const issueId = item.url?.match(/\/issue\/(\d+)\/?(?:[?#].*)?$/)?.[1]
+  return issueId ? `id:${issueId}` : (item.identifier ?? item.number)
 }
 
 export function getWorkspaceAttachmentKey(item: WorkspaceAttachment): string {

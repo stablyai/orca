@@ -1,4 +1,5 @@
 import { defineMethod, notShared } from '../../../core'
+import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import {
   AddComment,
   Connect,
@@ -11,6 +12,9 @@ import {
   UpdateIssue
 } from '../../../../../../shared/rpc-contract/itsaplan/itsaplan-params'
 
+const ITSAPLAN_ACCESS_CHANGE_REFUSAL =
+  "An agent's CLI cannot change this server's It's a Plan access over a pairing. Change It's a Plan access in Orca Settings > Integrations."
+
 export const ITSAPLAN_METHODS = [
   defineMethod({
     name: 'itsaplan.detectApiUrl',
@@ -22,13 +26,19 @@ export const ITSAPLAN_METHODS = [
     name: 'itsaplan.connect',
     ...notShared('accounts-admin'),
     params: Connect,
-    handler: async (params, { runtime }) => runtime.itsaplanConnect(params)
+    handler: async (params, context) => {
+      assertIntegrationCredentialCaller(context, ITSAPLAN_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.itsaplanConnect(params)
+    }
   }),
   defineMethod({
     name: 'itsaplan.disconnect',
     ...notShared('accounts-admin'),
     params: null,
-    handler: async (_params, { runtime }) => runtime.itsaplanDisconnect()
+    handler: async (_params, context) => {
+      assertIntegrationCredentialCaller(context, ITSAPLAN_ACCESS_CHANGE_REFUSAL)
+      return context.runtime.itsaplanDisconnect()
+    }
   }),
   defineMethod({
     name: 'itsaplan.status',

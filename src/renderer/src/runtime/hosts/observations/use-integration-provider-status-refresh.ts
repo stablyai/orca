@@ -63,7 +63,7 @@ export function useIntegrationProviderStatusRefresh(hostScope?: SettingsHostScop
     if (!skipTaskTrackers && (!jiraStatusCurrent || !jiraStatusChecked)) {
       void checkJiraConnection()
     }
-    if (!itsaplanStatusCurrent || !itsaplanStatusChecked) {
+    if (!skipTaskTrackers && (!itsaplanStatusCurrent || !itsaplanStatusChecked)) {
       void refreshItsaplanStatus()
     }
     if (!preflightStatusCurrent || !preflightStatusChecked) {
