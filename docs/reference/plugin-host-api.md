@@ -60,7 +60,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`automation.update`](#automationupdate) | `automation:write` | worker | yes | 1.8 | Changes an automation's name, prompt, schedule, time zone or whether it is enabled. Orca first asks the person about an automation this plugin did not create (or created before it was removed or disabled); if they decline or cannot be asked, or it changes while they are asked, nothing changes and `reason` says why. Orca also asks before a new prompt or schedule, or resuming, for any automation whose runs use extra agent settings the person chose. |
 | [`automation.delete`](#automationdelete) | `automation:write` | worker | yes | 1.8 | Deletes an automation. Orca first asks the person about an automation this plugin did not create (or created before it was removed or disabled); if they decline or cannot be asked, or it changes while they are asked, nothing changes and `reason` says why. |
 | [`agent.listSessions`](#agentlistsessions) | `history:read` | worker | no | 1.9 | Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. |
-| [`editor.openDiff`](#editoropendiff) | `workspace:write` | worker | yes | 1.13 | Opens one file's diff in an editor tab of Orca's window: a commit against its parent, or the working tree (`staged` reads the index); desktop app only. |
+| [`editor.openDiff`](#editoropendiff) | `workspace:write` | worker | yes | 1.13 | Opens one file's diff in an editor tab of Orca's window. `target` is `WIP` for the working tree (`staged` reads the index, `oldPath` names a rename's source) or a full 40/64-character commit id to compare the commit against its parent; no other target is accepted, and `staged` is refused for a commit. Desktop app only. |
 | [`editor.readTypography`](#editorreadtypography) | none | worker, panel, editor | no | 1.6 | The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. |
 
 ### `workspace.readContext`
@@ -449,10 +449,10 @@ Past agent sessions in Orca's Agent Session History on this computer (WSL distri
 
 ### `editor.openDiff`
 
-Opens one file's diff in an editor tab of Orca's window: a commit against its parent, or the working tree (`staged` reads the index); desktop app only.
+Opens one file's diff in an editor tab of Orca's window. `target` is `WIP` for the working tree (`staged` reads the index, `oldPath` names a rename's source) or a full 40/64-character commit id to compare the commit against its parent; no other target is accepted, and `staged` is refused for a commit. Desktop app only.
 
 ```ts
-(params: { workspaceId: string; repo: string; path: string; target: string; staged?: boolean }) => { opened: true }
+(params: { workspaceId: string; repo: string; path: string; target: string; staged?: boolean; oldPath?: string }) => { opened: true }
 ```
 
 ### `editor.readTypography`
