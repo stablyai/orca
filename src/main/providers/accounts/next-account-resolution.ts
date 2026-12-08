@@ -96,7 +96,11 @@ export type RejectedAccountCandidate = {
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate; rejected?: RejectedAccountCandidate[] }
-  | { reason: AutomaticAccountSwitchSkipReason; rejected?: RejectedAccountCandidate[] }
+  | {
+      reason: AutomaticAccountSwitchSkipReason
+      rejected?: RejectedAccountCandidate[]
+      couldNotCheck?: true
+    }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  A fresh existing observation may veto when it shows spent; unknown is eligible. A signed-out
@@ -290,7 +294,8 @@ export async function resolveNextHostAccount(input: {
   }
   return {
     reason: pickAutomaticSwitchSkipReason(flags),
-    ...(rejected.length ? { rejected } : {})
+    ...(rejected.length ? { rejected } : {}),
+    ...(flags.couldNotCheck ? { couldNotCheck: true as const } : {})
   }
 }
 

@@ -194,7 +194,7 @@ export async function switchAccountAfterLimit(
     const handledIds = affected.map((entry) => automaticSwitchCutIdentity(entry.id, entry.cut))
     if ('reason' in next) {
       await persistRejectedSwitchAccounts(next.rejected, deps.markSignedOut)
-      if (next.reason === 'could-not-check') {
+      if (next.reason === 'could-not-check' || next.couldNotCheck) {
         deps.saveState(recordHandledSwitchCuts(deps.settings(), provider, handledIds))
       }
       return { reasons: affected.map((cut) => ({ cut, reason: next.reason })) }

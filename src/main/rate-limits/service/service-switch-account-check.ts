@@ -58,12 +58,18 @@ function classifySwitchCheckReading(
       ? (reading.status === 'error' &&
           failure !== 'stale-token' &&
           isCodexUsageSignInRequired(reading)) ||
-        (reading.status === 'unavailable' && failure !== 'usage-unavailable')
+        (reading.status === 'unavailable' &&
+          failure !== 'usage-unavailable' &&
+          /not signed in/i.test(reading.error ?? ''))
       : failure === 'missing-credentials'
   if (rejected) {
     return { kind: 'rejected', signedOutAt: reading.updatedAt }
   }
-  if (reading.status === 'ok' || reading.status === 'unavailable' || failure === 'stale-token') {
+  if (
+    reading.status === 'ok' ||
+    (reading.status === 'unavailable' && failure === 'usage-unavailable') ||
+    failure === 'stale-token'
+  ) {
     return { kind: 'ok', reading }
   }
   return { kind: 'unchecked' }
