@@ -7,6 +7,7 @@ import {
 export function buildFileProtectionGuardScript(): string {
   const defaultRulesJson = JSON.stringify(DEFAULT_FILE_PROTECTION_RULES)
   return `#!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -230,7 +231,8 @@ function evaluate(toolName, input, rules, envelopeCwd) {
         }
       }
       if (isRec) {
-        for (const op of extractRecOperands(base, toks, idx)) {
+        for (const op of extractRecOperands(base, toks, idx, cwd)) {
+          if (op.denyReason) return op.denyReason
           const b = inspectDir(op.target, cwd, active, \`recursive "\${base}" on\`, op.allowMissing)
           if (b) return b
         }

@@ -82,7 +82,10 @@ async function readExistingRegistryRaw(
   try {
     return { raw: await fs.readFile(registryPath, 'utf8'), existed: true }
   } catch (error) {
-    return { raw: null, existed: (error as NodeJS.ErrnoException | null)?.code !== 'ENOENT' }
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT') {
+      return { raw: null, existed: false }
+    }
+    throw error
   }
 }
 
@@ -97,12 +100,11 @@ async function restoreRegistryLocked(
   }
 }
 
-async function updateProfilesRegistryLocked(
-  registryPath: string,
+async function buildNextProfilesRegistry(
   settingsPath: string,
   softScrubEnabled: boolean,
   existingRaw: string | null
-): Promise<boolean> {
+): Promise<{ raw: string; anyProfileEnabled: boolean }> {
   const normalizedSettings = path.resolve(settingsPath)
   const profiles: Record<string, boolean> = {}
   if (existingRaw !== null) {
@@ -133,8 +135,10 @@ async function updateProfilesRegistryLocked(
     }
   }
   profiles[normalizedSettings] = softScrubEnabled
-  await writePrivateSecretStoreFile(registryPath, JSON.stringify({ profiles }, null, 2))
-  return Object.values(profiles).some(Boolean)
+  return {
+    raw: JSON.stringify({ profiles }, null, 2),
+    anyProfileEnabled: Object.values(profiles).some(Boolean)
+  }
 }
 
 export async function syncFileProtectionHooks(
@@ -150,54 +154,71 @@ export async function syncFileProtectionHooks(
       const release = await acquireRegistryLockWithRetry(`${registryPath}.lock`)
       try {
         const previousRegistry = await readExistingRegistryRaw(registryPath)
-        const anyProfileEnabled = await updateProfilesRegistryLocked(
-          registryPath,
+        const nextRegistry = await buildNextProfilesRegistry(
           settingsPath,
           softScrubEnabled,
           previousRegistry.raw
         )
 
-        try {
-          const hooksJsonPath = getAntigravityHookConfigPath()
-          const { config: existingConfig, raw: expectedRaw } = readHooksJsonWithRaw(hooksJsonPath)
-          if (!existingConfig) {
-            await restoreRegistryLocked(registryPath, previousRegistry)
-            return { ok: false, error: 'Antigravity hooks.json could not be parsed.' }
-          }
-          if (expectedRaw === null) {
-            try {
-              await fs.stat(path.join(os.homedir(), '.gemini'))
-            } catch {
-              return { ok: true }
-            }
-          }
-          const existing: Record<string, unknown> = { ...existingConfig }
-
-          if (anyProfileEnabled) {
-            existing[ANTIGRAVITY_HOOK_BUNDLE_KEY] = {
-              PreToolUse: [
-                {
-                  matcher: '*',
-                  hooks: [
-                    {
-                      type: 'command',
-                      command: buildAntigravityGuardCommand(scriptPath),
-                      timeout: 5
-                    }
-                  ]
-                }
-              ]
-            }
-          } else {
-            delete existing[ANTIGRAVITY_HOOK_BUNDLE_KEY]
-          }
-
-          await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
-          return { ok: true }
-        } catch (error) {
-          await restoreRegistryLocked(registryPath, previousRegistry)
-          throw error
+        const hooksJsonPath = getAntigravityHookConfigPath()
+        const { config: existingConfig, raw: expectedRaw } = readHooksJsonWithRaw(hooksJsonPath)
+        if (!existingConfig) {
+          return { ok: false, error: 'Antigravity hooks.json could not be parsed.' }
         }
+        if (expectedRaw === null) {
+          const hasGeminiDir = await fs
+            .stat(path.join(os.homedir(), '.gemini'))
+            .then(() => true)
+            .catch(() => false)
+          if (!hasGeminiDir) {
+            await writePrivateSecretStoreFile(registryPath, nextRegistry.raw)
+            return { ok: true }
+          }
+        }
+        const existing: Record<string, unknown> = { ...existingConfig }
+
+        if (nextRegistry.anyProfileEnabled) {
+          existing[ANTIGRAVITY_HOOK_BUNDLE_KEY] = {
+            PreToolUse: [
+              {
+                matcher: '*',
+                hooks: [
+                  {
+                    type: 'command',
+                    command: buildAntigravityGuardCommand(scriptPath),
+                    timeout: 5
+                  }
+                ]
+              }
+            ]
+          }
+        } else {
+          delete existing[ANTIGRAVITY_HOOK_BUNDLE_KEY]
+        }
+
+        if (softScrubEnabled) {
+          await writePrivateSecretStoreFile(registryPath, nextRegistry.raw)
+          try {
+            await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
+          } catch (error) {
+            await restoreRegistryLocked(registryPath, previousRegistry)
+            throw error
+          }
+        } else {
+          // Keep registry enabled until hooks.json commits so concurrent hooks cannot bypass checks.
+          await writeHooksJsonAsync(hooksJsonPath, existing, { expectedRaw })
+          try {
+            await writePrivateSecretStoreFile(registryPath, nextRegistry.raw)
+          } catch (error) {
+            await (
+              expectedRaw !== null
+                ? writeHooksJsonAsync(hooksJsonPath, existingConfig, { serialized: expectedRaw })
+                : fs.rm(hooksJsonPath, { force: true })
+            ).catch(() => {})
+            throw error
+          }
+        }
+        return { ok: true }
       } finally {
         await release()
       }

@@ -23,13 +23,13 @@ export const WRAPPER_VALUE_OPTIONS: Readonly<Record<string, ReadonlySet<string>>
 
 export type ParsedShellSegments = { segments: string[]; unreliable: boolean }
 
-function readBalancedParen(
-  str: string,
-  startAfterOpen: number
-): { body: string; endIdx: number } | null {
+const lineContSkip = (s: string, i: number): number =>
+  s[i + 1] === '\n' ? 1 : s[i + 1] === '\r' && s[i + 2] === '\n' ? 2 : 0
+
+function readBalancedParen(str: string, start: number): { body: string; endIdx: number } | null {
   let depth = 1
   let quote: '"' | "'" | null = null
-  for (let i = startAfterOpen; i < str.length; i += 1) {
+  for (let i = start; i < str.length; i += 1) {
     const ch = str[i]!
     if (quote) {
       if (ch === quote) {
@@ -41,33 +41,23 @@ function readBalancedParen(
     }
     if (ch === '"' || ch === "'") {
       quote = ch
-      continue
-    }
-    if (ch === '\\' && i + 1 < str.length) {
+    } else if (ch === '\\' && i + 1 < str.length) {
       i += 1
-      continue
-    }
-    if (ch === '(') {
+    } else if (ch === '(') {
       depth += 1
     } else if (ch === ')' && --depth === 0) {
-      return { body: str.slice(startAfterOpen, i), endIdx: i }
+      return { body: str.slice(start, i), endIdx: i }
     }
   }
   return null
 }
 
-function readBacktick(
-  str: string,
-  startAfterOpen: number
-): { body: string; endIdx: number } | null {
-  for (let i = startAfterOpen; i < str.length; i += 1) {
-    const ch = str[i]!
-    if (ch === '\\' && i + 1 < str.length) {
+function readBacktick(str: string, start: number): { body: string; endIdx: number } | null {
+  for (let i = start; i < str.length; i += 1) {
+    if (str[i] === '\\' && i + 1 < str.length) {
       i += 1
-      continue
-    }
-    if (ch === '`') {
-      return { body: str.slice(startAfterOpen, i), endIdx: i }
+    } else if (str[i] === '`') {
+      return { body: str.slice(start, i), endIdx: i }
     }
   }
   return null
@@ -91,9 +81,7 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
       return -1
     }
     extraBodies.push(sub.body)
-    if (markWord) {
-      inWord = true
-    }
+    inWord ||= markWord
     return sub.endIdx
   }
 
@@ -114,6 +102,11 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
         continue
       }
       if (ch === '\\' && i + 1 < commandStr.length) {
+        const skip = lineContSkip(commandStr, i)
+        if (skip > 0) {
+          i += skip
+          continue
+        }
         current += ch + commandStr[++i]!
         continue
       }
@@ -138,11 +131,13 @@ export function splitShellSegments(commandStr: string): ParsedShellSegments {
       continue
     }
     if (ch === '\\' && i + 1 < commandStr.length) {
-      const escaped = commandStr[++i]!
-      if (escaped !== '\n') {
-        inWord = true
+      const skip = lineContSkip(commandStr, i)
+      if (skip > 0) {
+        i += skip
+        continue
       }
-      current += ch + escaped
+      inWord = true
+      current += ch + commandStr[++i]!
       continue
     }
     if (ch === '#' && !inWord) {
@@ -231,7 +226,12 @@ export function tokenizeShellSegment(segment: string): string[] {
       if (ch === quote) {
         quote = null
       } else if (ch === '\\' && quote === '"' && i + 1 < segment.length) {
-        current += segment[++i]!
+        const skip = lineContSkip(segment, i)
+        if (skip > 0) {
+          i += skip
+        } else {
+          current += segment[++i]!
+        }
       } else {
         current += ch
       }
@@ -253,11 +253,17 @@ export function tokenizeShellSegment(segment: string): string[] {
     if (ch === '#' && !inWord) {
       break
     }
-    inWord = true
     if (ch === '\\' && i + 1 < segment.length) {
+      const skip = lineContSkip(segment, i)
+      if (skip > 0) {
+        i += skip
+        continue
+      }
+      inWord = true
       current += segment[++i]!
       continue
     }
+    inWord = true
     current += ch
   }
   if (current) {
@@ -274,11 +280,10 @@ function pickNonEmptyString(
   keys: readonly string[],
   preserveWhitespace = false
 ): string | undefined {
-  const rec =
-    typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
-  if (!rec) {
+  if (typeof input !== 'object' || input === null) {
     return undefined
   }
+  const rec = input as Record<string, unknown>
   for (const key of keys) {
     const val = rec[key]
     if (typeof val === 'string' && val.trim()) {

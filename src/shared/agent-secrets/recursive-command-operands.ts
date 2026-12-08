@@ -1,4 +1,4 @@
-import path from 'node:path'
+import { extractTarOperands } from './tar-extract-operands'
 
 const SEARCH_COMMANDS = new Set(['rg', 'ag', 'ack', 'grep', 'egrep', 'fgrep'])
 const COPY_MOVE_COMMANDS = new Set(['cp', 'mv', 'rsync', 'scp'])
@@ -37,29 +37,22 @@ const COPY_VALUE_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
     )
   ),
   scp: new Set(['-c', '-F', '-i', '-J', '-l', '-o', '-P', '-S']),
-  tar: new Set(
-    '-f --file -C --directory -T --files-from -X --exclude-from --exclude -I --use-compress-program -b --blocking-factor --strip-components --transform'.split(
-      ' '
-    )
-  ),
   zip: new Set(['-x', '-i', '-b', '-n', '-t', '-tt', '-P', '-s'])
 }
 
-export type RecursiveDirOperand = { target: string; allowMissing: boolean }
+export type RecursiveDirOperand = { target: string; allowMissing: boolean; denyReason?: string }
 
 const isRemoteSpec = (s: string): boolean => /^[^/\\]+:/.test(s) && !/^[A-Za-z]:[\\/]/.test(s)
-
-const applyTarDir = (baseDir: string | undefined, next: string): string =>
-  !next ? (baseDir ?? '') : path.isAbsolute(next) || !baseDir ? next : path.join(baseDir, next)
-
-const resolveTarOperand = (tarDir: string | undefined, operand: string): string =>
-  !tarDir || path.isAbsolute(operand) ? operand : path.join(tarDir, operand)
 
 export function extractRecursiveDirOperands(
   cmdBase: string,
   tokens: readonly string[],
-  cmdIdx: number
+  cmdIdx: number,
+  cwd?: string
 ): RecursiveDirOperand[] {
+  if (cmdBase === 'tar') {
+    return extractTarOperands(tokens, cmdIdx, cwd)
+  }
   if (cmdBase === 'find') {
     const dirs: RecursiveDirOperand[] = []
     for (let i = cmdIdx + 1; i < tokens.length; i += 1) {
@@ -94,14 +87,6 @@ export function extractRecursiveDirOperands(
   let hasExplicitPattern = false
   let hasReference = false
   let targetDir: string | undefined
-  let tarMode: 'create' | 'extract' | 'other' = 'other'
-  let tarDir: string | undefined
-
-  const recordTarDir = (dir: string | undefined): void => {
-    if (dir) {
-      tarDir = applyTarDir(tarDir, dir)
-    }
-  }
 
   for (let i = cmdIdx + 1; i < tokens.length; i += 1) {
     const tok = tokens[i]!
@@ -116,27 +101,6 @@ export function extractRecursiveDirOperands(
       afterDoubleDash = true
       continue
     }
-    if (
-      cmdBase === 'tar' &&
-      !afterDoubleDash &&
-      i === cmdIdx + 1 &&
-      !tok.startsWith('-') &&
-      /^[a-zA-Z]+$/.test(tok)
-    ) {
-      if (/[cru]/.test(tok)) {
-        tarMode = 'create'
-      } else if (tok.includes('x')) {
-        tarMode = 'extract'
-      }
-      for (const flagCh of tok) {
-        if (flagCh === 'f' && i + 1 < tokens.length) {
-          i += 1
-        } else if (flagCh === 'C' && i + 1 < tokens.length) {
-          recordTarDir(tokens[++i])
-        }
-      }
-      continue
-    }
     if (!afterDoubleDash && tok.startsWith('-') && tok !== '-') {
       if (tok.startsWith('--target-directory=')) {
         targetDir = tok.slice('--target-directory='.length)
@@ -145,46 +109,6 @@ export function extractRecursiveDirOperands(
       if (tok.startsWith('--reference=')) {
         hasReference = true
         continue
-      }
-      if (cmdBase === 'tar') {
-        if (tok === '--create' || tok === '--append' || tok === '--update') {
-          tarMode = 'create'
-          continue
-        }
-        if (tok === '--extract' || tok === '--get') {
-          tarMode = 'extract'
-          continue
-        }
-        if (tok.startsWith('--directory=')) {
-          recordTarDir(tok.slice('--directory='.length))
-          continue
-        }
-        if (tok === '-C' || tok === '--directory') {
-          recordTarDir(tokens[++i])
-          continue
-        }
-        if (!tok.startsWith('--')) {
-          const flags = tok.slice(1)
-          if (/[cru]/.test(flags)) {
-            tarMode = 'create'
-          } else if (flags.includes('x')) {
-            tarMode = 'extract'
-          }
-          const cPos = flags.indexOf('C')
-          if (cPos !== -1) {
-            const attached = flags.slice(cPos + 1)
-            if (attached) {
-              recordTarDir(attached)
-            } else {
-              recordTarDir(tokens[++i])
-            }
-            continue
-          }
-          if (flags.endsWith('f')) {
-            i += 1
-            continue
-          }
-        }
       }
       if (
         SEARCH_COMMANDS.has(cmdBase) &&
@@ -217,18 +141,9 @@ export function extractRecursiveDirOperands(
       }
       continue
     }
-    positionals.push(cmdBase === 'tar' ? resolveTarOperand(tarDir, tok) : tok)
+    positionals.push(tok)
   }
 
-  if (cmdBase === 'tar') {
-    if (tarMode === 'extract') {
-      if (positionals.length > 0) {
-        return positionals.map((target) => ({ target, allowMissing: true }))
-      }
-      return [{ target: tarDir || '.', allowMissing: false }]
-    }
-    return positionals.map((target) => ({ target, allowMissing: false }))
-  }
   if (SEARCH_COMMANDS.has(cmdBase)) {
     const paths = hasExplicitPattern ? positionals : positionals.slice(1)
     return paths.length > 0

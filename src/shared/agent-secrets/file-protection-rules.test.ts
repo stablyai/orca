@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -151,12 +152,21 @@ describe('file-protection-rules', () => {
       'function f { cat apps/api/.env; }; f',
       'coproc job { cat apps/api/.env; }',
       "env -S 'cat apps/api/.env'",
-      'rm -f {.env,.env.example}'
+      'rm -f {.env,.env.example}',
+      'cat apps/api/.e\\\nnv',
+      'cat "apps/api/.e\\\nnv"'
     ]) {
       expect(
         evaluateAgentToolFileAccess('Bash', { command: cmd }, DEFAULT_FILE_PROTECTION_RULES).allowed
       ).toBe(false)
     }
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: "cat 'apps/api/.e\\\nnv'" },
+        DEFAULT_FILE_PROTECTION_RULES
+      ).allowed
+    ).toBe(true)
   })
 
   it('blocks recursive shell without cwd, prefix-scoped descendants, deep incomplete scans, and directory searches', async () => {
@@ -267,18 +277,69 @@ describe('file-protection-rules', () => {
         root
       ).allowed
     ).toBe(false)
+    const tarStage = path.join(root, 'tar-stage')
+    await fs.mkdir(path.join(tarStage, 'nested'), { recursive: true })
+    await fs.mkdir(path.join(tarStage, 'secretdir'), { recursive: true })
+    await fs.writeFile(path.join(tarStage, 'report.txt'), 'ok')
+    await fs.writeFile(path.join(tarStage, 'nested', 'ok.txt'), 'ok')
+    await fs.writeFile(path.join(tarStage, 'nested', 'private.txt'), 'secret')
+    await fs.writeFile(path.join(tarStage, 'secretdir', '.env'), 'SECRET=1')
+    execFileSync(
+      'tar',
+      ['-cf', path.join(root, 'backup.tar'), '-C', tarStage, 'report.txt', 'nested', 'secretdir'],
+      { stdio: 'ignore' }
+    )
+    const tarRules = [
+      ...rules,
+      { id: 'clean-priv', pattern: 'clean/private.txt', mode: 'soft-scrub' as const, enabled: true }
+    ]
+
     expect(
-      evaluateAgentToolFileAccess('Bash', { command: 'tar -xf backup.tar -C config' }, rules, root)
+      evaluateAgentToolFileAccess('Bash', { command: 'tar -xf missing.tar -C config' }, rules, root)
         .allowed
     ).toBe(false)
     expect(
       evaluateAgentToolFileAccess(
         'Bash',
         { command: 'tar -xf backup.tar -C clean report.txt' },
-        rules,
+        tarRules,
         root
       ).allowed
     ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'tar -xf backup.tar --strip-components=1 -C clean nested/ok.txt' },
+        tarRules,
+        root
+      ).allowed
+    ).toBe(true)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: 'tar -xf backup.tar --strip-components=1 -C clean nested/private.txt' },
+        tarRules,
+        root
+      ).allowed
+    ).toBe(false)
+    expect(
+      evaluateAgentToolFileAccess(
+        'Bash',
+        { command: "tar -xf backup.tar --transform='s/report.txt/.env/' -C clean report.txt" },
+        tarRules,
+        root
+      ).allowed
+    ).toBe(false)
+    const tarDirDecision = evaluateAgentToolFileAccess(
+      'Bash',
+      { command: 'tar -xf backup.tar -C clean secretdir' },
+      tarRules,
+      root
+    )
+    expect(tarDirDecision.allowed).toBe(false)
+    if (!tarDirDecision.allowed) {
+      expect(tarDirDecision.target).toBe('clean/secretdir/.env')
+    }
     expect(
       evaluateAgentToolFileAccess(
         'Bash',
@@ -288,10 +349,20 @@ describe('file-protection-rules', () => {
       ).allowed
     ).toBe(false)
     await fs.mkdir(path.join(root, 'notes #1'), { recursive: true })
-    await fs.writeFile(path.join(root, 'notes #1', '.env'), 'SECRET=1')
     expect(
       evaluateAgentToolFileAccess('Bash', { command: 'rg TOKEN notes\\ #1' }, rules, root).allowed
-    ).toBe(false)
+    ).toBe(true)
+    await fs.writeFile(path.join(root, 'notes #1', '.env'), 'SECRET=1')
+    const hashDirDecision = evaluateAgentToolFileAccess(
+      'Bash',
+      { command: 'rg TOKEN notes\\ #1' },
+      rules,
+      root
+    )
+    expect(hashDirDecision.allowed).toBe(false)
+    if (!hashDirDecision.allowed) {
+      expect(hashDirDecision.target).toBe('notes #1/.env')
+    }
     if (process.platform !== 'win32') {
       await fs.mkdir(path.join(root, 'logs:archive'), { recursive: true })
       await fs.writeFile(path.join(root, 'logs:archive', '.env'), 'SECRET=1')

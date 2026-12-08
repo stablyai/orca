@@ -22,16 +22,10 @@ const FILE_TOOL_NAMES = new Set(
     ' '
   )
 )
-
 const SEARCH_FILE_TOOLS = new Set(['grep', 'grep_search', 'glob', 'find_by_name'])
-const DIR_MUTATION_FILE_TOOLS = new Set([
-  'delete_file',
-  'remove_file',
-  'move_file',
-  'rename_file',
-  'copy_file'
-])
-
+const DIR_MUTATION_FILE_TOOLS = new Set(
+  'delete_file remove_file move_file rename_file copy_file'.split(' ')
+)
 const SHELL_TOOL_NAMES = new Set('bash shell run_command execute_command terminal exec'.split(' '))
 
 const FILE_INPUT_KEYS =
@@ -154,11 +148,9 @@ export function evaluateAgentToolFileAccess(
       return { allowed: true }
     }
     const parsed = splitShellSegments(commandStr)
-    if (parsed.unreliable) {
-      const fallbackDeny = scanCommandTextFallback(commandStr, activeRules)
-      if (fallbackDeny) {
-        return fallbackDeny
-      }
+    const fallbackDeny = parsed.unreliable ? scanCommandTextFallback(commandStr, activeRules) : null
+    if (fallbackDeny) {
+      return fallbackDeny
     }
     const segments = [...parsed.segments]
     for (let segIdx = 0; segIdx < segments.length && segIdx < MAX_SHELL_SEGMENTS; segIdx += 1) {
@@ -217,11 +209,11 @@ export function evaluateAgentToolFileAccess(
         if (cFlagIdx !== -1 && tokens[cFlagIdx + 1]) {
           const nested = splitShellSegments(tokens[cFlagIdx + 1]!)
           segments.push(...nested.segments)
-          if (nested.unreliable) {
-            const fallbackDeny = scanCommandTextFallback(tokens[cFlagIdx + 1]!, activeRules)
-            if (fallbackDeny) {
-              return fallbackDeny
-            }
+          const nestedFallback = nested.unreliable
+            ? scanCommandTextFallback(tokens[cFlagIdx + 1]!, activeRules)
+            : null
+          if (nestedFallback) {
+            return nestedFallback
           }
           nestedBodyIdx = cFlagIdx + 1
         }
@@ -268,7 +260,16 @@ export function evaluateAgentToolFileAccess(
         }
       }
       if (isRecursive) {
-        for (const operand of extractRecursiveDirOperands(cmdBase, tokens, cmdIdx)) {
+        for (const operand of extractRecursiveDirOperands(cmdBase, tokens, cmdIdx, effectiveCwd)) {
+          if (operand.denyReason) {
+            return {
+              allowed: false,
+              mode: protectiveRule.mode === 'hard' ? 'hard' : 'soft-scrub',
+              rule: protectiveRule,
+              target: operand.target,
+              reason: operand.denyReason
+            }
+          }
           const block = inspectDirectoryOperandSync({
             rawTarget: operand.target,
             cwd: effectiveCwd,
