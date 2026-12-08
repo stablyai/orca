@@ -19,7 +19,8 @@ import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/a
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
 import { RateLimitService } from './rate-limit-service'
-import { MIN_REFETCH_MS } from './service-types'
+import { INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS } from './service-inactive-antigravity'
+import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
 
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -123,8 +124,8 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
     rateLimits,
     getVault: () => vault,
     getWriteCount: () => writeCount,
-    setActiveCredential: (next: string | null) => {
-      current = next
+    setActiveCredential: (n: string | null) => {
+      current = n
     }
   }
 }
@@ -176,32 +177,38 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     })
 
     try {
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      const firstPass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      await vi.waitFor(() => expect(order).toEqual(['bob']))
+      // Staggered by 1.5 s before probing the next account.
+      await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS - 100)
+      expect(order).toEqual(['bob'])
+      await vi.advanceTimersByTimeAsync(100)
+      await firstPass
       expect(order).toEqual(['bob', 'carol'])
       expect(maxConcurrent).toBe(1)
       expect(harness.getWriteCount()).toBe(1)
 
       const state = await harness.rateLimits.getState()
-      expect(
-        state.antigravityAccounts?.find((a) => a.accountId === 'bob')?.rateLimits?.weekly
-          ?.usedPercent
-      ).toBe(25)
-      expect(
-        state.antigravityAccounts?.find((a) => a.accountId === 'carol')?.rateLimits?.weekly
-          ?.usedPercent
-      ).toBe(40)
+      const pct = (id: string) =>
+        state.antigravityAccounts?.find((a) => a.accountId === id)?.rateLimits?.weekly?.usedPercent
+      expect([pct('bob'), pct('carol')]).toEqual([25, 40])
 
-      // Within 5 min floor: no reads happen while tracked is still active.
-      vi.advanceTimersByTime(MIN_REFETCH_MS - 1_000)
+      // Hard 60 s minimum per account holds even when force=true.
       vi.mocked(fetchInactiveAntigravityAccountUsage).mockClear()
+      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+      expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+
+      // Past 60 s but within 5 min: non-forced open still skips; forced refresh reads.
+      vi.advanceTimersByTime(INACTIVE_FETCH_DEBOUNCE_MS + 1_000)
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
     } finally {
       releaseTracked()
     }
 
-    // Explicit refresh skips the 5 min floor (and tracked is now released).
-    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    const forcedPass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS * 3)
+    await forcedPass
     expect(vi.mocked(fetchInactiveAntigravityAccountUsage).mock.calls.map(([a]) => a.id)).toEqual([
       'bob',
       'carol',
@@ -265,11 +272,9 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     })
     await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
     expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
-
     vi.advanceTimersByTime(MIN_REFETCH_MS + 60_000)
     await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
     expect(fetchInactiveAntigravityAccountUsage).toHaveBeenCalledTimes(1)
-
     vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValueOnce({
       kind: 'ok',
       limits: antigravityOk(30),
@@ -300,7 +305,9 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
       return { kind: 'ok', limits: antigravityOk(50), refreshedCredentials: daveWrongRefresh }
     })
 
-    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    const casPass = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS * 3)
+    await casPass
     const vault = harness.getVault()
     expect(vault.accounts.find((a) => a.id === 'bob')?.credentials).toBe(bobRefreshed)
     expect(vault.accounts.find((a) => a.id === 'carol')?.credentials).toBe(carol.credentials)
@@ -373,11 +380,12 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     await vi.waitFor(() => expect(events).toEqual(['inactive:bob']))
     const activeRun = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
     releaseBob()
+    await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS)
     await Promise.all([inactiveRun, activeRun])
-
     expect(events).toEqual(['inactive:bob', 'inactive:carol', 'active'])
 
     // Reverse ordering: active running -> inactive parks -> second active queues (no deadlock).
+    vi.advanceTimersByTime(INACTIVE_FETCH_DEBOUNCE_MS + 1_000)
     events.length = 0
     vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
       events.push(`inactive:${account.id}`)
@@ -397,9 +405,12 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     })
     const active1 = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
     await vi.waitFor(() => expect(events).toEqual(['active:1']))
-    const inactive2 = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
-    const active2 = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    const [inactive2, active2] = [
+      harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true),
+      harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    ]
     releaseActive()
+    await vi.advanceTimersByTimeAsync(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS * 2)
     await Promise.all([active1, active2, inactive2])
     expect(events).toEqual(['active:1', 'active:2', 'inactive:bob', 'inactive:carol'])
   })

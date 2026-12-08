@@ -1,5 +1,6 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type {
   AntigravityAccountUsage,
   RateLimitRuntimeTarget
@@ -17,7 +18,9 @@ import {
 import { antigravityCommandName } from '../providers/antigravity/antigravity-usage-command'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
 import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
-import { MIN_REFETCH_MS } from './service-types'
+import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
+
+export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 
 export type InactiveAntigravityQueueHost = {
   state: {
@@ -116,15 +119,12 @@ async function runInactiveAntigravityPass(
     if (pendingUpdates.length === 0) {
       return
     }
-    const batch = pendingUpdates.splice(0)
     lastFlushAt = Date.now()
-    try {
-      const updated = await recorder.recordInactiveReadings!(target, batch)
-      if (updated && !isCancelled()) {
-        host.publishAccounts(updated, targetKey)
-      }
-    } catch {
-      // Best-effort flush; next open retries if vault write failed.
+    const updated = await recorder.recordInactiveReadings!(target, pendingUpdates.splice(0)).catch(
+      () => null
+    )
+    if (updated && !isCancelled()) {
+      host.publishAccounts(updated, targetKey)
     }
   }
   const waitActiveIdle = async (): Promise<boolean> => {
@@ -144,70 +144,69 @@ async function runInactiveAntigravityPass(
     }
     const currentIds = new Set(snapshot.accounts.map((a) => a.id))
     for (const map of [host.state.signInHolds, host.state.lastReadAt]) {
-      for (const key of map.keys()) {
+      map.forEach((_, key) => {
         if (!currentIds.has(key)) {
           map.delete(key)
         }
-      }
+      })
     }
-    if (snapshot.accounts.length === 0) {
-      return
-    }
-
     const now = Date.now()
     const skipActiveId =
       snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
     const eligible = snapshot.accounts.filter((account) => {
-      if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (
+        account.id === skipActiveId ||
+        AGY_HOST_SELECTION.hasTrackedProcess(account.id) ||
+        !isEligibleInactiveAntigravityCredential(account.credentials)
+      ) {
         return false
       }
-      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
-        return false
-      }
-      if (force) {
-        return true
-      }
-      const heldCredentials = host.state.signInHolds.get(account.id)
-      if (heldCredentials === account.credentials) {
-        return false
-      }
-      if (heldCredentials !== undefined) {
-        host.state.signInHolds.delete(account.id)
+      if (!force) {
+        const held = host.state.signInHolds.get(account.id)
+        if (held === account.credentials) {
+          return false
+        }
+        if (held !== undefined) {
+          host.state.signInHolds.delete(account.id)
+        }
       }
       const lastReadAt = Math.max(
         account.storedReadingUpdatedAt ?? Number.NEGATIVE_INFINITY,
         host.state.lastReadAt.get(account.id) ?? Number.NEGATIVE_INFINITY
       )
       const elapsed = now - lastReadAt
-      return elapsed < 0 || elapsed >= MIN_REFETCH_MS
+      // Hard 60 s floor per account even on explicit Refresh; 5 min floor on popover open.
+      return elapsed < 0 || elapsed >= (force ? INACTIVE_FETCH_DEBOUNCE_MS : MIN_REFETCH_MS)
     })
-    if (eligible.length === 0) {
-      return
-    }
-
-    const runner = await prepareHostAntigravityRunner(antigravityCommandName(), {
-      networkProxySettings: host.networkProxySettings(),
-      signal
-    })
-    if (!runner || isCancelled()) {
-      return
-    }
-    const version = await runner.verifyVersion()
+    const runner =
+      eligible.length === 0
+        ? null
+        : await prepareHostAntigravityRunner(antigravityCommandName(), {
+            networkProxySettings: host.networkProxySettings(),
+            signal
+          })
+    const version = runner && !isCancelled() ? await runner.verifyVersion() : null
     if (
-      !version.supported ||
+      !runner ||
+      !version?.supported ||
       !hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION) ||
       isCancelled()
     ) {
       return
     }
 
+    let staggerNext = false
     for (const account of eligible) {
+      if (staggerNext) {
+        await delayUnlessAborted(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS, signal)
+      }
       if (isCancelled() || (await waitActiveIdle())) {
         break
       }
       if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         continue
       }
+      staggerNext = true
       try {
         const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal })
         if (outcome.kind === 'unsupported-runtime' || isCancelled()) {
