@@ -36,6 +36,7 @@ import {
 import { buildDiffEditorHideUnchangedOptions } from './diff-editor-hide-unchanged-options'
 import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restore'
 import { useDiffEditorRegistration } from '../review/diff-navigation-context'
+import { diffNoteOrigin } from '../review/diff-note-origin'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from '../../monaco/monaco-surface-insets'
@@ -151,8 +152,7 @@ export default function DiffViewer({
       const result = await (commentOwner
         ? addDiffComment(commentOwner, {
             worktreeId,
-            filePath: propsRef.current.relativePath,
-            source: 'diff',
+            ...diffNoteOrigin(noteSource, relativePath, propsRef.current.relativePath),
             startLine,
             lineNumber,
             body,
@@ -166,7 +166,7 @@ export default function DiffViewer({
       }
       return Boolean(result)
     },
-    [commentOwner, addDiffComment, onAddLineComment, worktreeId]
+    [commentOwner, addDiffComment, noteSource, onAddLineComment, relativePath, worktreeId]
   )
 
   // Only local diffs can edit notes; gate the decorator on a valid comment target.

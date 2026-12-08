@@ -2,6 +2,11 @@
 export type DiffCommentSource = 'diff' | 'markdown'
 export type DiffReviewScope = 'unstaged' | 'staged' | 'branch'
 
+export type ReviewedCommit = Readonly<{
+  commitOid: string
+  parentOid: string | null
+}>
+
 export type MobileDiffReviewFileState = {
   key: string
   filePath: string
@@ -39,6 +44,7 @@ export type DiffComment = {
   scope?: DiffReviewScope
   oldPath?: string
   diffIdentity?: string
+  reviewedCommit?: ReviewedCommit
   // Reserved for future "comments on the original side" — always 'modified' in v1.
   side: 'modified'
 }

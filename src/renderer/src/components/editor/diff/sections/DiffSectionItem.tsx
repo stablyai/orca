@@ -19,6 +19,7 @@ import { useDiffSectionLayoutMetrics } from './useDiffSectionLayoutMetrics'
 import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
 import { useDiffSectionFallbackCleanup } from './useDiffSectionFallbackCleanup'
 import { submitDiffSectionComment } from './diff-section-comment-submit'
+import { diffNoteOrigin } from '../review/diff-note-origin'
 import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
@@ -115,7 +116,8 @@ export function DiffSectionItem({
     }): Promise<boolean> => {
       return submitDiffSectionComment({
         owner: commentOwner,
-        addDiffComment,
+        addDiffComment: (owner, note) =>
+          addDiffComment(owner, { ...note, ...diffNoteOrigin(noteSource, section.path) }),
         body,
         onAddLineComment,
         target: { lineNumber, startLine },
@@ -123,7 +125,7 @@ export function DiffSectionItem({
         worktreeId
       })
     },
-    [commentOwner, addDiffComment, onAddLineComment, section, worktreeId]
+    [commentOwner, addDiffComment, noteSource, onAddLineComment, section, worktreeId]
   )
 
   useDiffCommentDecorator({
