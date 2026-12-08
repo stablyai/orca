@@ -8,6 +8,7 @@ import { createTestStore } from '../../testing/app-store-test-fixture'
 import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { subscribeWorkspaceTabHistory } from '../../../app-shell/WorkspaceTabHistoryGate'
 import { registerSettingsLeaveGuard } from '../../../components/settings/page/settings-leave-guard'
 import { applyWorktreeNavViewEntry } from '../../../lib/workspace/activation/worktree-nav-view-history-replay'
 import { useSettingsHistory } from '../../../components/settings/page/use-settings-history'
@@ -163,6 +164,47 @@ describe('app navigation history', () => {
       expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
     } finally {
       useAppStore.setState(prev, true)
+    }
+  })
+
+  it('records tab switches across regular git worktrees and folder workspaces while ignoring closes, replay, and workspace switches', () => {
+    const { store } = historyStore([OTHER, WT])
+    const termTab = makeTab(WT, 'term-1', 'terminal')
+    const browserTab = makeTab(WT, 'browser-1', 'browser')
+    const otherTab = makeTab(OTHER, 'other-1', 'terminal')
+    store.setState({ activeWorktreeId: WT, activeView: 'terminal' })
+    setWorkspaceTabs(store, WT, [termTab, browserTab], 'term-1')
+    setWorkspaceTabs(store, OTHER, [otherTab], 'other-1')
+
+    const unsubscribe = subscribeWorkspaceTabHistory(store)
+    try {
+      // Switching from terminal tab to browser tab in a regular git worktree records both.
+      setWorkspaceTabs(store, WT, [termTab, browserTab], 'browser-1')
+      // Reopening the workspace already shown at a tab is not another step.
+      store.getState().recordWorktreeVisit(WT)
+      expect(store.getState().worktreeNavHistory).toEqual([
+        OTHER,
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'term-1' },
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'browser-1' }
+      ])
+
+      // Replay does not append.
+      store.setState({ isNavigatingHistory: true })
+      setWorkspaceTabs(store, WT, [termTab, browserTab], 'term-1')
+      store.setState({ isNavigatingHistory: false })
+
+      // Closing the active tab moves to the remaining tab without recording a step.
+      setWorkspaceTabs(store, WT, [browserTab], 'browser-1')
+
+      // Switching to a different workspace does not record a workspace-tab switch.
+      store.setState({ activeWorktreeId: OTHER })
+      expect(store.getState().worktreeNavHistory).toEqual([
+        OTHER,
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'term-1' },
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'browser-1' }
+      ])
+    } finally {
+      unsubscribe()
     }
   })
 
