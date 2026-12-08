@@ -201,7 +201,7 @@ export function UsageTrendChart({
             return null
           }
           const opacity = hasHighlight ? 0.2 : 1
-          const dottedOpacity = hasHighlight ? 0.15 : 0.85
+          const dottedOpacity = hasHighlight ? 0.15 : 1
           return (
             <g key={line.id} data-usage-trend-account={line.id}>
               {line.dottedPoints.length > 1 ? (
