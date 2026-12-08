@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { BotFoldMove } from '../../../shared/ui-chrome/bot-fold-carryover'
 import type {
   ProjectMembershipInput,
   WorkspaceMembershipRoots
@@ -60,6 +61,8 @@ export type WindowOwnershipWindowPort = {
   broadcastChanged(snapshot: WindowOwnershipSnapshot): void
   sendMoved(windowKey: string, notice: OwnershipMovedNotice): void
   sendMoveFailed(windowKey: string, notice: OwnershipMoveFailedNotice): void
+  /** Carry per-bot sidebar fold state across windows before closing sources or broadcasting claims. */
+  onBotMovesCommitted?(moves: readonly BotFoldMove[]): void
   getBounds(windowKey: string): WindowBoundsRect | null
   listRegisteredWindowKeys(): readonly string[]
 }

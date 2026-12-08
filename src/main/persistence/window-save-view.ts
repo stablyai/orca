@@ -17,6 +17,7 @@ import {
   withoutLayoutSessionFields
 } from '../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../shared/workspace-layout/layout-fallback-counters'
 import { nameBasedLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WorkspaceLayoutModel } from '../../shared/workspace-layout/workspace-layout-model'
 import {
@@ -78,6 +79,9 @@ function storedWithViewRecord(
   const context = nameBasedLoadContext()
   const tied = tieWorkspaces([stored], record.workspaces, [], { adaptiveCap: true })
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
+  if (!slice) {
+    recordLayoutFallback('window_view_save.whole_partition_load')
+  }
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
   // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
   const joined = saveWorkspaceLayout({

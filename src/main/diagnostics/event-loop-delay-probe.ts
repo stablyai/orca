@@ -3,6 +3,7 @@ import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import { createLayoutFallbackWindowTracker } from '../../shared/workspace-layout/layout-fallback-counters'
 import { subscribeSystemPowerLifecycle } from '../power/system-power-lifecycle'
 import {
   describeSyncCall,
@@ -90,6 +91,8 @@ export type EventLoopStallSummaryOptions = {
   canReport?: () => boolean
   /** The sync call that ran longest past the due time each tick passes to reset. */
   syncCalls?: { longest: () => SyncCallRecord | null; reset: (nextTickDueAtMs: number) => void }
+  /** Called at every window boundary (including quiet windows) so per-window deltas stay scoped. */
+  onWindowReset?: () => void
 }
 
 export function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -197,6 +200,7 @@ export function createEventLoopStallSummary(
       idleTickMaxCpuMs = 0
       longGapStartedAtMs = undefined
       longGapSyncCall = undefined
+      options.onWindowReset?.()
       return intervalMs
     },
     // System sleep stops timers without blocking the loop; never count it as a stall.
@@ -218,11 +222,11 @@ function mainThreadCpuMs(): number {
   return (user + system) / 1_000
 }
 
-function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
+function traceStallWindow(kind: EventLoopDelayWindow['process'], read?: () => object | undefined) {
   return (window: EventLoopStallWindow): void => {
     startSpan('eventLoop.stalls', {
       attributes: {
-        'eventLoop.process': processKind,
+        'eventLoop.process': kind,
         'eventLoop.windowMs': window.windowMs,
         'eventLoop.maxGapMs': window.maxGapMs,
         'eventLoop.maxGapCpuMs': window.maxGapCpuMs,
@@ -248,6 +252,7 @@ function traceStallWindow(processKind: EventLoopDelayWindow['process']) {
               'eventLoop.longGapSyncCallMs': Math.round(window.longGapSyncCall.durationMs)
             }
           : {}),
+        ...read?.(),
         // A busy machine starves main without main doing anything; Windows reports no load average.
         ...(process.platform === 'win32' ? {} : { 'host.loadAvg1m': loadavg()[0] })
       }
@@ -305,6 +310,7 @@ export function startEventLoopDelayProbe(
   const delayReport = isEventLoopDelayProbeEnabled(env)
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
+  const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
   const stallSummary =
     processKind === 'main'
       ? createEventLoopStallSummary(
@@ -312,9 +318,10 @@ export function startEventLoopDelayProbe(
           {
             ...MAIN_STALL_SUMMARY,
             ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
-            syncCalls: { longest: longestSyncCall, reset: resetSyncCalls }
+            syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+            onWindowReset: fallbacks?.reset
           },
-          traceStallWindow(processKind)
+          traceStallWindow(processKind, fallbacks?.readSpanAttributes)
         )
       : null
   if (!delayReport && !stallSummary) {
