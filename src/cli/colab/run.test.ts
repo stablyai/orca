@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { parseUsage } from '../../shared/colab/accounts'
 import { listRuns, readResult, saveRun } from '../../shared/colab/history'
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, it } from 'vitest'
@@ -18,6 +18,25 @@ it('keeps workspace files inside the selected root across platforms and director
     expect(() => workspacePath('outputs\\..\\private.txt')).toThrow()
     expect(() => workspacePath('C:\\private.txt')).toThrow()
     expect(workspacePath('data/test set.csv')).toBe('data/test set.csv')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('never redirects a literal POSIX backslash to a different file', async () => {
+  if (process.platform === 'win32') {
+    expect(workspacePath('nested\\train.py')).toBe('nested/train.py')
+    return
+  }
+  const root = await mkdtemp(path.join(tmpdir(), 'orca-colab-path-'))
+  try {
+    await mkdir(path.join(root, 'nested'))
+    await writeFile(path.join(root, 'nested', 'train.py'), 'nested')
+    await writeFile(path.join(root, 'nested\\train.py'), 'literal')
+    await expect(inputFile(root, 'nested\\train.py')).rejects.toThrow('literal backslash')
+    expect(await inputFile(root, 'nested/train.py')).toBe(
+      await realpath(path.join(root, 'nested', 'train.py'))
+    )
   } finally {
     await rm(root, { recursive: true, force: true })
   }
