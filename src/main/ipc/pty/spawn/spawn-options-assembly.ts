@@ -23,6 +23,8 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { claudeBashEditDiffDefaultEnv } from '../../../claude/configuration/claude-bash-edit-diff-default'
+import { defaultClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -123,6 +125,13 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
+  const claudeEnv = { ...process.env, ...env }
+  // A WSL guest's Claude folder is known only for a launch Orca prepared.
+  const claudeConfigDir =
+    input.codexRuntime === 'wsl' ? input.claudeAuth?.configDir : defaultClaudeConfigDir(claudeEnv)
+  if (claudeConfigDir) {
+    Object.assign(env, await claudeBashEditDiffDefaultEnv(claudeEnv, claudeConfigDir))
+  }
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
     command: openCodeLaunch.command,
