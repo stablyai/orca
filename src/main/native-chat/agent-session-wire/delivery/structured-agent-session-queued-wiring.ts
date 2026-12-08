@@ -114,22 +114,32 @@ export function wireStructuredAgentSessionQueuedMessages(
   /** Sessions with a republish waiting in their lane: more wakes before it runs add nothing. */
   const republishing = new Set<string>()
   /** Publish the queue again and look for work: what it can hand over may have changed with no write. */
-  const refresh = (sessionId: string) => {
-    if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
-      republishing.add(sessionId)
-      void context()
-        .serialize(sessionId, async () => {
-          // Off before publishing: a wake during it queues one more, so none is lost.
-          republishing.delete(sessionId)
-          const journal = sessions.get(sessionId)?.journal
-          if (journal) {
-            republish(context(), sessionId, journal)
-          }
-        })
-        .catch(() => republishing.delete(sessionId))
+  const refresh = Object.assign(
+    (sessionId: string) => {
+      if (sessions.get(sessionId)?.journal && !republishing.has(sessionId)) {
+        republishing.add(sessionId)
+        void context()
+          .serialize(sessionId, async () => {
+            // Off before publishing: a wake during it queues one more, so none is lost.
+            republishing.delete(sessionId)
+            const journal = sessions.get(sessionId)?.journal
+            if (journal) {
+              republish(context(), sessionId, journal)
+            }
+          })
+          .catch(() => republishing.delete(sessionId))
+      }
+      drain.schedule(sessionId)
+    },
+    {
+      /** Refresh, wait for the scheduled drain to claim any ready card, and stay in flight through delivery. */
+      andDeliver: async (sessionId: string): Promise<void> => {
+        refresh(sessionId)
+        await context().serialize(sessionId, async () => {})
+        await context().awaitDelivery?.(sessionId)
+      }
     }
-    drain.schedule(sessionId)
-  }
+  )
   return {
     drain,
     refresh,
