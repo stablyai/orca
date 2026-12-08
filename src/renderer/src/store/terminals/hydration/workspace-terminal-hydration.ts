@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
+import { hasKnownRepoCatalog } from '../../repos/saved-host-catalog-rows'
 import {
   markFullWorkspaceHydration,
   targetScopedWorkspaceHydrationPatch,
@@ -56,7 +57,8 @@ export function createWorkspaceTerminalHydrationActions(
         const runtimeSessionPlaceholders = buildRuntimeSessionPlaceholders({
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
-          worktreesByRepo: priorWorktreesByRepo
+          worktreesByRepo: priorWorktreesByRepo,
+          isRepoCatalogKnown: (hostId) => hasKnownRepoCatalog(get, hostId)
         })
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           {
@@ -184,8 +186,11 @@ export function createWorkspaceTerminalHydrationActions(
           activeWorkspaceExecutionHostId,
           activeTabId,
           activeTabIdByWorktree,
-          restoredRuntimeHostIdByWorkspaceSessionKey:
+          // A stale binding (its host lacks the project) is dropped, so it is not written back.
+          restoredRuntimeHostIdByWorkspaceSessionKey: withoutSessionKeys(
             options?.runtimeHostIdByWorkspaceSessionKey ?? {},
+            runtimeSessionPlaceholders.staleSessionKeys
+          ),
           // Mid-session SSH pulls omit the shadow; clearing it would lose co-claimant rows needed by the next write.
           ...(options?.contestedHostWorkspaceSessions
             ? { contestedHostWorkspaceSessions: options.contestedHostWorkspaceSessions }
@@ -261,4 +266,15 @@ export function createWorkspaceTerminalHydrationActions(
       }
     }
   }
+}
+
+function withoutSessionKeys<T>(
+  byKey: Record<string, T>,
+  keys: readonly string[]
+): Record<string, T> {
+  if (keys.length === 0) {
+    return byKey
+  }
+  const dropped = new Set(keys)
+  return Object.fromEntries(Object.entries(byKey).filter(([key]) => !dropped.has(key)))
 }

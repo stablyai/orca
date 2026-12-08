@@ -29,15 +29,21 @@ function runtimePlaceholderOwner(
 export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
-  worktreesByRepo
+  worktreesByRepo,
+  isRepoCatalogKnown = () => false
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
+  /** The host's whole project list is in `repos` (live, or its saved last answer). */
+  isRepoCatalogKnown?: (hostId: ExecutionHostId) => boolean
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
+  /** Session keys whose host no longer has their project: their bindings are not restored. */
+  staleSessionKeys: string[]
 } {
+  const staleSessionKeys: string[] = []
   // Hydration writes these directly; copy only on change to avoid rerendering every whole-array/map selector.
   let nextRepos: readonly Repo[] = repos
   let nextWorktreesByRepo = worktreesByRepo
@@ -55,6 +61,17 @@ export function buildRuntimeSessionPlaceholders({
     // Strip ::workspace:<uuid> so Git receives a real cwd.
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
     if (!parsed) {
+      continue
+    }
+    // A host whose list is known and lacks the project no longer has it (a replaced WSL distro):
+    // its old session must not bring back a row for it (an `addedAt: 0` ghost).
+    if (
+      isRepoCatalogKnown(hostId) &&
+      !nextRepos.some(
+        (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
+      )
+    ) {
+      staleSessionKeys.push(workspaceSessionKey)
       continue
     }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
@@ -103,5 +120,5 @@ export function buildRuntimeSessionPlaceholders({
       nextWorktreesByRepo === worktreesByRepo ? { ...worktreesByRepo } : nextWorktreesByRepo
     nextWorktreesByRepo[parsed.repoId] = [...current, placeholder]
   }
-  return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo }
+  return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo, staleSessionKeys }
 }
