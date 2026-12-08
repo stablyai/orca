@@ -328,10 +328,11 @@ export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'mai
 /**
  * Concurrent agent-resume wave: actually launches 20 sleeping local agent panes (real PTY spawns, NOT recordOnly)
  * against stubbed agent commands (settings.agentCmdOverrides) so no real claude/codex CLIs or API quotas are touched.
- * - layoutOwner='main': concurrent layout.apply { type: 'wake' } without recordOnly (triggers runLayoutPaneStarts -> daemon PTY spawns)
- *   and polls until ptyIdsByLeafId binds back in the renderer.
- * - layoutOwner='window': concurrent window.api.pty.spawn with the same stubbed resume command + layout binding +
- *   clearSleepingAgentSession + 300ms debounce flush (stops at spawn reply + debounce).
+ * Both paths use spawnIntent='user-resume' (same TerminalSpawnGate pacing) and the same stop point:
+ * all 20 panes bound in terminalLayoutsByTabId, followed by 5 worktree activations, paint,
+ * and a symmetrical 300ms persistence settle.
+ * - layoutOwner='main': concurrent layout.apply { type: 'wake' } without recordOnly (triggers runLayoutPaneStarts -> daemon PTY spawns with spawnIntent='user-resume').
+ * - layoutOwner='window': concurrent window.api.pty.spawn with spawnIntent='user-resume' + layout binding + clearSleepingAgentSession.
  */
 export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
@@ -361,9 +362,20 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
       }
 
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const countBound = () => {
+        const cur = store.getState();
+        let bound = 0;
+        for (const rec of wave) {
+          const leafId = rec.paneKey.slice(rec.tabId.length + 1);
+          if (cur.terminalLayoutsByTabId?.[rec.tabId]?.ptyIdsByLeafId?.[leafId]) {
+            bound += 1;
+          }
+        }
+        return bound;
+      };
+
       const t0 = performance.now();
       let succeeded = 0;
-      let launchedPtys = 0;
 
       if (useMainLayout) {
         const replies = await Promise.all(
@@ -383,21 +395,6 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
         );
         for (const r of replies) {
           if (r?.ok && r?.result?.ok !== false) succeeded += 1;
-        }
-        // Poll until main's restored-pane starter binds all spawned PTYs into terminalLayoutsByTabId.
-        const deadline = Date.now() + 15_000;
-        while (Date.now() < deadline) {
-          const cur = store.getState();
-          let bound = 0;
-          for (const rec of wave) {
-            const leafId = rec.paneKey.slice(rec.tabId.length + 1);
-            if (cur.terminalLayoutsByTabId?.[rec.tabId]?.ptyIdsByLeafId?.[leafId]) {
-              bound += 1;
-            }
-          }
-          launchedPtys = bound;
-          if (bound >= wave.length) break;
-          await new Promise((r) => setTimeout(r, 150));
         }
       } else {
         const results = await Promise.all(
@@ -420,6 +417,7 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
               launchAgent: rec.agent,
               resumeProviderSession: rec.providerSession,
               resumeOrigin: 'saved',
+              spawnIntent: 'user-resume',
               initiallyHidden: true
             }).catch(() => null);
             if (spawned?.id) {
@@ -431,27 +429,34 @@ export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } =
           })
         );
         for (const id of results) {
-          if (id) {
-            succeeded += 1;
-            launchedPtys += 1;
-          }
+          if (id) succeeded += 1;
         }
-        // Wait past the 150ms session-write debounce so switch-off persistence lands inside the window.
-        await new Promise((r) => setTimeout(r, 300));
       }
+
+      // Shared stop condition: wait until all resumed panes are bound in terminalLayoutsByTabId.
+      let launchedPtys = countBound();
+      const bindDeadline = Date.now() + 25_000;
+      while (launchedPtys < wave.length && Date.now() < bindDeadline) {
+        await new Promise((r) => setTimeout(r, 50));
+        launchedPtys = countBound();
+      }
+      const bindMs = Math.round(performance.now() - t0);
 
       for (const rec of wave.slice(0, 5)) {
         store.getState().setActiveWorktree(rec.worktreeId);
         await new Promise((r) => requestAnimationFrame(r));
       }
       await waitPaint();
+      // Symmetrical post-wave settle (exceeds the 150ms switch-off session-write debounce).
       await new Promise((r) => setTimeout(r, 300));
       return {
         mode,
+        spawnIntent: 'user-resume',
         stubbed: true,
         waveSize: wave.length,
         succeeded,
         launchedPtys,
+        bindMs,
         waveMs: Math.round(performance.now() - t0)
       };
     })()`,
