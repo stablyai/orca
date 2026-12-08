@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react'
 import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { arrayMove, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useTranslate } from '@/i18n/use-translate'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { AccountTiersSnapshot } from '../../../../../../shared/agent-accounts/account-tier-snapshot'
 import { accountTierRank } from '../../../../../../shared/agent-accounts/account-tier-order'
 import {
   applyProviderAccountViewOrder,
@@ -60,40 +57,18 @@ function ProviderAccountTiers({
   const t = useTranslate()
   const claude = provider === 'claude'
   const state = claude ? model.claudeAccounts : model.codexAccounts
-  const visible = claude ? model.visibleClaudeAccounts : model.visibleCodexAccounts
+  // The switch only moves between this host's own accounts, so WSL accounts take no tier.
+  const visible = (claude ? model.visibleClaudeAccounts : model.visibleCodexAccounts).filter(
+    (account) =>
+      ('authMethod' in account ? account.managedAuthRuntime : account.managedHomeRuntime) !== 'wsl'
+  )
   const activeId = state.activeAccountIdsByRuntime
     ? state.activeAccountIdsByRuntime.host
     : state.activeAccountId
-  const liveUsage = claude ? model.claudeAccountUsage : model.codexAccountUsage
   const config = value.providerAccountTiers?.[provider] ?? EMPTY_TIERS
   const savedOrder = value.providerAccountOrder?.[provider]
   const reserveAllowed = value.reserveAllowed?.[provider] === true
-  const [snapshot, setSnapshot] = useState<AccountTiersSnapshot[typeof provider]>()
-  const owner = model.accountOwner
   const { pausedAccounts } = model
-  useEffect(() => {
-    if (!config.tiers.length) {
-      return
-    }
-    const request = new AbortController()
-    void callRuntimeRpc<AccountTiersSnapshot>(
-      owner,
-      'accounts.tiers',
-      { provider },
-      { signal: request.signal, background: true }
-    )
-      .then((result) => {
-        if (!request.signal.aborted) {
-          setSnapshot(result[provider])
-        }
-      })
-      .catch(() => {
-        if (!request.signal.aborted) {
-          setSnapshot(undefined)
-        }
-      })
-    return () => request.abort()
-  }, [owner, provider, config, liveUsage, activeId, pausedAccounts, reserveAllowed])
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   if (!visible.length && !config.tiers.length) {
     return null
@@ -191,7 +166,6 @@ function ProviderAccountTiers({
                 <section key={tierDropId(tier?.id ?? null)} className="pb-2">
                   <AccountTierHeader
                     tier={tier}
-                    burn={snapshot?.burn.find((entry) => entry.tier?.id === tier?.id)}
                     active={accounts.some(({ id }) => id === activeId)}
                     saving={saving}
                     reserveAllowed={reserveAllowed}

@@ -1,5 +1,3 @@
-import { isAccountInReserve } from '../../shared/agent-accounts/account-tier-order'
-import type { AccountTiers } from '../../shared/settings/provider-account-tiers'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
@@ -7,11 +5,14 @@ import type {
   RateLimitRuntimeTarget
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
+import { accountsAfterInOrder } from '../../shared/agent-accounts/next-account-in-order'
+import { normalizeProviderAccountOrder } from '../../shared/agent-accounts/provider-account-order'
 import { cutCooldownResetAt } from '../../shared/settings/host-owned-settings'
 import { readAgyConversationBackend } from './agy-conversation-backend'
-import type { StoredAntigravityAccount } from './native-account-store'
+import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
-import { storedAntigravityReading } from './native-account-usage-schema'
+import { antigravityOAuthGrant, storedAntigravityReading } from './native-account-usage-schema'
+import { pickAutomaticSwitchSkipReason } from '../providers/accounts/automatic-switch-reason'
 
 export type AgyQuotaGroup = 'gemini' | '3p' | 'all'
 
@@ -100,44 +101,72 @@ export function isAgyCredentialSignedIn(
   )
 }
 
+export function readAgySwitchBackups(
+  vault: AntigravityAccountVault,
+  parse: (credentials: StoredAntigravityAccount['credentials']) => AntigravityNativeCredential,
+  paused: ReadonlySet<string>,
+  now: number
+) {
+  const source = !vault.pendingAutomaticSelection
+    ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
+    : undefined
+  if (!source || !vault.selectedAccountId) {
+    return undefined
+  }
+  let sourceGrant: string | undefined
+  try {
+    sourceGrant = antigravityOAuthGrant(parse(source.credentials))
+  } catch {
+    return undefined
+  }
+  const backups: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential }[] = []
+  const flags = { paused: false, notSignedIn: false }
+  const ordered = normalizeProviderAccountOrder(vault.accounts, vault.accountOrder)
+  for (const account of accountsAfterInOrder(ordered, vault.selectedAccountId)) {
+    if (source.subject && source.subject === account.subject) {
+      continue
+    }
+    if (paused.has(account.id)) {
+      flags.paused = true
+      continue
+    }
+    try {
+      const parsed = parse(account.credentials)
+      const grant = antigravityOAuthGrant(parsed)
+      if (sourceGrant && grant && sourceGrant === grant) {
+        continue
+      }
+      if (account.updatedAt > (account.signedOutAt ?? -1) && isAgyCredentialSignedIn(parsed, now)) {
+        backups.push({ account, parsed })
+      } else {
+        flags.notSignedIn = true
+      }
+    } catch {
+      flags.notSignedIn = true
+    }
+  }
+  const noBackupReason = pickAutomaticSwitchSkipReason(flags)
+  return { selectedAccountId: vault.selectedAccountId, backups, noBackupReason }
+}
+
 export function pickAgySwitchCandidate(
   backups: readonly { account: StoredAntigravityAccount }[],
   cooldowns: Readonly<Record<string, number>> | undefined,
   group: AgyQuotaGroup,
   target: RateLimitRuntimeTarget,
   now: number,
-  staleMs: number,
-  tierPolicy?: { tiers: AccountTiers; reserveAllowed: boolean }
-): { accountId: string; label: string; reserveCrunch?: true } | undefined {
-  let allPrimarySpent = true
+  staleMs: number
+): { accountId: string; label: string } | undefined {
   for (const { account } of backups) {
-    const reserve = isAccountInReserve(tierPolicy?.tiers, account.id)
-    if (reserve && !tierPolicy?.reserveAllowed && !allPrimarySpent) {
+    if (isAgyAccountCoolingDown(cooldowns, account.id, group, now)) {
       continue
     }
-    const reading = storedAntigravityReading(account, target)
-    if (
-      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
-      agyReadingVetoesGroup(reading, group, now, staleMs)
-    ) {
-      continue
-    }
-    if (!reserve) {
-      allPrimarySpent = false
-    }
-    if (
-      tierPolicy &&
-      (reading?.status !== 'ok' ||
-        reading.error !== null ||
-        now - reading.updatedAt > staleMs ||
-        !reading.buckets?.some((bucket) => matchesQuotaGroup(bucket, group)))
-    ) {
+    if (agyReadingVetoesGroup(storedAntigravityReading(account, target), group, now, staleMs)) {
       continue
     }
     return {
       accountId: account.id,
-      label: getOptionalEmailAccountInlineLabel(account, 'Google account'),
-      ...(reserve && !tierPolicy?.reserveAllowed ? { reserveCrunch: true } : {})
+      label: getOptionalEmailAccountInlineLabel(account, 'Google account')
     }
   }
   return undefined
@@ -269,23 +298,17 @@ export function agyReadingVetoesGroup(
   ) {
     return false
   }
-  return reading.buckets.some(
-    (bucket) =>
-      matchesQuotaGroup(bucket, group) &&
-      bucket.usedPercent >= 100 &&
-      (bucket.resetsAt === null || bucket.resetsAt > now)
-  )
-}
-
-function matchesQuotaGroup(
-  bucket: NonNullable<ProviderRateLimits['buckets']>[number],
-  group: AgyQuotaGroup
-): boolean {
-  if (group === 'all') {
-    return true
-  }
-  if (bucket.id) {
-    return bucket.id.startsWith(`${group}-`)
-  }
-  return Boolean(bucket.group && /^gemini\b/i.test(bucket.group) === (group === 'gemini'))
+  return reading.buckets.some((bucket) => {
+    const matches =
+      group === 'all'
+        ? true
+        : bucket.id
+          ? bucket.id.startsWith(`${group}-`)
+          : group === 'gemini'
+            ? /^gemini\b/i.test(bucket.group ?? '')
+            : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group))
+    return (
+      matches && bucket.usedPercent >= 100 && (bucket.resetsAt === null || bucket.resetsAt > now)
+    )
+  })
 }

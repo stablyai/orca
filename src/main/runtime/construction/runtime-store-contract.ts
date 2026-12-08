@@ -152,7 +152,6 @@ export type RuntimeStore = {
     pausedAccounts?: GlobalSettings['pausedAccounts']
     providerAccountTiers?: GlobalSettings['providerAccountTiers']
     reserveAllowed?: GlobalSettings['reserveAllowed']
-    accountCooldowns?: GlobalSettings['accountCooldowns']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']

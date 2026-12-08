@@ -1,5 +1,10 @@
 import { accountsAfterInOrder } from './next-account-in-order'
-import type { AccountTiers } from '../settings/provider-account-tiers'
+import type {
+  AccountTiers,
+  ProviderAccountTiers,
+  ReserveAllowed
+} from '../settings/provider-account-tiers'
+import type { OrderedAccountProvider } from './provider-account-order'
 
 export function accountTierRank(config: AccountTiers, accountId: string): number {
   const assigned = Object.hasOwn(config.accountTier, accountId)
@@ -28,4 +33,13 @@ export function accountSwitchCandidates<T extends { id: string }>(
         Number(isAccountInReserve(config, a.id)) - Number(isAccountInReserve(config, b.id)) ||
         accountTierRank(config, a.id) - accountTierRank(config, b.id)
     )
+}
+
+/** Changes whenever a provider's tiers or reserve switch change, so a skipped switch is retried. */
+export function accountTierStateKey(
+  settings: { providerAccountTiers?: ProviderAccountTiers; reserveAllowed?: ReserveAllowed },
+  provider: OrderedAccountProvider
+): string {
+  const tiers = settings.providerAccountTiers?.[provider]
+  return tiers ? `:${JSON.stringify(tiers)}:${settings.reserveAllowed?.[provider] === true}` : ''
 }

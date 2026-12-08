@@ -1,7 +1,7 @@
 import { useEffect, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { onAccountTiersChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -44,7 +44,7 @@ export function useAccountTierSettings(
       return
     }
     const host = toRuntimeExecutionHostId(environmentId)
-    const stopTiers = onAccountTiersChanged(retry, host)
+    const stopTiers = onAutomaticAccountSwitchChanged(retry, host)
     const stopOrder = onProviderAccountOrderChanged(retry, host)
     return () => {
       stopTiers()
@@ -69,7 +69,13 @@ export function useAccountTierSettings(
       }
       startTransition(async () => {
         if (environmentId) {
-          await update(patch).catch(() => {})
+          // Shown at once so a second edit builds on this one while the host's reply is pending.
+          const shown = {
+            providerAccountTiers: { ...value.providerAccountTiers, ...patch.providerAccountTiers },
+            reserveAllowed: { ...value.reserveAllowed, ...patch.reserveAllowed },
+            providerAccountOrder: { ...value.providerAccountOrder, ...patch.providerAccountOrder }
+          }
+          await update(patch, shown).catch(() => {})
         } else {
           try {
             await model.updateSettingsOrThrow(patch)

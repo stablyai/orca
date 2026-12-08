@@ -1,6 +1,5 @@
 import { getStatus } from '../../git/source-control/status/status-read'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
-import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { GitStatusResult } from '../../../shared/git/status/git-status-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
@@ -11,10 +10,14 @@ import {
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   readWorkspaceCleanupMergeEvidence,
+  readWorkspaceCleanupUnpushedCommitCount,
   type WorkspaceCleanupRepoRefs
 } from './workspace-cleanup-merge-evidence'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { isMissingPrunableWorktreeRegistration } from '../../workspaces/removal/worktree-prunable-git-file'
 import {
   hasWorktreeAtRiskLocalFiles,
   type WorktreeAtRiskLocalFiles
@@ -39,7 +42,11 @@ export type WorkspaceCleanupGitEvidence = {
   checkedAt: number | null
   dirtyFileCount?: number | null
   merge?: WorkspaceCleanupMergeEvidence
+  headOnRemote?: boolean
   atRiskLocalFiles: WorktreeAtRiskLocalFiles | null
+  /** Live branch ref from `git status` (`''` when detached); absent when Git was not read. */
+  branch?: string
+  missingCheckout?: boolean
   blockers: WorkspaceCleanupBlocker[]
 }
 
@@ -69,12 +76,17 @@ export type WorkspaceCleanupLocalGitEvidence = {
   checkedAt: number
   dirtyFileCount: number | null
   atRiskLocalFiles: WorktreeAtRiskLocalFiles
+  /** Live branch ref from `git status` (`''` when detached). */
+  branch?: string
+  missingCheckout?: boolean
 }
 
 /** Reads that depend on other refs: the base, coordinator, review and remotes. */
 export type WorkspaceCleanupRefGitEvidence = {
   merge?: WorkspaceCleanupMergeEvidence
   unpushed: 'unpushed-commits' | 'unknown-base' | null
+  /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
+  headOnRemote?: boolean
 }
 
 export type WorkspaceCleanupGitEvidenceHalves = {
@@ -120,7 +132,8 @@ async function readGitEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  readHalves: WorkspaceCleanupGitEvidenceReader = readBothHalves
+  readHalves: WorkspaceCleanupGitEvidenceReader = readBothHalves,
+  localGitOptions?: LocalProjectWorktreeGitOptions
 ): Promise<WorkspaceCleanupGitEvidence> {
   const route = resolveWorkspaceCleanupWorktreeGitRoute(repoRoute, worktree, repo)
   if (route.kind === 'host-mismatch') {
@@ -135,7 +148,7 @@ async function readGitEvidence(
     return gitStatusErrorEvidence()
   }
   const halves = await readHalves({
-    readLocal: () => readLocalGitEvidence(worktree, repo, signal),
+    readLocal: () => readLocalGitEvidence(worktree, repo, signal, localGitOptions),
     readRefs: (local) =>
       readRefGitEvidence(worktree, repo, prCache, repoRefs, local, signal, coordinatorBranch)
   })
@@ -153,9 +166,38 @@ function gitStatusErrorEvidence(): WorkspaceCleanupGitEvidence {
 async function readLocalGitEvidence(
   worktree: Worktree,
   repo: Repo,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  localGitOptions: LocalProjectWorktreeGitOptions | undefined
 ): Promise<WorkspaceCleanupLocalGitEvidence | null> {
   const checkedAt = Date.now()
+  if (worktree.prunable === true && !isFolderRepo(repo)) {
+    let missing: boolean
+    try {
+      missing = await withWorkspaceCleanupTimeout(
+        () => isMissingPrunableWorktreeRegistration(worktree, localGitOptions),
+        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+        'Timed out checking missing worktree path.',
+        signal
+      )
+    } catch (error) {
+      if (error instanceof WorkspaceCleanupScanCancelledError) {
+        throw error
+      }
+      return null
+    }
+    if (!missing) {
+      return null
+    }
+    return {
+      clean: true,
+      upstreamAhead: null,
+      upstreamBehind: null,
+      checkedAt,
+      dirtyFileCount: 0,
+      atRiskLocalFiles: { count: 0, samplePaths: [], complete: true },
+      missingCheckout: true
+    }
+  }
   const sharedLinkPaths = getWorktreeSharedLinkPaths(repo)
   let status: GitStatusResult
   try {
@@ -186,7 +228,8 @@ async function readLocalGitEvidence(
     upstreamBehind: hasUpstream ? behind : null,
     checkedAt,
     dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
-    atRiskLocalFiles: await readCleanupAtRiskLocalFiles(worktree, repo, signal)
+    atRiskLocalFiles: await readCleanupAtRiskLocalFiles(worktree, repo, signal),
+    branch: status.branch ?? ''
   }
 }
 
@@ -199,13 +242,15 @@ async function readRefGitEvidence(
   signal: AbortSignal | undefined,
   coordinatorBranch: string | null | undefined
 ): Promise<WorkspaceCleanupRefGitEvidence> {
+  const missingCheckout = local.missingCheckout === true
   const merge = await readWorkspaceCleanupMergeEvidence(
     worktree,
     repo,
     prCache,
     repoRefs,
     signal,
-    coordinatorBranch
+    coordinatorBranch,
+    missingCheckout ? { missingCheckout: true } : undefined
   )
   const mergeField = merge ? { merge } : {}
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
@@ -219,7 +264,13 @@ async function readRefGitEvidence(
     return { ...mergeField, unpushed: null }
   }
   // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
-  const unpushedCommitCount = await readUnpushedCommitCount(worktree, signal)
+  const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
+    worktree,
+    repo,
+    repoRefs,
+    missingCheckout,
+    signal
+  )
   return {
     ...mergeField,
     unpushed:
@@ -227,7 +278,8 @@ async function readRefGitEvidence(
         ? 'unknown-base'
         : unpushedCommitCount > 0
           ? 'unpushed-commits'
-          : null
+          : null,
+    ...(unpushedCommitCount === 0 ? { headOnRemote: true } : {})
   }
 }
 
@@ -235,16 +287,11 @@ function combineGitEvidence({
   local,
   refs
 }: WorkspaceCleanupGitEvidenceHalves): WorkspaceCleanupGitEvidence {
-  const blockers: WorkspaceCleanupBlocker[] = []
-  if (!local.clean) {
-    blockers.push('dirty-files')
-  }
-  if (refs.unpushed) {
-    blockers.push(refs.unpushed)
-  }
-  if (hasWorktreeAtRiskLocalFiles(local.atRiskLocalFiles)) {
-    blockers.push('ignored-files')
-  }
+  const blockers: WorkspaceCleanupBlocker[] = [
+    ...(local.clean ? [] : (['dirty-files'] as const)),
+    ...(refs.unpushed ? [refs.unpushed] : []),
+    ...(hasWorktreeAtRiskLocalFiles(local.atRiskLocalFiles) ? (['ignored-files'] as const) : [])
+  ]
   return {
     clean: local.clean,
     upstreamAhead: local.upstreamAhead,
@@ -252,7 +299,10 @@ function combineGitEvidence({
     checkedAt: local.checkedAt,
     dirtyFileCount: local.dirtyFileCount,
     ...(refs.merge ? { merge: refs.merge } : {}),
+    ...(refs.headOnRemote ? { headOnRemote: true } : {}),
     atRiskLocalFiles: local.atRiskLocalFiles,
+    ...(local.branch !== undefined ? { branch: local.branch } : {}),
+    ...(local.missingCheckout ? { missingCheckout: true } : {}),
     blockers
   }
 }
@@ -272,30 +322,5 @@ async function readCleanupAtRiskLocalFiles(
   } catch (error) {
     throwIfWorkspaceCleanupScanAborted(signal)
     throw error
-  }
-}
-
-async function readUnpushedCommitCount(
-  worktree: Worktree,
-  signal?: AbortSignal
-): Promise<number | null> {
-  try {
-    const result = await withWorkspaceCleanupTimeout(
-      (signal) =>
-        gitExecFileAsync(['rev-list', '--count', 'HEAD', '--not', '--remotes'], {
-          cwd: worktree.path,
-          signal
-        }),
-      WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
-      'Timed out checking unpushed commits.',
-      signal
-    )
-    const count = Number.parseInt(result.stdout.trim(), 10)
-    return Number.isFinite(count) ? count : null
-  } catch (error) {
-    if (error instanceof WorkspaceCleanupScanCancelledError) {
-      throw error
-    }
-    return null
   }
 }

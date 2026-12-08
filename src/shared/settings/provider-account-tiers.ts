@@ -1,14 +1,17 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import type { AutomaticAccountSwitchProvider } from './host-owned-settings'
+import {
+  ORDERED_ACCOUNT_PROVIDERS,
+  type OrderedAccountProvider
+} from '../agent-accounts/provider-account-order'
 
 export type ProviderAccountTier = { id: string; name: string; reserve: boolean }
 export type AccountTiers = {
   tiers: ProviderAccountTier[]
   accountTier: Record<string, string>
 }
-export type ProviderAccountTiers = Partial<Record<AutomaticAccountSwitchProvider, AccountTiers>>
-export type ReserveAllowed = Partial<Record<AutomaticAccountSwitchProvider, boolean>>
+export type ProviderAccountTiers = Partial<Record<OrderedAccountProvider, AccountTiers>>
+export type ReserveAllowed = Partial<Record<OrderedAccountProvider, boolean>>
 
 export const AccountTierSchema = lazyZodSchema(() =>
   z.strictObject({
@@ -23,7 +26,7 @@ export const AccountTiersSchema = lazyZodSchema(() =>
     accountTier: z.record(z.string().min(1), z.string().min(1))
   })
 )
-export const TierProviderSchema = lazyZodSchema(() => z.enum(['claude', 'codex', 'antigravity']))
+const TierProviderSchema = lazyZodSchema(() => z.enum(ORDERED_ACCOUNT_PROVIDERS))
 export const ProviderAccountTiersSchema = lazyZodSchema(() =>
   z.partialRecord(TierProviderSchema, AccountTiersSchema)
 )

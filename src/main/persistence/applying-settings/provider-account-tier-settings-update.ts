@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../shared/settings/host-owned-settings'
+import { ORDERED_ACCOUNT_PROVIDERS } from '../../../shared/agent-accounts/provider-account-order'
 import {
   normalizeProviderAccountTiers,
   normalizeReserveAllowed
@@ -22,7 +22,7 @@ export function applyProviderAccountTierSettingsUpdate(
       key === 'providerAccountTiers'
         ? normalizeProviderAccountTiers(patch)
         : normalizeReserveAllowed(patch)
-    for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    for (const provider of ORDERED_ACCOUNT_PROVIDERS) {
       if (
         !Object.hasOwn(patch, provider) ||
         isDeepStrictEqual(stored[provider], normalized[provider])

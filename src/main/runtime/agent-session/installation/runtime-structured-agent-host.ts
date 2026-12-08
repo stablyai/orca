@@ -26,12 +26,18 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../sess
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
-import { usageLimitAccountSources, withSavedAccounts } from './usage-limit-account-usage'
+import {
+  usageLimitAccountSources,
+  usageLimitAutoContinueSwitchDeps,
+  withSavedAccounts
+} from './usage-limit-account-usage'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import {
@@ -39,6 +45,7 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
+import { accountTierStateKey } from '../../../../shared/agent-accounts/account-tier-order'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
 import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type {
@@ -148,11 +155,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         .map(([key]) => key)
         .sort()
         .join(',')
-      const tiers = settings().providerAccountTiers?.[provider]
-      const tierState = tiers
-        ? `:${JSON.stringify(tiers)}:${settings().reserveAllowed?.[provider] === true}`
-        : ''
-      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}${tierState}`
+      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
     }
     const managedAdapter = (
       provider: OrderedAccountProvider,
@@ -162,7 +165,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       label,
       after: () => automaticAccountSwitchAfter(settings(), provider),
       idle: () => this.accounts.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
-      stateKey: (now) => stateKey(provider, now),
+      stateKey: (now) => stateKey(provider, now, accountTierStateKey(settings(), provider)),
       switch: async (input) => {
         const selection = this.accounts.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
@@ -185,6 +188,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
               store.updateSettings?.(patch)
             },
             rateLimits: this.accounts.usageRateLimits(),
+            liveAccountHomes: () =>
+              liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
+            markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
             now: Date.now,
             launchEnv: () => ({
               ...process.env,
@@ -254,7 +260,11 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         ].map((adapter) => [adapter.provider, adapter])
       )
     return {
-      isEnabled: () => settings().nativeChatAutoContinueAfterUsageLimit === true,
+      ...usageLimitAutoContinueSwitchDeps(
+        () => this.requireStore().getSettings(),
+        () => this.accounts.usageRateLimits(),
+        (patch) => this.requireStore().updateSettings?.(patch)
+      ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (workspaceId, hostId) =>

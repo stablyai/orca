@@ -1,9 +1,8 @@
 import { useId, useState } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { Ellipsis } from 'lucide-react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { AccountTierBurn } from '../../../../../../shared/agent-accounts/account-tier-burn'
 import type { ProviderAccountTier } from '../../../../../../shared/settings/provider-account-tiers'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -74,7 +73,6 @@ export const tierDropId = (tierId: string | null): string =>
 
 export function AccountTierHeader({
   tier,
-  burn,
   active,
   saving,
   reserveAllowed,
@@ -85,7 +83,6 @@ export function AccountTierHeader({
   moveDown
 }: {
   tier: ProviderAccountTier | null
-  burn: AccountTierBurn | undefined
   active: boolean
   saving: boolean
   reserveAllowed: boolean
@@ -96,7 +93,6 @@ export function AccountTierHeader({
   moveDown?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const locale = useIntlLocale()
   const { setNodeRef, isOver } = useDroppable({
     id: tierDropId(tier?.id ?? null),
     disabled: saving
@@ -110,50 +106,13 @@ export function AccountTierHeader({
           isOver && 'bg-accent'
         )}
       >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-            {tier?.name ?? t('accounts.tiers.unassigned', 'Unassigned')}
-            {tier?.reserve && (
-              <Badge variant="secondary">{t('accounts.tiers.reserve', 'Reserve')}</Badge>
-            )}
-            {active && tier?.reserve && (
-              <Badge variant="outline">{t('accounts.tiers.reserveActive', 'Reserve active')}</Badge>
-            )}
-            {burn?.orderBreach && (
-              <Badge variant="outline">
-                {t('accounts.tiers.orderBreach', 'Higher tier has room')}
-              </Badge>
-            )}
-          </div>
-          {burn && (
-            <p className="text-xs text-muted-foreground">
-              {t('accounts.tiers.usable', '{{usable}} of {{total}} usable', {
-                usable: burn.usable,
-                total: burn.total
-              })}
-              {burn.weeklyUsedPercent !== null && (
-                <>
-                  {' '}
-                  ·{' '}
-                  {t('accounts.tiers.weekUsed', 'week {{percent}}% used', {
-                    percent: burn.weeklyUsedPercent
-                  })}
-                </>
-              )}
-              {burn.nextResetAt !== null && (
-                <>
-                  {' '}
-                  ·{' '}
-                  {t('accounts.tiers.nextReset', 'next reset {{time}}', {
-                    time: new Intl.DateTimeFormat(locale, {
-                      weekday: 'short',
-                      hour: 'numeric',
-                      minute: '2-digit'
-                    }).format(burn.nextResetAt)
-                  })}
-                </>
-              )}
-            </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
+          {tier?.name ?? t('accounts.tiers.unassigned', 'Unassigned')}
+          {tier?.reserve && (
+            <Badge variant="secondary">{t('accounts.tiers.reserve', 'Reserve')}</Badge>
+          )}
+          {active && tier?.reserve && (
+            <Badge variant="outline">{t('accounts.tiers.reserveActive', 'Reserve active')}</Badge>
           )}
         </div>
         {tier && (
