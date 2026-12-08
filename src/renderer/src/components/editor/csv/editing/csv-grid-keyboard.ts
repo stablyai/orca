@@ -2,7 +2,12 @@ import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { isShortcutLetterKey } from '../../../../../../shared/keybindings/input-key-identities'
+import {
+  isShortcutLetterKey,
+  type ShortcutLetter
+} from '../../../../../../shared/keybindings/input-key-identities'
+
+const CSV_GRID_CLIPBOARD_LETTERS: readonly ShortcutLetter[] = ['c', 'v', 'a']
 
 export function csvGridKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -49,7 +54,9 @@ export function csvGridKeyDown(
   const platform = getShortcutPlatform()
   const modifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
   const letter = modifier
-    ? ['c', 'v', 'a'].find((candidate) => isShortcutLetterKey(event, candidate, platform))
+    ? CSV_GRID_CLIPBOARD_LETTERS.find((candidate) =>
+        isShortcutLetterKey(event, candidate, platform)
+      )
     : undefined
   if (letter) {
     event.preventDefault()
