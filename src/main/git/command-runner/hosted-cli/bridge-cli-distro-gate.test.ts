@@ -194,10 +194,18 @@ describe('bridge gh/glab per-distro cap', () => {
         withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
       )
       const remaining: number[] = []
-      const late = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 30_000 }, async (ms) => {
-        remaining.push(ms)
-      })
-      const stuck = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 5_000 }, async () => 'never')
+      const late = withBridgeCliDistroSlot(
+        FEDORA,
+        { timeoutMs: 30_000, urgent: true },
+        async (ms) => {
+          remaining.push(ms)
+        }
+      )
+      const stuck = withBridgeCliDistroSlot(
+        FEDORA,
+        { timeoutMs: 5_000, urgent: true },
+        async () => 'never'
+      )
       const stuckResult = expect(stuck).rejects.toThrow('wsl.exe timed out.')
       await vi.advanceTimersByTimeAsync(5_000)
       await stuckResult
@@ -224,9 +232,13 @@ describe('bridge gh/glab per-distro cap', () => {
         withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
       )
       const launched: string[] = []
-      const short = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 10_000 }, async () => {
-        launched.push('short')
-      })
+      const short = withBridgeCliDistroSlot(
+        FEDORA,
+        { timeoutMs: 10_000, urgent: true },
+        async () => {
+          launched.push('short')
+        }
+      )
       const shortResult = expect(short).rejects.toThrow('wsl.exe timed out.')
       const next = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
         launched.push('next')
@@ -238,6 +250,34 @@ describe('bridge gh/glab per-distro cap', () => {
       await shortResult
       await next
       expect(launched).toEqual(['next'])
+      holders[1].resolve()
+      await held[1]
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lets a queued read outwait its deadline without failing, then gives it the full deadline', async () => {
+    const FEDORA = freshDistro()
+    vi.useFakeTimers()
+    try {
+      const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+        Promise.withResolvers<void>()
+      )
+      const held = holders.map((h) =>
+        withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+      )
+      const budgets: number[] = []
+      const read = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 30_000 }, async (ms) => {
+        budgets.push(ms)
+        return 'read'
+      })
+      // A refocus burst: the read stays queued past its own 30s deadline.
+      await vi.advanceTimersByTimeAsync(45_000)
+      holders[0].resolve()
+      await held[0]
+      await expect(read).resolves.toBe('read')
+      expect(budgets).toEqual([30_000])
       holders[1].resolve()
       await held[1]
     } finally {

@@ -9,9 +9,9 @@ const gates = new Map<string, Gate>()
 type GatedCommand = { binary: string; wsl: { distro: string } | null }
 type GateOptions = {
   signal?: AbortSignal
-  /** The caller's deadline; time spent queued counts toward it. */
+  /** The caller's deadline. Writes count queue time toward it; reads start it at launch. */
   timeoutMs: number
-  /** Writes (a user's `gh pr create`) queue ahead of background reads. */
+  /** Writes (a user's `gh pr create`) queue ahead of reads and keep their deadline while queued. */
   urgent?: boolean
 }
 
@@ -38,7 +38,11 @@ function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): P
       reject(error)
     }
     const onAbort = (): void => leave(createAbortError())
-    const deadline = setTimeout(() => leave(queueTimeoutError(command)), options.timeoutMs)
+    // Reads never time out in the queue: a refocus burst would otherwise fail and back off the
+    // last polls, while each running call stays bounded by its own deadline.
+    const deadline = options.urgent
+      ? setTimeout(() => leave(queueTimeoutError(command)), options.timeoutMs)
+      : undefined
     const cleanup = (): void => {
       clearTimeout(deadline)
       options.signal?.removeEventListener('abort', onAbort)
@@ -56,8 +60,7 @@ function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): P
   })
 }
 
-/** Runs `run` at once off the bridge; bridge calls wait for one of the distro's slots. `run`
- *  receives what is left of the caller's deadline after any queue wait. */
+// Off the bridge `run` starts at once; bridge calls wait for a slot, and `run` gets the deadline left.
 export async function withBridgeCliDistroSlot<T>(
   command: GatedCommand,
   options: GateOptions,
@@ -78,7 +81,9 @@ export async function withBridgeCliDistroSlot<T>(
     gate.active++
   }
   try {
-    const remainingMs = options.timeoutMs - (Date.now() - startedAt)
+    const remainingMs = options.urgent
+      ? options.timeoutMs - (Date.now() - startedAt)
+      : options.timeoutMs
     // A launch with a sliver of deadline left would only add a leaked wslhost.exe.
     if (queued && remainingMs < BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS) {
       throw queueTimeoutError(command)
