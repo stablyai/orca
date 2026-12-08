@@ -40,7 +40,9 @@ export function formatBotChats(result: BotChatsResult, now = Date.now()): string
   }
   const address = botAddressArgument(result.bot)
   return [
-    ...(result.claudeAccount ? [`Every chat runs on Claude account: ${result.claudeAccount}`] : []),
+    ...(result.claudeAccount
+      ? [`Claude chats run on Claude account: ${result.claudeAccount}`]
+      : []),
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",

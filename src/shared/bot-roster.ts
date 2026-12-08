@@ -167,7 +167,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
-    ...(entry.claudeAccount ? [`  Claude account: ${entry.claudeAccount}`] : []),
+    ...(entry.claudeAccount ? [`  Claude account: ${JSON.stringify(entry.claudeAccount)}`] : []),
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')
 }
