@@ -195,7 +195,9 @@ export function claudeStructuredLaunchPart(
       },
       linkedRoot: external ? null : linked.root
     })
-    const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
+    const permission = claudeStructuredPermissionOptions(
+      external ? 'ask' : (basis.permissionMode ?? 'ask')
+    )
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
     const { hasTranscript } = deps

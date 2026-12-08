@@ -79,6 +79,8 @@ it('keeps private startup inputs and every tool out of external sessions, includ
     ).toBeNull()
     expect(await wiring.resolveSessionEnv(record)).toEqual({
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+      CLAUDE_CODE_ENABLE_CFC: '0',
+      CLAUDE_CODE_PLUGIN_DIRS: '',
       ENABLE_CLAUDEAI_MCP_SERVERS: 'false'
     })
     expect(await wiring.resolveSessionToolServers(record, directory, false)).toBe(
@@ -218,8 +220,7 @@ it('enforces the external boundary in final launch resolution without stripping 
     expect(external.launch.options.promptSuggestions).toBeUndefined()
     expect(external.launch.options.extraArgs).toEqual({
       'replay-user-messages': null,
-      'thinking-display': 'summarized',
-      'dangerously-skip-permissions': null
+      'thinking-display': 'summarized'
     })
     expect(external.env).toMatchObject({
       CLAUDE_CODE_ENABLE_CFC: '0',
