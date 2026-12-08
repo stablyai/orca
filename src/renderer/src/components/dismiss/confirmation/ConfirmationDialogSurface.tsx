@@ -171,7 +171,7 @@ export function ConfirmationDialogSurface({
         ) : (
           <ConfirmationHeader options={options} />
         )}
-        {options?.details}
+        <React.Fragment key={displayedRequest?.id}>{options?.details}</React.Fragment>
         {options?.fields ? (
           <div className="space-y-3">
             {options.fields.inputs.map((field, index) => (

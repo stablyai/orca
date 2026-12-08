@@ -33404,13 +33404,22 @@
     "delete": {
       "updateHost": "Update {{host}} to delete chats",
       "failed": "Couldn't delete the chat",
+      "unconfirmed": "Couldn't confirm whether the chat was deleted",
       "undone": "This can't be undone.",
       "title": "Delete this chat?",
       "descriptionHost": "Removes this chat from {{host}}. This can't be undone.",
       "action": "Delete",
       "groupRoom": "A group room's chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat",
-      "home": "A managed agent's Home Chat can't be deleted"
+      "home": "A managed agent's Home Chat can't be deleted",
+      "providerHistory": "Saved agent session",
+      "keepHistory": "Keep saved agent session",
+      "archiveHistory": "Archive saved agent session",
+      "deleteHistory": "Delete saved agent session",
+      "providerHistoryUnavailable": "The selected action is unavailable for the saved agent session.",
+      "providerHistoryPending": "Chat deleted. The saved agent session could not be fully cleaned up.",
+      "historyArchived": "Chat deleted and saved session archived",
+      "historyDeleted": "Chat and saved session deleted"
     }
   },
   "activityBar": {
