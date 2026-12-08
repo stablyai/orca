@@ -228,6 +228,41 @@ export function botGroupTurnReplyText(
   return said ? `${said}\n\n${answer}` : answer
 }
 
+function assistantMessageText(message: NativeChatMessage): string {
+  return message.role === 'assistant'
+    ? message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+    : ''
+}
+
+/** Finds the assistant message id that satisfied peer-answer deduplication when
+ *  `withBotGroupTurnAnswer` suppressed the synthetic `${operationId}:answer` row. */
+export function botGroupTurnAnswerMessageId(
+  messages: readonly NativeChatMessage[],
+  turn: Pick<BotGroupTurn, 'operationId' | 'answer'>
+): string | undefined {
+  const answer = turn.answer?.trim()
+  if (!answer || messages.some((message) => message.id === `${turn.operationId}:answer`)) {
+    return undefined
+  }
+  let lastAssistantWithText: string | undefined
+  const parts: string[] = []
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    const text = assistantMessageText(message)
+    if (!text) {
+      continue
+    }
+    lastAssistantWithText ??= message.id
+    if (holdsAnswer(text, answer)) {
+      return message.id
+    }
+    parts.unshift(text)
+  }
+  return lastAssistantWithText && holdsAnswer(parts.join('\n'), answer)
+    ? lastAssistantWithText
+    : undefined
+}
+
 /** A turn's rows as the room draws them: closed by its saved reply when the journal holds no prose,
  *  and by its answer to a member's request, unless the shown words already say it. `journalMessages`
  *  is the unfolded transcript, so prose that was folded away is not drawn again. */
@@ -236,13 +271,7 @@ export function withBotGroupTurnAnswer(
   turn: Pick<BotGroupTurn, 'operationId' | 'answer' | 'reply'>,
   journalMessages: readonly NativeChatMessage[] = messages
 ): NativeChatMessage[] {
-  const words = messages
-    .flatMap((message) =>
-      message.role === 'assistant'
-        ? message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    .join('\n')
+  const words = messages.map(assistantMessageText).filter(Boolean).join('\n')
   const reply =
     turn.reply &&
     !journalMessages.some(

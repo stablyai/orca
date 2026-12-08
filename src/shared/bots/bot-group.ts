@@ -45,6 +45,7 @@ export {
   BotGroupReplyMode,
   BotGroupReplyPreviewSchema,
   botGroupOwnerMessageBlocks,
+  botGroupTurnAnswerMessageId,
   botGroupTurnReplyText,
   withBotGroupTurnAnswer
 } from './bot-group-schema'

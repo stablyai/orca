@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isBotProseBlock } from '../../../../shared/bot-quiet-result'
-import { botGroupCompletedReply } from '../../../../shared/bots/bot-group'
+import {
+  botGroupCompletedReply,
+  botGroupTurnAnswerMessageId
+} from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { openNativeChatSubagent } from '../native-chat/subagents/native-chat-open-subagent'
@@ -32,6 +35,7 @@ export {
 export function useBotGroupTurnReveal(input: {
   operationId: string
   reply: string | null | undefined
+  answer: string | undefined
   revealReplyId: string | undefined
   subagentOpen: boolean
   expanded: boolean
@@ -39,10 +43,11 @@ export function useBotGroupTurnReveal(input: {
   projectedConversation: readonly NativeChatMessage[]
   messages: readonly NativeChatMessage[]
   slots: readonly { kind: string; message?: { id: string }; drawsMessage?: boolean }[]
-}): string | undefined {
+}): { syntheticReplyId: string | undefined; answerRowId: string | undefined } {
   const {
     operationId,
     reply,
+    answer,
     revealReplyId,
     subagentOpen,
     expanded,
@@ -60,6 +65,10 @@ export function useBotGroupTurnReveal(input: {
   )
   const syntheticReplyId =
     Boolean(reply) && !hasProjectedProse ? `${operationId}:answer` : undefined
+  const answerRowId = useMemo(
+    () => botGroupTurnAnswerMessageId(messages, { operationId, answer }),
+    [messages, operationId, answer]
+  )
   useLayoutEffect(() => {
     if (!revealReplyId || subagentOpen || expanded) {
       return
@@ -68,9 +77,11 @@ export function useBotGroupTurnReveal(input: {
     const canUseSynthetic = revealReplyId === syntheticId || syntheticReplyId === syntheticId
     const targetId = messages.some((message) => message.id === revealReplyId)
       ? revealReplyId
-      : canUseSynthetic && messages.some((message) => message.id === syntheticId)
-        ? syntheticId
-        : undefined
+      : revealReplyId === syntheticId && answerRowId
+        ? answerRowId
+        : canUseSynthetic && messages.some((message) => message.id === syntheticId)
+          ? syntheticId
+          : undefined
     if (
       targetId &&
       !slots.some(
@@ -87,9 +98,10 @@ export function useBotGroupTurnReveal(input: {
     messages,
     slots,
     operationId,
-    syntheticReplyId
+    syntheticReplyId,
+    answerRowId
   ])
-  return syntheticReplyId
+  return { syntheticReplyId, answerRowId }
 }
 
 export function useBotGroupReplyJump(

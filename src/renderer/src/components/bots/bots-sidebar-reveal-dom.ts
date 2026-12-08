@@ -89,6 +89,14 @@ export function findRevealedGroupTurnRow(
     }
   }
   const syntheticId = `${operationId}:answer`
+  if (replyId === syntheticId && turnEl.dataset.groupTurnAnswerRow) {
+    const deduped = turnEl.querySelector<HTMLElement>(
+      `[data-native-chat-assistant-message-id="${escapeAttribute(turnEl.dataset.groupTurnAnswerRow)}"]`
+    )
+    if (deduped) {
+      return deduped
+    }
+  }
   if (!allowSynthetic || turnEl.dataset.groupTurnSyntheticReply !== syntheticId) {
     return null
   }

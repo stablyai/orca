@@ -243,9 +243,10 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     () => slots.map((slot) => (slot.kind === 'message' ? { ...slot, status: undefined } : slot)),
     [slots]
   )
-  const syntheticReplyId = useBotGroupTurnReveal({
+  const { syntheticReplyId, answerRowId } = useBotGroupTurnReveal({
     operationId: turn.operationId,
     reply: turn.reply,
+    answer: turn.answer,
     revealReplyId,
     subagentOpen,
     expanded,
@@ -326,6 +327,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
         <section
           data-group-turn={turn.operationId}
           data-group-turn-synthetic-reply={syntheticReplyId}
+          data-group-turn-answer-row={answerRowId}
           data-group-bot={turn.botId}
           className="space-y-4"
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
