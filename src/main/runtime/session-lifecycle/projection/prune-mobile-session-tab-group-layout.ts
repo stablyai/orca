@@ -146,16 +146,21 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     this.hostMobileTerminalTheme.followSystemAppearance(prefersDark, onUpdated)
   }
 
+  private createPtyLookup(): MobileTerminalPtyLookup {
+    return createMobileTerminalPtyLookup(
+      {
+        getById: (ptyId) => this.ptysById.get(ptyId),
+        listAll: () => this.ptysById.values()
+      },
+      () => this.captureTerminalPaneReader(),
+      (tab) => this.getMobileTerminalPaneKey(tab)
+    )
+  }
+
   protected getMobileSessionProjectionHost(
     ptyLookup?: MobileTerminalPtyLookup
   ): RuntimeMobileSessionProjectionHost {
-    const resolvedPtyLookup =
-      ptyLookup ??
-      createMobileTerminalPtyLookup(
-        this.ptysById,
-        () => this.captureTerminalPaneReader(),
-        (tab) => this.getMobileTerminalPaneKey(tab)
-      )
+    const resolvedPtyLookup = ptyLookup ?? this.createPtyLookup()
     return {
       getRendererStatus: (paneKey) =>
         this.authoritativeWindowId ? windowStatusReplicaPool(this).get(paneKey) : undefined,
@@ -251,11 +256,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     tab: RuntimeMobileSessionTerminalTab,
     options: { allowWorktreeOnlyMatch?: boolean } = {}
   ): RuntimePtyWorktreeRecord | null {
-    return createMobileTerminalPtyLookup(
-      this.ptysById,
-      () => this.captureTerminalPaneReader(),
-      (candidate) => this.getMobileTerminalPaneKey(candidate)
-    ).findPty(worktreeId, tab, options)
+    return this.createPtyLookup().findPty(worktreeId, tab, options)
   }
 
   protected getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {

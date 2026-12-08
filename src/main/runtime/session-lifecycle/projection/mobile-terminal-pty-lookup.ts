@@ -24,9 +24,14 @@ function tabPaneIndexKey(tabId: string, paneKey: string): string {
   return `${tabId}\0${paneKey}`
 }
 
+export type MobileTerminalPtySource = {
+  getById: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
+  listAll: () => Iterable<RuntimePtyWorktreeRecord>
+}
+
 /** Captures a single main-surfaces pane reader and builds a lazy paneKey -> PTY index per slice. */
 export function createMobileTerminalPtyLookup(
-  ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>,
+  source: MobileTerminalPtySource,
   capturePaneOf: () => PtyPaneOf,
   getPaneKey: (tab: RuntimeMobileSessionTerminalTab) => string
 ): MobileTerminalPtyLookup {
@@ -43,9 +48,10 @@ export function createMobileTerminalPtyLookup(
       return byTabAndPaneKey
     }
     const index = new Map<string, IndexedPtyEntry>()
-    const reader = readPaneOf()
+    let reader: PtyPaneOf | null = null
     let order = 0
-    for (const pty of ptysById.values()) {
+    for (const pty of source.listAll()) {
+      reader ??= readPaneOf()
       const recorded = reader(pty)
       if (recorded.tabId !== null && recorded.paneKey) {
         const key = tabPaneIndexKey(recorded.tabId, recorded.paneKey)
@@ -61,12 +67,9 @@ export function createMobileTerminalPtyLookup(
 
   return {
     findPty(worktreeId, tab, options = {}) {
-      if (ptysById.size === 0) {
-        return null
-      }
       const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null
       if (snapshotPtyId) {
-        const pty = ptysById.get(snapshotPtyId)
+        const pty = source.getById(snapshotPtyId)
         if (!pty) {
           return null
         }

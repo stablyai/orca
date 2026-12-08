@@ -21,7 +21,6 @@ function paneKeyOf(tab: RuntimeMobileSessionTerminalTab): string {
 }
 
 function makeTerminalTab(
-  worktreeId: string,
   parentTabId: string,
   leafId: string,
   ptyId: string | null = null
@@ -33,9 +32,8 @@ function makeTerminalTab(
     leafId,
     title: 'Terminal',
     isActive: false,
-    ptyId,
-    worktreeId
-  } as RuntimeMobileSessionTerminalTab
+    ptyId
+  }
 }
 
 function oracleFindPty(
@@ -109,7 +107,7 @@ describe('mobile-terminal-pty-lookup scale contract (paired-client-snapshot)', (
       paneByPtyId.get(pty.ptyId) ?? { tabId: null, paneKey: null, recordedAtGraphSequence: 0 }
 
     const lookup = createMobileTerminalPtyLookup(
-      ptysById,
+      { getById: (ptyId) => ptysById.get(ptyId), listAll: () => ptysById.values() },
       () => {
         captureCalls++
         return (pty) => {
@@ -125,14 +123,13 @@ describe('mobile-terminal-pty-lookup scale contract (paired-client-snapshot)', (
       const wt = `repo::/fleet/wt-${w}`
       const leafId0 = `${(w % 18 === 0 && w < 3_600 ? w / 200 : w).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
       const tab0 = makeTerminalTab(
-        wt,
         `tab-${w}-0`,
         w % 200 === 0 && w / 200 < 18
           ? `${(w / 200).toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
           : leafId0,
         w === 9 ? 'pty-unrecorded' : w === 0 ? 'pty-0' : null
       )
-      const tab1 = makeTerminalTab(wt, `tab-${w}-1`, w === 5 ? `pane:${FIRST_PANE_ID}` : 'pane:2')
+      const tab1 = makeTerminalTab(`tab-${w}-1`, w === 5 ? `pane:${FIRST_PANE_ID}` : 'pane:2')
 
       for (const tab of [tab0, tab1]) {
         const opts = { allowWorktreeOnlyMatch: true }
