@@ -140,6 +140,14 @@ export const ProjectGroupImportNestedArgs = lazyZodSchema(() =>
       projectPaths: z.array(z.string()),
       connectionId: z.string().min(1).optional(),
       scanId: z.string().min(1).optional(),
+      mode: z.literal('project')
+    }),
+    z.object({
+      parentPath: z.string().min(1),
+      groupName: z.string().optional().default(''),
+      projectPaths: z.array(z.string()),
+      connectionId: z.string().min(1).optional(),
+      scanId: z.string().min(1).optional(),
       mode: z.literal('group')
     }),
     z.object({

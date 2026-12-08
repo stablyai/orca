@@ -3,6 +3,7 @@ import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
 } from '../../../../shared/telemetry/telemetry-settings-types'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../../shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'
@@ -43,6 +44,15 @@ export class ProfileStateStartupAuthorityError extends Error {
 export async function createProfileStateStoreForStartup(
   options: ProfileStateStartupAuthorityOptions
 ): Promise<ProfileStateStoreFactoryResult> {
+  if (
+    options.runtime === 'desktop' &&
+    options.storageAuthority === 'desktop' &&
+    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+  ) {
+    throw new Error(
+      'Desktop main must not open the profile Store when ORCA_DESKTOP_CORE_OWNER=backend'
+    )
+  }
   if (options.runtime === 'orcad' && !isProfileStateSqliteAvailable()) {
     throw new ProfileStateStartupAuthorityError()
   }
@@ -51,7 +61,7 @@ export async function createProfileStateStoreForStartup(
     options.runtime === 'desktop' && options.storageAuthority === 'desktop'
       ? getOnboardingAgentSurfaceAssignment(options.onboardingAgentSurfaceLaunch)
       : undefined
-  return createLiveProfileStateStore(
+  const result = await createLiveProfileStateStore(
     {
       ...options,
       assignOnboardingAgentSurfaceCohort
@@ -65,6 +75,16 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
+  // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
+  // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
+  if (process.platform === 'win32') {
+    await import('../../../workspaces/catalog/windows-separator-startup')
+      .then(({ rekeyWindowsSeparatorWorktreesForStartup }) =>
+        rekeyWindowsSeparatorWorktreesForStartup(result.store, options)
+      )
+      .catch((error: unknown) => console.error('[worktrees] startup re-key failed:', error))
+  }
+  return result
 }
 
 function getOnboardingAgentSurfaceAssignment(

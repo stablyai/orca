@@ -3,6 +3,8 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect, AcpModelCommandReply } from './acp-dialect'
+import { ompAsyncInputSchema, ompToolIdleWork } from './omp-idle-work'
+import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
 // Only timed foreground completion implies exit zero; service/background launches prove no exit.
@@ -28,7 +30,6 @@ const toolResultSchema = lazyZodSchema(() =>
       .optional()
   })
 )
-const asyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
 const steeringSupportSchema = lazyZodSchema(() =>
   z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )
@@ -91,7 +92,7 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     (details?.signal === undefined || details.signal === null) &&
     details?.async === undefined &&
     details?.service === undefined &&
-    !asyncInputSchema.safeParse(update.rawInput).success
+    !ompAsyncInputSchema.safeParse(update.rawInput).success
       ? 0
       : undefined)
   return {
@@ -116,11 +117,11 @@ function compactionReply(text: string): AcpCompactionReply | undefined {
 }
 
 // `/compact` (builtin-lifecycle.ts) replies "Compaction complete. Tokens: <before> -> <after> (saved <n>)."
-const COMPACTED_TOKENS = /^Compaction complete\. Tokens: \d+ -> (\d+) /
+const COMPACTED_TOKENS = /^Compaction complete\. Tokens: (\d+) -> (\d+) /
 
-function compactedContextTokens(reply: string): number | undefined {
-  const tokens = COMPACTED_TOKENS.exec(reply.trim())?.[1]
-  return tokens === undefined ? undefined : Number(tokens)
+function compactionReplyTokens(reply: string): AgentSessionCompactionTokens | undefined {
+  const tokens = COMPACTED_TOKENS.exec(reply.trim())
+  return tokens ? { tokensBefore: Number(tokens[1]), tokensAfter: Number(tokens[2]) } : undefined
 }
 
 // `/model` (builtin-modes.ts) says "Model set to p/id." only after the model and any :level apply.
@@ -160,8 +161,9 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   normalizeToolUpdate,
+  toolIdleWork: ompToolIdleWork,
   compactionReply,
-  compactedContextTokens,
+  compactionReplyTokens,
   modelCommand: {
     // #setModelById (acp-agent.ts) takes listed provider/id values only.
     refusedByOption: (error) => errorDetails(error)?.startsWith('Unknown ACP model: ') === true,

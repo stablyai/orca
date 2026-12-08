@@ -27,6 +27,7 @@ import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import { DISPATCH_DOUBT_PROVIDER_EXITED } from '../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { rejectedSendVerdict } from './external-conversation-failure'
+import { claimReportCut } from './external-conversation-report-claim'
 
 // What the journal proves about reply outbox rows (Phase 1): which cut a row is in, what its claim's
 // continuation became, and the verdict a turn carries, derived ones included.
@@ -193,52 +194,57 @@ export async function readReplyEvidence(
 
 /** A continuation about to be sent for a cut (Phase 1 §1.4): the open rows that cut proves its own,
  *  and the rows an earlier continuation this cut cut again held, become the cut's; the claim names
- *  it and the deliveries it answers, oldest first (a chain keeps its first cut's). None owed: none. */
+ *  it and the deliveries it answers, oldest first (a chain keeps its first cut's). When no outbox
+ *  row is owed, a cut report turn keeps its current non-home thread link via reportConversation. */
 export async function claimCut(
   journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   cut: JournalConnectorReplyCut,
-  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure }
+  rejectionOf: (submission: AgentJournalSubmission) => { failure?: ConnectorFailure },
+  reportConversationOf?: (sessionId: string) => { source: string; externalId: string } | undefined
 ): Promise<AgentJournalConnectorClaim | undefined> {
-  const unfilled = (await journal.read(sessionId)).filter((row) => !row.fill)
-  if (unfilled.length === 0) {
-    return undefined
-  }
-  const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
-  const members = unfilled.filter(
-    (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
-  )
-  if (members.length > 0) {
-    await journal.cut({ keys: members.map(keyOf), cut })
-  }
-  // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
-  // when the continuation is the cut send itself (A6).
-  for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-    if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
-      await journal.recut(claim, cut)
+  const rows = await journal.read(sessionId)
+  const unfilled = rows.filter((row) => !row.fill)
+  if (unfilled.length > 0) {
+    const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
+    const members = unfilled.filter(
+      (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
+    )
+    if (members.length > 0) {
+      await journal.cut({ keys: members.map(keyOf), cut })
+    }
+    // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
+    // when the continuation is the cut send itself (A6).
+    for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
+      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+        await journal.recut(claim, cut)
+      }
+    }
+    const owed = (await journal.read(sessionId)).filter(
+      (row) => !row.fill && row.cut?.turnId === cut.turnId && row.claimMessageId === undefined
+    )
+    if (owed.length > 0) {
+      // A cut continuation's own claim already names its deliveries in their order.
+      const chained = view.cutOpener(cut.turnId)
+      const origin =
+        chained?.body.kind === 'message' && chained.body.connectorClaim?.origin.length
+          ? chained.body.connectorClaim.origin
+          : owed
+              .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
+              .sort((a, b) => a.at - b.at)
+              .map(({ row }) => ({
+                account: row.account,
+                conversation: row.conversation,
+                deliveryId: row.deliveryId
+              }))
+      return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
     }
   }
-  const owed = (await journal.read(sessionId)).filter(
-    (row) => !row.fill && row.cut?.turnId === cut.turnId && row.claimMessageId === undefined
+  const filledTurnIds = new Set(
+    rows.flatMap((row) => (row.fill?.turnItemId ? [row.fill.turnItemId] : []))
   )
-  if (owed.length === 0) {
-    return undefined
-  }
-  // A cut continuation's own claim already names its deliveries in their order.
-  const chained = view.cutOpener(cut.turnId)
-  const origin =
-    chained?.body.kind === 'message' && chained.body.connectorClaim
-      ? chained.body.connectorClaim.origin
-      : owed
-          .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
-          .sort((a, b) => a.at - b.at)
-          .map(({ row }) => ({
-            account: row.account,
-            conversation: row.conversation,
-            deliveryId: row.deliveryId
-          }))
-  return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
+  return claimReportCut(chat, sessionId, cut, filledTurnIds, reportConversationOf)
 }
 
 const names = (stamps: readonly AgentJournalConnectorDelivery[]) => (row: Unfilled) =>

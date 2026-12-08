@@ -20,9 +20,10 @@ export type LoginShellEnvironmentCapture = {
 }
 
 type CachedEnvironment = {
-  /** The last good result: a fallback stays only until a capture replaces it. */
+  /** The last good result: a process-env fallback stays only until a capture replaces it. */
   last?: LoginShellEnvironmentCapture
-  lastStartedAt: number
+  /** 0 process env, 1 fallback-shell capture, 2 primary-shell capture; a lower rank never replaces a higher one. */
+  lastRank: 0 | 1 | 2
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
   running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
@@ -51,7 +52,7 @@ function cachedEnvironment(key: string): CachedEnvironment {
     environmentCache.delete(oldest)
     cacheRevision++
   }
-  const entry: CachedEnvironment = { attemptedAt: -Infinity, lastStartedAt: -Infinity }
+  const entry: CachedEnvironment = { attemptedAt: -Infinity, lastRank: 0 }
   environmentCache.set(key, entry)
   return entry
 }
@@ -225,12 +226,14 @@ export function captureLoginShellEnvironment(
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
         spawnShellAndReadEnvironment(probeShell, probeEnv, options.timeoutMs))
+    let fromFallbackShell = false
     const capture = spawner(shell, probeEnv)
       .then(async (environment): Promise<LoginShellEnvironmentCapture> => {
         const captured = environment ?? (fallback ? await spawner(fallback, probeEnv) : null)
         if (!captured) {
           return fellBack
         }
+        fromFallbackShell = !environment
         return {
           status: 'captured',
           env: fromLaunchPath ? keepOrcaPathEntries(captured, env) : captured
@@ -246,9 +249,10 @@ export function captureLoginShellEnvironment(
         return
       }
       entry.attemptedAt = startedAt
-      if (result.status === 'captured' || entry.last?.status !== 'captured') {
+      const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
+      if (rank >= entry.lastRank) {
         entry.last = result
-        entry.lastStartedAt = startedAt
+        entry.lastRank = rank
         cacheRevision++
       }
     })
@@ -263,7 +267,7 @@ export function captureLoginShellEnvironment(
       return running.capture
     }
     // Strictly later: a same-millisecond run may predate the request.
-    return last && entry.lastStartedAt > options.startedAfter ? Promise.resolve(last) : run()
+    return last && entry.attemptedAt > options.startedAfter ? Promise.resolve(last) : run()
   }
   if (!last) {
     return running?.capture ?? run()

@@ -5,12 +5,16 @@ import type { NativeChatEmptyStateCopy } from '../../../../../../src/shared/nati
 import { isRootAgentJournalItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import { stripNoiseMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-noise'
 import { nativeChatStreamingMessage } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isWordlessProviderFrameMessage } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   foldToolMessages,
   isUndrawnProviderFrameMessage
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { projectNativeChatTaskListFrames } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import {
+  isTaskListControlFrameMessage,
+  projectNativeChatTaskListFrames
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
@@ -133,7 +137,11 @@ export function finishMobileNativeChatMessages(
 ): NativeChatMessage[] {
   // Plan frames must not consume another call's result.
   return projectNativeChatTaskListFrames(stripNoiseMessages(messages)).filter(
-    (message) => !isWordlessProviderFrameMessage(message)
+    // Reply boundaries and plan-clearing frames draw nothing but govern turn folding and task state.
+    (message) =>
+      !isWordlessProviderFrameMessage(message) ||
+      isAgentSessionReplyBoundary(message) ||
+      isTaskListControlFrameMessage(message)
   )
 }
 

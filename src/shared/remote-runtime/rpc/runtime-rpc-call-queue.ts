@@ -4,6 +4,7 @@ import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
+export const REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY = 4
 export const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
 export const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
 export const RUNTIME_RPC_QUEUE_OVERLOAD_CODE = 'runtime_rpc_queue_overloaded'
@@ -81,7 +82,8 @@ function isBulkReadRuntimeMethod(method: string): boolean {
     method === 'files.readChunk' ||
     method === 'files.readDocPreviewChunk' ||
     method === 'files.readTerminalArtifactChunk' ||
-    method === 'agentSessionAttachment.readTextChunk'
+    method === 'agentSessionAttachment.readTextChunk' ||
+    method === 'agentSession.readVisualImage'
   )
 }
 
@@ -116,6 +118,8 @@ export class RuntimeRpcCallQueuePool {
     }
     // Same concurrency bound, counted apart from the selector's other calls; global caps still apply.
     const bulkRead = isBulkReadRuntimeMethod(method)
+    // Chunked uploads are bulk traffic: cap in-flight writes and keep foreground RPC slots free.
+    const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
     const timedPR = isTimedPRRead(method, params)
     const timedKey = `${selector}\u0000timed-pr`
     const queueKey = isLongWaitRuntimeMethod(method)
@@ -124,23 +128,20 @@ export class RuntimeRpcCallQueuePool {
         ? `${selector}\u0000stream-control`
         : bulkRead
           ? `${selector}\u0000bulk-read`
-          : timedPR
-            ? timedKey
-            : selector
+          : bulkWrite
+            ? `${selector}\u0000bulk-write`
+            : timedPR
+              ? timedKey
+              : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
-    const existingQueue = this.queues.get(queueKey)
     const pending = (key: string): number => {
       const queue = this.queues.get(key)
       return queue ? this.queuedCount(queue) : 0
     }
     const queued =
-      queueKey === selector || timedPR
-        ? pending(selector) + pending(timedKey)
-        : existingQueue
-          ? this.queuedCount(existingQueue)
-          : 0
+      queueKey === selector || timedPR ? pending(selector) + pending(timedKey) : pending(queueKey)
     if (queued >= this.maxQueuedPerSelector) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('selector'))
     }
@@ -158,7 +159,9 @@ export class RuntimeRpcCallQueuePool {
         ? Math.min(this.concurrency, 2)
         : bulkRead
           ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_READ_CONCURRENCY)
-          : this.concurrency
+          : bulkWrite
+            ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY)
+            : this.concurrency
     )
     return new Promise<T>((resolve, reject) => {
       const call: QueuedRuntimeCall<T> = {

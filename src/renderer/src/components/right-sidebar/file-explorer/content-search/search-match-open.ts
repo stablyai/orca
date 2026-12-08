@@ -26,14 +26,14 @@ export function openMatchResult(params: {
       runtimeEnvironmentId: string | null
     },
     options: { suppressActiveRuntimeFallback: boolean }
-  ) => string
+  ) => void
   setPendingEditorReveal: (
     reveal: {
       filePath: string
-      fileId: string
       line: number
       column: number
       matchLength: number
+      lfPosition: true
     } | null
   ) => void
   revealRafRef: React.RefObject<number | null>
@@ -53,7 +53,7 @@ export function openMatchResult(params: {
     return
   }
 
-  const fileId = openFile(
+  openFile(
     {
       filePath: fileResult.filePath,
       relativePath: fileResult.relativePath,
@@ -76,10 +76,10 @@ export function openMatchResult(params: {
     revealInnerRafRef.current = requestAnimationFrame(() => {
       setPendingEditorReveal({
         filePath: fileResult.filePath,
-        fileId,
         line: match.line,
         column: match.column,
-        matchLength: match.matchLength
+        matchLength: match.matchLength,
+        lfPosition: true
       })
       cancelRevealFrame(revealRafRef)
       cancelRevealFrame(revealInnerRafRef)
