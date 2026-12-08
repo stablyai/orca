@@ -1,9 +1,10 @@
-import type { Element, Text } from 'hast'
+import type { Element, Root, Text } from 'hast'
 import { describe, expect, it } from 'vitest'
 import { splitMarkdownPreviewTable } from './markdown-preview-table-chunks'
 import {
   MARKDOWN_PREVIEW_COLUMN_MAX_CH,
   MARKDOWN_PREVIEW_COLUMN_MIN_CH,
+  assignMarkdownPreviewTableKeys,
   layoutMarkdownPreviewTableColumns,
   markdownPreviewColumnSize,
   markdownPreviewTableColumnWidths,
@@ -137,7 +138,7 @@ describe('markdown preview table columns', () => {
     expect(tables.every((chunk) => chunk.properties.dataPreviewTableKey === '1')).toBe(true)
     const [code, heading] = String(widths[0]).split(' ').map(Number)
     expect(heading).toBeGreaterThan(code)
-    expect(String(tables[0].properties.style)).toContain('min-width: 100%')
+    expect(String(tables[0].properties.style)).not.toContain('min-width: 100%')
     expect(String(tables[0].properties.style)).toContain('calc(')
     expect(String(tables[0].properties.style)).not.toBe('table-layout: fixed; width: 100%')
 
@@ -179,5 +180,89 @@ describe('markdown preview table columns', () => {
       ]
     }
     expect(markdownPreviewTableColumnWidths(table)).toEqual([6, 42])
+  })
+
+  it('preserves table identity when preceding text shifts start lines and keeps chunks aligned', () => {
+    const buildTree = (startLine: number): Root => ({
+      type: 'root',
+      children: [
+        {
+          type: 'element',
+          tagName: 'table',
+          properties: {},
+          position: {
+            start: { line: startLine, column: 1, offset: 0 },
+            end: { line: startLine + 401, column: 1, offset: 1 }
+          },
+          children: [
+            {
+              type: 'element',
+              tagName: 'thead',
+              properties: {},
+              children: [row('th', ['代号', '标题'], startLine)]
+            },
+            {
+              type: 'element',
+              tagName: 'tbody',
+              properties: {},
+              children: Array.from({ length: 400 }, (_, index) =>
+                row('td', ['A', 'Row content '.repeat(12)], startLine + index + 2)
+              )
+            }
+          ]
+        },
+        {
+          type: 'element',
+          tagName: 'table',
+          properties: {},
+          position: {
+            start: { line: startLine + 405, column: 1, offset: 0 },
+            end: { line: startLine + 407, column: 1, offset: 1 }
+          },
+          children: [
+            {
+              type: 'element',
+              tagName: 'thead',
+              properties: {},
+              children: [row('th', ['k', 'v'], startLine + 405)]
+            },
+            {
+              type: 'element',
+              tagName: 'tbody',
+              properties: {},
+              children: [row('td', ['1', '2'], startLine + 407)]
+            }
+          ]
+        }
+      ]
+    })
+
+    const before = buildTree(12)
+    assignMarkdownPreviewTableKeys(before)
+    const beforeChunks = before.children.flatMap(splitMarkdownPreviewTable)
+    const beforeTables = beforeChunks.filter(
+      (node): node is Element => node.type === 'element' && node.tagName === 'table'
+    )
+
+    const after = buildTree(28)
+    assignMarkdownPreviewTableKeys(after)
+    const afterChunks = after.children.flatMap(splitMarkdownPreviewTable)
+    const afterTables = afterChunks.filter(
+      (node): node is Element => node.type === 'element' && node.tagName === 'table'
+    )
+
+    expect(beforeTables.length).toBeGreaterThan(2)
+    expect(markdownPreviewTableWidthKey(beforeTables[0], 'host:/doc.md')).toBe(
+      'host:/doc.md:table-0'
+    )
+    expect(markdownPreviewTableWidthKey(beforeTables[1], 'host:/doc.md')).toBe(
+      'host:/doc.md:table-0'
+    )
+    expect(markdownPreviewTableWidthKey(afterTables[0], 'host:/doc.md')).toBe(
+      'host:/doc.md:table-0'
+    )
+    expect(markdownPreviewTableWidthKey(afterTables.at(-1), 'host:/doc.md')).toBe(
+      'host:/doc.md:table-1'
+    )
   })
 })

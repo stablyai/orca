@@ -200,8 +200,7 @@ export function MarkdownPreviewTableView({
             ? { tableLayout: 'fixed', width: override.reduce((total, width) => total + width, 0) }
             : {
                 tableLayout: 'fixed',
-                width: markdownPreviewTableSize(automatic),
-                minWidth: '100%'
+                width: markdownPreviewTableSize(automatic)
               }
         }
       >

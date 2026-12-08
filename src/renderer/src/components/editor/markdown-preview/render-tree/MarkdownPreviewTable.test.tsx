@@ -93,7 +93,7 @@ it('gives the long column more than the short one and scrolls instead of squeezi
   expect(columns[1]?.getAttribute('style')).toContain('42ch')
   expect(columns[0]?.getAttribute('style')).toContain('6ch')
   const tableStyle = container.querySelector('table')?.getAttribute('style')
-  expect(tableStyle).toContain('min-width: 100%')
+  expect(tableStyle).not.toContain('min-width: 100%')
   expect(tableStyle).toContain('calc(')
   expect(container.querySelector('.markdown-table-scroll')).not.toBeNull()
 })

@@ -1,4 +1,4 @@
-import type { Element, ElementContent } from 'hast'
+import type { Element, ElementContent, Root, RootContent } from 'hast'
 
 export const MARKDOWN_PREVIEW_COLUMN_MIN_CH = 6
 export const MARKDOWN_PREVIEW_COLUMN_MAX_CH = 42
@@ -165,6 +165,26 @@ export function markdownPreviewTableColumnWidths(table: Element): number[] | nul
   )
 }
 
+export function assignMarkdownPreviewTableKeys(tree: Root): void {
+  let tableIndex = 0
+  const visit = (node: Root | RootContent): void => {
+    if (node.type === 'element' && node.tagName === 'table') {
+      node.properties.dataPreviewTableKey = `table-${tableIndex}`
+      tableIndex += 1
+    }
+    if ('children' in node) {
+      for (const child of node.children) {
+        visit(child)
+      }
+    }
+  }
+  visit(tree)
+}
+
+export function rehypeMarkdownPreviewTableKeys(): (tree: Root) => void {
+  return assignMarkdownPreviewTableKeys
+}
+
 export function markdownPreviewTableWidthKey(
   table: Element | undefined,
   fileScope: string
@@ -172,14 +192,14 @@ export function markdownPreviewTableWidthKey(
   if (!table || !fileScope) {
     return ''
   }
-  const line = tableLineKey(table)
-  if (!line) {
+  const identity = tableIdentityKey(table)
+  if (!identity) {
     return ''
   }
-  return `${fileScope}:${line}`
+  return `${fileScope}:${identity}`
 }
 
-function tableLineKey(table: Element): string {
+function tableIdentityKey(table: Element): string {
   const raw = table.properties.dataPreviewTableKey ?? table.position?.start.line
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     return String(raw)

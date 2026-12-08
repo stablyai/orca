@@ -38,7 +38,10 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
   if (head.tagName !== 'thead' || body.tagName !== 'tbody') {
     return [node]
   }
-  if ([node, body].some((section) => Object.keys(section.properties).some((key) => key !== 'id'))) {
+  if (
+    Object.keys(node.properties).some((key) => key !== 'id' && key !== 'dataPreviewTableKey') ||
+    Object.keys(body.properties).some((key) => key !== 'id')
+  ) {
     return [node]
   }
   const headers = elements(head)
@@ -117,7 +120,11 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
       return texts
     })
   )
-  const tableKey = String(node.position?.start.line ?? 0)
+  const existingKey = node.properties.dataPreviewTableKey
+  const tableKey =
+    typeof existingKey === 'string' && existingKey.length > 0
+      ? existingKey
+      : String(node.position?.start.line ?? 0)
   return groups.map((groupRows, index) => {
     const properties = { ...node.properties }
     if (index > 0) {
@@ -127,7 +134,7 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     properties.dataPreviewTableEnd = index === groups.length - 1
     properties.dataPreviewTableKey = tableKey
     properties.dataPreviewColumnWidths = columnWidths.join(' ')
-    properties.style = `table-layout: fixed; width: ${markdownPreviewTableSize(columnWidths)}; min-width: 100%`
+    properties.style = `table-layout: fixed; width: ${markdownPreviewTableSize(columnWidths)}`
     properties.ariaLabel = columnLabel
     const colgroup: Element = {
       type: 'element',
