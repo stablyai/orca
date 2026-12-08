@@ -11,6 +11,8 @@ import {
   turn
 } from '../../../codex/structured/threads/codex-thread-catch-up-contract-test-fixture'
 import { projectStructuredItemsToNativeChat } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { nativeChatRowsInDrawOrder } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import { nativeChatTurnMembership } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { nativeChatToolLineLabel } from '../../../../shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatToolRunOutcome } from '../../../../shared/native-chat/tools/native-chat-tool-run-outcome'
 import { appendFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -18,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { writeCodexHistoryFixture } from './codex-history-test-fixture'
+import { writeCodexHistoryFixture, writeIncompleteCodexRollout } from './codex-history-test-fixture'
 import {
   prepareLegacyTranscriptImport,
   importLegacyTranscriptIntoJournal
@@ -51,50 +53,30 @@ function request(filePath: string) {
 }
 
 it.each([
-  ['completed', false, 'success'],
-  ['completed', true, 'success'],
-  ['interrupted', true, 'cancellation']
+  ['completed', false, 'success', 'new'],
+  ['completed', false, 'success', 'saved'],
+  ['completed', false, 'success', 'imported'],
+  ['completed', true, 'success', 'saved'],
+  ['interrupted', true, 'cancellation', 'saved']
 ] as const)(
-  'finishes a mid-turn import in the same journal (%s, final already saved: %s)',
-  async (status, finalSaved, outcome) => {
+  'finishes a mid-turn import in the same journal (%s, final saved: %s, %s, second turn: %s)',
+  async (status, finalSaved, outcome, secondTurn) => {
     const startedAt = 1_700_000_100
-    const c = await chat({ now: startedAt * 1000 + 500 }, CHILD)
+    const c = await chat(
+      { now: (startedAt + (secondTurn === 'imported' ? 160 : 0)) * 1000 + 500 },
+      CHILD
+    )
     const items = [
       { type: 'userMessage', id: 'prompt', content: [{ type: 'text', text: 'question' }] },
       { type: 'agentMessage', id: 'progress', phase: 'commentary', text: 'working' },
       { type: 'agentMessage', id: 'final', phase: 'final_answer', text: 'finished' }
     ]
-    const records = [
-      { type: 'session_meta', payload: { id: CHILD, history_mode: 'paginated' } },
-      {
-        type: 'event_msg',
-        payload: { type: 'task_started', turn_id: 'turn-1', started_at: startedAt }
-      },
-      ...items.slice(0, finalSaved ? 3 : 2).map((item) => ({
-        type: 'event_msg',
-        payload: {
-          type: 'item_completed',
-          thread_id: CHILD,
-          turn_id: 'turn-1',
-          item:
-            item.type === 'userMessage'
-              ? { ...item, type: 'UserMessage' }
-              : { ...item, type: 'AgentMessage', content: [{ type: 'Text', text: item.text }] }
-        }
-      }))
-    ]
-    const filePath = join(root, `rollout-2026-10-27T00-00-00-${CHILD}.jsonl`)
-    await writeFile(
-      filePath,
-      records
-        .map((row, ordinal) =>
-          JSON.stringify({
-            ...row,
-            ordinal,
-            timestamp: new Date(startedAt * 1000 + ordinal).toISOString()
-          })
-        )
-        .join('\n')
+    const filePath = await writeIncompleteCodexRollout(
+      root,
+      CHILD,
+      startedAt,
+      items.slice(0, finalSaved ? 3 : 2),
+      secondTurn === 'imported'
     )
     const result = await importLegacyTranscriptIntoJournal({
       ...request(filePath),
@@ -109,16 +91,39 @@ it.each([
     const turns = [turn(0), completed, turn(2)]
     await c.reopen()
     const signal = new AbortController().signal
-    await c.open([{ ...completed, status: 'inProgress', items: items.slice(0, 2) }])
+    await c.open([
+      { ...completed, status: 'inProgress', items: items.slice(0, 2) },
+      ...(secondTurn === 'new' ? [] : [turn(2)])
+    ])
     expect(await hasUnfinishedImport(c.deferred.sink, CHILD, signal)).toBe(true)
+    const saved = await readTestJournalItems(c.journal)
+    if (secondTurn !== 'new') {
+      expect(await c.texts()).toContain('assistant:answer 2')
+    }
     await c.open(turns, { returnedTurns: [completed] })
     const rows = await readTestJournalItems(c.journal)
-    expect((await c.texts()).filter((line) => !line.startsWith('('))).toEqual([
-      'user:question',
-      'assistant:working',
-      'assistant:finished',
-      'user:ask 2',
-      'assistant:answer 2'
+    expect(rows.slice(0, saved.length).map((row) => row.itemId)).toEqual(
+      saved.map((row) => row.itemId)
+    )
+    const messages = projectStructuredItemsToNativeChat(rows)
+    const { drawOrder } = nativeChatTurnMembership(messages, { items: rows, submissions: [] })
+    const displayed = nativeChatRowsInDrawOrder(messages, drawOrder)
+    const notice = rows.find(
+      (row) => row.body.kind === 'status' && row.body.presentation === 'continued-outside'
+    )
+    expect(
+      displayed.flatMap((message) =>
+        message.id === notice?.itemId
+          ? ['(continued outside)']
+          : message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      )
+    ).toEqual([
+      'question',
+      'working',
+      'finished',
+      ...(secondTurn === 'imported' ? [] : ['(continued outside)']),
+      'ask 2',
+      'answer 2'
     ])
     expect(
       rows.filter((row) => row.body.kind === 'turn' && row.body.turnId === 'turn-1')

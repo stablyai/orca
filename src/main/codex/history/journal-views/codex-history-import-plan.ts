@@ -225,7 +225,8 @@ export function createCodexHistoryImportPlan(input: {
           item,
           saved,
           false,
-          (id) => helpers.label(id) ?? input.subagentExecutions?.label(id) ?? null
+          (id) => helpers.label(id) ?? input.subagentExecutions?.label(id) ?? null,
+          input.unfinishedImports?.has(turn.id)
         )
       }
       if (!translated) {
