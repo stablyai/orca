@@ -22868,6 +22868,7 @@
           "confirm": "Cerrar pestañas"
         },
         "chatRename": {
+          "choose": "Ambos títulos han cambiado. Elige el título que se usará en Orca.",
           "empty": "El nombre del chat no puede estar vacío",
           "failed": "No se pudo cambiar el nombre de este chat"
         }

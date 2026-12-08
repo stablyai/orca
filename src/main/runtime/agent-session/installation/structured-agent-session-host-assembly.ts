@@ -73,13 +73,14 @@ export async function installOnJournal(
   })
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
+    store,
     logger: deps.logger
   })
   const isToolFree = (sessionId: string): boolean =>
     toolFreeSession(deps.readOnlySession?.(sessionId) ?? null)
-  const nameProvider = (record: AgentSessionRecord): void => {
+  const nameProvider = (record: AgentSessionRecord, previousName?: string): void => {
     if (!isToolFree(record.sessionId)) {
-      void providerNaming.push(record)
+      void providerNaming.push(record, false, previousName)
     }
   }
   host = new StructuredAgentSessionHost({
@@ -121,7 +122,13 @@ export async function installOnJournal(
       : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
-      ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
+      ? {
+          conversationNaming: withProviderNaming(
+            deps.conversationNaming,
+            nameProvider,
+            store.getRecord
+          )
+        }
       : {}),
     ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),

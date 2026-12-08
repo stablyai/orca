@@ -54,10 +54,12 @@ import {
   commitAgentSessionProviderSwitch,
   type AgentSessionProviderSwitchCommit
 } from './agent-session-record-provider-switch'
+import * as codexTitles from './codex-title-reconciliation'
 
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
+  | codexTitles.CodexTitleCommand
   | { kind: 'name'; name: string | null; now: number }
   | {
       kind: 'provider-title'
@@ -138,6 +140,12 @@ export function applyAgentSessionRecordCommand(
 } {
   let next: AgentSessionRecord
   switch (command.kind) {
+    case 'sync-codex-title':
+      next = codexTitles.reconcileCodexTitle(record, command.observation).record
+      break
+    case 'confirm-codex-title-publication':
+      next = codexTitles.confirmCodexTitlePublication(record, command.publication)
+      break
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break
@@ -157,6 +165,9 @@ export function applyAgentSessionRecordCommand(
         command.now,
         command.expectation
       )
+      if (record.provider === 'codex' && result.record !== record) {
+        result.record = codexTitles.advanceCodexTitleRevision(result.record)
+      }
       return { record: result.record, result }
     }
     case 'name-if-current':

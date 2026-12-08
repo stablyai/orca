@@ -1074,7 +1074,10 @@ import {
   QueuedMessageMoveParams,
   QueuedMessageUpdateParams
 } from './structured-agent-session/structured-agent-session-queued-edit-params'
-import { RenameParams } from './structured-agent-session/structured-agent-session-rename-params'
+import {
+  RenameParams,
+  SyncCodexTitleParams
+} from './structured-agent-session/structured-agent-session-rename-params'
 import {
   EarlierOperationsParams,
   SendRecordedParams
@@ -1359,6 +1362,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeAvailability': AvailabilityParams,
   'agentSession.subscribeStatus': null,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
+  'agentSession.syncCodexTitle': SyncCodexTitleParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
   'agentSession.unsubscribe': UnsubscribeParams,

@@ -18,6 +18,7 @@ export const STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY =
 // Save names only on rename-capable hosts; older hosts retain the local tab alias.
 export const STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY =
   'agent-session.structured.rename.v1' as const
+export const CODEX_TITLE_SYNC_CAPABILITY = 'agent-session.codex-title-sync.v1' as const
 // Why: hosts before this advertise rename.v1 but refuse agentSession.rename from a phone.
 export const AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY =
   'agent-session.rename.phone.v1' as const
@@ -94,6 +95,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY,
+  CODEX_TITLE_SYNC_CAPABILITY,
   AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY,
   AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
 ] as const

@@ -17,6 +17,7 @@ import { useLocalStructuredSessionTabsSync } from '../runtime/local-structured-s
 import { useTeammateViewLifetime } from '../runtime/teammate-view/teammate-view-lifetime'
 import { useHostStructuredAgentsSync } from '../runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { useLegacyChatRenameMigration } from '../runtime/native-chat/naming/legacy-chat-rename-migration'
+import { useOpenCodexTabTitleSync } from '../runtime/native-chat/naming/codex-title-sync'
 import { useHostModelCatalogSnapshotsSync } from '../runtime/native-chat/model-catalogs/host-model-catalog-snapshots-sync'
 import { useRemoteRuntimeRecoveryTriggers } from '../runtime/hosts/connections/use-remote-runtime-recovery-triggers'
 import { useTerminalViewerColorPublication } from '../components/terminal-pane/appearance/use-terminal-viewer-color-publication'
@@ -45,6 +46,7 @@ export function useAppShellServices(): void {
   useBotHomeTabPlacement()
   useHostStructuredAgentsSync()
   useLegacyChatRenameMigration()
+  useOpenCodexTabTitleSync()
   useHostModelCatalogSnapshotsSync()
   useIpcEvents()
   useProfileStateSaveDelayNotice()

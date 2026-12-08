@@ -7,10 +7,12 @@ import {
 import { consumeCompleteJsonlLines } from '../../parsing/session-scanner-jsonl-reader'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
+import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 export type CodexIndexRead = {
   titles: Map<string, string>
+  chatNames: Map<string, string>
   offset: number
   readThrough: number
   dev: number
@@ -61,12 +63,20 @@ export async function readCodexIndexUpdate(
     }
   }
   const titles = append ? new Map(previous!.titles) : new Map<string, string>()
+  const chatNames = append ? new Map(previous!.chatNames) : new Map<string, string>()
   const applyLine = (line: string) => {
     const record = parseJsonObject(line)
     const sessionId = record && extractString(record.id)
-    const title = record && normalizeTitleText(extractString(record.thread_name) ?? '')
-    if (sessionId && title) {
+    if (!sessionId) {
+      return
+    }
+    const title = normalizeTitleText(extractString(record.thread_name) ?? '')
+    if (title) {
       titles.set(sessionId, title)
+    }
+    const name = normalizeAgentSessionConversationName(record.thread_name)
+    if (name) {
+      chatNames.set(sessionId, name)
     }
   }
   const start = append ? previous!.offset : 0
@@ -81,6 +91,7 @@ export async function readCodexIndexUpdate(
   }
   return {
     titles,
+    chatNames,
     offset: consumedThrough,
     readThrough: start + bytesRead,
     dev: stat.dev,

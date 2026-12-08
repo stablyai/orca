@@ -24420,6 +24420,7 @@
           "confirm": "Close tabs"
         },
         "chatRename": {
+          "choose": "Both titles changed. Choose the title to use in Orca.",
           "empty": "A chat name can't be empty",
           "failed": "Couldn't rename this chat",
           "hostUnreachable": "Orca couldn't confirm this chat's host can save names. Try again once it's connected.",
