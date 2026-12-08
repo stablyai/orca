@@ -3,7 +3,7 @@
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
-  BOT_ITEM_PLANNED_STALE_FACTOR,
+  isBotItemSnoozed,
   type BotItem
 } from '../../shared/bots/bot-items'
 import { botItemStaleDays } from '../../shared/bots/bot-item-groups'
@@ -74,10 +74,7 @@ export function createBotActiveWorkReader() {
       }
       const staleDays =
         reads.staleDays === undefined ? BOT_ITEM_DEFAULT_STALE_DAYS : reads.staleDays
-      const plannedCutoff =
-        staleDays === null
-          ? null
-          : startedAt - staleDays * BOT_ITEM_PLANNED_STALE_FACTOR * BOT_ITEM_DAY_MS
+      const plannedCutoff = staleDays === null ? null : startedAt - staleDays * BOT_ITEM_DAY_MS
       const emptyPlanned: { items: R[]; counts: Partial<Record<BotItem['status'], number>> } = {
         items: [],
         counts: {}
@@ -114,13 +111,17 @@ export function createBotActiveWorkReader() {
         waiting.counts.planned ??
         page.counts.planned ??
         0
+      // Non-stale Planned items in `items` (e.g. open PR) are counted as quietPlanned by botActiveWorkSection.
+      const viewedPlanned = items.filter(
+        (item) => item.status === 'planned' && !isBotItemSnoozed(item, startedAt)
+      ).length
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
-        unreadPlanned: Math.max(0, plannedTotal - stalePlanned.length),
+        unreadPlanned: Math.max(0, plannedTotal - viewedPlanned),
         now: startedAt,
         staleDays
       })
