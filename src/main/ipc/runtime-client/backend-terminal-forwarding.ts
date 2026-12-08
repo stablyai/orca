@@ -109,6 +109,16 @@ export function createBackendTerminalForwarder(
         },
         controller.signal
       )
+    } catch (error) {
+      if (
+        watchedResourceWindow &&
+        controller.signal.aborted &&
+        controller.signal.reason instanceof Error &&
+        controller.signal.reason.message === 'view_not_visible'
+      ) {
+        throw controller.signal.reason
+      }
+      throw error
     } finally {
       activeControllers.delete(controller)
       lifetime.signal.removeEventListener('abort', abortCall)

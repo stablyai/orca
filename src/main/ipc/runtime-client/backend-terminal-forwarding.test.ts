@@ -60,7 +60,9 @@ import { createBackendTerminalIpcHost } from '../../backend/backend-terminal-ipc
 import { getPtyIpc } from '../pty/pty-host-bindings'
 import {
   declarePendingPaneSerializer,
+  deletePendingPtyIdIfUnowned,
   hasPendingRendererSerializerForPaneKey,
+  pendingPtyIdBySerializerGeneration,
   settlePendingPaneSerializer
 } from '../pty/pane/serializer-state'
 import { installPtyTerminalAttentionIpcHandler } from '../pty/ipc/terminal-attention'
@@ -444,7 +446,7 @@ describe('backend terminal forwarding (Row 5)', () => {
 
     // Window hides while listing is waiting on provider startup.
     h.mainWindow.emit('hide')
-    await expect(pendingList).rejects.toThrow()
+    await expect(pendingList).rejects.toThrow('view_not_visible')
     await vi.waitFor(() => {
       expect(getRuntimeDesktopSurface().isResourceViewVisible?.(h.mainSender.id)).toBe(false)
     })
@@ -453,6 +455,42 @@ describe('backend terminal forwarding (Row 5)', () => {
     await vi.waitFor(() => {
       expect(secondCheckFailed).toBe(true)
     })
+  })
+
+  it('preserves another pane serializer binding when a stale settle arrives for a reused generation', async () => {
+    const h = createHarness()
+    cleanups.push(h.cleanup)
+
+    const paneA = makePaneKey('tab-a', '11111111-1111-4111-8111-111111111111')
+    const paneB = makePaneKey('tab-b', '22222222-2222-4222-8222-222222222222')
+    const backendIpc = getPtyIpc()
+    backendIpc.handle('pty:declarePendingPaneSerializer', (event, args: { paneKey: string }) =>
+      declarePendingPaneSerializer(args.paneKey, event.sender)
+    )
+    backendIpc.handle(
+      'pty:settlePaneSerializer',
+      (_event, args: { paneKey: string; gen: number }) => {
+        settlePendingPaneSerializer(args.paneKey, args.gen)
+        deletePendingPtyIdIfUnowned(args.gen)
+      }
+    )
+
+    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
+    const gen = await ipcState.handlers.get('pty:declarePendingPaneSerializer')!(event, {
+      paneKey: paneB
+    })
+    if (typeof gen !== 'number') {
+      throw new Error('Expected numeric serializer generation')
+    }
+    pendingPtyIdBySerializerGeneration.set(gen, 'pty-b')
+
+    // Stale settle for paneA with the same generation number must not delete paneB's binding.
+    await ipcState.handlers.get('pty:settlePaneSerializer')!(event, { paneKey: paneA, gen })
+    expect(pendingPtyIdBySerializerGeneration.get(gen)).toBe('pty-b')
+
+    // Settling the owning paneB removes the binding cleanly.
+    await ipcState.handlers.get('pty:settlePaneSerializer')!(event, { paneKey: paneB, gen })
+    expect(pendingPtyIdBySerializerGeneration.has(gen)).toBe(false)
   })
 
   it('cancels active work on dispose and skips handlers for pre-aborted signals', async () => {
