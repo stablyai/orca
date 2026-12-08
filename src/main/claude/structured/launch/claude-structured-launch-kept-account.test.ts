@@ -1,0 +1,116 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
+import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
+
+// The agent kept running on `work` while Orca was closed; the bot was pinned to `personal` since.
+const KEPT: ClaudeAccountRecipe = { route: 'managed', accountId: 'work', home: '/fixture/work' }
+const PINNED: ClaudeAccountRecipe = {
+  route: 'managed',
+  accountId: 'personal',
+  home: '/fixture/personal'
+}
+
+vi.mock('../../relay/claude-kept-agent-account', () => ({
+  keptClaudeAgentAccountRecipe: vi.fn()
+}))
+vi.mock('./claude-launch-account', () => ({
+  followsDesktopClaudeSelection: async () => false,
+  pinnedLaunchEnvToDelete: () => [],
+  prepareClaudeLaunchAccount: vi.fn(async () => PINNED),
+  withClaudeLaunchAccountPin: async (_router: unknown, env: Record<string, string>) => env
+}))
+vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-router', () => ({
+  getClaudeProfileRouter: () => ({})
+}))
+vi.mock('../../../claude-accounts/profiles/routing/claude-account-pins', () => ({
+  claudeAccountPinFor: () => 'personal'
+}))
+vi.mock(
+  '../../../../shared/agent-session/conversation-context/agent-session-provider-context',
+  () => ({
+    activeProviderContext: () => ({ head: null, pendingClear: false })
+  })
+)
+vi.mock('./claude-structured-child-env', () => ({
+  resolveClaudeChildEnvSources: async () => ({ command: '/fixture/claude', prefixArgs: [] }),
+  claudeChildEnvAsync: async () => ({}),
+  claudeProbeEnvAsync: async () => ({})
+}))
+vi.mock('./claude-structured-launch-flags', () => ({
+  resolveClaudeLaunchFlags: async () => ({
+    thinkingDisplayArgs: {},
+    visuals: null,
+    refused: { mcpConfig: false, envToDelete: [] }
+  })
+}))
+vi.mock('./claude-bot-session-options', () => ({ claudeBotSessionOptions: async () => ({}) }))
+vi.mock('../../configuration/claude-in-chrome-default', () => ({
+  claudeInChromeDefaultArgs: async () => ({})
+}))
+vi.mock('./claude-structured-launch-home', () => ({
+  claudeLaunchResumesTranscript: async () => false
+}))
+vi.mock('../../../mcp-servers/session-host-mcp-delivery', () => ({
+  deliverHostMcpServers: async () => ({ hostNames: [] }),
+  noteSessionIgnoresHostMcp: () => {}
+}))
+vi.mock('../../../mcp-servers/session-mcp-tools', () => ({
+  withSessionMcpToolsEnv: (env: Record<string, string>) => env
+}))
+
+const basis = {
+  record: {
+    sessionId: 'session-1',
+    location: { workspaceId: 'workspace-1', wslDistro: null },
+    accountHome: { agent: 'claude', path: '/fixture/personal' }
+  },
+  launchDirectory: async () => '/fixture/workspace',
+  launchEnv: async () => ({}),
+  baseEnvironment: async () => ({}),
+  refreshAfterMissingProgram: async () => false,
+  visuals: async () => null,
+  linkedSkills: async () => ({ root: null, projects: [] }),
+  toolServers: async () => ({ tools: [], hostNames: [], beside: () => ({ tools: [] }) }),
+  permissionMode: 'ask',
+  toolFree: false,
+  readOnly: false
+}
+
+type LaunchPart = ReturnType<typeof claudeStructuredLaunchPart>
+
+async function launch() {
+  const resolve = claudeStructuredLaunchPart({
+    resolveLaunchArgs: () => [],
+    resolveAuthPolicy: () => ({ account: 'managed' })
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies every basis field the Claude launch part reads.
+  const stubBasis = basis as unknown as Parameters<LaunchPart>[0]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a new chat's identity; the launch part reads only these two fields.
+  const identity = {
+    sessionId: 'session-1',
+    providerHandle: null
+  } as unknown as Parameters<LaunchPart>[1]
+  const result = await resolve(stubBasis, identity)
+  return result.launch
+}
+
+beforeEach(() => {
+  vi.mocked(prepareClaudeLaunchAccount).mockClear()
+})
+
+it('publishes the account a kept agent runs on when it is reattached, not the new pin', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(KEPT)
+  const launched = await launch()
+  expect(launched.accountRecipe).toEqual(KEPT)
+  expect(launched.claudeConfigDir).toBe(KEPT.home)
+  expect(prepareClaudeLaunchAccount).not.toHaveBeenCalled()
+})
+
+it('prepares the pinned account when no agent was kept', async () => {
+  vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(null)
+  const launched = await launch()
+  expect(launched.accountRecipe).toEqual(PINNED)
+  expect(launched.claudeConfigDir).toBe(PINNED.home)
+})
