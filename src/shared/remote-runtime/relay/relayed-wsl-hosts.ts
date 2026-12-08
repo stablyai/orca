@@ -18,6 +18,13 @@ export function readRelayedWslHosts(): readonly RelayedWslHostView[] {
   return [...views.values()]
 }
 
+/** The relayed hosts whose catalogs load now: a stopped or unrelayable one has none to read. */
+export function loadableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
+  return hosts
+    .filter((host) => host.relay === 'ready' && !host.stopped && !host.needsUpdate)
+    .map((host) => host.environmentId)
+}
+
 /** The listed relayed WSL host `hostId` names; null for every other host. */
 export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslHostView | null {
   const host = parseExecutionHostId(hostId)

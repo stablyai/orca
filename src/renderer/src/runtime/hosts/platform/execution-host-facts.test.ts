@@ -4,6 +4,7 @@ import { WINDOWS_GIT_BASH_SHELL } from '../../../../../shared/shell/launch/windo
 import { setLocalRuntimeCapabilitiesForTests } from '../capabilities/local-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
 import {
   resolveExecutionHostAgentStartupShell,
@@ -12,6 +13,7 @@ import {
 
 afterEach(() => {
   setLocalRuntimeCapabilitiesForTests(null)
+  setRelayedWslHosts([])
 })
 
 describe('resolveExecutionHostAgentStartupShell with missing Git Bash', () => {
@@ -86,6 +88,35 @@ describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL 
     )
     expect(fact).toEqual({ kind: 'known', platform: 'linux', hostKind: 'runtime' })
     expect(runtimeHostPlatform(new Map(), relayedEnvironmentId)).toBe('linux')
+  })
+
+  it.each([
+    ['stopped', { stopped: true as const }, 'reconnectServer', /Start it in Orca on Windows PC/],
+    ['outdated', { needsUpdate: true as const }, 'updateServer', /Update Orca .* on Windows PC/],
+    ['unreachable', { relay: 'unavailable' as const }, 'reconnectServer', /Reconnect to Windows PC/]
+  ])('withholds a launch on a %s host as its machine lists it', (_c, patch, recovery, reason) => {
+    setRelayedWslHosts([
+      {
+        environmentId: relayedEnvironmentId,
+        pairedEnvironmentId: 'windows-pc',
+        pairedName: 'Windows PC',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready',
+        ...patch
+      }
+    ])
+    const fact = resolveRepoExecutionHostPlatform(
+      state,
+      new Map(),
+      { executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId), path: '/home/me' },
+      () => undefined
+    )
+    expect(fact).toMatchObject({
+      kind: 'withheld',
+      recovery,
+      reason: expect.stringMatching(reason)
+    })
   })
 
   it('still withholds the OS of a paired server that has not reported one', () => {

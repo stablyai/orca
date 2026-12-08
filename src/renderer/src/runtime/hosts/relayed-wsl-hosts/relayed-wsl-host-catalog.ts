@@ -5,6 +5,12 @@ import type {
   RelayedWslHostView
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  appRelayedWslHostStatusStore,
+  syncRelayedWslHostStatuses
+} from './relayed-wsl-host-statuses'
+
+export { loadableRelayedWslHostIds } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 
 /** Per paired machine, so one machine's failed list keeps what was last read there. Concurrent
  *  refreshes (every all-host catalog load asks) share one list. */
@@ -62,16 +68,12 @@ export class RelayVouchWatch {
 
 const catalog = new RelayedWslHostCatalog(
   async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
-  setRelayedWslHosts
+  (views) => {
+    setRelayedWslHosts(views)
+    void syncRelayedWslHostStatuses(views, appRelayedWslHostStatusStore())
+  }
 )
 
 export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]> {
   return catalog.refresh()
-}
-
-/** The relayed hosts whose catalogs load now: a stopped or unrelayable one has none to read. */
-export function loadableRelayedWslHostIds(hosts: readonly RelayedWslHostView[]): string[] {
-  return hosts
-    .filter((host) => host.relay === 'ready' && !host.stopped && !host.needsUpdate)
-    .map((host) => host.environmentId)
 }

@@ -25,7 +25,8 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
       sent.push([environmentId, connection, ...args])
-      return { id: 'r', ok: true, result: { hosts: [] }, _meta: { runtimeId: 'windows' } }
+      const result = args[0] === 'status.get' ? { runtimeId: 'wsl-runtime' } : { hosts: [] }
+      return { id: 'r', ok: true, result, _meta: { runtimeId: 'windows' } }
     }
   })
 }))
@@ -50,6 +51,7 @@ vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', (
 
 const { callRelayedWslHost, connectRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts, relayedWslHostsFrom } = await import('./relayed-wsl-host-list')
+const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 
 const relaying = (capabilities: string[], verification = 'verified') => ({
   verification,
@@ -61,6 +63,7 @@ beforeEach(() => {
   snapshots.clear()
   sent.length = 0
   disconnected.clear()
+  clearRelayedWslHostRuntimeIdsForTests()
 })
 
 describe('relayed WSL host calls', () => {
@@ -178,6 +181,20 @@ describe('relayed WSL host calls', () => {
       expectedEnvironmentPairingRevision: 3
     })
     expect(sent).toHaveLength(1)
+  })
+
+  it('accepts a runtime expectation only once the host answered status with that runtime', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    const expecting = { method: 'repo.list', expectedEnvironmentRuntimeId: 'wsl-runtime' }
+    expect(await callRelayedWslHost('/data', target, expecting)).toMatchObject({ ok: false })
+    await callRelayedWslHost('/data', target, { method: 'status.get' })
+    expect(await callRelayedWslHost('/data', target, expecting)).toMatchObject({ ok: true })
+    const stale = { method: 'repo.list', expectedEnvironmentRuntimeId: 'older-runtime' }
+    expect(await callRelayedWslHost('/data', target, stale)).toMatchObject({
+      ok: false,
+      error: { code: 'runtime_environment_changed' }
+    })
+    expect(sent.map((args) => args[2])).toEqual(['status.get', 'repo.list'])
   })
 
   it('never updates a host it reaches through another computer', async () => {

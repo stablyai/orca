@@ -11,6 +11,10 @@ import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
+import {
+  noteRelayedWslHostAnswer,
+  relayedWslHostRuntimeMatches
+} from './relayed-wsl-host-runtime-ids'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -66,7 +70,7 @@ type RelayedCall = {
   timeoutMs?: number
   /** The paired machine's pairing the window read the host through; a re-pair since refuses. */
   expectedEnvironmentPairingRevision?: number
-  /** A window can't have verified a relayed host's own runtime: any expectation is refused. */
+  /** Refused unless it names the runtime this host last answered status.get with. */
   expectedEnvironmentRuntimeId?: string
   background?: boolean
   orchestrationRequestId?: string
@@ -89,8 +93,9 @@ export async function callRelayedWslHost<TResult = unknown>(
     return { id: method, ok: false, error: refusal }
   }
   const environment = await resolveEnvironment(userDataPath, target.pairedEnvironmentId)
+  const expectedRuntimeId = call.expectedEnvironmentRuntimeId
   const changed =
-    call.expectedEnvironmentRuntimeId !== undefined
+    expectedRuntimeId !== undefined && !relayedWslHostRuntimeMatches(target, expectedRuntimeId)
       ? runtimeEnvironmentChangedFailure(environment, method)
       : runtimeEnvironmentRevisionFailure(
           environment,
@@ -105,7 +110,7 @@ export async function callRelayedWslHost<TResult = unknown>(
     environment.id,
     getPreferredPairedRuntimeConnection(environment)
   )
-  return await connection.request<TResult>(
+  const response = await connection.request<TResult>(
     method,
     call.params,
     call.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -116,6 +121,8 @@ export async function callRelayedWslHost<TResult = unknown>(
     call.signal,
     { idlePassive: call.background }
   )
+  noteRelayedWslHostAnswer(target, method, response)
+  return response
 }
 
 /** A window's call to a relayed WSL host, sent through its paired machine; null for any other host. */

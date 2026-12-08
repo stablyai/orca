@@ -47,3 +47,12 @@ export function relayedWslExecutionHost(target: RelayedWslHostTarget): `runtime:
 export function relayedWslHostPlatform(environmentId: string): 'linux' | null {
   return parseRelayedWslHostEnvironmentId(environmentId) ? 'linux' : null
 }
+
+/** Whether this id names a WSL host relayed through one of these machines. */
+export function isRelayedThroughAny(
+  environmentId: string,
+  machineIds: ReadonlySet<string>
+): boolean {
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  return target !== null && machineIds.has(target.pairedEnvironmentId)
+}
