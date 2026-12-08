@@ -20,7 +20,6 @@ import {
   type WorkspaceLayoutModel
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
 import {
   followRemoteSessionAfterPaneClose,
@@ -29,7 +28,7 @@ import {
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { closedIds, heldTabAdmission, takenIds } from './held-tab-pane-admission'
-import { loadPaneChange } from './pane-admission-change'
+import { loadPaneChange, replacedWorkspaces, touchedRecords } from './pane-admission-change'
 import {
   loadLayoutCommand,
   pruneClosedTabTombstonesForCommand,
@@ -157,15 +156,6 @@ export function withdrawPaneFromSession(
   return { ...change, value: change.value.ok ? null : change.value.code }
 }
 
-function touchedRecords(
-  session: WorkspaceSessionState,
-  loaded: LoadedWorkspaceLayout,
-  after: WorkspaceSessionState
-): WorkspaceSessionState | null {
-  const patched = patchStoredSession(session, saveWorkspaceLayout(loaded), after)
-  return patched === session ? null : patched
-}
-
 /** Mint IDs in main and rewrite only changed records, preserving unnormalized untouched rows. */
 export function applyCommandToSession(
   hostId: WorkspaceSessionPartitionId,
@@ -233,8 +223,6 @@ export function applyCommandToSession(
   return prunedElsewhere ? { ...withViews, workspaces: undefined } : withViews
 }
 
-export { applyRenamesToSession } from './pane-admission-renames'
-
 /** Central admission prevents any create path from resurrecting a closed tab. */
 function applyToSession(
   loaded: LoadedWorkspaceLayout,
@@ -275,21 +263,4 @@ function applyToSession(
         ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
-}
-
-/** Commands share untouched workspaces with the loaded model, so a replaced object is a written workspace. */
-function replacedWorkspaces(
-  before: WorkspaceLayoutModel,
-  after: WorkspaceLayoutModel
-): Set<string> {
-  const keys = new Set<string>()
-  for (const key of new Set([
-    ...Object.keys(before.workspaces),
-    ...Object.keys(after.workspaces)
-  ])) {
-    if (before.workspaces[key] !== after.workspaces[key]) {
-      keys.add(key)
-    }
-  }
-  return keys
 }

@@ -16,7 +16,7 @@ import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persis
 import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { applyRenamesToSession } from './terminal-pane-admission'
+import { applyRenamesToSession } from './pane-admission-renames'
 
 const work = vi.hoisted(() => ({ loads: 0 }))
 

@@ -26,10 +26,10 @@ import { collectPartitionedTabAndLeafIds } from '../../runtime/window-ownership/
 import { fenceSplitWorkspaceViews } from '../../runtime/window-ownership/window-view-split-fence'
 import { windowViewPatchForMain } from '../window-save-view'
 import { applyChatTabBatchToSession } from './pane-admission/chat-tab-batch-admission'
+import { applyRenamesToSession } from './pane-admission/pane-admission-renames'
 import {
   admitPaneToSession,
   applyCommandToSession,
-  applyRenamesToSession,
   withdrawPaneFromSession
 } from './pane-admission/terminal-pane-admission'
 import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'

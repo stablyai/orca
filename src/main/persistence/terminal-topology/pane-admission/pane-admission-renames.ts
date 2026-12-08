@@ -9,29 +9,14 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
-import { loadRenamesLayout, slicedRecords } from './layout-command-slice'
+import { loadSlicedLayout, slicedRecords } from './layout-command-slice'
+import { replacedWorkspaces, touchedRecords } from './pane-admission-change'
 import { runWithSlicedOracle, shouldStartSlicedOracle } from './sliced-command-load-oracle'
 import type { PaneLayoutChange } from './terminal-pane-admission'
 
 const RENAME_CONTEXT = { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
-
-function replacedWorkspaces(
-  before: WorkspaceLayoutModel,
-  after: WorkspaceLayoutModel
-): Set<string> {
-  const keys = new Set<string>()
-  for (const key of Object.keys(after.workspaces)) {
-    if (before.workspaces[key] !== after.workspaces[key]) {
-      keys.add(key)
-    }
-  }
-  return keys
-}
 
 /** Apply renames on one sliced (or fallback full) partition load; return each refused rename and code. */
 export function applyRenamesToSession(
@@ -50,10 +35,17 @@ export function applyRenamesToSession(
       applyRenamesToSession(hostId, session, renames)
     )
   }
-  const { loaded, sliced } = loadRenamesLayout(hostId, session, renames, nameBasedLoadContext())
-  if (!sliced) {
-    recordLayoutFallback('batch_rename.whole_partition_load')
-  }
+  const { loaded, sliced } = loadSlicedLayout(
+    hostId,
+    session,
+    renames.map((rename) => ({
+      workspace: rename.workspace,
+      tabIds: [rename.tabId],
+      leafIds: []
+    })),
+    nameBasedLoadContext(),
+    'batch_rename.whole_partition_load'
+  )
   let layout = loaded.layout
   const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
   for (const rename of renames) {
@@ -67,12 +59,9 @@ export function applyRenamesToSession(
   let nextSession: WorkspaceSessionState | null = null
   if (layout !== loaded.layout) {
     const after = saveWorkspaceLayout({ ...loaded, layout })
-    if (sliced) {
-      nextSession = slicedRecords(session, loaded, after)
-    } else {
-      const patched = patchStoredSession(session, saveWorkspaceLayout(loaded), after)
-      nextSession = patched === session ? null : patched
-    }
+    nextSession = sliced
+      ? slicedRecords(session, loaded, after)
+      : touchedRecords(session, loaded, after)
   }
   if (sliced && nextSession) {
     recordCleanCommittedSlice(
