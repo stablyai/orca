@@ -2,6 +2,9 @@
 // start names the place only when Orca proves the start came from it, in a chat of that place's own.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { itemAnswersConversation } from '../../../../native-chat/agent-session-journal/journal-domain-turn-attribution'
+
 const { origin, answered, sessionAgent } = vi.hoisted(() => ({
   origin: vi.fn(),
   answered: vi.fn(),
@@ -13,7 +16,13 @@ vi.mock('../../../../bots/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     publishedWork: () => ({ activeTurn: { turnId: 't1', item: {} } }),
     journalReads: async () => ({
-      turnAttribution: async () => ({ messages: await answered() })
+      turnAnswersConversation: async (
+        _turnId: string,
+        conversation: { source: string; externalId: string }
+      ) =>
+        (await answered()).some((item: AgentJournalRenderItem) =>
+          itemAnswersConversation(item, conversation)
+        )
     })
   })
 }))

@@ -147,7 +147,8 @@ export const CONNECTOR_METHODS = [
       if (!botBackgroundCompletionStartsTurn(botSessionAgent(bot.agent, provider))) {
         return { place: null }
       }
-      const answered = () => runningTurnAnswered(runtime, sessionId).catch(() => [])
+      const answered = (conversation: { source: string; externalId: string }) =>
+        runningTurnAnswersConversation(runtime, sessionId, conversation).catch(() => false)
       const placed = await wakeReplyPlace(bot.id, target, answered, () =>
         readBotTurnOrigin(runtime, runtime.getOrchestrationDb(), sessionId).catch(() => null)
       )
@@ -159,14 +160,18 @@ export const CONNECTOR_METHODS = [
   CONNECTOR_LEAVE_THREAD_METHOD
 ]
 
-/** The messages the chat's running turn answered, by its own record (journalTurnAnsweredMessages):
- *  its opener and the sends steered into it, read by index; none when no turn runs. */
-async function runningTurnAnswered(runtime: OrcaRuntimeService, sessionId: string) {
+/** Whether the chat's running turn answered a message of `conversation`, checked on the journal
+ *  reader (opener first, stopping at the first matching steer); false when no turn runs. */
+async function runningTurnAnswersConversation(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  conversation: { source: string; externalId: string }
+): Promise<boolean> {
   const host = await requireStructuredHost(runtime)
   const turn = host.publishedWork(sessionId)?.activeTurn
   if (!turn) {
-    return []
+    return false
   }
   const reads = await host.journalReads(sessionId)
-  return (await reads.turnAttribution(turn.turnId, Number.MAX_SAFE_INTEGER)).messages ?? []
+  return reads.turnAnswersConversation(turn.turnId, conversation)
 }
