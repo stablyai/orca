@@ -114,3 +114,13 @@ describe('Pi bot chat launch skill folders', () => {
     expect(await botChatSkillArgs('reply-only')).toEqual([])
   })
 })
+
+describe('buildPiRpcLaunch permission modes', () => {
+  it('launches when fullAccess is false or omitted', () => {
+    expect(buildPiRpcLaunch({ command: 'pi', cwd: '/tmp', fullAccess: false }).args).toEqual([
+      '--mode',
+      'rpc'
+    ])
+    expect(buildPiRpcLaunch({ command: 'pi', cwd: '/tmp' }).args).toEqual(['--mode', 'rpc'])
+  })
+})
