@@ -1,7 +1,32 @@
-import { describe, expect, it } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { NestedRepoScanResult } from '../../shared/project/groups/project-group-types'
 import { scanNestedRepos } from './nested-repo-discovery'
 import type { NestedRepoDirectoryEntry, NestedRepoScanFilesystem } from './nested-repo-scan-rules'
+
+const tempDirs: string[] = []
+
+async function createTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+function initGitRepo(repoPath: string, withCommit = false): void {
+  execFileSync('git', ['init', '-q'], { cwd: repoPath })
+  if (withCommit) {
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoPath })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoPath })
+    execFileSync('git', ['commit', '--allow-empty', '-q', '-m', 'init'], { cwd: repoPath })
+  }
+}
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+})
 
 type TreeNode = {
   dirs?: Record<string, TreeNode>
@@ -210,5 +235,67 @@ describe('scanNestedRepos', () => {
       { path: '/workspace/plain-folder/app', displayName: 'app', depth: 1 }
     ])
     expect(progressEvents.every((event) => event.selectedPathKind === 'non_git_folder')).toBe(true)
+  })
+
+  it('classifies a subfolder inside a git repo as non_git_folder and honors its .gitignore', async () => {
+    const repoRoot = await createTempDir('orca-discovery-subfolder-')
+    const subDir = path.join(repoRoot, 'sub')
+    const ignoredGroupDir = path.join(subDir, 'ignored-group')
+    const hiddenRepoDir = path.join(ignoredGroupDir, 'hidden-repo')
+    const visibleRepoDir = path.join(subDir, 'visible-repo')
+    await mkdir(hiddenRepoDir, { recursive: true })
+    await mkdir(visibleRepoDir, { recursive: true })
+    initGitRepo(repoRoot)
+    initGitRepo(hiddenRepoDir)
+    initGitRepo(visibleRepoDir)
+    await writeFile(path.join(subDir, '.gitignore'), 'ignored-group/\n', 'utf8')
+
+    const result = await scanNestedRepos({ path: subDir })
+
+    expect(result.selectedPathKind).toBe('non_git_folder')
+    expect(result.repos).toEqual([{ path: visibleRepoDir, displayName: 'visible-repo', depth: 1 }])
+  })
+
+  it('classifies an actual git root, symlinked git root, and linked worktree root as git_repo and bypasses root .gitignore', async () => {
+    const baseDir = await createTempDir('orca-discovery-git-root-')
+    const mainRepoDir = path.join(baseDir, 'main')
+    const featureWorktreeDir = path.join(baseDir, 'feature')
+    const symlinkRootDir = path.join(baseDir, 'symlink-main')
+    await mkdir(mainRepoDir, { recursive: true })
+    initGitRepo(mainRepoDir, true)
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'feature', featureWorktreeDir], {
+      cwd: mainRepoDir
+    })
+    await symlink(mainRepoDir, symlinkRootDir, 'dir')
+
+    const mainToolsDir = path.join(mainRepoDir, 'tools')
+    await mkdir(mainToolsDir, { recursive: true })
+    initGitRepo(mainToolsDir)
+    await writeFile(path.join(mainRepoDir, '.gitignore'), 'tools/\n', 'utf8')
+
+    const featureToolsDir = path.join(featureWorktreeDir, 'tools')
+    const featureSubDir = path.join(featureWorktreeDir, 'sub')
+    await mkdir(featureToolsDir, { recursive: true })
+    await mkdir(featureSubDir, { recursive: true })
+    initGitRepo(featureToolsDir)
+    await writeFile(path.join(featureWorktreeDir, '.gitignore'), 'tools/\n', 'utf8')
+
+    const [mainScan, symlinkScan, featureScan, featureSubScan] = await Promise.all([
+      scanNestedRepos({ path: mainRepoDir }),
+      scanNestedRepos({ path: symlinkRootDir }),
+      scanNestedRepos({ path: featureWorktreeDir }),
+      scanNestedRepos({ path: featureSubDir })
+    ])
+
+    expect(mainScan.selectedPathKind).toBe('git_repo')
+    expect(mainScan.repos).toEqual([{ path: mainToolsDir, displayName: 'tools', depth: 1 }])
+
+    expect(symlinkScan.selectedPathKind).toBe('git_repo')
+    expect(await realpath(symlinkScan.repos[0]!.path)).toBe(await realpath(mainToolsDir))
+
+    expect(featureScan.selectedPathKind).toBe('git_repo')
+    expect(featureScan.repos).toEqual([{ path: featureToolsDir, displayName: 'tools', depth: 1 }])
+
+    expect(featureSubScan.selectedPathKind).toBe('non_git_folder')
   })
 })

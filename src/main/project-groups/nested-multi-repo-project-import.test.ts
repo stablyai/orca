@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
+import { scanNestedRepos } from './nested-repo-discovery'
 import { importNestedAsMultiRepoProject } from './nested-multi-repo-project-import'
 
 const tempDirs: string[] = []
@@ -16,10 +17,15 @@ async function createTempDir(prefix: string): Promise<string> {
   return dir
 }
 
-function initGitRepo(repoPath: string, originUrl?: string): void {
+function initGitRepo(repoPath: string, originUrl?: string, withCommit = false): void {
   execFileSync('git', ['init', '-q'], { cwd: repoPath })
   if (originUrl) {
     execFileSync('git', ['remote', 'add', 'origin', originUrl], { cwd: repoPath })
+  }
+  if (withCommit) {
+    execFileSync('git', ['config', 'user.name', 'Test'], { cwd: repoPath })
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repoPath })
+    execFileSync('git', ['commit', '--allow-empty', '-q', '-m', 'init'], { cwd: repoPath })
   }
 }
 
@@ -209,5 +215,82 @@ describe('importNestedAsMultiRepoProject', () => {
     expect(store.projects[0].members).toHaveLength(2)
     expect(store.projects[0].members?.[0].kind).toBe('folder')
     expect(store.projects[0].members?.[1].kind).toBe('git')
+  })
+
+  it('preserves a linked worktree checkout as anchor sourcePath while registering the canonical main repo and deduplicating both', async () => {
+    const baseDir = await createTempDir('orca-nested-linked-wt-')
+    const mainDir = path.join(baseDir, 'main')
+    const featureDir = path.join(baseDir, 'feature')
+    const toolsDir = path.join(featureDir, 'tools')
+    await mkdir(mainDir, { recursive: true })
+    initGitRepo(mainDir, 'https://github.com/acme/main-app.git', true)
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'feature', featureDir], { cwd: mainDir })
+    await mkdir(toolsDir, { recursive: true })
+    initGitRepo(toolsDir, 'https://github.com/acme/tools.git')
+    await writeFile(path.join(featureDir, '.gitignore'), 'tools/\n', 'utf8')
+
+    const scan = await scanNestedRepos({ path: featureDir })
+    expect(scan.selectedPathKind).toBe('git_repo')
+    expect(scan.repos.map((entry) => entry.path)).toEqual([toolsDir])
+
+    const store = createFakeStore()
+    const first = await importNestedAsMultiRepoProject({
+      store,
+      parentPath: scan.selectedPath,
+      projectName: 'Feature Project',
+      selectedPaths: [mainDir, featureDir, ...scan.repos.map((entry) => entry.path)],
+      rejectedPaths: [],
+      rootKind: 'git'
+    })
+
+    const [mainReal, featureReal, toolsReal] = await Promise.all([
+      realpath(mainDir),
+      realpath(featureDir),
+      realpath(toolsDir)
+    ])
+    expect(first.addedRepos).toHaveLength(1)
+    expect(await realpath(first.addedRepos[0].path)).toBe(mainReal)
+    expect(store.projects[0].members).toHaveLength(2)
+    expect(store.projects[0].members?.[0]).toMatchObject({
+      repoId: first.addedRepos[0].id,
+      kind: 'git',
+      sourceHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    expect(await realpath(store.projects[0].members![0].sourcePath!)).toBe(featureReal)
+    expect(await realpath(store.projects[0].members![1].sourcePath!)).toBe(toolsReal)
+
+    // Existing anchor member missing or pointing to main gets updated to the selected checkout.
+    const docsDir = path.join(featureDir, 'docs')
+    await mkdir(docsDir, { recursive: true })
+    initGitRepo(docsDir)
+    store.updateProject(store.projects[0].id, {
+      members: [
+        {
+          id: `member_${first.addedRepos[0].id}`,
+          displayName: 'Feature Project',
+          kind: 'git',
+          repoId: first.addedRepos[0].id,
+          sourcePath: mainReal
+        },
+        store.projects[0].members![1]
+      ]
+    })
+
+    const second = await importNestedAsMultiRepoProject({
+      store,
+      parentPath: featureDir,
+      projectName: 'Feature Project',
+      selectedPaths: [mainDir, featureDir, docsDir],
+      rejectedPaths: [],
+      rootKind: 'git'
+    })
+
+    expect(second.addedRepos).toHaveLength(0)
+    expect(store.projects[0].members).toHaveLength(3)
+    expect(store.projects[0].members?.[0]).toMatchObject({
+      repoId: first.addedRepos[0].id,
+      sourceHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    expect(await realpath(store.projects[0].members![0].sourcePath!)).toBe(featureReal)
   })
 })

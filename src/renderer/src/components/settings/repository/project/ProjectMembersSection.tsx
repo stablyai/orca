@@ -37,6 +37,11 @@ import {
 } from '../../../ui/dropdown-menu'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { ProjectMemberCard } from './ProjectMemberCard'
+import {
+  buildLinkedMemberPathKeys,
+  linkedMemberPathKey,
+  resolveProjectNestedScanPath
+} from './project-member-paths'
 
 type ProjectMembersSectionProps = {
   repo: Repo
@@ -55,6 +60,7 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
     kind: isFolderRepo(repo) ? 'folder' : 'git',
     repoId: repo.id,
     sourcePath: repo.path,
+    sourceHostId: getRepoExecutionHostId(repo),
     ...(repo.gitRemoteIdentity ? { gitRemoteIdentity: repo.gitRemoteIdentity } : {})
   }
 }
@@ -84,14 +90,8 @@ export function ProjectMembersSection({
     [members]
   )
 
-  const linkedPaths = useMemo(
-    () =>
-      new Set(
-        members
-          .map((m) => m.sourcePath ?? (m.repoId ? repoById.get(m.repoId)?.path : undefined))
-          .filter((p): p is string => Boolean(p))
-          .map(normalizeRuntimePathForComparison)
-      ),
+  const linkedPathKeys = useMemo(
+    () => buildLinkedMemberPathKeys(members, repoById),
     [members, repoById]
   )
 
@@ -104,9 +104,9 @@ export function ProjectMembersSection({
         (candidate) =>
           getRepoExecutionHostId(candidate) === repoHostId &&
           !linkedRepoIds.has(candidate.id) &&
-          !linkedPaths.has(normalizeRuntimePathForComparison(candidate.path))
+          !linkedPathKeys.has(linkedMemberPathKey(repoHostId, candidate.path))
       ),
-    [repos, repoHostId, linkedRepoIds, linkedPaths]
+    [repos, repoHostId, linkedRepoIds, linkedPathKeys]
   )
 
   if (!project || !updateProject) {
@@ -140,12 +140,12 @@ export function ProjectMembersSection({
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
-        if (!pickedPath || linkedPaths.has(normalizeRuntimePathForComparison(pickedPath))) {
+        if (!pickedPath || linkedPathKeys.has(linkedMemberPathKey(repoHostId, pickedPath))) {
           return
         }
         const probed = await window.api.projects.probeMemberPath({ path: pickedPath })
         const normalizedProbedPath = normalizeRuntimePathForComparison(probed.path)
-        if (linkedPaths.has(normalizedProbedPath)) {
+        if (linkedPathKeys.has(linkedMemberPathKey(repoHostId, probed.path))) {
           return
         }
         const matchingRepo = repos.find(
@@ -182,18 +182,19 @@ export function ProjectMembersSection({
   const handleRefreshFolderRepositories = (): void => {
     setErrorText(null)
     setSaving(true)
+    const scanPath = resolveProjectNestedScanPath(repo, members, repoHostId)
     void window.api.projectGroups
-      .scanNested({ path: repo.path })
+      .scanNested({ path: scanPath })
       .then(async (scan) => {
-        const normalizedAnchorPath = normalizeRuntimePathForComparison(repo.path)
-        const seenPaths = new Set(linkedPaths)
-        seenPaths.add(normalizedAnchorPath)
+        const seenPathKeys = new Set(linkedPathKeys)
+        seenPathKeys.add(linkedMemberPathKey(repoHostId, repo.path))
+        seenPathKeys.add(linkedMemberPathKey(repoHostId, scanPath))
         const discovered = scan.repos.filter((entry) => {
-          const normalizedEntryPath = normalizeRuntimePathForComparison(entry.path)
-          if (seenPaths.has(normalizedEntryPath)) {
+          const entryPathKey = linkedMemberPathKey(repoHostId, entry.path)
+          if (seenPathKeys.has(entryPathKey)) {
             return false
           }
-          seenPaths.add(normalizedEntryPath)
+          seenPathKeys.add(entryPathKey)
           return true
         })
         if (discovered.length === 0) {

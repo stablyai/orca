@@ -68,7 +68,8 @@ export async function completeNestedFolderOpen(args: {
         return
       }
       const repo = await state.addRepoPath(args.scan.selectedPath, 'git', {
-        runtimeEnvironmentId: args.owner ?? null
+        runtimeEnvironmentId: args.owner ?? null,
+        ...(args.displayName ? { displayName: args.displayName } : {})
       })
       if (args.generation !== args.currentGeneration()) {
         return

@@ -71,4 +71,34 @@ describe('buildNestedRepoScanTelemetry', () => {
       }).result
     ).toBe('scan_failed')
   })
+
+  it('never reports review_shown when reviewShown is false in batch mode', () => {
+    const gitBatch = buildNestedRepoScanTelemetry({
+      attemptId: 'attempt-5',
+      surface: 'sidebar',
+      runtimeKind: 'local',
+      scan: makeScan({
+        selectedPathKind: 'git_repo',
+        repos: [{ path: '/workspace/root/tools', displayName: 'tools', depth: 1 }]
+      }),
+      reviewShown: false
+    })
+    expect(gitBatch.result).toBe('git_repo')
+    expect(gitBatch.selected_path_kind).toBe('git_repo')
+    expect(gitBatch.found_count).toBe(1)
+
+    const folderBatch = buildNestedRepoScanTelemetry({
+      attemptId: 'attempt-6',
+      surface: 'sidebar',
+      runtimeKind: 'local',
+      scan: makeScan({
+        selectedPathKind: 'non_git_folder',
+        repos: [{ path: '/workspace/folder/app', displayName: 'app', depth: 1 }]
+      }),
+      reviewShown: false
+    })
+    expect(folderBatch.result).toBe('no_nested_repos')
+    expect(folderBatch.selected_path_kind).toBe('non_git_folder')
+    expect(folderBatch.found_count).toBe(1)
+  })
 })

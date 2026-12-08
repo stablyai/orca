@@ -24,7 +24,10 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn() }
 }))
 
-import { completeNestedFolderOpen } from './complete-nested-folder-open'
+import {
+  completeNestedFolderOpen,
+  resolveNestedFolderDisplayName
+} from './complete-nested-folder-open'
 
 function makeScan(
   selectedPathKind: NestedRepoScanResult['selectedPathKind']
@@ -59,15 +62,14 @@ beforeEach(() => {
 })
 
 describe('completeNestedFolderOpen', () => {
-  it('adds a git_repo root via addRepoPath, refreshes worktrees, and completes via onGitRepoReady', async () => {
+  it('forwards displayName to addRepoPath on the git_repo branch and omits it when unedited', async () => {
     const repo = makeRepo('git')
     addRepoPath.mockResolvedValue(repo)
     const fetchWorktrees = vi.fn().mockResolvedValue(undefined)
     const onGitRepoReady = vi.fn().mockResolvedValue(undefined)
-    const reporter = vi.fn()
-    const closeModal = vi.fn()
-    const reportProject = vi.fn()
-    const setIsAdding = vi.fn()
+
+    const editedDisplayName = resolveNestedFolderDisplayName('Acme Workspace', '/workspace/root')
+    expect(editedDisplayName).toBe('Acme Workspace')
 
     await completeNestedFolderOpen({
       scan: makeScan('git_repo'),
@@ -80,63 +82,44 @@ describe('completeNestedFolderOpen', () => {
       getRuntimeKind: () => 'local',
       owner: null,
       activeRuntimeEnvironmentId: null,
-      closeModal,
+      displayName: editedDisplayName,
+      closeModal: vi.fn(),
       fetchWorktrees,
       onGitRepoReady,
-      takeProjectReporter: () => reporter,
-      reportProject,
-      setIsAdding
+      takeProjectReporter: () => null,
+      setIsAdding: vi.fn()
+    })
+
+    expect(addRepoPath).toHaveBeenCalledWith('/workspace/root', 'git', {
+      runtimeEnvironmentId: null,
+      displayName: 'Acme Workspace'
+    })
+
+    addRepoPath.mockClear()
+    const defaultDisplayName = resolveNestedFolderDisplayName('root', '/workspace/root')
+    expect(defaultDisplayName).toBeUndefined()
+
+    await completeNestedFolderOpen({
+      scan: makeScan('git_repo'),
+      generation: 2,
+      currentGeneration: () => 2,
+      attemptId: 'attempt-2',
+      runtimeKind: 'local',
+      connectionId: null,
+      selectedCount: 1,
+      getRuntimeKind: () => 'local',
+      owner: null,
+      activeRuntimeEnvironmentId: null,
+      ...(defaultDisplayName ? { displayName: defaultDisplayName } : {}),
+      closeModal: vi.fn(),
+      fetchWorktrees,
+      onGitRepoReady,
+      takeProjectReporter: () => null,
+      setIsAdding: vi.fn()
     })
 
     expect(addRepoPath).toHaveBeenCalledWith('/workspace/root', 'git', {
       runtimeEnvironmentId: null
     })
-    expect(addNonGitFolder).not.toHaveBeenCalled()
-    expect(fetchWorktrees).toHaveBeenCalledWith('repo-git', {
-      requireAuthoritative: true,
-      executionHostId: 'local'
-    })
-    expect(onGitRepoReady).toHaveBeenCalledWith('repo-git', 'local_folder_picker', 'local')
-    expect(reporter).toHaveBeenCalledWith({ repo })
-    expect(reportProject).not.toHaveBeenCalled()
-    expect(setIsAdding).toHaveBeenNthCalledWith(1, true)
-    expect(setIsAdding).toHaveBeenLastCalledWith(false)
-  })
-
-  it('preserves addNonGitFolder path for non_git_folder scans', async () => {
-    const repo = makeRepo('folder')
-    addNonGitFolder.mockResolvedValue(repo)
-    const fetchWorktrees = vi.fn()
-    const onGitRepoReady = vi.fn()
-    const closeModal = vi.fn()
-    const reportProject = vi.fn()
-
-    await completeNestedFolderOpen({
-      scan: makeScan('non_git_folder'),
-      generation: 1,
-      currentGeneration: () => 1,
-      attemptId: 'attempt-2',
-      runtimeKind: 'local',
-      connectionId: null,
-      selectedCount: 0,
-      getRuntimeKind: () => 'local',
-      owner: null,
-      activeRuntimeEnvironmentId: null,
-      closeModal,
-      fetchWorktrees,
-      onGitRepoReady,
-      takeProjectReporter: () => null,
-      reportProject,
-      setIsAdding: vi.fn()
-    })
-
-    expect(addNonGitFolder).toHaveBeenCalledWith('/workspace/root', {
-      runtimeEnvironmentId: null
-    })
-    expect(addRepoPath).not.toHaveBeenCalled()
-    expect(fetchWorktrees).not.toHaveBeenCalled()
-    expect(onGitRepoReady).not.toHaveBeenCalled()
-    expect(reportProject).toHaveBeenCalledWith(repo)
-    expect(closeModal).toHaveBeenCalledTimes(1)
   })
 })

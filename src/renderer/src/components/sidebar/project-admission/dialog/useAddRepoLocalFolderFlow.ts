@@ -156,19 +156,21 @@ export function useAddRepoLocalFolderFlow({
             return { status: 'cancelled' }
           }
           clearNestedScanState()
+          const willShowReview = Boolean(scan && scan.repos.length > 0 && mode !== 'batch')
           track(
             'add_repo_nested_scan_result',
             buildNestedRepoScanTelemetry({
               attemptId,
               surface: 'sidebar',
               runtimeKind: 'local',
-              scan
+              scan,
+              reviewShown: willShowReview
             })
           )
           if (scan?.selectedPathKind === 'non_git_folder' && mode === 'batch') {
             return { status: 'skipped' }
           }
-          if (scan && scan.repos.length > 0 && mode !== 'batch') {
+          if (scan && willShowReview) {
             // Why: a single-folder decision point cannot queue competing batch review states.
             // Review actions stay disabled until this final show, so it is the one that reports.
             const projectAdded = new Promise<PausedLocalPathAdd | null>((reportProject) =>
