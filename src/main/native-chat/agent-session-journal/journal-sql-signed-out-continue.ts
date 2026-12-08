@@ -174,7 +174,17 @@ export function readJournalSqlSignedOutContinue(
       }
     }
     const prior = signedOutOpener(state, prev, floor)
-    if (!prior || prior.tag !== head.tag) {
+    const sameSwitchCut =
+      prior !== null &&
+      head.input.usageLimitContinuation?.resetFromSwitch === true &&
+      prior.input.usageLimitContinuation?.resetFromSwitch === true &&
+      head.input.usageLimitContinuation.turnItemId ===
+        prior.input.usageLimitContinuation.turnItemId &&
+      usageLimitContinueTag({
+        turnItemId: prior.input.usageLimitContinuation.turnItemId,
+        resetsAt: prior.input.usageLimitContinuation.resetsAt
+      }) === prior.tag
+    if (!prior || (prior.tag !== head.tag && !sameSwitchCut)) {
       return null
     }
     beforePosition = prev.position

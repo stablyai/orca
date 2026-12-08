@@ -149,10 +149,10 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandsSettled = this.commandReads.settled
 
-  readUsageLimitCut = (id: string, sweep = false) =>
-    this.journalProjection(id).then(
-      (p) => p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
-    )
+  readUsageLimitCut = async (id: string, sweep = false) => {
+    const p = await this.journalProjection(id)
+    return p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
+  }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
 
