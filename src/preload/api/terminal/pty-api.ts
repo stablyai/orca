@@ -309,6 +309,10 @@ export type PtyApi = PtyPaneAttachApi & {
   onAutomaticSwitchNotice?: (
     callback: (data: { ptyId: string; text: string | null }) => void
   ) => () => void
+  awaitLimitSwitch?: (
+    paneKey: string,
+    stateStartedAt: number
+  ) => Promise<'moved' | 'unmoved' | null>
   sendSerializedBuffer: (
     requestId: string,
     snapshot: {

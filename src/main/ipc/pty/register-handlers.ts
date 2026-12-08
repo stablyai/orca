@@ -136,6 +136,7 @@ export function registerPtyHandlers(
   ipcMain.removeHandler('pty:reportRendererDeliveryState')
   ipcMain.removeHandler('pty:writeAccepted')
   ipcMain.removeHandler('pty:evaluateDraftHook')
+  ipcMain.removeHandler('pty:awaitLimitSwitch')
   ipcMain.removeAllListeners('pty:write')
   ipcMain.removeAllListeners('pty:ackColdRestore')
   ipcMain.removeAllListeners('pty:hiddenOutputRestoreApplied')
@@ -143,13 +144,7 @@ export function registerPtyHandlers(
   ipcMain.removeAllListeners('pty:deliveryResyncResponse')
   ipcMain.removeAllListeners('pty:serializeBuffer:response')
 
-  const session = createPtyIpcSession({
-    mainWindow,
-    runtime,
-    store,
-    getSettings,
-    options
-  })
+  const session = createPtyIpcSession({ mainWindow, runtime, store, getSettings, options })
   wirePtyIpcSession(session)
   bindTerminalPaneStatusLifecycle(runtime, store)
   configureLocalPtyProvider({
@@ -311,4 +306,9 @@ export function registerPtyHandlers(
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyNewerDaemonHoldIpcHandlers()
   installPtyKillIpcHandler(killDeps)
+  ipcMain.handle('pty:awaitLimitSwitch', (_e, a: { paneKey?: string; stateStartedAt?: number }) =>
+    runtime && typeof a?.paneKey === 'string' && typeof a?.stateStartedAt === 'number'
+      ? runtime.awaitTerminalLimitSwitch(a.paneKey, a.stateStartedAt)
+      : null
+  )
 }

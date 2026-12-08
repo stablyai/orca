@@ -152,35 +152,41 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         return
       }
       const snapshot = meta?.agentStatus
-      // Automatic account switching is silent for local non-pooled Claude usage-limit stops.
-      const limitMessage = snapshot?.mainAgent?.failure?.message?.trim() ?? ''
-      const storeState = useAppStore.getState()
+      const keepsAuthority = () =>
+        hookLaneDispatchEnabled(paneKey) &&
+        coordinatorsByPaneKey.has(paneKey) &&
+        snapshot !== undefined &&
+        hookLaneOwnsTurnEnd(paneKey, snapshot)
+      const emit = () =>
+        submitHookLaneCompletion(paneKey, snapshot, {
+          keepsAuthority,
+          submit: (onDispatchResult) =>
+            dispatchTerminalNotification(worktreeId, {
+              source: 'agent-task-complete',
+              terminalTitle: title,
+              paneKey,
+              ...(snapshot ? { agentStatusSnapshot: snapshot } : {}),
+              onDispatchResult
+            })
+        })
+      // Await main's automatic-switch verdict for failed stops: silent only when moved; notify promptly when unmoved.
       if (
-        storeState.settings?.automaticAccountSwitching === true &&
-        snapshot?.agentType === 'claude' &&
-        !storeState.agentStatusByPaneKey.get(paneKey)?.connectionId &&
-        snapshot.mainAgent?.failure?.error === 'rate_limit' &&
-        /^(?:Claude AI usage limit reached\|\d{9,11}$|You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b)/i.test(
-          limitMessage
-        )
+        useAppStore.getState().settings?.automaticAccountSwitching === true &&
+        snapshot?.mainAgent?.failure &&
+        snapshot.stateStartedAt !== undefined &&
+        window.api?.pty?.awaitLimitSwitch
       ) {
+        void window.api.pty
+          .awaitLimitSwitch(paneKey, snapshot.stateStartedAt)
+          .catch(() => null)
+          .then((outcome) => {
+            if (outcome !== 'moved' && keepsAuthority()) {
+              emit()
+            }
+          })
         return
       }
-      submitHookLaneCompletion(paneKey, snapshot, {
-        keepsAuthority: () =>
-          hookLaneDispatchEnabled(paneKey) &&
-          coordinatorsByPaneKey.has(paneKey) &&
-          snapshot !== undefined &&
-          hookLaneOwnsTurnEnd(paneKey, snapshot),
-        submit: (onDispatchResult) =>
-          dispatchTerminalNotification(worktreeId, {
-            source: 'agent-task-complete',
-            terminalTitle: title,
-            paneKey,
-            ...(snapshot ? { agentStatusSnapshot: snapshot } : {}),
-            onDispatchResult
-          })
-      })
+      emit()
     },
     dispatchAttention: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {

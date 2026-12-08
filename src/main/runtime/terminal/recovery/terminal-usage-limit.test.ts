@@ -134,7 +134,10 @@ function makeClaudeHarness(options?: {
   }))
   const realClaude = createClaudeAutomaticTerminalAdapter(
     makeMockRuntime(pty, {
-      accounts: { getClaudeAccountsSnapshot: snapshotReads },
+      accounts: {
+        getClaudeAccountsSnapshot:
+          snapshotReads as unknown as AutomaticTerminalRuntime['accounts']['getClaudeAccountsSnapshot']
+      },
       store: () => ({ getSettings: () => ({ activeClaudeAccountId: hostAccount }) }),
       listClaudePanes: () => [{ pty, session: pane.session }],
       claudePaneOf: () => ({ pty, session: pane.session }),

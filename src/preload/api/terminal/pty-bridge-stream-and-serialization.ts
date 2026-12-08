@@ -173,6 +173,11 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.on('pty:automaticSwitchNotice', listener)
     return () => ipcRenderer.removeListener('pty:automaticSwitchNotice', listener)
   },
+  awaitLimitSwitch: (
+    paneKey: string,
+    stateStartedAt: number
+  ): Promise<'moved' | 'unmoved' | null> =>
+    ipcRenderer.invoke('pty:awaitLimitSwitch', { paneKey, stateStartedAt }),
   sendSerializedBuffer: (
     requestId: string,
     snapshot: {

@@ -128,6 +128,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
 
+  /** Awaits any in-flight or just-settled automatic account switch for this terminal stop. */
+  async awaitTerminalLimitSwitch(paneKey: string, stateStartedAt: number) {
+    const pending = this.terminalUsageLimit.awaitLimitSwitch(paneKey, stateStartedAt)
+    return pending ? (await pending).outcome : null
+  }
+
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()
   }

@@ -65,15 +65,21 @@ export class AutomaticPaneMover {
     set.add(paneKey)
   }
 
+  unnoteLimitedPane(provider: AutomaticSwitchProvider, paneKey: string): void {
+    const set = this.notedLimitedByProvider.get(provider)
+    set?.delete(paneKey)
+    if (set?.size === 0) {
+      this.notedLimitedByProvider.delete(provider)
+    }
+  }
+
   watchMovedPty(ptyId: string): void {
     this.watchedPtyIds.add(ptyId)
   }
-
   unwatchMovedPty(ptyId: string): void {
     this.watchedPtyIds.delete(ptyId)
     this.watchedMovedPtyIds.delete(ptyId)
   }
-
   wasPtyMoved(ptyId: string): boolean {
     return this.watchedMovedPtyIds.has(ptyId) || this.movedPtyIds.has(ptyId)
   }
@@ -112,6 +118,15 @@ export class AutomaticPaneMover {
     return next
   }
 
+  private noteCannotFollow(
+    pane: AutomaticSwitchTerminalPane,
+    provider: AutomaticSwitchProvider,
+    movedToLabel?: string,
+    reason?: string
+  ): void {
+    this.deps.onPaneCannotFollow?.(pane, { provider, movedToLabel, ...(reason && { reason }) })
+  }
+
   /** Moves one already-idle pane off a spent account onto the host's current account. */
   movePane(
     provider: AutomaticSwitchProvider,
@@ -129,15 +144,9 @@ export class AutomaticPaneMover {
         if (account === undefined || account === target) {
           return false
         }
-        const note = (reason?: string) =>
-          this.deps.onPaneCannotFollow?.(pane, {
-            provider,
-            movedToLabel: options?.movedToLabel,
-            ...(reason && { reason })
-          })
         // Check cheap refusals BEFORE enumerating the provider's panes for shared-session detection.
         if (!terminal.resumes || pane.cannotFollow) {
-          note()
+          this.noteCannotFollow(pane, provider, options?.movedToLabel)
           return false
         }
         if (!isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))) {
@@ -146,7 +155,7 @@ export class AutomaticPaneMover {
         const refusal = this.deps.restartRefusalBeforeStop(pane.pty)
         if (refusal !== null) {
           if (refusal !== 'busy') {
-            note(refusal)
+            this.noteCannotFollow(pane, provider, options?.movedToLabel, refusal)
           }
           return false
         }
@@ -154,7 +163,7 @@ export class AutomaticPaneMover {
           pane.session &&
           (await terminal.panes()).filter((p) => p.session?.id === pane.session?.id).length > 1
         ) {
-          note('shared_session')
+          this.noteCannotFollow(pane, provider, options?.movedToLabel, 'shared_session')
           return false
         }
         const outcome = await this.restartPane(
@@ -165,7 +174,7 @@ export class AutomaticPaneMover {
           options?.continueAfterLimit === true
         )
         if (outcome !== 'moved' && outcome !== 'busy' && outcome !== 'not_local') {
-          note(outcome)
+          this.noteCannotFollow(pane, provider, options?.movedToLabel, outcome)
         }
         return outcome === 'moved'
       })
@@ -220,18 +229,12 @@ export class AutomaticPaneMover {
       ) {
         continue
       }
-      const note = (reason?: string) =>
-        this.deps.onPaneCannotFollow?.(pane, {
-          provider,
-          movedToLabel: pending.movedToLabel,
-          ...(reason && { reason })
-        })
       if (!terminal.resumes || pane.cannotFollow) {
-        note()
+        this.noteCannotFollow(pane, provider, pending.movedToLabel)
         continue
       }
       if (pane.session && (holders.get(pane.session.id) ?? 0) > 1) {
-        note('shared_session')
+        this.noteCannotFollow(pane, provider, pending.movedToLabel, 'shared_session')
         continue
       }
       if (!isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))) {
@@ -246,7 +249,7 @@ export class AutomaticPaneMover {
       if (outcome === 'moved') {
         noted?.delete(pane.paneKey)
       } else if (outcome !== 'busy' && outcome !== 'not_local') {
-        note(outcome)
+        this.noteCannotFollow(pane, provider, pending.movedToLabel, outcome)
       }
     }
     if (!superseded && terminal.hostAccount() === targetAccount) {

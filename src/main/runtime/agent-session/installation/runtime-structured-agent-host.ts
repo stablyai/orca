@@ -136,13 +136,14 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       if (this.lastTerminalSwitchNoticeByPtyId.get(ptyId) === text) {
         return
       }
-      this.lastTerminalSwitchNoticeByPtyId.delete(ptyId)
-      this.lastTerminalSwitchNoticeByPtyId.set(ptyId, text)
-      if (this.lastTerminalSwitchNoticeByPtyId.size > 256) {
-        this.lastTerminalSwitchNoticeByPtyId.delete(
-          this.lastTerminalSwitchNoticeByPtyId.keys().next().value!
-        )
+      if (this.lastTerminalSwitchNoticeByPtyId.size >= 256) {
+        for (const id of this.lastTerminalSwitchNoticeByPtyId.keys()) {
+          if (!this.ptysById.has(id)) {
+            this.lastTerminalSwitchNoticeByPtyId.delete(id)
+          }
+        }
       }
+      this.lastTerminalSwitchNoticeByPtyId.set(ptyId, text)
     }
     getRuntimeDesktopSurface().sendToRenderers?.('pty:automaticSwitchNotice', { ptyId, text })
   }

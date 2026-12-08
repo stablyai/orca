@@ -208,12 +208,24 @@ export class TerminalUsageLimit {
       if (inFlight) {
         // Single-flight per provider: concurrent limits share the active switch preflight.
         result = await inFlight
-      } else {
+      }
+      if (result === undefined && terminal.hostAccount() === account) {
+        if (
+          !Number.isFinite(after) ||
+          turnEndedAt <= after ||
+          turnEndedAt > now ||
+          cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now
+        ) {
+          return UNMOVED
+        }
         const isCurrent = () =>
           this.deps.isSwitchingEnabled() &&
           isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
           this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
           (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
+        if (!isCurrent()) {
+          return UNMOVED
+        }
         const switchPromise = (async () => {
           const home = await terminal.hostLaunchHome?.()
           if (!home) {
@@ -274,6 +286,7 @@ export class TerminalUsageLimit {
       await mover.whenIdle(adapter.provider)
       return moveIfSpent(true)
     } finally {
+      mover.unnoteLimitedPane(adapter.provider, paneKey)
       mover.unwatchMovedPty(pane.pty.ptyId)
     }
   }
