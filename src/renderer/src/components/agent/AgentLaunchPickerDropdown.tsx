@@ -297,7 +297,7 @@ function AgentLaunchPickerPane({
     // Without a form source, the form's own value is what a kept setup must still derive from.
     initial: searchPick ?? source ?? selected,
     seed: searchPick ?? selected ?? source,
-    surface: searchPick?.surface ?? selected?.surface,
+    surface: selected?.surface ?? source?.surface ?? searchPick?.surface,
     draftScope,
     mode: 'select',
     open: true
