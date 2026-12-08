@@ -14,7 +14,6 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
-  notifyRemoteDispatchCrewChange,
   recordRemoteAskAnswered
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
@@ -309,13 +308,17 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
     return
   }
   const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
-  const adopted = runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
+  const created = runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
-    return open
-      ? adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
-      : undefined
+    const isNew = open !== undefined && !getRemoteDispatch(db, dispatchId)
+    if (open) {
+      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+    }
+    return isNew
   })
-  notifyRemoteDispatchCrewChange(db, adopted)
+  if (created) {
+    db.crewChanges.notify()
+  }
 }
 
 /** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */

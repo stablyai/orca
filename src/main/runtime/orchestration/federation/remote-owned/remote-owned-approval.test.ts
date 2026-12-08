@@ -59,18 +59,6 @@ afterEach(async () => {
   }
 })
 
-async function waitFor<T>(read: () => T | undefined, label: string, timeoutMs = 8_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const value = read()
-    if (value !== undefined) {
-      return value
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-  throw new Error(`Timed out waiting for ${label}`)
-}
-
 async function createPairedApprovalRig() {
   const root = mkdtempSync(join(tmpdir(), 'orca-remote-approval-'))
   const remoteDir = join(root, 'remote')
@@ -182,6 +170,25 @@ async function createPairedApprovalRig() {
   // Start subscribed before any remote worker exists, matching an already-open local chat.
   let cards: OrchestrationWorkerApprovalEntry[] = []
   let pending: OrchestrationWorkerApprovalEntry[] | undefined
+  const waiters = new Set<() => void>()
+  const waitForCard = (
+    match: (card: OrchestrationWorkerApprovalEntry) => boolean
+  ): Promise<OrchestrationWorkerApprovalEntry> => {
+    const existing = cards.find(match)
+    if (existing) {
+      return Promise.resolve(existing)
+    }
+    return new Promise((resolve) => {
+      const check = (): void => {
+        const found = cards.find(match)
+        if (found) {
+          waiters.delete(check)
+          resolve(found)
+        }
+      }
+      waiters.add(check)
+    })
+  }
   const unsubscribe = subscribeOrchestrationWorkerApprovals(
     localRuntime,
     CHAT_PARTY,
@@ -193,6 +200,9 @@ async function createPairedApprovalRig() {
       } else if (frame.type === 'complete' && pending) {
         cards = pending
         pending = undefined
+        for (const check of waiters) {
+          check()
+        }
       }
     }
   )
@@ -342,6 +352,7 @@ async function createPairedApprovalRig() {
     remoteDispatch,
     sentApprovalEnvelopes,
     getCards: () => cards,
+    waitForCard,
     triggerRemoteApproval
   }
 }
@@ -353,12 +364,8 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
 
     // 1. Remote worker stops for approval -> card shows in the already-open local chat.
     const first = await rig.triggerRemoteApproval('toolu_allow_1', 'pnpm test')
-    const openFirst = await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find((c) => c.approval.approvalId === first.approvalId && c.approval.state === 'open'),
-      'open approval card for Allow'
+    const openFirst = await rig.waitForCard(
+      (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'open'
     )
     expect(openFirst.worker.hostLabel).toBe(REMOTE_SERVER_NAME)
     expect(openFirst.worker.openTarget).toBeUndefined()
@@ -382,25 +389,15 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     expect(allowRes).toMatchObject({ ok: true })
     expect(await first.answered).toEqual({ behavior: 'allow' })
 
-    const closedFirst = await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find(
-            (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'answered'
-          ),
-      'answered Allow receipt'
+    const closedFirst = await rig.waitForCard(
+      (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'answered'
     )
     expect(closedFirst.approval.outcome).toMatchObject({ by: 'person', decision: 'allow' })
 
     // 3. Second prompt -> person clicks Deny -> remote worker gets denied and card closes as person.
     const second = await rig.triggerRemoteApproval('toolu_deny_1', 'rm -rf dist')
-    await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find((c) => c.approval.approvalId === second.approvalId && c.approval.state === 'open'),
-      'open approval card for Deny'
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === second.approvalId && c.approval.state === 'open'
     )
     const denyRes = await rig.localDispatcher.dispatch(
       {
@@ -420,25 +417,15 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     expect(denyRes).toMatchObject({ ok: true })
     expect(await second.answered).toEqual({ behavior: 'deny', message: 'Denied by the owner.' })
 
-    const closedSecond = await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find(
-            (c) => c.approval.approvalId === second.approvalId && c.approval.state === 'answered'
-          ),
-      'answered Deny receipt'
+    const closedSecond = await rig.waitForCard(
+      (c) => c.approval.approvalId === second.approvalId && c.approval.state === 'answered'
     )
     expect(closedSecond.approval.outcome).toMatchObject({ by: 'person', decision: 'deny' })
 
     // 4. Local CLI agent is still refused on Allow, and its Deny still carries orchestrationPeerRun.
     const third = await rig.triggerRemoteApproval('toolu_cli_1', 'git push')
-    await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find((c) => c.approval.approvalId === third.approvalId && c.approval.state === 'open'),
-      'open approval card for CLI check'
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === third.approvalId && c.approval.state === 'open'
     )
     const cliAllow = await rig.localDispatcher.dispatch(
       {
@@ -477,14 +464,8 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     expect(cliDeny).toMatchObject({ ok: true })
     expect(await third.answered).toEqual({ behavior: 'deny', message: 'Do not push yet' })
 
-    const closedThird = await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find(
-            (c) => c.approval.approvalId === third.approvalId && c.approval.state === 'answered'
-          ),
-      'answered CLI Deny receipt'
+    const closedThird = await rig.waitForCard(
+      (c) => c.approval.approvalId === third.approvalId && c.approval.state === 'answered'
     )
     expect(closedThird.approval.outcome).toMatchObject({ by: 'coordinator', decision: 'deny' })
 
@@ -500,25 +481,15 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     const rig = await createPairedApprovalRig()
     const pending = await rig.triggerRemoteApproval('toolu_ended_1', 'npm publish')
 
-    await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find((c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'open'),
-      'open approval card before worker exit'
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'open'
     )
 
     // Worker fails on remote host without sending a closing approval report; state relay closes the card.
     rig.remoteDb.failDispatch(rig.remoteDispatch.id, 'worker exited')
 
-    const closed = await waitFor(
-      () =>
-        rig
-          .getCards()
-          .find(
-            (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'answered'
-          ),
-      'worker-ended closed receipt'
+    const closed = await rig.waitForCard(
+      (c) => c.approval.approvalId === pending.approvalId && c.approval.state === 'answered'
     )
     expect(closed.approval.outcome).toMatchObject({ by: 'worker-ended', decision: null })
     expect(readCrewAssignmentIds(rig.localDb, [rig.remoteDispatch.id])).toMatchObject([

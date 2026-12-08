@@ -104,11 +104,6 @@ export async function callRemoteOwnedServer(
     }
   }
   requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
-  const peerRun = {
-    runId: link.run_id,
-    conversationId: link.conversation_id,
-    label: runtime.readMachineName()
-  }
   return runtime.callOrchestrationWorkerServer(
     link.environment_id,
     call.method,
@@ -116,7 +111,13 @@ export async function callRemoteOwnedServer(
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      ...(call.asPerson ? {} : { orchestrationPeerRun: peerRun })
+      orchestrationPeerRun: call.asPerson
+        ? undefined
+        : {
+            runId: link.run_id,
+            conversationId: link.conversation_id,
+            label: runtime.readMachineName()
+          }
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,

@@ -17,7 +17,6 @@ import {
   abandonRemoteDispatchStop,
   getRemoteDispatch,
   isRemoteDispatchTerminal,
-  notifyRemoteDispatchCrewChange,
   recordRemoteDispatchReport,
   recordRemoteDispatchState
 } from './remote-dispatch-records'
@@ -63,7 +62,7 @@ export function importRemoteOwnedItem(
   } = { name: server.environment_id }
 ): ImportedRemoteOwnedMail | undefined {
   const parsed = parseRemoteOwnedItem(item)
-  let changedDispatchId: string | undefined
+  let crewChanged = false
   const imported = runLifecycleWriteTransaction(db.db, 'import_remote_owned_item', () => {
     const link = getRemoteRunLink(db, item.conversationId)
     if (!link || link.environment_id !== server.environment_id) {
@@ -96,23 +95,19 @@ export function importRemoteOwnedItem(
     }
     noteRemoteRunLinkPeerRun(db, link.conversation_id, parsed.value.peerRunId)
     if (parsed.kind === 'worker_mail') {
-      const id = parsed.value.dispatchId
-      const existed = id ? getRemoteDispatch(db, id) !== undefined : true
-      const mail = importWorkerMail(db, link, parsed.value, options.deletedChat)
-      if (id && !existed) {
-        changedDispatchId = id
-      }
-      return mail
+      crewChanged = Boolean(
+        parsed.value.dispatchId &&
+        parsed.value.taskId &&
+        !getRemoteDispatch(db, parsed.value.dispatchId)
+      )
+      return importWorkerMail(db, link, parsed.value, options.deletedChat)
     }
-    if (!parsed.value.progress) {
-      changedDispatchId = parsed.value.dispatch.id
-    }
+    crewChanged = !parsed.value.progress
     return importWorkerState(db, link, parsed.value)
   })
-  notifyRemoteDispatchCrewChange(
-    db,
-    changedDispatchId ? getRemoteDispatch(db, changedDispatchId) : undefined
-  )
+  if (crewChanged) {
+    db.crewChanges.notify()
+  }
   return imported
 }
 

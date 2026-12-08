@@ -20,7 +20,6 @@ import {
   isRemoteDispatchActive,
   isRemoteDispatchTerminal,
   markRemoteAskerProven,
-  notifyRemoteDispatchCrewChange,
   type RemoteDispatchRow
 } from './remote-dispatch-records'
 import { getOpenRemoteRunLink, type RemoteRunLinkRow } from './remote-run-links'
@@ -227,7 +226,9 @@ export function recordRemoteStart(
       noteRemoteRunLinkPeerRun(db, params.conversationId, params.peerRunId)
     }
     commitLifecycleWriteTransaction(db.db, transaction)
-    notifyRemoteDispatchCrewChange(db, record)
+    if (record) {
+      db.crewChanges.notify()
+    }
     return record
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
@@ -330,21 +331,22 @@ export function settleRemoteAttemptHere(
 ): void {
   const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
     const record = getRemoteDispatch(db, dispatchId)
-    if (!record) {
-      return undefined
-    }
-    if (how === 'abandoned' || !record.task_settled_here) {
-      db.db
-        .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
-        .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
-    }
-    if (
-      !record.task_settled_here &&
-      currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
-    ) {
-      reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+    if (record) {
+      if (how === 'abandoned' || !record.task_settled_here) {
+        db.db
+          .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
+          .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
+      }
+      if (
+        !record.task_settled_here &&
+        currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
+      ) {
+        reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+      }
     }
     return record
   })
-  notifyRemoteDispatchCrewChange(db, settled)
+  if (settled) {
+    db.crewChanges.notify()
+  }
 }
