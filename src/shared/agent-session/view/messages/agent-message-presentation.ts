@@ -5,6 +5,7 @@ import type {
 import type { AgentStatusEntry } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../native-chat/native-chat-types'
 import { agentMessageTranscriptText } from './agent-message-display-text'
+import { pluginSenderKey } from '../../../orchestration/mailbox/plugin-sender-address'
 import {
   pairedLabelParts,
   selfNamedSenderName,
@@ -114,6 +115,8 @@ export function resolveAgentMessageSenderName(facts: {
   conversationNameSource?: 'user'
   snapshotName?: string | null
   tabLabel?: string | null
+  /** The installed plugin's name, for mail a plugin sent. */
+  pluginName?: string | null
   /** The sender's mail address, which names it when nothing else does. */
   address: string
 }): string | null {
@@ -127,6 +130,7 @@ export function resolveAgentMessageSenderName(facts: {
         nonBlank(facts.conversationName))) ||
     nonBlank(facts.snapshotName) ||
     nonBlank(facts.tabLabel?.trim()) ||
+    nonBlank(facts.pluginName) ||
     senderAddressName(facts.address)
   )
 }
@@ -138,10 +142,11 @@ export function agentMessageSavedKind(
   return sender?.agent === 'unknown' ? undefined : sender?.agent
 }
 
-/** A Dispatch address names work, not a pane; every other sender address can be opened. */
+/** A Dispatch address names work and a plugin runs in no pane; every other sender address can be opened. */
 export function agentMessageSenderCanOpen(sender: AgentMessageSender): boolean {
   return (
     !sender.party.address.startsWith('dispatch:') &&
+    pluginSenderKey(sender.party.address) === null &&
     !(
       sender.party.address.startsWith('run:') &&
       !sender.party.orcaSessionId &&

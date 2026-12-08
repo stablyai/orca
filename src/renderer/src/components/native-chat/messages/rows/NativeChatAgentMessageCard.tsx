@@ -1,7 +1,6 @@
 import { useContext, useMemo } from 'react'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
-import { ListTodo, SquareTerminal } from 'lucide-react'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { ListTodo } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -18,7 +17,6 @@ import {
   agentMessageCanCopy,
   agentMessageWaitingQueuedId,
   agentMessageHeadingNamesRecipient,
-  agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
@@ -39,6 +37,7 @@ import {
   useAgentMessageSenderName
 } from '../agent-senders/native-chat-agent-message-sender-label'
 import { BotAvatar, CarriedBotAvatar } from '@/components/bots/BotAvatar'
+import { NativeChatAgentMessageSenderMark } from '../agent-senders/NativeChatAgentMessageSenderMark'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -410,9 +409,7 @@ function AgentMessageAvatar({
       avatar={sender.botAvatar ?? null}
       className={BOT_TILE}
     />
-  ) : !agentType && agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal className="size-3.5 text-muted-foreground" aria-hidden />
   ) : (
-    <AgentTypeIcon agentType={agentType} size={14} />
+    <NativeChatAgentMessageSenderMark sender={sender} agentType={agentType} />
   )
 }
