@@ -15,10 +15,12 @@ import {
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
+import { repairWslDriveProjectWorktrees } from '../../wsl/filesystem/wsl-drive-project-worktree-repair'
 
 export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:preview',
-  'wslDriveProject:convert'
+  'wslDriveProject:convert',
+  'wslDriveProject:repairWorktrees'
 ] as const
 
 export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRuntimeService): void {
@@ -37,6 +39,14 @@ export function registerWslDriveProjectHandlers(store: Store, runtime: OrcaRunti
       requireId('projectId' in request ? request.projectId : undefined),
       { alignLineEndings }
     )
+  })
+  // A user's click only; Git for Windows rewrites just the named worktrees' links.
+  ipcMain.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
+    const request = typeof args === 'object' && args !== null ? args : {}
+    return repairWslDriveProjectWorktrees(gatedDeps(store), {
+      projectId: requireId('projectId' in request ? request.projectId : undefined),
+      repoId: requireId('repoId' in request ? request.repoId : undefined)
+    })
   })
 }
 

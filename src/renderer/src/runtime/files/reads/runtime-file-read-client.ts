@@ -6,6 +6,7 @@ import type {
 } from '../runtime-file-client-types'
 import {
   assertExternalSshReadOwnership,
+  getRelativePathInsideWorktree,
   getRemoteFileArgs,
   hasRemoteRuntimeOwner,
   localAccess,
@@ -45,6 +46,21 @@ export async function readRuntimeFileContent(
     isBinary: false,
     ...(result.fileIdentity ? { fileIdentity: result.fileIdentity } : {})
   }
+}
+
+/** Reads a file of the worktree behind a file-operation context. */
+export function readWorktreeFileContent(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): Promise<RuntimeReadableFileContent> {
+  return readRuntimeFileContent({
+    target: context.target,
+    filePath,
+    relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
+    worktreeId: context.worktreeId ?? undefined,
+    connectionId: context.connectionId,
+    expectedExternalSshTargetId: context.expectedExternalSshTargetId
+  })
 }
 
 async function readRuntimeFileContentAsStored({

@@ -21,7 +21,10 @@ import {
   resolveWorkspaceCleanupRepoGitRoute,
   type WorkspaceCleanupGitRoute
 } from './workspace-cleanup-git-route'
-import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import {
+  getLocalProjectWorktreeGitOptions,
+  type LocalProjectWorktreeGitOptions
+} from '../../workspaces/execution-host/project-runtime-git-options'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   getRepoExecutionHostId,
@@ -36,7 +39,11 @@ export async function listCleanupGitWorktrees(
   repo: Repo,
   repoIsFolder: boolean,
   signal?: AbortSignal
-): Promise<{ route: WorkspaceCleanupGitRoute; gitWorktrees: GitWorktreeInfo[] }> {
+): Promise<{
+  route: WorkspaceCleanupGitRoute
+  gitWorktrees: GitWorktreeInfo[]
+  localGitOptions?: LocalProjectWorktreeGitOptions
+}> {
   const route = resolveWorkspaceCleanupRepoGitRoute(repo)
   if (repoIsFolder) {
     return { route, gitWorktrees: [createFolderWorktree(repo)] }
@@ -47,6 +54,7 @@ export async function listCleanupGitWorktrees(
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   return {
     route,
+    localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) =>
         (await readSharedLocalCatalog(store, repo, localGitOptions)) ??

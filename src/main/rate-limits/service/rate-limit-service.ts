@@ -37,7 +37,6 @@ import {
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
-import type { UsageHistoryRecorder } from '../usage-history/usage-history-recorder'
 import type { AccountStreamUsage } from './service-publication'
 
 export class RateLimitService extends RateLimitServiceTargetUsageRead {
@@ -115,6 +114,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeAccountsGeneration += 1
     this.inactiveClaudeCache.clear()
     this.inactiveClaudeFetching.clear()
+    for (const key of this.switchAccountChecks.keys()) {
+      if (key.startsWith('claude:')) {
+        this.switchAccountChecks.delete(key)
+      }
+    }
     this.lastInactiveClaudeFetchAt = 0
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -162,13 +166,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
     this.networkProxySettingsResolver = resolver
-  }
-
-  setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
-    this.usageHistory = recorder
-    recorder.record(this.state)
-    // A client that read state before the saved history loaded gets it without waiting for a poll.
-    void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
   }
 
   setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
@@ -273,6 +270,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.clearQueuedFetches()
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()
+    this.switchAccountChecks.clear()
     this.resolveAndClearFetchIdleWaiters()
     this.stopTimer()
     this.clearDeferredStartupRefresh()
