@@ -79,7 +79,10 @@ export function createProviderRecordReader<Held = never>(input: {
     flushQueued = true
     process.nextTick(() => {
       flushQueued = false
-      flushOrFail()
+      // A pause before this tick holds the run; resume() hands it on.
+      if (!paused) {
+        flushOrFail()
+      }
     })
   }
   // A line that looked like a continuation but wasn't: it waits out a pause the run applied.
@@ -149,15 +152,20 @@ export function createProviderRecordReader<Held = never>(input: {
         return
       }
       paused = false
-      const first = afterPause
-      afterPause = null
-      first?.()
-      if (paused) {
-        return
-      }
-      framer.resume()
-      if (!paused) {
-        input.stdout.resume()
+      try {
+        flush()
+        const first = afterPause
+        afterPause = null
+        first?.()
+        if (paused) {
+          return
+        }
+        framer.resume()
+        if (!paused) {
+          input.stdout.resume()
+        }
+      } catch (error) {
+        input.onFatal(error instanceof Error ? error : new Error(String(error)))
       }
     }
   }

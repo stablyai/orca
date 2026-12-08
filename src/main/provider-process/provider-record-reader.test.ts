@@ -53,6 +53,53 @@ describe('createProviderRecordReader with Codex delta merging', () => {
     expect(taken).toBe(4)
   })
 
+  it('holds a run queued before a pause until resume', async () => {
+    const stdout = new PassThrough()
+    const seen: unknown[] = []
+    const reader = createProviderRecordReader({
+      stdout,
+      merging: CODEX_AGENT_MESSAGE_DELTA_MERGING,
+      onRecord: (record) => void seen.push(record),
+      onRejected: () => {},
+      onFatal: (error) => {
+        throw error
+      }
+    })
+    stdout.write(`${delta('a', 'He')}\n${delta('a', 'llo')}\n`)
+    reader.pause()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(seen).toEqual([])
+
+    reader.resume()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(seen).toEqual([JSON.parse(delta('a', 'Hello'))])
+  })
+
+  it('reports a consumer error thrown while resume hands records on as fatal', async () => {
+    const stdout = new PassThrough()
+    const fatal: Error[] = []
+    let records = 0
+    const reader = createProviderRecordReader({
+      stdout,
+      onRecord: () => {
+        records += 1
+        if (records === 1) {
+          reader.pause()
+          return
+        }
+        throw new Error('consumer failed')
+      },
+      onRejected: () => {},
+      onFatal: (error) => void fatal.push(error)
+    })
+    stdout.write('{"a":1}\n{"a":2}\n')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(records).toBe(1)
+
+    expect(() => reader.resume()).not.toThrow()
+    expect(fatal.map((error) => error.message)).toEqual(['consumer failed'])
+  })
+
   it('keeps a pause applied after a malformed continuation of a run', async () => {
     const stdout = new PassThrough()
     const order: string[] = []
