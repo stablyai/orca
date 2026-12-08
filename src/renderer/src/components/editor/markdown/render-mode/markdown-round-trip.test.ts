@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
@@ -196,5 +197,188 @@ describe('rich markdown round trip', () => {
     )
     const fencedListFence = '```\n- ```\nList<T>\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+  })
+})
+
+describe('rich markdown inline html beside destinations', () => {
+  it('still reads inline html outside a link destination', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor('a <span>b</span> [x](<my file.pdf>)', codec)
+    expect(encoded).toContain(codec.transport.create('inline-html', '<span>'))
+    expect(encoded.endsWith('[x](<my file.pdf>)')).toBe(true)
+    for (const destination of [
+      '[x](<my file.pdf>)',
+      '![a](<my pic.png>)',
+      '[x](<my file.pdf> "t")'
+    ]) {
+      expect(encodeRawMarkdownHtmlForRichEditor(destination, codec)).toBe(destination)
+    }
+    expect(roundTripMarkdown('a <span>b</span>')).toBe('a <span>b</span>')
+  })
+})
+
+function reopenedNodes<T>(markdown: string, pick: (node: ProseMirrorNode) => T[]): T[] {
+  const codec = createRichMarkdownEditorCodec()
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({ codec }),
+    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec),
+    contentType: 'markdown'
+  })
+  try {
+    const found: T[] = []
+    editor.state.doc.descendants((node: ProseMirrorNode) => {
+      found.push(...pick(node))
+    })
+    return found
+  } finally {
+    editor.destroy()
+  }
+}
+
+function reopenedLinkHrefs(markdown: string): (string | null)[] {
+  return reopenedNodes(markdown, (node) =>
+    node.marks.filter((mark) => mark.type.name === 'link').map((mark) => mark.attrs.href)
+  )
+}
+
+function reopenedImageSrcs(markdown: string): string[] {
+  return reopenedNodes(markdown, (node) => (node.type.name === 'image' ? [node.attrs.src] : []))
+}
+
+describe('rich markdown link destinations', () => {
+  const cases: { name: string; source: string; href: string; saved: string }[] = [
+    {
+      name: 'a space in the url',
+      source: '[x](<https://a.b/my file.pdf>)',
+      href: 'https://a.b/my file.pdf',
+      saved: '[x](<https://a.b/my file.pdf>)'
+    },
+    {
+      name: 'an unbalanced closing paren',
+      source: '[x](https://a.b/x\\))',
+      href: 'https://a.b/x)',
+      saved: '[x](<https://a.b/x)>)'
+    },
+    {
+      name: 'an unbalanced opening paren',
+      source: '[x](<https://a.b/x(>)',
+      href: 'https://a.b/x(',
+      saved: '[x](<https://a.b/x(>)'
+    },
+    {
+      name: 'an escaped angle bracket',
+      source: '[x](<https://a.b/a\\>b c>)',
+      href: 'https://a.b/a>b c',
+      saved: '[x](<https://a.b/a\\>b c>)'
+    },
+    {
+      name: 'a space in a relative name',
+      source: '[x](<my file.pdf>)',
+      href: 'my file.pdf',
+      saved: '[x](<my file.pdf>)'
+    },
+    {
+      name: 'a title with a spaced relative name',
+      source: '[x](<my file.pdf> "t")',
+      href: 'my file.pdf',
+      saved: '[x](<my file.pdf> "t")'
+    },
+    {
+      name: 'a trailing backslash after a space',
+      source: '[x](<a b\\\\>)',
+      href: 'a b\\',
+      saved: '[x](<a b\\\\>)'
+    },
+    {
+      name: 'a backslash before a space',
+      source: '[x](<a\\b c>)',
+      href: 'a\\b c',
+      saved: '[x](<a\\b c>)'
+    },
+    {
+      name: 'a trailing backslash alone',
+      source: '[x](x\\\\)',
+      href: 'x\\',
+      saved: '[x](x\\\\)'
+    },
+    {
+      name: 'a windows drive path (control)',
+      source: '[x](C:\\docs\\a.md)',
+      href: 'C:\\docs\\a.md',
+      saved: '[x](C:\\docs\\a.md)'
+    },
+    {
+      name: 'a windows relative path (control)',
+      source: '[x](..\\img\\a.md)',
+      href: '..\\img\\a.md',
+      saved: '[x](..\\img\\a.md)'
+    },
+    {
+      name: 'balanced parens (control)',
+      source: '[x](https://a.b/a_(b))',
+      href: 'https://a.b/a_(b)',
+      saved: '[x](https://a.b/a_(b))'
+    },
+    {
+      name: 'a plain url (control)',
+      source: '[x](https://a.b/x)',
+      href: 'https://a.b/x',
+      saved: '[x](https://a.b/x)'
+    },
+    {
+      name: 'a title with a spaced url',
+      source: '[x](<https://a.b/my file.pdf> "t")',
+      href: 'https://a.b/my file.pdf',
+      saved: '[x](<https://a.b/my file.pdf> "t")'
+    },
+    {
+      name: 'a title with a plain url (control)',
+      source: '[x](https://a.b/x "t")',
+      href: 'https://a.b/x',
+      saved: '[x](https://a.b/x "t")'
+    }
+  ]
+
+  it.each(cases)('keeps the link target across a save with $name', ({ source, href, saved }) => {
+    expect(reopenedLinkHrefs(source)).toEqual([href])
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(saved)
+    expect(reopenedLinkHrefs(once)).toEqual([href])
+    expect(roundTripMarkdown(once)).toBe(saved)
+  })
+})
+
+describe('rich markdown image destinations', () => {
+  it.each([
+    [
+      'a space in the path',
+      '![a](<https://a.b/my pic.png>)',
+      '![a](<https://a.b/my pic.png>)',
+      'https://a.b/my pic.png'
+    ],
+    [
+      'an unbalanced closing paren',
+      '![a](https://a.b/x\\).png)',
+      '![a](<https://a.b/x).png>)',
+      'https://a.b/x).png'
+    ],
+    ['a space in a relative name', '![a](<my pic.png>)', '![a](<my pic.png>)', 'my pic.png'],
+    ['a trailing backslash after a space', '![a](<a b\\\\>)', '![a](<a b\\\\>)', 'a b\\'],
+    ['a backslash before a space', '![a](<a\\b c>)', '![a](<a\\b c>)', 'a\\b c'],
+    [
+      'a windows relative path (control)',
+      '![a](..\\img\\a.png)',
+      '![a](..\\img\\a.png)',
+      '..\\img\\a.png'
+    ],
+    ['balanced parens (control)', '![a](x_(1).png)', '![a](x_(1).png)', 'x_(1).png'],
+    ['a plain path (control)', '![a](pic.png "t")', '![a](pic.png "t")', 'pic.png']
+  ])('keeps the image source across a save with %s', (_name, source, saved, src) => {
+    expect(reopenedImageSrcs(source)).toEqual([src])
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(saved)
+    expect(reopenedImageSrcs(once)).toEqual([src])
+    expect(roundTripMarkdown(once)).toBe(saved)
   })
 })
