@@ -5,14 +5,18 @@ import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-ma
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
 import { getMarkdownRichModeUnsupportedReason } from './markdown-rich-mode'
 
-function roundTripMarkdown(content: string): string {
+function createTestEditor(markdown: string): Editor {
   const codec = createRichMarkdownEditorCodec()
-  const editor = new Editor({
+  return new Editor({
     element: null,
     extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec),
     contentType: 'markdown'
   })
+}
+
+function roundTripMarkdown(content: string): string {
+  const editor = createTestEditor(content)
 
   try {
     // Serialization can match byte-for-byte while schema-invalid content crashes on the next edit; check the document too.
@@ -24,13 +28,7 @@ function roundTripMarkdown(content: string): string {
 }
 
 function markdownAfterTextReplace(content: string, search: string, replacement: string): string {
-  const codec = createRichMarkdownEditorCodec()
-  const editor = new Editor({
-    element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
-    contentType: 'markdown'
-  })
+  const editor = createTestEditor(content)
 
   try {
     let from = -1
@@ -54,13 +52,7 @@ function markdownAfterTextReplace(content: string, search: string, replacement: 
 }
 
 function markdownAfterTypingBesideImage(content: string, typed: string): string {
-  const codec = createRichMarkdownEditorCodec()
-  const editor = new Editor({
-    element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
-    contentType: 'markdown'
-  })
+  const editor = createTestEditor(content)
 
   try {
     let after = -1
@@ -196,5 +188,126 @@ describe('rich markdown round trip', () => {
     )
     const fencedListFence = '```\n- ```\nList<T>\n```\n'
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+  })
+})
+
+describe('rich markdown code fence length', () => {
+  function reopenedBlocks(markdown: string): { type: string; text: string }[] {
+    const editor = createTestEditor(markdown)
+    try {
+      return editor.state.doc.children.map((node) => ({
+        type: node.type.name,
+        text: node.textContent
+      }))
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  it.each([
+    [
+      'a ```js sample inside a ````md block',
+      '````md\n```js\nx\n```\n````\n\nAfter\n',
+      '```js\nx\n```'
+    ],
+    ['a ``` line inside a ~~~ block', '~~~md\n```\nx\n```\n~~~\n\nAfter\n', '```\nx\n```'],
+    [
+      'a ```` line inside a ````` block',
+      '`````md\n````\nx\n````\n`````\n\nAfter\n',
+      '````\nx\n````'
+    ],
+    [
+      'a ``` line indented three spaces',
+      '````md\n   ```\nx\n   ```\n````\n\nAfter\n',
+      '   ```\nx\n   ```'
+    ],
+    ['a ~~~ line inside a ~~~~ block', '~~~~txt\n~~~\nx\n~~~\n~~~~\n\nAfter\n', '~~~\nx\n~~~'],
+    [
+      'a ```~~~ line, which marked reads as a closing fence',
+      '````md\n```~~~\nx\n````\n\nAfter\n',
+      '```~~~\nx'
+    ]
+  ])('keeps %s as one block', (_name, source, code) => {
+    const once = roundTripMarkdown(source)
+
+    expect(roundTripMarkdown(once)).toBe(once)
+    expect(reopenedBlocks(once)).toEqual([
+      { type: 'codeBlock', text: expect.stringContaining(code) },
+      { type: 'paragraph', text: 'After' }
+    ])
+  })
+
+  it('writes a longer fence than the longest fence-like line in the code', () => {
+    expect(roundTripMarkdown('````md\n```js\nx\n```\n````\n')).toBe('````md\n```js\nx\n```\n````')
+    expect(roundTripMarkdown('`````md\n````\nx\n````\n`````\n')).toBe(
+      '`````md\n````\nx\n````\n`````'
+    )
+  })
+
+  it.each([
+    ['a normal block', '```js\nconst a = 1\n```'],
+    ['inline backticks in code', '```js\nconst s = `a` + ``b``\n```'],
+    ['a backtick run that is not at the start of a line', '```md\nuse ``` mid-line\n```'],
+    ['an opening fence line with an info string', '```md\n```js\nfoo\n```']
+  ])('leaves %s with a three backtick fence', (_name, source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+})
+
+describe('rich markdown ordered list start numbers', () => {
+  it.each([
+    ['0. zero\n1. one', '0. zero\n1. one'],
+    ['0) zero\n1) one', '0. zero\n1. one'],
+    ['- parent\n  0. zero\n  1. one', '- parent\n  0. zero\n  1. one'],
+    ['1. one\n   0. zero\n   1. one', '1. one\n   0. zero\n   1. one'],
+    ['1. one\n2. two', '1. one\n2. two'],
+    ['3. three\n4. four', '3. three\n4. four']
+  ])('keeps the first number of %j across two saves', (markdown, expected) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it('falls back to 1 when the start is not a number', () => {
+    // An HTML paste of <ol start="x"> parses its start as NaN.
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'orderedList',
+            attrs: { start: Number.NaN },
+            content: [
+              {
+                type: 'listItem',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    try {
+      expect(editor.getMarkdown()).toBe('1. a')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('rich markdown heading closing sequence', () => {
+  it.each([
+    ['Issue #', '# Issue \\#'],
+    ['Issue ##', '# Issue \\##'],
+    ['#', '# \\#'],
+    ['C#', '# C#'],
+    ['Title\t#', '# Title\t#'],
+    ['Issue #1', '# Issue #1']
+  ])('saves heading text %j so it reopens unchanged', (typed, expected) => {
+    const saved = markdownAfterTextReplace('# Title', 'Title', typed)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
   })
 })

@@ -112,8 +112,8 @@ export async function requestMobilePairingOffer(
     address: ip,
     connectionMode: args.connectionMode,
     // A Relay offer with no direct candidate advertises nothing a phone could dial, so it never
-    // widens the listener beyond loopback for it (#36632, #53751).
-    ...(ip ? {} : { exposure: 'as-bound' as const }),
+    // widens the listener beyond loopback for it, now or at a later launch (#36632, #53751).
+    ...(ip ? {} : { exposure: 'as-bound' as const, reach: 'relay' as const }),
     rotate: args.rotate,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,

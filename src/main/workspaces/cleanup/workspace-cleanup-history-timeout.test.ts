@@ -12,6 +12,7 @@ import { partialRuntimeStore } from '../../runtime/construction/test-context/run
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
+import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 
 vi.mock(import('../../ai-vault/listing/cached-session-list'), async (original) => ({
   ...(await original()),
@@ -174,6 +175,171 @@ it('releases the hourly cleanup schedule when a Codex fork check never replies',
     expect(existsSync(filePath)).toBe(true)
   } finally {
     runner.stop()
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('pauses a budgeted chat history sweep cleanly, resumes after the cursor, and advances once done', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] })
+  const root = mkdtempSync(join(tmpdir(), 'orca-cleanup-history-budget-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  const workspaces = join(root, 'workspaces')
+  const repoPath = join(root, 'repos', 'app')
+  const codexHome = join(root, 'codex')
+  mkdirSync(repoPath, { recursive: true })
+  mkdirSync(join(workspaces, 'app'), { recursive: true })
+  mkdirSync(join(codexHome, 'thread-writer-locks'), { recursive: true })
+  const written = new Date('2026-01-01T10:00:00.000Z')
+  const makeRollout = (folder: string, id: string): AiVaultSession => {
+    const cwd = join(workspaces, 'app', folder)
+    const filePath = join(
+      codexHome,
+      'sessions',
+      '2026',
+      '01',
+      '01',
+      `rollout-2026-01-01T10-00-00-${id}.jsonl`
+    )
+    mkdirSync(dirname(filePath), { recursive: true })
+    writeFileSync(filePath, `${JSON.stringify({ type: 'session_meta', payload: { cwd } })}\n`)
+    utimesSync(filePath, written, written)
+    return {
+      id,
+      executionHostId: 'local',
+      agent: 'codex',
+      sessionId: id,
+      title: folder,
+      filePath,
+      cwd,
+      branch: null,
+      model: null,
+      codexHome,
+      createdAt: null,
+      updatedAt: null,
+      modifiedAt: written.toISOString(),
+      messageCount: 0,
+      totalTokens: 0,
+      previewMessages: [],
+      queuedMessageCount: 0,
+      subagentTranscriptCount: 0,
+      resumeCommand: '',
+      subagent: null
+    }
+  }
+  const goneA = makeRollout('gone-a', '00000001-0000-4000-8000-000000000001')
+  const goneALeftover = makeRollout('gone-a', '00000001-0000-4000-8000-000000000004')
+  const goneB = makeRollout('gone-b', '00000001-0000-4000-8000-000000000002')
+  const goneC = makeRollout('gone-c', '00000001-0000-4000-8000-000000000003')
+  const t0 = Date.parse('2026-02-01T10:00:00.000Z')
+  vi.setSystemTime(t0)
+  vi.mocked(listHostCodexRolloutHomes).mockResolvedValue({ homes: [codexHome], protectedRoots: [] })
+  vi.mocked(listAiVaultSessions)
+    .mockResolvedValueOnce({
+      sessions: [goneC, goneA, goneB],
+      issues: [],
+      scannedAt: written.toISOString()
+    })
+    .mockResolvedValueOnce({
+      sessions: [goneC, goneALeftover, goneB],
+      issues: [],
+      scannedAt: written.toISOString()
+    })
+    .mockResolvedValueOnce({
+      sessions: [goneALeftover],
+      issues: [],
+      scannedAt: written.toISOString()
+    })
+
+  let pass = 1
+  let budgetSpent = false
+  vi.mocked(spawnWorkerThread).mockImplementation(() => {
+    const emitter = new EventEmitter()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replace only the worker transport used by the real client.
+    return Object.assign(emitter, {
+      postMessage(request: CodexRolloutReferencesRequest) {
+        if (request.op === 'abort') {
+          return
+        }
+        if (pass === 1 && request.op === 'forget' && !budgetSpent) {
+          budgetSpent = true
+          vi.advanceTimersByTime(5 * 60_000)
+        }
+        const value =
+          request.op === 'scan' || request.op === 'refresh'
+            ? true
+            : request.op === 'getIncompleteReasons'
+              ? []
+              : request.op === 'forget'
+                ? { rolloutIds: [], threadIds: [] }
+                : request.op === 'isReferenced' || request.op === 'hasAttachedChild'
+                  ? false
+                  : undefined
+        emitter.emit('message', { id: request.id, ok: true, value })
+      },
+      terminate: async () => 0
+    }) as unknown as ReturnType<typeof spawnWorkerThread>
+  })
+
+  const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {})
+  const abort = new AbortController()
+  const store = partialRuntimeStore({
+    getRepos: () => [{ id: 'app', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 }],
+    getSettings: () => ({
+      workspaceDir: workspaces,
+      nestWorkspaces: true,
+      deleteAgentTranscriptsWithWorkspace: true
+    })
+  })
+  const schedule = new ChatHistorySweepSchedule(store, abort.signal, () => null)
+  try {
+    const first = await schedule.sweepIfDue('hourly', t0)
+    expect(first.error).toBeUndefined()
+    expect(first.chatHistory?.deleted).toBe(1)
+    expect(existsSync(goneA.filePath)).toBe(false)
+    expect(existsSync(goneB.filePath)).toBe(true)
+    expect(existsSync(goneC.filePath)).toBe(true)
+    expect(schedule.isDue('hourly', t0 + 60 * 60_000)).toBe(true)
+    expect(schedule.hourlyDueAt()).toBe(0)
+
+    pass = 2
+    const t1 = t0 + 60 * 60_000
+    vi.setSystemTime(t1)
+    const second = await schedule.sweepIfDue('hourly', t1)
+    expect(second.error).toBeUndefined()
+    expect(second.chatHistory?.deleted).toBe(2)
+    expect(existsSync(goneALeftover.filePath)).toBe(true)
+    expect(existsSync(goneB.filePath)).toBe(false)
+    expect(existsSync(goneC.filePath)).toBe(false)
+    expect(schedule.isDue('hourly', t1 + 60 * 60_000)).toBe(false)
+
+    const summaries = infoSpy.mock.calls
+      .filter(([label]) => label === '[workspace-cleanup] Chat history sweep summary:')
+      .map(([, payload]) => payload)
+    expect(summaries[0]).toMatchObject({
+      continued: true,
+      listMs: expect.any(Number),
+      transcriptsMs: expect.any(Number)
+    })
+    expect(summaries[1]).toMatchObject({
+      continued: false,
+      listMs: expect.any(Number),
+      transcriptsMs: expect.any(Number)
+    })
+
+    // Cursor cleared on pass 2, so the next due cycle starts from the top and cleans gone-a.
+    pass = 3
+    const t2 = t1 + 6 * 60 * 60_000
+    vi.setSystemTime(t2)
+    expect(schedule.isDue('hourly', t2)).toBe(true)
+    const third = await schedule.sweepIfDue('hourly', t2)
+    expect(third.error).toBeUndefined()
+    expect(third.chatHistory?.deleted).toBe(1)
+    expect(existsSync(goneALeftover.filePath)).toBe(false)
+  } finally {
+    abort.abort()
+    infoSpy.mockRestore()
     vi.useRealTimers()
     vi.unstubAllEnvs()
     rmSync(root, { recursive: true, force: true })

@@ -194,7 +194,7 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
-    await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId)
+    await groups.runtime.deleteFolderWorkspace(group.folderWorkspaceId, { allowBotHome: true })
   })
 }
 

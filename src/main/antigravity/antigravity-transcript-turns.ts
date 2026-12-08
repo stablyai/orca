@@ -35,15 +35,22 @@ export type ReadAntigravityTranscriptResult =
 function isDamagedConversationRecord(record: Record<string, unknown>): boolean {
   const source = extractString(record.source)
   const type = extractString(record.type)
-  const isChatRecord =
-    ((source === 'USER_EXPLICIT' || source === 'USER') &&
-      (type === 'USER_INPUT' || type === 'REQUEST')) ||
-    (source === 'MODEL' && type === 'PLANNER_RESPONSE')
-  if (!isChatRecord) {
+  const isUserRecord =
+    (source === 'USER_EXPLICIT' || source === 'USER') &&
+    (type === 'USER_INPUT' || type === 'REQUEST')
+  const isPlannerResponse = source === 'MODEL' && type === 'PLANNER_RESPONSE'
+  if (!isUserRecord && !isPlannerResponse) {
     return false
   }
   const step = typeof record.step_index === 'number' ? String(record.step_index) : record.step_index
-  return typeof step !== 'string' || !/^\d+$/.test(step) || typeof record.content !== 'string'
+  if (typeof step !== 'string' || !/^\d+$/.test(step)) {
+    return true
+  }
+  // Tool-only and thinking-only PLANNER_RESPONSE steps omit `content`, which decodeAntigravityTranscriptLine skips.
+  if (isPlannerResponse && record.content === undefined) {
+    return false
+  }
+  return typeof record.content !== 'string'
 }
 
 function extractFirstCloserAntigravityUserRequest(content: unknown): string | undefined {

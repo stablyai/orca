@@ -16,6 +16,13 @@ import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-l
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
+import {
+  readDispatchWorkerListing,
+  readWorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReadName,
@@ -51,7 +58,19 @@ const IN_PLACE: {
   workerCreatedWorktrees: (connection, args) =>
     listWorkerCreatedWorktrees(connection, args.worktreeIds),
   botOrchestrationRows: (connection, args) =>
-    queryBotOrchestrationRows(connection, args.worktreeIds)
+    queryBotOrchestrationRows(connection, args.worktreeIds),
+  dispatchesCreatedByAny: (connection, args) =>
+    listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
+  dispatchWorkerListing: (connection, args) =>
+    readDispatchWorkerListing(connection, args.dispatchIds, args.now),
+  dispatchWorkerRows: (connection, args) =>
+    batchReadDispatchWorkerRows(connection, args.dispatchIds, {
+      structuredHandlesToFetch: args.structuredHandles,
+      compactTasks: true
+    }),
+  workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  workerAttentionInputs: (connection, args) =>
+    readWorkerAttentionInputs(connection, args.dispatchIds)
 }
 
 /** The file a connection reads; empty for an in-memory database. */

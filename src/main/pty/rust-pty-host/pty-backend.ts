@@ -15,7 +15,6 @@ import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-cli
 
 export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   name?: string
-  useRustPtyHost?: boolean
 }
 
 const FAILED_BINARY_CACHE_MS = 60_000
@@ -63,10 +62,8 @@ export function hasActiveRustPtyHostClient(): boolean {
   return sharedClient !== null && !sharedClient.isClosed
 }
 
-export async function getSharedRustPtyHostClient(options?: {
-  useRustPtyHost?: boolean
-}): Promise<RustPtyHostClient | null> {
-  if (!isRustPtyHostEnabled(options?.useRustPtyHost)) {
+export async function getSharedRustPtyHostClient(): Promise<RustPtyHostClient | null> {
+  if (!isRustPtyHostEnabled()) {
     return null
   }
   if (sharedClient && !sharedClient.isClosed) {
@@ -80,7 +77,7 @@ export async function getSharedRustPtyHostClient(options?: {
   }
   const epoch = shutdownEpoch
   sharedClientInit = (async () => {
-    const candidates = await resolveRustPtyHostBinaryCandidates(undefined, options)
+    const candidates = await resolveRustPtyHostBinaryCandidates()
     for (const binaryPath of candidates) {
       if (epoch !== shutdownEpoch) {
         return null
@@ -226,9 +223,8 @@ async function raceWithAbortSignal<T>(promise: Promise<T>, signal?: AbortSignal)
 }
 
 /**
- * Spawns a PTY through the thin Rust `orca-terminal-host` stdio bridge when opted in
- * (`experimentalRustTerminalHost` or `ORCA_USE_RUST_PTY_HOST=1`) or running under standalone Bun,
- * otherwise using `node-pty`.
+ * Spawns a PTY through the thin Rust `orca-terminal-host` bridge when available,
+ * falling back to `node-pty` only when disabled via `ORCA_USE_RUST_PTY_HOST=0` or absent outside standalone Bun.
  */
 export async function spawnUnifiedPty(
   file: string,
@@ -236,10 +232,7 @@ export async function spawnUnifiedPty(
   options: UnifiedPtySpawnOptions = {}
 ): Promise<pty.IPty> {
   options.signal?.throwIfAborted()
-  const rustHost = await raceWithAbortSignal(
-    getSharedRustPtyHostClient({ useRustPtyHost: options.useRustPtyHost }),
-    options.signal
-  )
+  const rustHost = await raceWithAbortSignal(getSharedRustPtyHostClient(), options.signal)
   options.signal?.throwIfAborted()
   if (rustHost) {
     return rustHost.spawnPty(file, args, options)

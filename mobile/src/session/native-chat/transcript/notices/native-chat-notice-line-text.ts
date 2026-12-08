@@ -77,6 +77,7 @@ export function noticeLineText(
       'providerUnavailable',
       'providerSafetyStopped',
       'providerResponseFailed',
+      'permissionCheckUnavailable',
       'compactionFailed',
       'compactionUnconfirmed',
       'sessionRestoredWithHistory'
