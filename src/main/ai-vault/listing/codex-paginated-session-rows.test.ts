@@ -73,18 +73,28 @@ test('folds a paginated Codex thread into one row anchored at its first rollout'
 
   expect(rows).toEqual([
     {
-      ...root,
+      id: ROOT_PAGE,
+      executionHostId: 'local',
+      agent: 'codex',
+      sessionId: THREAD_ID,
+      title: 'Seeded paginated thread',
       cwd: '/home/me/moved',
       branch: 'feature',
       model: 'gpt-5.1',
-      updatedAt: revert.updatedAt,
-      modifiedAt: revert.modifiedAt,
+      filePath: ROOT_PAGE,
+      codexHome: '/home/me/.codex',
+      createdAt: '2026-11-25T09:29:46.833Z',
+      updatedAt: '2026-12-07T14:33:05.000Z',
+      modifiedAt: '2026-12-07T14:33:05.000Z',
       messageCount: 357,
       totalTokens: 585_432_104,
-      previewMessages: next.previewMessages,
+      previewMessages: [{ role: 'user', text: 'page 25', timestamp: '2026-12-04T08:38:43.193Z' }],
       previewMessagesTruncated: true,
-      lastUserPrompt: next.lastUserPrompt,
-      resumeCommand: next.resumeCommand
+      lastUserPrompt: 'page 25',
+      queuedMessageCount: 0,
+      subagentTranscriptCount: 0,
+      resumeCommand: `cd '/home/me/moved' && codex resume ${THREAD_ID}`,
+      subagent: null
     },
     other
   ])
