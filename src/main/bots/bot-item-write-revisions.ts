@@ -27,6 +27,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   linkedDispatchRefs: 'none',
   workingDispatchItemUids: 'none',
   list: 'none',
+  hasItemsInChats: 'none',
   openInChats: 'none',
   needsYou: 'none',
   markFacts: 'none',

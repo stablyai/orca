@@ -212,6 +212,20 @@ export class BotItemsReads extends BotItemsTables {
     return { items, counts }
   }
 
+  /** Whether `botId` has any item (open or closed) in `chatIds`, served by `idx_items_owner_chat`. */
+  hasItemsInChats(botId: string, chatIds: readonly string[]): boolean {
+    if (chatIds.length === 0) {
+      return false
+    }
+    return Boolean(
+      this.db
+        .prepare(
+          `SELECT 1 FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) LIMIT 1`
+        )
+        .get(botId, JSON.stringify(chatIds))
+    )
+  }
+
   /** Open items belonging to `botId` in `chatIds`, ordered newest first, with exact open total. */
   openInChats(
     botId: string,

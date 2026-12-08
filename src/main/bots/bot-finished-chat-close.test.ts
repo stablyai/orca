@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionExecutionLocation } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { OrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  type OrcaSessionId
+} from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -28,6 +31,7 @@ import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/s
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
 import { closeFinishedBotChat, closeFinishedBotChatsOnStart } from './bot-finished-chat-close'
+import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemsRemote } from './bot-items-ops'
 
@@ -71,10 +75,15 @@ const botLoc = (
   workspaceKind: 'folder'
 })
 
-const asyncItemsRemote = (store: BotItemsStore): BotItemsRemote =>
+const asyncItemsRemote = (store: BotItemsStore, onOpenInChats?: () => void): BotItemsRemote =>
   asStub<BotItemsRemote>({
-    openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
-      store.openInChats(botId, chatIds, limit),
+    hasItemsInChats: async (botId: string, chatIds: readonly string[]) =>
+      store.hasItemsInChats(botId, chatIds),
+    openInChats: async (botId: string, chatIds: readonly string[], limit: number) => {
+      const result = store.openInChats(botId, chatIds, limit)
+      onOpenInChats?.()
+      return result
+    },
     list: async (query: Parameters<BotItemsStore['list']>[0]) => store.list(query)
   })
 
@@ -170,6 +179,8 @@ describe('closeFinishedBotChat', () => {
     await r.host.setSessionTabVisibility(HOME, true)
     const bot = makeBot(HOME)
     const automations: Automation[] = []
+    const itemWrites = new BotItemWriteRevisions()
+    let onOpenInChats: (() => void) | undefined
     let linkedSessions = new Set<string>()
     let lookSessions = new Set<string>()
     const runtime = asRuntime({
@@ -196,7 +207,10 @@ describe('closeFinishedBotChat', () => {
       getExternalConversationSeam: () => ({
         linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
       }),
-      botItems: { existingStore: async () => asyncItemsRemote(store) }
+      botItems: {
+        itemWrites,
+        existingStore: async () => asyncItemsRemote(store, () => onOpenInChats?.())
+      }
     })
     return {
       rig: r,
@@ -205,6 +219,10 @@ describe('closeFinishedBotChat', () => {
       bot,
       runtime,
       automations,
+      itemWrites,
+      setOnOpenInChats: (fn: (() => void) | undefined) => {
+        onOpenInChats = fn
+      },
       setLinked: (ids: string[]) => {
         linkedSessions = new Set(ids)
       },
@@ -264,6 +282,8 @@ describe('closeFinishedBotChat', () => {
       bot,
       runtime,
       automations,
+      itemWrites,
+      setOnOpenInChats,
       setLinked,
       setLook
     } = await setup(TASK_CHAT)
@@ -316,6 +336,32 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
     d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
     d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
+
+    // 7b. Unread direct mail addressed to the chat -> stays open.
+    const chatAddr = formatOrcaSessionAddress(TASK_CHAT)
+    d.insertMessage({
+      id: 'msg-direct-unread',
+      from: 'owner',
+      to: chatAddr,
+      type: 'status',
+      priority: 'normal',
+      subject: 'Owner update',
+      body: 'Use approach B'
+    })
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    d.db.prepare("UPDATE messages SET read = 1 WHERE id = 'msg-direct-unread'").run()
+
+    // 7c. Open outgoing direct bot request with no bound Run -> stays open.
+    d.db
+      .prepare('INSERT INTO open_bot_requests (from_handle, message_id) VALUES (?, ?)')
+      .run(chatAddr, 'msg-open-req-1')
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    d.db.prepare("DELETE FROM open_bot_requests WHERE message_id = 'msg-open-req-1'").run()
+
+    // 7d. Item reopened concurrently during async reads -> refused by revision recheck.
+    setOnOpenInChats(() => itemWrites.bump())
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    setOnOpenInChats(undefined)
 
     // 8. Chat currently on screen (subscriber attached) -> stays open.
     const unsubscribe = await r.host.subscribe({

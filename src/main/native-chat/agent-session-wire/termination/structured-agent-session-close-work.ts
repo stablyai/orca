@@ -84,6 +84,7 @@ export async function admitClosingStructuredAgentSession(
           state = 'busy'
         } else if (
           current() &&
+          !ownedWork() &&
           !runtimeState.hasPendingIngress(sessionId) &&
           authority.record &&
           authority.record.ownerObservation.claimStatus !== 'conflicted' &&

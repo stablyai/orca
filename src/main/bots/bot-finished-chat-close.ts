@@ -117,38 +117,34 @@ export async function closeFinishedBotChat(
   ) {
     return false
   }
+  const itemsRev = runtime.botItems?.itemWrites?.value
   if (why === 'task') {
     const itemsStore = await runtime.botItems?.existingStore?.().catch(() => null)
     if (!itemsStore) {
       return false
     }
     try {
-      const open = await itemsStore.openInChats(bot.id, chatIds, 1)
-      if (open.total !== 0) {
+      if (!(await itemsStore.hasItemsInChats(bot.id, chatIds))) {
         return false
       }
-      const closed = await itemsStore.list({
-        botId: bot.id,
-        statuses: ['done', 'canceled'],
-        chatIds,
-        skipCounts: true,
-        limit: 1
-      })
-      if (closed.items.length === 0) {
+      const open = await itemsStore.openInChats(bot.id, chatIds, 1)
+      if (open.total !== 0) {
         return false
       }
     } catch {
       return false
     }
   }
-  try {
-    const reads = await host.journalReads(sessionId)
-    const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
-    if (submissions.some(isQueuedAgentJournalSubmission)) {
+  if (!host.hasSession(sessionId)) {
+    try {
+      const reads = await host.journalReads(sessionId)
+      const { submissions } = await reads.input({ kind: 'recoverable-submissions' })
+      if (submissions.some(isQueuedAgentJournalSubmission)) {
+        return false
+      }
+    } catch {
       return false
     }
-  } catch {
-    return false
   }
   const recheck = (): boolean => {
     const live = resolveLineageRunningSession(store, sessionId)
@@ -157,6 +153,7 @@ export async function closeFinishedBotChat(
       live.sessionId === sessionId &&
       sessionTabPlaceCheck(store)(sessionId) !== 'closed' &&
       host.reads.subscriberCount(sessionId) === 0 &&
+      runtime.botItems?.itemWrites?.value === itemsRev &&
       !isThreadLinkedChat(runtime, chatIds) &&
       sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)
     )
