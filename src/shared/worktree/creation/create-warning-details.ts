@@ -129,6 +129,20 @@ export function appendCreateWarningNote(
     : next
 }
 
+export const joinWarningsWithSpace: WarningJoin = (current, next) =>
+  current ? `${current} ${next}` : next
+
+/** Untyped sentences as one warning, skipping absent ones. */
+export function createWarningNotes(
+  notes: readonly (string | undefined)[],
+  join: WarningJoin = joinWarningsWithSpace
+): CreateWarning {
+  return notes.reduce<CreateWarning>(
+    (acc, note) => (note ? appendCreateWarningNote(acc, note, join) : acc),
+    NO_CREATE_WARNING
+  )
+}
+
 /** A warning of one untyped sentence. */
 export function createWarningNote(text: string, note: string = text): CreateWarning {
   return appendCreateWarningNote(NO_CREATE_WARNING, text, (_, next) => next, note)

@@ -21,15 +21,7 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { extendOrcaWorktreeSettle } from '../../../ipc/worktrees/listing/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
-import {
-  NO_CREATE_WARNING,
-  appendCreateWarningNote,
-  createWarningFields,
-  type CreateWarning
-} from '../../../../shared/worktree/creation/create-warning-details'
-
-const joinWithSpace = (current: string | undefined, next: string): string =>
-  current ? `${current} ${next}` : next
+import * as createWarning from '../../../../shared/worktree/creation/create-warning-details'
 
 export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWithGroupFolderSetup {
   abstract resolveLineageForWorktreeCreate(
@@ -226,6 +218,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       worktree.hostId === repoHostId ? worktree : { ...worktree, hostId: repoHostId }
     )
 
+    const notes = [localCreate.staleBaseWarning, includeCopyWarning, addResult.upstreamWarning]
     const preparedSetup = await prepareRuntimeLocalWorktreeSetup({
       request: args,
       repo,
@@ -233,14 +226,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       settings: createSettings,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
-      createWarning: [
-        localCreate.staleBaseWarning,
-        includeCopyWarning,
-        addResult.upstreamWarning
-      ].reduce<CreateWarning>(
-        (acc, note) => (note ? appendCreateWarningNote(acc, note, joinWithSpace) : acc),
-        NO_CREATE_WARNING
-      )
+      createWarning: createWarning.createWarningNotes(notes)
     })
     const { setup, defaultTabs, setupTrustMismatch } = preparedSetup
 
@@ -295,7 +281,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-      ...createWarningFields(terminalResult.createWarning),
+      ...createWarning.createWarningFields(terminalResult.createWarning),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }

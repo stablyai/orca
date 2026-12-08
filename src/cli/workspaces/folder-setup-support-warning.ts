@@ -4,7 +4,8 @@ import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../shared/worktree/id'
 import { WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
   appendCreateWarningNote,
-  createWarningFields
+  createWarningFields,
+  joinWarningsWithSpace
 } from '../../shared/worktree/creation/create-warning-details'
 import { createWarningOf } from '../../shared/worktree/creation/create-warning-details-schema'
 
@@ -39,9 +40,7 @@ export async function withFolderSetupSupportWarning<
   if (!warning) {
     return result
   }
-  const joined = appendCreateWarningNote(createWarningOf(result), warning, (current, next) =>
-    current ? `${current} ${next}` : next
-  )
+  const joined = appendCreateWarningNote(createWarningOf(result), warning, joinWarningsWithSpace)
   // The received details describe the old warning; replace them with the joined pair or none.
   return { ...result, warningDetails: undefined, ...createWarningFields(joined) }
 }
