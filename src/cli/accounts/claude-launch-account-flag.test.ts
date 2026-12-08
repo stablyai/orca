@@ -28,3 +28,23 @@ it('prints the recovery command with the resolved id, not the label typed', () =
   ).toEqual(['worktree', 'create', '--account', 'id-1', '--agent', 'claude'])
   expect(withClaudeAccountIdArgs(['--account=Work'], 'id-1')).toEqual(['--account=id-1'])
 })
+
+it('replays by the id it sent even when another account now has that id as its label', async () => {
+  const sentId = '0f8c1b2a-3d4e-4f50-8a6b-7c8d9e0f1a2b'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveClaudeAccountId calls only accounts.list, which this stub answers.
+  const relabeled = {
+    call: async () => ({
+      result: {
+        claude: {
+          accounts: [{ id: 'account-id-2', email: 'two@example.test', displayName: sentId }]
+        },
+        codex: { accounts: [] }
+      }
+    })
+  } as unknown as RuntimeClient
+  const replay = new Map<string, string | boolean>([
+    ['account', sentId],
+    ['retry-request', 'request-1']
+  ])
+  await expect(readClaudeLaunchAccountFlag(replay, relabeled)).resolves.toBe(sentId)
+})
