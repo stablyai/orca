@@ -112,6 +112,10 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       this.lookAround.forget(botId)
       this.unsettledBotSessions.forget(botId)
       void this.botWork.forgetBot(botId)
+      void this.botItems
+        .existingStore(false)
+        .then((items) => items?.prWatchForgetBot(botId))
+        .catch(() => undefined)
       this.bots.memory.removed(botId)
       await this.forgetSharedBot(botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)

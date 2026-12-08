@@ -10,6 +10,7 @@ import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
 import { botAccessHost } from '../bots/bot-access-host'
 import { botAccessSeenFile, createBotAccessRequestWatch } from '../bots/bot-access-request-watch'
+import { createRuntimeBotPrWatch } from '../bots/bot-pr-watch-host'
 import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from '../bots/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots-composio-upkeep'
@@ -105,6 +106,7 @@ export function installConnectorHost({
     runForEvent: (automationId, event, gate) =>
       runtime.runAutomationForEvent(automationId, event, gate)
   })
+  const prWatch = createRuntimeBotPrWatch(runtime, store)
   runtime.setConnectorCloud(
     createConnectorCloud({
       runtime,
@@ -114,13 +116,16 @@ export function installConnectorHost({
       isFenced,
       gitHubInstallations,
       webhooks,
-      google
+      google,
+      prWatch
     })
   )
   const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
   if (connector) {
+    prWatch.start()
+    stops.push(() => prWatch.dispose())
     runtime.setWebhooks(webhooks)
     const composio = installComposioUpkeep(runtime, webhooks)
     stops.push(
@@ -129,6 +134,7 @@ export function installConnectorHost({
       // A sign-in or sign-out writes an account; Google on, its accounts or a share is a bot write.
       onGoogleAccountWritten(() => void google.refresh()),
       onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => {
+        prWatch.onBotsOrSettingsChanged()
         connector.helloInputsChanged()
         runtime.notifyBotsChanged({ kinds: ['settings', 'bot'] })
       })
@@ -147,6 +153,8 @@ export function installConnectorHost({
     )
     runtime.onBotsWritten(() => webhooks.botsWritten())
     void webhooks.start()
+  } else {
+    prWatch.dispose()
   }
   // Once the account's orgs are known, people saved before orgs had rows go in each of them.
   gitHubInstallations.onChange(() => {

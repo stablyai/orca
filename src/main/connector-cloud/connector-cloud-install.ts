@@ -5,6 +5,9 @@ import {
   CONNECTOR_CLOUD_MENTIONED_FEATURE,
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE
 } from '../../shared/connector-cloud-features'
+import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
+import { isBotPrWatchAutomationId } from '../bots/bot-pr-watch-triggers'
+import type { BotPrWatchRuntime } from '../bots/bot-pr-watch-runtime'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
@@ -59,6 +62,10 @@ export type ConnectorCloudHost = {
     'receive' | 'notice' | 'helloAnswered' | 'pausing' | 'onConfirmed'
   >
   google: ConnectorBotGoogle
+  prWatch?: Pick<
+    BotPrWatchRuntime,
+    'triggers' | 'handleTriggerDelivery' | 'onTriggersChanged' | 'onHelloAnswered'
+  >
 }
 
 /** The connector acts as this host's own signed-in Orca account; null without Orca Cloud auth config. */
@@ -70,7 +77,8 @@ export function createConnectorCloud({
   isFenced,
   gitHubInstallations,
   webhooks,
-  google
+  google,
+  prWatch
 }: ConnectorCloudHost): ConnectorCloud | null {
   const auth = getOrcaCloudAuthConfig()
   if (!auth.configured) {
@@ -128,6 +136,16 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
+  const allTriggers = () => {
+    const userTriggers = connectorTriggers(store.listAutomations(), (hookId) =>
+      webhooks.pausing(hookId)
+    )
+    if (!prWatch) {
+      return userTriggers
+    }
+    const remaining = Math.max(0, CONNECTOR_CLIENT_LIMITS.maxHelloTriggers - userTriggers.length)
+    return [...userTriggers, ...prWatch.triggers(remaining)]
+  }
   const muteDeps = threadMuteDeps(runtime, store)
   return new ConnectorCloud({
     userDataPath,
@@ -167,18 +185,19 @@ export function createConnectorCloud({
             : undefined
         ])
       },
-      triggers: () =>
-        connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
+      triggers: () => allTriggers(),
       runTrigger: (delivery) =>
-        runTriggerDelivery(
-          {
-            automations: store.listAutomations(),
-            bots: store.getBots?.() ?? [],
-            webhook: (call, event) => webhooks.receive(call, event),
-            run: (id, event) => runtime.runAutomationForEvent(id, event)
-          },
-          delivery
-        ),
+        prWatch && isBotPrWatchAutomationId(delivery.automationId)
+          ? prWatch.handleTriggerDelivery(delivery)
+          : runTriggerDelivery(
+              {
+                automations: store.listAutomations(),
+                bots: store.getBots?.() ?? [],
+                webhook: (call, event) => webhooks.receive(call, event),
+                run: (id, event) => runtime.runAutomationForEvent(id, event)
+              },
+              delivery
+            ),
       turnAutomations: (entries) =>
         turnAutomations(store.listAutomations(), store.getBots?.() ?? [], entries, {
           takes: (id, event) =>
@@ -223,6 +242,7 @@ export function createConnectorCloud({
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()
+        prWatch?.onHelloAnswered()
         if (teamSharingOn()) {
           void markReachedBotShares(
             runtime.bots,
@@ -231,11 +251,7 @@ export function createConnectorCloud({
           )
         }
       },
-      wantsConnection: () =>
-        hostNeedsConnector(
-          store.getBots?.() ?? [],
-          connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
-        ),
+      wantsConnection: () => hostNeedsConnector(store.getBots?.() ?? [], allTriggers()),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.
         runtime.onBotsWritten(() => void google.botsWritten(listener))
@@ -258,6 +274,7 @@ export function createConnectorCloud({
         purposes.onChange(listener)
         google.onChange(listener)
         webhooks.onConfirmed(listener)
+        prWatch?.onTriggersChanged(listener)
       }
     }
   })
