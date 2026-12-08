@@ -103,11 +103,14 @@ export function liveHarnessPick(
 function mergeLiveActiveCatalog(
   entry: AgentPickerEntry,
   liveModel?: SessionOptionDescriptor,
-  liveEffortOption?: SessionOptionDescriptor
+  liveOptions?: readonly SessionOptionDescriptor[]
 ): AgentPickerEntry {
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
+  const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
+  const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
+  const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
   const liveEfforts =
     liveEffortOption?.kind.type === 'select'
       ? liveEffortOption.kind.choices.map((choice) => ({
@@ -120,17 +123,38 @@ function mergeLiveActiveCatalog(
     liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
       ? liveEffortOption.kind.currentValue
       : undefined
+  const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
+  const defaultFastMode =
+    liveFastOption?.kind.type === 'boolean' && liveFastOption.valueSource !== 'unknown'
+      ? liveFastOption.kind.currentValue
+      : undefined
+  const serviceTiers =
+    liveServiceTierOption?.kind.type === 'select'
+      ? liveServiceTierOption.kind.choices
+          .filter((choice) => choice.value !== 'default')
+          .map((choice) => ({
+            value: choice.value,
+            label: choice.label,
+            ...(choice.description ? { description: choice.description } : {})
+          }))
+      : []
   const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   const toLiveModel = (
     choice: (typeof liveModel.kind.choices)[number]
-  ): AgentSessionModelOption => ({
-    id: choice.value,
-    label: choice.label,
-    ...(choice.description ? { description: choice.description } : {}),
-    isDefault: choice.value === currentValue,
-    ...(defaultEffort ? { defaultEffort } : {}),
-    efforts: liveEfforts
-  })
+  ): AgentSessionModelOption => {
+    const isCurrent = choice.value === currentValue
+    return {
+      id: choice.value,
+      label: choice.label,
+      ...(choice.description ? { description: choice.description } : {}),
+      isDefault: isCurrent,
+      ...(isCurrent && defaultEffort ? { defaultEffort } : {}),
+      efforts: isCurrent ? liveEfforts : [],
+      ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
+      ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
+      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
+    }
+  }
   if (entry.catalog.origin === 'unknown') {
     return {
       ...entry,
@@ -165,7 +189,7 @@ export function buildHarnessSwitcherChatEntries(
   selectedAgent: string,
   liveEffort?: string,
   liveModel?: SessionOptionDescriptor,
-  liveEffortOption?: SessionOptionDescriptor
+  liveOptions?: readonly SessionOptionDescriptor[]
 ): AgentPickerEntry[] {
   const filtered = entries.filter(
     (entry) =>
@@ -195,7 +219,7 @@ export function buildHarnessSwitcherChatEntries(
     if (entry.agent !== activeAgent) {
       return entry
     }
-    const merged = mergeLiveActiveCatalog(entry, liveModel, liveEffortOption)
+    const merged = mergeLiveActiveCatalog(entry, liveModel, liveOptions)
     return liveEffort
       ? {
           ...merged,

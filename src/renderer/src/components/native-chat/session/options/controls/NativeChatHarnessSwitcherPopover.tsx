@@ -102,9 +102,9 @@ function HarnessSwitcherBody({
         selectedAgent,
         effortLevel,
         model,
-        effort
+        options
       ),
-    [entries, activeAgent, selectedAgent, effortLevel, model, effort]
+    [entries, activeAgent, selectedAgent, effortLevel, model, options]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
