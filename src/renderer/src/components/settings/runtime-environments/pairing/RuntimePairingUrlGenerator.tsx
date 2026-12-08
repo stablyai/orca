@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
@@ -8,6 +8,12 @@ import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { RuntimePairingGeneratorForm } from './RuntimePairingGeneratorForm'
+import type { RuntimeProjectAccess } from '../../../../../../shared/remote-runtime/pairing/runtime-project-access'
+import {
+  isProjectAccessComplete,
+  RuntimeProjectAccessPicker,
+  shareableProjectsOf
+} from './RuntimeProjectAccessPicker'
 import {
   RUNTIME_PAIRING_LOOPBACK_ADDRESS,
   cacheGeneratedRuntimePairingLink,
@@ -62,6 +68,9 @@ export function RuntimePairingUrlGenerator({
   const [refreshingNetworkInterfaces, setRefreshingNetworkInterfaces] = useState(false)
   const [revokingGrantId, setRevokingGrantId] = useState<string | null>(null)
   const [isGeneratingPairing, setIsGeneratingPairing] = useState(false)
+  const [projectAccess, setProjectAccess] = useState<RuntimeProjectAccess>({ kind: 'all' })
+  const repos = useAppStore((state) => state.repos)
+  const projects = useMemo(() => shareableProjectsOf(repos), [repos])
   const networkInterfaceLoadIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
@@ -158,7 +167,8 @@ export function RuntimePairingUrlGenerator({
         address,
         rotate: true,
         // Send declared reach with the address; loopback alone cannot distinguish local-only intent from a tunnel frontend.
-        reach: runtimePairingReachForIntent(intent)
+        reach: runtimePairingReachForIntent(intent),
+        projectAccess
       })
       if (!result.available) {
         clearGeneratedUrls()
@@ -366,6 +376,15 @@ export function RuntimePairingUrlGenerator({
           generatedAddress={generatedAddress}
           grantRemoved={grantStatus === 'removed'}
           linkExpiry={linkExpiry}
+          projectAccessPicker={
+            <RuntimeProjectAccessPicker
+              idPrefix="runtime-pairing-projects"
+              projects={projects}
+              value={projectAccess}
+              onChange={setProjectAccess}
+            />
+          }
+          projectAccessComplete={isProjectAccessComplete(projectAccess)}
           onIntentChange={updateIntent}
           onSelectedAddressChange={updateSelectedAddress}
           onRefreshNetworkInterfaces={() => void loadNetworkInterfaces({ showToastOnError: true })}
@@ -381,6 +400,8 @@ export function RuntimePairingUrlGenerator({
           currentGrantId={runtimePairingDeviceId}
           isLoading={false}
           revokingGrantId={revokingGrantId}
+          projects={projects}
+          onAccessSaved={() => void loadRuntimeAccessGrants()}
           onRevoke={(grant) => void revokeRuntimeAccess(grant)}
         />
       ) : null}

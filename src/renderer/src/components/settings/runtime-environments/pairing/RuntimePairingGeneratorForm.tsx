@@ -27,6 +27,8 @@ type RuntimePairingGeneratorFormProps = {
   generatedAddress: string | null
   grantRemoved: boolean
   linkExpiry: RuntimePairingLinkExpiry
+  projectAccessPicker: React.ReactNode
+  projectAccessComplete: boolean
   onIntentChange: (intent: RuntimePairingIntent) => void
   onSelectedAddressChange: (address: string) => void
   onRefreshNetworkInterfaces: () => void
@@ -48,6 +50,8 @@ export function RuntimePairingGeneratorForm({
   generatedAddress,
   grantRemoved,
   linkExpiry,
+  projectAccessPicker,
+  projectAccessComplete,
   onIntentChange,
   onSelectedAddressChange,
   onRefreshNetworkInterfaces,
@@ -107,7 +111,8 @@ export function RuntimePairingGeneratorForm({
     selectedAddress !== '' &&
     (intent !== 'another' ||
       networkInterfaces.some((networkInterface) => networkInterface.address === selectedAddress)) &&
-    (intent !== 'custom' || customAddressResult.ok)
+    (intent !== 'custom' || customAddressResult.ok) &&
+    projectAccessComplete
 
   return (
     <>
@@ -322,6 +327,7 @@ export function RuntimePairingGeneratorForm({
             )}
           </div>
         ) : null}
+        {projectAccessPicker}
         <div className="flex items-center justify-end gap-3">
           <Button
             type="button"

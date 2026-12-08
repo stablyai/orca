@@ -1,5 +1,6 @@
 /** Pairing offers requested by this host's owner: the desktop's Settings and `orca pair` mint the same offers. */
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { RuntimeProjectAccess } from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import type { MobileRelayMintFailure } from '../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { PairingAdminRpcContext } from '../../core'
 import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -135,6 +136,7 @@ export async function requestRuntimePairingOffer(
     grants?: readonly RuntimeDeviceGrant[]
     offerTtlMs?: number
     createdByDeviceId?: string
+    projectAccess?: RuntimeProjectAccess
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
@@ -165,7 +167,8 @@ export async function requestRuntimePairingOffer(
     reach: thisComputerOnly ? 'this-computer' : 'network',
     grants: args.grants,
     offerTtlMs: args.offerTtlMs,
-    createdByDeviceId: args.createdByDeviceId
+    createdByDeviceId: args.createdByDeviceId,
+    ...(args.projectAccess ? { projectAccess: args.projectAccess } : {})
   })
 }
 

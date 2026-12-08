@@ -18,8 +18,10 @@ import { parseRpcRequestParams } from './dispatcher-request-parsing'
 import {
   denyRpcMethodForCaller,
   OWNER_RPC_CALLER_SCOPE,
+  projectScopeOf,
   type RpcCallerScope
 } from '../callers/rpc-caller-scope'
+import { admitProjectScopedCall } from './project-scoped-call-admission'
 import {
   needsOrchestrationCallerResolution,
   resolveOrchestrationSessionCaller,
@@ -41,6 +43,9 @@ import {
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
+
+// One answer for an unshared project and a path that is not there, so a refusal reveals neither.
+const PROJECT_SCOPE_DENIAL = 'This connection can only reach the projects shared with it.'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
@@ -115,6 +120,20 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       )
     }
     const admitted = { method, request, caller, params: parsedParams.value }
+    const projects = projectScopeOf(callerScope)
+    if (projects) {
+      // Resolved against the host's records and pinned before the handler runs; see project-scoped-call-admission.ts.
+      return admitProjectScopedCall(runtime, projects, admitted, {
+        connectionId: options?.connectionId,
+        executionHost: request.executionHost
+      }).then(
+        (answer) =>
+          'refusal' in answer
+            ? reject(errorResponse(request.id, meta, 'forbidden', PROJECT_SCOPE_DENIAL))
+            : answer,
+        (error) => reject(mapDispatcherError(request, meta, error))
+      )
+    }
     if (callerScope.kind !== 'bot-share') {
       return admitted
     }

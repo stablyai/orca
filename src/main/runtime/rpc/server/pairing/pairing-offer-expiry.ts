@@ -8,6 +8,10 @@ import {
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
+import {
+  sameProjectAccess,
+  type RuntimeProjectAccess
+} from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 
 // Desktop UI offers only; headless serve passes no TTL so its offers never expire.
 export const MOBILE_PAIRING_OFFER_TTL_MS = 10 * 60_000
@@ -30,6 +34,7 @@ export function reusablePairingOffer<T extends DeviceEntry>(
   grants: readonly RuntimeDeviceGrant[],
   offerTtlMs: number | undefined,
   createdByDeviceId?: string,
+  projectAccess?: RuntimeProjectAccess,
   now = Date.now()
 ): T | null {
   return (
@@ -37,6 +42,8 @@ export function reusablePairingOffer<T extends DeviceEntry>(
       (d) =>
         d.createdByDeviceId === createdByDeviceId &&
         sameGrants(d, grants) &&
+        // Re-advertising a project-scoped offer must never hand out a wider one, or the reverse.
+        sameProjectAccess(d.projectAccess, projectAccess) &&
         (offerTtlMs === undefined
           ? d.offerExpiresAt === undefined
           : d.offerExpiresAt !== undefined &&

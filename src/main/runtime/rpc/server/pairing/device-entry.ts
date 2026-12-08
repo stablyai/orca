@@ -5,6 +5,11 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
+import {
+  restrictedRepoIds,
+  type RuntimeProjectAccess
+} from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
+import { effectiveProjectAccess } from './device-project-access'
 import { createPairingTokenMatcher, hasDeviceTokenCredential } from './device-token-hash'
 
 export type DeviceOrcaAccount = { id: string; name: string; computer?: string }
@@ -45,6 +50,9 @@ export type DeviceEntry = {
   phoneKey?: string
   // Grant only at pairing; absent on older rows means no administrative powers.
   grants?: RuntimeDeviceGrant[]
+  // Projects this connection may reach; absent on rows paired before project sharing means full access.
+  // Forks, relayed phones and offers it minted never reach more (effectiveProjectAccess).
+  projectAccess?: RuntimeProjectAccess
   // Credential changes invalidate bound sockets; absent revision is 0.
   credentialRevision?: number
   // Preserve orchestration ownership across credential change; absent defaults to sha256(token).
@@ -86,6 +94,7 @@ export type PendingOfferOptions = {
   createdByDeviceId?: string
   // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
   deviceId?: string
+  projectAccess?: RuntimeProjectAccess
 }
 
 export type TokenDeviceEntry = DeviceEntry & { token: string }
@@ -197,7 +206,14 @@ function withPairedParent(
     return parent !== undefined && withPairedParent(parent, devices, ancestors) !== null
   })
   ancestors.delete(device.deviceId)
-  return paired ? device : null
+  return paired && !isProjectScopedPhone(device, devices) ? device : null
+}
+
+// A phone relays terminals, agents and other hosts, none of which a project scope can confine.
+function isProjectScopedPhone(device: DeviceEntry, devices: readonly DeviceEntry[]): boolean {
+  return (
+    device.scope === 'mobile' && restrictedRepoIds(effectiveProjectAccess(device, devices)) !== null
+  )
 }
 
 export function findTokenDevice(

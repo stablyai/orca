@@ -31,6 +31,8 @@ export const accessLinks = defineFixture({
       currentGrantId={null}
       isLoading={false}
       revokingGrantId={null}
+      projects={[]}
+      onAccessSaved={() => {}}
       onRevoke={() => {}}
       grants={[
         { deviceId: 'l1', name: 'Work laptop', createdAt: day, lastSeenAt: day },

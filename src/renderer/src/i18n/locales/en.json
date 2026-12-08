@@ -11209,7 +11209,14 @@
           "noActiveLinks": "No active links.",
           "createdAt": "Created {{value0}}",
           "revoke": "Revoke",
-          "legacyEncryption": "Last used with older encryption. Update Orca where this link is used."
+          "legacyEncryption": "Last used with older encryption. Update Orca where this link is used.",
+          "legacyFullAccess": "Full access · created before project sharing",
+          "fullAccess": "Full access",
+          "noProjects": "No projects",
+          "someProjectsMore": "Projects: {{names}} +{{more}}",
+          "someProjects": "Projects: {{names}}",
+          "editAccessFor": "Edit access for {{value0}}",
+          "editAccess": "Edit access"
         },
         "RuntimeEnvironmentsPane": {
           "af53761f31": "Cancel",
@@ -16199,6 +16206,24 @@
           "cursorSignedOutHelp": "Sign in with Cursor IDE or run cursor-agent login on {{server}}, then click Refresh usage here.",
           "copilotSignedOut": "No GitHub Copilot CLI sign-in found on {{server}}",
           "copilotSignedOutHelp": "Run copilot login on {{server}}, then click Refresh usage here."
+        },
+        "RuntimeProjectAccessDialog": {
+          "saved": "Access updated.",
+          "gone": "This link was already revoked.",
+          "failed": "Failed to update access.",
+          "title": "Edit access for {{name}}",
+          "description": "Saving disconnects anyone using this link. They reconnect with the new access.",
+          "save": "Save"
+        },
+        "RuntimeProjectAccessPicker": {
+          "label": "What it can reach",
+          "fullAccess": "Full access",
+          "selectedProjects": "Selected projects",
+          "fullAccessHelp": "Every project on this computer, plus terminals, agents, the browser and settings.",
+          "noProjects": "Add a project to Orca first.",
+          "sshProject": "On SSH, can’t be shared",
+          "selectedCount": "{{selected}} of {{total}} selected.",
+          "limitsHelp": "It can browse, search and edit files in these projects and read their git history. Terminals, agents, the browser, commits and settings stay off, because each of them can reach every project on this computer. Projects you add later aren’t included."
         }
       },
       "right": {

@@ -1,5 +1,9 @@
 import { hostReadsTokenCapabilities } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
+import {
+  restrictedRepoIds,
+  type RuntimeProjectAccess
+} from '../../../../../shared/remote-runtime/pairing/runtime-project-access'
 import { publicKeyFromBase64 } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import {
@@ -226,7 +230,12 @@ export function authenticateMobileE2EE<
  *  share device, by person alone (its share names the agent), or one of the owner's own paired
  *  devices, naming the agent too; never a phone or client relayed through another computer. */
 function mayViewTeammates(
-  device: { scope?: string; parentDeviceId?: string; botShare?: unknown },
+  device: {
+    scope?: string
+    parentDeviceId?: string
+    botShare?: unknown
+    projectAccess?: RuntimeProjectAccess
+  },
   view: TeammateViewAuth
 ): boolean {
   if (device.botShare) {
@@ -235,7 +244,9 @@ function mayViewTeammates(
   return (
     view.botId !== undefined &&
     (device.scope === 'runtime' || device.scope === 'mobile') &&
-    device.parentDeviceId === undefined
+    device.parentDeviceId === undefined &&
+    // A view acts with the teammate's scope, which a project-scoped pairing must never borrow.
+    restrictedRepoIds(device.projectAccess) === null
   )
 }
 
