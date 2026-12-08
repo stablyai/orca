@@ -12,6 +12,8 @@ import {
   tryStartMuxedSystemSshPortForward
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
 import {
+  buildControlPathQueryArgs,
+  buildControlPathScopeProbeArgs,
   buildMuxedLocalForwardCancelArgs,
   cancelMuxedLocalForward,
   formatSshForwardSpec
@@ -88,7 +90,7 @@ function argAfter(args: readonly string[], flag: string): string | undefined {
   return index === -1 ? undefined : args[index + 1]
 }
 
-describe('IPv6 forward spec formatting', () => {
+describe('IPv6 forward spec and manual probe args', () => {
   it('brackets bare IPv6 remote hosts in -O forward and -O cancel args', () => {
     expect(formatSshForwardSpec(4100, '::1', 8000)).toBe('127.0.0.1:4100:[::1]:8000')
     expect(formatSshForwardSpec(4100, '[::1]', 8000)).toBe('127.0.0.1:4100:[::1]:8000')
@@ -98,6 +100,33 @@ describe('IPv6 forward spec formatting', () => {
     expect(buildMuxedLocalForwardCancelArgs('/tmp/m.sock', 4100, '::1', 8000)).toContain(
       '127.0.0.1:4100:[::1]:8000'
     )
+  })
+
+  it('overrides -p and user destination for manual non-22 targets in scope probes', () => {
+    const manualTarget: SshTarget = {
+      id: 'manual-box',
+      label: 'manual-box',
+      source: 'manual',
+      host: 'manual.example.com',
+      port: 2222,
+      username: 'dev'
+    }
+    const queryArgs = buildControlPathQueryArgs(manualTarget)
+    const portProbe = buildControlPathScopeProbeArgs(manualTarget, queryArgs, 'port', '65535')
+    expect(portProbe).toContain('Port=65535')
+    expect(portProbe).toContain('65535')
+    expect(portProbe).not.toContain('2222')
+    expect(portProbe.some((arg) => arg.startsWith('ControlPath='))).toBe(false)
+
+    const userProbe = buildControlPathScopeProbeArgs(
+      manualTarget,
+      queryArgs,
+      'user',
+      'orca-controlpath-probe-user'
+    )
+    expect(userProbe).toContain('User=orca-controlpath-probe-user')
+    expect(userProbe).toContain('orca-controlpath-probe-user@manual.example.com')
+    expect(userProbe).not.toContain('dev@manual.example.com')
   })
 })
 
@@ -187,6 +216,7 @@ describe.skipIf(process.platform === 'win32')(
         controlPathMode?: 'scoped' | 'shared' | 'host-only'
         masterAlive?: () => boolean
         onCancel?: (spec: string) => FakeSshReply | null
+        onCheck?: () => FakeSshReply | null
       } = {}
     ): void {
       const mode = opts.controlPathMode ?? 'scoped'
@@ -214,6 +244,10 @@ describe.skipIf(process.platform === 'win32')(
         }
         const ctl = argAfter(args, '-O')
         if (ctl === 'check') {
+          const custom = opts.onCheck?.()
+          if (custom) {
+            return custom
+          }
           return opts.masterAlive && !opts.masterAlive()
             ? { code: 255, stderr: 'Control socket connect: No such file or directory\n' }
             : { code: 0, stderr: 'Master running\n' }
@@ -369,6 +403,55 @@ describe.skipIf(process.platform === 'win32')(
       expect(manager.listForwards('conn-1')).toEqual([entry])
 
       await expect(manager.removeForwardAndWait(entry.id)).resolves.toEqual(entry)
+      expect(manager.listForwards('conn-1')).toEqual([])
+    })
+
+    it('treats timed-out -O check as inconclusive (keeps entry) and does not resurrect after removeAllForwards', async () => {
+      let checks = 0
+      installActiveMasterHandler('/tmp/orca-mux-inconclusive.sock', {
+        onCheck: () => (++checks === 1 ? null : { code: 0, delayMs: 500 }),
+        onCancel: () => ({ code: 0, stderr: 'master cancel forward request failed\n' })
+      })
+      const muxed = await tryStartMuxedSystemSshPortForward(BASE_TARGET, 0, '127.0.0.1', 8000, {
+        forwardTimeoutMs: 120,
+        livenessPollMs: 60_000
+      })
+      expect(muxed).not.toBeNull()
+      await expect(muxed!.close()).rejects.toThrow('cancel failed')
+      muxed!.dispose()
+
+      let rejectClose: ((error: Error) => void) | null = null
+      const manager = new SshPortForwardManager({}, [
+        {
+          canHandle: () => true,
+          start: async (_conn, opts) => ({
+            entry: {
+              id: opts.id,
+              connectionId: opts.connectionId,
+              localPort: 4123,
+              remoteHost: opts.remoteHost,
+              remotePort: opts.remotePort
+            },
+            close: () =>
+              new Promise<void>((_resolve, reject) => {
+                rejectClose = reject
+              }),
+            dispose: () => undefined
+          })
+        }
+      ])
+      const entry = await manager.addForward(
+        'conn-1',
+        makeConnection(BASE_TARGET),
+        4123,
+        '127.0.0.1',
+        8000
+      )
+      const inFlightRemove = manager.removeForwardAndWait(entry.id)
+      const teardown = manager.removeAllForwards('conn-1')
+      rejectClose!(new Error('cancel failed'))
+      await expect(inFlightRemove).rejects.toThrow('cancel failed')
+      await teardown
       expect(manager.listForwards('conn-1')).toEqual([])
     })
 

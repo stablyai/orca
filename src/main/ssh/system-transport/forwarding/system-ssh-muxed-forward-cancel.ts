@@ -18,10 +18,27 @@ export function buildControlPathQueryArgs(
 }
 
 export function buildControlPathScopeProbeArgs(
+  target: SshTarget,
   queryArgs: readonly string[],
-  option: string
+  dimension: 'host' | 'port' | 'user',
+  probeValue: string,
+  options?: SystemSshBuildArgsOptions
 ): string[] {
-  return ['-G', '-o', option, ...queryArgs.slice(1)]
+  if (dimension === 'host') {
+    return ['-G', '-o', `HostName=${probeValue}`, ...queryArgs.slice(1)]
+  }
+  const probeOptions: SystemSshBuildArgsOptions = { ...options, suppressOrcaControlMaster: true }
+  if (dimension === 'port') {
+    const port = Number.parseInt(probeValue, 10)
+    const portArgs = buildControlPathQueryArgs(
+      { ...target, port: Number.isInteger(port) ? port : target.port },
+      probeOptions
+    )
+    return ['-G', '-o', `Port=${probeValue}`, ...portArgs.slice(1)]
+  }
+  const userTarget = target.configHost ? target : { ...target, username: probeValue }
+  const userArgs = buildControlPathQueryArgs(userTarget, probeOptions)
+  return ['-G', '-o', `User=${probeValue}`, ...userArgs.slice(1)]
 }
 
 export function parseControlPath(stdout: string): string | null {
@@ -32,9 +49,11 @@ export function parseControlPath(stdout: string): string | null {
 /** Prove ControlPath is bound to this host+port+user rather than a shared literal or partial-token socket. */
 export async function isControlPathEndpointScoped(
   sshPath: string,
+  target: SshTarget,
   queryArgs: readonly string[],
   queryStdout: string,
-  controlPath: string
+  controlPath: string,
+  options?: SystemSshBuildArgsOptions
 ): Promise<boolean> {
   const orcaControlPath =
     queryArgs.find((arg) => arg.startsWith('ControlPath='))?.slice('ControlPath='.length) ?? null
@@ -48,13 +67,15 @@ export async function isControlPathEndpointScoped(
     currentUser === CONTROL_PATH_SCOPE_PROBE_USER
       ? CONTROL_PATH_SCOPE_PROBE_USER_ALT
       : CONTROL_PATH_SCOPE_PROBE_USER
-  const probeOptions = [
-    `HostName=${CONTROL_PATH_SCOPE_PROBE_HOST}`,
-    `Port=${probePort}`,
-    `User=${probeUser}`
+  const probeSpecs: readonly ['host' | 'port' | 'user', string][] = [
+    ['host', CONTROL_PATH_SCOPE_PROBE_HOST],
+    ['port', probePort],
+    ['user', probeUser]
   ]
   const probes = await Promise.all(
-    probeOptions.map((option) => runSsh(sshPath, buildControlPathScopeProbeArgs(queryArgs, option)))
+    probeSpecs.map(([dimension, value]) =>
+      runSsh(sshPath, buildControlPathScopeProbeArgs(target, queryArgs, dimension, value, options))
+    )
   )
   return probes.every((probe) => {
     const probePath =
@@ -131,7 +152,16 @@ export async function cancelMuxedLocalForward(
   if (!controlPath) {
     return false
   }
-  if (!(await isControlPathEndpointScoped(sshPath, queryArgs, query.stdout, controlPath))) {
+  if (
+    !(await isControlPathEndpointScoped(
+      sshPath,
+      target,
+      queryArgs,
+      query.stdout,
+      controlPath,
+      options
+    ))
+  ) {
     return false
   }
   const result = await runSsh(

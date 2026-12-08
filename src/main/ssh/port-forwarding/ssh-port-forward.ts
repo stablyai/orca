@@ -25,6 +25,7 @@ type ForwardInTransit = {
   /** 0 while the OS picks a port for a start. */
   localPort: number
   closed: boolean
+  tornDown?: boolean
   settled: Promise<unknown>
 }
 
@@ -195,7 +196,7 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
   }
 
   // Rebind callers must await async listener close or process exit.
-  private removeForwardAsync(id: string): Promise<PortForwardEntry | null> {
+  private removeForwardAsync(id: string, tornDown = false): Promise<PortForwardEntry | null> {
     const forward = this.forwards.get(id)
     if (!forward) {
       return Promise.resolve(null)
@@ -206,12 +207,13 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       connectionId: forward.entry.connectionId,
       localPort: forward.entry.localPort,
       closed: true,
+      tornDown,
       settled: forward.close()
     }
     this.inTransit.add(closing)
     return closing.settled
       .catch((error) => {
-        if (!this.forwards.has(id)) {
+        if (!closing.tornDown && !this.forwards.has(id)) {
           this.forwards.set(id, forward)
         }
         throw error
@@ -270,8 +272,9 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     const inTransit = [...this.inTransit].filter((forward) => owned(forward.connectionId))
     for (const forward of inTransit) {
       forward.closed = true
+      forward.tornDown = true
     }
-    const removals = toRemove.map((id) => this.removeForwardAsync(id))
+    const removals = toRemove.map((id) => this.removeForwardAsync(id, true))
     let timer: ReturnType<typeof setTimeout> | undefined
     const startWait = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, TEARDOWN_START_WAIT_MS)

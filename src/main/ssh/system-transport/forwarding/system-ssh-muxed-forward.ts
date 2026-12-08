@@ -144,7 +144,16 @@ export async function tryStartMuxedSystemSshPortForward(
   if (!controlPath) {
     return null
   }
-  if (!(await isControlPathEndpointScoped(sshPath, queryArgs, query.stdout, controlPath))) {
+  if (
+    !(await isControlPathEndpointScoped(
+      sshPath,
+      target,
+      queryArgs,
+      query.stdout,
+      controlPath,
+      buildArgsOptions
+    ))
+  ) {
     return null
   }
   const check = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath))
@@ -152,17 +161,20 @@ export async function tryStartMuxedSystemSshPortForward(
     return null
   }
   const masterPid = parseControlMasterPid(`${check.stderr}\n${check.stdout}`)
+  const forwardTimeoutMs = options?.forwardTimeoutMs ?? SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS
 
   const isMasterAlive = async (): Promise<boolean> => {
     if (masterPid !== null) {
       return isPidAlive(masterPid)
     }
-    const status = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath))
-    return Boolean(status && !status.timedOut && status.code === 0)
+    const status = await runSsh(sshPath, buildMuxedControlCheckArgs(controlPath), forwardTimeoutMs)
+    if (!status || status.timedOut) {
+      return true
+    }
+    return status.code === 0
   }
 
   const boundPort = await reserveLocalForwardPort(localPort)
-  const forwardTimeoutMs = options?.forwardTimeoutMs ?? SYSTEM_SSH_MUXED_FORWARD_TIMEOUT_MS
   let cancelPromise: Promise<void> | null = null
   const cancelOnce = (): Promise<void> => {
     if (!cancelPromise) {
