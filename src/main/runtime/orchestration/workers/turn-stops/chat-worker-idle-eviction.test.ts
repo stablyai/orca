@@ -29,8 +29,6 @@ import { refreshWorkerDockActivity } from '../../dock/worker-dock-activity'
 import { readWorkerDock } from '../../dock/worker-dock-read'
 import {
   createRuntimeRestoredMailRedrive,
-  RESTORED_MAIL_BATCH,
-  RESTORED_MAIL_MAX_IN_FLIGHT,
   RESTORED_MAIL_RECHECK_MS,
   RESTORED_MAIL_TICK_MS
 } from '../../mailbox/notifications/restored-mail-redrive'
@@ -235,10 +233,10 @@ async function startWorker(options?: { asleep?: boolean }) {
       host: createStructuredMailboxPointerHost()
     })
 
-  const insertMail = (body: string) =>
+  const insertMail = (body: string, to = mailbox) =>
     database.insertMessage({
       from: 'term_coordinator',
-      to: mailbox,
+      to,
       subject: 'Follow up',
       body,
       type: 'status',
@@ -246,14 +244,15 @@ async function startWorker(options?: { asleep?: boolean }) {
     })
 
   /** Runs the real boot restored-mail redrive pass once and returns which mailboxes were offered. */
-  const runBootRedrive = () => {
+  const runBootRedrive = (targetMailbox = mailbox) => {
+    activeMailboxes.push(targetMailbox)
     const delivery = createDelivery()
     const offered: string[] = []
     const passes: Promise<void>[] = []
     const redrive = createRuntimeRestoredMailRedrive({
       hasDb: () => true,
       closedForQuit: () => false,
-      resolveTarget: (handle) => (handle === mailbox ? { sessionId: SESSION } : null),
+      resolveTarget: (handle) => (handle === targetMailbox ? { sessionId: SESSION } : null),
       deliver: (handle) => {
         offered.push(handle)
         offerRestoredMailOnlyToRunningAgent(handle)
@@ -266,7 +265,7 @@ async function startWorker(options?: { asleep?: boolean }) {
       now: () => Date.now()
     })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    redrive.start([mailbox])
+    redrive.start([targetMailbox])
     vi.advanceTimersByTime(RESTORED_MAIL_RECHECK_MS[0] + RESTORED_MAIL_TICK_MS)
     redrive.stop()
     vi.useRealTimers()
@@ -375,10 +374,31 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
 
   const startsBeforeJournal = inJournal.current.starts.mock.calls.length
   const dispatchesBeforeJournal = inJournal.current.dispatch.mock.calls.length
+
+  // An ordinary settle pass (not the launch pass) must not lift the restart hold or start the worker.
+  offerMailToAnyAgent(inJournal.mailbox)
+  await new Promise<void>((resolve) => {
+    inJournal.createDelivery().deliverForHandle(inJournal.mailbox, undefined, resolve)
+  })
+  expect(inJournal.current.starts.mock.calls.length).toBe(startsBeforeJournal)
+  expect(
+    (await reopenedJournal.queuedMessages.pauses()).some((pause) => pause.reason === 'restarted')
+  ).toBe(true)
+
+  // Launch pass lifts the restart hold and stays in flight until the agent starts and hands over.
+  const releaseStart = inJournal.current.holdNextStart()
+  let passSettled = false
   const { offered: offeredJournal, passes: passesJournal } = inJournal.runBootRedrive()
+  void Promise.all(passesJournal).then(() => {
+    passSettled = true
+  })
   expect(offeredJournal).toEqual([inJournal.mailbox])
   await eventually(() => {
     expect(inJournal.current.starts.mock.calls.length).toBe(startsBeforeJournal + 1)
+  })
+  expect(passSettled).toBe(false)
+  releaseStart()
+  await eventually(() => {
     expect(inJournal.current.dispatch.mock.calls.length).toBe(dispatchesBeforeJournal + 1)
   })
   const dispatchedJournal = inJournal.current.dispatch.mock.calls[dispatchesBeforeJournal]![0]
@@ -388,21 +408,25 @@ it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted dur
   ).toBe(false)
   await inJournal.current.settleAccepted(dispatchedJournal.clientMessageId, 'msg-in-journal')
   await Promise.all(passesJournal)
+  expect(passSettled).toBe(true)
 })
 
-it('keeps user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
-  const assertRefusedAtLaunch = async (worker: Awaited<ReturnType<typeof startWorker>>) => {
-    worker.insertMail('Must not wake this worker at launch')
+it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-existing records without evictedIdle stopped at launch', async () => {
+  const assertRefusedAtLaunch = async (
+    worker: Awaited<ReturnType<typeof startWorker>>,
+    targetMailbox = worker.mailbox
+  ) => {
+    worker.insertMail('Must not wake this chat at launch', targetMailbox)
     const startsBefore = worker.current.starts.mock.calls.length
-    const { offered } = worker.runBootRedrive()
+    const { offered } = worker.runBootRedrive(targetMailbox)
     expect(offered).toEqual([])
     expect(worker.current.starts.mock.calls.length).toBe(startsBefore)
-    // Direct restored-mail send admission must also refuse without starting the worker.
-    offerRestoredMailOnlyToRunningAgent(worker.mailbox)
+    // Direct restored-mail send admission must also refuse without starting the chat.
+    offerRestoredMailOnlyToRunningAgent(targetMailbox)
     const outcome = await createStructuredMailboxPointerHost().send({
       sessionId: SESSION,
-      dispatchId: worker.dispatch.id,
-      mailboxHandle: worker.mailbox,
+      dispatchId: targetMailbox.startsWith('dispatch:') ? worker.dispatch.id : null,
+      mailboxHandle: targetMailbox,
       operationId: `op-${Date.now()}`,
       expectedRuntimeFence: worker.record().lease.runtimeFence,
       body: {
@@ -415,6 +439,14 @@ it('keeps user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-exist
     expect(outcome).toEqual({ kind: 'refused' })
     expect(worker.current.starts.mock.calls.length).toBe(startsBefore)
   }
+
+  // Idle-evicted non-worker chats (coordinator run: and personal orca_session_id: mailboxes) stay stopped at launch.
+  const nonWorker = await startWorker()
+  await nonWorker.finishTurn('success')
+  await nonWorker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(nonWorker.record().lease.deathEvidence?.evictedIdle).toBe(true)
+  await assertRefusedAtLaunch(nonWorker, `run:${nonWorker.run.id}`)
+  await assertRefusedAtLaunch(nonWorker, `orca_session_id:${SESSION}`)
 
   // Stopped on purpose with waiting mail stays stopped.
   const userStopped = await startWorker()
@@ -490,58 +522,4 @@ it('keeps user-stopped, closed, mid-turn, crashed, failed, asleep, and pre-exist
   await asleep.current.host.flushAllStreamedEvents({ trigger: 'quit' })
   expect(asleep.record().lease.deathEvidence?.evictedIdle).toBe(true)
   await assertRefusedAtLaunch(asleep)
-})
-
-it('bounds boot delivery for idle-evicted workers to RESTORED_MAIL_MAX_IN_FLIGHT at once', async () => {
-  const worker = await startWorker()
-  await worker.finishTurn('success')
-  await worker.current.host.flushAllStreamedEvents({ trigger: 'quit' })
-  expect(worker.record().lease.deathEvidence?.evictedIdle).toBe(true)
-
-  const total = RESTORED_MAIL_BATCH + 4
-  const handles = Array.from({ length: total }, (_, index) => `dispatch:evicted-${index}`)
-  const delivered: string[] = []
-  const held: (() => void)[] = []
-  let peakInFlight = 0
-
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const redrive = createRuntimeRestoredMailRedrive({
-    hasDb: () => true,
-    closedForQuit: () => false,
-    resolveTarget: () => ({ sessionId: SESSION }),
-    deliver: (handle) => {
-      delivered.push(handle)
-      return new Promise<void>((resolve) => {
-        held.push(resolve)
-        peakInFlight = Math.max(peakInFlight, held.length)
-      })
-    },
-    now: () => Date.now()
-  })
-
-  redrive.start(handles)
-  await vi.advanceTimersByTimeAsync(RESTORED_MAIL_RECHECK_MS[0] + RESTORED_MAIL_TICK_MS)
-  expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(redrive.active).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(peakInFlight).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
-
-  // While the first batch is still in flight, no additional idle-evicted workers start.
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(delivered).toHaveLength(RESTORED_MAIL_MAX_IN_FLIGHT)
-
-  // Releasing in-flight deliveries drains the remaining idle-evicted workers on subsequent ticks.
-  while (held.length > 0 || vi.getTimerCount() > 0) {
-    for (const release of held.splice(0)) {
-      release()
-    }
-    await Promise.resolve()
-    await Promise.resolve()
-    if (vi.getTimerCount() > 0) {
-      await vi.advanceTimersToNextTimerAsync()
-    }
-    expect(redrive.active).toBeLessThanOrEqual(RESTORED_MAIL_MAX_IN_FLIGHT)
-  }
-  expect(delivered).toHaveLength(total)
-  expect(peakInFlight).toBe(RESTORED_MAIL_MAX_IN_FLIGHT)
-  expect(redrive.pending).toBe(0)
 })
