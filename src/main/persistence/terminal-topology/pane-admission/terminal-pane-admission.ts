@@ -13,7 +13,6 @@ import type {
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
@@ -21,7 +20,6 @@ import {
   type WorkspaceLayoutModel
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { patchStoredSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
 import {
   followRemoteSessionAfterPaneClose,
@@ -29,9 +27,8 @@ import {
 } from '../pane-moves/pane-remote-session-follow'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { closedIds, heldTabAdmission, takenIds } from './held-tab-pane-admission'
-import { loadPaneChange } from './pane-admission-change'
+import { loadPaneChange, replacedWorkspaces, touchedRecords } from './pane-admission-change'
 import {
   loadLayoutCommand,
   pruneClosedTabTombstonesForCommand,
@@ -159,15 +156,6 @@ export function withdrawPaneFromSession(
   return { ...change, value: change.value.ok ? null : change.value.code }
 }
 
-function touchedRecords(
-  session: WorkspaceSessionState,
-  loaded: LoadedWorkspaceLayout,
-  after: WorkspaceSessionState
-): WorkspaceSessionState | null {
-  const patched = patchStoredSession(session, saveWorkspaceLayout(loaded), after)
-  return patched === session ? null : patched
-}
-
 /** Mint IDs in main and rewrite only changed records, preserving unnormalized untouched rows. */
 export function applyCommandToSession(
   hostId: WorkspaceSessionPartitionId,
@@ -235,36 +223,6 @@ export function applyCommandToSession(
   return prunedElsewhere ? { ...withViews, workspaces: undefined } : withViews
 }
 
-/** Apply renames on one partition load; return each refused rename and code. */
-export function applyRenamesToSession(
-  hostId: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState,
-  renames: readonly CommandOf<'renameTab'>[]
-): PaneLayoutChange<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
-  recordLayoutFallback('batch_rename.whole_partition_load')
-  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-  let layout = loaded.layout
-  const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
-  for (const rename of renames) {
-    const applied = applyLayoutCommand(layout, rename, RENAME_CONTEXT)
-    if (applied.ok) {
-      layout = applied.model
-    } else {
-      refused.push({ rename, code: applied.code })
-    }
-  }
-  return {
-    value: refused,
-    session:
-      layout === loaded.layout
-        ? null
-        : touchedRecords(session, loaded, saveWorkspaceLayout({ ...loaded, layout })),
-    workspaces: replacedWorkspaces(loaded.layout, layout)
-  }
-}
-
-const RENAME_CONTEXT = { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
-
 /** Central admission prevents any create path from resurrecting a closed tab. */
 function applyToSession(
   loaded: LoadedWorkspaceLayout,
@@ -305,21 +263,4 @@ function applyToSession(
         ...(keepsViews && changed ? { views: heldLayoutOfModel(applied.model) } : {})
       }
     : { value: { ok: false, code: applied.code }, session: null }
-}
-
-/** Commands share untouched workspaces with the loaded model, so a replaced object is a written workspace. */
-function replacedWorkspaces(
-  before: WorkspaceLayoutModel,
-  after: WorkspaceLayoutModel
-): Set<string> {
-  const keys = new Set<string>()
-  for (const key of new Set([
-    ...Object.keys(before.workspaces),
-    ...Object.keys(after.workspaces)
-  ])) {
-    if (before.workspaces[key] !== after.workspaces[key]) {
-      keys.add(key)
-    }
-  }
-  return keys
 }

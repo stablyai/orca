@@ -99,6 +99,13 @@ export function composeMainTerminalSurfaces(
     }
     mounted = built
   }
+  let mountedTabIds: Set<string> | null = null
+  if (mounted !== null && mounted.size > 0) {
+    mountedTabIds = new Set<string>()
+    for (const leaf of mounted.values()) {
+      mountedTabIds.add(leaf.tabId)
+    }
+  }
   const nonMainTabs = filterNonMainTabs(graph.tabs, main.worktreeIds)
   const nonMainLeaves = filterNonMainLeaves(graph.leaves, main.worktreeIds)
   const verifyOracle =
@@ -121,7 +128,10 @@ export function composeMainTerminalSurfaces(
         }
       }
     }
-    const shown = mounted !== null ? mounted.get(`${bound.tabId}::${bound.leafId}`) : undefined
+    const shown =
+      mountedTabIds !== null && mountedTabIds.has(bound.tabId)
+        ? mounted!.get(`${bound.tabId}::${bound.leafId}`)
+        : undefined
     // Main's republish sends the same panes and mount facts again: the same composed leaf keeps its identity.
     const kept = composedLeaves.get(bound)
     if (kept && kept.holds === holds && kept.shown === shown) {

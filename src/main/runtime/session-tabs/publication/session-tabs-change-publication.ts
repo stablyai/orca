@@ -55,8 +55,12 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
       return
     }
     const deliver = this.createMobileSessionTabsDelivery()
+    const host = this.getMobileSessionProjectionHost()
     for (const snapshot of this.mobileSessionTabsByWorktree.values()) {
-      deliver(this.toMobileSessionTabsResult(snapshot), ++this.mobileSessionTabsChangeSequence)
+      deliver(
+        this.toMobileSessionTabsResult(snapshot, host),
+        ++this.mobileSessionTabsChangeSequence
+      )
     }
   }
 
@@ -127,6 +131,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
     clientNavigationId?: string,
     options?: { signal?: AbortSignal; redoOnChange?: boolean }
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; changeSequence: number }> {
+    let sliceHost: ReturnType<typeof this.getMobileSessionProjectionHost> | undefined
     return await collectSlicedMobileSessionTabsFrames({
       readSnapshots,
       readCurrentSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
@@ -135,7 +140,8 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
           ? undefined
           : this.mobileSessionTabsByWorktree.deliverySource(worktreeId),
       readChangeSequence: () => this.mobileSessionTabsChangeSequence,
-      projectFrame: (snapshot) => this.toMobileSessionTabsResult(snapshot),
+      beginSlice: () => void (sliceHost = this.getMobileSessionProjectionHost()),
+      projectFrame: (snapshot) => this.toMobileSessionTabsResult(snapshot, sliceHost),
       finalize: (baseFrames) => {
         let senderScope:
           | ReturnType<typeof this.agentProjections.senders.buildForFramePass>

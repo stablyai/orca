@@ -75,7 +75,14 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     hostId: string | null | undefined,
     view: WindowViewRecord | undefined
   ) =>
-    windowViewSaveForMain(store.getWorkspaceSession(hostId), args, hostId, view, reconnectFactsFor)
+    windowViewSaveForMain(
+      store.getWorkspaceSession(hostId),
+      args,
+      hostId,
+      view,
+      reconnectFactsFor,
+      store
+    )
   /** `entries`: the window's changed keys, when it sent only those. */
   const patchForMain = (
     args: WorkspaceSessionPatch,

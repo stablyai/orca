@@ -47,7 +47,7 @@ export type PartitionRefs = {
 export type PendingPartitionMerge = {
   baseLoaded: LoadedWorkspaceLayoutRead
   session: WorkspaceSessionState
-  byKey: Map<string, WorkspacePartialSlice>
+  byKey: Map<string, WorkspacePartialSlice | null>
   removedRows: Set<string>
   removedLeaves: Set<string>
   moved: boolean
@@ -61,7 +61,7 @@ export type PartitionLoad = {
   pending?: PendingPartitionMerge
 }
 
-function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice>): {
+function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice | null>): {
   keys: string[]
   slice: PartitionMergeSlice
 } {
@@ -77,6 +77,9 @@ function assemblePendingSlice(byKey: ReadonlyMap<string, WorkspacePartialSlice>)
   const browserTabs: LayoutContentFacts['browserTabs'] = {}
   for (const [key, entry] of byKey) {
     keys.push(key)
+    if (!entry) {
+      continue
+    }
     workspaces[key] = entry.workspace
     if (entry.groups) {
       groups[key] = entry.groups
@@ -198,13 +201,15 @@ export function extractWorkspaceSlice(
 export function buildPendingMerge(
   previous: PartitionLoad,
   session: WorkspaceSessionState,
-  slicesByKey: ReadonlyMap<string, WorkspacePartialSlice>,
+  slicesByKey: ReadonlyMap<string, WorkspacePartialSlice | null>,
   previousRefs: ReverseIndexedMap<string, ReadonlySet<string>, string>,
   moved: boolean
 ): PendingPartitionMerge {
   const basePending = previous.pending
   const baseLoaded = basePending ? basePending.baseLoaded : previous.loaded
-  const byKey = basePending ? new Map(basePending.byKey) : new Map<string, WorkspacePartialSlice>()
+  const byKey = basePending
+    ? new Map(basePending.byKey)
+    : new Map<string, WorkspacePartialSlice | null>()
   const removedRows = basePending ? new Set(basePending.removedRows) : new Set<string>()
   const removedLeaves = basePending ? new Set(basePending.removedLeaves) : new Set<string>()
   for (const [key, slice] of slicesByKey) {

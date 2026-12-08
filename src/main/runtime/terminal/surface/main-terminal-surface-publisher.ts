@@ -3,6 +3,7 @@
 import {
   captureMainTerminalPaneLookup,
   findMainPaneForPty,
+  mainBoundLeaves,
   mainLeavesBindingPty
 } from './pty-pane-query'
 import type { MainTerminalSurfacesHost } from './main-terminal-surfaces-host'
@@ -167,7 +168,7 @@ export class MainSurfacePublisher {
 
   /** Main's panes with the terminals its layout binds, registered or not. */
   boundLeaves(): readonly { worktreeId: string; ptyId: string | null }[] {
-    return this.index.surfaces().leaves
+    return mainBoundLeaves(this.index.surfaces())
   }
 
   /** Every workspace main lists the terminals of, read once for a batch of checks. */
