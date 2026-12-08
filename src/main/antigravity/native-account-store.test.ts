@@ -8,6 +8,7 @@ import {
   setSecretStore,
   type SecretStore
 } from '../../shared/secure-storage/secret-store'
+import { createOrcadSecretStore } from '../orcad/credentials/orcad-secret-store'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { AntigravityAccountService } from './native-account-service'
 import type { AntigravityCredentialIdentity } from './native-credential-codec'
@@ -429,6 +430,41 @@ describe('protected Antigravity account snapshots', () => {
     expect(await createEncryptedAntigravityAccountStore(path).read()).toEqual(vault)
   })
 
+  it.skipIf(process.platform === 'win32')(
+    'saves and reads accounts through a prepared headless orcad secret store while refusing an unprepared one',
+    async () => {
+      const orcadSecrets = createOrcadSecretStore(() => {})
+      setSecretStore(orcadSecrets)
+      const path = join(dir, 'orcad-vault')
+      expect(orcadSecrets.describeSealing?.()).toMatchObject({ kind: 'none' })
+      await expect(
+        createEncryptedAntigravityAccountStore(path).write({
+          accounts: [],
+          selectedAccountId: null
+        })
+      ).rejects.toThrow('Protected secret storage')
+
+      const ready = await orcadSecrets.prepare({
+        keyDir: join(dir, 'orcad-keys'),
+        platform: 'linux',
+        env: {},
+        legacyKeyring: null,
+        machineIdentity: () => 'headless-linux-machine-id',
+        isTemporaryKeyDir: () => false
+      })
+      expect(ready).toBe(true)
+      expect(orcadSecrets.describeSealing?.()).toMatchObject({ kind: 'host-key' })
+      expect(orcadSecrets.describeProtectionGap()).toBeTruthy()
+
+      const h = harness()
+      await h.service.addCurrentAccount()
+      const vault = h.getVault()
+      await createEncryptedAntigravityAccountStore(path).write(vault)
+      expect(readFileSync(path).toString()).not.toContain(vault.accounts[0].credentials)
+      expect(await createEncryptedAntigravityAccountStore(path).read()).toEqual(vault)
+    }
+  )
+
   it.each<[string, SecretStore]>([
     [
       'the Linux basic_text built-in key',
@@ -650,7 +686,8 @@ describe('protected Antigravity account snapshots', () => {
   })
 
   it('keeps a login Google will not name when signing in over it, through a restart and a later named token', async () => {
-    const h = harness(refreshedWithoutIdToken(1))
+    const anonymous = refreshedWithoutIdToken(1, 'refresh-1', null)
+    const h = harness(anonymous)
     await expect(h.service.addCurrentAccount()).rejects.toThrow('Google did not confirm')
     expect(h.getVault().accounts).toEqual([])
     await h.service.addCurrentAccount({ keepUnidentified: true })
@@ -658,18 +695,73 @@ describe('protected Antigravity account snapshots', () => {
     const store = createEncryptedAntigravityAccountStore(path)
     await store.write(h.getVault())
     expect(await store.read()).toMatchObject({
-      accounts: [{ email: null, subject: null, credentials: refreshedWithoutIdToken(1) }]
+      accounts: [{ email: null, subject: null, credentials: anonymous }]
     })
     h.setNative(credential('b', 2))
     const restarted = new AntigravityAccountService(store, h.backend, Date.now, h.lookupIdentity)
     const id = (await store.read()).accounts[0].id
     await restarted.selectAccount(id)
-    expect(h.getNative()).toBe(refreshedWithoutIdToken(1))
+    expect(h.getNative()).toBe(anonymous)
     // agy's next token for that grant names it; the vault takes the name and still reads.
     h.setNative(credential('a', 1))
     await restarted.listAccounts()
     expect(await store.read()).toMatchObject({
       accounts: [{ id, subject: 'a', credentials: credential('a', 1) }]
+    })
+  })
+
+  it('displays id_token_email without faking subject, verifies via Google on save, and preserves emailHint on keepUnidentified', async () => {
+    const agy1525 = JSON.stringify({
+      auth_method: 'oauth',
+      id_token_email: 'hint@example.invalid',
+      token: {
+        access_token: 'access-headless',
+        refresh_token: 'refresh-headless',
+        expiry: '2030-01-01T00:00:00Z'
+      }
+    })
+    const h = harness(agy1525)
+    expect(await h.service.listAccounts()).toMatchObject({
+      activeAccountId: null,
+      currentAccount: {
+        email: 'hint@example.invalid',
+        subject: null,
+        authMethod: 'oauth',
+        identityKnown: false
+      }
+    })
+
+    // Save still requires verified Google userinfo when no id_token exists.
+    await expect(h.service.addCurrentAccount()).rejects.toThrow('Google did not confirm')
+    expect(h.lookupIdentity).toHaveBeenCalledWith('access-headless')
+    expect(h.getVault().accounts).toEqual([])
+
+    // When Google confirms identity, verified email and subject win over the unverified hint.
+    h.lookupIdentity.mockResolvedValueOnce({
+      issuer: 'https://accounts.google.com',
+      subject: 'verified-sub',
+      email: 'verified@example.invalid'
+    })
+    const saved = await h.service.addCurrentAccount()
+    expect(saved.accounts).toMatchObject([
+      { email: 'verified@example.invalid', subject: 'verified-sub', authMethod: 'oauth' }
+    ])
+    expect(saved.currentAccount).toMatchObject({
+      email: 'verified@example.invalid',
+      subject: 'verified-sub',
+      identityKnown: true
+    })
+
+    // Offline keepUnidentified retains emailHint while keeping subject strictly null.
+    const offline = harness(agy1525)
+    const kept = await offline.service.addCurrentAccount({ keepUnidentified: true })
+    expect(kept.accounts).toMatchObject([
+      { email: 'hint@example.invalid', subject: null, authMethod: 'oauth' }
+    ])
+    expect(kept.currentAccount).toMatchObject({
+      email: 'hint@example.invalid',
+      subject: null,
+      identityKnown: false
     })
   })
 

@@ -91,10 +91,20 @@ export type AntigravityNativeCredential = {
   contents: string
   authMethod: string
   identity: AntigravityCredentialIdentity | null
+  /** Unverified `id_token_email` label from agy; never authorizes or identifies an account. */
+  emailHint: string | null
   accessToken: string
   refreshToken: string | null
   /** When the stored access token stops working (agy's `expiry`); null when agy saved none. */
   accessTokenExpiresAt: number | null
+}
+
+function readEmailHint(idTokenEmail: unknown): string | null {
+  if (typeof idTokenEmail !== 'string') {
+    return null
+  }
+  const trimmed = idTokenEmail.trim()
+  return isDisplayEmail(trimmed) ? trimmed : null
 }
 
 // agy writes Go's zero time ("0001-01-01T00:00:00Z") for a token with no expiry.
@@ -110,6 +120,7 @@ export function projectAntigravityNativeCredential(
     accessToken: string
     refreshToken: string | null
     idToken: unknown
+    idTokenEmail?: unknown
     expiry?: unknown
   }
 ): AntigravityNativeCredential {
@@ -120,6 +131,7 @@ export function projectAntigravityNativeCredential(
     contents,
     authMethod: token.authMethod,
     identity: readIdentity(token.idToken),
+    emailHint: readEmailHint(token.idTokenEmail),
     accessToken: token.accessToken,
     refreshToken: token.refreshToken || null,
     accessTokenExpiresAt: readExpiry(token.expiry)
@@ -154,6 +166,7 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
   return projectAntigravityNativeCredential(contents, {
     authMethod,
     idToken: value.id_token ?? token.id_token,
+    idTokenEmail: value.id_token_email ?? token.id_token_email,
     accessToken: token.access_token,
     refreshToken:
       typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : null,

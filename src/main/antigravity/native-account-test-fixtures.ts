@@ -30,10 +30,14 @@ export function credential(subject: string, generation = 1, email = `${subject}@
 }
 
 // agy's refresh keeps the grant's refresh_token but stores no id_token (agy 1.4.7).
-export function refreshedWithoutIdToken(generation: number, refreshToken = 'refresh-1') {
+export function refreshedWithoutIdToken(
+  generation: number,
+  refreshToken = 'refresh-1',
+  idTokenEmail: string | null = 'a@example.invalid'
+) {
   return JSON.stringify({
     auth_method: 'consumer',
-    id_token_email: 'a@example.invalid',
+    ...(idTokenEmail === null ? {} : { id_token_email: idTokenEmail }),
     token: {
       access_token: `synthetic-${generation}`,
       refresh_token: refreshToken,

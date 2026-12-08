@@ -147,8 +147,8 @@ export function antigravityLoginView(
   const active = vault.accounts.find((entry) => matches(entry, current))
   return {
     email: current.identity
-      ? (current.identity.email ?? readAgyCredentialEmail(current.contents))
-      : (active?.email ?? readAgyCredentialEmail(current.contents)),
+      ? (current.identity.email ?? active?.email ?? readAgyCredentialEmail(current.contents))
+      : (active?.email ?? current.emailHint ?? readAgyCredentialEmail(current.contents)),
     subject: current.identity?.subject ?? active?.subject ?? null,
     authMethod: current.authMethod,
     accountId: active?.id ?? null,

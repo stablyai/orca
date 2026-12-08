@@ -134,4 +134,18 @@ describe('ordered Windows token decoding', () => {
     expect(parseAntigravityWindowsSnapshot('{"access_token":"\\ud800"}').accessToken).toBe('\ufffd')
     expect(() => parseAntigravityWindowsSnapshot('{"access_token":"\ud800"}')).toThrow('losslessly')
   })
+
+  it('projects id_token_email into emailHint while keeping identity null when no id_token exists', () => {
+    const raw = JSON.stringify({
+      auth_method: 'oauth',
+      id_token_email: '  win-user@example.invalid  ',
+      token: {
+        access_token: 'access-win',
+        refresh_token: 'refresh-win'
+      }
+    })
+    const snapshot = parseAntigravityWindowsSnapshot(raw)
+    expect(snapshot.emailHint).toBe('win-user@example.invalid')
+    expect(snapshot.identity).toBeNull()
+  })
 })

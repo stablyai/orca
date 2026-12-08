@@ -171,7 +171,7 @@ export async function saveAntigravityLogin(
       const timestamp = deps.now()
       latest.accounts.push({
         id: randomUUID(),
-        email: identity?.email ?? null,
+        email: identity?.email ?? current.emailHint ?? null,
         subject: identity?.subject ?? null,
         authMethod: current.authMethod,
         credentials: current.contents,

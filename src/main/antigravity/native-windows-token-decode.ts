@@ -251,6 +251,7 @@ export function projectAntigravityWindowsToken(
     accessToken: decoded.token?.strings.get('access_token') ?? '',
     refreshToken: decoded.token?.strings.get('refresh_token') ?? null,
     idToken: decoded.strings.get('id_token') ?? decoded.token?.idToken,
+    idTokenEmail: decoded.strings.get('id_token_email'),
     expiry: decoded.token?.expiry
   })
 }

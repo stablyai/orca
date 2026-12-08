@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { antigravityAccountState } from './native-account-state'
-import { readAgyCredentialEmail } from './native-credential-codec'
+import {
+  parseAntigravityNativeCredential,
+  readAgyCredentialEmail
+} from './native-credential-codec'
 
 describe('readAgyCredentialEmail', () => {
   it('reads trimmed top-level id_token_email and rejects invalid or missing values', () => {
@@ -102,5 +105,51 @@ describe('readAgyCredentialEmail', () => {
     expect(state.accounts[0]?.email).toBe('pat.rivera@example.com')
     expect(state.currentAccount?.email).toBe('pat.rivera@example.com')
     expect(state.currentAccount?.identityKnown).toBe(false)
+  })
+})
+
+describe('parseAntigravityNativeCredential', () => {
+  it('extracts trimmed id_token_email into emailHint without synthesizing a subject', () => {
+    const agy1525 = JSON.stringify({
+      auth_method: 'oauth',
+      id_token_email: '  headless@example.invalid  ',
+      token: {
+        access_token: 'access-1',
+        refresh_token: 'refresh-1',
+        expiry: '2030-01-01T00:00:00Z'
+      }
+    })
+    const parsed = parseAntigravityNativeCredential(agy1525)
+    expect(parsed.emailHint).toBe('headless@example.invalid')
+    expect(parsed.identity).toBeNull()
+    expect(parsed.authMethod).toBe('oauth')
+    expect(parsed.accessToken).toBe('access-1')
+    expect(parsed.refreshToken).toBe('refresh-1')
+  })
+
+  it('falls back to nested token.id_token_email and ignores blank or non-string values', () => {
+    const nested = parseAntigravityNativeCredential(
+      JSON.stringify({
+        auth_method: 'oauth',
+        token: {
+          access_token: 'access-2',
+          id_token_email: 'nested@example.invalid'
+        }
+      })
+    )
+    expect(nested.emailHint).toBe('nested@example.invalid')
+    expect(nested.identity).toBeNull()
+
+    for (const bad of ['', '   ', null, 42, {}]) {
+      const parsed = parseAntigravityNativeCredential(
+        JSON.stringify({
+          auth_method: 'oauth',
+          id_token_email: bad,
+          token: { access_token: 'access-3' }
+        })
+      )
+      expect(parsed.emailHint).toBeNull()
+      expect(parsed.identity).toBeNull()
+    }
   })
 })
