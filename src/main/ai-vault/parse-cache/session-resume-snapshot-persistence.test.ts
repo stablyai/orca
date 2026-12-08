@@ -162,3 +162,15 @@ it('keeps resuming across successive restarts as the rollout keeps growing', asy
     expect((await scan()).stats).toMatchObject({ fullParses: 0, incremental: 1 })
   }
 })
+
+it('re-reads a rollout that was truncated while the scanner was down', async () => {
+  await scan()
+  const original = await readFile(transcript, 'utf8')
+  const kept = original.split('\n').slice(0, 7).join('\n')
+  await writeFile(transcript, `${kept}\n`)
+  await restartScanner()
+
+  const { result, stats } = await scan()
+  expect(stats).toMatchObject({ fullParses: 1, incremental: 0 })
+  expect(result.sessions[0]?.messageCount).toBe(2)
+})
