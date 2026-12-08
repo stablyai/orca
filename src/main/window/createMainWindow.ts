@@ -25,6 +25,7 @@ import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profil
 import { isSignInRequiredByManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
+import { closeAllTabPopoutWindows } from './tab-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
 import type {
@@ -276,6 +277,7 @@ export function createMainWindow(
     // Why: macOS keeps Orca running with no renderer to keep the count current.
     setUnreadDockBadgeCount(0)
     closeDashboardPopout()
+    closeAllTabPopoutWindows()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()
