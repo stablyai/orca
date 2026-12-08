@@ -4,7 +4,7 @@ import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { beginPtySpawn, reportPtyPaneAdoption } from './spawn-begin'
 import { executePtySpawn } from './spawn-execute'
-import { prepareSavedPtyResume } from './spawn-resume'
+import { prepareColdRestoreResume, prepareSavedPtyResume } from './spawn-resume'
 import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
@@ -23,11 +23,8 @@ import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-st
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
 import {
-  admitColdRestoreReattach,
-  captureSavedResumeCleanup,
   forgetRefusedResume,
   resumeSpawnRefusal,
-  savedResumeRecord,
   savedResumeResult
 } from '../host-env/saved-resume-admission'
 
@@ -133,22 +130,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     const chooseFresh = await prepareSavedPtyResume(ctx, facts)
     await executePtySpawn(ctx, facts, chooseFresh)
     if (!ctx.resumeAdmission) {
-      ctx.resumeAdmission = await admitColdRestoreReattach(
-        runtime,
-        ctx.result,
-        {
-          paneKey: facts.savedResumePaneKey ?? null,
-          saved: savedResumeRecord(ctx.deps.store, facts.savedResumePaneKey ?? null)
-        },
-        ctx.expectedWslDistro
-      )
-      await captureSavedResumeCleanup(
-        runtime,
-        ctx.deps.store,
-        facts.savedResumePaneKey ?? null,
-        ctx.resumeAdmission,
-        args.worktreeId
-      )
+      ctx.resumeAdmission = await prepareColdRestoreResume(ctx, facts)
     }
     if (!ctx.result.isReattach) {
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))

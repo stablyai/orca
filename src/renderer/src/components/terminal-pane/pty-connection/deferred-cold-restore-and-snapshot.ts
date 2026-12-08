@@ -28,13 +28,18 @@ import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
 
 export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySession): void {
   session.applyColdRestoreAgentResumeStartup = (
-    startup: ColdRestoreAgentResumeStartup | null
+    startup: ColdRestoreAgentResumeStartup | null,
+    commandAlreadySent = false
   ): boolean => {
     if (!startup || startup.resumeSource?.cancelled) {
       return false
     }
     const state = useAppStore.getState()
-    if (!session.pendingStartupCommand && session.shouldDeliverStartupViaTerminalPaste) {
+    if (
+      !commandAlreadySent &&
+      !session.pendingStartupCommand &&
+      session.shouldDeliverStartupViaTerminalPaste
+    ) {
       session.pendingStartupCommand = {
         command: startup.command,
         resumeSource: startup.resumeSource

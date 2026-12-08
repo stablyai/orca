@@ -2,6 +2,19 @@ import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export function prepareDeferredReattachStartup(
+  session: ConnectPanePtySession,
+  resumeStartup: ColdRestoreAgentResumeStartup | null,
+  attachOnlyView: boolean
+): ColdRestoreAgentResumeStartup | null {
+  const startup = attachOnlyView ? null : resumeStartup
+  // The reattach request carries this saved command to its owner.
+  if (startup && session.pendingStartupCommand?.resumeSource) {
+    session.pendingStartupCommand = null
+  }
+  return startup
+}
+
 /** Builds the cold-restore fields and admission intent sent on a deferred reattach connect. */
 export function buildDeferredReattachConnectFields(args: {
   session: ConnectPanePtySession
@@ -21,6 +34,9 @@ export function buildDeferredReattachConnectFields(args: {
   } = args
   return {
     ...(coldRestoreStartup?.command ? { command: coldRestoreStartup.command } : {}),
+    ...(!attachOnlyView && !coldRestoreStartup && session.shouldDeliverStartupViaTerminalPaste
+      ? { commandDelivery: 'renderer' as const }
+      : {}),
     ...(coldRestoreStartup?.env
       ? { env: session.mergeStartupEnvWithPaneIdentity(coldRestoreStartup.env) }
       : {}),

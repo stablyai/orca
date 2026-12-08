@@ -20,8 +20,14 @@ import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/l
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
+import { admitLocalWorker } from '../../../runtime/orchestration/local-worker-policy'
+import { assertPaneStillExists } from '../pane/pane-spawn-operation'
 
-export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpcArgs) {
+export async function runPtyIpcSpawn(
+  deps: PtySpawnIpcDeps,
+  request: PtySpawnIpcArgs,
+  rendererSignal?: AbortSignal
+) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createPtyIpcSpawnState(deps, args)
   const admit = () => {
@@ -57,11 +63,22 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
     },
     facts: () => ({
       validateDispatch: () => {
+        rendererSignal?.throwIfAborted()
         ctx.paneAgentLaunch?.refuseIfClosed()
         if (ORCA_LAYOUT_OWNER_IS_MAIN) {
           refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
         }
       },
+      waitForSavedResumeMemory: rendererSignal
+        ? () =>
+            admitLocalWorker(false, rendererSignal, () => {
+              refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
+              const { worktreeId, tabId, leafId, connectionId } = ctx.args
+              if (ctx.paneSpawnOperation?.mustExist && worktreeId && tabId && leafId) {
+                assertPaneStillExists(deps.store, worktreeId, tabId, leafId, connectionId)
+              }
+            })
+        : undefined,
       sessionId: ctx.effectiveSessionId,
       savedResumePaneKey: ctx.stablePaneKey,
       launchConfig: ctx.effectiveLaunchConfig,

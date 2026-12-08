@@ -1,5 +1,7 @@
 import type { TerminalExitCause } from './terminal-exit-cause'
 
+export const TERMINAL_RESUME_MEMORY_REFUSED = 'memory_admission_refused'
+
 export type TerminalStartFailure = { cause: TerminalExitCause; incarnationId?: string }
 
 export function withInitialOutputDiagnostic(
