@@ -1,0 +1,187 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../../../shared/bot-types'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { replaceAgentSessionRecordOptions } from '../../agent-session/records/agent-session-record-options'
+import { updateBot } from './bots-update'
+
+function makeHarness(initialBot: Bot, initialRecords: readonly AgentSessionRecord[]) {
+  let bot = initialBot
+  const records = new Map(initialRecords.map((record) => [record.sessionId, record]))
+  const replaceSessionOptions = vi.fn(
+    async (args: Parameters<typeof replaceAgentSessionRecordOptions>[1]) => {
+      const current = records.get(args.sessionId)
+      if (!current) {
+        throw new Error(`missing_record:${args.sessionId}`)
+      }
+      const next = replaceAgentSessionRecordOptions(current, args)
+      records.set(args.sessionId, next)
+      return next
+    }
+  )
+  const listWorkspaceStructuredSessions = vi.fn(async (worktreeId: string) => ({
+    sessionIds: [...records.values()]
+      .filter((record) => record.location.workspaceId === worktreeId)
+      .map((record) => record.sessionId),
+    hasUnreadable: false
+  }))
+  const openAgentSessionRecordStore = vi.fn(async () => ({
+    getRecord: (sessionId: string) => records.get(sessionId) ?? null,
+    replaceSessionOptions
+  }))
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only these runtime members.
+  const context = {
+    callerScope: { kind: 'desktop' },
+    runtime: {
+      bots: {
+        update: async (
+          _id: string,
+          edit: (current: Bot) => { launch?: Bot['launch'] | null; name?: string }
+        ) => {
+          const patch = edit(bot)
+          const { launch, ...rest } = patch
+          bot = {
+            ...bot,
+            ...rest,
+            ...(launch === null ? { launch: undefined } : launch !== undefined ? { launch } : {})
+          }
+          return bot
+        }
+      },
+      listWorkspaceStructuredSessions,
+      openAgentSessionRecordStore
+    }
+  } as unknown as Parameters<typeof updateBot>[1]
+
+  return {
+    context,
+    records,
+    listWorkspaceStructuredSessions,
+    replaceSessionOptions
+  }
+}
+
+describe('updateBot launch propagation', () => {
+  it('writes new launch options to all matching-provider sessions in the bot home and skips unchanged or cleared launches', async () => {
+    const bot = makeTestBot({
+      id: 'bot-hb',
+      agent: 'antigravity',
+      folderWorkspaceId: 'home-hb',
+      launch: { model: 'gemini-4-neon' }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const homeChatBase = agentSessionRecordFixture(
+      agentSessionLeaseFixture({ sessionId: 'home-chat', runtimeFence: 4, claimStatus: 'live' })
+    )
+    const homeChat: AgentSessionRecord = {
+      ...homeChatBase,
+      provider: 'antigravity',
+      options: { model: 'gemini-4-neon' },
+      permissionMode: 'auto',
+      location: { ...homeChatBase.location, workspaceId: home, workspaceKind: 'folder' }
+    }
+    const secondHomeChatBase = agentSessionRecordFixture(
+      agentSessionLeaseFixture({
+        sessionId: 'home-chat-2',
+        runtimeFence: 7,
+        claimStatus: 'released',
+        ownerProcess: null
+      })
+    )
+    const secondHomeChat: AgentSessionRecord = {
+      ...secondHomeChatBase,
+      provider: 'antigravity',
+      options: { model: 'gemini-4-neon' },
+      permissionMode: 'ask',
+      location: { ...secondHomeChatBase.location, workspaceId: home, workspaceKind: 'folder' }
+    }
+    const otherWorkspaceBase = agentSessionRecordFixture(
+      agentSessionLeaseFixture({
+        sessionId: 'other-workspace-chat',
+        runtimeFence: 5,
+        claimStatus: 'released',
+        ownerProcess: null
+      })
+    )
+    const otherWorkspaceChat: AgentSessionRecord = {
+      ...otherWorkspaceBase,
+      provider: 'antigravity',
+      options: { model: 'gemini-4-neon' },
+      location: {
+        ...otherWorkspaceBase.location,
+        workspaceId: folderWorkspaceKey('other-workspace'),
+        workspaceKind: 'folder'
+      }
+    }
+    const oldProviderBase = agentSessionRecordFixture(
+      agentSessionLeaseFixture({
+        sessionId: 'old-claude-chat',
+        runtimeFence: 2,
+        claimStatus: 'live'
+      })
+    )
+    const oldProviderChat: AgentSessionRecord = {
+      ...oldProviderBase,
+      provider: 'claude',
+      options: { model: 'claude-sonnet' },
+      location: { ...oldProviderBase.location, workspaceId: home, workspaceKind: 'folder' }
+    }
+
+    const { context, records, listWorkspaceStructuredSessions, replaceSessionOptions } =
+      makeHarness(bot, [homeChat, secondHomeChat, otherWorkspaceChat, oldProviderChat])
+
+    // 1. Changing launch pushes the new seed to matching-provider sessions in the bot home and preserves permissionMode.
+    await updateBot(
+      {
+        botId: bot.id,
+        updates: { launch: { model: 'gemini-4-hydrogen', options: { effort: 'high' } } }
+      },
+      context
+    )
+
+    expect(listWorkspaceStructuredSessions).toHaveBeenCalledWith(home)
+    expect(replaceSessionOptions).toHaveBeenCalledTimes(2)
+    expect(records.get('home-chat')?.options).toEqual({
+      model: 'gemini-4-hydrogen',
+      effort: 'high'
+    })
+    expect(records.get('home-chat')?.permissionMode).toBe('auto')
+    expect(records.get('home-chat-2')?.options).toEqual({
+      model: 'gemini-4-hydrogen',
+      effort: 'high'
+    })
+    expect(records.get('home-chat-2')?.permissionMode).toBe('ask')
+    // Sessions in other workspaces and different-provider sessions are untouched.
+    expect(records.get('other-workspace-chat')?.options).toEqual({ model: 'gemini-4-neon' })
+    expect(records.get('old-claude-chat')?.options).toEqual({ model: 'claude-sonnet' })
+
+    // 2. Same launch again does nothing.
+    replaceSessionOptions.mockClear()
+    await updateBot(
+      {
+        botId: bot.id,
+        updates: { launch: { model: 'gemini-4-hydrogen', options: { effort: 'high' } } }
+      },
+      context
+    )
+    expect(replaceSessionOptions).not.toHaveBeenCalled()
+
+    // 3. Unrelated update without launch does nothing.
+    await updateBot({ botId: bot.id, updates: { name: 'hb-renamed' } }, context)
+    expect(replaceSessionOptions).not.toHaveBeenCalled()
+
+    // 4. Clearing launch (null) does not push to sessions.
+    await updateBot({ botId: bot.id, updates: { launch: null } }, context)
+    expect(replaceSessionOptions).not.toHaveBeenCalled()
+    expect(records.get('home-chat')?.options).toEqual({
+      model: 'gemini-4-hydrogen',
+      effort: 'high'
+    })
+  })
+})

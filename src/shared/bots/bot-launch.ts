@@ -53,6 +53,31 @@ export function botLaunchSeedOptions(
   return Object.keys(seed).length ? seed : undefined
 }
 
+/** Whether two launch seed option maps hold the exact same key/value pairs. */
+export function sameBotLaunchSeed(
+  a: Readonly<Record<string, string>> | undefined,
+  b: Readonly<Record<string, string>> | undefined
+): boolean {
+  const left = a ?? {}
+  const right = b ?? {}
+  const leftKeys = Object.keys(left)
+  if (leftKeys.length !== Object.keys(right).length) {
+    return false
+  }
+  return leftKeys.every((key) => right[key] === left[key])
+}
+
+/** Whether an existing empty chat record matches the bot's current agent and launch seed. */
+export function botLaunchMatchesSession(
+  bot: { agent: string; launch?: BotLaunch },
+  record: { provider: string; options?: Readonly<Record<string, string>> } | null | undefined
+): boolean {
+  return (
+    record?.provider === bot.agent &&
+    sameBotLaunchSeed(record.options, botLaunchSeedOptions(bot.launch))
+  )
+}
+
 /** What a bot keeps from the agent picker: only the seedable choices made, so everything else
  *  follows the native chat defaults. */
 export function botLaunchFromChoices(choices: {

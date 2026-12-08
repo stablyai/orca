@@ -1346,7 +1346,7 @@
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
-      "agentModelDescription": "Utilisé pour les conversations du bot et les automatisations. Un nouveau modèle s'applique aux nouvelles conversations ; le Home Chat garde son modèle actuel.",
+      "agentModelDescription": "Utilisé pour les conversations et automatisations des bots. Les modifications s'appliquent au tour suivant dans les discussions de ce bot ; les tours en cours restent inchangés.",
       "permissions": "Autorisations",
       "permissionsDescription": "L’autorisation de départ des nouvelles sessions. Tout ce qui la dépasse est demandé dans la session.",
       "active": "Actif",

@@ -15,6 +15,44 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
+import type { Bot } from '../../../../shared/bot-types'
+import { botLaunchSeedOptions, sameBotLaunchSeed } from '../../../../shared/bots/bot-launch'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+
+async function pushBotLaunchOptionsToSessions(
+  runtime: RpcContext['runtime'],
+  bot: Pick<Bot, 'id' | 'agent' | 'folderWorkspaceId'>,
+  seed: Readonly<Record<string, string>>
+): Promise<void> {
+  const { sessionIds } = await runtime.listWorkspaceStructuredSessions(
+    folderWorkspaceKey(bot.folderWorkspaceId)
+  )
+  if (sessionIds.length === 0) {
+    return
+  }
+  const store = await runtime.openAgentSessionRecordStore()
+  const now = Date.now()
+  for (const sessionId of sessionIds) {
+    const record = store.getRecord(sessionId)
+    if (!record || record.provider !== bot.agent) {
+      continue
+    }
+    try {
+      await store.replaceSessionOptions({
+        sessionId,
+        fence: record.lease.runtimeFence,
+        options: seed,
+        now
+      })
+    } catch (error: unknown) {
+      console.warn('[bots] could not update session options after bot launch change', {
+        botId: bot.id,
+        sessionId,
+        error
+      })
+    }
+  }
+}
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.slackMirror !== undefined) {
@@ -31,12 +69,22 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
   let projectChanged = false
+  let previousLaunch: Bot['launch']
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    previousLaunch = current.launch
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
   })
+  const nextLaunchSeed = botLaunchSeedOptions(bot.launch)
+  if (
+    params.updates.launch !== undefined &&
+    nextLaunchSeed !== undefined &&
+    !sameBotLaunchSeed(botLaunchSeedOptions(previousLaunch), nextLaunchSeed)
+  ) {
+    await pushBotLaunchOptionsToSessions(context.runtime, bot, nextLaunchSeed)
+  }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     const repos = context.runtime.listRepos()

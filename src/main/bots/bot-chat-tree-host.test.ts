@@ -22,7 +22,12 @@ import '../runtime/orchestration/db/dispatch-row-writer'
 import '../runtime/orchestration/db/attempt-outcome-projection'
 import { makeTestBot } from './bot.test-fixture'
 import { searchBotChats } from './bot-chat-search-host'
-import { readBotChatTree, readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
+import {
+  openEmptyBotChat,
+  readBotChatTree,
+  readBotChatTreeParts,
+  type BotChatTreeHost
+} from './bot-chat-tree-host'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
 
 const CHAT = testOrcaSessionId('parent-chat')
@@ -303,4 +308,68 @@ it('matches deduplicated home worker chats by chat title, preview, and transcrip
   // A worker chat that stays shown in the tree matches once as a chat row, not twice as a worker row.
   const shownWorkerHit = await searchWith('Parent worker chat', [parentWorker])
   expect(shownWorkerHit.matches).toEqual([{ chatId: parentWorker, workerKeys: null }])
+})
+
+it('reuses an open empty chat only when its options match the bot current launch seed', async () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-bot-open-empty-chat-'))
+  const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
+  db = orchestration
+  const bot = makeTestBot({
+    agent: 'antigravity',
+    launch: { model: 'gemini-4-hydrogen', options: { effort: 'high' } }
+  })
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const makeEmptyRecord = (
+    sessionId: typeof CHAT,
+    options?: Record<string, string>
+  ): AgentSessionConversationView => {
+    const base = agentSessionRecordFixture(
+      agentSessionLeaseFixture({
+        sessionId,
+        claimStatus: 'released',
+        runtimeFence: 1,
+        ownerProcess: null,
+        reservedSpawnToken: null,
+        handoffStage: null
+      })
+    )
+    return agentSessionConversationView({
+      ...base,
+      provider: 'antigravity',
+      providerHandleChain: [],
+      ...(options ? { options } : {}),
+      location: { ...base.location, workspaceId: home }
+    })
+  }
+
+  let emptyRecord = makeEmptyRecord(CHAT, { model: 'gemini-4-neon' })
+  const hostFor = (currentBot: typeof bot): BotChatTreeHost => ({
+    bots: () => [currentBot],
+    externalConversations: () => [],
+    chatTabs: async () => [{ sessionId: CHAT, title: 'New chat' }],
+    statusRows: () => [],
+    automations: () => [],
+    automationRuns: () => new Map(),
+    recordedWorkers: async () => [],
+    sessionRecords: async () => ({
+      getRecord: (id) => (id === CHAT ? emptyRecord : null),
+      listRecords: () => [emptyRecord]
+    }),
+    db: () => orchestration,
+    dispatchWorkers: async () => [],
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+  })
+
+  // Stale model on the empty chat -> do not reuse.
+  expect(await openEmptyBotChat(hostFor(bot), bot)).toBeNull()
+
+  // Matching launch seed (independent of key order) -> reuse.
+  emptyRecord = makeEmptyRecord(CHAT, { effort: 'high', model: 'gemini-4-hydrogen' })
+  expect(await openEmptyBotChat(hostFor(bot), bot)).toBe(CHAT)
+
+  // Bot launch cleared -> empty chat with explicit options is not reused; clean empty chat is reused.
+  const withoutLaunch = { ...bot, launch: undefined }
+  expect(await openEmptyBotChat(hostFor(withoutLaunch), withoutLaunch)).toBeNull()
+  emptyRecord = makeEmptyRecord(CHAT)
+  expect(await openEmptyBotChat(hostFor(withoutLaunch), withoutLaunch)).toBe(CHAT)
 })

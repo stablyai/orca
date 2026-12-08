@@ -1,6 +1,7 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
+import { createBotLaunchSessionTracker } from './bot-launch-session-tracker'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
@@ -10,12 +11,8 @@ import type { BotLookAroundStore } from './bot-look-around-store'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
   createSessionLaunchedToolsStore,
-  sessionHostMcpChanges,
-  sessionLaunchToolsChanged,
-  sessionLaunchToolsOutdated,
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
-import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -116,6 +113,7 @@ export function botStructuredSessionWiring(deps: {
    *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
+  const launchedLaunches = createBotLaunchSessionTracker(botById)
   const botKey = (id: string): string | null | undefined => {
     const bot = botById(launchedBotIds.get(id) ?? '')
     return bot ? getBotPrimaryProjectRepoId(bot, deps.store()) : undefined
@@ -230,6 +228,7 @@ export function botStructuredSessionWiring(deps: {
     prepareSessionLaunch: async (record) => {
       const bot = botOfRecord(record)
       if (bot) {
+        launchedLaunches.record(bot, record)
         await deps.scrubToolSecrets?.(bot)
         await linkBotOwnSkills(botHomeFolder(bot), {
           agent: botSessionAgent(bot.agent, record.provider)
@@ -255,20 +254,7 @@ export function botStructuredSessionWiring(deps: {
       }
       return tools
     },
-    launchTools: {
-      changed: async (id) => {
-        const l = launchedTools.get(id)
-        return l ? sessionLaunchToolsChanged(l, sessionHostMcpDelivered(id), botKey(id)) : false
-      },
-      outdated: (id) => {
-        const l = launchedTools.get(id)
-        return l !== undefined && sessionLaunchToolsOutdated(l)
-      },
-      hostChanges: async (id) => {
-        const l = launchedTools.getWithServers(id)
-        return l ? sessionHostMcpChanges(l, sessionHostMcpDelivered(id), botKey(id)) : new Map()
-      }
-    },
+    launchTools: launchedLaunches.launchTools(launchedTools, botKey),
     resolveSessionOwnSkills: async (record) => {
       const bot = botOfRecord(record)
       return bot
