@@ -9,7 +9,7 @@ import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
-import { getIndexedRepoExecutionHostLookup } from '@/lib/workspace/ownership/repo-owner-index'
+import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { dedupePaletteWorktrees } from '@/lib/workspace/search/palette-repo-resolution'
 import {
   readHiddenVmCheckouts,
@@ -77,10 +77,8 @@ export function useWorktreeJumpPaletteStoreState({
     () =>
       resultsReady
         ? dedupePaletteWorktrees([
-            ...withoutUnlistedSessionWorkspaces(
-              Object.values(worktreesByRepo).flat(),
-              (repoId, hostId) =>
-                getIndexedRepoExecutionHostLookup(repos).byHost(repoId, hostId) !== null
+            ...withoutUnlistedSessionWorkspaces(Object.values(worktreesByRepo).flat(), (repoId) =>
+              getIndexedReposById(repos, repoId)
             ),
             ...folderWorkspaces.map((folder) => {
               const result = resolveQualifiedIndexedFolderWorkspace(

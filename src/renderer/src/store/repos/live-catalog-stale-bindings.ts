@@ -1,62 +1,38 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { movedProjectForKey, wslMovedProjectOnHost } from './wsl-moved-projects'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 import { omitRecordKeys } from '../slices/worktrees/teardown/record-key-omission'
-import { forgetUnlistedSessionWorkspace } from '../terminals/hydration/unlisted-session-workspaces'
-
-type GhostState = Pick<AppState, 'repos' | 'wslMovedProjects' | 'runtimeEnvironments'>
-
-/** The moved project a WSL host's session key names, when the move journal says it went to that distro. */
-function replacedDistroMovedProject(state: GhostState, hostId: string, key: string) {
-  return wslMovedProjectOnHost(
-    movedProjectForKey(state.wslMovedProjects, key),
-    state.runtimeEnvironments,
-    hostId
-  )
-}
-
-/** Hydration's answer for a project its host's known list lacks; only the replaced-distro ghost drops. */
-export function unlistedSessionDisposition(
-  state: GhostState,
-  source: 'live' | 'saved' | null,
-  hostId: string,
-  key: string
-): 'drop' | 'hide' | null {
-  if (source === null) {
-    return null
-  }
-  const liveListComplete =
-    source === 'live' && state.repos.some((repo) => getRepoExecutionHostId(repo) === hostId)
-  return liveListComplete && replacedDistroMovedProject(state, hostId, key) ? 'drop' : 'hide'
-}
+import { repoCatalogSource } from './saved-host-catalog-rows'
 
 type Set = Parameters<StateCreator<AppState>>[0]
 type Get = Parameters<StateCreator<AppState>>[1]
 
 /**
- * The replaced-distro ghost: a WSL host's live list lacks a project the move journal says went to
- * that distro. Any other unlisted workspace stays hidden, never deleted.
+ * The replaced-distro ghost: a WSL host's live list lacks a project its move journal says went to
+ * that distro. Only its placeholder row and binding go; tabs stay and age out, as for any dropped
+ * project, because a transient or partial list must never lose them.
  */
-export function dropReplacedDistroSessionWorkspaces(
+export function dropReplacedDistroSessionBindings(
   set: Set,
   get: Get,
   hostId: string,
   liveRepos: readonly Repo[]
 ): void {
-  // repo.list answers [] before the daemon's store loads, so only a non-empty list is complete.
+  // repo.list answers [] before the daemon's store loads.
   if (liveRepos.length === 0) {
     return
   }
   const state = get()
   const staleKeys: string[] = []
   const staleWorktreeIds = new Set<string>()
-  const purgedIds = new Set<string>()
   for (const [key, boundHostId] of Object.entries(
     state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
   )) {
@@ -66,10 +42,13 @@ export function dropReplacedDistroSessionWorkspaces(
     }
     const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : key
     const parsed = splitWorktreeIdForFilesystem(worktreeId)
-    const moved = replacedDistroMovedProject(state, hostId, key)
     if (
       !parsed ||
-      !moved ||
+      !wslMovedProjectOnHost(
+        movedProjectForKey(state.wslMovedProjects, key),
+        state.runtimeEnvironments,
+        hostId
+      ) ||
       state.repos.some(
         (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
       )
@@ -78,19 +57,9 @@ export function dropReplacedDistroSessionWorkspaces(
     }
     staleKeys.push(key)
     staleWorktreeIds.add(worktreeId)
-    // The moved project's own chats (at its old local path) stay on this computer.
-    if (parsed.worktreePath !== moved.path) {
-      purgedIds.add(worktreeId).add(key)
-    }
   }
   if (staleKeys.length === 0) {
     return
-  }
-  if (purgedIds.size > 0) {
-    runAsAutomaticDeselection(() => get().purgeWorktreeTerminalState([...purgedIds]))
-  }
-  for (const worktreeId of staleWorktreeIds) {
-    forgetUnlistedSessionWorkspace(hostId, worktreeId)
   }
   set((s) => {
     let worktreesChanged = false
@@ -109,4 +78,18 @@ export function dropReplacedDistroSessionWorkspaces(
       ...(worktreesChanged ? { worktreesByRepo, sortEpoch: s.sortEpoch + 1 } : {})
     }
   })
+}
+
+/** A live list that landed before the session read gets the same check once bindings exist. */
+export function dropReplacedDistroBindingsOfLiveHosts(
+  set: Set,
+  get: Get,
+  bindings: Record<string, ExecutionHostId> | undefined
+): void {
+  for (const hostId of new globalThis.Set(Object.values(bindings ?? {}))) {
+    if (repoCatalogSource(get, hostId) === 'live') {
+      const hostRepos = get().repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
+      dropReplacedDistroSessionBindings(set, get, hostId, hostRepos)
+    }
+  }
 }

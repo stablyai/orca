@@ -20,7 +20,7 @@ import {
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { buildRuntimeSessionPlaceholders } from './workspace-terminal-placeholders'
 import { repoCatalogSource } from '../../repos/saved-host-catalog-rows'
-import { unlistedSessionDisposition } from '../../repos/live-catalog-stale-bindings'
+import { dropReplacedDistroBindingsOfLiveHosts } from '../../repos/live-catalog-stale-bindings'
 import {
   markFullWorkspaceHydration,
   targetScopedWorkspaceHydrationPatch,
@@ -59,8 +59,7 @@ export function createWorkspaceTerminalHydrationActions(
           repos: s.repos,
           runtimeHostIdByWorkspaceSessionKey: options?.runtimeHostIdByWorkspaceSessionKey ?? {},
           worktreesByRepo: priorWorktreesByRepo,
-          unlistedDisposition: (hostId, key) =>
-            unlistedSessionDisposition(s, repoCatalogSource(get, hostId), hostId, key)
+          isRepoCatalogKnown: (hostId) => repoCatalogSource(get, hostId) !== null
         })
         const validWorktreeIds = buildValidWorktreeIdsForSessionHydration(
           {
@@ -188,11 +187,8 @@ export function createWorkspaceTerminalHydrationActions(
           activeWorkspaceExecutionHostId,
           activeTabId,
           activeTabIdByWorktree,
-          // A binding whose host's live list lacks the project is dropped, so it is not written back.
-          restoredRuntimeHostIdByWorkspaceSessionKey: withoutSessionKeys(
+          restoredRuntimeHostIdByWorkspaceSessionKey:
             options?.runtimeHostIdByWorkspaceSessionKey ?? {},
-            runtimeSessionPlaceholders.staleSessionKeys
-          ),
           // Mid-session SSH pulls omit the shadow; clearing it would lose co-claimant rows needed by the next write.
           ...(options?.contestedHostWorkspaceSessions
             ? { contestedHostWorkspaceSessions: options.contestedHostWorkspaceSessions }
@@ -266,17 +262,7 @@ export function createWorkspaceTerminalHydrationActions(
       for (const [tabId, transfers] of ownershipTransfersByTabId) {
         transferNormalizedTerminalLayoutPtyOwnership(get(), tabId, transfers)
       }
+      dropReplacedDistroBindingsOfLiveHosts(set, get, options?.runtimeHostIdByWorkspaceSessionKey)
     }
   }
-}
-
-function withoutSessionKeys<T>(
-  byKey: Record<string, T>,
-  keys: readonly string[]
-): Record<string, T> {
-  if (keys.length === 0) {
-    return byKey
-  }
-  const dropped = new Set(keys)
-  return Object.fromEntries(Object.entries(byKey).filter(([key]) => !dropped.has(key)))
 }

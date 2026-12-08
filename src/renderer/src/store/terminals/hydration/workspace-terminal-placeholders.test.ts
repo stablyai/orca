@@ -32,42 +32,17 @@ describe('runtime session placeholders', () => {
       worktreesByRepo: {}
     })
     expect(built.repos).toMatchObject([{ id: 'repo-p1', addedAt: 0, executionHostId: HOST }])
-    expect(built.staleSessionKeys).toEqual([])
   })
 
-  it('keeps the workspace but makes no row for a project the saved list lacks', () => {
+  it('keeps the workspace but makes no row for a project the known list lacks', () => {
     const built = buildRuntimeSessionPlaceholders({
       repos: [hostRepo('other')],
       runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
       worktreesByRepo: {},
-      unlistedDisposition: () => 'hide'
+      isRepoCatalogKnown: () => true
     })
     expect(built.repos.map((repo) => repo.id)).toEqual(['other'])
     expect(built.worktreesByRepo['repo-p1']).toMatchObject([{ id: KEY, hostId: HOST }])
-    expect(built.staleSessionKeys).toEqual([])
-  })
-
-  it('drops the workspace and names its binding stale when the live list lacks the project', () => {
-    const built = buildRuntimeSessionPlaceholders({
-      repos: [hostRepo('other')],
-      runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
-      worktreesByRepo: {},
-      unlistedDisposition: () => 'drop'
-    })
-    expect(built.repos.map((repo) => repo.id)).toEqual(['other'])
-    expect(built.worktreesByRepo).toEqual({})
-    expect(built.staleSessionKeys).toEqual([KEY])
-  })
-
-  it('restores the workspace of a project the live list has', () => {
-    const built = buildRuntimeSessionPlaceholders({
-      repos: [hostRepo('repo-p1')],
-      runtimeHostIdByWorkspaceSessionKey: { [KEY]: HOST },
-      worktreesByRepo: {},
-      unlistedDisposition: () => 'drop'
-    })
-    expect(built.worktreesByRepo['repo-p1']?.map((worktree) => worktree.id)).toEqual([KEY])
-    expect(built.staleSessionKeys).toEqual([])
   })
 })
 
@@ -133,10 +108,12 @@ describe('session hydration once a WSL host’s project list is known', () => {
     expectWorkspaceKept(await hydrateAfterSeed([hostRepo('other')], true))
   })
 
-  it('drops the replaced distro’s workspace and binding when the live list lacks it', async () => {
+  // Tabs stay and age out, as for any dropped project.
+  it('drops only the replaced distro’s row and binding when a live list already lacks it', async () => {
     const state = await hydrateAfterSeed([hostRepo('other')], true, true)
     expect(state.repos.map((repo) => repo.id)).toEqual(['other'])
-    expect(state.tabsByWorktree[KEY]).toBeUndefined()
+    expect(state.worktreesByRepo['repo-p1'] ?? []).toEqual([])
+    expect(state.tabsByWorktree[KEY]?.map((tab) => tab.id)).toEqual(['tab-1'])
     expect(state.restoredRuntimeHostIdByWorkspaceSessionKey).toEqual({})
   })
 })

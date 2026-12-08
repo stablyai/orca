@@ -1,4 +1,3 @@
-import { markUnlistedSessionWorkspace } from './unlisted-session-workspaces'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import '../../../../../shared/orca-profiles/constants'
@@ -31,23 +30,17 @@ export function buildRuntimeSessionPlaceholders({
   repos,
   runtimeHostIdByWorkspaceSessionKey,
   worktreesByRepo,
-  unlistedDisposition = () => null
+  isRepoCatalogKnown = () => false
 }: {
   repos: readonly Repo[]
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   worktreesByRepo: Record<string, Worktree[]>
-  /** For a project its host's known list lacks: drop the workspace, or keep it hidden; null while no list has landed. */
-  unlistedDisposition?: (
-    hostId: ExecutionHostId,
-    workspaceSessionKey: string
-  ) => 'drop' | 'hide' | null
+  /** The host's whole project list (live or saved) is in `repos`. */
+  isRepoCatalogKnown?: (hostId: ExecutionHostId) => boolean
 }): {
   repos: readonly Repo[]
   worktreesByRepo: Record<string, Worktree[]>
-  /** Session keys whose project is proven gone from their host: their bindings are not restored. */
-  staleSessionKeys: string[]
 } {
-  const staleSessionKeys: string[] = []
   // Hydration writes these directly; copy only on change to avoid rerendering every whole-array/map selector.
   let nextRepos: readonly Repo[] = repos
   let nextWorktreesByRepo = worktreesByRepo
@@ -67,17 +60,9 @@ export function buildRuntimeSessionPlaceholders({
     if (!parsed) {
       continue
     }
-    const listed = nextRepos.some(
-      (repo) => repo.id === parsed.repoId && getRepoExecutionHostId(repo) === hostId
-    )
-    const disposition = listed ? null : unlistedDisposition(hostId, workspaceSessionKey)
-    if (disposition === 'drop') {
-      staleSessionKeys.push(workspaceSessionKey)
-      continue
-    }
     const existingRepo = nextRepos.some((repo) => repo.id === parsed.repoId)
-    // An unproven absence keeps the workspace (its owner routes saves) but no `addedAt: 0` row.
-    if (!existingRepo && disposition !== 'hide') {
+    // A known list lacking the project keeps the workspace (its owner routes saves) but no `addedAt: 0` row.
+    if (!existingRepo && !isRepoCatalogKnown(hostId)) {
       // Why: remote catalogs load after hydration but host-split session writes need owner metadata; skip if the repo id already exists to avoid duplicates.
       nextRepos = [
         ...nextRepos,
@@ -120,10 +105,7 @@ export function buildRuntimeSessionPlaceholders({
     }
     nextWorktreesByRepo =
       nextWorktreesByRepo === worktreesByRepo ? { ...worktreesByRepo } : nextWorktreesByRepo
-    if (disposition === 'hide') {
-      markUnlistedSessionWorkspace(hostId, worktreeId)
-    }
     nextWorktreesByRepo[parsed.repoId] = [...current, placeholder]
   }
-  return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo, staleSessionKeys }
+  return { repos: nextRepos, worktreesByRepo: nextWorktreesByRepo }
 }
