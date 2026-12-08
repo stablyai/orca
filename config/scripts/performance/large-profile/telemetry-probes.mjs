@@ -5,7 +5,6 @@ export async function installMainTelemetryProbe(mainClient) {
   return mainClient.evalJson(`(() => {
     if (globalThis.__largeProfileMainProbe) return 'already-installed';
     const perfHooks = process.getBuiltinModule('node:perf_hooks');
-    const v8 = process.getBuiltinModule('node:v8');
     const state = {
       delay: perfHooks.monitorEventLoopDelay({ resolution: 10 }),
       stalls50: 0,
@@ -16,10 +15,7 @@ export async function installMainTelemetryProbe(mainClient) {
       cpuStart: process.cpuUsage(),
       wallStart: performance.now(),
       ipcOut: new Map(),
-      ipcIn: new Map(),
-      fsWriteBytes: 0,
-      fsWriteCalls: 0,
-      layoutCommits: 0
+      ipcIn: new Map()
     };
     state.delay.enable();
     const TICK = 50;
@@ -105,10 +101,13 @@ export async function installMainTelemetryProbe(mainClient) {
         const cpu = process.cpuUsage(state.cpuStart);
         const cpuMs = (cpu.user + cpu.system) / 1000;
         const mem = process.memoryUsage();
-        const heapStats = v8.getHeapStatistics();
-        const spaces = Object.fromEntries(
-          v8.getHeapSpaceStatistics().map((s) => [s.space_name, Math.round(s.space_used_size / 1048576)])
-        );
+        const v8Mod = process.getBuiltinModule('node:v8');
+        const heapStats = typeof v8Mod?.getHeapStatistics === 'function' ? v8Mod.getHeapStatistics() : { heap_size_limit: 0 };
+        const spaces = typeof v8Mod?.getHeapSpaceStatistics === 'function'
+          ? Object.fromEntries(
+              v8Mod.getHeapSpaceStatistics().map((s) => [s.space_name, Math.round(s.space_used_size / 1048576)])
+            )
+          : {};
         const top = (m) => Object.fromEntries([...m.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 15));
         const sum = (m, k) => [...m.values()].reduce((a, r) => a + r[k], 0);
         return {

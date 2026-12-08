@@ -2,15 +2,49 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import { waitForLocalWorktrees } from './rig-scenarios.mjs'
+import { assertSafeGeneratedDir, safeResetGeneratedDir } from './rig-safety.mjs'
 
-/** Disconnects then reconnects all configured SSH host partitions simultaneously. */
+const SCRATCH_MARKER = '.orca-large-profile-scratch-marker'
+const GIT_EXEC_TIMEOUT_MS = 30_000
+
+function isStrictlyInside(candidate, baseDir) {
+  const rel = path.relative(path.resolve(baseDir), path.resolve(candidate))
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+}
+
+function gitIsolated(cwd, args) {
+  execFileSync('git', args, {
+    cwd,
+    stdio: 'ignore',
+    timeout: GIT_EXEC_TIMEOUT_MS,
+    env: {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: os.devNull,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_DIR: undefined,
+      GIT_WORK_TREE: undefined,
+      GIT_INDEX_FILE: undefined,
+      GIT_COMMON_DIR: undefined
+    }
+  })
+}
+
+/** Disconnects then reconnects all configured SSH host partitions using the real ssh:state-changed channel. */
 export async function runScenarioSshAllReconnect(app) {
-  const targetIds = await app.rendererClient.evalJson(`(() => {
+  const targetIds = await app.rendererClient.evalJson(`(async () => {
+    try {
+      const targets = await window.api.ssh.listTargets();
+      const ids = (Array.isArray(targets) ? targets : []).map((t) => t?.id).filter(Boolean);
+      if (ids.length > 0) return ids;
+    } catch {}
     const s = window.__store?.getState?.();
-    const ids = (s?.sshTargets ?? []).map((t) => t?.id).filter(Boolean);
-    return ids.length > 0 ? ids : ['remote-host-1','remote-host-2','remote-host-3','remote-host-4','remote-host-5','remote-host-6','remote-host-7'];
+    const states = s?.sshConnectionStates;
+    const stateIds = typeof states?.keys === 'function' ? [...states.keys()] : Object.keys(states ?? {});
+    if (stateIds.length > 0) return stateIds;
+    return ['remote-host-1','remote-host-2','remote-host-3','remote-host-4','remote-host-5','remote-host-6','remote-host-7'];
   })()`)
 
   const mainBroadcast = await app.mainClient.evalJson(
@@ -27,7 +61,16 @@ export async function runScenarioSshAllReconnect(app) {
         const t0 = performance.now();
         for (const status of ['disconnected', 'connecting', 'connected']) {
           for (const targetId of ids) {
-            sendAll('ssh:stateChanged', { targetId, status, error: null });
+            sendAll('ssh:state-changed', {
+              targetId,
+              state: {
+                targetId,
+                status,
+                error: null,
+                reconnectAttempt: 0,
+                providerEpoch: null
+              }
+            });
           }
           await new Promise((r) => setTimeout(r, 300));
         }
@@ -42,16 +85,23 @@ export async function runScenarioSshAllReconnect(app) {
   const rendererRecon = await app.rendererClient.evalJson(
     `(async () => {
       const store = window.__store;
+      const ids = ${JSON.stringify(targetIds)};
       const t0 = performance.now();
       await store.getState().fetchRepos?.({ runtimeEnvironmentId: null }).catch(() => {});
       await store.getState().fetchAllWorktrees?.({ requireAuthoritative: false }).catch(() => {});
       const remoteRepos = (store.getState().repos ?? []).filter(
         (r) => typeof r.executionHostId === 'string' && r.executionHostId.startsWith('ssh:')
       );
+      const states = store.getState().sshConnectionStates;
+      const verifiedConnectedCount = ids.filter((id) => {
+        const entry = typeof states?.get === 'function' ? states.get(id) : states?.[id];
+        return entry?.status === 'connected';
+      }).length;
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await new Promise((r) => setTimeout(r, 300));
       return {
         remoteReposCount: remoteRepos.length,
+        verifiedConnectedCount,
         reconcileMs: Math.round(performance.now() - t0)
       };
     })()`,
@@ -182,7 +232,6 @@ export async function runScenarioPairedClientSnapshot(app, { userDataDir }) {
     }
   }
 
-  // Also read the two heavy streaming snapshots (paired desktop layout + phone session tabs inventory).
   const streamSnapshots = await app.rendererClient.evalJson(
     `(async () => {
       const readStream = async (method, params, maxWaitMs) => {
@@ -250,122 +299,154 @@ export async function runScenarioPairedClientSnapshot(app, { userDataDir }) {
 }
 
 /**
- * Deletes 55 real non-main local worktrees from the heaviest local repo (backing up & restoring
- * the repo + worktree directories via APFS CoW so the shared seed corpus is left intact).
+ * Prepares a per-run scratch git repo + 55 real worktrees strictly inside <outDir>/bulk-delete-scratch
+ * and registers them in the live app, so bulk-worktree-delete never mutates the shared seed corpus.
  */
-export async function runScenarioBulkWorktreeDelete(app, { outDir }) {
+export async function prepareBulkWorktreeDelete(app, { outDir, count = 55 }) {
   await waitForLocalWorktrees(app)
-  const targetInfo = await app.rendererClient.evalJson(`(() => {
-    const s = window.__store.getState();
-    const localRepos = (s.repos ?? []).filter((r) => !r.executionHostId || r.executionHostId === 'local');
-    const ranked = localRepos
-      .map((r) => ({
-        repo: r,
-        nonMain: (s.worktreesByRepo?.[r.id] ?? []).filter((w) => w && w.path !== r.path)
-      }))
-      .filter((x) => x.nonMain.length >= 55)
-      .sort((a, b) => b.nonMain.length - a.nonMain.length);
-    const pick = ranked[0];
-    if (!pick) return null;
-    const wtPaths = pick.nonMain.slice(0, 55);
-    return {
-      repoId: pick.repo.id,
-      repoPath: pick.repo.path,
-      displayName: pick.repo.displayName,
-      wtParentDir: wtPaths[0]?.path ? wtPaths[0].path.split('/').slice(0, -1).join('/') : null,
-      worktrees: wtPaths.map((w) => ({ id: w.id, path: w.path }))
-    };
-  })()`)
+  const scratchDir = path.join(outDir, 'bulk-delete-scratch')
+  safeResetGeneratedDir(scratchDir, [SCRATCH_MARKER], { label: 'bulk-delete-scratch' })
+  const realScratch = fs.realpathSync(scratchDir)
+  const repoPath = path.join(realScratch, 'repo')
+  const wtRoot = path.join(realScratch, 'wt')
+  fs.mkdirSync(path.join(repoPath, 'src'), { recursive: true })
+  fs.mkdirSync(wtRoot, { recursive: true })
 
-  if (!targetInfo || !targetInfo.worktrees?.length) {
-    return { skipped: true, reason: 'no local repo with >= 55 non-main worktrees' }
+  gitIsolated(realScratch, ['init', '-q', '-b', 'main', repoPath])
+  gitIsolated(repoPath, ['config', 'user.email', 'perf-rig@example.invalid'])
+  gitIsolated(repoPath, ['config', 'user.name', 'Perf Rig'])
+  fs.writeFileSync(path.join(repoPath, 'README.md'), '# bulk-delete-scratch\n')
+  fs.writeFileSync(path.join(repoPath, 'src', 'index.ts'), 'export const scratch = true\n')
+  gitIsolated(repoPath, ['add', '-A'])
+  gitIsolated(repoPath, ['commit', '-q', '-m', 'init'])
+
+  const wtPaths = []
+  for (let i = 1; i <= count; i += 1) {
+    const branch = `bulk-del-${String(i).padStart(4, '0')}`
+    const wtPath = path.join(wtRoot, branch)
+    gitIsolated(repoPath, ['worktree', 'add', '-q', '-b', branch, wtPath, 'main'])
+    wtPaths.push(wtPath)
   }
 
-  const backupBase = path.join(outDir, 'corpus-backup-bulk-delete')
-  const repoBackup = path.join(backupBase, 'repo')
-  const wtBackup = path.join(backupBase, 'wt')
-  const hasRepoDir = targetInfo.repoPath && fs.existsSync(targetInfo.repoPath)
-  const hasWtDir = targetInfo.wtParentDir && fs.existsSync(targetInfo.wtParentDir)
+  const registered = await app.rendererClient.evalJson(
+    `(async () => {
+      const store = window.__store;
+      const repoPath = ${JSON.stringify(repoPath)};
+      const wtPaths = ${JSON.stringify(wtPaths)};
+      const addRes = await window.api.repos.add({ path: repoPath, kind: 'git', displayName: 'bulk-delete-scratch' });
+      const repo = addRes?.repo;
+      if (!repo?.id) return { ok: false, error: addRes?.error ?? 'repos:add failed' };
+      await window.api.repos.update({
+        repoId: repo.id,
+        updates: {
+          externalWorktreeVisibility: 'show',
+          importedExternalWorktreePaths: wtPaths,
+          externalWorktreeInboxBaselinePaths: wtPaths
+        }
+      });
+      await store.getState().fetchRepos?.({ runtimeEnvironmentId: null });
+      await store.getState().fetchWorktrees?.(repo.id);
+      const listed = (store.getState().worktreesByRepo?.[repo.id] ?? []).filter((w) => w && w.path !== repo.path);
+      // Seed one terminal tab per scratch worktree so deletion exercises layout/session teardown too.
+      for (const wt of listed) {
+        store.getState().createTab?.(wt.id);
+      }
+      await new Promise((r) => setTimeout(r, 350));
+      return {
+        ok: true,
+        repoId: repo.id,
+        displayName: repo.displayName,
+        worktrees: listed.map((w) => ({ id: w.id, path: w.path }))
+      };
+    })()`,
+    { timeoutMs: 60_000 }
+  )
 
-  const cowCopy = (src, dst) => {
-    fs.mkdirSync(path.dirname(dst), { recursive: true })
-    if (process.platform === 'darwin') {
-      execFileSync('cp', ['-cR', src, dst], { stdio: 'ignore' })
-    } else {
-      fs.cpSync(src, dst, { recursive: true })
+  if (!registered?.ok || !registered.worktrees?.length) {
+    throw new Error(`prepareBulkWorktreeDelete failed: ${JSON.stringify(registered)}`)
+  }
+  for (const wt of registered.worktrees) {
+    if (!isStrictlyInside(wt.path, wtRoot)) {
+      throw new Error(`Refusing bulk delete target outside scratch dir: ${wt.path}`)
     }
   }
+  return { scratchDir: realScratch, wtRoot, ...registered }
+}
 
-  if (hasRepoDir) {
-    fs.rmSync(backupBase, { recursive: true, force: true })
-    cowCopy(targetInfo.repoPath, repoBackup)
-    if (hasWtDir) {
-      cowCopy(targetInfo.wtParentDir, wtBackup)
+/** Deletes the 55 prepared scratch worktrees inside the full-scale live profile. */
+export async function runScenarioBulkWorktreeDelete(app, prepared) {
+  if (!prepared?.worktrees?.length) {
+    return { skipped: true, reason: 'no prepared bulk-delete targets' }
+  }
+  for (const wt of prepared.worktrees) {
+    if (!isStrictlyInside(wt.path, prepared.wtRoot)) {
+      throw new Error(`Refusing bulk delete target outside scratch dir: ${wt.path}`)
     }
   }
-
-  try {
-    return await app.rendererClient.evalJson(
-      `(async () => {
-        const store = window.__store;
-        const targets = ${JSON.stringify(targetInfo.worktrees)};
-        const tAll = performance.now();
-        const perMs = [];
-        let succeeded = 0;
-        let failed = 0;
-        const errors = [];
-        let cursor = 0;
-        const workers = Array.from({ length: 4 }, async () => {
-          while (cursor < targets.length) {
-            const wt = targets[cursor++];
-            const t0 = performance.now();
-            try {
-              const res = await store.getState().removeWorktree(
-                { id: wt.id, executionHostId: 'local' },
-                true,
-                { skipArchive: true }
-              );
-              if (res?.ok !== false) succeeded += 1;
-              else {
-                failed += 1;
-                if (errors.length < 3) errors.push(res?.error ?? 'ok:false');
-              }
-            } catch (err) {
+  return app.rendererClient.evalJson(
+    `(async () => {
+      const store = window.__store;
+      const targets = ${JSON.stringify(prepared.worktrees)};
+      const tAll = performance.now();
+      const perMs = [];
+      let succeeded = 0;
+      let failed = 0;
+      const errors = [];
+      let cursor = 0;
+      const workers = Array.from({ length: 4 }, async () => {
+        while (cursor < targets.length) {
+          const wt = targets[cursor++];
+          const t0 = performance.now();
+          try {
+            const res = await store.getState().removeWorktree(
+              { id: wt.id, executionHostId: 'local' },
+              true,
+              { skipArchive: true }
+            );
+            if (res?.ok !== false) succeeded += 1;
+            else {
               failed += 1;
-              if (errors.length < 3) errors.push(String(err));
+              if (errors.length < 3) errors.push(res?.error ?? 'ok:false');
             }
-            perMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          } catch (err) {
+            failed += 1;
+            if (errors.length < 3) errors.push(String(err));
           }
-        });
-        await Promise.all(workers);
-        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        await new Promise((r) => setTimeout(r, 400));
-        perMs.sort((a, b) => a - b);
-        return {
-          repoId: ${JSON.stringify(targetInfo.repoId)},
-          displayName: ${JSON.stringify(targetInfo.displayName)},
-          attempted: targets.length,
-          succeeded,
-          failed,
-          sampleErrors: errors,
-          totalMs: Math.round(performance.now() - tAll),
-          p50Ms: perMs[Math.floor(perMs.length * 0.5)] ?? 0,
-          maxMs: perMs[perMs.length - 1] ?? 0
-        };
-      })()`,
-      { timeoutMs: 120_000 }
-    )
-  } finally {
-    if (hasRepoDir && fs.existsSync(repoBackup)) {
-      fs.rmSync(targetInfo.repoPath, { recursive: true, force: true })
-      cowCopy(repoBackup, targetInfo.repoPath)
-    }
-    if (hasWtDir && fs.existsSync(wtBackup)) {
-      fs.rmSync(targetInfo.wtParentDir, { recursive: true, force: true })
-      cowCopy(wtBackup, targetInfo.wtParentDir)
-    }
-    fs.rmSync(backupBase, { recursive: true, force: true })
+          perMs.push(Math.round((performance.now() - t0) * 10) / 10);
+        }
+      });
+      await Promise.all(workers);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      // Wait past the 150ms session-write debounce so switch-off persistence lands inside the window.
+      await new Promise((r) => setTimeout(r, 350));
+      perMs.sort((a, b) => a - b);
+      return {
+        repoId: ${JSON.stringify(prepared.repoId)},
+        displayName: ${JSON.stringify(prepared.displayName)},
+        attempted: targets.length,
+        succeeded,
+        failed,
+        sampleErrors: errors,
+        totalMs: Math.round(performance.now() - tAll),
+        p50Ms: perMs[Math.floor(perMs.length * 0.5)] ?? 0,
+        maxMs: perMs[perMs.length - 1] ?? 0
+      };
+    })()`,
+    { timeoutMs: 120_000 }
+  )
+}
+
+/** Safely deletes the per-run bulk-delete scratch directory after containment & marker verification. */
+export function cleanupBulkWorktreeDelete({ outDir }) {
+  const scratchDir = path.join(outDir, 'bulk-delete-scratch')
+  if (!fs.existsSync(scratchDir)) {
+    return
   }
+  if (!isStrictlyInside(scratchDir, outDir)) {
+    throw new Error(`Refusing to clean scratch dir outside outDir: ${scratchDir}`)
+  }
+  assertSafeGeneratedDir(scratchDir, [SCRATCH_MARKER], { label: 'bulk-delete-scratch' })
+  fs.rmSync(scratchDir, { recursive: true, force: true })
 }
 
 /** Removes a heavy local repo with 100+ worktrees (metadata/layout/session teardown; does not touch disk repo). */
@@ -383,6 +464,7 @@ export async function runScenarioRepoRemoval(app) {
         }))
         .filter((x) => x.wtCount >= 100)
         .sort((a, b) => b.wtCount - a.wtCount);
+      // Prefer the second-heaviest repo so repo-001 stays available for any active-tab references.
       const pick = ranked[1] ?? ranked[0];
       if (!pick) return { skipped: true, reason: 'no local repo with >= 100 worktrees' };
       const totalBefore = Object.values(s.worktreesByRepo ?? {}).reduce((a, b) => a + (Array.isArray(b) ? b.length : 0), 0);

@@ -256,7 +256,6 @@ export async function launchHiddenOrca({
             const metricsPath = ${JSON.stringify(metricsFile)};
             const profilePath = ${JSON.stringify(profileFile)};
             const wantProfile = ${JSON.stringify(Boolean(captureProfile))};
-            globalThis.__largeProfileMainProbe?.reset?.();
             let sess = null;
             if (wantProfile) {
               try {
@@ -267,6 +266,8 @@ export async function launchHiddenOrca({
                 sess.post('Profiler.start');
               } catch { sess = null; }
             }
+            // Reset after Profiler.start so V8 profiler init does not count as a quit stall.
+            globalThis.__largeProfileMainProbe?.reset?.();
             let willQuitPasses = 0;
             let captured = false;
             const captureNow = () => {
@@ -353,7 +354,7 @@ export async function launchHiddenOrca({
       timeoutMs: bootTimeoutMs
     })
     mainClient = await CdpClient.connect(inspectTarget.webSocketDebuggerUrl)
-    await installMainTelemetryProbe(mainClient).catch(() => {})
+    // Start CPU profiler before installing telemetry probe so Profiler.start is excluded from boot stalls.
     let bootProfileStarted = false
     if (captureBootProfile) {
       await mainClient
@@ -363,6 +364,7 @@ export async function launchHiddenOrca({
         })
         .catch(() => {})
     }
+    await installMainTelemetryProbe(mainClient).catch(() => {})
 
     const rendererTarget = await waitForTarget(
       cdpPort,

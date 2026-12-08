@@ -3,14 +3,20 @@ import { CdpClient, fetchJsonTargets, waitForTarget } from './cdp-client.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-export async function waitForLocalWorktrees(app, timeoutMs = 15_000) {
+export async function waitForLocalWorktrees(app, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     const count = await app.rendererClient
       .evalJson(
-        `Object.values(window.__store?.getState?.()?.worktreesByRepo ?? {})
-          .flat()
-          .filter((w) => w && (!w.hostId || w.hostId === 'local')).length`
+        `(() => {
+          const s = window.__store?.getState?.();
+          if (!s) return 0;
+          const localWts = Object.values(s.worktreesByRepo ?? {})
+            .flat()
+            .filter((w) => w && (!w.hostId || w.hostId === 'local'));
+          const withTabs = localWts.filter((w) => (s.tabsByWorktree?.[w.id]?.length ?? 0) > 0);
+          return withTabs.length > 0 ? localWts.length : 0;
+        })()`
       )
       .catch(() => 0)
     if (count > 0) {
@@ -53,17 +59,22 @@ export async function runScenarioWorkspaceSwitch(app) {
   )
 }
 
-export async function runScenarioTabLifecycle(app) {
+export async function runScenarioTabLifecycle(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
+  const useMainLayout = layoutOwner === 'main'
   return app.rendererClient.evalJson(
     `(async () => {
       const store = window.__store;
+      const useMainLayout = ${JSON.stringify(useMainLayout)};
+      const mode = useMainLayout ? 'layout-apply' : 'store-switch-off';
       const s0 = store.getState();
       const localWts = Object.values(s0.worktreesByRepo ?? {})
         .flat()
         .filter((w) => w && (!w.hostId || w.hostId === 'local') && (s0.tabsByWorktree?.[w.id]?.length ?? 0) > 0);
-      const wtId = localWts[0]?.id || s0.activeWorktreeId || Object.keys(s0.tabsByWorktree ?? {})[0];
-      if (!wtId) return { skipped: true, reason: 'no active worktree' };
+      const wt = localWts[0] ?? null;
+      const wtId = wt?.id || s0.activeWorktreeId || Object.keys(s0.tabsByWorktree ?? {})[0];
+      const wtPath = wt?.path;
+      if (!wtId) return { skipped: true, mode, reason: 'no active worktree' };
       store.getState().setActiveWorktree(wtId);
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await waitPaint();
@@ -78,7 +89,7 @@ export async function runScenarioTabLifecycle(app) {
         await waitPaint();
         timings.openMs.push(Math.round((performance.now() - t0) * 10) / 10);
         const createdId = typeof created === 'string' ? created : created?.id;
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, useMainLayout ? 150 : 250));
 
         const st = store.getState();
         const tabsNow = st.tabsByWorktree?.[wtId] ?? [];
@@ -86,41 +97,19 @@ export async function runScenarioTabLifecycle(app) {
         const splitLeafId = splitTab ? st.terminalLayoutsByTabId?.[splitTab.id]?.activeLeafId : null;
         if (splitTab && splitLeafId) {
           t0 = performance.now();
-          const splitRes = await window.api.runtime.call({
-            method: 'layout.apply',
-            params: {
-              command: {
-                type: 'splitPane',
-                workspace: wtId,
-                tabId: splitTab.id,
-                leafId: splitLeafId,
-                direction: 'vertical'
+          if (useMainLayout) {
+            const splitRes = await window.api.runtime.call({
+              method: 'layout.apply',
+              params: {
+                command: {
+                  type: 'splitPane',
+                  workspace: wtId,
+                  tabId: splitTab.id,
+                  leafId: splitLeafId,
+                  direction: 'vertical'
+                }
               }
-            }
-          }).catch((e) => ({ ok: false, error: String(e) }));
-          const methodMissing = !splitRes?.ok && /method_not_found|unknown method|not found/i.test(
-            String(splitRes?.error?.code ?? splitRes?.error?.message ?? splitRes?.error ?? '')
-          );
-          if (methodMissing) {
-            const origLayout = structuredClone(store.getState().terminalLayoutsByTabId?.[splitTab.id]);
-            const fakeLeaf = 'rig-tl-leaf-' + round;
-            store.getState().setTabLayout(splitTab.id, {
-              ...origLayout,
-              root: {
-                type: 'split',
-                direction: 'vertical',
-                ratio: 0.5,
-                first: { type: 'leaf', leafId: splitLeafId },
-                second: { type: 'leaf', leafId: fakeLeaf }
-              },
-              activeLeafId: fakeLeaf
-            });
-            await waitPaint();
-            timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
-            splitResults.push(true);
-            store.getState().setTabLayout(splitTab.id, origLayout);
-            await waitPaint();
-          } else {
+            }).catch((e) => ({ ok: false, error: String(e) }));
             await waitPaint();
             timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
             splitResults.push(Boolean(splitRes?.ok && splitRes?.result?.ok !== false));
@@ -138,8 +127,45 @@ export async function runScenarioTabLifecycle(app) {
                 }
               }).catch(() => {});
             }
+          } else {
+            const origLayout = structuredClone(store.getState().terminalLayoutsByTabId?.[splitTab.id]);
+            const splitLeaf = 'rig-tl-leaf-' + round;
+            const spawned = await window.api.pty.spawn({
+              cols: 120,
+              rows: 36,
+              cwd: wtPath,
+              worktreeId: wtId,
+              tabId: splitTab.id,
+              leafId: splitLeaf,
+              initiallyHidden: true
+            }).catch(() => null);
+            store.getState().setTabLayout(splitTab.id, {
+              ...origLayout,
+              root: {
+                type: 'split',
+                direction: 'vertical',
+                ratio: 0.5,
+                first: { type: 'leaf', leafId: splitLeafId },
+                second: { type: 'leaf', leafId: splitLeaf }
+              },
+              activeLeafId: splitLeaf,
+              ptyIdsByLeafId: {
+                ...(origLayout?.ptyIdsByLeafId ?? {}),
+                ...(spawned?.id ? { [splitLeaf]: spawned.id } : {})
+              }
+            });
+            await waitPaint();
+            timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
+            splitResults.push(Boolean(spawned?.id));
+            // Wait past the 150ms session-write debounce so switch-off persistence lands inside the window.
+            await new Promise((r) => setTimeout(r, 220));
+            if (spawned?.id) {
+              await window.api.pty.kill(spawned.id).catch(() => {});
+            }
+            store.getState().setTabLayout(splitTab.id, origLayout);
+            await waitPaint();
           }
-          await new Promise((r) => setTimeout(r, 150));
+          await new Promise((r) => setTimeout(r, useMainLayout ? 150 : 250));
         }
 
         const currentTabs = (store.getState().tabsByWorktree?.[wtId] ?? []).map((t) => t.id);
@@ -149,7 +175,7 @@ export async function runScenarioTabLifecycle(app) {
           store.getState().reorderTabs(wtId, reversed);
           await waitPaint();
           timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          await new Promise((r) => setTimeout(r, 120));
+          await new Promise((r) => setTimeout(r, useMainLayout ? 120 : 250));
         }
 
         const closeTarget = createdId || currentTabs[currentTabs.length - 1];
@@ -158,10 +184,10 @@ export async function runScenarioTabLifecycle(app) {
           store.getState().closeTab(closeTarget);
           await waitPaint();
           timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          await new Promise((r) => setTimeout(r, 150));
+          await new Promise((r) => setTimeout(r, useMainLayout ? 150 : 250));
         }
       }
-      return { worktreeId: wtId, timings, splitResults };
+      return { mode, worktreeId: wtId, timings, splitResults };
     })()`,
     { timeoutMs: 45_000 }
   )
@@ -266,11 +292,14 @@ export async function runScenarioWorktreeRefresh(app) {
   )
 }
 
-export async function runScenarioPaneSleepWake(app) {
+export async function runScenarioPaneSleepWake(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
+  const useMainLayout = layoutOwner === 'main'
   return app.rendererClient.evalJson(
     `(async () => {
       const store = window.__store;
+      const useMainLayout = ${JSON.stringify(useMainLayout)};
+      const mode = useMainLayout ? 'layout-apply' : 'store-switch-off';
       const s = store.getState();
       const localWts = Object.values(s.worktreesByRepo ?? {})
         .flat()
@@ -278,10 +307,10 @@ export async function runScenarioPaneSleepWake(app) {
       const wtId = localWts[0]?.id || s.activeWorktreeId || Object.keys(s.tabsByWorktree ?? {})[0];
       const tabs = s.tabsByWorktree?.[wtId] ?? [];
       const tab = tabs.find((t) => s.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ?? tabs[0];
-      if (!wtId || !tab) return { skipped: true, reason: 'no tab for sleep/wake' };
+      if (!wtId || !tab) return { skipped: true, mode, reason: 'no tab for sleep/wake' };
       const layout = s.terminalLayoutsByTabId?.[tab.id];
       const leafId = layout?.activeLeafId;
-      if (!leafId) return { skipped: true, reason: 'no leaf for sleep/wake' };
+      if (!leafId) return { skipped: true, mode, reason: 'no leaf for sleep/wake' };
       const paneKey = tab.id + ':' + leafId;
       const timings = { sleepMs: [], wakeMs: [], sleepOk: [], wakeOk: [] };
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -300,37 +329,20 @@ export async function runScenarioPaneSleepWake(app) {
           updatedAt: now
         };
         let t0 = performance.now();
-        const sleepReply = await window.api.runtime.call({
-          method: 'layout.apply',
-          params: {
-            command: {
-              type: 'sleep',
-              workspace: wtId,
-              tabId: tab.id,
-              paneKeys: [paneKey],
-              records: [sleepRecord],
-              recordOnly: true
+        if (useMainLayout) {
+          const sleepReply = await window.api.runtime.call({
+            method: 'layout.apply',
+            params: {
+              command: {
+                type: 'sleep',
+                workspace: wtId,
+                tabId: tab.id,
+                paneKeys: [paneKey],
+                records: [sleepRecord],
+                recordOnly: true
+              }
             }
-          }
-        }).catch((e) => ({ ok: false, error: String(e) }));
-        const switchOff = !sleepReply?.ok && /method_not_found|unknown method|not found/i.test(
-          String(sleepReply?.error?.code ?? sleepReply?.error?.message ?? sleepReply?.error ?? '')
-        );
-        if (switchOff) {
-          const prevRec = store.getState().sleepingAgentSessionsByPaneKey?.[paneKey];
-          store.getState().rememberSleepingAgentSession?.(sleepRecord, prevRec);
-          await waitPaint();
-          timings.sleepMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          timings.sleepOk.push(true);
-          await new Promise((r) => setTimeout(r, 150));
-
-          t0 = performance.now();
-          store.getState().clearSleepingAgentSession?.(paneKey);
-          await waitPaint();
-          timings.wakeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          timings.wakeOk.push(true);
-          await new Promise((r) => setTimeout(r, 150));
-        } else {
+          }).catch((e) => ({ ok: false, error: String(e) }));
           await waitPaint();
           timings.sleepMs.push(Math.round((performance.now() - t0) * 10) / 10);
           timings.sleepOk.push(Boolean(sleepReply?.ok && sleepReply?.result?.ok !== false));
@@ -353,15 +365,37 @@ export async function runScenarioPaneSleepWake(app) {
           timings.wakeMs.push(Math.round((performance.now() - t0) * 10) / 10);
           timings.wakeOk.push(Boolean(wakeReply?.ok && wakeReply?.result?.ok !== false));
           await new Promise((r) => setTimeout(r, 150));
+        } else {
+          const prevRec = store.getState().sleepingAgentSessionsByPaneKey?.[paneKey];
+          store.getState().rememberSleepingAgentSession?.(sleepRecord, prevRec);
+          await waitPaint();
+          timings.sleepMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          timings.sleepOk.push(Boolean(store.getState().sleepingAgentSessionsByPaneKey?.[paneKey]));
+          // Wait past the 150ms session-write debounce so session:patch-entries lands in main.
+          await new Promise((r) => setTimeout(r, 250));
+
+          t0 = performance.now();
+          store.getState().clearSleepingAgentSession?.(paneKey);
+          await waitPaint();
+          timings.wakeMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          timings.wakeOk.push(!store.getState().sleepingAgentSessionsByPaneKey?.[paneKey]);
+          await new Promise((r) => setTimeout(r, 250));
         }
       }
-      return { worktreeId: wtId, paneKey, timings };
+      return { mode, worktreeId: wtId, paneKey, timings };
     })()`,
     { timeoutMs: 45_000 }
   )
 }
 
-export async function runScenarioPopoutRoundtrip(app) {
+export async function runScenarioPopoutRoundtrip(app, { layoutOwner = 'main' } = {}) {
+  if (layoutOwner !== 'main') {
+    return {
+      mode: 'skipped-switch-off',
+      skipped: true,
+      reason: 'window.claim unsupported on switch-off'
+    }
+  }
   await waitForLocalWorktrees(app)
   const beforeTargets = await fetchJsonTargets(app.cdpPort)
   const beforeIds = new Set(beforeTargets.map((t) => t.id))
@@ -374,7 +408,7 @@ export async function runScenarioPopoutRoundtrip(app) {
     return localWts[5]?.id ?? localWts[0]?.id ?? null;
   })()`)
   if (!pick) {
-    return { skipped: true, reason: 'no local worktree to pop out' }
+    return { mode: 'window-claim', skipped: true, reason: 'no local worktree to pop out' }
   }
 
   const t0 = Date.now()
@@ -391,11 +425,7 @@ export async function runScenarioPopoutRoundtrip(app) {
   const claimRpcMs = Date.now() - t0
   const windowKey = claim?.result?.windowKey ?? null
   if (!windowKey) {
-    const errText = String(claim?.error?.code ?? claim?.error?.message ?? claim?.error ?? '')
-    if (/method_not_found|unknown method|not found|unsupported/i.test(errText)) {
-      return { skipped: true, reason: 'window.claim unsupported', claimRpcMs }
-    }
-    return { ok: false, claimRpcMs, claim }
+    return { mode: 'window-claim', ok: false, claimRpcMs, claim }
   }
 
   let popoutReadyMs = null
@@ -442,6 +472,7 @@ export async function runScenarioPopoutRoundtrip(app) {
   app.snapshotTreeIdentities()
 
   return {
+    mode: 'window-claim',
     worktreeId: pick,
     windowKey,
     claimRpcMs,
@@ -464,14 +495,13 @@ export async function runScenarioRemoteReconnect(app) {
           }
         };
         const targetId = 'remote-host-1';
-        const states = [
-          { targetId, status: 'disconnected', error: null },
-          { targetId, status: 'connecting', error: null },
-          { targetId, status: 'connected', error: null }
-        ];
+        const statuses = ['disconnected', 'connecting', 'connected'];
         const t0 = performance.now();
-        for (const st of states) {
-          sendAll('ssh:stateChanged', st);
+        for (const status of statuses) {
+          sendAll('ssh:state-changed', {
+            targetId,
+            state: { targetId, status, error: null, reconnectAttempt: 0, providerEpoch: null }
+          });
           await new Promise((r) => setTimeout(r, 250));
         }
         return { ok: true, windowsNotified: wcs.length, broadcastMs: Math.round(performance.now() - t0) };
@@ -490,9 +520,12 @@ export async function runScenarioRemoteReconnect(app) {
       const remoteRepos = (store.getState().repos ?? []).filter(
         (r) => r.connectionId === 'remote-host-1' || r.executionHostId === 'ssh:remote-host-1'
       );
+      const states = store.getState().sshConnectionStates;
+      const observedStatus = (typeof states?.get === 'function' ? states.get('remote-host-1') : states?.['remote-host-1'])?.status ?? null;
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       return {
         remoteReposOnTarget: remoteRepos.length,
+        observedStatus,
         reconcileMs: Math.round(performance.now() - t0)
       };
     })()`,

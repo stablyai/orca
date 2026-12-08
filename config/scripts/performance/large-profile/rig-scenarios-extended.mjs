@@ -1,6 +1,5 @@
-// Extended scale-audit scenarios for the large-profile perf rig.
-// Covers rapid switching, pane split/close/reorder, agent resume waves, all-SSH reconnect,
-// system sleep/wake (powerMonitor), paired-client snapshots, bulk worktree delete, and repo removal.
+// Extended interactive scenarios for the large-profile perf rig:
+// rapid workspace switching, pane split/close/reorder, and real agent-resume wave.
 import { waitForLocalWorktrees } from './rig-scenarios.mjs'
 
 /** Rapidly switches across 50 workspaces with only a single rAF between switches. */
@@ -44,18 +43,28 @@ export async function runScenarioRapidWorkspaceSwitch(app) {
   )
 }
 
-/** 3 rounds of splitting to 4 panes, reordering panes (movePane + equalize), and closing back to 1 pane. */
-export async function runScenarioPaneSplitCloseReorder(app) {
+/**
+ * 3 rounds of splitting to 4 panes, reordering panes (movePane + equalize), and closing back to 1 pane.
+ * Uses explicit layoutOwner selection (never error-text matching):
+ * - layoutOwner='main': layout.apply RPCs (splitPane, movePane, equalizePanes, closePane).
+ * - layoutOwner='window': like-for-like switch-off path (real PTY spawn/kill + setTabLayout + debounce flush).
+ */
+export async function runScenarioPaneSplitCloseReorder(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
+  const useMainLayout = layoutOwner === 'main'
   return app.rendererClient.evalJson(
     `(async () => {
       const store = window.__store;
+      const useMainLayout = ${JSON.stringify(useMainLayout)};
+      const mode = useMainLayout ? 'layout-apply' : 'store-switch-off';
       const s0 = store.getState();
       const localWts = Object.values(s0.worktreesByRepo ?? {})
         .flat()
         .filter((w) => w && (!w.hostId || w.hostId === 'local') && (s0.tabsByWorktree?.[w.id]?.length ?? 0) > 0);
-      const wtId = localWts[0]?.id || s0.activeWorktreeId || Object.keys(s0.tabsByWorktree ?? {})[0];
-      if (!wtId) return { skipped: true, reason: 'no local worktree' };
+      const wt = localWts[0] ?? null;
+      const wtId = wt?.id || s0.activeWorktreeId || Object.keys(s0.tabsByWorktree ?? {})[0];
+      const wtPath = wt?.path;
+      if (!wtId) return { skipped: true, mode, reason: 'no local worktree' };
       store.getState().setActiveWorktree(wtId);
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await waitPaint();
@@ -65,35 +74,22 @@ export async function runScenarioPaneSplitCloseReorder(app) {
       const tabsNow = st0.tabsByWorktree?.[wtId] ?? [];
       const tab = tabsNow.find((t) => st0.terminalLayoutsByTabId?.[t.id]?.activeLeafId) ?? tabsNow[0];
       const baseLeafId = tab ? st0.terminalLayoutsByTabId?.[tab.id]?.activeLeafId : null;
-      if (!tab || !baseLeafId) return { skipped: true, reason: 'no terminal tab/leaf' };
-
-      const applyLayout = (command) =>
-        window.api.runtime.call({
-          method: 'layout.apply',
-          params: { command: { ...command, workspace: wtId, tabId: tab.id } }
-        }).catch((e) => ({ ok: false, error: String(e) }));
-
-      const isMethodUnavailable = (res) =>
-        !res?.ok && /method_not_found|unknown method|not found/i.test(String(res?.error?.code ?? res?.error?.message ?? res?.error ?? ''));
+      if (!tab || !baseLeafId) return { skipped: true, mode, reason: 'no terminal tab/leaf' };
 
       const timings = { splitMs: [], reorderMs: [], closeMs: [] };
       const okCounts = { split: 0, reorder: 0, close: 0 };
-      let mode = 'layout-apply';
 
-      const probe = await applyLayout({ type: 'splitPane', leafId: baseLeafId, direction: 'vertical' });
-      if (isMethodUnavailable(probe)) {
-        mode = 'store-setTabLayout';
-      } else if (probe?.result?.result?.leafId) {
-        await applyLayout({ type: 'closePane', leafId: probe.result.result.leafId });
-        await waitPaint();
-      }
+      if (useMainLayout) {
+        const applyLayout = (command) =>
+          window.api.runtime.call({
+            method: 'layout.apply',
+            params: { command: { ...command, workspace: wtId, tabId: tab.id } }
+          }).catch((e) => ({ ok: false, error: String(e) }));
 
-      if (mode === 'layout-apply') {
         for (let round = 0; round < 3; round += 1) {
           const curLeaf = store.getState().terminalLayoutsByTabId?.[tab.id]?.activeLeafId ?? baseLeafId;
           const createdLeaves = [];
 
-          // 3 splits -> 4 panes
           let t0 = performance.now();
           const s1 = await applyLayout({ type: 'splitPane', leafId: curLeaf, direction: 'vertical' });
           const leafB = s1?.result?.result?.leafId;
@@ -124,7 +120,6 @@ export async function runScenarioPaneSplitCloseReorder(app) {
           await waitPaint();
           timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
-          // 2 reorders + equalize
           if (leafD && leafC && leafB) {
             t0 = performance.now();
             const m1 = await applyLayout({ type: 'movePane', leafId: leafD, targetLeafId: curLeaf, side: 'left' });
@@ -145,7 +140,6 @@ export async function runScenarioPaneSplitCloseReorder(app) {
             timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
           }
 
-          // Close all 3 created panes
           for (const lid of [...createdLeaves].reverse()) {
             t0 = performance.now();
             const cl = await applyLayout({ type: 'closePane', leafId: lid });
@@ -153,16 +147,40 @@ export async function runScenarioPaneSplitCloseReorder(app) {
             await waitPaint();
             timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
           }
-          await new Promise((r) => setTimeout(r, 100));
+          await new Promise((r) => setTimeout(r, 150));
         }
       } else {
-        // Switch-off path (origin/main): mutate terminalLayoutsByTabId via store.setTabLayout
+        // Switch-off path: spawn real PTYs on split, kill on close, and wait past the 150ms debounce so session saves land in main.
         const origLayout = structuredClone(store.getState().terminalLayoutsByTabId?.[tab.id]);
+        const waitDebounce = () => new Promise((r) => setTimeout(r, 220));
         for (let round = 0; round < 3; round += 1) {
           const leafB = 'rig-pane-b-' + round;
           const leafC = 'rig-pane-c-' + round;
           const leafD = 'rig-pane-d-' + round;
           const baseTitles = origLayout?.titlesByLeafId ?? { [baseLeafId]: 'zsh' };
+          const ptyByLeaf = { ...(origLayout?.ptyIdsByLeafId ?? {}) };
+
+          const spawnLeaf = async (leafId) => {
+            const res = await window.api.pty.spawn({
+              cols: 120,
+              rows: 36,
+              cwd: wtPath,
+              worktreeId: wtId,
+              tabId: tab.id,
+              leafId,
+              initiallyHidden: true
+            }).catch(() => null);
+            if (res?.id) ptyByLeaf[leafId] = res.id;
+            return res?.id ?? null;
+          };
+
+          const killLeaf = async (leafId) => {
+            const ptyId = ptyByLeaf[leafId];
+            delete ptyByLeaf[leafId];
+            if (ptyId) {
+              await window.api.pty.kill(ptyId).catch(() => {});
+            }
+          };
 
           const applyStoreLayout = async (root, activeLeafId, extraLeaves) => {
             const titles = { ...baseTitles };
@@ -171,21 +189,24 @@ export async function runScenarioPaneSplitCloseReorder(app) {
               ...origLayout,
               root,
               activeLeafId,
-              titlesByLeafId: titles
+              titlesByLeafId: titles,
+              ptyIdsByLeafId: { ...ptyByLeaf }
             });
             await waitPaint();
           };
 
           let t0 = performance.now();
+          const ptyB = await spawnLeaf(leafB);
           await applyStoreLayout(
             { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: baseLeafId }, second: { type: 'leaf', leafId: leafB } },
             leafB,
             [leafB]
           );
-          okCounts.split += 1;
+          if (ptyB) okCounts.split += 1;
           timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
           t0 = performance.now();
+          const ptyC = await spawnLeaf(leafC);
           await applyStoreLayout(
             {
               type: 'split',
@@ -197,10 +218,11 @@ export async function runScenarioPaneSplitCloseReorder(app) {
             leafC,
             [leafB, leafC]
           );
-          okCounts.split += 1;
+          if (ptyC) okCounts.split += 1;
           timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
           t0 = performance.now();
+          const ptyD = await spawnLeaf(leafD);
           await applyStoreLayout(
             {
               type: 'split',
@@ -212,10 +234,10 @@ export async function runScenarioPaneSplitCloseReorder(app) {
             leafD,
             [leafB, leafC, leafD]
           );
-          okCounts.split += 1;
+          if (ptyD) okCounts.split += 1;
           timings.splitMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          await waitDebounce();
 
-          // 2 reorders + equalize
           t0 = performance.now();
           await applyStoreLayout(
             {
@@ -260,9 +282,10 @@ export async function runScenarioPaneSplitCloseReorder(app) {
           );
           okCounts.reorder += 1;
           timings.reorderMs.push(Math.round((performance.now() - t0) * 10) / 10);
+          await waitDebounce();
 
-          // 3 closes
           t0 = performance.now();
+          await killLeaf(leafD);
           await applyStoreLayout(
             {
               type: 'split',
@@ -278,6 +301,7 @@ export async function runScenarioPaneSplitCloseReorder(app) {
           timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
           t0 = performance.now();
+          await killLeaf(leafC);
           await applyStoreLayout(
             { type: 'split', direction: 'vertical', ratio: 0.5, first: { type: 'leaf', leafId: baseLeafId }, second: { type: 'leaf', leafId: leafB } },
             baseLeafId,
@@ -287,11 +311,12 @@ export async function runScenarioPaneSplitCloseReorder(app) {
           timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
 
           t0 = performance.now();
+          await killLeaf(leafB);
           store.getState().setTabLayout(tab.id, origLayout);
           await waitPaint();
           okCounts.close += 1;
           timings.closeMs.push(Math.round((performance.now() - t0) * 10) / 10);
-          await new Promise((r) => setTimeout(r, 100));
+          await waitDebounce();
         }
       }
       return { mode, worktreeId: wtId, tabId: tab.id, okCounts, timings };
@@ -300,53 +325,40 @@ export async function runScenarioPaneSplitCloseReorder(app) {
   )
 }
 
-/** Concurrent resume wave of 30 sleeping agent sessions across distinct local worktrees. */
-export async function runScenarioAgentResumeWave(app) {
+/**
+ * Concurrent agent-resume wave: actually launches 20 sleeping local agent panes (real PTY spawns, NOT recordOnly).
+ * - layoutOwner='main': concurrent layout.apply { type: 'wake' } without recordOnly (triggers runLayoutPaneStarts -> daemon PTY spawns).
+ * - layoutOwner='window': concurrent window.api.pty.spawn with resumeProviderSession + layout binding + clearSleepingAgentSession + debounce flush.
+ */
+export async function runScenarioAgentResumeWave(app, { layoutOwner = 'main' } = {}) {
   await waitForLocalWorktrees(app)
+  const useMainLayout = layoutOwner === 'main'
   return app.rendererClient.evalJson(
     `(async () => {
       const store = window.__store;
+      const useMainLayout = ${JSON.stringify(useMainLayout)};
+      const mode = useMainLayout ? 'layout-apply-wake-launch' : 'pty-spawn-resume-wave';
       const s = store.getState();
-      const localWtSet = new Set(
+      const localWtById = new Map(
         Object.values(s.worktreesByRepo ?? {})
           .flat()
           .filter((w) => w && (!w.hostId || w.hostId === 'local'))
-          .map((w) => w.id)
+          .map((w) => [w.id, w])
       );
       const sleeping = Object.values(s.sleepingAgentSessionsByPaneKey ?? {}).filter(
-        (rec) => rec && rec.paneKey && rec.tabId && rec.worktreeId && localWtSet.has(rec.worktreeId)
+        (rec) => rec && rec.paneKey && rec.tabId && rec.worktreeId && localWtById.has(rec.worktreeId)
       );
-      const wave = sleeping.slice(0, 30);
-      if (wave.length === 0) return { skipped: true, reason: 'no sleeping local agent sessions' };
+      const wave = sleeping.slice(0, 20);
+      if (wave.length === 0) return { skipped: true, mode, reason: 'no sleeping local agent sessions' };
 
       const waitPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       const t0 = performance.now();
-
-      // Probe first wake to detect switch-on (layout.apply) vs switch-off (store clear + session patch).
-      const first = wave[0];
-      const probe = await window.api.runtime.call({
-        method: 'layout.apply',
-        params: {
-          command: {
-            type: 'wake',
-            workspace: first.worktreeId,
-            tabId: first.tabId,
-            paneKeys: [first.paneKey],
-            recordOnly: true
-          }
-        }
-      }).catch((e) => ({ ok: false, error: String(e) }));
-
-      const switchOff = !probe?.ok && /method_not_found|unknown method|not found/i.test(
-        String(probe?.error?.code ?? probe?.error?.message ?? probe?.error ?? '')
-      );
-
       let succeeded = 0;
-      let mode = 'layout-apply';
-      if (!switchOff) {
-        if (probe?.ok && probe?.result?.ok !== false) succeeded += 1;
-        const rest = await Promise.all(
-          wave.slice(1).map((rec) =>
+      let launchedPtys = 0;
+
+      if (useMainLayout) {
+        const replies = await Promise.all(
+          wave.map((rec) =>
             window.api.runtime.call({
               method: 'layout.apply',
               params: {
@@ -354,35 +366,76 @@ export async function runScenarioAgentResumeWave(app) {
                   type: 'wake',
                   workspace: rec.worktreeId,
                   tabId: rec.tabId,
-                  paneKeys: [rec.paneKey],
-                  recordOnly: true
+                  paneKeys: [rec.paneKey]
                 }
               }
             }).catch((e) => ({ ok: false, error: String(e) }))
           )
         );
-        for (const r of rest) {
+        for (const r of replies) {
           if (r?.ok && r?.result?.ok !== false) succeeded += 1;
         }
-      } else {
-        mode = 'store-clear-sleeping';
-        for (const rec of wave) {
-          store.getState().clearSleepingAgentSession?.(rec.paneKey);
-          succeeded += 1;
+        // Poll until main's restored-pane starter binds all spawned PTYs into terminalLayoutsByTabId.
+        const deadline = Date.now() + 15_000;
+        while (Date.now() < deadline) {
+          const cur = store.getState();
+          let bound = 0;
+          for (const rec of wave) {
+            const leafId = rec.paneKey.slice(rec.tabId.length + 1);
+            if (cur.terminalLayoutsByTabId?.[rec.tabId]?.ptyIdsByLeafId?.[leafId]) {
+              bound += 1;
+            }
+          }
+          launchedPtys = bound;
+          if (bound >= wave.length) break;
+          await new Promise((r) => setTimeout(r, 150));
         }
+      } else {
+        const results = await Promise.all(
+          wave.map(async (rec) => {
+            const wt = localWtById.get(rec.worktreeId);
+            const leafId = rec.paneKey.slice(rec.tabId.length + 1);
+            const spawned = await window.api.pty.spawn({
+              cols: 120,
+              rows: 36,
+              cwd: wt?.path,
+              worktreeId: rec.worktreeId,
+              tabId: rec.tabId,
+              leafId,
+              launchAgent: rec.agent,
+              resumeProviderSession: rec.providerSession,
+              resumeOrigin: 'saved',
+              initiallyHidden: true
+            }).catch(() => null);
+            if (spawned?.id) {
+              store.getState().replaceTerminalLayoutPanePtyId?.(rec.tabId, leafId, spawned.id);
+              store.getState().clearSleepingAgentSession?.(rec.paneKey);
+              return spawned.id;
+            }
+            return null;
+          })
+        );
+        for (const id of results) {
+          if (id) {
+            succeeded += 1;
+            launchedPtys += 1;
+          }
+        }
+        // Wait past the 150ms session-write debounce so switch-off persistence lands inside the window.
+        await new Promise((r) => setTimeout(r, 300));
       }
 
-      // Activate first 5 resumed workspaces to trigger pane/status reconciliation like a user wave.
       for (const rec of wave.slice(0, 5)) {
         store.getState().setActiveWorktree(rec.worktreeId);
         await new Promise((r) => requestAnimationFrame(r));
       }
       await waitPaint();
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 300));
       return {
         mode,
         waveSize: wave.length,
         succeeded,
+        launchedPtys,
         waveMs: Math.round(performance.now() - t0)
       };
     })()`,

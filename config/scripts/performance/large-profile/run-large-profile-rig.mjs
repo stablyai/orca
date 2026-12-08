@@ -24,7 +24,8 @@ import {
   runScenarioSidebarInteract,
   runScenarioTabLifecycle,
   runScenarioWorkspaceSwitch,
-  runScenarioWorktreeRefresh
+  runScenarioWorktreeRefresh,
+  waitForLocalWorktrees
 } from './rig-scenarios.mjs'
 import {
   runScenarioAgentResumeWave,
@@ -32,6 +33,8 @@ import {
   runScenarioRapidWorkspaceSwitch
 } from './rig-scenarios-extended.mjs'
 import {
+  cleanupBulkWorktreeDelete,
+  prepareBulkWorktreeDelete,
   runScenarioBulkWorktreeDelete,
   runScenarioPairedClientSnapshot,
   runScenarioRepoRemoval,
@@ -254,9 +257,19 @@ function formatMarkdownSummary(report) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
+  let app = null
+  let rendererProbe = null
   const hardTimeout = setTimeout(() => {
     console.error(`[rig] Hard overall timeout (${opts.timeoutSec}s) exceeded`)
-    process.exit(124)
+    const forceExit = setTimeout(() => process.exit(124), 5_000)
+    forceExit.unref?.()
+    const teardown = app ? app.close({ graceful: false }).catch(() => {}) : Promise.resolve()
+    void teardown.finally(() => {
+      try {
+        cleanupBulkWorktreeDelete({ outDir: opts.out })
+      } catch {}
+      process.exit(124)
+    })
   }, opts.timeoutSec * 1000)
   hardTimeout.unref?.()
 
@@ -300,8 +313,6 @@ async function main() {
   })
 
   const diskBeforeBoot = measureProfileDiskBytes(runCopyDir)
-  let app = null
-  let rendererProbe = null
   let coldStartMeta = null
   const results = []
 
@@ -317,43 +328,56 @@ async function main() {
     rendererProbe = await installRendererTelemetryProbe(app.rendererClient)
   }
 
+  const waitForHydrationIfNeeded = async () => {
+    if (opts.scenarios.some((s) => s !== 'cold-start' && s !== 'idle-minute')) {
+      await waitForLocalWorktrees(app, 30_000)
+    }
+  }
+
+  const captureBootResult = async (scenarioName, diskBefore) => {
+    const mainMetrics =
+      app.bootMainMetrics ??
+      (await app.mainClient.evalJson('globalThis.__largeProfileMainProbe.snapshot()'))
+    const rendMetrics = await rendererProbe.snapshot()
+    const disk = diffDiskBytes(diskBefore, measureProfileDiskBytes(runCopyDir))
+    const mem = sampleProcessTreeMemoryMb(app.rootPid)
+    let mainProfileSummary = null
+    if (opts.cpuProfile && app.bootMainProfile) {
+      writeCpuProfile(
+        path.join(opts.out, 'profiles', `${scenarioName}-main.cpuprofile`),
+        app.bootMainProfile
+      )
+      mainProfileSummary = summarizeDecodedProfile(app.bootMainProfile)
+    }
+    return {
+      name: scenarioName,
+      durationMs: app.sessionReadyMs,
+      actionResult: { targetsReadyMs: app.targetsReadyMs, sessionReadyMs: app.sessionReadyMs },
+      actionError: null,
+      main: mainMetrics,
+      renderer: rendMetrics,
+      treeMemory: { before: null, after: mem },
+      disk,
+      profiles: { main: mainProfileSummary, renderer: null }
+    }
+  }
+
+  const logWindowResult = (scenarioName, res) => {
+    console.log(
+      `[rig]   ${scenarioName}: wall=${res.durationMs}ms mainCpu=${res.main.mainCpuMs}ms(${res.main.mainCpuPct}%) stalls100=${res.main.stalls100} maxGap=${res.main.maxGapMs}ms rendBusy=${res.renderer.taskDurationMs}ms(${res.renderer.rendererBusyPct}%) longTasks=${res.renderer.longTasks} disk+=${res.disk.totalGrowthKb}KB`
+    )
+  }
+
   try {
     await bootFreshApp('rig-run')
     coldStartMeta = { targetsReadyMs: app.targetsReadyMs, sessionReadyMs: app.sessionReadyMs }
-
-    const coldStartMain =
-      app.bootMainMetrics ??
-      (await app.mainClient.evalJson('globalThis.__largeProfileMainProbe.snapshot()'))
-    const coldStartRend = await rendererProbe.snapshot()
-    const coldStartDisk = diffDiskBytes(diskBeforeBoot, measureProfileDiskBytes(runCopyDir))
-    const coldStartMem = sampleProcessTreeMemoryMb(app.rootPid)
-    let coldStartMainProfileSummary = null
-    if (opts.cpuProfile && app.bootMainProfile) {
-      writeCpuProfile(
-        path.join(opts.out, 'profiles', 'cold-start-main.cpuprofile'),
-        app.bootMainProfile
-      )
-      coldStartMainProfileSummary = summarizeDecodedProfile(app.bootMainProfile)
-    }
-
+    const coldStartRes = await captureBootResult('cold-start', diskBeforeBoot)
     if (opts.scenarios.includes('cold-start')) {
-      results.push({
-        name: 'cold-start',
-        durationMs: app.sessionReadyMs,
-        actionResult: {
-          targetsReadyMs: app.targetsReadyMs,
-          sessionReadyMs: app.sessionReadyMs
-        },
-        actionError: null,
-        main: coldStartMain,
-        renderer: coldStartRend,
-        treeMemory: { before: null, after: coldStartMem },
-        disk: coldStartDisk,
-        profiles: { main: coldStartMainProfileSummary, renderer: null }
-      })
+      results.push(coldStartRes)
     }
 
     await sleep(3_000)
+    await waitForHydrationIfNeeded()
 
     const buildScenarioRunners = () => ({
       'idle-minute': async () => {
@@ -362,19 +386,19 @@ async function main() {
       },
       'workspace-switch': () => runScenarioWorkspaceSwitch(app),
       'rapid-workspace-switch': () => runScenarioRapidWorkspaceSwitch(app),
-      'tab-lifecycle': () => runScenarioTabLifecycle(app),
-      'pane-split-close-reorder': () => runScenarioPaneSplitCloseReorder(app),
+      'tab-lifecycle': () => runScenarioTabLifecycle(app, { layoutOwner: opts.layoutOwner }),
+      'pane-split-close-reorder': () =>
+        runScenarioPaneSplitCloseReorder(app, { layoutOwner: opts.layoutOwner }),
       'sidebar-interact': () => runScenarioSidebarInteract(app),
       'worktree-refresh': () => runScenarioWorktreeRefresh(app),
-      'pane-sleep-wake': () => runScenarioPaneSleepWake(app),
-      'agent-resume-wave': () => runScenarioAgentResumeWave(app),
-      'popout-roundtrip': () => runScenarioPopoutRoundtrip(app),
+      'pane-sleep-wake': () => runScenarioPaneSleepWake(app, { layoutOwner: opts.layoutOwner }),
+      'agent-resume-wave': () => runScenarioAgentResumeWave(app, { layoutOwner: opts.layoutOwner }),
+      'popout-roundtrip': () => runScenarioPopoutRoundtrip(app, { layoutOwner: opts.layoutOwner }),
       'remote-reconnect': () => runScenarioRemoteReconnect(app),
       'ssh-all-reconnect': () => runScenarioSshAllReconnect(app),
       'system-sleep-wake': () => runScenarioSystemSleepWake(app),
       'paired-client-snapshot': () =>
         runScenarioPairedClientSnapshot(app, { userDataDir: runCopyDir }),
-      'bulk-worktree-delete': () => runScenarioBulkWorktreeDelete(app, { outDir: opts.out }),
       'repo-removal': () => runScenarioRepoRemoval(app)
     })
 
@@ -449,45 +473,43 @@ async function main() {
         }
         const diskBefore = measureProfileDiskBytes(runCopyDir)
         await bootFreshApp('rig-warm-relaunch')
-        const warmMain =
-          app.bootMainMetrics ??
-          (await app.mainClient.evalJson('globalThis.__largeProfileMainProbe.snapshot()'))
-        const warmRend = await rendererProbe.snapshot()
-        const warmDisk = diffDiskBytes(diskBefore, measureProfileDiskBytes(runCopyDir))
-        const warmMem = sampleProcessTreeMemoryMb(app.rootPid)
-        let warmMainProfileSummary = null
-        if (opts.cpuProfile && app.bootMainProfile) {
-          writeCpuProfile(
-            path.join(opts.out, 'profiles', 'warm-relaunch-main.cpuprofile'),
-            app.bootMainProfile
-          )
-          warmMainProfileSummary = summarizeDecodedProfile(app.bootMainProfile)
-        }
-        const res = {
-          name: 'warm-relaunch',
-          durationMs: app.sessionReadyMs,
-          actionResult: {
-            targetsReadyMs: app.targetsReadyMs,
-            sessionReadyMs: app.sessionReadyMs
-          },
-          actionError: null,
-          main: warmMain,
-          renderer: warmRend,
-          treeMemory: { before: null, after: warmMem },
-          disk: warmDisk,
-          profiles: { main: warmMainProfileSummary, renderer: null }
-        }
+        const res = await captureBootResult('warm-relaunch', diskBefore)
         results.push(res)
         console.log(
           `[rig]   warm-relaunch: wall=${res.durationMs}ms mainCpu=${res.main.mainCpuMs ?? '?'}ms stalls100=${res.main.stalls100 ?? 0} maxGap=${res.main.maxGapMs ?? 0}ms disk+=${res.disk.totalGrowthKb}KB`
         )
         await sleep(3_000)
+        await waitForHydrationIfNeeded()
         continue
       }
 
       if (!app) {
         await bootFreshApp(`rig-resume-${name}`)
         await sleep(3_000)
+        await waitForHydrationIfNeeded()
+      }
+
+      if (name === 'bulk-worktree-delete') {
+        console.log('[rig] Preparing scratch repo for bulk-worktree-delete...')
+        const prepared = await prepareBulkWorktreeDelete(app, { outDir: opts.out })
+        console.log('[rig] Running scenario: bulk-worktree-delete...')
+        try {
+          const res = await measureWindow({
+            name,
+            app,
+            rendererProbe,
+            userDataDir: runCopyDir,
+            outDir: opts.out,
+            captureProfile: opts.cpuProfile,
+            fn: () => runScenarioBulkWorktreeDelete(app, prepared)
+          })
+          results.push(res)
+          logWindowResult(name, res)
+        } finally {
+          cleanupBulkWorktreeDelete({ outDir: opts.out })
+        }
+        await sleep(1_000)
+        continue
       }
 
       const runner = buildScenarioRunners()[name]
@@ -506,15 +528,16 @@ async function main() {
         fn: runner
       })
       results.push(res)
-      console.log(
-        `[rig]   ${name}: wall=${res.durationMs}ms mainCpu=${res.main.mainCpuMs}ms(${res.main.mainCpuPct}%) stalls100=${res.main.stalls100} maxGap=${res.main.maxGapMs}ms rendBusy=${res.renderer.taskDurationMs}ms(${res.renderer.rendererBusyPct}%) longTasks=${res.renderer.longTasks} disk+=${res.disk.totalGrowthKb}KB`
-      )
+      logWindowResult(name, res)
       await sleep(1_000)
     }
   } finally {
     if (app) {
       await app.close({ graceful: true }).catch(() => {})
     }
+    try {
+      cleanupBulkWorktreeDelete({ outDir: opts.out })
+    } catch {}
     const traceFile = path.join(runCopyDir, 'logs', 'main.trace.ndjson')
     if (fs.existsSync(traceFile)) {
       fs.copyFileSync(traceFile, path.join(opts.out, 'main.trace.ndjson'))
