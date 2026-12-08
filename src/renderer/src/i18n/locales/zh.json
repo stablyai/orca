@@ -1929,7 +1929,6 @@
           "localBaseRefRefreshTurnedOff": "Orca 将不再更新本地 {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "可在设置 › {{value0}} 中重新开启",
           "localBaseRefRefreshTurnOffFailed": "无法关闭 {{value0}}",
-          "0216895fb5": "删除分支失败",
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
@@ -2136,15 +2135,6 @@
               "9f00d7df0c": "检查提示为空，请更新源代码管理 AI 设置",
               "2ebf794906": "此工作区主机上未检测到已启用的 AI 代理",
               "4c7f783a7a": "保存的检查代理在此工作区主机上不可用"
-            }
-          }
-        }
-      },
-      "floating": {
-        "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新浏览器选项卡"
             }
           }
         }
@@ -3981,7 +3971,6 @@
         "0037b21794": "不保存",
         "21295c6b8c": "未保存的更改",
         "5c1d2a32bb": "正在加载编辑器...",
-        "f0600556b3": "无法创建无标题 Markdown 文件",
         "37da0d736f": "新浏览器选项卡",
         "a2a279b32a": "保存超时或失败，关闭前修复错误",
         "46e08bc5c8": "该文件有未保存的更改",
@@ -7903,10 +7892,7 @@
                 "e61d78054f": "删除本地分支：{{value0}}",
                 "1e1a5f6763": "已删除本地分支：{{value0}}",
                 "43d9395605": "{{value0}} 已删除，{{value1}} 未删除",
-                "d42f1f14e0_one": "重试 {{count}} 分支",
-                "d42f1f14e0_other": "重试 {{count}} 分支",
                 "cea24c2b7d": "{{count}} 工作区已删除",
-                "d42f1f14e0": "重试 {{count}} 分支",
                 "0e0379f24a_one": "保留 {{count}} 分支",
                 "0e0379f24a_other": "保留 {{count}} 分支",
                 "0e0379f24a": "保留 {{count}} 分支"
@@ -8204,8 +8190,6 @@
           "0c7f915b01": "使用 Gemini CLI 凭据",
           "973741a871": "配置 Gemini 提供商设置",
           "0c64dc2a64": "Gemini CLI（旧版）",
-          "db209ee572": "移除",
-          "8a0f870153": "重新验证",
           "3d245ef7d9": "Codex 报告此登录已过时",
           "589eba1eee": "需要重新授权",
           "e74831fb6b": "当前",
@@ -14406,12 +14390,15 @@
           "keyStored": "API 密钥已保存",
           "keyStoredHelp": "保存在本地，只会发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
           "keyStoredOnHostHelp": "保存在 {{host}} 上，只会从该主机发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
+          "keyStoredOnHostHelpNoName": "保存在远程服务器上，只会从该服务器发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
           "usingEnv": "正在使用环境变量中的 DEEPSEEK_API_KEY",
           "usingEnvHelp": "Orca 从此电脑的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
           "usingEnvOnHostHelp": "Orca 从 {{host}} 的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
+          "usingEnvOnHostHelpNoName": "Orca 从远程服务器的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
           "notConfigured": "尚未关联 DeepSeek API 密钥",
           "notConfiguredHelp": "在下方保存 DeepSeek API 密钥，或在环境变量中设置 DEEPSEEK_API_KEY",
           "notConfiguredOnHostHelp": "在下方保存 DeepSeek API 密钥，或在 {{host}} 上设置 DEEPSEEK_API_KEY",
+          "notConfiguredOnHostHelpNoName": "在下方保存 DeepSeek API 密钥，或在远程服务器上设置 DEEPSEEK_API_KEY",
           "refreshBalance": "刷新余额",
           "hostOnly": "请在运行 Orca 的电脑上的桌面应用中更改 DeepSeek API 密钥",
           "keyTitle": "API 密钥",
@@ -16565,8 +16552,7 @@
             "bbc177f98f": "启用",
             "adc281394d": "关闭",
             "8cf80db43b": "设置 Orca CLI 和代理技能，以便代理可以通过 Orca 进行协调",
-            "2a3c5ddf5e": "启用编排",
-            "8b14ba6c17": "新浏览器选项卡"
+            "2a3c5ddf5e": "启用编排"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "显示浮动工作区",
@@ -20112,7 +20098,10 @@
         "resumedOne": "已恢复 {{name}}",
         "resumedMany_other": "已恢复 {{count}} 个智能体",
         "needYou_other": "{{count}} 个需要你",
-        "resumedCount_other": "已恢复 {{count}} 个"
+        "resumedCount_other": "已恢复 {{count}} 个",
+        "groupNeedsYou_other": "需要你 · {{count}}",
+        "groupResuming_other": "正在恢复 · {{count}}",
+        "groupStopped_other": "已停止 · {{count}}"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",
@@ -22065,6 +22054,8 @@
         "signedIn": "已登录，请重新发送",
         "notSent": "未发送：{{agent}} 尚未登录",
         "notSignedIn": "{{agent}} 尚未登录",
+        "notSignedInOnAccount": "{{agent}} 尚未使用“{{account}}”账户登录。",
+        "switchedAccountNotSignedIn": "Orca 已将此聊天切换至“{{account}}”账户，但该账户尚未登录。",
         "opensAntigravitySettings": "打开设置 → 账户 → Antigravity",
         "signIn": "登录",
         "signsInClaudeAccount": "登录此 Claude 账户",
@@ -23660,7 +23651,6 @@
       "filesDropFailed": "拖放文件失败",
       "filesUploadFailed": "上传文件失败",
       "filesResolveDroppedFailed": "解析拖放的文件失败",
-      "markdownCreateFailed": "创建无标题 Markdown 文件失败",
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
@@ -25628,12 +25618,6 @@
     "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
     "rename": {
       "action": "重命名",
-      "title": "重命名账户",
-      "description": "只会更改 Orca 中显示的名称，留空则显示 {{email}}",
-      "label": "显示名称",
-      "reset": "重置为默认",
-      "cancel": "取消",
-      "save": "保存",
       "unsupportedHost": "请更新 {{host}} 上的 Orca 以在那里更改此设置"
     },
     "selection": {
@@ -27076,8 +27060,6 @@
     "installAgent": "安装 {{agent}}",
     "chatTag": "（聊天）",
     "agents": "智能体",
-    "noChat": "{{agent}} 不支持聊天",
-    "noTerminal": "{{agent}} 不支持终端",
     "openAsChat": "以聊天方式打开",
     "openAsTerminal": "以终端方式打开",
     "workspaceStartupFailed": "无法启动 {{agent}}。请检查此设置中的参数并重试",
@@ -27253,6 +27235,18 @@
         "attemptsExhausted": "多次尝试后仍未完成"
       },
       "finishPending": "之前一次到 {{distro}} 主机的移动已在主机上完成。Orca 会在重启时在此处完成它，也可以点击“重新检查”立即完成"
+    },
+    "bridgePrompt": {
+      "label": "将项目移至 {{distro}} 主机",
+      "titleOne": "将 1 个项目移至 {{distro}} 主机",
+      "titleMany": "将 {{n}} 个项目移至 {{distro}} 主机",
+      "why": "Git 和终端会更快、更可靠。",
+      "waits": "如果这些项目中仍有程序在运行，移动会等待其完成。Orca 不会替你停止它。",
+      "move": "移动…",
+      "notNow": "以后再说",
+      "dontAskAgain": "不再询问",
+      "choiceFailed": "无法保存你的选择。请重试。",
+      "choiceBusy": "{{distro}} 正忙，无法保存这个选择。请稍后再试。"
     }
   },
   "automations": {
@@ -30517,6 +30511,9 @@
         "cancelRunning": "取消生成",
         "edit": "编辑描述",
         "signedOut": "{{agent}} 未登录。请先登录，然后重试",
+        "signIn": "登录",
+        "signInAgent": "登录 {{agent}}",
+        "signInToGenerate": "登录以生成…",
         "usageLimit": "{{agent}} 已达到使用上限。请稍后重试",
         "noImage": "{{agent}} 未生成图片。请尝试换一种描述方式",
         "timedOut": "{{agent}} 耗时过长。请重试",
@@ -31531,6 +31528,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
     }
   }

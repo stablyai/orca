@@ -41,41 +41,29 @@ export async function groupDbEntries(
 ): Promise<{ ok: true; groups: DbGroup[] } | { ok: false; error: string }> {
   const realEntries = found.filter((s) => s.isHardLink && !s.name.isLegacyCopy)
   const byDb = new Map<string, DbGroup>()
+  const uniqueHomes = [...new Set(realEntries.map((s) => s.name.home))]
   for (const [homePath, st] of await Promise.all(
-    [...new Set(realEntries.map((s) => s.name.home))].map(
-      async (h) => [h, await statusOf(h)] as const
-    )
+    uniqueHomes.map(async (h) => [h, await statusOf(h)] as const)
   )) {
     if (st.kind === 'unreadable') {
       return { ok: false, error: st.error }
     }
     if (st.kind === 'present') {
-      const entries = realEntries.filter((s) => s.name.home === homePath)
-      const g = byDb.get(st.sqliteKey)
-      if (g) {
-        g.entries.push(...entries)
-        g.homes.push({ homePath, isStore: st.isStore })
-      } else {
-        byDb.set(st.sqliteKey, {
-          dbDir: st.dbDir,
-          stateDbPath: st.stateDbPath,
-          homes: [{ homePath, isStore: st.isStore }],
-          entries
-        })
+      const g = byDb.get(st.sqliteKey) ?? {
+        dbDir: st.dbDir,
+        stateDbPath: st.stateDbPath,
+        homes: [],
+        entries: []
       }
+      g.entries.push(...realEntries.filter((s) => s.name.home === homePath))
+      g.homes.push({ homePath, isStore: st.isStore })
+      byDb.set(st.sqliteKey, g)
     }
   }
   const groups = [...byDb.values()]
   groups.forEach((g) => g.homes.sort((a, b) => Number(b.isStore) - Number(a.isStore)))
   return { ok: true, groups }
 }
-
-const blocked = (
-  block: 'protected' | 'spawnedChild' | RolloutUnlinkBlock
-): GroupInspectOutcome => ({
-  kind: 'blocked',
-  block
-})
 
 /** Inspects one state_*.sqlite group for rollout_path, spawned descendants, and archived siblings. */
 export async function inspectReconcileDbGroup(args: {
@@ -99,27 +87,27 @@ export async function inspectReconcileDbGroup(args: {
     args.group.entries.map((e) => safeRealpathOutsideWsl(e.path))
   )
   if (entryReals.some((r) => r.kind === 'blocked')) {
-    return blocked('protected')
+    return { kind: 'blocked', block: 'protected' }
   }
-  const groupRealPaths = new Set(
-    entryReals.filter((r) => r.kind === 'ok').map((r) => norm(r.realPath))
-  )
+  const groupReals = new Set(entryReals.filter((r) => r.kind === 'ok').map((r) => norm(r.realPath)))
   if (info.rolloutPath) {
     const checks = await Promise.all(
       rolloutPathWithZstTwin(info.rolloutPath).map((p) =>
         isPathSafeOutsideProtectedRoots(p, args.protectedRoots)
       )
     )
-    if (checks.some((c) => !c.safe)) {
-      return blocked('protected')
-    }
     const inGroup = (c: { realPath: string | null }) =>
-      Boolean(c.realPath && groupRealPaths.has(norm(c.realPath)))
+      Boolean(c.realPath && groupReals.has(norm(c.realPath)))
+    if (checks.some((c) => !c.safe)) {
+      return { kind: 'blocked', block: 'protected' }
+    }
     if (args.isReverted) {
-      return checks.some(inGroup) ? blocked('protected') : { kind: 'ok', tracked: [], childIds: [] }
+      return checks.some(inGroup)
+        ? { kind: 'blocked', block: 'protected' }
+        : { kind: 'ok', tracked: [], childIds: [] }
     }
     if (checks.some((c) => c.exists && !inGroup(c))) {
-      return blocked('protected')
+      return { kind: 'blocked', block: 'protected' }
     }
   } else if (args.isReverted) {
     return { kind: 'ok', tracked: [], childIds: [] }
@@ -127,24 +115,23 @@ export async function inspectReconcileDbGroup(args: {
   let tracked: TrackedChildFile[] = []
   let childIds: string[] = []
   if (info.children.length > 0) {
-    const childIdsToPrepare = [
+    const toPrepare = [
       ...new Set(info.children.map((c) => c.id).filter((id) => !args.isPendingTargetThread?.(id)))
     ]
-    if (childIdsToPrepare.length > 0 && args.prepareChildren) {
-      await args.prepareChildren(childIdsToPrepare)
+    if (toPrepare.length > 0 && args.prepareChildren) {
+      await args.prepareChildren(toPrepare)
     }
     const vet = await vetSpawnedChildDescendants({ ...args, children: info.children })
     if (vet.kind !== 'ok') {
       return vet
     }
-    tracked = vet.tracked
-    childIds = vet.childIds
+    ;({ tracked, childIds } = vet)
   }
   const siblings = await Promise.all(
     args.group.homes.map(async ({ homePath }) => {
       const names = await args.archivedOf(homePath)
-      if (names === null || names === 'blocked') {
-        return names === null ? ('unreadable' as const) : ('sibling' as const)
+      if (!names || names === 'blocked') {
+        return !names ? 'unreadable' : 'sibling'
       }
       const resolved = await Promise.all(
         names
@@ -152,16 +139,16 @@ export async function inspectReconcileDbGroup(args: {
           .map((n) => safeRealpathOutsideWsl(join(homePath, 'archived_sessions', n)))
       )
       return resolved.some(
-        (r) => r.kind === 'blocked' || (r.kind === 'ok' && !groupRealPaths.has(norm(r.realPath)))
+        (r) => r.kind === 'blocked' || (r.kind === 'ok' && !groupReals.has(norm(r.realPath)))
       )
-        ? ('sibling' as const)
-        : ('ok' as const)
+        ? 'sibling'
+        : 'ok'
     })
   )
   return siblings.includes('unreadable')
     ? { kind: 'unreadable', error: 'Could not list archived_sessions.' }
     : siblings.includes('sibling')
-      ? blocked('protected')
+      ? { kind: 'blocked', block: 'protected' }
       : { kind: 'ok', tracked, childIds }
 }
 
@@ -181,7 +168,54 @@ export async function reconcileAndUnlinkRollout(
   const removed: NameState[] = []
   let childFreedBytes = 0
   let allRemovedByCli = false
+  let cliChildren: readonly TrackedChildFile[] | null = null
+  let observedCli = false
   const record = (s: NameState) => (removed.push(s), args.deletedPaths.push(s.path))
+  const observeCliRemovals = async (children?: readonly TrackedChildFile[]) => {
+    if (observedCli) {
+      return { remaining: args.found, reconciledContents: undefined }
+    }
+    observedCli = true
+    const remaining: NameState[] = []
+    const reconciledContents = new Set<string>()
+    const liveStates = await Promise.all(
+      args.found.map(async (s) => [s, await readName(s.name).then(Boolean, () => true)] as const)
+    )
+    for (const [s, live] of liveStates) {
+      if (live) {
+        remaining.push(s)
+      } else {
+        record(s)
+        if (s.isHardLink && s.content) {
+          reconciledContents.add(s.content)
+        }
+      }
+    }
+    const byContent = new Map<string, { size: number; nlink: bigint; count: number }>()
+    const goneChildren = await Promise.all(
+      (children ?? []).map((c) =>
+        lstat(c.path).then(
+          () => null,
+          (e: unknown) => (isDefinitiveAbsence(e) ? c : null)
+        )
+      )
+    )
+    for (const c of goneChildren) {
+      if (c) {
+        args.deletedPaths.push(c.path)
+        const e = byContent.get(c.content) ?? { size: c.size, nlink: c.nlink, count: 0 }
+        e.count += 1
+        byContent.set(c.content, e)
+      }
+    }
+    for (const e of byContent.values()) {
+      if (BigInt(e.count) >= e.nlink) {
+        childFreedBytes += e.size
+      }
+    }
+    allRemovedByCli = remaining.length === 0 && removed.length > 0
+    return { remaining, reconciledContents }
+  }
   let outcome:
     | 'ok'
     | 'changedMidCheck'
@@ -191,70 +225,36 @@ export async function reconcileAndUnlinkRollout(
     | RolloutUnlinkBlock = 'ok'
   try {
     const { references: refs, writerLocks, homes } = args
-    const prepareChildren =
-      args.prepareChildren ??
-      (writerLocks && homes
-        ? (ids: readonly string[]) => writerLocks.prepare(homes, ids, args.signal)
-        : undefined)
-    const isChildOpen =
-      args.isChildOpen ??
-      (writerLocks && homes
-        ? (id: string) => writerLocks.isOpen(homes, id, args.signal)
-        : undefined)
-    const isChildReferenced =
-      args.isChildReferenced ??
-      (refs
-        ? async (id: string) =>
-            (await refs.isReferenced(id)) || Boolean(await refs.hasAttachedChild?.(id))
-        : undefined)
-    const rec = await args.reconciler.reconcileBeforeUnlink({
-      ...args,
-      prepareChildren,
-      isChildOpen,
-      isChildReferenced
-    })
+    let rec
+    try {
+      rec = await args.reconciler.reconcileBeforeUnlink({
+        ...args,
+        prepareChildren:
+          args.prepareChildren ??
+          (writerLocks && homes
+            ? (ids) => writerLocks.prepare(homes, ids, args.signal)
+            : undefined),
+        isChildOpen:
+          args.isChildOpen ??
+          (writerLocks && homes ? (id) => writerLocks.isOpen(homes, id, args.signal) : undefined),
+        isChildReferenced:
+          args.isChildReferenced ??
+          (refs
+            ? async (id) =>
+                (await refs.isReferenced(id)) || Boolean(await refs.hasAttachedChild?.(id))
+            : undefined),
+        onAttemptCli: (children) => (cliChildren = children)
+      })
+    } catch (error) {
+      if (cliChildren !== null) {
+        await observeCliRemovals(cliChildren)
+      }
+      throw error
+    }
     let toUnlink: readonly NameState[] = args.found
     let reconciledContents: Set<string> | undefined
     if (rec.outcome !== 'no-state-db' && rec.attemptedCli) {
-      const remaining: NameState[] = []
-      reconciledContents = new Set<string>()
-      for (const [s, live] of await Promise.all(
-        args.found.map(async (s) => [s, (await readName(s.name)) !== null] as const)
-      )) {
-        if (live) {
-          remaining.push(s)
-        } else {
-          record(s)
-          if (s.isHardLink && s.content) {
-            reconciledContents.add(s.content)
-          }
-        }
-      }
-      if (rec.trackedChildren?.length) {
-        const byContent = new Map<string, { size: number; nlink: bigint; count: number }>()
-        for (const c of await Promise.all(
-          rec.trackedChildren.map((c) =>
-            lstat(c.path).then(
-              () => null,
-              (e: unknown) => (isDefinitiveAbsence(e) ? c : null)
-            )
-          )
-        )) {
-          if (c) {
-            args.deletedPaths.push(c.path)
-            const entry = byContent.get(c.content) ?? { size: c.size, nlink: c.nlink, count: 0 }
-            entry.count += 1
-            byContent.set(c.content, entry)
-          }
-        }
-        for (const e of byContent.values()) {
-          if (BigInt(e.count) >= e.nlink) {
-            childFreedBytes += e.size
-          }
-        }
-      }
-      toUnlink = remaining
-      allRemovedByCli = remaining.length === 0 && removed.length > 0
+      ;({ remaining: toUnlink, reconciledContents } = await observeCliRemovals(rec.trackedChildren))
     }
     if (rec.outcome === 'blocked') {
       outcome = rec.block

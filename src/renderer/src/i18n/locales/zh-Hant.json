@@ -2654,7 +2654,6 @@
           "localBaseRefRefreshTurnedOff": "Orca 將不再更新本機 {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "可在「設定」›「{{value0}}」重新開啟。",
           "localBaseRefRefreshTurnOffFailed": "無法關閉 {{value0}}",
-          "0216895fb5": "刪除分支失敗",
           "c6cf133786": "該工作區不再可用。",
           "5366d13eec": "工作區已刪除，分支已保留",
           "2e17f825d4": "工作樹已刪除，分支已保留",
@@ -2868,11 +2867,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新瀏覽器分頁"
-            }
-          },
           "availability": {
             "desktopOnly": "僅可在桌面應用程式中使用。"
           }
@@ -4739,7 +4733,6 @@
         "0037b21794": "不儲存",
         "21295c6b8c": "未儲存的變更",
         "5c1d2a32bb": "正在載入編輯器...",
-        "f0600556b3": "無法建立無標題 Markdown 檔案。",
         "37da0d736f": "新瀏覽器分頁",
         "a2a279b32a": "儲存逾時或失敗。關閉前修復錯誤。",
         "46e08bc5c8": "該檔案有未儲存的變更。",
@@ -8625,10 +8618,7 @@
                 "e61d78054f": "刪除本機分支：{{value0}}",
                 "1e1a5f6763": "已刪除本機分支：{{value0}}",
                 "43d9395605": "{{value0}} 已刪除，{{value1}} 未刪除",
-                "d42f1f14e0_one": "重試刪除 {{count}} 個分支",
-                "d42f1f14e0_other": "重試刪除 {{count}} 個分支",
                 "cea24c2b7d": "已移除 {{count}} 個工作區",
-                "d42f1f14e0": "重試刪除 {{count}} 個分支",
                 "0e0379f24a_one": "已保留 {{count}} 個分支",
                 "0e0379f24a_other": "已保留 {{count}} 個分支",
                 "0e0379f24a": "已保留 {{count}} 個分支"
@@ -8964,8 +8954,6 @@
           "0c7f915b01": "使用 Gemini CLI 憑證",
           "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓您登入 Antigravity。",
           "0c64dc2a64": "Gemini CLI（舊版）",
-          "db209ee572": "移除",
-          "8a0f870153": "重新驗證",
           "3d245ef7d9": "Codex 報告此登入已過時",
           "589eba1eee": "需要重新驗證",
           "e74831fb6b": "目前",
@@ -15124,7 +15112,10 @@
           "samePublisher": "更多列為 {{value0}} 的外掛"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca 會讀取 {{host}} 環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。"
+          "usingEnvOnHostHelp": "Orca 會讀取 {{host}} 環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
+          "keyStoredOnHostHelpNoName": "金鑰儲存在遠端伺服器上，且只會從該伺服器傳送至 api.deepseek.com 以查詢餘額。已儲存的金鑰優先於 DEEPSEEK_API_KEY。",
+          "usingEnvOnHostHelpNoName": "Orca 會讀取遠端伺服器環境中的 DEEPSEEK_API_KEY。在下方儲存金鑰即可改用該金鑰。",
+          "notConfiguredOnHostHelpNoName": "在下方儲存 DeepSeek API 金鑰，或在遠端伺服器上設定 DEEPSEEK_API_KEY。"
         }
       },
       "right": {
@@ -17239,8 +17230,7 @@
             "bbc177f98f": "啟用",
             "adc281394d": "關閉",
             "8cf80db43b": "設定 Orca CLI 和代理程式技能，以便代理程式可以透過 Orca 進行協調。",
-            "2a3c5ddf5e": "啟用編排",
-            "8b14ba6c17": "新瀏覽器分頁"
+            "2a3c5ddf5e": "啟用編排"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "顯示浮動工作區",
@@ -20767,7 +20757,10 @@
         "resumedOne": "已恢復 {{name}}",
         "resumedMany_other": "已恢復 {{count}} 個代理程式",
         "needYou_other": "{{count}} 個需要你",
-        "resumedCount_other": "已恢復 {{count}} 個"
+        "resumedCount_other": "已恢復 {{count}} 個",
+        "groupNeedsYou_other": "需要你 · {{count}}",
+        "groupResuming_other": "正在恢復 · {{count}}",
+        "groupStopped_other": "已停止 · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",
@@ -21377,7 +21370,8 @@
         "compactionTokens": "{{before}} → {{after}} 個 token",
         "compactionTokensBefore": "原 {{before}} 個 token",
         "compactionTokensAfter": "現 {{after}} 個 token",
-        "idleCompaction": "閒置時已壓縮上下文"
+        "idleCompaction": "閒置時已壓縮上下文",
+        "harnessSwitched": "已從 {{from}} 切換為 {{to}}"
       },
       "composer": {
         "planMode": "規劃",
@@ -22665,6 +22659,8 @@
         "signedIn": "已登入。請重新傳送。",
         "notSent": "未傳送：{{agent}} 尚未登入。",
         "notSignedIn": "{{agent}} 尚未登入。",
+        "notSignedInOnAccount": "{{agent}} 尚未使用「{{account}}」帳戶登入。",
+        "switchedAccountNotSignedIn": "Orca 已將此聊天切換至「{{account}}」帳戶，但該帳戶尚未登入。",
         "opensAntigravitySettings": "開啟「設定 → 帳戶 → Antigravity」",
         "signIn": "登入",
         "signsInClaudeAccount": "登入此 Claude 帳戶",
@@ -23044,6 +23040,9 @@
         "goneNotAdded": "{{name}} 的備註未加入。",
         "closeAdds": "關閉時會加入你的訊息",
         "closeAndAdd": "關閉並將備註加入訊息"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "下一則訊息將使用 {{agent}}"
       }
     },
     "tab": {
@@ -24343,7 +24342,6 @@
       "filesDropFailed": "無法拖放檔案。",
       "filesUploadFailed": "無法上傳檔案。",
       "filesResolveDroppedFailed": "無法解析拖放的檔案。",
-      "markdownCreateFailed": "無法建立無標題 Markdown 檔案。",
       "markdownOpenFailed": "無法開啟 Markdown 檔案。",
       "fileDuplicateFailed": "無法建立「{{name}}」的副本。",
       "fileCreateFailed": "無法建立「{{name}}」。",
@@ -25720,12 +25718,6 @@
     },
     "rename": {
       "action": "重新命名",
-      "title": "重新命名帳戶",
-      "description": "只會變更 Orca 顯示的名稱。留空則顯示 {{email}}。",
-      "label": "顯示名稱",
-      "reset": "重設為預設值",
-      "cancel": "取消",
-      "save": "儲存",
       "unsupportedHost": "請更新 {{host}} 上的 Orca，才能在那裡變更此設定。"
     },
     "lastSignedInTooltip": "上次登入：{{value0}}",
@@ -27178,6 +27170,18 @@
         "attemptsExhausted": "多次嘗試後仍未完成"
       },
       "finishPending": "先前一次移至 {{distro}} 主機的操作已在主機上完成。Orca 會在重新啟動時於這裡完成它，你也可以按一下「重新檢查」立即完成。"
+    },
+    "bridgePrompt": {
+      "label": "將專案移至 {{distro}} 主機",
+      "titleOne": "將 1 個專案移至 {{distro}} 主機",
+      "titleMany": "將 {{n}} 個專案移至 {{distro}} 主機",
+      "why": "Git 和終端機會更快、更可靠。",
+      "waits": "如果這些專案中仍有程式在執行，移動會等待其完成。Orca 不會替你停止它。",
+      "move": "移動…",
+      "notNow": "稍後再說",
+      "dontAskAgain": "不要再詢問",
+      "choiceFailed": "無法儲存你的選擇。請再試一次。",
+      "choiceBusy": "{{distro}} 忙碌中，無法儲存這個選擇。請稍後再試一次。"
     }
   },
   "automations": {
@@ -27864,6 +27868,9 @@
         "cancelRunning": "取消產生",
         "edit": "編輯描述",
         "signedOut": "{{agent}} 尚未登入。請先登入，然後再試一次。",
+        "signIn": "登入",
+        "signInAgent": "登入 {{agent}}",
+        "signInToGenerate": "登入以產生…",
         "usageLimit": "{{agent}} 已達使用上限。請稍後再試。",
         "noImage": "{{agent}} 沒有產生圖片。請試著換個方式描述。",
         "timedOut": "{{agent}} 耗時過久。請再試一次。",
@@ -30612,8 +30619,6 @@
     "installAgent": "安裝 {{agent}}",
     "chatTag": "(聊天)",
     "agents": "代理程式",
-    "noChat": "{{agent}} 沒有聊天模式",
-    "noTerminal": "{{agent}} 沒有終端機模式",
     "openAsChat": "以聊天開啟",
     "openAsTerminal": "以終端機開啟",
     "workspaceStartupFailed": "無法啟動 {{agent}}。請檢查此設定中的引數並重試。",
@@ -31017,6 +31022,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "無法透過 Git 確認，因此未能完成清理",
       "replacementCheckoutKept": "新的檢出副本正在使用此資料夾，因此保留了該資料夾"
     }
   }

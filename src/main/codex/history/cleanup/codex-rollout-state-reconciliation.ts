@@ -60,6 +60,7 @@ export type ReconcileBeforeUnlinkArgs = {
   isOpen: () => Promise<boolean>
   beforeUnlink?: () => Promise<RolloutUnlinkBlock | null>
   verifyUnchanged?: () => Promise<boolean>
+  onAttemptCli?: (children: readonly TrackedChildFile[]) => void
   signal?: AbortSignal
 }
 export type CodexRolloutStateReconciler = {
@@ -262,6 +263,7 @@ export function createCodexRolloutStateReconciler(
           }
         }
         attemptedCli = true
+        args.onAttemptCli?.(tracked() ?? [])
         const cli = await deleteSession({
           homePath: group.homes[hi].homePath,
           sessionId,

@@ -128,8 +128,14 @@
         "activitySubagentCount_other": "{{count}} subagents running"
       },
       "NativeChatResumeToast": {
-        "failedSome_one": "Couldn’t resume {{count}} of {{total}}",
-        "failedSome_other": "Couldn’t resume {{count}} of {{total}}",
+        "failedSome_one": "Resume failed: {{count}}/{{total}}",
+        "failedSome_other": "Resume failed: {{count}}/{{total}}",
+        "groupNeedsYou_one": "Needs you · {{count}}",
+        "groupNeedsYou_other": "Need you · {{count}}",
+        "groupResuming_one": "Resuming · {{count}}",
+        "groupResuming_other": "Resuming · {{count}}",
+        "groupStopped_one": "Stopped · {{count}}",
+        "groupStopped_other": "Stopped · {{count}}",
         "needYou_one": "{{count}} needs you",
         "needYou_other": "{{count}} need you",
         "resumedCount_one": "Resumed {{count}}",
@@ -790,7 +796,7 @@
           "wslUnavailable": "WSL is not available. Switch this project to Windows or repair WSL."
         },
         "ReleaseChannelSection": {
-          "devChannelPlatforms": "macOS and Windows"
+          "devChannelPlatforms": "macOS, Windows, and Linux"
         },
         "RepositoryRemoveProjectSection": {
           "checkoutCount_one": "{{count}} checkout",
@@ -1096,10 +1102,7 @@
                 "branchesToReview_other": "{{count}} branches to review",
                 "cea24c2b7d": "{{count}} workspaces removed",
                 "cea24c2b7d_one": "{{count}} workspace removed",
-                "cea24c2b7d_other": "{{count}} workspaces removed",
-                "d42f1f14e0": "Retry {{count}} Branches",
-                "d42f1f14e0_one": "Retry {{count}} Branch",
-                "d42f1f14e0_other": "Retry {{count}} Branches"
+                "cea24c2b7d_other": "{{count}} workspaces removed"
               }
             }
           }
@@ -1246,8 +1249,8 @@
             "moreSshHosts_other": "Find among {{count}} more SSH hosts…"
           },
           "StatusBar": {
-            "claudeLimitResetsAvailable_one": "{{count}} limit reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} limit resets available",
+            "claudeLimitResetsAvailable_one": "{{count}} reset available",
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
             "claudeResetKindFable_one": "Fable reset",
             "claudeResetKindFable_other": "Fable resets",
             "claudeResetKindFull_one": "full reset",
@@ -1256,17 +1259,19 @@
             "claudeResetKindSession_other": "5-hour resets",
             "claudeResetKindWeekly_one": "weekly reset",
             "claudeResetKindWeekly_other": "weekly resets",
-            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} limit reset",
-            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} limit resets",
+            "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
+            "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "codexSignInError": "Codex sign-in failed. Please try again.",
-            "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
-            "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available",
+            "rateLimitResetsAvailable_one": "{{count}} reset available",
+            "rateLimitResetsAvailable_other": "{{count}} resets available",
+            "rateLimitResetsUnsupportedAntigravity_one": "{{count}} reset available · claim in Antigravity",
+            "rateLimitResetsUnsupportedAntigravity_other": "{{count}} resets available · claim in Antigravity",
             "rateLimitResetsUnsupportedWsl_one": "{{count}} reset available · not in WSL yet",
             "rateLimitResetsUnsupportedWsl_other": "{{count}} resets available · not in WSL yet",
             "staleCodexSessions_one": "{{count}} Codex session is still on the old account.",
             "staleCodexSessions_other": "{{count}} Codex sessions are still on the old account.",
-            "useResetTooltip_one": "Uses 1 of {{count}} reset credit",
-            "useResetTooltip_other": "Uses 1 of {{count}} reset credits"
+            "useResetTooltip_one": "Uses 1 of {{count}} reset",
+            "useResetTooltip_other": "Uses 1 of {{count}} resets"
           },
           "WorkspaceSpaceManagerPanel": {
             "removedFromSpace_one": "{{count}} workspace removed from Space.",
@@ -1287,8 +1292,8 @@
             }
           },
           "tooltip": {
-            "rateLimitResetsAvailable_one": "{{count}} rate-limit reset available",
-            "rateLimitResetsAvailable_other": "{{count}} rate-limit resets available"
+            "rateLimitResetsAvailable_one": "{{count}} reset available",
+            "rateLimitResetsAvailable_other": "{{count}} resets available"
           },
           "workspaceSpaceDecision": {
             "activeAgents_one": "{{count}} active agent",
@@ -1625,6 +1630,7 @@
       "confirmLinear": "Update Linear issues as you",
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmNoApprovals": "Acts without asking first",
+      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
@@ -1656,6 +1662,7 @@
       "place": "{{connector}} ({{workspace}})",
       "reachComputer": "Your files, commands and accounts on {{computer}}",
       "reachComputerDetail": "As you, as far as the permission below allows.",
+      "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
@@ -4354,7 +4361,7 @@
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
-      "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS and Windows.",
+      "channelUnsupportedPlatform": "{{channel}} builds are produced only for macOS, Windows, and Linux.",
       "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.",
       "invalidReleaseTag": "\"{{tag}}\" is not a valid release tag.",
       "linuxPackageExternallyManaged": "This copy of Orca is managed by your system package manager, so Orca cannot install updates itself. Update Orca through your distribution instead.",
@@ -4392,6 +4399,14 @@
       "linkedCount_other": "{{count}} linked",
       "showLinked_one": "Show {{count}} linked review or task",
       "showLinked_other": "Show {{count}} linked reviews and tasks"
+    }
+  },
+  "workspaceDeletion": {
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
+      "batchNoneDeleted_other": "Couldn't delete {{count}} branches",
+      "moreCount_one": "+{{count}} more",
+      "moreCount_other": "+{{count}} more"
     }
   },
   "workspaceSpace": {

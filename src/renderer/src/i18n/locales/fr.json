@@ -599,7 +599,9 @@
         "gitBlameKeywordAuthor": "auteur",
         "gitBlameKeywordCommit": "commit",
         "gitBlameToggleDescription": "Afficher l'auteur et l'ancienneté de la ligne du curseur. Cliquez dessus pour ouvrir le commit.",
-        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif."
+        "antigravityToggleDescription": "Afficher l'utilisation de l'abonnement Antigravity pour l'espace de travail actif.",
+        "copilotToggleDescription": "Afficher les crédits IA restants pour votre compte GitHub Copilot CLI.",
+        "deepseekToggleDescription": "Afficher le solde prépayé de l’API DeepSeek."
       },
       "menuBarIcon": {
         "description": "Garder un raccourci Orca et un indicateur d'activité dans la barre de menus macOS.",
@@ -1693,7 +1695,9 @@
       "teamDisabled": "« Empêcher la mise en veille de l'ordinateur » est désactivé par votre équipe."
     },
     "artifacts": {
-      "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe."
+      "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
+      "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",
+      "hostUnsupported": "La publication d’artefacts est indisponible sur {{host}}."
     },
     "navigation": {
       "accounts": {
@@ -2369,7 +2373,6 @@
           "localBaseRefNotUpdatedDirty": "Modifications non commitées dans {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits uniquement locaux sur {{value0}}.",
           "localBaseRefNotUpdatedError": "Erreur Git.",
-          "0216895fb5": "Échec de la suppression de la branche",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
@@ -2598,11 +2601,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nouvel onglet de navigateur"
-            }
-          },
           "availability": {
             "desktopOnly": "Uniquement dans l'application de bureau."
           }
@@ -4496,7 +4494,6 @@
         "0037b21794": "Ne pas enregistrer",
         "21295c6b8c": "Modifications non enregistrées",
         "5c1d2a32bb": "Chargement de l'éditeur...",
-        "f0600556b3": "Échec de la création du fichier markdown sans titre.",
         "37da0d736f": "Nouvel onglet de navigateur",
         "a2a279b32a": "L'enregistrement a expiré ou échoué. Corrigez les erreurs avant de fermer.",
         "46e08bc5c8": "Ce fichier contient des modifications non enregistrées.",
@@ -5971,7 +5968,9 @@
             "antigravityUsageMenu": "Utilisation d’Antigravity",
             "resetMinuteSuffix": "min",
             "resetHourSuffix": "h",
-            "resetDaySuffix": "j"
+            "resetDaySuffix": "j",
+            "copilotUsageMenu": "Utilisation de Copilot",
+            "deepseekUsageMenu": "Solde DeepSeek"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connecter un compte",
@@ -6417,6 +6416,16 @@
           "UsageDisplayToggle": {
             "showRemaining": "Afficher l’utilisation restante",
             "showUsed": "Afficher l’utilisation consommée"
+          },
+          "prepaidBalance": {
+            "balanceTitle": "Solde",
+            "currencyBalance": "Solde ({{currency}})",
+            "granted": "Crédit accordé : {{amount}}",
+            "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+            "insufficientShort": "Solde insuffisant",
+            "noBalanceEntries": "Solde non communiqué",
+            "splitShort": "(Recharge : {{toppedUp}} · Crédit accordé : {{granted}})",
+            "toppedUp": "Recharge : {{amount}}"
           }
         }
       },
@@ -8563,11 +8572,7 @@
                 "e61d78054f": "Suppression des branches locales : {{value0}}",
                 "1e1a5f6763": "Branches locales supprimées : {{value0}}",
                 "43d9395605": "{{value0}} supprimées, {{value1}} non supprimées",
-                "d42f1f14e0_one": "Réessayer {{count}} branche",
-                "d42f1f14e0_other": "Réessayer {{count}} branches",
-                "d42f1f14e0_many": "Réessayer {{count}} branches",
                 "cea24c2b7d": "{{count}} espaces supprimés",
-                "d42f1f14e0": "Réessayer {{count}} branches",
                 "0e0379f24a_one": "{{count}} branche conservée",
                 "0e0379f24a_other": "{{count}} branches conservées",
                 "0e0379f24a_many": "{{count}} branches conservées",
@@ -8922,8 +8927,6 @@
           "0c7f915b01": "Utiliser les identifiants Gemini CLI",
           "973741a871": "Conserver les sessions Gemini CLI existantes disponibles. Les identifiants Gemini ne vous connectent pas à Antigravity.",
           "0c64dc2a64": "Gemini CLI (hérité)",
-          "db209ee572": "Supprimer",
-          "8a0f870153": "Réauthentifier",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
           "589eba1eee": "Réauthentification requise",
           "e74831fb6b": "Actif",
@@ -14087,7 +14090,14 @@
           "08db7947d8": "Images en ligne"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI"
+          "statusLoadFailed": "Impossible de lire les informations de connexion de Copilot CLI",
+          "aicRemaining": "Crédits IA restants",
+          "noAllowance": "Copilot n’a indiqué aucun quota de crédits IA pour ce compte.",
+          "refreshUsage": "Actualiser l’utilisation",
+          "resets": "Réinitialisation {{when}}",
+          "usageDescription": "La barre d’état affiche vos crédits IA restants. Chat et Completions figurent dans les détails d’utilisation.",
+          "usageLabel": "Utilisation",
+          "usageTitle": "Crédits IA"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Tableau de bord Cursor",
@@ -15105,7 +15115,10 @@
           "samePublisher": "Autres éléments répertoriés sous {{value0}}"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place."
+          "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place.",
+          "keyStoredOnHostHelpNoName": "La clé est enregistrée sur le serveur distant. Pour vérifier le solde, elle est envoyée depuis ce serveur uniquement à api.deepseek.com. Elle a priorité sur DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "Orca lit DEEPSEEK_API_KEY dans l’environnement du serveur distant. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
+          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant."
         }
       },
       "right": {
@@ -17305,8 +17318,7 @@
             "bbc177f98f": "Activer",
             "adc281394d": "Ignorer",
             "8cf80db43b": "Configurez le CLI Orca et la skill d'agent pour que les agents puissent se coordonner via Orca.",
-            "2a3c5ddf5e": "Activer l'orchestration",
-            "8b14ba6c17": "Nouvel onglet de navigateur"
+            "2a3c5ddf5e": "Activer l'orchestration"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Afficher l'espace de travail flottant",
@@ -20931,7 +20943,7 @@
         "listLabel": "Agents",
         "untitled": "Agent sans titre",
         "resumedAutomatically": "Repris automatiquement.",
-        "changeInSettings": "Modifier dans les paramètres",
+        "changeInSettings": "Paramètres",
         "dismissAll": "Tout ignorer",
         "open": "Ouvrir",
         "dismiss": "Ignorer",
@@ -20942,9 +20954,9 @@
         "stateStopped": "Arrêté",
         "resumingOne": "Reprise de {{name}}…",
         "failedOne": "Impossible de reprendre {{name}}",
-        "failedSome_one": "Impossible de reprendre {{count}} sur {{total}}",
-        "failedSome_other": "Impossible de reprendre {{count}} sur {{total}}",
-        "failedSome_many": "Impossible de reprendre {{count}} sur {{total}}",
+        "failedSome_one": "Échec : {{count}} sur {{total}}",
+        "failedSome_other": "Échec : {{count}} sur {{total}}",
+        "failedSome_many": "Échec : {{count}} sur {{total}}",
         "resumedOne": "Repris : {{name}}",
         "resumedMany_one": "Repris : {{count}} agent",
         "resumedMany_other": "Repris : {{count}} agents",
@@ -20954,7 +20966,16 @@
         "needYou_many": "{{count}} ont besoin de vous",
         "resumedCount_one": "Repris : {{count}}",
         "resumedCount_other": "Repris : {{count}}",
-        "resumedCount_many": "Repris : {{count}}"
+        "resumedCount_many": "Repris : {{count}}",
+        "groupNeedsYou_one": "A besoin de vous · {{count}}",
+        "groupNeedsYou_many": "Ont besoin de vous · {{count}}",
+        "groupNeedsYou_other": "Ont besoin de vous · {{count}}",
+        "groupResuming_one": "Reprise en cours · {{count}}",
+        "groupResuming_many": "Reprise en cours · {{count}}",
+        "groupResuming_other": "Reprise en cours · {{count}}",
+        "groupStopped_one": "Arrêté · {{count}}",
+        "groupStopped_many": "Arrêtés · {{count}}",
+        "groupStopped_other": "Arrêtés · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "Aucune distro WSL trouvée",
@@ -21894,7 +21915,8 @@
         "compactionTokens": "{{before}} → {{after}} jetons",
         "compactionTokensBefore": "depuis {{before}} jetons",
         "compactionTokensAfter": "maintenant {{after}} jetons",
-        "idleCompaction": "Contexte compacté pendant l’inactivité"
+        "idleCompaction": "Contexte compacté pendant l’inactivité",
+        "harnessSwitched": "Changement d’agent effectué. Avant : {{from}}. Maintenant : {{to}}."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -22881,6 +22903,8 @@
         "signedIn": "Connecté. Renvoyez votre message.",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
+        "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
+        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
@@ -23226,6 +23250,9 @@
         "goneNotAdded": "Les notes sur {{name}} n’ont pas été ajoutées.",
         "closeAdds": "Ajoutées à votre message à la fermeture",
         "closeAndAdd": "Fermer et ajouter les notes au message"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
       }
     },
     "tab": {
@@ -24711,7 +24738,6 @@
       "filesDropFailed": "Impossible de déposer les fichiers.",
       "filesUploadFailed": "Impossible d'envoyer les fichiers.",
       "filesResolveDroppedFailed": "Impossible de résoudre les fichiers déposés.",
-      "markdownCreateFailed": "Impossible de créer le fichier Markdown sans titre.",
       "markdownOpenFailed": "Impossible d'ouvrir le fichier Markdown.",
       "fileDuplicateFailed": "Impossible de dupliquer « {{name}} ».",
       "fileCreateFailed": "Impossible de créer « {{name}} ».",
@@ -26324,12 +26350,6 @@
     },
     "rename": {
       "action": "Renommer",
-      "title": "Renommer le compte",
-      "description": "Seul le nom affiché par Orca change. Laissez vide pour afficher {{email}}.",
-      "label": "Nom d'affichage",
-      "reset": "Rétablir la valeur par défaut",
-      "cancel": "Annuler",
-      "save": "Enregistrer",
       "unsupportedHost": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre."
     },
     "lastSignedInTooltip": "Dernière connexion : {{value0}}",
@@ -27863,8 +27883,6 @@
     "installAgent": "Installer {{agent}}",
     "chatTag": "(Chat)",
     "agents": "Agents",
-    "noChat": "Pas de chat pour {{agent}}",
-    "noTerminal": "Pas de terminal pour {{agent}}",
     "openAsChat": "Ouvrir en chat",
     "openAsTerminal": "Ouvrir en terminal",
     "workspaceStartupFailed": "Impossible de démarrer {{agent}}. Vérifiez les arguments de cette configuration et réessayez.",
@@ -28039,6 +28057,18 @@
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
       "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier."
+    },
+    "bridgePrompt": {
+      "label": "Déplacer les projets vers l'hôte {{distro}}",
+      "titleOne": "Déplacer 1 projet vers l'hôte {{distro}}",
+      "titleMany": "Déplacer {{n}} projets vers l'hôte {{distro}}",
+      "why": "Git et les terminaux deviennent plus rapides et plus fiables.",
+      "waits": "Si quelque chose tourne encore dans ces projets, le déplacement l'attend. Orca ne l'arrête pas à votre place.",
+      "move": "Déplacer…",
+      "notNow": "Pas maintenant",
+      "dontAskAgain": "Ne plus demander",
+      "choiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
+      "choiceBusy": "Impossible d'enregistrer ce choix pendant que {{distro}} est occupé. Réessayez dans un instant."
     }
   },
   "automations": {
@@ -30988,6 +31018,9 @@
         "cancelRunning": "Annuler la génération",
         "edit": "Modifier la description",
         "signedOut": "{{agent}} n’est pas connecté. Connectez-vous, puis réessayez.",
+        "signIn": "Se connecter",
+        "signInAgent": "Se connecter à {{agent}}",
+        "signInToGenerate": "Connectez-vous pour générer…",
         "usageLimit": "{{agent}} a atteint sa limite d’utilisation. Réessayez plus tard.",
         "noImage": "{{agent}} n’a pas créé d’image. Essayez de reformuler votre description.",
         "timedOut": "{{agent}} a mis trop de temps. Réessayez.",
@@ -31925,6 +31958,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé",
       "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
     }
   }

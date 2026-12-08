@@ -43,7 +43,6 @@
 2 src/main/browser/cookies/chromium/chromium-cookie-path.ts
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts
-1 src/main/browser/cookies/sources/browser-cookie-detection.ts
 1 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
 1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
 11 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
@@ -80,7 +79,6 @@
 1 src/main/claude-accounts/runtime-auth/runtime-paths.ts
 7 src/main/claude-accounts/sign-in/claude-account-folder.ts
 3 src/main/claude/agent-view/agent-view-install.ts
-3 src/main/claude/configuration/claude-folder-trust-file.ts
 1 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
 3 src/main/claude/hooks/statusline-install.ts
@@ -220,7 +218,6 @@
 5 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/git/source-control/ignores/huge-folder-ignore.ts
-3 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/github/client/check/check-job-log-cache-retention-child.mjs
 1 src/main/google/google-pdf-text-client.ts
 3 src/main/google/google-setup-runs.ts
@@ -242,7 +239,6 @@
 4 src/main/ipc/diagnostics.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-canary-directory.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
-4 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-canary.ts
 1 src/main/ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch.ts
 3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
 1 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts

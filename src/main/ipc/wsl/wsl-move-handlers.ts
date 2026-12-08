@@ -144,7 +144,7 @@ function registerWslMoveDriverHandlers(
       return (
         refuseNewMove(event) ??
         (parsed && driverDeps
-          ? runTrackedWslMove(driverDeps(), (deps) => moveProjectsToWslHost(deps, parsed))
+          ? runTrackedWslMove(driverDeps(), 'user', (deps) => moveProjectsToWslHost(deps, parsed))
           : invalidRequest())
       )
     }
@@ -201,8 +201,14 @@ function registerWslMoveUseHereHandler(
           : []
       return runTrackedWslMoveUndo(
         () => performance.now(),
-        () =>
-          releaseWslMovedProjectHere(getUserDataPath(), ref, unsavedWorkspaceIds, createUndoPorts)
+        (noteMove) =>
+          releaseWslMovedProjectHere(
+            getUserDataPath(),
+            ref,
+            unsavedWorkspaceIds,
+            createUndoPorts,
+            noteMove
+          )
       )
     }
   )

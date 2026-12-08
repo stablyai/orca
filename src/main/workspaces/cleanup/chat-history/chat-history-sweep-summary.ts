@@ -27,6 +27,9 @@ export type ChatHistorySweepSummary = {
   deleted: number
   failed: number
   freedBytes: number
+  listMs: number
+  transcriptsMs: number
+  continued: boolean
   kept: ChatHistorySweepKeptCounts
   codexReconciliation?: WorkspaceCleanupCodexReconciliationSummary
 }
@@ -60,6 +63,8 @@ export function buildChatHistorySweepSummary(input: {
   resumedElsewhere: number
   unreadable: number
   codexKept?: CodexRolloutDeleteKeptCounts
+  listMs?: number
+  transcriptsMs?: number
 }): ChatHistorySweepSummary {
   const { codexKept, groupKept } = input
   return {
@@ -67,6 +72,9 @@ export function buildChatHistorySweepSummary(input: {
     deleted: input.transcripts.deleted,
     failed: input.transcripts.failed,
     freedBytes: input.transcripts.freedBytes,
+    listMs: input.listMs ?? 0,
+    transcriptsMs: input.transcriptsMs ?? 0,
+    continued: input.transcripts.resumeAfter !== undefined,
     kept: {
       ...groupKept,
       stillAllowedFalse: groupKept.stillAllowedFalse + (codexKept?.stillAllowedFalse ?? 0),
@@ -103,6 +111,9 @@ export function logChatHistorySweepSummary(summary: ChatHistorySweepSummary): vo
     deleted: summary.deleted,
     failed: summary.failed,
     freedBytes: summary.freedBytes,
+    listMs: summary.listMs,
+    transcriptsMs: summary.transcriptsMs,
+    continued: summary.continued,
     kept: nonZero,
     ...(summary.codexReconciliation ? { codexReconciliation: summary.codexReconciliation } : {})
   })

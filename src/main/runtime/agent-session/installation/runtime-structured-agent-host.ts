@@ -26,6 +26,8 @@ import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../sess
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { liveProviderAccountHomes } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
 import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
 import {
   hostShellEnvironment,
@@ -185,6 +187,9 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
               store.updateSettings?.(patch)
             },
             rateLimits: this.accounts.usageRateLimits(),
+            liveAccountHomes: () =>
+              liveProviderAccountHomes(getStructuredAgentSessionHost(), provider),
+            markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),
             now: Date.now,
             launchEnv: () => ({
               ...process.env,

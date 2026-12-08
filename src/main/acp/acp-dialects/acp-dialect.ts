@@ -1,6 +1,9 @@
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 import type { AgentSessionAccountKind } from '../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionContextUsed
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -152,6 +155,11 @@ export type AcpDialectNotification =
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
       usage?: AgentSessionContextUsage
+      /** A model response completed; see `usageAwaitsResponse`. */
+      responded?: true
+      /** Used count from a completed response's billing; applies only while the session has never
+       *  reported `usage.used`. */
+      billedUsed?: AgentSessionContextUsed
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
       child?: AcpChildSessionReport
@@ -241,6 +249,9 @@ export type AcpDialect = {
   /** Each model step ends with `usage_update` before any tool calls it requested; a later step in
    *  the same prompt after a visible reply with no tool call marks an in-turn wakeup boundary. */
   usageEndsModelStep?: true
+  /** The used count omits the system prompt until the session's first model response, so it is
+   *  held back until one completes. */
+  usageAwaitsResponse?: true
   /** An `in_progress` execute call still open when later planner output arrives in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
@@ -326,11 +337,14 @@ export type AcpDialect = {
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
+  /** Context the agent reports in the prompt result's `_meta`. */
+  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */
   compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
-  /** Compaction's `usage_update` reports the summarization call, not the compacted context. */
+  /** Usage reported during a compaction (its `usage_update` or the dialect's own count) is not the
+   *  compacted context's. */
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
@@ -364,6 +378,9 @@ export type AcpDialect = {
   /** The agent runs slash commands named mid-prompt; this keeps Orca's prepended context from
    *  naming one, leaving the person's own words as sent. */
   escapeContextCommands?(text: string): string
+  /** The agent joins a prompt's text blocks with nothing between them, so Orca ends each one that
+   *  another follows with a break. */
+  gluesTextBlocks?: true
   /** The agent advertises image prompts but drops image blocks, so images go as file references. */
   dropsPromptImages?: true
   /** Hide these commands and reject command-only prompts before dispatch. */
@@ -382,6 +399,8 @@ export type AcpDialect = {
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
+  structuredPlanTasks?: true
 }
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
