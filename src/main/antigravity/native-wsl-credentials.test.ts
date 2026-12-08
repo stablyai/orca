@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -66,6 +66,7 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
   return {
     backend,
     live,
+    dir,
     files: () => readdir(dir),
     cutStdin: () => {
       stdin = ''
@@ -120,6 +121,18 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     }
   )
 
+  it('drops temp and link copies a killed switch left behind', async () => {
+    const guest = await guestHome(OLD)
+    const stale = ['.antigravity-oauth-token.AbC123', '.antigravity-oauth-token.AbC123.link']
+    for (const name of stale) {
+      await writeFile(join(guest.dir, name), NEW, { mode: 0o600 })
+      await utimes(join(guest.dir, name), new Date(0), new Date(0))
+    }
+
+    expect((await guest.backend.read())?.contents).toBe(OLD)
+    expect(await guest.files()).toEqual(['antigravity-oauth-token'])
+  })
+
   it('reports a switch stopped right after the link as published', async () => {
     const guest = await guestHome(OLD, {
       ln: `"$real" "$@" || exit\nfor a; do last=$a; done\n[ "$last" != "$ORCA_TEST_LIVE" ] || ! once || kill -TERM $PPID`
@@ -160,6 +173,11 @@ it.each([
     result: { code: 0, stdout: '', timedOut: false },
     // The distro is running for the guest write and has stopped by the readback.
     stopsAfterWrite: true
+  },
+  {
+    when: 'the guest shell is killed',
+    result: { code: 137, stdout: '', timedOut: false },
+    stopsAfterWrite: false
   },
   {
     when: 'the guest write is cut off by the timeout',
