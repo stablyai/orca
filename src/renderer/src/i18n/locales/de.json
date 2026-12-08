@@ -1878,7 +1878,6 @@
       "description": "Dein KI-Teammitglied mit Namen, Gedächtnis und Automatisierungen.",
       "slackConnected": "Verbunden",
       "permissionSameAsChats": "Wie bei Chats",
-      "permissionSameAsChatsDescription": "Startet wie jeder neue Chat, mit deiner Chat-Berechtigungseinstellung.",
       "enable": "Bots aktivieren",
       "enableDescription": "Zeigt Bots auf diesem Computer an, auch Bots auf deinen Servern, und lässt die Bots dieses Computers Nachrichten annehmen und Automatisierungen ausführen. Wenn du das ausschaltest, werden sie ausgeblendet; ihre Ordner, ihr Gedächtnis und ihre Chats bleiben erhalten.",
       "slackStatus": {
@@ -24156,9 +24155,6 @@
           "deleteDescription": "„Löschen“ entfernt den Arbeitsbereich und seinen Ordner.",
           "archive": "Archivieren",
           "delete": "Löschen",
-          "matchesCount": "Trifft derzeit auf {{count}} Arbeitsbereiche zu",
-          "hideMatches": "Ausblenden",
-          "showMatches": "Anzeigen",
           "merged": "Gemergte Arbeitsbereiche löschen",
           "mergedDescription": "Der Pull Request ist gemergt und alles im Arbeitsbereich ist darin enthalten.",
           "unchanged": "Unveränderte Arbeitsbereiche löschen",
@@ -24171,8 +24167,6 @@
           "orchestrationWorkersDescription": "Arbeitsbereiche, die ein Orchestrierungs-Worker verwendet hat, sobald der Koordinator ihn freigegeben hat.",
           "inactiveDescription_one": "Seit 1 Tag keine Aktivität.",
           "inactiveDescription_other": "Seit {{count}} Tagen keine Aktivität.",
-          "matchesCount_one": "Trifft derzeit auf 1 Arbeitsbereich zu",
-          "matchesCount_other": "Trifft derzeit auf {{count}} Arbeitsbereiche zu",
           "checking": "Es wird geprüft, welche Arbeitsbereiche die Regel erfüllen…",
           "checkFailed": "Es konnte nicht geprüft werden, welche Arbeitsbereiche die Regel erfüllen."
         },
@@ -24320,8 +24314,7 @@
         },
         "pinAndKeep": {
           "description": "Ausgewählte Arbeitsbereiche werden angeheftet, wenn du bestätigst. Angeheftete Arbeitsbereiche sind von der automatischen Bereinigung ausgenommen, bis du die Anheftung aufhebst.",
-          "named": "{{name}} anheften und behalten",
-          "label": "Anheften und behalten"
+          "named": "{{name}} anheften und behalten"
         },
         "chatHistory": {
           "title": "Chatverlauf"
@@ -24346,8 +24339,6 @@
         "workspaceCleanup": {
           "title": "Bereinigung von Arbeitsbereichen",
           "description": "Regeln nur für {{name}}. „Globale Einstellung verwenden“ folgt Einstellungen / Bereinigung von Arbeitsbereichen.",
-          "usingGlobal": "Globale Einstellung: {{rules}}",
-          "globalDefault": "Globaler Standard: {{rules}}",
           "useGlobal": "Globale Einstellung verwenden",
           "off": "Aus",
           "custom": "Benutzerdefiniert",

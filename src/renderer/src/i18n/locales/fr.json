@@ -1540,7 +1540,6 @@
       "description": "Votre coéquipier IA avec un nom, une mémoire et des automatisations.",
       "slackConnected": "Connecté",
       "permissionSameAsChats": "Comme les chats",
-      "permissionSameAsChatsDescription": "Démarre comme tout nouveau chat, selon votre réglage d'autorisation des chats.",
       "enable": "Activer les bots",
       "enableDescription": "Affiche les bots sur cet ordinateur, y compris ceux de vos serveurs, et permet aux bots de cet ordinateur de recevoir des messages et d'exécuter des automatisations. Les désactiver les masque ; leurs dossiers, leur mémoire et leurs chats restent en place.",
       "slackStatus": {
@@ -24169,9 +24168,6 @@
           "deleteDescription": "La suppression retire l'espace de travail et son dossier.",
           "archive": "Archiver",
           "delete": "Supprimer",
-          "matchesCount": "Correspond actuellement à {{count}} espaces de travail",
-          "hideMatches": "Masquer",
-          "showMatches": "Afficher",
           "merged": "Supprimer les espaces de travail fusionnés",
           "mergedDescription": "La pull request est fusionnée et tout le contenu de l'espace de travail y figure.",
           "unchanged": "Supprimer les espaces de travail inchangés",
@@ -24185,9 +24181,6 @@
           "inactiveDescription_one": "Aucune activité depuis {{count}} jour.",
           "inactiveDescription_other": "Aucune activité depuis {{count}} jours.",
           "inactiveDescription_many": "Aucune activité depuis {{count}} jours.",
-          "matchesCount_one": "Correspond actuellement à {{count}} espace de travail",
-          "matchesCount_other": "Correspond actuellement à {{count}} espaces de travail",
-          "matchesCount_many": "Correspond actuellement à {{count}} espaces de travail",
           "checking": "Recherche des espaces de travail correspondants…",
           "checkFailed": "Impossible de vérifier quels espaces de travail correspondent."
         },
@@ -24345,8 +24338,7 @@
         },
         "pinAndKeep": {
           "description": "Les espaces de travail sélectionnés seront épinglés lorsque vous confirmerez. Les espaces de travail épinglés sont exclus du nettoyage automatique jusqu'à ce que vous les désépingliez.",
-          "named": "Épingler et conserver {{name}}",
-          "label": "Épingler et conserver"
+          "named": "Épingler et conserver {{name}}"
         },
         "chatHistory": {
           "title": "Historique des chats"
@@ -24371,8 +24363,6 @@
         "workspaceCleanup": {
           "title": "Nettoyage des espaces de travail",
           "description": "Règles pour {{name}} uniquement. « Utiliser les règles globales » suit Paramètres / Nettoyage des espaces de travail.",
-          "usingGlobal": "Règles globales utilisées : {{rules}}",
-          "globalDefault": "Valeur globale par défaut : {{rules}}",
           "useGlobal": "Utiliser les règles globales",
           "off": "Désactivé",
           "custom": "Personnalisé",
