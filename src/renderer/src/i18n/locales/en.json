@@ -29839,7 +29839,8 @@
       "emptyNote": "Let people reach {{name}} in Slack, GitHub and Linear, and let it work in your Google and other apps.",
       "add": "Add",
       "needYou_one": "{{count}} needs you",
-      "needYou_other": "{{count}} need you"
+      "needYou_other": "{{count}} need you",
+      "addAnotherServer": "Add another server"
     },
     "files": {
       "tab": "Files"
@@ -31809,7 +31810,8 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
-        "intercom": "Search conversations, contacts and articles"
+        "intercom": "Search conversations, contacts and articles",
+        "discord": "Channels, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -32176,7 +32178,8 @@
       "eventsChat": "{{source}} events need Orca Cloud sign-in. I’ll save this rule once you’re in.",
       "webhooksHostChat": "Webhooks need {{host}} signed in to Orca Cloud. I’ll make it once it is.",
       "eventsHostChat": "{{source}} events need {{host}} signed in to Orca Cloud. I’ll save this rule once it is.",
-      "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet."
+      "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet.",
+      "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue."
     },
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
@@ -32800,7 +32803,8 @@
     "offline": "Offline",
     "discord": {
       "connect": {
-        "linked": "Discord linked."
+        "linked": "Discord linked.",
+        "waiting": "Finish linking Discord in your browser…"
       },
       "errors": {
         "off": "Discord isn’t available yet.",
@@ -32817,7 +32821,39 @@
         "signedOut": "Sign in to Orca Cloud to connect Discord.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
       },
-      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue."
+      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue.",
+      "setup": {
+        "title": "Add {{name}} to Discord",
+        "workspaceCap": "{{name}} is using {{used}} of {{limit}} connector workspace slots across Linear, GitHub, and Discord (Discord also uses 1 slot for direct messages). Remove a workspace before adding another server.",
+        "isOn": "{{name}} is in Discord",
+        "connectTitle": "Connect Discord",
+        "checking": "Checking Discord…",
+        "close": "Close",
+        "retry": "Try again",
+        "tryIt": "Try it in any channel Orca can see",
+        "doneNote": "Only you can ask {{name}} right now. Add people or Discord roles anytime in Connectors.",
+        "finish": "Done",
+        "copyInvite": "Copy invite link",
+        "inviteNoteUntil": "Works once, until {{time}}. Orca leaves any unrecognized server automatically.",
+        "stillWaiting": "Still waiting for Discord install…",
+        "waitingInstall": "Finish adding Orca to your server in Discord…",
+        "newLink": "Get a new link",
+        "step1Title": "Link your Discord account",
+        "step1Desc": "Sign in with Discord in your own browser so Orca knows which Discord account owns {{name}}. This step is personal and cannot be shared.",
+        "step2Title": "Add to Discord",
+        "step2Desc": "Install the Orca app into a server, or share a one-time invite with a server admin.",
+        "existingServers": "Already installed in",
+        "addToServer": "Add",
+        "step2InviteHint": "Installs the Orca app only — never links anyone’s Discord account. Approve it yourself or send this one-time invite to a server admin.",
+        "preparingLink": "Preparing invite link…",
+        "back": "Back",
+        "cancel": "Cancel",
+        "addToDiscord": "Add to Discord",
+        "linkButton": "Link Discord"
+      },
+      "connection": {
+        "installedBy": "installed by {{name}}"
+      }
     }
   },
   "plugins": {
