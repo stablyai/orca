@@ -305,4 +305,19 @@ describe('Keep My Edits on a dirty model', () => {
     expect(useAppStore.getState().editorDrafts[a]).toBe(TYPED)
     expect(panel.result.current.fileContents[a]?.content).toBe(EXTERNAL)
   })
+
+  it('still moves the baseline when a pane refuses to commit its pending input', async () => {
+    type(a, MINE)
+    changeOnDisk(a)
+    const unregister = registerPendingEditorFlush(a, () => {
+      throw new Error('Resolve the pending CSV cell edit before saving.')
+    })
+    await keepEdits(a)
+    unregister()
+
+    expect(stored(a).externalMutation).toBeUndefined()
+    expect(stored(a).isDirty).toBe(true)
+    expect(useAppStore.getState().editorDrafts[a]).toBe(MINE)
+    expect(panel.result.current.fileContents[a]?.content).toBe(EXTERNAL)
+  })
 })

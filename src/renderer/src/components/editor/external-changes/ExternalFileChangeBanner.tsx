@@ -115,7 +115,11 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       return
     }
     // A rich editor serializes typing after a delay, and the loaded text below would replace it.
-    flushPendingEditorBuffer(useAppStore.getState(), file.id)
+    try {
+      flushPendingEditorBuffer(useAppStore.getState(), file.id)
+    } catch {
+      // A pane that refuses to commit keeps its input, and the next save reports why.
+    }
     const current = useAppStore.getState()
     const liveFile = current.openFiles.find((openFile) => openFile.id === file.id)
     // Only stamp if dismissal still stands; newer conflicts and completed saves own the baseline.
