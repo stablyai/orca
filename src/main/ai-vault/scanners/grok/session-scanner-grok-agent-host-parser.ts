@@ -24,9 +24,9 @@ export async function parseGrokAgentHostSessionFile(
       state.consumeLine(line)
       await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
     }
-    return state.finalize(platform)
   } finally {
     lines.close()
     input.destroy()
   }
+  return state.finalize(platform)
 }
