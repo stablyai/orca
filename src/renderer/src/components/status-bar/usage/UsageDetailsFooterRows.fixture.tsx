@@ -12,7 +12,6 @@ import {
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
-import { USAGE_ROSTER_FOOTER_ROW_CLASS } from './UsageDetailsSubmenu'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'
 
 const NOW = Date.now()
@@ -65,14 +64,14 @@ function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
             align="start"
             side="bottom"
             variant="picker"
-            className="w-[340px] overflow-hidden p-0"
+            className="w-[340px] overflow-hidden"
           >
             <div className="px-3.5 py-2.5 text-[13px] text-muted-foreground">
               Cursor · Not configured
             </div>
             <div className="border-t border-border/70" />
             <DropdownMenuSub open={subOpen}>
-              <DropdownMenuSubTrigger hideChevron className={USAGE_ROSTER_FOOTER_ROW_CLASS}>
+              <DropdownMenuSubTrigger variant="roster-row" hideChevron>
                 Usage details
                 <ChevronRight size={14} className="text-muted-foreground" />
               </DropdownMenuSubTrigger>
@@ -91,7 +90,7 @@ function FooterRowsFixture({ subOpen }: { subOpen: boolean }) {
                 />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuItem className={USAGE_ROSTER_FOOTER_ROW_CLASS}>
+            <DropdownMenuItem variant="roster-row">
               Manage Accounts…
               <ChevronRight size={14} className="text-muted-foreground" />
             </DropdownMenuItem>
