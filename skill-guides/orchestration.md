@@ -31,6 +31,9 @@ argv, not from a numeric `reasoning_effort`: that number is not on a 0–100 sca
 `ORCA` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+Open a bundled reference with `ORCA skills get orchestration --reference <name>`.
+Reference names below are CLI selectors, not files next to the installed skill.
+
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
@@ -54,7 +57,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load
-  `references/parallel-start.md` for the POSIX and PowerShell forms.
+  the `parallel-start` reference for the POSIX and PowerShell forms.
   Then **end your turn**. "Report back" and
   "tell me when it's done" still mean end your turn; Orca wakes you and you
   report then.
@@ -81,11 +84,11 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - Pick the machine before you start when the user named another machine for
   this project, now or earlier in this Run, when the work is for another
   project, or when your workspace has no project: load
-  `references/placement-and-remote.md` ("Which machine"). Otherwise your
+  the `placement-and-remote` reference ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
 - Add `--model` only if the user named one.
 - If `worker-start` fails, do not rerun it; read `failedStage` and load
-  `references/recovery-and-cleanup.md`.
+  the `recovery-and-cleanup` reference.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
   in any state. A finished or closed worker gets it as a follow-up Task and
@@ -93,7 +96,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   Add --interrupt to stop a busy worker's current turn so the message is its next input; if that worker can't be interrupted it arrives as normal mail, and the receipt says which.
   If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
   `dispatch_inactive`, start new work there with `worker-start --on <server>`
-  (load `references/placement-and-remote.md` first).
+  (load the `placement-and-remote` reference first).
 - Bots: status never wakes. A bot's `--type status` to another bot or to its
   own other chat goes on an item, and the other bot reads it there. To answer a
   bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make
@@ -171,19 +174,19 @@ gap or contradiction.
 
 Silence, a timeout, or `unverifiable` liveness alone never proves exit or authorizes
 autonomous recovery. For explicit user cancellation or assignment abandonment,
-load `references/recovery-and-cleanup.md`: requesting a guarded stop or fencing an
+load the `recovery-and-cleanup` reference: requesting a guarded stop or fencing an
 assignment does not prove its agent stopped.
 
 ## References
 
-`ORCA skills get orchestration --reference references/<file>.md`
+List names with `ORCA skills get orchestration --references`.
 
-| Situation                                                                 | Reference                            |
-| ------------------------------------------------------------------------- | ------------------------------------ |
-| Task DAGs, several Runs                                                   | `references/coordinator-loop.md`     |
-| Another project or machine, child worktrees, SSH, WSL, a connected server | `references/placement-and-remote.md` |
-| Group messages                                                            | `references/messaging-and-gates.md`  |
-| A failed or unknown worker; retry, stop, reset                            | `references/recovery-and-cleanup.md` |
-| How a worker ends: settled, ended, destroyed                              | `references/worker-teardown.md`      |
-| Several independent workers at once                                       | `references/parallel-start.md`       |
-| Custom argv or terminal layout                                            | `references/low-level-topology.md`   |
+| Situation                                                                 | Reference name         |
+| ------------------------------------------------------------------------- | ---------------------- |
+| Task DAGs, several Runs                                                   | `coordinator-loop`     |
+| Another project or machine, child worktrees, SSH, WSL, a connected server | `placement-and-remote` |
+| Group messages                                                            | `messaging-and-gates`  |
+| A failed or unknown worker; retry, stop, reset                            | `recovery-and-cleanup` |
+| How a worker ends: settled, ended, destroyed                              | `worker-teardown`      |
+| Several independent workers at once                                       | `parallel-start`       |
+| Custom argv or terminal layout                                            | `low-level-topology`   |
