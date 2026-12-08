@@ -195,15 +195,13 @@ export function prepareBotWorkerMailReceipt(
         const rows = acceptedRows(result).flatMap((row) => {
           const address = string(row.to_handle)
           const id = string(row.id)
-          const resolved =
-            address && !address.startsWith('run:')
-              ? workerForAddress(runtime, db, address)
-              : undefined
           const recipient = peerMail
             ? peerRecipient
-            : address?.startsWith('run:')
+            : address && !address.startsWith('dispatch:')
               ? (id && readWorkerMailRecipient(result, id)) || remoteTarget
-              : (resolved ?? target)
+              : address
+                ? workerForAddress(runtime, db, address)
+                : target
           return recipient && isOwnWorker(recipient) ? [{ row, recipient }] : []
         })
         if (!rows.length) {

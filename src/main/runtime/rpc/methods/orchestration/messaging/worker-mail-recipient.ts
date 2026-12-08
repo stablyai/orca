@@ -34,15 +34,15 @@ export function workerForAddress(
   return worker.id
 }
 
-function captureRunWorkerRecipients<T>(
+function captureWorkerRecipients<T>(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  hasRunRecipient: boolean,
+  hasMutableRecipient: boolean,
   insert: () => T,
   rows: (value: T) => readonly { id: string; to_handle: string }[]
 ): { value: T; evidence: object } {
-  const recipients: Record<string, string> = {}
-  if (!hasRunRecipient) {
+  const recipients: Record<string, string | null> = {}
+  if (!hasMutableRecipient) {
     return { value: insert(), evidence: {} }
   }
   try {
@@ -53,16 +53,14 @@ function captureRunWorkerRecipients<T>(
   try {
     const value = insert()
     for (const row of rows(value)) {
-      if (!row.to_handle.startsWith('run:')) {
+      if (row.to_handle.startsWith('dispatch:')) {
         continue
       }
       try {
-        const worker = workerForAddress(runtime, db, row.to_handle)
-        if (worker) {
-          recipients[row.id] = worker
-        }
+        recipients[row.id] = workerForAddress(runtime, db, row.to_handle) ?? null
       } catch {
         // Mail delivery must not depend on optional receipt evidence.
+        recipients[row.id] = null
       }
     }
     db.db.exec('RELEASE worker_mail_recipient')
@@ -86,10 +84,10 @@ export function insertWorkerMailMessage(
   { runtime, db, captureWorkerMailRecipients }: WorkerMailCapture,
   message: MessageInsert
 ) {
-  return captureRunWorkerRecipients(
+  return captureWorkerRecipients(
     runtime,
     db,
-    captureWorkerMailRecipients && message.to.startsWith('run:'),
+    captureWorkerMailRecipients && !message.to.startsWith('dispatch:'),
     () => db.insertMessage(message),
     (row) => [row]
   )
@@ -99,10 +97,10 @@ export function insertWorkerMailMessages(
   { runtime, db, captureWorkerMailRecipients }: WorkerMailCapture,
   messages: MessageInsert[]
 ) {
-  return captureRunWorkerRecipients(
+  return captureWorkerRecipients(
     runtime,
     db,
-    captureWorkerMailRecipients && messages.some((message) => message.to.startsWith('run:')),
+    captureWorkerMailRecipients && messages.some((message) => !message.to.startsWith('dispatch:')),
     () => db.insertMessages(messages),
     (rows) => rows
   )

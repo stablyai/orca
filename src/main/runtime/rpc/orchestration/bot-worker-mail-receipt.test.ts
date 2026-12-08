@@ -300,6 +300,39 @@ it('records only accepted mail to this bot’s worker, once across replay and re
   })
   expect(JSON.stringify(groupShown)).not.toContain('__orcaWorkerMail')
 
+  const paneNew = 'tab_new:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    handle === 'term_run_a'
+      ? paneA
+      : handle === 'term_run_b'
+        ? paneB
+        : handle === 'term_new'
+          ? paneNew
+          : null
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: group routing reads only handles and workspace IDs.
+  const terminals = {
+    terminals: [
+      { handle: 'term_own', worktreeId: 'worker' },
+      { handle: 'term_new', worktreeId: 'worker' }
+    ]
+  } as unknown as Awaited<ReturnType<typeof runtime.listTerminals>>
+  vi.spyOn(runtime, 'listTerminals').mockResolvedValue(terminals)
+  const worktreeSend = {
+    to: '@worktree:worker',
+    subject: 'Workspace mail',
+    body: 'Keep the original audience.'
+  }
+  await expect(call('worktree-retry', 'orchestration.send', worktreeSend)).resolves.toMatchObject({
+    ok: true,
+    result: { recipients: 2 }
+  })
+  worker(SESSION, 'term_new', 'Later worker')
+  await expect(call('worktree-retry', 'orchestration.send', worktreeSend)).resolves.toMatchObject({
+    ok: true,
+    result: { mutation: { replayed: true } }
+  })
+
   await chat.restartHostProcess()
   setStructuredAgentSessionHost(chat.host)
   const journal = await readTestHostJournal(chat.host, SESSION)
@@ -317,69 +350,79 @@ it('records only accepted mail to this bot’s worker, once across replay and re
     'Review the parser'
   ])
   expect(groupCards.every((card) => card.body === 'Keep the recipients.')).toBe(true)
-  expect(cards.filter((card) => card.subject !== 'Group retry')).toEqual([
+  expect(cards.filter((card) => card.subject === 'Workspace mail')).toEqual([
     {
       recipient: 'Review the parser',
       type: 'status',
-      subject: 'Next',
-      body: 'Proceed with the fix.'
-    },
-    {
-      recipient: 'Review the parser',
-      type: 'status',
-      subject: 'Long subject '.repeat(40).slice(0, 300),
-      body: '',
-      truncated: true
-    },
-    {
-      recipient: 'Review the parser',
-      type: 'status',
-      subject: 'Next',
-      body: 'Continue the side chat work.'
-    },
-    {
-      recipient: 'Review the parser',
-      type: 'status',
-      subject: 'Group',
-      body: 'Continue the review.'
-    },
-    {
-      recipient: 'Review the parser',
-      type: 'status',
-      subject: 'Group',
-      body: 'Continue the review.'
-    },
-    {
-      recipient: 'Review the parser',
-      type: 'reply',
-      subject: 'Re: Question',
-      body: 'Yes, use the existing branch.'
-    },
-    {
-      recipient: 'Remote review',
-      type: 'status',
-      subject: 'Remote',
-      body: 'Check the server.'
-    },
-    {
-      recipient: 'Remote review',
-      type: 'status',
-      subject: 'Remote nested',
-      body: 'Check the nested run.'
-    },
-    {
-      recipient: 'Review the parser',
-      type: 'status',
-      subject: 'Retry',
-      body: 'Keep the receipt.'
-    },
-    {
-      recipient: 'Original coordinator',
-      type: 'status',
-      subject: 'Run mail',
-      body: 'Continue the review.'
+      subject: 'Workspace mail',
+      body: 'Keep the original audience.'
     }
   ])
+  expect(cards.filter((card) => !['Group retry', 'Workspace mail'].includes(card.subject))).toEqual(
+    [
+      {
+        recipient: 'Review the parser',
+        type: 'status',
+        subject: 'Next',
+        body: 'Proceed with the fix.'
+      },
+      {
+        recipient: 'Review the parser',
+        type: 'status',
+        subject: 'Long subject '.repeat(40).slice(0, 300),
+        body: '',
+        truncated: true
+      },
+      {
+        recipient: 'Review the parser',
+        type: 'status',
+        subject: 'Next',
+        body: 'Continue the side chat work.'
+      },
+      {
+        recipient: 'Review the parser',
+        type: 'status',
+        subject: 'Group',
+        body: 'Continue the review.'
+      },
+      {
+        recipient: 'Review the parser',
+        type: 'status',
+        subject: 'Group',
+        body: 'Continue the review.'
+      },
+      {
+        recipient: 'Review the parser',
+        type: 'reply',
+        subject: 'Re: Question',
+        body: 'Yes, use the existing branch.'
+      },
+      {
+        recipient: 'Remote review',
+        type: 'status',
+        subject: 'Remote',
+        body: 'Check the server.'
+      },
+      {
+        recipient: 'Remote review',
+        type: 'status',
+        subject: 'Remote nested',
+        body: 'Check the nested run.'
+      },
+      {
+        recipient: 'Review the parser',
+        type: 'status',
+        subject: 'Retry',
+        body: 'Keep the receipt.'
+      },
+      {
+        recipient: 'Original coordinator',
+        type: 'status',
+        subject: 'Run mail',
+        body: 'Continue the review.'
+      }
+    ]
+  )
 })
 
 it('keeps a replay bound to the original chat epoch', () => {

@@ -17,7 +17,7 @@ export function readPeerWorkerMailEvidence(value: unknown): string | undefined {
   return typeof dispatchId === 'string' && dispatchId ? dispatchId : undefined
 }
 
-export function workerMailRecipientEvidence(recipients: Record<string, string>): object {
+export function workerMailRecipientEvidence(recipients: Record<string, string | null>): object {
   return Object.keys(recipients).length ? { [RECIPIENTS]: recipients } : {}
 }
 
