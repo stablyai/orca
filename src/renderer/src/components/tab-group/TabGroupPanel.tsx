@@ -25,6 +25,7 @@ import { isSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-command-editor-presence'
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
+import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
@@ -213,7 +214,12 @@ export default function TabGroupPanel({
       data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
-      onPointerDown={focusGroup}
+      onPointerDown={(event) => {
+        // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
+        if (!isFocusKeepingPress(event.target)) {
+          focusGroup()
+        }
+      }}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
       onFocusCapture={focusGroup}
     >

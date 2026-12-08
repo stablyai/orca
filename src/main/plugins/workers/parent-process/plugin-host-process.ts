@@ -196,8 +196,13 @@ export async function startPluginWorker(
       } else if (event?.event === WORKER_EVENTS.log) {
         log(event.payload.level, event.payload.message)
       } else if (event?.event === WORKER_EVENTS.fatal) {
-        fail(new Error(`${tag} worker crashed: ${event.payload.error}`))
-        rejectAllPending(`${tag} worker crashed: ${event.payload.error}`)
+        const reason = `${tag} worker crashed: ${event.payload.error}`
+        // fail() only reaches a startup caller; after readiness the plugin log is the only record.
+        if (settled) {
+          log('error', reason)
+        }
+        fail(new Error(reason))
+        rejectAllPending(reason)
         child.kill('SIGKILL')
       }
     })

@@ -4,9 +4,9 @@ import { Moon, Unplug } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { useAppStore } from '@/store'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -118,7 +118,10 @@ export function BotAvatarStatusBadge({
   if (status === null || !hasAvatarStatusBadge({ status, sleeping })) {
     return null
   }
-  const label = getWorktreeStatusLabel(status) || status
+  const label =
+    status === 'inactive'
+      ? t('bots.row.paused', 'Paused')
+      : getWorktreeStatusLabel(status) || status
   const glyph =
     sleeping && QUIET_STATUSES.has(status) ? (
       <Moon className="size-3 text-muted-foreground" />

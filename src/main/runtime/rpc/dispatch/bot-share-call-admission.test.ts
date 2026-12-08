@@ -807,6 +807,7 @@ describe('the share guard', () => {
         'agentSessionAttachment.uploadAppend',
         'agentSessionAttachment.uploadCommit',
         'agentSessionAttachment.uploadStart',
+        'agentSessionAttachment.uploadStream',
         'bots.agentChoices',
         'bots.avatar.read',
         'bots.chat.open',
