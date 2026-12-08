@@ -8,7 +8,7 @@
 
 ### Prerequisites
 
-- An Orca build with the Feishu / Lark connector allowlist flag enabled for your account.
+- An Orca desktop or paired server build with local Feishu / Lark support (on by default; no Orca Cloud sign-in required).
 - A **Feishu (中国大陆)** or **Lark (International)** account with the mobile app installed for QR scanning.
 - At least one group chat (for `@mention` and thread tests) and optionally a teammate to verify `Who can ask`.
 
@@ -47,7 +47,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 ### 准备工作
 
-- 已开启 Feishu / Lark 连接器测试白名单的 Orca 版本。
+- 支持本地飞书 / Lark 连接器的 Orca 版本（默认开启，无需登录 Orca Cloud）。
 - 已安装 **飞书** 手机客户端（用于扫码创建应用）。连接飞书无需 VPN，Orca 直接从本机连接 `open.feishu.cn`。
 - 一个测试群组（可选邀请一位同事验证「谁可以提问」权限控制）。
 

@@ -3,11 +3,15 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '../bots/bot.test-fixture'
+import type { RpcContext } from '../runtime/rpc/core'
+import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'
+import type { LarkHostService } from './lark-host-service'
 import { installLarkHost } from './lark-host-install'
 
 const requireFromHere = createRequire(import.meta.url)
 
-describe('installLarkHost (switch OFF dark & free)', () => {
+describe('installLarkHost (zero startup cost when no Lark app is configured)', () => {
   const dirs: string[] = []
 
   afterEach(() => {
@@ -16,27 +20,43 @@ describe('installLarkHost (switch OFF dark & free)', () => {
     }
   })
 
-  it('creates no SQLite file and loads neither LarkHostService nor @larksuiteoapi/node-sdk while switch is OFF', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'lark-switch-off-'))
+  it('loads neither LarkHostService nor @larksuiteoapi/node-sdk and touches no state file when no record has a Lark app', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-idle-startup-'))
     dirs.push(dir)
 
     const loadService = vi.fn(async () => import('./lark-host-service'))
     const instances: unknown[] = []
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
 
     const installed = installLarkHost({
       deps: {
         userDataPath: dir,
-        getBots: () => [],
+        getBots: () => [bot],
         seam: () => null,
         host: () => ({})
       },
       onInstance: (service) => instances.push(service),
-      isEnabled: () => false,
       loadService
     })
 
-    const ensured = await installed.ensureStarted()
-    expect(ensured).toBeNull()
+    // Startup and reading state with zero configured apps must not load Lark modules or create files.
+    const stateMethod = BOT_LARK_METHODS[0]!
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for bots.lark.state idle check.
+    const ctx = {
+      runtime: {
+        bots: { list: () => [bot] },
+        larkHost: null,
+        ensureLarkHost: installed.ensureStarted
+      }
+    } as unknown as RpcContext
+    expect(stateMethod.name).toBe('bots.lark.state')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrowed from BOT_LARK_METHODS union to bots.lark.state handler.
+    const callState = stateMethod.handler as unknown as (
+      params: undefined,
+      context: RpcContext
+    ) => Promise<unknown>
+    expect(await callState(undefined, ctx)).toEqual({ ok: true, value: { apps: [] } })
+
     expect(loadService).not.toHaveBeenCalled()
     expect(instances).toEqual([])
     expect(existsSync(join(dir, 'lark-state.json'))).toBe(false)
@@ -46,5 +66,46 @@ describe('installLarkHost (switch OFF dark & free)', () => {
     ).toBe(false)
 
     installed.stop()
+  })
+
+  it('activates lazily at startup only when a configured Lark app exists', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-configured-startup-'))
+    dirs.push(dir)
+
+    const start = vi.fn(async () => undefined)
+    const stop = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only implements lifecycle methods called by installLarkHost.
+    const fakeService = { start, stop } as unknown as LarkHostService
+    const FakeCtor = vi.fn(function () {
+      return fakeService
+    })
+    const loadService = vi.fn(async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: constructor stub returns fakeService for installLarkHost.
+      LarkHostService: FakeCtor as unknown as new () => LarkHostService
+    }))
+    const instances: unknown[] = []
+    const configuredBot = makeTestBot({
+      id: 'bot-scout',
+      name: 'Scout',
+      larkApps: [{ appId: 'cli_a1b2c3d4e5f60001', region: 'feishu' }]
+    })
+
+    const installed = installLarkHost({
+      deps: {
+        userDataPath: dir,
+        getBots: () => [configuredBot],
+        seam: () => null,
+        host: () => ({})
+      },
+      onInstance: (service) => instances.push(service),
+      loadService
+    })
+
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1))
+    expect(loadService).toHaveBeenCalledTimes(1)
+    expect(instances).toEqual([fakeService])
+
+    installed.stop()
+    expect(stop).toHaveBeenCalledTimes(1)
   })
 })

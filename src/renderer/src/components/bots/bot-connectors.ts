@@ -9,7 +9,6 @@ import { Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
-import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
 import {
   botDiscordServers,
@@ -73,20 +72,15 @@ export function useBotConnectorAvailable(
   const linear = useBotLinear(hostId)
   const github = useBotGitHub(hostId)
   const discord = useBotDiscord(hostId)
-  const lark = useBotLark(hostId)
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
-    discord: discord.status === 'ready' && discord.discord.allowed,
-    lark: lark.status === 'ready'
+    discord: discord.status === 'ready' && discord.discord.allowed
   }
   return (connector) =>
     connector.available &&
     connector.add === 'link' &&
-    (connector.id === 'linear' ||
-    connector.id === 'github' ||
-    connector.id === 'discord' ||
-    connector.id === 'lark'
+    (connector.id === 'linear' || connector.id === 'github' || connector.id === 'discord'
       ? cloudOn[connector.id]
       : true)
 }

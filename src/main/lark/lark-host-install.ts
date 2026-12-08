@@ -1,6 +1,6 @@
-// Lazy host installer for Feishu/Lark: imports zero SDK modules and opens zero SQLite files while OFF.
+// Lazy host installer for Feishu/Lark: loads zero SDK/service modules and opens zero files until a Lark app is configured or setup starts.
 import type { LarkHostService, LarkHostServiceDeps } from './lark-host-service'
-import { larkConnectorOn, onLarkConnectorSwitched } from './lark-switch'
+import { larkConnectorOn } from './lark-switch'
 
 export type InstallLarkHostOptions = {
   deps: LarkHostServiceDeps
@@ -54,18 +54,8 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     return activating
   }
 
-  const unwatch = onLarkConnectorSwitched((on) => {
-    if (on) {
-      void activate()
-    } else if (instance) {
-      const current = instance
-      instance = null
-      options.onInstance(null)
-      current.stop()
-    }
-  })
-
-  if (isEnabled()) {
+  const hasConfiguredApps = options.deps.getBots().some((b) => (b.larkApps?.length ?? 0) > 0)
+  if (isEnabled() && hasConfiguredApps) {
     void activate()
   }
 
@@ -73,7 +63,6 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
     ensureStarted: activate,
     stop: () => {
       stopped = true
-      unwatch()
       if (instance) {
         const current = instance
         instance = null

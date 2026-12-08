@@ -18,7 +18,6 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { larkConnectorOn } from '../../../lark/lark-switch'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
@@ -37,14 +36,19 @@ import { defineMethod } from '../core'
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
 
+function hasConfiguredLarkApp(context: RpcContext): boolean {
+  return context.runtime.bots.list().some((entry) => (entry.larkApps?.length ?? 0) > 0)
+}
+
 async function withHost<T>(
   context: RpcContext,
   run: (host: LarkHostService) => Promise<ConnectorLarkResult<T>>
 ): Promise<ConnectorLarkResult<T>> {
-  if (!larkConnectorOn() || !context.runtime.larkHost) {
+  const host = context.runtime.larkHost ?? (await context.runtime.ensureLarkHost?.()) ?? null
+  if (!host) {
     return fail(BOT_LARK_OFF)
   }
-  return run(context.runtime.larkHost)
+  return run(host)
 }
 
 export const BOT_LARK_METHODS = [
@@ -53,8 +57,14 @@ export const BOT_LARK_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     params: null,
-    handler: (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
-      withHost(ctx, async (host) => ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) }))
+    handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> => {
+      if (!ctx.runtime.larkHost && !hasConfiguredLarkApp(ctx)) {
+        return ok({ apps: [] })
+      }
+      return withHost(ctx, async (host) =>
+        ok({ apps: (await host.listAppStates()).map(toLarkAppStatus) })
+      )
+    }
   }),
   defineMethod({
     name: 'bots.lark.startQr',

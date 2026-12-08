@@ -105,7 +105,6 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   afterEach(async () => {
-    delete process.env.ORCA_TEST_LARK_CONNECTOR
     if (previousSecretStore) {
       Object.defineProperty(globalThis, SECRET_STORE_SLOT, previousSecretStore)
     } else {
@@ -116,33 +115,44 @@ describe('BOT_LARK_METHODS', () => {
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('returns BOT_LARK_OFF for all 10 methods when the switch is off', async () => {
-    const sampleParams: Record<string, unknown> = {
-      'bots.lark.state': null,
-      'bots.lark.startQr': { botId: 'bot-scout', region: 'feishu' },
-      'bots.lark.pollQr': { sessionId: 'sess-1' },
-      'bots.lark.cancelQr': { sessionId: 'sess-1' },
-      'bots.lark.connectManual': {
-        botId: 'bot-scout',
-        region: 'feishu',
-        appId: APP_ID,
-        appSecret: APP_SECRET
-      },
-      'bots.lark.completePairing': { appId: APP_ID },
-      'bots.lark.checkApproval': { appId: APP_ID },
-      'bots.lark.people': { appId: APP_ID, query: '' },
-      'bots.lark.disconnect': { botId: 'bot-scout', appId: APP_ID },
-      'bots.lark.exportDiagnostics': { appId: APP_ID }
-    }
-    expect(BOT_LARK_METHODS).toHaveLength(10)
-    for (const method of BOT_LARK_METHODS) {
-      const res = await callMethod(method.name, sampleParams[method.name], ctx)
-      expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
-    }
+  it('returns empty state without booting a lazy host when no apps are configured, and boots on demand for setup', async () => {
+    const ensureLarkHost = vi.fn(async () => host)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext for lazy-boot test.
+    const lazyCtx = {
+      runtime: {
+        bots: ctx.runtime.bots,
+        larkHost: null,
+        ensureLarkHost
+      }
+    } as unknown as RpcContext
+
+    expect(await callMethod('bots.lark.state', null, lazyCtx)).toEqual({
+      ok: true,
+      value: { apps: [] }
+    })
+    expect(ensureLarkHost).not.toHaveBeenCalled()
+
+    expect(await callMethod('bots.lark.cancelQr', { sessionId: 'sess-lazy' }, lazyCtx)).toEqual({
+      ok: true,
+      value: undefined
+    })
+    expect(ensureLarkHost).toHaveBeenCalledTimes(1)
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext without host installer.
+    const noHostCtx = {
+      runtime: {
+        bots: ctx.runtime.bots,
+        larkHost: null,
+        ensureLarkHost: null
+      }
+    } as unknown as RpcContext
+    expect(await callMethod('bots.lark.cancelQr', { sessionId: 'sess-none' }, noHostCtx)).toEqual({
+      ok: false,
+      error: BOT_LARK_OFF
+    })
   })
 
   it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     let pollCalls = 0
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
       const form = new URLSearchParams(String(init?.body ?? ''))
@@ -252,7 +262,6 @@ describe('BOT_LARK_METHODS', () => {
   })
 
   it('connects manually with owner/org names, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
-    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
     await host.start()
 
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
