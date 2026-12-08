@@ -129,7 +129,23 @@ describe('native journal reader selection and fallback', () => {
     rustChild.emit('message', refusal)
     expect(messages.at(-1)).toEqual(refusal)
     expect(nodeSpawnCount).toBe(0)
+
+    // Find folds text with the app's Markdown pipeline, which only Node has.
+    const find = {
+      id: 3,
+      operation: { kind: 'point', request: { operation: { kind: 'find-texts' } } }
+    }
+    worker.postMessage(find)
+    worker.postMessage(find)
+    expect(rustChild.sent).toHaveLength(2)
+    expect(nodeWorker.sent).toEqual([find, find])
+    expect(nodeSpawnCount).toBe(1)
+    const seen = messages.length
+    nodeWorker.emit('message', { type: 'ready' })
+    nodeWorker.emit('message', { type: 'point', id: 3 })
+    expect(messages.slice(seen)).toEqual([{ type: 'point', id: 3 }])
     await worker.terminate()
+    expect(nodeWorker.terminated).toBe(true)
   })
 })
 

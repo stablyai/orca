@@ -110,12 +110,6 @@ export const POINT_CONSUMER_OPERATIONS = [
     { after: { itemId: 'orca:msg-c1', sequence: 1, sequenceIndex: 0, ordinal: 1, revision: 1 } },
     'sess-cons'
   ),
-  pt(
-    'find-texts',
-    { itemIds: ['orca:msg-c1', 'asst-c1', 'orca:msg-c2', 'absent'], foldedQuery: 'world' },
-    'sess-cons'
-  ),
-  pt('find-texts', { itemIds: ['visible'], foldedQuery: 'text' }, 'sess-a'),
   pt('naming-prompt', {}, 'sess-cons'),
   pt('naming-prompt', { hostStartedAt: 500 }, 'sess-cons'),
   pt('naming-prompt', { hostStartedAt: 5000 }, 'sess-cons'),
@@ -126,6 +120,26 @@ export const POINT_CONSUMER_OPERATIONS = [
   pt(
     'operation-window',
     { anchors: { operationIds: ['msg-c1'], throughAnchoredTurns: true } },
+    'sess-cons'
+  ),
+  pt(
+    'operation-window',
+    { anchors: { itemIds: ['turn-c1-row'], throughAnchoredTurns: true } },
+    'sess-cons'
+  ),
+  pt(
+    'operation-window',
+    { anchors: { itemIds: ['orca:msg-c1'], throughAnchoredTurns: true } },
+    'sess-cons'
+  ),
+  pt(
+    'operation-window',
+    { anchors: { itemIds: ['asst-c1'], throughAnchoredTurns: true } },
+    'sess-cons'
+  ),
+  pt(
+    'operation-window',
+    { anchors: { itemIds: ['orca:msg-c2'], throughAnchoredTurns: true } },
     'sess-cons'
   ),
   pt('operation-window', { anchors: { latestTurns: 1, indexedOnly: true } }, 'sess-cons'),

@@ -2,12 +2,11 @@ use crate::database_read::{index_exists, table_exists};
 use crate::database_read::{req_i64, req_str};
 use crate::ipc::ReadError;
 use crate::journal_item::{
-    canonical_item_id, hydrate_stored_item_value, hydrate_text_tail, shortened_json_sql,
-    submission_key, JOURNAL_READER_REPLY_BYTE_LIMIT,
+    canonical_item_id, hydrate_stored_item_value, shortened_json_sql, submission_key,
+    JOURNAL_READER_REPLY_BYTE_LIMIT,
 };
 use crate::journal_rules::{
     first_structured_prompt, is_root_item, parse_json_str, read_turn, slice_utf16,
-    strip_sent_image_prompt_markers, took_over_prompt,
 };
 use crate::point_inputs::query_submission_by_id;
 use crate::point_items::{context_head, read_source_items_slice, visible_item};
@@ -16,11 +15,6 @@ use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 
 const JOURNAL_FIND_ROWS_PAGE: usize = 1024;
-const JOURNAL_FIND_TEXTS_PAGE: usize = 128;
-const FIND_PAGE_SOURCE_BYTES: usize = 8 * 1024 * 1024;
-const FIND_PAGE_REPLY_BYTES: usize = JOURNAL_READER_REPLY_BYTE_LIMIT / 4;
-const FIND_SINGLE_SOURCE_BYTES: usize = JOURNAL_READER_REPLY_BYTE_LIMIT;
-const FIND_SINGLE_REPLY_BYTES: usize = (3 * JOURNAL_READER_REPLY_BYTE_LIMIT) / 4;
 const SEARCHABLE_SQL: &str = "hidden=0 AND kind='message' AND root=1 AND subagent_row=0
   AND message_role IN ('user','assistant')
   AND COALESCE(lifecycle_state,'') NOT IN ('running','pending') AND live_work=0";
@@ -42,7 +36,6 @@ pub fn read_consumer_or_find(
 ) -> Result<Value, ReadError> {
     match kind {
         "find-rows" => read_find_rows(conn, session, epoch, op),
-        "find-texts" => read_find_texts(conn, session, epoch, op),
         "naming-prompt" => read_naming_prompt(conn, session, epoch, op),
         "automation-run" => read_automation_run(conn, session, epoch, op),
         "bot-memory-sources" => read_bot_memory_sources(conn, session, epoch, op),
@@ -162,539 +155,6 @@ fn read_find_rows(
         "rows": rows,
         "done": done,
     }))
-}
-
-fn read_find_texts(
-    conn: &Connection,
-    session: &str,
-    epoch: &str,
-    op: &Value,
-) -> Result<Value, ReadError> {
-    let item_ids = op["itemIds"]
-        .as_array()
-        .ok_or_else(|| ReadError::Message("itemIds must be an array".to_owned()))?;
-    let folded_query = op["foldedQuery"].as_str().unwrap_or("");
-    let tail_table = table_exists(conn, "journal_text_tail")?;
-    let tail_bytes = if tail_table {
-        "+ COALESCE((SELECT SUM(octet_length(text)) FROM journal_text_tail AS tail
-          WHERE tail.session_id=item.session_id AND tail.epoch=item.epoch
-          AND tail.item_id=item.item_id), 0)"
-    } else {
-        ""
-    };
-    let size_sql = format!(
-        "SELECT revision, octet_length(payload_json) {tail_bytes} AS bytes
-         FROM journal_items AS item WHERE session_id=? AND epoch=? AND item_id=? AND {SEARCHABLE_SQL}"
-    );
-    let mut size_stmt = conn.prepare_cached(&size_sql)?;
-    let mut payload_stmt = conn.prepare_cached(
-        "SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?",
-    )?;
-
-    let mut texts = Vec::new();
-    let mut consumed = 0usize;
-    let mut source_bytes = 0usize;
-    let mut reply_bytes = 2 * epoch.encode_utf16().count() + 256;
-
-    for id_val in item_ids.iter().take(JOURNAL_FIND_TEXTS_PAGE) {
-        let Some(item_id) = id_val.as_str() else {
-            consumed += 1;
-            continue;
-        };
-        let header: Option<(i64, i64)> = size_stmt
-            .query_row(params![session, epoch, item_id], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .optional()?;
-        let Some((revision, bytes_i64)) = header else {
-            consumed += 1;
-            continue;
-        };
-        let bytes = bytes_i64.max(0) as usize;
-        let entry_bytes = 2 * item_id.encode_utf16().count() + 128;
-        let large = bytes > FIND_PAGE_SOURCE_BYTES;
-        let reply_limit = if texts.is_empty() {
-            FIND_SINGLE_REPLY_BYTES
-        } else {
-            FIND_PAGE_REPLY_BYTES
-        };
-        if !texts.is_empty() && (large || reply_bytes + entry_bytes + 2 * bytes > reply_limit) {
-            break;
-        }
-        if reply_bytes + entry_bytes > reply_limit {
-            if consumed == 0 {
-                return Err(ReadError::Message(
-                    "Journal Find row identity exceeds the page budget".to_owned(),
-                ));
-            }
-            break;
-        }
-        if source_bytes > 0 && source_bytes + bytes > FIND_PAGE_SOURCE_BYTES {
-            break;
-        }
-        let folded_opt = if bytes <= FIND_SINGLE_SOURCE_BYTES {
-            let raw: Option<String> = payload_stmt
-                .query_row(params![session, epoch, item_id], |r| r.get(0))
-                .optional()?;
-            match raw {
-                Some(r) => Some(fold_find_text(conn, session, epoch, &r)?),
-                None => Some(String::new()),
-            }
-        } else {
-            None
-        };
-        source_bytes += bytes;
-        reply_bytes += entry_bytes;
-        if let Some(ref text) = folded_opt {
-            let text_bytes = 2 * text.encode_utf16().count();
-            if reply_bytes + text_bytes <= reply_limit {
-                texts.push(json!({ "itemId": item_id, "revision": revision, "text": text }));
-                reply_bytes += text_bytes;
-            } else {
-                let count = scan_find_matches(text, folded_query);
-                texts.push(json!({ "itemId": item_id, "revision": revision, "count": count }));
-            }
-        } else {
-            texts.push(json!({ "itemId": item_id, "revision": revision, "count": Value::Null }));
-        }
-        consumed += 1;
-        if large || reply_bytes > FIND_PAGE_REPLY_BYTES {
-            break;
-        }
-    }
-
-    Ok(json!({
-        "kind": "find-texts",
-        "epoch": epoch,
-        "consumed": consumed,
-        "texts": texts,
-    }))
-}
-
-fn scan_find_matches(folded_text: &str, folded_query: &str) -> usize {
-    if folded_query.is_empty() {
-        return 0;
-    }
-    let mut count = 0usize;
-    let mut offset = 0usize;
-    while let Some(pos) = folded_text[offset..].find(folded_query) {
-        count += 1;
-        offset += pos + folded_query.len();
-    }
-    count
-}
-
-fn fold_find_text(
-    conn: &Connection,
-    session: &str,
-    epoch: &str,
-    payload: &str,
-) -> Result<String, ReadError> {
-    let parsed = parse_json_str(payload)?;
-    let hydrated = hydrate_text_tail(conn, session, epoch, parsed)?;
-    let Some(source) = extract_find_source(&hydrated) else {
-        return Ok(String::new());
-    };
-    let extracted = extract_markdown_find_text(&source);
-    Ok(extracted.to_lowercase())
-}
-
-fn extract_find_source(item: &Value) -> Option<String> {
-    let body = item.get("body")?;
-    if body.get("kind").and_then(Value::as_str) != Some("message") {
-        return None;
-    }
-    let role = body.get("role").and_then(Value::as_str)?;
-    if role != "user" && role != "assistant" {
-        return None;
-    }
-    if body["command"]["idle"].as_bool() == Some(true)
-        || (role == "user"
-            && (body["orcaNotice"].as_str() == Some("card-answer")
-                || (body["origin"].as_str() == Some("automation-run")
-                    && body["automationRun"]["runId"].is_string())))
-        || body.get("toolAdded").is_some_and(|v| !v.is_null())
-    {
-        return None;
-    }
-    // Check noise on user messages with plain text
-    let mut blocks = if let Some(tp) = took_over_prompt(body) {
-        vec![json!({ "type": "text", "text": tp })]
-    } else if let Some(arr) = body.get("blocks").and_then(Value::as_array) {
-        arr.clone()
-    } else {
-        let t = body.get("text").and_then(Value::as_str)?;
-        vec![json!({ "type": "text", "text": t })]
-    };
-    blocks.retain(|b| !is_wordless_or_turn_start(b));
-    let mut has_tool = false;
-    let mut prose = Vec::new();
-    for b in &blocks {
-        match b.get("type").and_then(Value::as_str) {
-            Some("tool-call" | "tool-result") => has_tool = true,
-            Some("subagent-group" | "background-task") => {}
-            Some("text") => prose.push(b.clone()),
-            _ => {}
-        }
-    }
-    if role == "user" && !has_tool {
-        let joined: String = prose
-            .iter()
-            .filter_map(|b| b.get("text").and_then(Value::as_str))
-            .collect::<Vec<_>>()
-            .join("")
-            .trim()
-            .to_owned();
-        if is_harness_injected_text(&joined) {
-            return None;
-        }
-    }
-    let shortened = item.get("shortened").and_then(Value::as_bool) == Some(true);
-    let display = if let Some(from) = body.get("from").filter(|v| v.is_object()) {
-        extract_orchestration_display(&blocks, from, shortened)
-    } else {
-        None
-    };
-    let text = if let Some(d) = display {
-        d
-    } else {
-        let mut parts = Vec::new();
-        for b in &prose {
-            if let Some(t) = b.get("text").and_then(Value::as_str) {
-                if !t.is_empty() {
-                    parts.push(t);
-                }
-            }
-        }
-        let joined = parts.join("\n\n");
-        let cleaned = strip_sent_image_prompt_markers(&joined, 0);
-        if role == "user" {
-            cleaned
-        } else {
-            strip_visual_directive_lines(&cleaned)
-        }
-    };
-    if text.trim().is_empty() {
-        None
-    } else {
-        Some(text)
-    }
-}
-
-fn is_wordless_or_turn_start(block: &Value) -> bool {
-    let t = block.get("type").and_then(Value::as_str);
-    if t == Some("provider-turn-start") {
-        return true;
-    }
-    if t == Some("text") && block.get("providerFrame").is_some_and(|v| !v.is_null()) {
-        return block
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .is_empty();
-    }
-    false
-}
-
-fn is_harness_injected_text(text: &str) -> bool {
-    let head: String = text.trim_start().chars().take(256).collect();
-    let lower = head.to_ascii_lowercase();
-    for prefix in [
-        "<channel source=",
-        "[request interrupted",
-        "a message arrived from ",
-        "another claude session sent a message",
-        "no response requested.",
-        "caveat: the messages below were generated by the user while running local commands",
-        "this session is being continued from a previous conversation",
-    ] {
-        if lower.starts_with(prefix) {
-            return true;
-        }
-    }
-    if let Some(rest) = lower.strip_prefix('<') {
-        let tag: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
-            .collect();
-        if matches!(
-            tag.as_str(),
-            "agent-message"
-                | "bash-input"
-                | "bash-stderr"
-                | "bash-stdout"
-                | "command-args"
-                | "command-message"
-                | "command-name"
-                | "cross-session-message"
-                | "fork-boilerplate"
-                | "local-command-caveat"
-                | "local-command-stderr"
-                | "local-command-stdout"
-                | "mcp-polling-update"
-                | "mcp-resource-update"
-                | "system-reminder"
-                | "task-notification"
-                | "teammate-message"
-                | "user-memory-input"
-                | "user-prompt-submit-hook"
-        ) {
-            return true;
-        }
-    }
-    false
-}
-
-fn extract_orchestration_display(
-    blocks: &[Value],
-    from: &Value,
-    _shortened: bool,
-) -> Option<String> {
-    let msg_kind = from["orchestration"]["message"].as_str()?;
-    if msg_kind != "task" {
-        return None;
-    }
-    let texts: Vec<&str> = blocks
-        .iter()
-        .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
-        .filter_map(|b| b.get("text").and_then(Value::as_str))
-        .collect();
-    if texts.len() != 1 {
-        return None;
-    }
-    let text = texts[0];
-    let marker = "\n---\n";
-    text.find(marker)
-        .map(|i| text[i + marker.len()..].to_owned())
-}
-
-fn strip_visual_directive_lines(text: &str) -> String {
-    if !text.contains("::orca-visual{") && !text.contains("::orca-webhook{") {
-        return text.to_owned();
-    }
-    let mut kept = Vec::new();
-    let mut in_fence = false;
-    for line in text.split('\n') {
-        let trimmed = line.trim();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-        }
-        if !in_fence
-            && (trimmed.starts_with("::orca-visual{") || trimmed.starts_with("::orca-webhook{"))
-        {
-            continue;
-        }
-        kept.push(line);
-    }
-    kept.join("\n").trim().to_owned()
-}
-
-fn extract_markdown_find_text(md: &str) -> String {
-    let mut out: Vec<String> = Vec::new();
-    let mut fence: Option<(char, usize, bool)> = None;
-    let mut code_buf = String::new();
-    for raw_line in md.split('\n') {
-        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        if let Some((fch, flen, is_math)) = fence {
-            let t = line.trim_start();
-            let count = t.chars().take_while(|&c| c == fch).count();
-            if count >= flen && t[count * fch.len_utf8()..].trim().is_empty() {
-                if !is_math {
-                    out.push(std::mem::take(&mut code_buf));
-                } else {
-                    code_buf.clear();
-                }
-                fence = None;
-                continue;
-            }
-            if !is_math {
-                code_buf.push_str(line);
-                code_buf.push('\n');
-            }
-            continue;
-        }
-        let t = line.trim_start();
-        if t.starts_with("```") || t.starts_with("~~~") {
-            let fch = t.chars().next().unwrap_or('`');
-            let count = t.chars().take_while(|&c| c == fch).count();
-            let info = t[count * fch.len_utf8()..].trim();
-            if !(fch == '`' && info.contains('`')) {
-                let is_math = info.eq_ignore_ascii_case("math");
-                fence = Some((fch, count, is_math));
-                code_buf.clear();
-                continue;
-            }
-        }
-        if t.starts_with("$$") && t.len() > 2 && t[2..].trim().is_empty() {
-            fence = Some(('$', 2, true));
-            continue;
-        }
-        let mut stripped = line.trim_start_matches([' ', '>']);
-        if let Some(after_hash) = stripped.strip_prefix('#') {
-            let more = after_hash.trim_start_matches('#');
-            if more.starts_with(' ') || more.is_empty() {
-                stripped = more.trim_start();
-            }
-        } else if let Some(rest) = strip_list_marker(stripped) {
-            stripped = rest;
-        }
-        if stripped.is_empty()
-            || (stripped.len() >= 3
-                && (stripped.bytes().all(|b| b == b'-' || b == b' ')
-                    || stripped.bytes().all(|b| b == b'*' || b == b' ')
-                    || stripped.bytes().all(|b| b == b'_' || b == b' ')))
-        {
-            continue;
-        }
-        collect_inline_find_segments(stripped, &mut out);
-    }
-    if let Some((_, _, is_math)) = fence {
-        if !is_math && !code_buf.is_empty() {
-            out.push(code_buf);
-        }
-    }
-    out.join("\0")
-}
-
-fn strip_list_marker(line: &str) -> Option<&str> {
-    if let Some(rest) = line
-        .strip_prefix("- ")
-        .or_else(|| line.strip_prefix("* "))
-        .or_else(|| line.strip_prefix("+ "))
-    {
-        if let Some(task) = rest
-            .strip_prefix("[ ] ")
-            .or_else(|| rest.strip_prefix("[x] "))
-            .or_else(|| rest.strip_prefix("[X] "))
-        {
-            return Some(task);
-        }
-        return Some(rest);
-    }
-    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
-    if digits > 0 && digits <= 9 {
-        let after = &line[digits..];
-        if let Some(rest) = after
-            .strip_prefix(". ")
-            .or_else(|| after.strip_prefix(") "))
-        {
-            return Some(rest);
-        }
-    }
-    None
-}
-
-fn collect_inline_find_segments(s: &str, out: &mut Vec<String>) {
-    let bytes = s.as_bytes();
-    let mut i = 0usize;
-    let mut cur = String::new();
-    let flush = |cur: &mut String, out: &mut Vec<String>| {
-        if !cur.trim().is_empty() {
-            out.push(std::mem::take(cur));
-        } else {
-            cur.clear();
-        }
-    };
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            let next = s[i + 1..].chars().next().unwrap();
-            if next.is_ascii_punctuation() {
-                cur.push(next);
-                i += 1 + next.len_utf8();
-                continue;
-            }
-        }
-        if bytes[i] == b'`' {
-            let ticks = bytes[i..].iter().take_while(|&&b| b == b'`').count();
-            let start = i + ticks;
-            if let Some(end_rel) = find_closing_ticks(&s[start..], ticks) {
-                flush(&mut cur, out);
-                let code = s[start..start + end_rel].trim().to_owned();
-                out.push(code);
-                i = start + end_rel + ticks;
-                continue;
-            }
-        }
-        if bytes[i] == b'$' {
-            let dbl = i + 1 < bytes.len() && bytes[i + 1] == b'$';
-            let opener = if dbl { 2 } else { 1 };
-            if let Some(end_rel) = s[i + opener..].find(if dbl { "$$" } else { "$" }) {
-                let inner = &s[i + opener..i + opener + end_rel];
-                if dbl || (!inner.is_empty() && !inner.starts_with(' ') && !inner.ends_with(' ')) {
-                    flush(&mut cur, out);
-                    i = i + opener + end_rel + opener;
-                    continue;
-                }
-            }
-        }
-        if bytes[i] == b'!' && i + 1 < bytes.len() && bytes[i + 1] == b'[' {
-            if let Some(close_br) = s[i + 2..].find(']') {
-                let after = i + 2 + close_br + 1;
-                if after < bytes.len() && bytes[after] == b'(' {
-                    if let Some(close_p) = s[after + 1..].find(')') {
-                        i = after + 1 + close_p + 1;
-                        continue;
-                    }
-                }
-            }
-        }
-        if bytes[i] == b'[' {
-            if let Some(close_br) = s[i + 1..].find(']') {
-                let label = &s[i + 1..i + 1 + close_br];
-                let after = i + 1 + close_br + 1;
-                if after < bytes.len() && bytes[after] == b'(' {
-                    if let Some(close_p) = s[after + 1..].find(')') {
-                        flush(&mut cur, out);
-                        collect_inline_find_segments(label, out);
-                        i = after + 1 + close_p + 1;
-                        continue;
-                    }
-                }
-            }
-        }
-        let mut matched_delim = false;
-        for delim in ["***", "___", "**", "__", "~~", "*", "_"] {
-            if s[i..].starts_with(delim) {
-                let rest = &s[i + delim.len()..];
-                if let Some(end_rel) = rest.find(delim) {
-                    if end_rel > 0 {
-                        flush(&mut cur, out);
-                        collect_inline_find_segments(&rest[..end_rel], out);
-                        i = i + delim.len() + end_rel + delim.len();
-                        matched_delim = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if matched_delim {
-            continue;
-        }
-        if i < bytes.len() {
-            let ch = s[i..].chars().next().unwrap();
-            cur.push(ch);
-            i += ch.len_utf8();
-        }
-    }
-    flush(&mut cur, out);
-}
-
-fn find_closing_ticks(s: &str, count: usize) -> Option<usize> {
-    let bytes = s.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'`' {
-            let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
-            if run == count {
-                return Some(i);
-            }
-            i += run;
-        } else {
-            i += 1;
-        }
-    }
-    None
 }
 
 fn read_naming_prompt(
@@ -2172,15 +1632,14 @@ fn read_operation_window(
     let send_turn_evidence = anchors["sendTurnEvidence"].as_bool() == Some(true);
 
     if bounded
-        && (!item_ids.is_empty()
-            || !turn_ids.is_empty()
+        && (!turn_ids.is_empty()
             || latest_ended
             || latest_turns.is_some()
             || after_sequence.is_some()
             || observed_since.is_some())
     {
         return Err(ReadError::Message(
-            "a window through its anchored turns is anchored by operation ids alone".to_owned(),
+            "a window through its anchored turns is anchored by operation or item ids".to_owned(),
         ));
     }
     let newest_only = !bounded
@@ -2218,7 +1677,23 @@ fn read_operation_window(
         }
         let ids_json = serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_owned());
         let oids_json = serde_json::to_string(&op_ids).unwrap_or_else(|_| "[]".to_owned());
-        let mut init = read_send_heads(
+        let items_json = serde_json::to_string(&item_ids).unwrap_or_else(|_| "[]".to_owned());
+        let mut init = Vec::new();
+        for (column, index) in [
+            ("item_id", "journal_submission_item"),
+            ("provider_item_id", "journal_submission_provider_item"),
+        ] {
+            init.extend(read_send_heads(
+                conn,
+                session,
+                epoch,
+                &format!("AND {column} IN (SELECT value FROM json_each(?))"),
+                &[items_json.clone().into()],
+                Some(index),
+                None,
+            )?);
+        }
+        init.extend(read_send_heads(
             conn,
             session,
             epoch,
@@ -2226,7 +1701,7 @@ fn read_operation_window(
             &[ids_json.into()],
             Some("journal_submission_head"),
             None,
-        )?;
+        )?);
         init.extend(read_send_heads(
             conn,
             session,
@@ -2298,20 +1773,24 @@ fn read_operation_window(
     }
 
     // anchorPositions
+    let mut reaches: Vec<(i64, bool)> = Vec::new();
     let mut item_at_stmt = conn.prepare_cached(
-        "SELECT sequence, opener_item_id FROM journal_items
+        "SELECT sequence, opener_item_id, COALESCE(root AND turn_id NOT NULL, 0) FROM journal_items
          WHERE session_id=? AND epoch=? AND hidden=0 AND item_id=COALESCE(
            (SELECT item_id FROM journal_item_aliases WHERE session_id=? AND epoch=? AND provider_item_id=?), ?)",
     )?;
     let mut anchor_rows: Vec<(i64, Option<String>)> = Vec::new();
     for iid in &item_ids {
-        if let Some(r) = item_at_stmt
+        if let Some((seq, opener, turn)) = item_at_stmt
             .query_row(params![session, epoch, session, epoch, iid, iid], |r| {
-                Ok((r.get(0)?, r.get(1)?))
+                Ok((r.get(0)?, r.get(1)?, r.get::<_, bool>(2)?))
             })
             .optional()?
         {
-            anchor_rows.push(r);
+            if bounded {
+                reaches.push((seq, turn));
+            }
+            anchor_rows.push((seq, opener));
         }
     }
     let mut named_stmt = conn.prepare_cached(
@@ -2376,7 +1855,6 @@ fn read_operation_window(
         anchor_at.push(observed_since_position(conn, session, epoch, since)?);
     }
 
-    let mut reaches: Vec<(i64, bool)> = Vec::new();
     let mut anchored: Vec<i64> = Vec::new();
     let mut opener_seq_stmt = conn.prepare_cached(
         "SELECT sequence FROM journal_items INDEXED BY journal_items_opener

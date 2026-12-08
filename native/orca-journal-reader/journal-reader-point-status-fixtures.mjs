@@ -117,6 +117,70 @@ export function seedPointStatus(db) {
     );
   `)
   seedUnreachedHistory(db)
+  seedQuietAnswer(db, 'sess-quiet-teardown', [
+    ['tool-call', { kind: 'tool-call', name: 'TaskStop', input: {}, state: 'completed' }]
+  ])
+  seedQuietAnswer(db, 'sess-quiet-boundary', [
+    [
+      'status',
+      { kind: 'status', text: '', providerFrame: { provider: 'orca', kind: 'reply-boundary' } }
+    ],
+    ['tool-call', { kind: 'tool-call', name: 'Bash', input: {}, state: 'completed' }]
+  ])
+  seedQuietAnswer(db, 'sess-quiet-work', [
+    ['tool-call', { kind: 'tool-call', name: 'Bash', input: {}, state: 'completed' }]
+  ])
+}
+
+/** A bot turn that answered, did `after`, then ended on the quiet marker. */
+function seedQuietAnswer(db, session, after) {
+  db.prepare(`INSERT INTO journal_chat_state (
+      session_id, workspace_id, epoch, context_boundary, last_sequence, queue_revision, last_activity_at, highest_fence
+    ) VALUES (?, 'ws-1', 'epoch-q', 1, 9, 1, 9000, 20)`).run(session)
+  const insert = db.prepare(`INSERT INTO journal_items (
+      session_id, epoch, item_id, owner_fence, sequence, sequence_index, ordinal, revision,
+      hidden, root, kind, message_role, prompt, turn_id, turn_item_id, turn_scope_kind,
+      turn_marker, assistant_prose, payload_json
+    ) VALUES (?, 'epoch-q', ?, 20, ?, 0, ?, 1, 0, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const message = (role, text) => [
+    'message',
+    { kind: 'message', role, blocks: [{ type: 'text', text }] }
+  ]
+  const rows = [
+    message('user', 'Go'),
+    ['turn', { kind: 'turn', turnId: 't-q', state: 'completed', outcome: 'success' }],
+    message('assistant', 'Report'),
+    ...after,
+    message('assistant', 'NO_REPLY')
+  ]
+  rows.forEach(([kind, body], index) => {
+    const id = `q-${index}`
+    const turnScope = index < 2 ? { kind: 'thread' } : { kind: 'turn', turnItemId: 'q-1' }
+    const turn = kind === 'turn'
+    insert.run(
+      session,
+      id,
+      index + 1,
+      index + 1,
+      kind,
+      body.role ?? null,
+      body.role === 'user' ? 1 : 0,
+      turn ? body.turnId : null,
+      turnScope.turnItemId ?? null,
+      turnScope.kind,
+      turn ? 1 : 0,
+      body.role === 'assistant' ? 1 : 0,
+      JSON.stringify({
+        itemId: id,
+        sequence: index + 1,
+        sequenceIndex: 0,
+        revision: 1,
+        observedAt: index + 1,
+        turnScope,
+        body
+      })
+    )
+  })
 }
 
 /** The newest rows decide every walk, so older unreadable payloads must never be loaded. */
@@ -185,6 +249,20 @@ export const POINT_STATUS_OPERATIONS = [
   pt('status-state', { currentFence: 20 }),
   pt('status-state', { currentFence: 15 }, 'sess-ul'),
   pt('status-state', { currentFence: 20 }, 'sess-lazy'),
+  ...['sess-quiet-teardown', 'sess-quiet-boundary', 'sess-quiet-work'].map((session) =>
+    pt(
+      'observer',
+      {
+        input: {
+          authority: { ...AUTH_STAT, openedThrough: { epoch: 'epoch-q', sequence: 9 } },
+          start: 0,
+          floor: 0,
+          botSession: true
+        }
+      },
+      session
+    )
+  ),
   pt('usage-limit-cut', {}, 'sess-ul'),
   pt('usage-limit-cut-bounded', { maxRows: 10 }, 'sess-ul'),
   pt('usage-limit-cut-bounded', { maxRows: 1 }, 'sess-ul'),

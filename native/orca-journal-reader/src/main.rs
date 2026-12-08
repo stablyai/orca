@@ -1,4 +1,5 @@
 #[cfg(unix)]
+mod bot_quiet_answer;
 mod connector_replies;
 #[cfg(unix)]
 mod database_read;

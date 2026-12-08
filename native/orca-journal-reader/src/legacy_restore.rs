@@ -1752,7 +1752,8 @@ fn row_declares_more(obj: &Map<String, Value>, kind: &str, source_annotations: b
             }) {
                 return true;
             }
-            obj.get("body").is_some_and(item_body_declares_more)
+            obj.get("body")
+                .is_some_and(stored_message_body::item_declares_more)
         }
         "tombstone" => {
             if obj.keys().any(|k| {
@@ -1917,7 +1918,10 @@ fn row_declares_more(obj: &Map<String, Value>, kind: &str, source_annotations: b
                                     }
                                 }
                             }
-                            if mo.get("body").is_some_and(item_body_declares_more) {
+                            if mo
+                                .get("body")
+                                .is_some_and(stored_message_body::item_declares_more)
+                            {
                                 return true;
                             }
                         }
@@ -2113,22 +2117,6 @@ fn known_body_kind(kind: &str) -> bool {
             | "automation-run-not-started"
             | "bot-item-note"
     )
-}
-
-fn item_body_declares_more(body: &Value) -> bool {
-    let Some(o) = body.as_object() else {
-        return false;
-    };
-    let Some(kind) = o.get("kind").and_then(Value::as_str) else {
-        return false;
-    };
-    if !known_body_kind(kind) {
-        return o.get("kind").is_some_and(is_journal_tag);
-    }
-    if kind == "message" {
-        return message_body_declares_more(body);
-    }
-    false
 }
 
 fn message_body_declares_more(body: &Value) -> bool {

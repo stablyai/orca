@@ -76,7 +76,6 @@ pub fn read_point(conn: &Connection, request: &Value) -> Result<Value, ReadError
             | "input-read"
             | "mail-observation"
             | "find-rows"
-            | "find-texts"
             | "naming-prompt"
             | "automation-run"
             | "bot-memory-sources"
@@ -636,7 +635,6 @@ impl Point<'_> {
                 &operation["attempt"],
             )?,
             "find-rows"
-            | "find-texts"
             | "naming-prompt"
             | "automation-run"
             | "bot-memory-sources"

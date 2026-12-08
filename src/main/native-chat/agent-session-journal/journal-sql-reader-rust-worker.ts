@@ -37,6 +37,23 @@ function isJournalReply(value: unknown): value is JournalSqlReaderReply {
   )
 }
 
+// Find text must fold through the app's Markdown pipeline, which Rust cannot reproduce.
+function needsNode(message: unknown): boolean {
+  if (typeof message !== 'object' || message === null || !('operation' in message)) {
+    return false
+  }
+  const { operation } = message
+  if (typeof operation !== 'object' || operation === null || !('request' in operation)) {
+    return false
+  }
+  const { request } = operation
+  if (typeof request !== 'object' || request === null || !('operation' in request)) {
+    return false
+  }
+  const read = request.operation
+  return typeof read === 'object' && read !== null && 'kind' in read && read.kind === 'find-texts'
+}
+
 /**
  * Presents the native reader to ReaderSlot and uses Node on hosts without a native binary.
  */
@@ -190,6 +207,10 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
   }
 
   private sendToRust(message: unknown): void {
+    if (needsNode(message)) {
+      this.nodeSidecar()?.postMessage(message)
+      return
+    }
     if (!this.rust || !this.rust.connected || !isSerializable(message)) {
       return
     }
@@ -200,6 +221,39 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
         this.emit('error', asError(error))
       }
     }
+  }
+
+  private nodeSidecar(): HostedWorkerThread | null {
+    if (this.node) {
+      return this.node
+    }
+    let worker: HostedWorkerThread
+    try {
+      worker = this.spawnNode()
+    } catch (error) {
+      this.emit('error', asError(error))
+      return null
+    }
+    this.node = worker
+    this.applyRef(worker)
+    worker.on('message', (msg: unknown, release?: () => void) => {
+      // The slot already heard 'ready' from Rust.
+      if (!isJournalReply(msg) || msg.type !== 'ready') {
+        this.emit('message', msg, release)
+      }
+    })
+    worker.on('error', (error: unknown) => this.emit('error', error))
+    worker.once('exit', (code: number) => {
+      this.node = null
+      if (!this.terminating) {
+        // Its pending reads are lost, so retire the whole reader.
+        if (this.rust) {
+          void this.stopChild(this.rust)
+        }
+        this.emitExitOnce(code)
+      }
+    })
+    return worker
   }
 
   private applyRef(target: Pick<HostedWorkerThread, 'ref' | 'unref'>): void {

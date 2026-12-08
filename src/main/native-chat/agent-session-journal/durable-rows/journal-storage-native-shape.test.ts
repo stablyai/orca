@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { z } from 'zod'
 import { isJournalOpenUnionFallback } from '../../../../shared/agent-session/journal/agent-session-journal-open-union'
 import { AgentJournalKnownSchemas } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
-import { storedMessageBody } from './journal-storage-schema'
+import { storedItemBody, storedMessageBody } from './journal-storage-schema'
 
 type Shape = string | Record<string, unknown>
 
@@ -64,10 +64,11 @@ function unionShape(schema: z.ZodUnion): Shape {
   return objects.length ? { o: Object.assign({}, ...objects), r: [] } : '_'
 }
 
-it('keeps the native reader message-body shape equal to the Node schemas', async () => {
+it('keeps the native reader body shapes equal to the Node schemas', async () => {
   const shapes = {
     admit: shape(AgentJournalKnownSchemas.bodies[0]),
-    storage: shape(storedMessageBody)
+    storage: shape(storedMessageBody),
+    item: shape(storedItemBody)
   }
   await expect(`${JSON.stringify(shapes)}\n`).toMatchFileSnapshot(
     '../../../../../native/orca-journal-reader/src/stored-message-body.shape'

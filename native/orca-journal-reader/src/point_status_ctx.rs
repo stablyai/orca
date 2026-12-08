@@ -1,3 +1,4 @@
+use crate::bot_quiet_answer::{is_quiet_bot_result, TaskTeardown};
 use crate::database_read::index_exists;
 use crate::database_read::{req_i64, req_str};
 use crate::ipc::ReadError;
@@ -2998,8 +2999,12 @@ fn read_status_state(
     let mut requests = Newest::new(ctx, vec![turns, users_unk, failed])?;
 
     let mut latest_request = Value::Null;
-    while let Some((item, _)) = requests.next(ctx)? {
+    let mut latest_turn_ordinal: Option<(String, i64)> = None;
+    while let Some((item, pos)) = requests.next(ctx)? {
         let iid = item["itemId"].as_str().unwrap_or("");
+        if latest_turn_ordinal.is_none() && item["body"]["kind"].as_str() == Some("turn") {
+            latest_turn_ordinal = Some((iid.to_owned(), pos.ordinal));
+        }
         let sub = ctx
             .input_for_item(iid)?
             .filter(|s| floor == 0 || s["acceptedSequence"].as_i64().unwrap_or(0) > floor);
@@ -3039,74 +3044,15 @@ fn read_status_state(
     }
     let mut quiet_answer = bot_session && is_quiet_bot_result(&assistant);
     if quiet_answer {
-        assistant = String::new();
-        let mut prose_rows = floor_stream(ctx, &prose_preds, floor);
-        while let Some((ref it, ref pos)) = prose_rows.next(ctx)? {
-            if is_command_row_ctx(ctx, it, floor)? {
-                continue;
-            }
-            let prose = root_assistant_prose(it);
-            if !prose.trim().is_empty() && !is_quiet_bot_result(&prose) {
-                assistant = prose;
-                if let Some((ref ar, ar_pos)) = assistant_row {
-                    if ar["turnScope"]["kind"].as_str() == Some("turn")
-                        && it["turnScope"]["kind"].as_str() == Some("turn")
-                        && it["turnScope"]["turnItemId"] == ar["turnScope"]["turnItemId"]
-                    {
-                        let next_turn = ctx.select_items(
-                            false,
-                            &[
-                                "root=1 AND turn_id IS NOT NULL AND queue_command_turn=0",
-                                "(sequence,sequence_index,ordinal)>(?,?,?)",
-                            ],
-                            &[
-                                ar_pos.sequence.into(),
-                                ar_pos.sequence_index.into(),
-                                ar_pos.ordinal.into(),
-                            ],
-                            "INDEXED BY journal_items_teardown_turn",
-                            true,
-                            true,
-                            None,
-                        )?;
-                        let tid = ar["turnScope"]["turnItemId"].as_str().unwrap_or("");
-                        let mut preds = vec![
-                            "root=1 AND kind IN ('tool-call','diff')".to_owned(),
-                            "(sequence,sequence_index,ordinal)>(?,?,?)".to_owned(),
-                            "turn_item_id=?".to_owned(),
-                        ];
-                        let mut p: Vec<rusqlite::types::Value> = vec![
-                            pos.sequence.into(),
-                            pos.sequence_index.into(),
-                            pos.ordinal.into(),
-                            tid.to_owned().into(),
-                        ];
-                        if let Some((_, np)) = next_turn.first() {
-                            preds.push("(sequence,sequence_index,ordinal)<(?,?,?)".to_owned());
-                            p.push(np.sequence.into());
-                            p.push(np.sequence_index.into());
-                            p.push(np.ordinal.into());
-                        }
-                        if floor > 0 {
-                            preds.push("sequence>?".to_owned());
-                            p.push(floor.into());
-                        }
-                        let pred_refs: Vec<&str> = preds.iter().map(String::as_str).collect();
-                        let tools = ctx.select_items(
-                            false,
-                            &pred_refs,
-                            &p,
-                            "INDEXED BY journal_items_status_tool",
-                            true,
-                            false,
-                            None,
-                        )?;
-                        quiet_answer = !tools.is_empty();
-                    }
-                }
-                break;
-            }
-        }
+        // After a bot's quiet answer, its preview is its newest answer that said something.
+        let (prose, still_quiet) = quiet_fallback(
+            ctx,
+            floor,
+            assistant_row.as_ref(),
+            latest_turn_ordinal.as_ref(),
+        )?;
+        assistant = prose;
+        quiet_answer = still_quiet;
     }
     let last_asst_src = if bot_session {
         strip_quiet_bot_marker(&assistant)
@@ -3411,6 +3357,212 @@ fn read_status_state(
 }
 
 /// One newest-first or oldest-first walk; a payload is hydrated only when its row is reached.
+/// The preview prose and whether the answer still reads as quiet.
+fn quiet_fallback(
+    ctx: &mut StatusContext<'_>,
+    floor: i64,
+    assistant_row: Option<&(Value, Pos)>,
+    latest_turn_ordinal: Option<&(String, i64)>,
+) -> Result<(String, bool), ReadError> {
+    let mut fallback = String::new();
+    let mut next_turn: Option<Option<Pos>> = None;
+    let mut boundaries: Option<std::vec::IntoIter<Pos>> = None;
+    let mut boundary: Option<Pos> = None;
+    let mut next_boundary: Option<Pos> = None;
+    let mut prose_rows = floor_stream(
+        ctx,
+        &["root=1 AND message_role='assistant' AND command_entry=0 AND assistant_prose=1"],
+        floor,
+    );
+    while let Some((item, position)) = prose_rows.next(ctx)? {
+        let prose = if is_command_row_ctx(ctx, &item, floor)? {
+            String::new()
+        } else {
+            root_assistant_prose(&item)
+        };
+        if prose.trim().is_empty() || is_quiet_bot_result(&prose) {
+            continue;
+        }
+        if fallback.is_empty() {
+            fallback.clone_from(&prose);
+        }
+        let Some((row, row_pos)) = assistant_row else {
+            break;
+        };
+        let scope = &row["turnScope"];
+        if scope["kind"].as_str() != Some("turn")
+            || item["turnScope"]["kind"].as_str() != Some("turn")
+            || item["turnScope"]["turnItemId"] != scope["turnItemId"]
+        {
+            break;
+        }
+        let turn_item_id = scope["turnItemId"].as_str().unwrap_or("");
+        // Execution turns run serially, even when local commands interleave with an active turn.
+        let next_turn = match next_turn {
+            Some(found) => found,
+            None => {
+                let found = ctx
+                    .select_items(
+                        false,
+                        &[
+                            "root=1 AND turn_id IS NOT NULL AND queue_command_turn=0",
+                            "(sequence,sequence_index,ordinal)>(?,?,?)",
+                        ],
+                        &[
+                            row_pos.sequence.into(),
+                            row_pos.sequence_index.into(),
+                            row_pos.ordinal.into(),
+                        ],
+                        "INDEXED BY journal_items_teardown_turn",
+                        true,
+                        true,
+                        None,
+                    )?
+                    .first()
+                    .map(|(_, pos)| *pos);
+                next_turn = Some(found);
+                found
+            }
+        };
+        let walk = match boundaries.as_mut() {
+            Some(walk) => walk,
+            None => {
+                if !marker_follows_work(ctx, turn_item_id, position, next_turn)? {
+                    return Ok((prose, false));
+                }
+                let after = latest_turn_ordinal
+                    .filter(|(id, _)| id == turn_item_id)
+                    .map(|(_, ordinal)| *ordinal);
+                let walk = boundaries.insert(
+                    reply_boundaries(ctx, turn_item_id, *row_pos, after, floor)?.into_iter(),
+                );
+                boundary = walk.next();
+                if boundary.is_none() {
+                    break;
+                }
+                walk
+            }
+        };
+        // Both walks descend: advance past boundaries after this prose to find the nearest one.
+        while let Some(newer) = boundary.filter(|b| position_key(*b) > position_key(position)) {
+            next_boundary = Some(newer);
+            boundary = walk.next();
+        }
+        if let Some(end) = next_boundary.filter(|b| position_key(*b) > position_key(position)) {
+            if !marker_follows_work(ctx, turn_item_id, position, Some(end))? {
+                return Ok((prose, false));
+            }
+        }
+        if boundary.is_none() {
+            break;
+        }
+    }
+    Ok((fallback, true))
+}
+
+fn position_key(pos: Pos) -> (i64, i64, i64) {
+    (pos.sequence, pos.sequence_index, pos.ordinal)
+}
+
+/// Completed task teardown can follow an answer without turning it into commentary.
+fn marker_follows_work(
+    ctx: &mut StatusContext<'_>,
+    turn_item_id: &str,
+    after: Pos,
+    before: Option<Pos>,
+) -> Result<bool, ReadError> {
+    let mut preds = vec![
+        "root=1 AND kind IN ('tool-call','diff')",
+        "(sequence,sequence_index,ordinal)>(?,?,?)",
+        "turn_item_id=?",
+    ];
+    let mut params: Vec<rusqlite::types::Value> = vec![
+        after.sequence.into(),
+        after.sequence_index.into(),
+        after.ordinal.into(),
+        turn_item_id.to_owned().into(),
+    ];
+    if let Some(before) = before {
+        preds.push("(sequence,sequence_index,ordinal)<(?,?,?)");
+        params.push(before.sequence.into());
+        params.push(before.sequence_index.into());
+        params.push(before.ordinal.into());
+    }
+    let mut tools = ItemStream {
+        limit: 1,
+        ..ctx.item_stream(
+            &preds,
+            &params,
+            "INDEXED BY journal_items_status_tool",
+            false,
+        )
+    };
+    let mut suffix = TaskTeardown::default();
+    let mut any = false;
+    while let Some((item, _)) = tools.next(ctx)? {
+        if !suffix.extend(&item["body"]) {
+            return Ok(true);
+        }
+        any = true;
+    }
+    Ok(any && suffix.is_lookup_only())
+}
+
+/// Positions of this turn's reply boundaries before the answer, newest first.
+fn reply_boundaries(
+    ctx: &StatusContext<'_>,
+    turn_item_id: &str,
+    before: Pos,
+    after_ordinal: Option<i64>,
+    floor: i64,
+) -> Result<Vec<Pos>, ReadError> {
+    let turn_ordinal = match after_ordinal {
+        Some(ordinal) => Some(ordinal),
+        None => ctx
+            .conn
+            .query_row(
+                "SELECT ordinal FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?",
+                params![ctx.session, ctx.epoch, turn_item_id],
+                |r| r.get(0),
+            )
+            .optional()?,
+    };
+    let Some(turn_ordinal) = turn_ordinal else {
+        return Ok(Vec::new());
+    };
+    let mut stmt = ctx.conn.prepare_cached(
+        "SELECT sequence,sequence_index,ordinal FROM journal_items INDEXED BY journal_items_kind
+         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+           AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.provider') END)='orca'
+           AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)='reply-boundary'
+           AND ordinal>=? AND ordinal<=? AND (sequence,sequence_index,ordinal)<(?,?,?)
+           AND (?=0 OR sequence>?)
+         ORDER BY ordinal DESC",
+    )?;
+    let rows = stmt.query_map(
+        params![
+            ctx.session,
+            ctx.epoch,
+            turn_item_id,
+            turn_ordinal,
+            before.ordinal,
+            before.sequence,
+            before.sequence_index,
+            before.ordinal,
+            floor,
+            floor,
+        ],
+        |r| {
+            Ok(Pos {
+                sequence: r.get(0)?,
+                sequence_index: r.get(1)?,
+                ordinal: r.get(2)?,
+            })
+        },
+    )?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 struct ItemStream {
     raw: bool,
     preds: Vec<String>,
@@ -4468,14 +4620,6 @@ fn codex_browser_completion_title(item: &Value) -> bool {
     item["body"]["kind"].as_str() == Some("message")
         && item["body"]["providerFrame"]["provider"].as_str() == Some("codex")
         && item["body"]["providerFrame"]["kind"].as_str() == Some("browser/completion")
-}
-
-fn is_quiet_bot_result(msg: &str) -> bool {
-    let trimmed = msg.trim().trim_matches(|c| matches!(c, '`' | '*' | '_'));
-    trimmed.starts_with("NO_REPLY")
-        && trimmed["NO_REPLY".len()..]
-            .chars()
-            .all(|c| !c.is_whitespace())
 }
 
 fn strip_quiet_bot_marker(msg: &str) -> String {

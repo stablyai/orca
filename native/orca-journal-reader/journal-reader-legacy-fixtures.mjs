@@ -217,6 +217,21 @@ export function seedNewerLegacySession(legacyPath) {
     `INSERT INTO queued_messages (session_id,message_id,position,body_json,fingerprint,created_at,host_instance,state)
      VALUES ('sess-leg-block','q-future',1,?,'fp',1,'h1','waiting')`
   ).run(JSON.stringify(body({ type: 'future-block' })))
+  // The same rule for a body that is not a message.
+  db.prepare("INSERT INTO journal_sessions VALUES ('sess-leg-status', 'ws-1', 'ep-s')").run()
+  db.prepare("INSERT INTO journal_rows VALUES ('sess-leg-status', 'ep-s', 1, 10, ?)").run(
+    JSON.stringify({
+      v: 4,
+      epoch: 'ep-s',
+      seq: 1,
+      fence: 1,
+      ts: 10,
+      kind: 'item',
+      itemId: 'orca:future-status',
+      revision: 1,
+      body: { kind: 'status', text: 'Note', compaction: { futureKey: 1 } }
+    })
+  )
   db.close()
 }
 
@@ -291,6 +306,10 @@ export async function runLegacyFixtures(sendRpc) {
   const block = await sendRpc({ kind: 'conversion-prepare', sessionId: 'sess-leg-block' })
   assert.equal(block.reply.error?.sourceContent, 'journalWrittenByNewerOrca')
   out.push(block.reply)
+
+  const status = await sendRpc({ kind: 'conversion-prepare', sessionId: 'sess-leg-status' })
+  assert.equal(status.reply.error?.sourceContent, 'journalWrittenByNewerOrca')
+  out.push(status.reply)
 
   return out
 }

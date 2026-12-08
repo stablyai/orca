@@ -1,4 +1,4 @@
-//! The Node message-body rules, from the shapes `journal-storage-native-shape.test.ts` writes.
+//! The Node item and message body rules, from the shapes `journal-storage-native-shape.test.ts` writes.
 use serde_json::Value;
 use std::sync::LazyLock;
 
@@ -14,6 +14,11 @@ fn is_tag(value: &Value) -> bool {
 /// True for a key or union tag this build does not declare (`storageVerdict` is `newer`).
 pub fn declares_more(body: &Value) -> bool {
     undeclared(body, &SHAPES["storage"])
+}
+
+/// `declares_more` for an item body of any kind.
+pub fn item_declares_more(body: &Value) -> bool {
+    undeclared(body, &SHAPES["item"])
 }
 
 /// `isAdmissibleAgentJournalMessageBody`.
