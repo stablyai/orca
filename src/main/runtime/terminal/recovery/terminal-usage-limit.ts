@@ -169,24 +169,17 @@ export class TerminalUsageLimit {
         terminal.paneAccount(current) === terminal.hostAccount()
       )
     }
+    const onSpentAccount = () =>
+      terminal.hostAccount() !== account &&
+      isAccountSpent(adapter, account, this.deps.readCooldowns(adapter.provider), this.deps.now())
     const moveIfSpent = async (continueAfterLimit: boolean): Promise<TerminalLimitSwitchOutcome> =>
       paneMoved() ||
-      (terminal.hostAccount() !== account &&
-        isAccountSpent(
-          adapter,
-          account,
-          this.deps.readCooldowns(adapter.provider),
-          this.deps.now()
-        ) &&
+      (onSpentAccount() &&
         (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
         ? { outcome: 'moved' }
         : UNMOVED
     if (limit === null) {
-      if (
-        !paneMoved() &&
-        terminal.hostAccount() !== account &&
-        isAccountSpent(adapter, account, this.deps.readCooldowns(adapter.provider), this.deps.now())
-      ) {
+      if (!paneMoved() && onSpentAccount()) {
         await this.deps.beforeNormalTurnEndMove?.(paneKey)
       }
       return moveIfSpent(false)
@@ -195,11 +188,6 @@ export class TerminalUsageLimit {
     try {
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
-      const eligible = () =>
-        Number.isFinite(after) &&
-        turnEndedAt > after &&
-        turnEndedAt <= now &&
-        cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) > now
       let result: AutomaticAccountSwitchResult | undefined
       for (
         let attempt = 0;
@@ -214,7 +202,12 @@ export class TerminalUsageLimit {
           }
           break
         }
-        if (!eligible()) {
+        if (
+          !Number.isFinite(after) ||
+          turnEndedAt <= after ||
+          turnEndedAt > now ||
+          cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now
+        ) {
           return UNMOVED
         }
         const isCurrent = () =>
@@ -230,6 +223,7 @@ export class TerminalUsageLimit {
           if (!home) {
             return undefined
           }
+          const transcriptPath = pane.session?.transcriptPath
           return adapter.switch({
             provider: adapter.provider,
             hostId: LOCAL_EXECUTION_HOST_ID,
@@ -240,9 +234,7 @@ export class TerminalUsageLimit {
                   kind: 'terminal',
                   paneKey,
                   ptyId: pane.pty.ptyId,
-                  ...(pane.session?.transcriptPath && {
-                    transcriptPath: pane.session.transcriptPath
-                  }),
+                  ...(transcriptPath && { transcriptPath }),
                   ...(row.model && { model: row.model }),
                   resumes: terminal.resumes && !pane.cannotFollow
                 },
@@ -270,15 +262,9 @@ export class TerminalUsageLimit {
         }
         break
       }
-      if (result && !('reasons' in result)) {
-        await mover.whenIdle(adapter.provider)
-        return paneMoved() ? { outcome: 'moved' } : moveIfSpent(true)
-      }
       if (result && 'reasons' in result) {
         const reason = result.reasons[0]?.reason
-        const reasonText = reason
-          ? automaticAccountSwitchReasonText(reason, adapter.label)
-          : undefined
+        const reasonText = reason && automaticAccountSwitchReasonText(reason, adapter.label)
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)
