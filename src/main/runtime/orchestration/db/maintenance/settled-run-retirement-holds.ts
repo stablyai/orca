@@ -19,33 +19,40 @@ async function checkRunDispatchesUnheld(
   slice: <T>(step: () => T) => Promise<T | undefined>,
   isStopped: () => boolean
 ): Promise<{ status: 'ok'; revision: number | undefined } | { status: 'held' | 'stopped' }> {
-  for (let attempt = 0; attempt < MAX_REVALIDATIONS; attempt++) {
-    const revBefore = holds.writeRevision?.()
-    for (let after = 0; ;) {
-      const from = after
-      const rows = await slice(() => db.prepare(DISPATCH_PAGE_SQL).all(runId, from, HOLD_PAGE_ROWS))
-      if (rows === undefined) {
-        return { status: 'stopped' }
-      }
-      if (rows.length > 0) {
-        const res = await holds.readHeldDispatches(rows.map((r) => String(r.id)))
-        if (isStopped()) {
+  try {
+    for (let attempt = 0; attempt < MAX_REVALIDATIONS; attempt++) {
+      const revBefore = holds.writeRevision?.()
+      for (let after = 0; ;) {
+        const from = after
+        const rows = await slice(() =>
+          db.prepare(DISPATCH_PAGE_SQL).all(runId, from, HOLD_PAGE_ROWS)
+        )
+        if (rows === undefined) {
           return { status: 'stopped' }
         }
-        if (res === 'unverified' || res.size > 0) {
-          return { status: 'held' }
+        if (rows.length > 0) {
+          const res = await holds.readHeldDispatches(rows.map((r) => String(r.id)))
+          if (isStopped()) {
+            return { status: 'stopped' }
+          }
+          if (res === 'unverified' || res.size > 0) {
+            return { status: 'held' }
+          }
         }
+        if (rows.length < HOLD_PAGE_ROWS) {
+          break
+        }
+        after = Number(rows.at(-1)!.cursor)
       }
-      if (rows.length < HOLD_PAGE_ROWS) {
-        break
+      if (revBefore === undefined || holds.writeRevision?.() === revBefore) {
+        return { status: 'ok', revision: revBefore }
       }
-      after = Number(rows.at(-1)!.cursor)
     }
-    if (revBefore === undefined || holds.writeRevision?.() === revBefore) {
-      return { status: 'ok', revision: revBefore }
-    }
+    return { status: 'held' }
+  } catch (error) {
+    console.warn('[orchestration] settled Run hold check failed', { runId, error })
+    return { status: 'held' }
   }
-  return { status: 'held' }
 }
 
 /** Steps one Run's retirement, paging external dispatch hold checks only after scan approval and revalidating on revision bumps. */
@@ -62,7 +69,16 @@ export async function retireSettledRunWithHolds(args: {
   let checkedRev: number | undefined
   let verified = false
   let revalidations = 0
-  const changed = () => checkedRev !== undefined && holds?.writeRevision?.() !== checkedRev
+  const changed = () => {
+    if (checkedRev === undefined) {
+      return false
+    }
+    try {
+      return holds?.writeRevision?.() !== checkedRev
+    } catch {
+      return true
+    }
+  }
   const steps = args.startSteps(
     holds ? { ...args.liveness, hasExternalHoldChange: changed } : args.liveness
   )
@@ -73,34 +89,35 @@ export async function retireSettledRunWithHolds(args: {
       // Closed DB already dropped its watch.
     }
   }
-  for (;;) {
-    const step = await slice(() => {
-      try {
-        return steps.next()
-      } catch (error) {
-        console.warn('[orchestration] settled Run retention failed', { runId, error })
-        return { done: true as const, value: false }
+  try {
+    for (;;) {
+      const step = await slice(() => {
+        try {
+          return steps.next()
+        } catch (error) {
+          console.warn('[orchestration] settled Run retention failed', { runId, error })
+          return { done: true as const, value: false }
+        }
+      })
+      if (step === undefined) {
+        return 'stopped'
       }
-    })
-    if (step === undefined) {
-      close()
-      return 'stopped'
-    }
-    if (step.done) {
-      return step.value ? 'retired' : 'skipped'
-    }
-    if (step.value === 'before-delete' && holds && (!verified || changed())) {
-      if (verified && ++revalidations > MAX_REVALIDATIONS) {
-        close()
-        return 'skipped'
+      if (step.done) {
+        return step.value ? 'retired' : 'skipped'
       }
-      const check = await checkRunDispatchesUnheld(db.db, runId, holds, slice, isStopped)
-      if (check.status !== 'ok') {
-        close()
-        return check.status === 'stopped' ? 'stopped' : 'skipped'
+      if (step.value === 'before-delete' && holds && (!verified || changed())) {
+        if (verified && ++revalidations > MAX_REVALIDATIONS) {
+          return 'skipped'
+        }
+        const check = await checkRunDispatchesUnheld(db.db, runId, holds, slice, isStopped)
+        if (check.status !== 'ok') {
+          return check.status === 'stopped' ? 'stopped' : 'skipped'
+        }
+        checkedRev = check.revision
+        verified = true
       }
-      checkedRev = check.revision
-      verified = true
     }
+  } finally {
+    close()
   }
 }

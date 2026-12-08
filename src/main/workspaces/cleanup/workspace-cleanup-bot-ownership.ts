@@ -79,18 +79,32 @@ export function isHandedOverWorkspace(
   return edge?.capture.source === 'bot-hand-over'
 }
 
-/** True when a user manually moved this worktree under a non-bot worktree or folder. */
+/** True when a user manually moved this worktree or any ancestor under a non-bot worktree or folder. */
 export function hasManualNonBotParent(
-  summary: Pick<RuntimeWorktreePsSummary, 'worktreeId'>,
+  summary: Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'parentWorktreeId'>,
   store: RuntimeStore,
   underBotHome: boolean
 ): boolean {
   if (underBotHome) {
     return false
   }
-  const wsEdge = store.getAllWorkspaceLineage?.()[worktreeWorkspaceKey(summary.worktreeId)]
-  return (
-    wsEdge?.origin === 'manual' ||
-    store.getAllWorktreeLineage?.()[summary.worktreeId]?.origin === 'manual'
-  )
+  const wsEdges = store.getAllWorkspaceLineage?.() ?? {}
+  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
+  const seen = new Set<string>()
+  let currentId: string | null = summary.worktreeId
+  for (let depth = 0; currentId !== null && !seen.has(currentId) && depth < 32; depth++) {
+    seen.add(currentId)
+    const parentEdge = parentEdges[currentId]
+    if (
+      wsEdges[worktreeWorkspaceKey(currentId)]?.origin === 'manual' ||
+      parentEdge?.origin === 'manual'
+    ) {
+      return true
+    }
+    currentId =
+      depth === 0
+        ? (summary.parentWorktreeId ?? parentEdge?.parentWorktreeId ?? null)
+        : (parentEdge?.parentWorktreeId ?? null)
+  }
+  return false
 }

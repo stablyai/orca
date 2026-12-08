@@ -63,9 +63,7 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   byDispatch('remote_questions'),
   byDispatch('remote_dispatch_attachments'),
   byDispatch('attempt_observation_facts'),
-  byDispatch('federated_dispatches'),
   byDispatch('worker_terminal_resources', 'owner_dispatch_id', 32),
-  byDispatch('worker_dispatches', 'dispatch_id', 64),
   byDispatch('worker_presence'),
   byDispatch('message_dispatch_provenance'),
   byMessage('message_dispatch_provenance'),
@@ -76,11 +74,12 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   { table: 'question_threads', where: 'run_id = ?1' },
   { table: 'decision_gates', where: 'run_id = ?1' },
   { table: 'deliveries', where: 'run_id = ?1' },
-  { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },
   // Each message row updates about 17 indexes.
   { table: 'messages', where: 'run_id = ?1', pageRows: 32 },
   { table: 'tasks', where: 'run_id = ?1' },
   { table: 'structured_pointer_operations', where: "mailbox_handle = 'run:' || ?1" },
+  // Retired atomically with worker_dispatches and federated_dispatches per 32-row page.
+  { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },
   // The deletes above record each Task, Dispatch and worker row; the Run's own delete would drop all.
   { table: 'removed_orchestration_work', where: 'run_id = ?1' }
 ]
@@ -98,7 +97,15 @@ const RUN_CHILD_PAGES = RUN_CHILD_DELETES.map(
 )
 
 const RUN_DELETES = [
-  ...RUN_CHILD_DELETES.map(({ table, where }) => `DELETE FROM ${table} WHERE ${where}`),
+  ...RUN_CHILD_DELETES.flatMap(({ table, where }) =>
+    table === 'dispatch_contexts'
+      ? [
+          `DELETE FROM worker_dispatches WHERE dispatch_id IN (${DISPATCH_IDS})`,
+          `DELETE FROM federated_dispatches WHERE dispatch_id IN (${DISPATCH_IDS})`,
+          `DELETE FROM ${table} WHERE ${where}`
+        ]
+      : [`DELETE FROM ${table} WHERE ${where}`]
+  ),
   // Its triggers drop the Run's coordinator handles and removed-work records.
   'DELETE FROM runs WHERE id = ?1'
 ]
@@ -179,9 +186,22 @@ export function* retireSettledRun(
             continue
           }
           if (page.table === 'dispatch_contexts') {
-            const rows = db.prepare(`${page.sql} RETURNING id`).all(runId, page.rows)
+            const rows = db
+              .prepare('SELECT id FROM dispatch_contexts WHERE run_id = ?1 LIMIT ?2')
+              .all(runId, page.rows)
             if (rows.length > 0) {
               deletedDispatchIds = rows.map((row) => String(row.id))
+              const placeholders = deletedDispatchIds.map(() => '?').join(', ')
+              // Delete worker -> federated -> dispatch atomically so partial retirement never orphans mappings.
+              db.prepare(
+                `DELETE FROM worker_dispatches WHERE dispatch_id IN (${placeholders})`
+              ).run(...deletedDispatchIds)
+              db.prepare(
+                `DELETE FROM federated_dispatches WHERE dispatch_id IN (${placeholders})`
+              ).run(...deletedDispatchIds)
+              db.prepare(`DELETE FROM dispatch_contexts WHERE id IN (${placeholders})`).run(
+                ...deletedDispatchIds
+              )
               index = rows.length < page.rows ? index + 1 : index
               break
             }
