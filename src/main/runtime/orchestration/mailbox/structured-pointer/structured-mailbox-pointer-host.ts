@@ -1,5 +1,9 @@
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
-import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import {
+  canResumeEvictedIdleSession,
+  restoredMailNeedsRunningAgent,
+  wakeStructuredMailQueue
+} from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -166,7 +170,7 @@ export function createStructuredMailboxPointerHost(
     },
 
     wakeQueue(sessionId) {
-      getStructuredAgentSessionHost()?.wakeQueuedMessages(sessionId)
+      wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId)
     },
 
     async withdraw(sessionId, operationId) {
@@ -280,7 +284,8 @@ export function createStructuredMailboxPointerHost(
               if (
                 input.mailboxHandle &&
                 restoredMailNeedsRunningAgent(input.mailboxHandle) &&
-                !running
+                !running &&
+                !canResumeEvictedIdleSession(host, input.sessionId)
               ) {
                 throw new StructuredMailNoRunningAgentError()
               }

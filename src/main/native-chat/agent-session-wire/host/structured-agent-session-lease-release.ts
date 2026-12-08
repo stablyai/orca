@@ -11,7 +11,6 @@ import {
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
 
 export type StructuredAgentSessionLeaseStore = Pick<
@@ -51,15 +50,8 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   const evictedIdle =
     input.cleanIdleEvict &&
     journal &&
-    (await Promise.all([
-      journal.queuedMessages.pauses(),
-      journal.queuedMessages.list(),
-      journal.reads.input({ kind: 'recoverable-submissions' })
-    ]).then(
-      ([pauses, cards, recoverable]) =>
-        !pauses.some((pause) => pause.reason === 'failed') &&
-        !cards.some((card) => card.state === 'waiting') &&
-        !recoverable.submissions.some(isQueuedAgentJournalSubmission),
+    (await journal.queuedMessages.pauses().then(
+      (pauses) => !pauses.some((pause) => pause.reason === 'failed'),
       () => false
     ))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {

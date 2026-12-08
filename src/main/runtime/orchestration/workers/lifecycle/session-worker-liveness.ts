@@ -153,8 +153,7 @@ export function createSessionWorkerLivenessReader(
       if (
         running.kind === 'here' &&
         running.record.ownerObservation.deathEvidence?.evictedIdle === true &&
-        structuredWorkerOwned(running) &&
-        !hasUndeliveredWorkerMail(db, handle)
+        structuredWorkerOwned(running)
       ) {
         return { status: 'exited', evictedIdle: true }
       }
@@ -219,17 +218,4 @@ export function createDispatchSessionLivenessReader(
     },
     observed: (dispatchId) => byDispatch.get(dispatchId)
   }
-}
-
-function hasUndeliveredWorkerMail(db: OrchestrationDb | null | undefined, handle: string): boolean {
-  return (
-    !!db?.db &&
-    db.db
-      .prepare(
-        `SELECT 1 FROM messages WHERE read = 0 AND delivered_at IS NULL AND delivery_contract = 'current_delivery'
-         AND (to_handle = ? OR to_handle IN (SELECT 'dispatch:' || id FROM dispatch_contexts
-           WHERE assignee_handle = ? AND status IN ('pending', 'dispatched'))) LIMIT 1`
-      )
-      .get(handle, handle) !== undefined
-  )
 }

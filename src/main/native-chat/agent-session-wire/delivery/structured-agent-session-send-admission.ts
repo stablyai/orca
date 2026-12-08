@@ -227,11 +227,6 @@ export async function admitStructuredAgentSessionSend(
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
     }
-    if (context.deps.store.getRecord?.(ctx.sessionId)?.lease.deathEvidence?.evictedIdle) {
-      await context.deps.store
-        .updateRecord(ctx.sessionId, { kind: 'clear-evicted-idle' })
-        .catch(() => {})
-    }
     return { ok: true as const, value: result.value }
   } catch (error) {
     if (refused) {
