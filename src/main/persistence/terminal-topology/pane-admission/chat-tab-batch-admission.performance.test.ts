@@ -390,6 +390,7 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
         } else {
           const dup = roll > 0.85 && openedIds.length > 0 ? openedIds[0]!.tabId : null
           const tabId = dup ?? `chat-${seed}-${op}`
+          const agent = rand() < 0.5 ? ('codex' as const) : ('claude' as const)
           if (!dup) {
             openedIds.push({ worktreeId: wt, tabId })
           }
@@ -400,7 +401,7 @@ describe('applyChatTabBatchToSession O(K + N) perf contract & sequential oracle'
               type: 'openAgentSessionTab',
               workspace: wt,
               sessionId: `sess-${seed}-${op}`,
-              agent: rand() < 0.5 ? 'codex' : 'claude',
+              agent,
               tabId,
               createdAt: 1000 + op
             })
