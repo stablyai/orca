@@ -63,16 +63,6 @@ export async function replaceLocalFileBytesIfUnchanged(
     if (target === null) {
       return { ok: false, diskConflict: 'changed' }
     }
-    if (precondition.expectedSha256 !== undefined) {
-      const current = await sha256OfFile(target)
-      if (current === null && precondition.allowMissing !== true) {
-        return { ok: false, diskConflict: 'missing' }
-      }
-      if (current !== null && current !== precondition.expectedSha256) {
-        return { ok: false, diskConflict: 'changed' }
-      }
-    }
-    await assertLocalWriteTargetIsRegularFile(target)
     const mode = await stat(target).then(
       (stats) => stats.mode & 0o7777,
       () => null
@@ -80,6 +70,17 @@ export async function replaceLocalFileBytesIfUnchanged(
     const temp = join(dirname(target), `.${basename(target)}.orca-save-${randomUUID()}`)
     try {
       await writeTemp(temp)
+      // Upload staging can outlast another program's save; compare the file only when ready to publish.
+      await assertLocalWriteTargetIsRegularFile(target)
+      if (precondition.expectedSha256 !== undefined) {
+        const current = await sha256OfFile(target)
+        if (current === null && precondition.allowMissing !== true) {
+          return { ok: false, diskConflict: 'missing' }
+        }
+        if (current !== null && current !== precondition.expectedSha256) {
+          return { ok: false, diskConflict: 'changed' }
+        }
+      }
       if (mode !== null) {
         await chmod(temp, mode)
       }

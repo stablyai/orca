@@ -87,3 +87,28 @@ it
     }
   }
 )
+
+it('preserves an external edit completed while replacement bytes are staged', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
+  try {
+    const target = join(dir, 'image.bin')
+    await writeFile(target, Buffer.from([0, 1, 2]))
+    const result = await replaceLocalFileBytesIfUnchanged(
+      target,
+      async (temp) => {
+        await writeFile(temp, Buffer.from([0, 3, 4]))
+        await writeFile(target, Buffer.from([0, 5, 6]))
+      },
+      {
+        expectedSha256: createHash('sha256')
+          .update(Buffer.from([0, 1, 2]))
+          .digest('hex')
+      }
+    )
+    expect(result).toEqual({ ok: false, diskConflict: 'changed' })
+    expect(await readFile(target)).toEqual(Buffer.from([0, 5, 6]))
+    expect(await readdir(dir)).toEqual(['image.bin'])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
