@@ -86,7 +86,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
         })
         if (trashPath) {
           await onTrashed?.(trashPath)
-          await removeHostTree(trashPath, { signal })
+          await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
           return
         }
       }
