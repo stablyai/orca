@@ -285,7 +285,7 @@ export function mapGhosttyToOrca(
   }
 
   for (const [key, rawValue] of Object.entries(parsed)) {
-    const value = Array.isArray(rawValue) ? (rawValue.at(-1) ?? '') : rawValue
+    const value = Array.isArray(rawValue) ? rawValue.at(-1) : rawValue
 
     // Ghostty lists word members; xterm lists separators, so importing unchanged would invert the meaning.
     if (key === 'selection-word-chars') {
@@ -299,8 +299,13 @@ export function mapGhosttyToOrca(
       continue
     }
 
-    if (!value.trim()) {
-      unsupportedKeys.push(key)
+    if (!value?.trim()) {
+      if (key === 'background-opacity' && value === '') {
+        // Ghostty resets explicitly empty settings to their defaults.
+        diff.terminalBackgroundOpacity = 1
+      } else {
+        unsupportedKeys.push(key)
+      }
       continue
     }
 
