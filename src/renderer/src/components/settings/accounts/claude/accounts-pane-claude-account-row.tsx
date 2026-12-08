@@ -24,7 +24,9 @@ import {
 import { AccountRenameButton, renameTargetFor } from '../account-rename-button'
 import { AccountPauseButton } from '../account-pause-button'
 import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountCardUsage } from '../account-card-usage'
 import { AccountRowActionButton } from '../provider-account-list'
+import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
 
@@ -47,7 +49,8 @@ export function renderClaudeAccountRow(
     renamingAccountKeys,
     runClaudeAccountAction,
     setRemoveClaudeTarget,
-    setRenameTarget
+    setRenameTarget,
+    usageActions
   } = model
   const isActive = providerAccountIsActiveInView(
     account,
@@ -61,6 +64,9 @@ export function renderClaudeAccountRow(
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('claude', account.id) === true
   const accountLabel = getManagedAccountPrimaryLabel(account)
+  const reading = account.needsSignIn
+    ? null
+    : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   // A named row keeps its sign-in email visible, most of all when it needs signing in.
   const namedEmail = account.displayName ? account.email : null
@@ -117,6 +123,19 @@ export function renderClaudeAccountRow(
         ) : undefined
       }
       tooltip={lastSignedInTitle}
+      usage={
+        account.needsSignIn ? undefined : (
+          <AccountCardUsage
+            provider="claude"
+            reading={reading}
+            isRefreshing={usageActions?.refreshingClaude === true}
+            onRefresh={usageActions?.refreshClaude}
+            refreshDisabled={accountRuntimeUnavailable}
+            showNotChecked={!isRemoteAccountScope && accountRuntimeView.runtime === 'host'}
+            t={t}
+          />
+        )
+      }
       onSelect={() => {
         void runClaudeAccountAction(
           `select:${account.id}`,

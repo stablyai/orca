@@ -183,6 +183,8 @@ it.skipIf(
     const provider = startGroup()
     const supervisorExit = once(supervisor, 'exit')
     const providerExit = once(provider, 'exit')
+    const wrapper = spawn('/bin/sh', ['-c', 'sleep 60 &'], { detached: true, stdio: 'ignore' })
+    const wrapperExit = once(wrapper, 'exit')
     try {
       await Promise.all([once(supervisor, 'spawn'), once(provider, 'spawn')])
       const pid = supervisor.pid!
@@ -201,8 +203,13 @@ it.skipIf(
       }
       const agent = { pid, processStartTimeMs: info.spawnedAtMs, hostId: LOCAL_EXECUTION_HOST_ID }
       const source = { client, instance: INSTANCE }
-      const settle = (exit = info.exit, listingSource = source) =>
-        settleEndedProviderRelayTree({ ...info, exit }, agent, 3_000, listingSource)
+      const settle = (exit = info.exit, listingSource = source, root = pid) =>
+        settleEndedProviderRelayTree(
+          { ...info, pid: root, exit },
+          { ...agent, pid: root },
+          3_000,
+          listingSource
+        )
 
       expect((await settle()).treeCloseUnproven).toBe(true)
       supervisor.kill('SIGKILL')
@@ -226,6 +233,12 @@ it.skipIf(
       expect((await settle(info.exit, { ...source, client: wrongStart })).treeCloseUnproven).toBe(
         true
       )
+      // A launcher script can exit and leave the agent it started in its group.
+      await wrapperExit
+      expect(() => process.kill(wrapper.pid!, 0)).toThrow('ESRCH')
+      process.kill(-wrapper.pid!, 0)
+      expect((await settle(info.exit, source, wrapper.pid!)).treeCloseUnproven).toBe(true)
+
       const signal = vi.spyOn(process, 'kill')
       try {
         for (const code of ['EPERM', 'EINVAL']) {
@@ -276,7 +289,10 @@ it.skipIf(
     } finally {
       supervisor.kill('SIGKILL')
       provider.kill('SIGKILL')
-      await Promise.allSettled([supervisorExit, providerExit])
+      try {
+        process.kill(-wrapper.pid!, 'SIGKILL')
+      } catch {}
+      await Promise.allSettled([supervisorExit, providerExit, wrapperExit])
     }
   }
 )

@@ -148,7 +148,6 @@ export function renderFloatingTerminalPanelSurface(
                     onNewBrowserTab={createFloatingBrowserTab}
                     onNewFileTab={createFloatingMarkdownTab}
                     onOpenFileTab={openFloatingMarkdownTab}
-                    newTabMenuSurface="floating-panel"
                     onSetCustomTitle={setTabCustomTitle}
                     onSetTabColor={setTabColor}
                     onTogglePaneExpand={(tabId) =>
