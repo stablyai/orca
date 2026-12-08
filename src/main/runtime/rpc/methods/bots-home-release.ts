@@ -28,8 +28,7 @@ export async function releaseBotHomeOnServers(
         'worktree.releaseBotHome',
         {
           botHomeKey,
-          ...(installationId ? { installationId } : {}),
-          ...(botId ? { botId } : {})
+          ...(installationId ? { installationId, ...(botId ? { botId } : {}) } : {})
         },
         5000
       )
@@ -54,6 +53,8 @@ export const WORKTREE_RELEASE_BOT_HOME_METHOD = defineMethod({
   params: WorktreeReleaseBotHome,
   handler: ({ botHomeKey, installationId, botId }, { runtime }) =>
     isWorkspaceKey(botHomeKey)
-      ? runtime.releaseBotHome(botHomeKey, installationId, botId)
+      ? runtime.releaseBotHome(botHomeKey, installationId, installationId ? botId : undefined, {
+          remote: true
+        })
       : { released: 0 }
 })

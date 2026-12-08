@@ -1,7 +1,10 @@
 import { dirname, join, relative, resolve } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../shared/file-access/cross-platform-path'
 import { proposalSoul } from '../../shared/bots/bot-proposal'
 import { botTemplate } from '../../shared/bots/bot-templates'
 import { templateBotFolderName } from '../../shared/bots/bot-template-view'
@@ -9,7 +12,13 @@ import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
 import type { BotAllocationCheckpoint } from './bot-controller-store'
-import { botHomeFolder, isBotsProjectGroup, writeBotHome } from './bot-home'
+import {
+  botHomeFolder,
+  botsRootFolder,
+  isBotsProjectGroup,
+  localBotHomeFilesystem,
+  writeBotHome
+} from './bot-home'
 
 export type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
 type HomeRecord = { folder: string; folderWorkspaceId: string }
@@ -110,13 +119,29 @@ export function resolveBotGroupHomeFolder(botsRoot: string, folder: string): str
     : null
 }
 
-/** Removes `<bots root>/group-<slug>` on disk after containment and non-bot ownership checks. */
+/** Removes `<bots root>/group-<slug>` on disk after containment, non-bot, and surviving-reference checks. */
 export async function removeBotGroupHomeFolder(
-  deps: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem'>,
-  folder: string
+  deps: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'getStore'>,
+  folder: string,
+  excludeWorkspaceId?: string
 ): Promise<boolean> {
   const target = resolveBotGroupHomeFolder(deps.botsRoot(), folder)
   if (!target || (await deps.filesystem.readText(join(target, 'bot.json'))) !== null) {
+    return false
+  }
+  const store = deps.getStore?.()
+  const referenced =
+    (store?.getFolderWorkspaces?.() ?? []).some(
+      (f) =>
+        f.id !== excludeWorkspaceId &&
+        !f.connectionId &&
+        Boolean(f.folderPath) &&
+        isPathInsideOrEqual(target, f.folderPath)
+    ) ||
+    (store?.getRepos?.() ?? []).some(
+      (r) => !r.connectionId && Boolean(r.path) && isPathInsideOrEqual(target, r.path)
+    )
+  if (referenced) {
     return false
   }
   await deps.filesystem.removeTree(target).catch((error: unknown) => {
@@ -127,19 +152,27 @@ export async function removeBotGroupHomeFolder(
   return true
 }
 
-/** Removes a group's folder workspace and its `<bots root>/group-<slug>` directory on disk. */
+/** Removes a group's folder workspace and its `<bots root>/group-<slug>` directory without taking the bot queue. */
 export async function removeBotGroupHome(
   runtime: {
     deleteFolderWorkspace: (id: string, options?: { allowBotHome?: boolean }) => Promise<unknown>
-    bots?: { removeGroupHomeFolder?: (folder: string) => Promise<boolean> }
+    getStore?: () => RuntimeStore | null
+    botHomeDeps?: Pick<BotControllerDependencies, 'botsRoot' | 'filesystem' | 'getStore'>
   },
   home: { folderWorkspaceId: string; folder?: string }
 ): Promise<void> {
   await runtime.deleteFolderWorkspace(home.folderWorkspaceId, { allowBotHome: true })
   if (home.folder) {
-    await runtime.bots?.removeGroupHomeFolder?.(home.folder).catch((error: unknown) => {
-      console.warn('[bot-groups] could not remove group home folder', error)
-    })
+    const deps = runtime.botHomeDeps ?? {
+      botsRoot: botsRootFolder,
+      filesystem: localBotHomeFilesystem,
+      getStore: () => runtime.getStore?.() ?? null
+    }
+    await removeBotGroupHomeFolder(deps, home.folder, home.folderWorkspaceId).catch(
+      (error: unknown) => {
+        console.warn('[bot-groups] could not remove group home folder', error)
+      }
+    )
   }
 }
 

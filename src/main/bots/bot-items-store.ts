@@ -104,50 +104,27 @@ export class BotItemsStore extends BotItemsOwner {
     if (this.readOnly) {
       return { closedItems: 0, clearedOwedMail: 0, deletedPrWatches: false }
     }
+    const byOwner = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
     return this.transaction(() => {
       const clearedOwedMail = Number(
         this.db
-          .prepare(
-            `UPDATE item_events
-                SET mail = NULL
-              WHERE mail = 'owed'
-                AND item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)`
-          )
+          .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
           .run(botId).changes
       )
       const closedItems = Number(
         this.db
           .prepare(
-            `UPDATE items
-                SET status = 'canceled',
-                    question_event = NULL,
-                    wait_event = NULL,
-                    snoozed_until = NULL,
-                    close_note = 'Bot deleted',
-                    closed_at = ?,
-                    updated_at = ?,
-                    version = version + 1
-              WHERE owner_bot_id = ?
-                AND status NOT IN ('done', 'canceled')`
+            `UPDATE items SET status = 'canceled', question_event = NULL, wait_event = NULL, snoozed_until = NULL,
+               close_note = 'Bot deleted', closed_at = ?, updated_at = ?, version = version + 1
+             WHERE owner_bot_id = ? AND status NOT IN ('done', 'canceled')`
           )
           .run(now, now, botId).changes
       )
-      this.db
-        .prepare(
-          `DELETE FROM active_item_links
-            WHERE item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)`
-        )
-        .run(botId)
+      this.db.prepare(`DELETE FROM active_item_links WHERE ${byOwner}`).run(botId)
       if (hasKeptWaitingAsks(this.db)) {
-        this.db
-          .prepare(
-            `DELETE FROM item_waiting_asks
-              WHERE item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)`
-          )
-          .run(botId)
+        this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
       }
-      const deletedPrWatches = this.prWatches.deleteBotRows(botId)
-      return { closedItems, clearedOwedMail, deletedPrWatches }
+      return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
     })
   }
 

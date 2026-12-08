@@ -1,9 +1,5 @@
 // Updates durable `botOwner` stamps on workspaces when their owning bot is deleted.
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey,
@@ -11,79 +7,74 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 
 export type ReleaseBotHomeOwnersInput = {
   store: RuntimeStore
-  releasedLineageKeys: ReadonlySet<string>
   homeInstallationId?: string
   botId?: string
+  /** True when invoked from a paired server RPC; refuses falling back to this host's own installationId. */
+  remote?: boolean
   ownInstallationId?: string
 }
 
-function nextOwner(owner: WorkspaceBotOwner): { changed: boolean; next?: WorkspaceBotOwner } {
-  if (owner.how === 'handed-over') {
-    return { changed: true, next: undefined }
-  }
-  return owner.released ? { changed: false } : { changed: true, next: { ...owner, released: true } }
+function releasedOwner(owner: WorkspaceBotOwner): WorkspaceBotOwner | undefined {
+  return owner.how === 'handed-over'
+    ? undefined
+    : owner.released
+      ? owner
+      : { ...owner, released: true }
 }
 
-/** Clears `handed-over` stamps and marks `created` stamps `released: true` for a deleted bot. */
+/** Clears `handed-over` stamps and marks `created` stamps `released: true` for a deleted bot in one pass. */
 export function releaseBotHomeOwners(input: ReleaseBotHomeOwnersInput): WorkspaceKey[] {
-  const { store, releasedLineageKeys, homeInstallationId, botId } = input
-  const targetInstall =
-    homeInstallationId ??
-    input.ownInstallationId ??
-    knownHostInstallationId(getCanonicalUserDataPath())
-  const matches = (
-    owner: WorkspaceBotOwner | undefined,
-    key: WorkspaceKey
-  ): owner is WorkspaceBotOwner =>
+  const { store, homeInstallationId, botId, remote } = input
+  // Legacy callers without botId, or remote callers without installationId, stay lineage-only.
+  if (!botId || (remote && !homeInstallationId)) {
+    return []
+  }
+  const targetInstall = remote
+    ? homeInstallationId
+    : (homeInstallationId ??
+      input.ownInstallationId ??
+      knownHostInstallationId(getCanonicalUserDataPath()))
+  const matches = (owner: WorkspaceBotOwner | undefined): owner is WorkspaceBotOwner =>
     owner !== undefined &&
-    (targetInstall === undefined || owner.installationId === targetInstall) &&
-    (botId !== undefined ? owner.botId === botId : releasedLineageKeys.has(key))
+    owner.botId === botId &&
+    (targetInstall === undefined || owner.installationId === targetInstall)
 
   const touched: WorkspaceKey[] = []
   for (const folder of store.getFolderWorkspaces?.() ?? []) {
-    const key = folderWorkspaceKey(folder.id)
-    if (!matches(folder.botOwner, key)) {
+    if (!matches(folder.botOwner)) {
       continue
     }
-    const update = nextOwner(folder.botOwner)
-    if (update.changed) {
-      store.updateFolderWorkspace?.(folder.id, { botOwner: update.next })
-      touched.push(key)
+    const next = releasedOwner(folder.botOwner)
+    if (next !== folder.botOwner) {
+      store.updateFolderWorkspace?.(folder.id, { botOwner: next })
+      touched.push(folderWorkspaceKey(folder.id))
     }
   }
 
-  const hostIds = new Set<ExecutionHostId>([
-    LOCAL_EXECUTION_HOST_ID,
-    ...(store.getRepos?.() ?? []).map(getRepoExecutionHostId),
-    ...Object.values(store.getAllWorktreeMeta?.() ?? []).flatMap((m) =>
-      m?.hostId ? [m.hostId] : []
-    )
-  ])
-  const seen = new Set<string>()
-  for (const hostId of hostIds) {
-    for (const [worktreeId, meta] of Object.entries(readAllWorktreeMetaForHost(store, hostId))) {
-      const key = worktreeWorkspaceKey(worktreeId)
-      const resolvedHost = meta?.hostId ?? hostId
-      const dedupeKey = `${resolvedHost}\0${worktreeId}`
-      if (!matches(meta?.botOwner, key) || seen.has(dedupeKey)) {
-        continue
-      }
-      seen.add(dedupeKey)
-      const update = nextOwner(meta.botOwner)
-      if (update.changed) {
-        store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: resolvedHost }), {
-          ...(meta.instanceId ? { instanceId: meta.instanceId } : {}),
-          botOwner: update.next
-        })
-        touched.push(key)
-      }
+  const entries = store.listAllWorktreeMetaEntries
+    ? store.listAllWorktreeMetaEntries()
+    : Object.entries(store.getAllWorktreeMeta?.() ?? {}).map(([worktreeId, meta]) => ({
+        worktreeId,
+        hostId: meta.hostId ?? LOCAL_EXECUTION_HOST_ID,
+        meta
+      }))
+  for (const { worktreeId, hostId, meta } of entries) {
+    if (!matches(meta?.botOwner)) {
+      continue
+    }
+    const next = releasedOwner(meta.botOwner)
+    if (next !== meta.botOwner) {
+      store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
+        ...(meta.instanceId ? { instanceId: meta.instanceId } : {}),
+        botOwner: next
+      })
+      touched.push(worktreeWorkspaceKey(worktreeId))
     }
   }
   return touched

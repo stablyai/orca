@@ -213,11 +213,15 @@ export function pruneSettledBotRequests(this: OrchestrationDb, botId: string): n
            FROM bot_requests r
            JOIN bot_request_outcomes o ON o.message_id = r.message_id
           WHERE r.to_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
          UNION
          SELECT r.message_id
            FROM bot_requests r
            JOIN bot_request_outcomes o ON o.message_id = r.message_id
-          WHERE r.from_bot_id = ?`
+          WHERE r.from_bot_id = ?
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
       )
       .all(botId, botId) as { message_id: string }[]
     if (rows.length === 0) {

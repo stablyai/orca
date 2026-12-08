@@ -159,7 +159,8 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
   releaseBotHome(
     botHomeKey: WorkspaceKey,
     homeInstallationId?: string,
-    botId?: string
+    botId?: string,
+    options?: { remote?: boolean }
   ): { released: number } {
     const store = this.requireStore()
     const releasedLineage = [
@@ -175,9 +176,9 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     const releasedKeys = new Set<string>(releasedLineage)
     for (const key of releaseBotHomeOwners({
       store,
-      releasedLineageKeys: releasedKeys,
       homeInstallationId,
-      botId
+      botId,
+      remote: options?.remote
     })) {
       releasedKeys.add(key)
     }

@@ -109,12 +109,12 @@ export function deleteBotConversationActsFor(
     )
   }
   if (input.listHolderPrefix) {
+    const prefix = input.listHolderPrefix
+    const upper = `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`
     deleted += Number(
       this.db
-        .prepare(
-          'DELETE FROM bot_conversation_acts_for WHERE substr(list_holder, 1, length(?)) = ?'
-        )
-        .run(input.listHolderPrefix, input.listHolderPrefix).changes
+        .prepare('DELETE FROM bot_conversation_acts_for WHERE list_holder >= ? AND list_holder < ?')
+        .run(prefix, upper).changes
     )
   }
   return deleted
