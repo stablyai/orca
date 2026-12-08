@@ -57,4 +57,29 @@ describe('returnMessageToComposer file chip restoration', () => {
     expect(draft.text).toBe(text)
     expect(collectFileChips(draft.document)).toEqual([])
   })
+
+  it('restores only the non-code occurrence when the same path appears inside and outside a fence or inline code span', () => {
+    const text = '```\n@/tmp/report.pdf\n```\n@/tmp/report.pdf\n`@/tmp/inline.pdf` @/tmp/inline.pdf'
+    expect(
+      returnMessageToComposer('agent-session:hand-back-same-path', 'msg-3', [
+        { type: 'text', text }
+      ])
+    ).toBe(true)
+
+    const draft = readNativeChatComposerDraft('agent-session:hand-back-same-path')
+    expect(draft.text).toBe(text)
+    expect(collectFileChips(draft.document)).toEqual([
+      { path: '/tmp/report.pdf', token: '@/tmp/report.pdf' },
+      { path: '/tmp/inline.pdf', token: '@/tmp/inline.pdf' }
+    ])
+    const paragraphs = draft.document?.content ?? []
+    expect(paragraphs[1]?.content).toEqual([{ type: 'text', text: '@/tmp/report.pdf' }])
+    expect(paragraphs[3]?.content).toEqual([
+      { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/report.pdf', path: '/tmp/report.pdf' } }
+    ])
+    expect(paragraphs[4]?.content).toEqual([
+      { type: 'text', text: '`@/tmp/inline.pdf` ' },
+      { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
+    ])
+  })
 })

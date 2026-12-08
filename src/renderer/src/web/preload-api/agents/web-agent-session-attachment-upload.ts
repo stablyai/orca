@@ -107,8 +107,11 @@ async function uploadWebAgentSessionAttachment(
     concurrentBatch
   })
   const controlTimeoutMs = concurrentBatch ? appendTimeoutMs : ATTACHMENT_CALL_TIMEOUT_MS
-  const startUpload = (): Promise<{ uploadId: string }> =>
-    callPinned<{ uploadId: string }>(
+  const startUpload = (): Promise<{ uploadId: string }> => {
+    if (signal?.aborted) {
+      return Promise.reject(cancelled())
+    }
+    return callPinned<{ uploadId: string }>(
       target,
       'agentSessionAttachment.uploadStart',
       {
@@ -116,9 +119,10 @@ async function uploadWebAgentSessionAttachment(
         name: file.name,
         byteLength: file.byteLength
       },
-      { timeoutMs: controlTimeoutMs, signal }
+      { timeoutMs: controlTimeoutMs }
     )
-  const { uploadId } = await (slotGate ? slotGate.acquire(startUpload) : startUpload())
+  }
+  const { uploadId } = await (slotGate ? slotGate.acquire(startUpload, signal) : startUpload())
   let sentBytes = 0
   const pipeline = createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, chunkSignal) => {

@@ -5,8 +5,9 @@ import {
 } from '../../../composer/reply/native-chat-reply-target'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../../shared/agent-session/agent-session-attachments'
 import {
-  nativeChatAttachmentPaths,
-  nativeChatTextAttachmentParts
+  isAttachmentCardPath,
+  nativeChatAttachmentSpans,
+  type ChatAttachmentSpan
 } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { AgentJournalMessageItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -20,31 +21,71 @@ import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-
 import { promptMarkersToImageReferences } from '../../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   FILE_REFERENCE_NODE,
+  promptLeafString,
   promptTextContent,
   seedPromptSkillReferences
 } from '../../../composer/editor/native-chat-prompt-document-text'
 
-function seedPromptFileReferences(node: JSONContent, filePaths: ReadonlySet<string>): JSONContent {
-  if ((node.type === 'text' && node.text) || filePaths.size === 0) {
-    return node
+function seedPromptFileReferences(
+  document: JSONContent,
+  spans: readonly ChatAttachmentSpan[]
+): JSONContent {
+  if (spans.length === 0 || !document.content?.length) {
+    return document
   }
-  return {
-    ...node,
-    content: node.content?.flatMap((child): JSONContent[] => {
-      if (child.type !== 'text' || !child.text) {
-        return [seedPromptFileReferences(child, filePaths)]
+  let offset = 0
+  let spanIndex = 0
+  const content = document.content.map((block, blockIndex) => {
+    if (blockIndex > 0) {
+      offset += 1
+    }
+    if (!block.content?.length) {
+      return block
+    }
+    let changed = false
+    const nextChildren = block.content.flatMap((child): JSONContent[] => {
+      const value = promptLeafString(child.type, child.attrs, child.text)
+      const nodeStart = offset
+      const nodeEnd = offset + value.length
+      offset = nodeEnd
+      while (spanIndex < spans.length && spans[spanIndex]!.end <= nodeStart) {
+        spanIndex += 1
       }
-      const parts = nativeChatTextAttachmentParts(child.text, true, (path) => filePaths.has(path))
-      if (!parts.some((part) => part.path)) {
+      if (child.type !== 'text' || !child.text) {
         return [child]
       }
-      return parts.map((part) =>
-        part.path
-          ? { type: FILE_REFERENCE_NODE, attrs: { token: part.text, path: part.path } }
-          : { type: 'text', text: part.text }
-      )
+      const next: JSONContent[] = []
+      let localPos = 0
+      while (spanIndex < spans.length) {
+        const span = spans[spanIndex]!
+        if (span.start >= nodeEnd) {
+          break
+        }
+        if (span.start < nodeStart || span.end > nodeEnd) {
+          spanIndex += 1
+          continue
+        }
+        const localStart = span.start - nodeStart
+        const localEnd = span.end - nodeStart
+        if (localStart > localPos) {
+          next.push({ type: 'text', text: child.text.slice(localPos, localStart) })
+        }
+        next.push({ type: FILE_REFERENCE_NODE, attrs: { token: span.token, path: span.path } })
+        localPos = localEnd
+        spanIndex += 1
+      }
+      if (next.length === 0) {
+        return [child]
+      }
+      changed = true
+      if (localPos < child.text.length) {
+        next.push({ type: 'text', text: child.text.slice(localPos) })
+      }
+      return next
     })
-  }
+    return changed ? { ...block, content: nextChildren } : block
+  })
+  return { ...document, content }
 }
 
 export function structuredAgentSessionMessageText(body: AgentJournalMessageItem): string {
@@ -101,22 +142,15 @@ export function returnMessageToComposer(
   if (text === '' && images.length === 0) {
     return true
   }
-  const filePaths = new Set<string>()
-  if (text.includes('@')) {
-    const attachmentPaths = new Set(nativeChatAttachmentPaths(text))
-    for (const part of nativeChatTextAttachmentParts(
-      text,
-      true,
-      (path) => attachmentPaths.has(path) || isNativeChatStagedUploadPath(path)
-    )) {
-      if (part.path) {
-        filePaths.add(part.path)
-      }
-    }
-  }
-  let document = skills?.length || filePaths.size > 0 ? promptTextContent(text) : undefined
-  if (document && filePaths.size > 0) {
-    document = seedPromptFileReferences(document, filePaths)
+  const fileSpans = text.includes('@')
+    ? nativeChatAttachmentSpans(
+        text,
+        (path) => isAttachmentCardPath(path) || isNativeChatStagedUploadPath(path)
+      )
+    : []
+  let document = skills?.length || fileSpans.length > 0 ? promptTextContent(text) : undefined
+  if (document && fileSpans.length > 0) {
+    document = seedPromptFileReferences(document, fileSpans)
   }
   if (document && skills?.length) {
     document = seedPromptSkillReferences(document, skills)

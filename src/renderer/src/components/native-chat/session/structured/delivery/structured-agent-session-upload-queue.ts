@@ -149,15 +149,15 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
-        if (!reservation.prepare({ ...prepared, skills: input.skills })) {
-          return
-        }
         const predecessor = claimStructuredAgentSessionSendChain(
           input.sessionId,
           reservation.outcome
         )
         await predecessor
         if (!reservation.active()) {
+          return
+        }
+        if (!reservation.prepare({ ...prepared, skills: input.skills })) {
           return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
@@ -175,6 +175,9 @@ export function enqueueChainedSend(
         clearTimer()
         if (activeAbort === attemptAbort) {
           activeAbort = null
+        }
+        if (!attemptAbort.signal.aborted) {
+          attemptAbort.abort('failed')
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
           uploadState: 'failed',

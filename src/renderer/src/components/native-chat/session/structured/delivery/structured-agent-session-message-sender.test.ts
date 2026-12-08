@@ -759,4 +759,75 @@ describe('a send whose fate is unknown never freezes the chat', () => {
     expect(after?.uploadFailureReason).toBeUndefined()
     unsubscribe()
   })
+
+  it('hands back the original staged draft body when dismissed while waiting on a FIFO predecessor after upload finishes', async () => {
+    const calls = deferredCalls()
+    const first = send('first in flight')
+    await flush()
+    expect(calls).toHaveLength(1)
+
+    let finishUpload!: () => void
+    const prepareAttachments = <T extends { text: string }>(input: T) =>
+      new Promise<T>((resolve) => {
+        finishUpload = () => resolve({ ...input, text: 'review @/host/.orca/uploads/report.pdf' })
+      })
+
+    const second = send('review @/local/report.pdf', { prepareAttachments })
+    await flush()
+    // Upload finishes while `first` is still in flight, so `second` waits on the FIFO chain.
+    finishUpload()
+    await flush()
+    expect(sendCalls()).toBe(1)
+
+    const notice = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    }).get(agentJournalSubmissionKey(second.clientMessageId))
+    notice!.onDismiss!()
+    expect(await second.outcome).toBe('returned')
+    expect(mocks.handBack).toHaveBeenCalledTimes(1)
+    expect(mocks.handBack.mock.calls[0]?.[2]).toMatchObject({
+      blocks: [{ type: 'text', text: 'review @/local/report.pdf' }]
+    })
+
+    // Settling `first` must not dispatch the dismissed `second`.
+    calls[0]!.resolve(okSubmission(first.clientMessageId, 'accepted'))
+    expect(await first.outcome).toBe('recorded')
+    await flush()
+    expect(sendCalls()).toBe(1)
+  })
+
+  it('aborts the attempt signal when attachment preparation fails so sibling uploads cannot keep running after Dismiss', async () => {
+    let failAttempt!: () => void
+    let capturedControls: StructuredAgentSessionAttachmentPreparationControls | undefined
+    const prepareAttachments = <T extends { text: string }>(
+      _input: T,
+      _isCurrent: () => boolean,
+      controls?: StructuredAgentSessionAttachmentPreparationControls
+    ) =>
+      new Promise<T>((_resolve, reject) => {
+        capturedControls = controls
+        failAttempt = () => reject(new Error('file A failed'))
+      })
+
+    const failed = send('two files', { prepareAttachments })
+    await flush()
+    expect(capturedControls?.signal?.aborted).toBe(false)
+
+    failAttempt()
+    await flush()
+    expect(capturedControls?.signal?.aborted).toBe(true)
+    expect(capturedControls?.signal?.reason).toBe('failed')
+
+    const notice = structuredAgentSessionDeliveryNotices({
+      pending: getStructuredAgentSessionPendingSends(SESSION),
+      submissions: [],
+      agentName: 'Codex',
+      startFailures: []
+    }).get(agentJournalSubmissionKey(failed.clientMessageId))
+    notice!.onDismiss!()
+    expect(await failed.outcome).toBe('returned')
+  })
 })
