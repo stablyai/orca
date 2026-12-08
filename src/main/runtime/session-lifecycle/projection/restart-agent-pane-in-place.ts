@@ -42,7 +42,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  runs `session` and should move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
+    session: {
+      agent: TuiAgent
+      providerSession: AgentProviderSessionMetadata | null
+      followupPrompt?: string
+    },
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -217,6 +221,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             command: resume.command,
             env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
+            ...(session.followupPrompt
+              ? { startupFollowup: { agent: session.agent, prompt: session.followupPrompt } }
+              : {}),
             launchConfig: resume.launchConfig,
             launchAgent: resume.launchAgent,
             launchRuntime: resume.launchRuntime,

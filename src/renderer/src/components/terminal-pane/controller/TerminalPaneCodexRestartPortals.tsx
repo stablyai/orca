@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import { focusTerminalTabSurface } from '../input/focus/focus-terminal-tab-surface'
 import CodexRestartChip from '../account-restart/CodexRestartChip'
+import { TerminalAutomaticSwitchBanner } from '../account-restart/TerminalAutomaticSwitchBanner'
 import { CodexSharedServerBanner } from '../provider-notices/codex-server-isolation/CodexSharedServerBanner'
 import { ClaudeOldTerminalBanner } from '../provider-notices/claude-account-shell/ClaudeOldTerminalBanner'
 import { ClaudeDiffPanelNoticeBanner } from '../provider-notices/claude-diff-panel/ClaudeDiffPanelNoticeBanner'
@@ -64,6 +65,10 @@ export function TerminalPaneCodexRestartPortals({
                 focusTerminalTabSurface(tabId, pane.leafId)
               }}
               shouldFocus={isActive && isVisible && activePane?.id === pane.id}
+            />
+            <TerminalAutomaticSwitchBanner
+              key={`auto-switch-notice-${pane.id}-${ptyId}`}
+              ptyId={ptyId}
             />
             <CodexSharedServerBanner
               key={`codex-shared-server-${pane.id}-${ptyId}`}

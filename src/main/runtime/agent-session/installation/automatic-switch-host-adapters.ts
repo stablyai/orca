@@ -45,6 +45,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     settings: AccountSwitchSettings
   ) => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
+  hostLaunchHome: (provider: OrderedAccountProvider) => Promise<AgentSessionAccountHome | null>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
@@ -58,6 +59,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     change: AntigravityHostSwitch
   ) => Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>>
   onAutomaticClaudeAccountSelected: () => void
+  paneMover?: AutomaticPaneMover
   paneMove: AutomaticPaneMoveDeps
   terminalRuntime: AutomaticTerminalRuntime
 }
@@ -66,7 +68,7 @@ export function createHostAutomaticSwitchAdapters(
   deps: HostAutomaticSwitchAdapterDeps
 ): ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter> {
   const transcripts = new WeakMap<AgentSessionRecord, RecoveryContextCache>()
-  const paneMover = new AutomaticPaneMover(deps.paneMove)
+  const paneMover = deps.paneMover ?? new AutomaticPaneMover(deps.paneMove)
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(deps.terminalRuntime)
   const agyTerminal = createAntigravityAutomaticTerminalAdapter(deps.terminalRuntime)
 
@@ -113,6 +115,7 @@ export function createHostAutomaticSwitchAdapters(
               ...deps.structuredAgentLaunchEnv(provider, deps.settings())
             }),
             launchHome: deps.launchHome,
+            hostLaunchHome: () => deps.hostLaunchHome(provider),
             transcript: async (record, env, assertCurrent) => {
               const cache = transcripts.get(record) ?? {}
               transcripts.set(record, cache)
@@ -131,7 +134,17 @@ export function createHostAutomaticSwitchAdapters(
                 if (provider === 'claude') {
                   deps.onAutomaticClaudeAccountSelected()
                 }
-                void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
+                const limitedPaneKeys = new Set(
+                  input.cuts.flatMap((c) =>
+                    c.subject?.kind === 'terminal' ? [c.subject.paneKey] : []
+                  )
+                )
+                void paneMover.moveAfterSwitch(
+                  provider,
+                  terminal,
+                  fromAccountId,
+                  limitedPaneKeys.size > 0 ? { limitedPaneKeys } : undefined
+                )
               }
               return moved
             }
@@ -185,7 +198,13 @@ export function createHostAutomaticSwitchAdapters(
         now: Date.now
       })
       if (outcome && 'movedTo' in outcome && outcome.movedTo !== undefined) {
-        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom)
+        const limitedPaneKeys = new Set(
+          input.cuts.flatMap((c) => (c.subject?.kind === 'terminal' ? [c.subject.paneKey] : []))
+        )
+        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom, {
+          ...(limitedPaneKeys.size > 0 ? { limitedPaneKeys } : {}),
+          movedToLabel: outcome.movedTo
+        })
       }
       return outcome
     }

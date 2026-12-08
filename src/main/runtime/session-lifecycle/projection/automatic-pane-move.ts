@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -7,18 +8,31 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { AgentPaneRestartResult } from './restart-agent-pane-in-place'
+import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-in-place'
 
 export type AutomaticPaneMoveDeps = {
   isSwitchingEnabled: () => boolean
+  continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
   restartRefusalBeforeStop: (pty: RuntimePtyWorktreeRecord) => string | null
   restartAgentPaneInPlace: (
     ptyId: string,
-    session: { agent: TuiAgent; providerSession: AgentProviderSessionMetadata | null },
+    session: {
+      agent: TuiAgent
+      providerSession: AgentProviderSessionMetadata | null
+      followupPrompt?: string
+    },
     stillCurrent: () => boolean | Promise<boolean>,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
   ) => Promise<AgentPaneRestartResult>
+  onPaneCannotFollow?: (
+    pane: AutomaticSwitchTerminalPane,
+    context: {
+      provider: AutomaticSwitchProvider
+      movedToLabel?: string
+      reason?: 'viewer_cannot_follow'
+    }
+  ) => void
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -28,21 +42,36 @@ export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
 /** Moves a provider's idle local terminals off a spent account after a committed automatic switch. */
 export class AutomaticPaneMover {
   private readonly chains = new Map<AutomaticSwitchProvider, Promise<unknown>>()
+  private readonly movedPtyIds = new Set<string>()
   private readonly pendingSpentAccounts = new Map<
     AutomaticSwitchProvider,
-    { accounts: Set<string | null>; allowAny: boolean }
+    {
+      accounts: Set<string | null>
+      allowAny: boolean
+      limitedPaneKeys: Set<string>
+      movedToLabel?: string
+    }
   >()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
+  whenIdle(provider: AutomaticSwitchProvider): Promise<void> {
+    return (this.chains.get(provider) ?? Promise.resolve()).then(() => undefined)
+  }
+
+  wasPtyMoved(ptyId: string): boolean {
+    return this.movedPtyIds.has(ptyId)
+  }
+
   moveAfterSwitch(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
-    fromAccountId: string | null | undefined
+    fromAccountId: string | null | undefined,
+    options?: { limitedPaneKeys?: ReadonlySet<string>; movedToLabel?: string }
   ): Promise<void> {
     let pending = this.pendingSpentAccounts.get(provider)
     if (!pending) {
-      pending = { accounts: new Set(), allowAny: false }
+      pending = { accounts: new Set(), allowAny: false, limitedPaneKeys: new Set() }
       this.pendingSpentAccounts.set(provider, pending)
     }
     if (fromAccountId === undefined) {
@@ -50,8 +79,13 @@ export class AutomaticPaneMover {
     } else {
       pending.accounts.add(fromAccountId)
     }
-    const previous = this.chains.get(provider) ?? Promise.resolve()
-    const next = previous
+    for (const paneKey of options?.limitedPaneKeys ?? []) {
+      pending.limitedPaneKeys.add(paneKey)
+    }
+    if (options?.movedToLabel !== undefined) {
+      pending.movedToLabel = options.movedToLabel
+    }
+    const next = (this.chains.get(provider) ?? Promise.resolve())
       .then(() => this.runPass(provider, terminal))
       .catch((error: unknown) => {
         console.warn('[runtime] could not move running terminals after automatic account switch', {
@@ -63,6 +97,72 @@ export class AutomaticPaneMover {
     return next
   }
 
+  /** Moves one already-idle pane off a spent account onto the host's current account. */
+  movePane(
+    provider: AutomaticSwitchProvider,
+    terminal: AutomaticSwitchTerminalAdapter,
+    pane: AutomaticSwitchTerminalPane,
+    options?: { continueAfterLimit?: boolean; movedToLabel?: string }
+  ): Promise<boolean> {
+    const next = (this.chains.get(provider) ?? Promise.resolve())
+      .then(async () => {
+        const target = terminal.hostAccount()
+        const account = this.deps.isSwitchingEnabled() ? terminal.paneAccount(pane) : undefined
+        if (
+          account === undefined ||
+          account === target ||
+          (pane.session &&
+            (await terminal.panes()).filter((p) => p.session?.id === pane.session?.id).length > 1)
+        ) {
+          return false
+        }
+        return this.tryMoveIdlePane(
+          provider,
+          terminal,
+          pane,
+          target,
+          options?.continueAfterLimit === true,
+          options?.movedToLabel
+        )
+      })
+      .catch((error: unknown) => {
+        console.warn('[runtime] could not move a terminal at turn end', {
+          provider,
+          ptyId: pane.pty.ptyId,
+          error
+        })
+        return false
+      })
+    this.chains.set(provider, next)
+    return next
+  }
+
+  private async tryMoveIdlePane(
+    provider: AutomaticSwitchProvider,
+    terminal: AutomaticSwitchTerminalAdapter,
+    pane: AutomaticSwitchTerminalPane,
+    targetAccount: string | null,
+    continueAfterLimit: boolean,
+    movedToLabel?: string
+  ): Promise<boolean> {
+    const note = (reason?: 'viewer_cannot_follow') =>
+      this.deps.onPaneCannotFollow?.(pane, { provider, movedToLabel, ...(reason && { reason }) })
+    if (!terminal.resumes || pane.cannotFollow) {
+      note()
+      return false
+    }
+    if (!isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))) {
+      return false
+    }
+    const outcome =
+      this.deps.restartRefusalBeforeStop(pane.pty) ??
+      (await this.restartPane(provider, terminal, pane, targetAccount, continueAfterLimit))
+    if (outcome === 'viewer_cannot_follow') {
+      note('viewer_cannot_follow')
+    }
+    return outcome === 'moved'
+  }
+
   private async runPass(
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter
@@ -71,9 +171,13 @@ export class AutomaticPaneMover {
     if (!pending || (!pending.allowAny && pending.accounts.size === 0)) {
       return
     }
-    if (!terminal.resumes || !this.deps.isSwitchingEnabled()) {
+    const clear = () => {
       pending.accounts.clear()
+      pending.limitedPaneKeys.clear()
       pending.allowAny = false
+    }
+    if (!this.deps.isSwitchingEnabled()) {
+      clear()
       return
     }
     const targetAccount = terminal.hostAccount()
@@ -87,35 +191,34 @@ export class AutomaticPaneMover {
     let superseded = false
     for (const pane of panes) {
       if (!this.deps.isSwitchingEnabled()) {
-        pending.accounts.clear()
-        pending.allowAny = false
+        clear()
         return
       }
       if (terminal.hostAccount() !== targetAccount) {
         superseded = true
         break
       }
-      if (
-        !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey)) ||
-        pane.cannotFollow ||
-        (pane.session && (holders.get(pane.session.id) ?? 0) > 1) ||
-        this.deps.restartRefusalBeforeStop(pane.pty) !== null
-      ) {
-        continue
-      }
       const account = terminal.paneAccount(pane)
+      const shared = pane.session && (holders.get(pane.session.id) ?? 0) > 1
       if (
         account === undefined ||
         account === targetAccount ||
-        (!pending.allowAny && !pending.accounts.has(account))
+        (!pending.allowAny && !pending.accounts.has(account)) ||
+        shared
       ) {
         continue
       }
-      await this.restartPane(provider, terminal, pane, targetAccount)
+      await this.tryMoveIdlePane(
+        provider,
+        terminal,
+        pane,
+        targetAccount,
+        pending.limitedPaneKeys.has(pane.paneKey),
+        pending.movedToLabel
+      )
     }
     if (!superseded && terminal.hostAccount() === targetAccount) {
-      pending.accounts.clear()
-      pending.allowAny = false
+      clear()
     }
   }
 
@@ -123,16 +226,25 @@ export class AutomaticPaneMover {
     provider: AutomaticSwitchProvider,
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
-    targetAccount: string | null
-  ): Promise<void> {
+    targetAccount: string | null,
+    continueAfterLimit: boolean
+  ): Promise<'moved' | AgentPaneRestartRefusal | 'error'> {
     try {
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.hostAccount() === targetAccount &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
+      const followupPrompt =
+        continueAfterLimit && this.deps.continuesAfterUsageLimit?.() === true
+          ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+          : undefined
       const result = await this.deps.restartAgentPaneInPlace(
         pane.pty.ptyId,
-        { agent: pane.agent, providerSession: pane.session },
+        {
+          agent: pane.agent,
+          providerSession: pane.session,
+          ...(followupPrompt && { followupPrompt })
+        },
         async () => canMoveNow() && ((await terminal.paneStillMoves?.(pane)) ?? true),
         canMoveNow
       )
@@ -142,19 +254,25 @@ export class AutomaticPaneMover {
           ptyId: pane.pty.ptyId,
           reason: result.reason
         })
-        return
+        return result.reason
+      }
+      this.movedPtyIds.add(pane.pty.ptyId)
+      if (this.movedPtyIds.size > 256) {
+        this.movedPtyIds.delete(this.movedPtyIds.values().next().value!)
       }
       // Record targetAccount even if another switch landed mid-spawn so the queued pass moves it onward.
       terminal.noteRestarted?.(result.ptyId, targetAccount, {
         previousPtyId: pane.pty.ptyId,
         session: pane.session
       })
+      return 'moved'
     } catch (error) {
       console.warn('[runtime] could not move a terminal after automatic account switch', {
         provider,
         ptyId: pane.pty.ptyId,
         error
       })
+      return 'error'
     }
   }
 }

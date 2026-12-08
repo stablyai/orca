@@ -20,7 +20,10 @@ import {
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import { hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
+import {
+  hasClaudeNonSubscriptionSettingsEnv,
+  type RecoveryHistorySubject
+} from './account-recovery-history'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { hostCooldownAccountKey, resolveNextHostAccount } from './next-account-resolution'
 import { hostSelectionId } from './host-account-mutation-queue'
@@ -72,6 +75,7 @@ type Deps = {
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
+  hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
   transcript: (
     record: AgentSessionRecord,
     env: NodeJS.ProcessEnv,
@@ -119,7 +123,9 @@ export async function switchAccountAfterLimit(
   if (!pending.length) {
     return
   }
-  const launch = await deps.launchHome(pending[0].record)
+  const launch = pending[0].record
+    ? await deps.launchHome(pending[0].record)
+    : ((await deps.hostLaunchHome?.()) ?? null)
   if (
     !sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) ||
     !launch ||
@@ -167,14 +173,21 @@ export async function switchAccountAfterLimit(
   if (!preparing()) {
     return
   }
-  const affectedChats: { record: AgentSessionRecord; transcriptPath?: string }[] = []
+  const affectedChats: RecoveryHistorySubject[] = []
   try {
-    for (const { record } of affected) {
+    for (const entry of affected) {
       assertCurrent()
-      const transcriptPath = await deps.transcript(record, launchEnv, assertCurrent)
-      affectedChats.push({ record, transcriptPath })
-      if (!transcriptPath) {
-        return { reasons: affected.map((cut) => ({ cut, reason: 'history-cannot-move' })) }
+      if (entry.record) {
+        const transcriptPath = await deps.transcript(entry.record, launchEnv, assertCurrent)
+        affectedChats.push({ record: entry.record, transcriptPath })
+        if (!transcriptPath) {
+          return { reasons: affected.map((cut) => ({ cut, reason: 'history-cannot-move' })) }
+        }
+      } else if (entry.subject?.kind === 'terminal' && entry.subject.resumes) {
+        affectedChats.push({
+          accountHome: entry.home,
+          transcriptPath: entry.subject.transcriptPath
+        })
       }
     }
     const { rateLimits } = deps

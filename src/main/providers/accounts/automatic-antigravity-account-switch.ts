@@ -78,11 +78,15 @@ export async function switchAntigravityAfterLimit(
   }
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
   const eligibleCuts = input.cuts.flatMap((trigger) => {
-    const parsed = parseEligibleAgySwitchCut(trigger, after, now, handled, {
+    const { record } = trigger
+    if (!record) {
+      return []
+    }
+    const parsed = parseEligibleAgySwitchCut({ ...trigger, record }, after, now, handled, {
       cutId: automaticSwitchCutIdentity(trigger.id, trigger.cut),
       isCurrent: input.isCurrent,
-      source: usageLimitCutLaunch(trigger.record.launchedAccount, trigger.cut.fence).accountId,
-      sameHome: sameAccountHome(trigger.home, trigger.record.accountHome)
+      source: usageLimitCutLaunch(record.launchedAccount, trigger.cut.fence).accountId,
+      sameHome: sameAccountHome(trigger.home, record.accountHome)
     })
     return parsed ? [parsed] : []
   })

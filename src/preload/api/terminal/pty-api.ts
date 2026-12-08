@@ -306,6 +306,9 @@ export type PtyApi = PtyPaneAttachApi & {
   ) => () => void
   onClearBufferRequest: (callback: (data: { ptyId: string }) => void) => () => void
   onResetInputModesRequest: (callback: (data: { ptyId: string }) => void) => () => void
+  onAutomaticSwitchNotice?: (
+    callback: (data: { ptyId: string; text: string | null }) => void
+  ) => () => void
   sendSerializedBuffer: (
     requestId: string,
     snapshot: {

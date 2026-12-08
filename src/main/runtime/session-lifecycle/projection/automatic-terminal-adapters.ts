@@ -1,4 +1,6 @@
+import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   claudeLaunchAccountId,
@@ -6,11 +8,17 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import {
+  claudePooledUsageLimit,
+  claudeStopFailureFact
+} from '../../../claude/structured/journal/claude-usage-limits'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
@@ -44,6 +52,8 @@ export type AutomaticTerminalRuntime = {
       }
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
+  getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
+  resolveHostLaunchHome?(provider: OrderedAccountProvider): Promise<AgentSessionAccountHome | null>
   paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
   listClaudePanes(): readonly PaneRecord[]
   snapshotAgyHostPtys(): readonly RuntimePtyWorktreeRecord[]
@@ -53,6 +63,11 @@ export type AutomaticTerminalRuntime = {
   agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'>
   forgetAgyInvocation(ptyId: string): void
 }
+
+const isLocalLivePty = (
+  pty: RuntimePtyWorktreeRecord | undefined
+): pty is RuntimePtyWorktreeRecord =>
+  Boolean(pty?.connected && pty.connectionId === null && !pty.isWsl && !pty.wslDistro)
 
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime
@@ -72,12 +87,45 @@ export function createClaudeAutomaticTerminalAdapter(
     const handle = rt.handleByPtyId.get(ptyId)
     return handle !== undefined && rt.claudeAgentTeams.holdsHandle(handle)
   }
+  const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => {
+    const team = isTeam(pane.pty.ptyId)
+    const cannotFollow = !pane.session || team
+    return {
+      agent: 'claude',
+      pty: pane.pty,
+      paneKey,
+      session: pane.session,
+      ...(cannotFollow ? { cannotFollow: true } : {}),
+      ...(team ? { cannotFollowReason: 'agent-team' as const } : {})
+    }
+  }
   return {
     agents: ['claude'],
     resumes: true,
+    limit: (row, now) => {
+      const failure = row.mainAgent?.failure
+      const at = row.mainAgent?.stateStartedAt ?? now
+      if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
+        return null
+      }
+      const fact = claudeStopFailureFact(failure, at)
+      return fact?.kind === 'usageLimitReached'
+        ? fact.usageLimit?.resetsAt !== undefined
+          ? { resetsAt: fact.usageLimit.resetsAt }
+          : {}
+        : null
+    },
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
+    },
+    hostLaunchHome: () => rt.resolveHostLaunchHome?.('claude') ?? Promise.resolve(null),
+    isAccountSpent: (accountId, cooldowns, now) =>
+      (cooldowns?.[hostCooldownAccountKey('claude', accountId)] ?? 0) > now,
+    paneForKey: (paneKey) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      const pane = isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null
+      return pane ? toClaudePane(pane, paneKey) : null
     },
     panes: async () => {
       for (const ptyId of rt.restartedClaudePanes.keys()) {
@@ -87,19 +135,7 @@ export function createClaudeAutomaticTerminalAdapter(
       }
       return rt.listClaudePanes().flatMap((pane) => {
         const paneKey = rt.paneOfPty(pane.pty).paneKey
-        if (!paneKey) {
-          return []
-        }
-        const cannotFollow = !pane.session || isTeam(pane.pty.ptyId)
-        return [
-          {
-            agent: 'claude',
-            pty: pane.pty,
-            paneKey,
-            session: pane.session,
-            ...(cannotFollow ? { cannotFollow: true } : {})
-          }
-        ]
+        return paneKey ? [toClaudePane(pane, paneKey)] : []
       })
     },
     paneAccount: (pane) => {
@@ -157,6 +193,24 @@ export function createAntigravityAutomaticTerminalAdapter(
     agents: ['antigravity'],
     resumes: true,
     hostAccount: () => AGY_HOST_SELECTION.current(),
+    isAccountSpent: (accountId, cooldowns, now) =>
+      accountId !== null &&
+      ((cooldowns?.[agyCooldownKey(accountId, 'all')] ?? 0) > now ||
+        (cooldowns?.[agyCooldownKey(accountId, 'gemini')] ?? 0) > now ||
+        (cooldowns?.[agyCooldownKey(accountId, '3p')] ?? 0) > now),
+    paneForKey: (paneKey) => {
+      const pty = rt.getPtyRecordForPaneKey?.(paneKey)
+      const terminal = isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null
+      return terminal
+        ? {
+            agent: 'antigravity',
+            pty: terminal.pty,
+            paneKey,
+            session: terminal.session,
+            ...(!terminal.session && { cannotFollow: true })
+          }
+        : null
+    },
     panes: async () => {
       await rt.agyPanePlans().catch(() => {})
       for (const ptyId of rt.agyTerminalNotes.keys()) {

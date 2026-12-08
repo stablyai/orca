@@ -35,11 +35,17 @@ import {
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError } from './terminal-request-error'
+import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
+import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
+  awaitLimitSwitch?: (
+    paneKey: string,
+    stateStartedAt: number
+  ) => Promise<TerminalLimitSwitchOutcome> | null
+  classifyLimit?: (row: AgentStatusIpcPayload, now: number) => TerminalAdapterLimitMatch | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   getHandle: (paneKey: string) => string | null
   getProcessIncarnation: (handle: string) => string | null
@@ -136,6 +142,11 @@ export class TerminalWorkerTurnStops {
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
   private async report(stop: PreparedStop, latest: AgentStatusIpcPayload): Promise<void> {
+    const pendingSwitch = this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+    const switchOutcome = pendingSwitch ? await pendingSwitch : null
+    if (switchOutcome?.outcome === 'moved') {
+      return
+    }
     const stopped = this.stillStopped(stop)
     if (!stopped) {
       return
@@ -149,7 +160,14 @@ export class TerminalWorkerTurnStops {
           ? 'errored'
           : 'finished'
     // A failure the agent typed is worded as chat workers word it; the screen adds nothing.
-    const requestError = reason === 'errored' ? terminalRequestError(stop.row) : null
+    const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
+    const requestError =
+      reason === 'errored'
+        ? terminalRequestError(stop.row, {
+            adapterLimit: this.deps.classifyLimit?.(stop.row, at),
+            reasonText: switchOutcome?.reasonText
+          })
+        : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined

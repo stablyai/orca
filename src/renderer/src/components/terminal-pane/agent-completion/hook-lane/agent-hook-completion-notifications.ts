@@ -152,6 +152,14 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         return
       }
       const snapshot = meta?.agentStatus
+      // Automatic account switching is silent: suppress completion alerts on Claude rate-limit stops.
+      if (
+        useAppStore.getState().settings?.automaticAccountSwitching === true &&
+        snapshot?.agentType === 'claude' &&
+        snapshot.mainAgent?.failure?.error === 'rate_limit'
+      ) {
+        return
+      }
       submitHookLaneCompletion(paneKey, snapshot, {
         keepsAuthority: () =>
           hookLaneDispatchEnabled(paneKey) &&
