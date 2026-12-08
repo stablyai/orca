@@ -34,7 +34,12 @@ import {
   type BotItemsCleanupHolds
 } from './workspace-cleanup-bot-holds'
 import { readWorkspaceCleanupPRVerifiedAt } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
-import { buildHeldFileWorktreeIds } from './workspace-cleanup-bot-review-holds'
+import {
+  buildHeldFileWorktreeIds,
+  hasStaleUnlinkedClosedPR,
+  toWorktreeReviewView
+} from './workspace-cleanup-bot-review-holds'
+import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
 
 export function resolveWorkspaceCleanupPolicyScope(args: {
   repos: ReadonlyMap<string, Repo>
@@ -83,6 +88,79 @@ export function findBotBackfillTargetIds(args: {
         args.policies.get(summary.repoId)?.rules.botWorkspaces.enabled
     )
     .map((summary) => summary.worktreeId)
+}
+
+/**
+ * Selects bot-associated PR backfill targets, including stale unlinked cached closed PRs that
+ * `hasOpenOrUnverifiedReviewHold` holds past the 5-minute TTL (even when general rules already ran).
+ */
+export function findBotCleanupPRBackfillIds(args: {
+  summaries: readonly RuntimeWorktreePsSummary[]
+  repos: ReadonlyMap<string, Repo>
+  policies: ReadonlyMap<string, ResolvedWorkspaceCleanupPolicy>
+  store: RuntimeStore
+  runtime: OrcaRuntimeService
+  preGit: BotCleanupPreGitContext
+  anyRuleEnabled: boolean
+  anyGeneralRuleEnabled: boolean
+  hasRepoOverride: boolean
+  alreadyBackfilledIds: readonly string[]
+  now: number
+}): string[] {
+  if (!args.anyRuleEnabled) {
+    return []
+  }
+  const done = new Set(args.alreadyBackfilledIds)
+  const ids = new Set<string>(
+    (args.hasRepoOverride || !args.anyGeneralRuleEnabled) && args.preGit.potentialBotIds.size > 0
+      ? findBotBackfillTargetIds({
+          summaries: args.summaries,
+          policies: args.policies,
+          potentialBotIds: args.preGit.potentialBotIds
+        }).filter((id) => !done.has(id))
+      : []
+  )
+  const prCache = args.store.getGitHubCache().pr
+  const orchByWorktree =
+    args.preGit.orchestrationSnapshot.status === 'ok'
+      ? args.preGit.orchestrationSnapshot.byWorktreeId
+      : null
+  const readPrVerifiedAt = (
+    targetRepo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+    branch: string,
+    prNumber: number
+  ) =>
+    readWorkspaceCleanupPRVerifiedAt({
+      store: args.store,
+      runtime: args.runtime,
+      repo: targetRepo,
+      branch,
+      prNumber
+    })
+  for (const summary of args.summaries) {
+    const repo = args.repos.get(summary.repoId)
+    if (summary.isMainWorktree || summary.isPinned || !repo || ids.has(summary.worktreeId)) {
+      continue
+    }
+    const meta = readLocalWorktreeMeta(args.store, summary.worktreeId)
+    const botAssociated =
+      args.preGit.potentialBotIds.has(summary.worktreeId) ||
+      meta?.botOwner !== undefined ||
+      orchByWorktree?.has(summary.worktreeId) === true
+    if (
+      botAssociated &&
+      hasStaleUnlinkedClosedPR(
+        toWorktreeReviewView(summary.branch, meta),
+        repo,
+        prCache,
+        args.now,
+        readPrVerifiedAt
+      )
+    ) {
+      ids.add(summary.worktreeId)
+    }
+  }
+  return [...ids]
 }
 
 export function applyBotWorkspaceEvidence(args: {

@@ -8,9 +8,11 @@ export function pruneAutomationRuns(
   maxPerAutomation: number = MAX_AUTOMATION_RUNS_PER_AUTOMATION
 ): AutomationRun[] {
   const kept = new Set<string>()
-  // Evict only final runs; delayed dispatched completion still needs its row.
-  const finalRuns = runs.filter((run) => isFinalAutomationRunStatus(run.status))
-  for (const automationRuns of Map.groupBy(finalRuns, (run) => run.automationId).values()) {
+  // Evict only final runs without a retained terminal; delayed completion and live terminals still need their row.
+  const evictableRuns = runs.filter(
+    (run) => isFinalAutomationRunStatus(run.status) && !run.terminalPtyId
+  )
+  for (const automationRuns of Map.groupBy(evictableRuns, (run) => run.automationId).values()) {
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
     if (automationRuns.length > maxPerAutomation) {
       automationRuns.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
@@ -22,7 +24,10 @@ export function pruneAutomationRuns(
   }
 
   // Survivors keep their original append order — callers index by position.
-  return runs.filter((run) => kept.has(run.id) || !isFinalAutomationRunStatus(run.status))
+  return runs.filter(
+    (run) =>
+      kept.has(run.id) || !isFinalAutomationRunStatus(run.status) || Boolean(run.terminalPtyId)
+  )
 }
 
 /** Number legacy runs before pruning. Continue above retained maximums, never append positions: pre-runNumber downgrades can append blanks after pruned 101+ survivors and would reissue titles. */

@@ -39,7 +39,7 @@ import {
   applyBotWorkspaceEvidence,
   collectBotCleanupPostGitContext,
   collectBotCleanupPreGitContext,
-  findBotBackfillTargetIds,
+  findBotCleanupPRBackfillIds,
   resolveWorkspaceCleanupPolicyScope
 } from './workspace-cleanup-bot-evidence-collection'
 import {
@@ -193,38 +193,34 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: scopedIds, signal })
       ;({ membership, summaries } = await loadSummaries())
     }
-    let preGit = await collectBotCleanupPreGitContext({
+    const preGitArgs = () => ({ store, runtime, summaries, anyRuleEnabled, readAutomationIndex })
+    let preGit = await collectBotCleanupPreGitContext(preGitArgs())
+
+    // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
+    const backfillIds = findBotCleanupPRBackfillIds({
+      summaries,
+      repos,
+      policies,
       store,
       runtime,
-      summaries,
+      preGit,
       anyRuleEnabled,
-      readAutomationIndex
+      anyGeneralRuleEnabled,
+      hasRepoOverride: repoOverride !== undefined,
+      alreadyBackfilledIds: scopedIds,
+      now: args.reviewNow ? args.reviewNow() : now
     })
-
-    // Bot-only fast path: backfill PR cache ONLY for candidate bot worktrees, leaving human-only hosts untouched.
-    if (
-      (repoOverride || !anyGeneralRuleEnabled) &&
-      anyRuleEnabled &&
-      preGit.potentialBotIds.size > 0
-    ) {
-      const done = new Set(scopedIds)
-      const backfillIds = findBotBackfillTargetIds({
-        summaries,
-        policies,
-        potentialBotIds: preGit.potentialBotIds
-      }).filter((id) => !done.has(id))
-      if (backfillIds.length > 0) {
-        await backfillWorkspaceCleanupPRCache({ store, runtime, worktreeIds: backfillIds, signal })
-        ;({ membership, summaries } = await loadSummaries())
-        // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
-        preGit = await collectBotCleanupPreGitContext({
-          store,
-          runtime,
-          summaries,
-          anyRuleEnabled,
-          readAutomationIndex
-        })
-      }
+    if (backfillIds.length > 0) {
+      await backfillWorkspaceCleanupPRCache({
+        store,
+        runtime,
+        worktreeIds: backfillIds,
+        includeClosedUnlinked: true,
+        signal
+      })
+      ;({ membership, summaries } = await loadSummaries())
+      // Refresh orchestration snapshot and read current automation index so work started during PR backfill is never missed.
+      preGit = await collectBotCleanupPreGitContext(preGitArgs())
     }
 
     const gitTargets = summaries
