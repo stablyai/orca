@@ -39,6 +39,7 @@ import {
   hasAnyCategorySelected,
   supportsChromiumOnlyCategories,
   type BrowserImportDestinationRoute,
+  type BrowserImportSourceOption,
   type DetectedImportBrowser
 } from './browser-data-import-model'
 import { runBrowserDataImport } from './browser-data-import-runner'
@@ -68,10 +69,7 @@ type DialogPhase = 'configure' | 'importing' | 'complete'
 export function BrowserDataImportDialog(
   props: BrowserDataImportDialogProps
 ): React.JSX.Element | null {
-  if (!props.open) {
-    return null
-  }
-  return <BrowserDataImportDialogOpen {...props} />
+  return props.open ? <BrowserDataImportDialogOpen {...props} /> : null
 }
 
 function BrowserDataImportDialogOpen({
@@ -91,9 +89,7 @@ function BrowserDataImportDialogOpen({
   const mountedRef = useMountedRef()
   const idPrefix = useId()
   const [opener] = useState<HTMLElement | null>(() =>
-    typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null
+    document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
 
   const storeBrowsers = useAppStore((s) => (propBrowsers ? null : s.detectedBrowsers))
@@ -121,6 +117,7 @@ function BrowserDataImportDialogOpen({
     DEFAULT_BROWSER_IMPORT_SELECTION
   )
   const [results, setResults] = useState<BrowserDataImportCategoryResults | null>(null)
+  const [activeSource, setActiveSource] = useState<BrowserImportSourceOption | null>(null)
   const [historyMergedCount, setHistoryMergedCount] = useState<number | null>(null)
   const [topError, setTopError] = useState<string | null>(null)
 
@@ -155,10 +152,16 @@ function BrowserDataImportDialogOpen({
     }
   }
 
-  const runCategories = async (categoriesToRun: BrowserDataImportSelection): Promise<void> => {
-    if (!selectedOption || !hasAnyCategorySelected(categoriesToRun)) {
+  const summarySource = activeSource ?? selectedOption
+
+  const runCategories = async (
+    categoriesToRun: BrowserDataImportSelection,
+    source: BrowserImportSourceOption | null
+  ): Promise<void> => {
+    if (!source || !hasAnyCategorySelected(categoriesToRun)) {
       return
     }
+    setActiveSource(source)
     setPhase('importing')
     setActiveCategories(categoriesToRun)
     setTopError(null)
@@ -166,7 +169,7 @@ function BrowserDataImportDialogOpen({
     try {
       const outcome = await runBrowserDataImport({
         profileId,
-        option: selectedOption,
+        option: source,
         categoriesToRun,
         existingResults: results,
         existingHistoryMergedCount: historyMergedCount,
@@ -235,9 +238,9 @@ function BrowserDataImportDialogOpen({
             <DialogHeader>
               <DialogTitle>{t('browser.import.completeTitle', 'Import complete')}</DialogTitle>
               <DialogDescription>
-                {selectedOption
+                {summarySource
                   ? t('browser.import.completeSubtitle', 'Summary for {{browser}}', {
-                      browser: selectedOption.browserLabel
+                      browser: summarySource.browserLabel
                     })
                   : t('browser.import.completeSubtitleGeneric', 'Review the import results below')}
               </DialogDescription>
@@ -253,7 +256,7 @@ function BrowserDataImportDialogOpen({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => void runCategories(retrySelection)}
+                  onClick={() => void runCategories(retrySelection, summarySource)}
                 >
                   {t('browser.import.retry', 'Retry')}
                 </Button>
@@ -398,7 +401,7 @@ function BrowserDataImportDialogOpen({
                   size="sm"
                   autoFocus
                   disabled={!canImport || phase === 'importing'}
-                  onClick={() => void runCategories(effectiveSelection)}
+                  onClick={() => void runCategories(effectiveSelection, selectedOption)}
                 >
                   {phase === 'importing' ? (
                     <>
