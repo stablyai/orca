@@ -164,10 +164,13 @@ it("sets System default's configured folder as the user spelled it for a pinned 
     JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
   )
   installClaudeProfileRouter(router)
-  const env: Record<string, string> = { CLAUDE_CONFIG_DIR: router.accountHome('personal') }
-  const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
-  expect(recipe).toMatchObject({ route: 'system', configDir: spelled })
-  expect(env.CLAUDE_CONFIG_DIR).toBe(spelled)
+  for (const carried of [router.accountHome('personal'), join(root, 'system')]) {
+    // Another account's folder, or the same folder spelled another way.
+    const env: Record<string, string> = { CLAUDE_CONFIG_DIR: carried }
+    const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
+    expect(recipe).toMatchObject({ route: 'system', configDir: spelled })
+    expect(env.CLAUDE_CONFIG_DIR).toBe(spelled)
+  }
 })
 
 it('refuses a pinned launch whose login goes while its folder refreshes', async () => {
