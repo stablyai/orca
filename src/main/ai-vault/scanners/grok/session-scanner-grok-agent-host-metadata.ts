@@ -72,8 +72,20 @@ export async function enrichGrokAgentHostSession(
   platform: NodeJS.Platform,
   signal?: AbortSignal
 ): Promise<SidecarEnrichment> {
-  const meta = session ? await readGrokAgentHostMetadata(session.filePath, signal) : null
-  if (!session || !meta) {
+  if (!session) {
+    return { session, refused: false }
+  }
+  let meta: GrokAgentHostMetadata | null
+  try {
+    meta = await readGrokAgentHostMetadata(session.filePath, signal)
+  } catch (error) {
+    throwIfAiVaultScanCancelled(signal)
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    return { session, refused: true }
+  }
+  if (!meta) {
     return { session, refused: false }
   }
   const cwd = meta.cwd ?? session.cwd

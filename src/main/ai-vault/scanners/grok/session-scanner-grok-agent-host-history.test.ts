@@ -226,3 +226,53 @@ it('indexes Grok agent-host transcripts with their own metadata and keeps histor
   await expect(stat(refreshed.filePath)).rejects.toMatchObject({ code: 'ENOENT' })
   expect(await readFile(sibling, 'utf-8')).toBe('unrelated file')
 })
+
+it('keeps readable transcripts visible while failed metadata is retried', async () => {
+  const sessionId = '55555555-5555-4555-8555-555555555555'
+  const hostRoot = join(home.dir, '.grok', 'agent-host-daemon')
+  const transcript = join(
+    hostRoot,
+    'projects',
+    'metadata-retry',
+    'agent-transcripts',
+    sessionId,
+    `${sessionId}.jsonl`
+  )
+  await writeJsonlFile(transcript, [
+    { role: 'user', message: { content: 'Readable conversation' } },
+    { role: 'assistant', message: { content: 'Available answer' } }
+  ])
+  const metadata = join(hostRoot, 'sessions', sessionId, 'meta.json')
+  await mkdir(metadata, { recursive: true })
+  const roots = { ...isolatedScanRoots(home.dir), grokSessionsDir: undefined }
+  const scanSession = async () =>
+    (await scanAiVaultSessions(roots)).sessions.find((session) => session.sessionId === sessionId)
+  const fallback = {
+    agent: 'grok',
+    cwd: null,
+    title: 'Readable conversation',
+    messageCount: 2,
+    previewMessages: [{ text: 'Readable conversation' }, { text: 'Available answer' }]
+  }
+  expect(await scanSession()).toMatchObject(fallback)
+
+  await rm(metadata, { recursive: true })
+  const folder = join(home.dir, 'metadata-recovered-workspace')
+  const recoveredMetadata = JSON.stringify({
+    sessionId,
+    title: 'Recovered title',
+    workspacePaths: [folder]
+  })
+  const metadataTime = new Date('2026-12-05T12:00:00Z')
+  await writeFile(metadata, `!${recoveredMetadata.slice(1)}`)
+  await utimes(metadata, metadataTime, metadataTime)
+  expect(await scanSession()).toMatchObject(fallback)
+
+  await writeFile(metadata, recoveredMetadata)
+  await utimes(metadata, metadataTime, metadataTime)
+  expect(await scanSession()).toMatchObject({
+    ...fallback,
+    cwd: folder,
+    title: 'Recovered title'
+  })
+})
