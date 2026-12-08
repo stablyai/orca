@@ -17,6 +17,7 @@ import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lif
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
+import type { WorkerWakeabilityCheck } from './worker-wake-delivery'
 
 export type WorkerTurnStopReason =
   | 'finished'
@@ -130,6 +131,8 @@ export type WorkerTurnStopReportDeps = {
   bindPendingFallback?: (hasPendingFallback: (paneKey: string) => boolean) => void
   /** A chat worker's usage limit Orca promised to continue: its coordinator hears again if it never does. */
   usageLimitStall?: UsageLimitStallTimers
+  /** Checks whether a local worker can currently accept a wake message; null means wakeable. */
+  checkWorkerWakeability?: WorkerWakeabilityCheck
 }
 
 export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string {

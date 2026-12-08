@@ -111,8 +111,8 @@ export class AcpToolTimeline {
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restateBackgrounded = (task: { taskId: string; parentToolUseId?: string }): void =>
-    this.backgrounded.restate(task)
+  restateBackgrounded = (task: { taskId: string; parentToolUseId?: string }, liveTurn?: string) =>
+    this.backgrounded.restate(task, liveTurn)
 
   /** The call with its whole input; a running journal copy holds only a preview. */
   wholeCall(toolCallId: string, body: AgentJournalToolCallItem): AgentJournalToolCallItem {

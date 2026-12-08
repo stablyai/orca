@@ -110,6 +110,20 @@ export class AcpStructuredTurns {
     return this.flight.running
   }
 
+  /** Whether mail can join the currently running turn without waiting for it to finish. */
+  get canSteerRunningTurn(): boolean {
+    if (!this.running || !this.steersMail || this.holdsSteers) {
+      return false
+    }
+    return this.deps.dialect?.promptSteers === true
+      ? this.flight.canPromptSteer()
+      : Boolean(
+          this.flight.active &&
+          this.acceptsRequests &&
+          this.deps.lane.promptTurnIdentity(this.flight.active.send.clientMessageId)
+        )
+  }
+
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
     for (const flight of [this.flight.steering, this.flight.active]) {
       const title = acpPromptRequestedRenameTitle(flight?.send.prompt, availableCommands)

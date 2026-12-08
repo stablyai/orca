@@ -48,6 +48,8 @@ import { journalClaudeCompaction } from './claude-journal-compactions'
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
   tools: Map<string, ClaudeToolUse>
+  /** Explicit timeout in ms declared on a top-level tool call, retained past its immediate result. */
+  recordToolTimeout?: (toolUseId: string, timeoutMs: number) => void
   streamedBlocks: ReturnType<typeof createClaudeStreamedBlockRegistry>
   streamedText: ReturnType<typeof createClaudeStreamedTextCheckpoints>
   streamedThinking: ClaudeStreamedThinking
@@ -205,6 +207,10 @@ export function journalClaudeMessage(
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
       ctx.toolOrigins.recordTopLevel(tool.id)
+      const rawTimeout = claudeRecord(tool.input)?.timeout
+      if (typeof rawTimeout === 'number' && Number.isFinite(rawTimeout) && rawTimeout > 0) {
+        ctx.recordToolTimeout?.(tool.id, Math.round(rawTimeout))
+      }
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })

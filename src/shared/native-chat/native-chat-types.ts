@@ -239,6 +239,10 @@ export type NativeChatBackgroundTaskBlock = {
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number
+  /** Deliberate long-running daemon (for example Antigravity `IsDaemon: true`). */
+  isDaemon?: true
+  /** Command's own explicit timeout in ms, when the tool call set one. */
+  timeoutMs?: number
 }
 
 export type NativeChatBlock =
@@ -443,18 +447,11 @@ export function isImageRefBlock(block: NativeChatBlock): block is NativeChatImag
   return block.type === 'image-ref'
 }
 
-export function isSubagentGroupBlock(
-  block: NativeChatBlock
-): block is NativeChatSubagentGroupBlock {
-  return block.type === 'subagent-group'
-}
+export const isSubagentGroupBlock = (b: NativeChatBlock): b is NativeChatSubagentGroupBlock =>
+  b.type === 'subagent-group'
 
-export function isSubagentBlock(block: NativeChatBlock): block is NativeChatSubagentBlock {
-  return block.type === 'subagent'
-}
+export const isSubagentBlock = (b: NativeChatBlock): b is NativeChatSubagentBlock =>
+  b.type === 'subagent'
 
-export function isBackgroundTaskBlock(
-  block: NativeChatBlock
-): block is NativeChatBackgroundTaskBlock {
-  return block.type === 'background-task'
-}
+export const isBackgroundTaskBlock = (b: NativeChatBlock): b is NativeChatBackgroundTaskBlock =>
+  b.type === 'background-task'

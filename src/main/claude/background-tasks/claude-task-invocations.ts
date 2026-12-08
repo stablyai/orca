@@ -11,6 +11,8 @@ export type ClaudeTaskInvocation = {
   /** Its later frames repeat the ambient flags without saying what started it. */
   forkedCommand?: boolean
   monitor: boolean
+  /** Explicit timeout in ms declared by the spawning tool call (for example Bash `timeout`). */
+  timeoutMs?: number
   ended?: { status: string; toolUseId?: string }
   /** Only accepted current evidence proves an alias is historical after replacement. */
   observed: boolean
@@ -33,7 +35,9 @@ export class ClaudeTaskInvocations {
       launchOf?: (id: string) => string | undefined
     },
     /** Claude announces a top-level Monitor as a shell task before its tool result names the task. */
-    private readonly isMonitorCall?: (toolUseId: string) => boolean
+    private readonly isMonitorCall?: (toolUseId: string) => boolean,
+    /** Explicit timeout in ms declared by the spawning tool call (for example Bash `timeout`). */
+    readonly parentToolTimeoutMs?: (toolUseId: string) => number | undefined
   ) {}
 
   observe(message: Record<string, unknown>): void {
@@ -64,6 +68,9 @@ export class ClaudeTaskInvocations {
         invocation.excluded ||=
           !invocation.forkedCommand && (frame.ambient === true || frame.skip_transcript === true)
         invocation.monitor ||= run !== undefined && this.isMonitorCall?.(run) === true
+        if (invocation.toolUseId && invocation.timeoutMs === undefined) {
+          invocation.timeoutMs = this.parentToolTimeoutMs?.(invocation.toolUseId)
+        }
         if (start && acceptsStart) {
           invocation.ended = undefined
         }

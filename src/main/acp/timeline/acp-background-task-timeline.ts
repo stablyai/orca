@@ -51,12 +51,16 @@ export class AcpBackgroundTaskTimeline {
 
   /** A task an earlier app saw start, as it saved it, still running; one Orca made of a call ends
    *  with that call again. Returns its update for the live work view; no row is written. */
-  restate(block: NativeChatBackgroundTaskBlock, thread: string): ProviderTimelineEvent | null {
+  restate(
+    block: NativeChatBackgroundTaskBlock,
+    thread: string,
+    liveTurn?: string
+  ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId) || isSettledBackgroundTaskState(block.state)) {
       return null
     }
     this.running.set(block.taskId, block)
-    this.tools.restateBackgrounded(block)
+    this.tools.restateBackgrounded(block, liveTurn)
     return this.event(block, { thread })
   }
 

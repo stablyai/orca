@@ -63,6 +63,8 @@ function warnedApproval(method: string, params: unknown): AcpRequestPresentation
 // Normalize the server's command-field variants to command/cwd and stdout/exitCode, and its
 // capitalised argument keys to the spellings Orca's rows read.
 const optionalText = lazyZodSchema(() => z.string().optional())
+const optionalBool = lazyZodSchema(() => z.boolean().optional())
+const optionalPositiveNumber = lazyZodSchema(() => z.number().finite().positive().optional())
 const commandFieldsSchema = lazyZodSchema(() =>
   z.looseObject({
     CommandLine: optionalText,
@@ -73,6 +75,12 @@ const commandFieldsSchema = lazyZodSchema(() =>
     working_dir: optionalText,
     workingDir: optionalText,
     cwd: optionalText,
+    IsDaemon: optionalBool,
+    isDaemon: optionalBool,
+    is_daemon: optionalBool,
+    NotificationTimeoutSeconds: optionalPositiveNumber,
+    notificationTimeoutSeconds: optionalPositiveNumber,
+    notification_timeout_seconds: optionalPositiveNumber,
     combinedOutput: optionalText,
     combined_output: optionalText,
     exitCode: z.number().int().safe().optional(),
@@ -86,12 +94,23 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   const command = input?.CommandLine ?? input?.command_line ?? input?.commandLine
   const cwd =
     input?.Cwd ?? input?.WorkingDirectory ?? input?.working_dir ?? input?.workingDir ?? input?.cwd
+  const isDaemon = input?.IsDaemon ?? input?.isDaemon ?? input?.is_daemon
+  const timeoutSec =
+    input?.NotificationTimeoutSeconds ??
+    input?.notificationTimeoutSeconds ??
+    input?.notification_timeout_seconds
+  const timeoutMs = timeoutSec !== undefined ? Math.round(timeoutSec * 1000) : undefined
   const stdout = output?.combinedOutput ?? output?.combined_output
   const exitCode = output?.exitCode ?? output?.exit_code
   const rawInput =
     command === undefined
       ? aliasAntigravityToolInputKeys(update.rawInput)
-      : { command, ...(cwd === undefined ? {} : { cwd }) }
+      : {
+          command,
+          ...(cwd === undefined ? {} : { cwd }),
+          ...(isDaemon === true ? { isDaemon: true } : {}),
+          ...(timeoutMs !== undefined && timeoutMs > 0 ? { timeoutMs } : {})
+        }
   return {
     ...update,
     ...(rawInput === update.rawInput ? {} : { rawInput }),

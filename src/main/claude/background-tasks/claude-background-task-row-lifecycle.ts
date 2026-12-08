@@ -219,6 +219,15 @@ export function attributeClaudeBackgroundTaskRow(id: string, row: ClaudeBackgrou
   if (toolUseId && row.block.parentToolUseId === undefined) {
     row.block = { ...row.block, parentToolUseId: toolUseId }
   }
+  const timeoutMs = invocation?.timeoutMs
+  if (
+    timeoutMs !== undefined &&
+    Number.isFinite(timeoutMs) &&
+    timeoutMs > 0 &&
+    row.block.timeoutMs === undefined
+  ) {
+    row.block = { ...row.block, timeoutMs }
+  }
   const parent = invocation?.reportedParentTaskId
   if (parent) {
     row.linkage = {

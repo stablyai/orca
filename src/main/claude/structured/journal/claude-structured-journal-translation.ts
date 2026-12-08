@@ -1,3 +1,4 @@
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import * as correctionRows from '../../subagents/claude-provisional-row-corrections'
 import { adoptKeptClaudeWork } from '../../relay/claude-kept-turn'
 import { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
@@ -70,9 +71,12 @@ export function createClaudeJournalTranslator(
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const toolOrigins = new ClaudeToolOriginRegistry()
+  const toolTimeouts = new BoundedMap<string, number>({ maxEntries: 128 })
   const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
-  const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall)
+  const taskInvocations = new ClaudeTaskInvocations(journaled, isMonitorCall, (id) =>
+    toolTimeouts.get(id)
+  )
   const subagents = new ClaudeSubagentIdentities({
     taskInvocations,
     isForwardedParentTool: (toolUseId) => toolOrigins.has(toolUseId),
@@ -124,6 +128,7 @@ export function createClaudeJournalTranslator(
   const messageContext: ClaudeMessageJournalContext = {
     sink: deps.sink,
     tools,
+    recordToolTimeout: (toolUseId, timeoutMs) => toolTimeouts.set(toolUseId, timeoutMs),
     streamedBlocks,
     streamedText,
     streamedThinking,

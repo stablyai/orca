@@ -49,7 +49,6 @@ export class AcpTurnFlight {
       this.promptSteers &&
       this.active !== null &&
       this.active.sent &&
-      !this.active.send.adopted &&
       this.steering === null &&
       this.ctx.stopCancel() === null &&
       !this.ctx.steerCancel.isCancelled(this.active.send) &&
@@ -97,6 +96,7 @@ export class AcpTurnFlight {
     const opened = this.ctx.deps.lane.translator.openPrompt(id, at, ...opening)
     this.ctx.deps.lane.apply(opened.events)
     adoptSavedAcpPromptTurn(this.ctx.deps.lane, id, at, opening)
+    this.readPoint.promptAdopted()
     this.active = entry
     this.send(entry, opened.promptId, answered)
     this.advanceActive(entry)

@@ -79,14 +79,21 @@ export async function readStructuredMailAdmitFacts(
       ? { attached: false }
       : null
   }
-  const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
-  const failedTurn = work?.activeTurnId() ? null : await readFailedTurnHold(host, sessionId)
+  const record = host.deps.store.getRecord(sessionId)
+  const block = structuredAgentSessionSendBlock(record)
+  const turnRunning = work ? work.activeTurnId() !== null : undefined
+  const mailJoinsTurn =
+    !record ||
+    (host.deps.adapter.steeringMode?.(sessionId) ??
+      host.deps.agents.capabilities(record.provider)?.steering) !== 'queue'
+  const failedTurn = turnRunning ? null : await readFailedTurnHold(host, sessionId)
   return {
     attached: true,
     fenced: (host.deps.store.getConversation(sessionId)?.currentFence ?? null) !== null,
     refusal: block ? block.refusal.message : null,
     behindPrompt: work?.hasActionablePrompt() === true,
-    ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
+    ...(turnRunning !== undefined ? { turnRunning } : {}),
+    ...(turnRunning === true && !mailJoinsTurn ? { turnBlocksMail: true } : {}),
     ...(failedTurn ? { failedTurn } : {})
   }
 }

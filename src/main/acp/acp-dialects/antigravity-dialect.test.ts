@@ -366,3 +366,38 @@ it('collapses flat agy acp colon variants and writes effort through the model co
   )
   expect(writes).toEqual([])
 })
+
+it('preserves IsDaemon and NotificationTimeoutSeconds through normalizeToolUpdate', () => {
+  const daemonUpdate = ANTIGRAVITY_ACP_DIALECT.normalizeToolUpdate?.({
+    toolCallId: 'call_daemon',
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: {
+      CommandLine: 'pnpm dev',
+      Cwd: '/repo',
+      IsDaemon: true,
+      NotificationTimeoutSeconds: 1800
+    }
+  })
+  expect(daemonUpdate?.rawInput).toEqual({
+    command: 'pnpm dev',
+    cwd: '/repo',
+    isDaemon: true,
+    timeoutMs: 1_800_000
+  })
+
+  const nonDaemonUpdate = ANTIGRAVITY_ACP_DIALECT.normalizeToolUpdate?.({
+    toolCallId: 'call_cmd',
+    kind: 'execute',
+    status: 'in_progress',
+    rawInput: {
+      CommandLine: 'node capture.mjs',
+      IsDaemon: false,
+      NotificationTimeoutSeconds: 900
+    }
+  })
+  expect(nonDaemonUpdate?.rawInput).toEqual({
+    command: 'node capture.mjs',
+    timeoutMs: 900_000
+  })
+})

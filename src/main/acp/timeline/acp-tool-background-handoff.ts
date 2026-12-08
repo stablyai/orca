@@ -11,7 +11,14 @@ import type {
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 
-const commandInputSchema = lazyZodSchema(() => z.looseObject({ command: z.string().trim().min(1) }))
+const commandInputSchema = lazyZodSchema(() =>
+  z.looseObject({
+    command: z.string().trim().min(1),
+    isDaemon: z.boolean().optional(),
+    IsDaemon: z.boolean().optional(),
+    timeoutMs: z.number().finite().positive().optional()
+  })
+)
 const rawExitCodeSchema = lazyZodSchema(() => z.looseObject({ exitCode: z.number().int().safe() }))
 const BACKGROUND_REPORT_MAX_CHARS = 500
 
@@ -47,7 +54,10 @@ export class AcpToolBackgroundHandoff {
         ? { turn: options.turn, liveInTurn: true }
         : { liveInTurn: false })
     })
-    const command = commandInputSchema.safeParse(input).data?.command
+    const parsed = commandInputSchema.safeParse(input).data
+    const command = parsed?.command
+    const isDaemon = parsed?.isDaemon === true || parsed?.IsDaemon === true
+    const timeoutMs = parsed?.timeoutMs
     return {
       event: {
         type: 'item.close',
@@ -61,15 +71,22 @@ export class AcpToolBackgroundHandoff {
         parentToolUseId: callId,
         fallbackLabel: command ?? body.name,
         fallbackKind: command ? 'command' : 'unknown',
-        ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt })
+        ...(options?.startedAt === undefined ? {} : { startedAt: options.startedAt }),
+        ...(isDaemon ? { isDaemon: true } : {}),
+        ...(timeoutMs !== undefined ? { timeoutMs } : {})
       }
     }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restate(task: { taskId: string; parentToolUseId?: string }): void {
+  restate(task: { taskId: string; parentToolUseId?: string }, liveTurn?: string): void {
     if (task.parentToolUseId === task.taskId && !this.entries.has(task.taskId)) {
-      this.entries.set(task.taskId, { state: 'running', liveInTurn: false })
+      this.entries.set(
+        task.taskId,
+        liveTurn !== undefined
+          ? { state: 'running', turn: liveTurn, liveInTurn: true }
+          : { state: 'running', liveInTurn: false }
+      )
     }
   }
 

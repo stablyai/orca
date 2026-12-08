@@ -18,7 +18,8 @@ const READ_BATCH = 16
  */
 export async function carryKeptAcpBackgroundWork(
   child: AcpStructuredChild,
-  agent: AgentType
+  agent: AgentType,
+  liveTurn?: string
 ): Promise<void> {
   const { kept } = child.connection
   // One that ended while Orca was closed is restated too: its replayed end then settles the row.
@@ -53,7 +54,7 @@ export async function carryKeptAcpBackgroundWork(
     for (const row of await Promise.all(batch.map((id) => read(`background-task:${id}`)))) {
       const blocks = row?.body.kind === 'message' ? backgroundTaskBlocks(row.body.blocks) : []
       for (const live of blocks.map((block) =>
-        translator.backgroundTasks.restate(block, namespace)
+        translator.backgroundTasks.restate(block, namespace, liveTurn)
       )) {
         if (live) {
           child.lane?.publishChildWork(live)
