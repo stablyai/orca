@@ -10,6 +10,8 @@ export type MobileNativeChatRowActionsOptions = { rewindable?: true }
 export type MobileNativeChatRowOverlays = {
   /** Absent outside a transcript's overlay host, where no viewer can open. */
   openImage?: (image: MobileNativeChatViewedImage) => void
+  /** A drawn transcript image joins the set its viewer steps through; `node` is its thumbnail, which orders it. Returns its removal. */
+  registerImage?: (image: MobileNativeChatViewedImage, node: () => unknown) => () => void
   /** A long press buzzes as the sheet opens; a tap on ⋯ opens it silently. */
   openActions: (
     message: NativeChatMessage,

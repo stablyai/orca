@@ -1,8 +1,8 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
-import { useCallback, useContext, useEffect, useState } from 'react'
-import { Image, Pressable, Text, View } from 'react-native'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
@@ -212,7 +212,8 @@ function ImageAttachmentContent({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { openImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const { openImage, registerImage, imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const thumb = useRef<HostInstance>(null)
   const direct = block.url ?? block.path
   const renderable = isRenderableImageUri(direct) ? direct : null
   const hostPath = !renderable && imageSource && block.path ? block.path : null
@@ -237,10 +238,15 @@ function ImageAttachmentContent({
     hostPath && hostRead?.path === hostPath && hostRead.source === imageSource ? hostRead : null
   const uri = renderable ?? read?.uri
   const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
+  const viewed = useMemo(() => (uri ? { uri, label } : null), [uri, label])
+  useEffect(
+    () => (viewed ? registerImage?.(viewed, () => thumb.current) : undefined),
+    [viewed, registerImage]
+  )
   if (hostPath && !read) {
     return <View style={styles.imageThumb} accessibilityLabel={label} />
   }
-  if (!uri) {
+  if (!viewed) {
     // Never the host's path (another person's folders on a shared agent): the desktop's label.
     return (
       <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
@@ -251,13 +257,14 @@ function ImageAttachmentContent({
   return (
     <Pressable
       style={({ pressed }) => pressed && pressedStyle}
-      onPress={() => openImage?.({ uri, label })}
+      ref={thumb}
+      onPress={() => openImage?.(viewed)}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.imageThumb} resizeMode="contain" />
+      <Image source={{ uri: viewed.uri }} style={styles.imageThumb} resizeMode="contain" />
     </Pressable>
   )
 }

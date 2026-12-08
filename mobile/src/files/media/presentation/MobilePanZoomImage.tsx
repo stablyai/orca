@@ -3,7 +3,7 @@ import type {
   PanZoomInsets,
   PanZoomSize
 } from '../../../../../src/shared/document-preview/pan-zoom-view'
-import { useMobilePanZoom } from './use-mobile-pan-zoom'
+import { useMobilePanZoom, type MobilePanZoomSwipe } from './use-mobile-pan-zoom'
 
 type Props = {
   uri: string
@@ -13,6 +13,8 @@ type Props = {
   /** Let fit enlarge past natural size; vectors stay sharp. */
   upscale?: boolean
   insets?: PanZoomInsets
+  /** In a set of images: a sideways swipe at fit steps through it. */
+  swipe?: MobilePanZoomSwipe | null
   onError?: () => void
 }
 
@@ -23,11 +25,12 @@ export function MobilePanZoomImage({
   size = null,
   upscale = false,
   insets,
+  swipe,
   onError
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
-  const panZoom = useMobilePanZoom(content, upscale, insets)
+  const panZoom = useMobilePanZoom(content, upscale, insets, swipe)
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget

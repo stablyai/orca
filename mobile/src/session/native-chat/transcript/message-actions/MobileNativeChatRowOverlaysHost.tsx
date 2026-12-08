@@ -1,9 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'
+import {
+  createMobileNativeChatImageSet,
+  type MobileNativeChatImageSet
+} from './mobile-native-chat-image-set'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
 import { MobileLinkActionSheet } from '../../../../browser/link-open/MobileLinkActionSheet'
 import { openMobileWebLink } from '../../../../browser/link-open/mobile-web-link-open'
@@ -25,6 +29,7 @@ import {
 } from './mobile-native-chat-rewind-context'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
@@ -68,9 +73,11 @@ export function MobileNativeChatRowOverlaysHost({
     actionsFor?: { message: NativeChatMessage; rewindable?: true }
     link?: string
   }>(conversation)
+  const images = useMemo(() => createMobileNativeChatImageSet(), [])
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
+      registerImage: images.add,
       openActions: (
         message: NativeChatMessage,
         via: 'longPress' | 'press' = 'longPress',
@@ -84,7 +91,7 @@ export function MobileNativeChatRowOverlaysHost({
       openRewind,
       imageSource
     }),
-    [setShown, openRewind, imageSource]
+    [setShown, openRewind, imageSource, images]
   )
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
@@ -104,7 +111,12 @@ export function MobileNativeChatRowOverlaysHost({
   const opened = useMemo(() => {
     const close = () => setShown(null)
     return shown?.image ? (
-      <MobileImageViewer {...shown.image} actions={MobileImageViewerActions} onClose={close} />
+      <TranscriptImageViewer
+        images={images}
+        image={shown.image}
+        onView={(image) => setShown({ image })}
+        onClose={close}
+      />
     ) : shown?.actionsFor ? (
       <MobileNativeChatMessageActionsSheet
         message={shown.actionsFor.message}
@@ -115,7 +127,7 @@ export function MobileNativeChatRowOverlaysHost({
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, onOpenUrlInOrca, unavailableLine])
+  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
@@ -126,5 +138,35 @@ export function MobileNativeChatRowOverlaysHost({
       </MarkdownLinkHandlerContext.Provider>
       {dialog ? <MobileNativeChatRewindDialog dialog={dialog} onClose={closeRewind} /> : null}
     </MobileNativeChatRowOverlaysContext.Provider>
+  )
+}
+
+// Subscribes here, not in the host, so images mounting under a streaming reply redraw only an open viewer.
+function TranscriptImageViewer({
+  images,
+  image,
+  onView,
+  onClose
+}: {
+  images: MobileNativeChatImageSet
+  image: MobileNativeChatViewedImage
+  onView: (image: MobileNativeChatViewedImage) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const version = useSyncExternalStore(images.subscribe, images.version, images.version)
+  const around = recomputeOn([version], () => images.neighbors(image))
+  const { previous, next } = around ?? {}
+  return (
+    <MobileImageViewer
+      {...image}
+      actions={MobileImageViewerActions}
+      onClose={onClose}
+      {...(around
+        ? {
+            onPrevious: previous ? () => onView(previous) : null,
+            onNext: next ? () => onView(next) : null
+          }
+        : {})}
+    />
   )
 }

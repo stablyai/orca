@@ -32,7 +32,7 @@ export type ImageViewerActionsProps = {
   toastInset: number
 }
 
-/** Full-screen pinch, drag and double-tap zoom for chat and Markdown images, and Mermaid diagrams. */
+/** Full-screen pinch, drag and double-tap zoom for chat and Markdown images, and Mermaid diagrams; a set of images also steps by swipe. */
 export function MobileImageViewer({
   uri,
   label,
@@ -72,6 +72,7 @@ export function MobileImageViewer({
     [controlsTop, insets.right, insets.bottom, insets.left]
   )
   const { style, stageStyle, close } = useViewerPresence(onClose)
+  const stepping = onPrevious !== undefined || onNext !== undefined
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
   useBackClaim(() => {
     close()
@@ -88,9 +89,10 @@ export function MobileImageViewer({
             size={size}
             upscale={upscale}
             insets={contentInsets}
+            swipe={stepping ? { onPrevious: onPrevious ?? null, onNext: onNext ?? null } : null}
           />
         </Animated.View>
-        {onPrevious !== undefined || onNext !== undefined ? (
+        {stepping ? (
           <>
             <StepButton
               icon={ChevronLeft}
