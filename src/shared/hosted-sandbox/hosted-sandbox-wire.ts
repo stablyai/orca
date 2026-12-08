@@ -139,6 +139,11 @@ export const HostedSandboxCreateRequestSchema = z
       .optional(),
     /** Default true: boot from the active build of the org environment that lists the repo. */
     useEnvironment: z.boolean().optional(),
+    /** Boot from this Cloud project (its repos, variables and build); the repo must be one of its repos. */
+    cloudProjectId: z
+      .string()
+      .regex(/^env_[0-9a-f]{8,40}$/)
+      .optional(),
     /** The workspace's name, so lists show it instead of an untitled sandbox. */
     title: z.string().trim().min(1).max(120).optional()
   })

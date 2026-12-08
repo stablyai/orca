@@ -2,7 +2,10 @@
 // in-process through the HostedSandboxDriver, and answering like a recipe process would.
 import { z } from 'zod'
 import { EphemeralVmRecipeResultSchema } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
-import { ephemeralVmFailure, type EphemeralVmFailure } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import {
+  ephemeralVmFailure,
+  type EphemeralVmFailure
+} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { normalizeGitRemoteUrl } from '../../shared/git/remotes/git-remote-identity'
 import type { OrcaVmRecipe } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import {
@@ -28,6 +31,7 @@ import {
 import type { HostedSandboxConfig } from './hosted-sandbox-config'
 
 import { ORCA_CLOUD_RECIPE_ID } from '../../shared/hosted-sandbox/orca-cloud-recipe-id'
+import { linkedCloudProjectId } from './cloud-projects/cloud-project-create-link'
 
 export { ORCA_CLOUD_RECIPE_ID }
 
@@ -180,6 +184,7 @@ export function createHostedSandboxStepProvider(
     try {
       if (mode === 'create') {
         const repoUrl = await hostedSandboxRepoUrl(repoPath)
+        const cloudProjectId = linkedCloudProjectId({ ...context, repoPath })
         const ready = await driver.create(
           {
             // One create attempt = one sandbox: a retried attempt reuses the instance id.
@@ -187,6 +192,7 @@ export function createHostedSandboxStepProvider(
             ...(context.workspaceName ? { workspaceName: context.workspaceName } : {}),
             ...(context.idempotencyKey ? { idempotencyKey: context.idempotencyKey } : {}),
             machineSize: 'standard',
+            ...(cloudProjectId ? { cloudProjectId } : {}),
             ...(repoUrl
               ? { repo: { url: repoUrl, ...(context.branch ? { ref: context.branch } : {}) } }
               : {})
