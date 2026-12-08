@@ -90,6 +90,7 @@ export function createAccountSwitchVerdicts(
 ) {
   const entries = new Map<string, SwitchVerdictEntry>()
   const bySession = new Map<string, Set<string>>()
+  const settledBySession = new Map<string, string>()
   const byTurn = new Map<string, string>()
   const pending = new Set<string>()
   let hooks: AccountSwitchRuntimeHooks = {
@@ -112,11 +113,12 @@ export function createAccountSwitchVerdicts(
   const insert = (key: string, entry: SwitchVerdictEntry) => {
     entries.set(key, entry)
     const keys = bySession.get(entry.sessionId) ?? new Set<string>()
-    keys.add(key)
-    bySession.set(entry.sessionId, keys)
+    bySession.set(entry.sessionId, keys.add(key))
     byTurn.set(turnKey(entry.sessionId, entry.turnItemId), key)
     if (entry.verdict === undefined) {
       pending.add(key)
+    } else {
+      settledBySession.set(entry.sessionId, key)
     }
   }
 
@@ -127,6 +129,9 @@ export function createAccountSwitchVerdicts(
     }
     entries.delete(key)
     pending.delete(key)
+    if (settledBySession.get(entry.sessionId) === key) {
+      settledBySession.delete(entry.sessionId)
+    }
     const keys = bySession.get(entry.sessionId)
     keys?.delete(key)
     if (keys?.size === 0) {
@@ -139,14 +144,9 @@ export function createAccountSwitchVerdicts(
   }
 
   const dropSettledForSession = (sessionId: string, keepKey?: string) => {
-    const keys = bySession.get(sessionId)
-    if (!keys) {
-      return
-    }
-    for (const key of keys) {
-      if (key !== keepKey && entries.get(key)?.verdict !== undefined) {
-        remove(key)
-      }
+    const prev = settledBySession.get(sessionId)
+    if (prev !== undefined && prev !== keepKey) {
+      remove(prev)
     }
   }
 
@@ -170,6 +170,7 @@ export function createAccountSwitchVerdicts(
     existing.verdict = verdict
     pending.delete(key)
     dropSettledForSession(existing.sessionId, key)
+    settledBySession.set(existing.sessionId, key)
     resolveWaiters(existing, verdict)
     if (wasPending && verdict === 'stays' && released) {
       released.add(existing.sessionId)
@@ -299,7 +300,7 @@ export function createAccountSwitchVerdicts(
         resolveWaiters(entry, 'stays')
       }
     }
-    for (const c of [entries, bySession, byTurn, pending]) {
+    for (const c of [entries, bySession, settledBySession, byTurn, pending]) {
       c.clear()
     }
   }
