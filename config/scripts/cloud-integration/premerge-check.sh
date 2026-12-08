@@ -116,6 +116,16 @@ pnpm install --frozen-lockfile >/dev/null
 # The changed-file checks (check:code-quality:changed and the other changed-checks) compare against origin/main,
 # which is upstream: every cloud file (~2.7k) counts as changed and gets its own git diff, 15-20 min per run.
 # A PR's change is its delta against cloud/integration, already merged into this checkout above.
+# A PR that brings in newer upstream main (a desktop sync) would count all of upstream's new code as changed: with
+# ORCA_CODE_QUALITY_UPSTREAM set, check-changed-code-quality skips files identical to that upstream commit's tree, so
+# only cloud code and what the merge resolution touched are checked. Unset for every other PR: nothing changes.
+upstream_ref=${ORCA_CODE_QUALITY_BASE:-origin/main}  # the lane's pinned upstream SHA, else the local ref
+unset ORCA_CODE_QUALITY_UPSTREAM
+if up_head=$(git merge-base HEAD "$upstream_ref" 2>/dev/null) && up_base=$(git merge-base "$base" "$upstream_ref" 2>/dev/null) &&
+  [[ $up_head != "$up_base" ]]; then
+  export ORCA_CODE_QUALITY_UPSTREAM=$up_head
+  echo "premerge: brings in upstream ${up_head:0:12}; changed-code checks skip files identical to it"
+fi
 ORCA_CODE_QUALITY_BASE=$(git rev-parse "$base"); export ORCA_CODE_QUALITY_BASE
 if want typecheck; then pnpm typecheck; fi
 if [[ $phase == lint:* ]]; then
