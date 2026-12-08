@@ -2,7 +2,10 @@ import { OrcaRuntimeWithTeammateWorkspaceFrame } from '../person/teammate-worksp
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { StructuredConversationLabelChanges } from './structured-conversation-label-changes'
 import { retitleStructuredConversationTabs } from './structured-conversation-tab-title'
-import { savedWorkspaceCatalog } from '../../../persistence/profile-save-domains'
+import {
+  savedWorkspaceCatalog,
+  savedWorkspaceRoutingCatalog
+} from '../../../persistence/profile-save-domains'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
@@ -29,8 +32,12 @@ export abstract class OrcaRuntimeWithSavedConversationTitlePublication extends O
     if (worktrees) {
       this.titleWorktrees = new WeakRef(worktrees)
     }
-    this.store?.onStateWritten?.((domains) => {
-      if (savedWorkspaceCatalog(domains)) {
+    this.store?.onStateWritten?.((domains, options) => {
+      if (
+        ORCA_LAYOUT_OWNER_IS_MAIN
+          ? savedWorkspaceRoutingCatalog(domains, options)
+          : savedWorkspaceCatalog(domains)
+      ) {
         this.titleRoutesDirty = true
       }
     })

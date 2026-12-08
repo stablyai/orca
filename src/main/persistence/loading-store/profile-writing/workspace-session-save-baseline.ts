@@ -1,4 +1,5 @@
 import { types } from 'node:util'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../../profile-state/document-parts/profile-state-document-parts'
 import type {
   ProfileStateDomainPatch,
@@ -35,10 +36,28 @@ export function isPlainContainer(value: unknown): value is Record<string, unknow
   )
 }
 
-function snapshot(value: unknown, depth: number): SavedNode {
+function snapshot(
+  value: unknown,
+  depth: number,
+  previous?: SavedNode,
+  reuseUnchanged = false
+): SavedNode {
   if (depth === 0 || !isPlainContainer(value)) {
     return { value }
   }
+  if (
+    reuseUnchanged &&
+    previous &&
+    previous.value === value &&
+    previous.keys &&
+    previous.children
+  ) {
+    return previous
+  }
+  const prevByKey =
+    reuseUnchanged && previous?.keys && previous.children && depth > 1
+      ? new Map(previous.keys.map((key, index) => [key, previous.children![index]!]))
+      : null
   const keys: string[] = []
   const children: SavedNode[] = []
   for (const key of Object.keys(value)) {
@@ -46,7 +65,7 @@ function snapshot(value: unknown, depth: number): SavedNode {
     // JSON.stringify drops these members.
     if (child !== undefined && typeof child !== 'function' && typeof child !== 'symbol') {
       keys.push(key)
-      children.push(snapshot(child, depth - 1))
+      children.push(snapshot(child, depth - 1, prevByKey?.get(key), reuseUnchanged))
     }
   }
   return { value, keys, children }
@@ -96,6 +115,9 @@ function diff(
   path: string[],
   operations: ProfileStateDomainPatchOperation[]
 ): void {
+  if (current === previous) {
+    return
+  }
   if (!current.keys || !current.children || !previous.keys || !previous.children) {
     if (current.content !== undefined) {
       // Content-compared entry: its JSON is the change, and the payload.
@@ -193,16 +215,20 @@ export class WorkspaceSessionSaveBaseline {
     if (content && depth !== 1) {
       throw new Error(`Content-compared save domain must split one level deep: ${domain}`)
     }
+    const previous = this.acknowledged.get(domain)
+    const shouldRecordEntryJson = Boolean(
+      import.meta.env.MODE === 'test' && !content && process.env.VITEST
+    )
+    const reuseUnchanged = ORCA_LAYOUT_OWNER_IS_MAIN && !shouldRecordEntryJson
     const node = !isPlainContainer(value)
       ? undefined
       : content
         ? (contentSnapshot(value, serializeEntry) ?? undefined)
-        : snapshot(value, depth)
-    if (import.meta.env.MODE === 'test' && node && !content && process.env.VITEST) {
+        : snapshot(value, depth, previous, reuseUnchanged)
+    if (shouldRecordEntryJson && node) {
       recordEntryJson(node)
     }
     const candidate = { domain, epoch: this.epoch, node }
-    const previous = this.acknowledged.get(domain)
     if (mode === 'whole' || !node || !previous?.keys) {
       return { candidate }
     }

@@ -49,6 +49,7 @@ import type {
   CommandOf,
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { bumpPtyBindingGeneration } from './pty-binding-generations'
 import { isSessionDomainDurable } from '../profile-writing/primary-state-write-runtime'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
@@ -118,46 +119,53 @@ export class PtyBindingPersistenceOperations {
       publishPtyBindingSession(runtime, resolved, session)
       markPtyBindingSessionDirty(runtime, resolved)
     }
-    return runtime.runDurableMutation(() => {
-      const session = sessions.getWorkspaceSession(resolved)
-      const state = replacedPaneBindingState(session, binding)
-      if (state === 'unbound') {
-        const sessionDomain =
-          resolved === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
+    return runtime.runDurableMutation(
+      () => {
+        const session = sessions.getWorkspaceSession(resolved)
+        const state = replacedPaneBindingState(session, binding)
+        if (state === 'unbound') {
+          const sessionDomain =
+            resolved === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
+          return {
+            value: true,
+            persist: isSessionDomainDurable(runtime, sessionDomain) ? false : 'if-dirty',
+            writtenHostIds: []
+          }
+        }
+        if (
+          state === 'taken' ||
+          (fence &&
+            session.terminalPtyIncarnationsByPaneKey?.[
+              makePaneKey(binding.tabId, binding.leafId)
+            ] !== fence.incarnationId)
+        ) {
+          return { value: false, persist: false, writtenHostIds: [] }
+        }
+        const retired = clearReplacedPaneBinding(session, {
+          ...binding,
+          parentTabId: binding.tabId
+        })
+        // Publish directly: renderer snapshot repair would revive the retired binding.
+        publish(retired)
+        bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
         return {
           value: true,
-          persist: isSessionDomainDurable(runtime, sessionDomain) ? false : 'if-dirty',
-          writtenHostIds: []
-        }
-      }
-      if (
-        state === 'taken' ||
-        (fence &&
-          session.terminalPtyIncarnationsByPaneKey?.[makePaneKey(binding.tabId, binding.leafId)] !==
-            fence.incarnationId)
-      ) {
-        return { value: false, persist: false, writtenHostIds: [] }
-      }
-      const retired = clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId })
-      // Publish directly: renderer snapshot repair would revive the retired binding.
-      publish(retired)
-      bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
-      return {
-        value: true,
-        writtenHostIds: [resolved],
-        writtenWorkspaces: new Map([[resolved, new Set([binding.worktreeId])]]),
-        rollback: () => {
-          publish(
-            rollbackWorkspaceSessionAfterFailedAsyncWrite(
-              session,
-              retired,
-              sessions.getWorkspaceSession(resolved)
+          writtenHostIds: [resolved],
+          writtenWorkspaces: new Map([[resolved, new Set([binding.worktreeId])]]),
+          rollback: () => {
+            publish(
+              rollbackWorkspaceSessionAfterFailedAsyncWrite(
+                session,
+                retired,
+                sessions.getWorkspaceSession(resolved)
+              )
             )
-          )
-          bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
+            bumpPtyBindingGeneration(runtime, resolved, binding.leafId)
+          }
         }
-      }
-    })
+      },
+      ORCA_LAYOUT_OWNER_IS_MAIN ? { batchable: true } : undefined
+    )
   }
 
   async persistPtyBinding(

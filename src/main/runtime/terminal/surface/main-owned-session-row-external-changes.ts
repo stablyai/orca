@@ -110,6 +110,12 @@ export function createMainRowExternalChangeReader(
           ) {
             return
           }
+          if (options?.removedWorktreeMetaIds) {
+            if (options.removedWorktreeMetaIds.size > 0) {
+              metaInstanceChanges.publish(options.removedWorktreeMetaIds)
+            }
+            return
+          }
           worktreeMetaVersion++
         }) ?? null
       watchedStore = store

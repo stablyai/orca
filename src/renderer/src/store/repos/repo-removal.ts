@@ -35,6 +35,7 @@ import {
 } from './pending-runtime-repo-removals'
 import { toastProjectRemovalFailure } from './repo-removal-failure-toast'
 import { replayPendingRuntimeRepoRemovalsIfReady } from './pending-runtime-repo-removal-replay'
+import { recordDraft } from '../record-transitions/keyed-record-transitions'
 import { isRuntimeEnvironmentRegistered } from './runtime-environment-registration'
 
 type HostScopedWorktreeRef = { id: string; hostId?: string }
@@ -261,7 +262,7 @@ export function createRepoRemovalActions(
           )
           // Without sibling ownership, remove all timestamps including unhydrated SSH entries; otherwise keep cleanup host-scoped.
           const repoIdFullyRemoved = !nextRepos.some((r) => r.id === projectId)
-          let nextLastVisitedAtByWorktreeId = s.lastVisitedAtByWorktreeId
+          const lastVisitedDraft = recordDraft(s.lastVisitedAtByWorktreeId)
           for (const id of Object.keys(s.lastVisitedAtByWorktreeId)) {
             const rawId = getWorktreeIdFromVisitKey(id)
             if (
@@ -269,12 +270,10 @@ export function createRepoRemovalActions(
               (!ownerHostId && worktreeIdSet.has(rawId)) ||
               (repoIdFullyRemoved && getRepoIdFromWorktreeId(rawId) === projectId)
             ) {
-              if (nextLastVisitedAtByWorktreeId === s.lastVisitedAtByWorktreeId) {
-                nextLastVisitedAtByWorktreeId = { ...s.lastVisitedAtByWorktreeId }
-              }
-              delete nextLastVisitedAtByWorktreeId[id]
+              lastVisitedDraft.delete(id)
             }
           }
+          const nextLastVisitedAtByWorktreeId = lastVisitedDraft.finish()
           const survivingRepoIds = new Set(nextRepos.map((r) => r.id))
           const removedRepoIds = s.repos.filter((r) => !survivingRepoIds.has(r.id)).map((r) => r.id)
           return {
