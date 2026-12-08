@@ -87,10 +87,8 @@ export async function resolveNativeJournalReader(
   if (
     host.env.ORCA_USE_RUST_JOURNAL_READER !== '1' ||
     !host.desktop ||
-    (host.platform !== 'darwin' && host.platform !== 'linux') ||
-    host.argv.includes('--serve') ||
-    (host.platform === 'linux' &&
-      (host.env.WSL_DISTRO_NAME || host.env.WSL_INTEROP || /microsoft/i.test(host.release)))
+    host.platform !== 'darwin' ||
+    host.argv.includes('--serve')
   ) {
     return null
   }

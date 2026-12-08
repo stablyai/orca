@@ -492,11 +492,44 @@ fn backtick_runs(text: &str) -> Vec<(usize, usize, usize)> {
     runs
 }
 
-/// The end of the next run of `len` backticks in the same paragraph as the run at `open_start`.
-fn closing_run_end(runs: &[(usize, usize, usize)], open_start: usize, len: usize) -> Option<usize> {
-    let open_paragraph = runs.iter().find(|run| run.0 == open_start)?.2;
-    let &(start, _, paragraph) = runs.iter().find(|run| run.0 > open_start && run.1 == len)?;
-    (paragraph == open_paragraph).then_some(start + len)
+/// Backtick runs grouped by length, with a cursor per length so openers are matched in amortized constant time.
+struct BacktickIndex {
+    buckets: HashMap<usize, BacktickBucket>,
+    paragraph_by_start: HashMap<usize, usize>,
+}
+
+#[derive(Default)]
+struct BacktickBucket {
+    starts: Vec<usize>,
+    paragraphs: Vec<usize>,
+    cursor: usize,
+}
+
+impl BacktickIndex {
+    fn new(text: &str) -> Self {
+        let mut index = Self {
+            buckets: HashMap::new(),
+            paragraph_by_start: HashMap::new(),
+        };
+        for (start, len, paragraph) in backtick_runs(text) {
+            index.paragraph_by_start.insert(start, paragraph);
+            let bucket = index.buckets.entry(len).or_default();
+            bucket.starts.push(start);
+            bucket.paragraphs.push(paragraph);
+        }
+        index
+    }
+
+    /// The end of the next run of `len` backticks in the opener's paragraph. Openers must arrive in increasing order.
+    fn closing_run_end(&mut self, open_start: usize, len: usize) -> Option<usize> {
+        let open_paragraph = *self.paragraph_by_start.get(&open_start)?;
+        let bucket = self.buckets.get_mut(&len)?;
+        while bucket.cursor < bucket.starts.len() && bucket.starts[bucket.cursor] <= open_start {
+            bucket.cursor += 1;
+        }
+        let start = *bucket.starts.get(bucket.cursor)?;
+        (bucket.paragraphs[bucket.cursor] == open_paragraph).then_some(start + len)
+    }
 }
 
 /// `@"(?:\\"|[^"])*"|@'[^']*'` at `at`: the index after the match.
@@ -529,7 +562,7 @@ fn replace_markers_outside_inline_code(
     replace: &dyn Fn(u64, &str) -> String,
 ) -> String {
     let bytes = text.as_bytes();
-    let runs = backtick_runs(text);
+    let mut backticks = BacktickIndex::new(text);
     let mut out = String::new();
     let mut last = 0;
     let mut i = 0;
@@ -537,7 +570,7 @@ fn replace_markers_outside_inline_code(
         match bytes[i] {
             b'`' => {
                 let len = bytes[i..].iter().take_while(|&&b| b == b'`').count();
-                i = closing_run_end(&runs, i, len).unwrap_or(i + len);
+                i = backticks.closing_run_end(i, len).unwrap_or(i + len);
             }
             b'@' => {
                 i = quoted_reference_end(text, i).unwrap_or(i + 1);
@@ -561,8 +594,9 @@ fn replace_markers_outside_inline_code(
 
 /// The opening fence run of a line: up to three spaces, then three or more backticks or tildes.
 fn fence_open(bare: &str) -> Option<&str> {
-    let (_, run) = fence_run(bare)?;
-    (run.len() >= 3).then_some(run)
+    let (rest, run) = fence_run(bare)?;
+    let backtick_info = run.starts_with('`') && rest[run.len()..].contains('`');
+    (run.len() >= 3 && !backtick_info).then_some(run)
 }
 
 /// A closing fence line: up to three spaces, a run of fence characters, then only spaces and tabs.
@@ -1174,3 +1208,28 @@ pub fn parse_json_str(raw: &str) -> Result<Value, crate::ipc::ReadError> {
 }
 
 pub fn _unused_placeholders(_h: &HashMap<String, String>, _s: &HashSet<String>) {}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_sent_image_prompt_markers;
+
+    #[test]
+    fn backtick_opener_with_backtick_in_info_string_is_prose() {
+        assert_eq!(
+            strip_sent_image_prompt_markers("```a`b\nword [Image #1]", 1),
+            "```a`b\nword"
+        );
+    }
+
+    #[test]
+    fn closing_backtick_run_must_match_length_and_paragraph() {
+        assert_eq!(
+            strip_sent_image_prompt_markers("`a` `b`[Image #1]\n\n`c\n\nd` [Image #2]", 2),
+            "`a` `b`\n\n`c\n\nd`"
+        );
+        assert_eq!(
+            strip_sent_image_prompt_markers("`a` `b`[Image #1]\n\n`c\n\nd` [Image #2]", 1),
+            "`a` `b`\n\n`c\n\nd` [Image #2]"
+        );
+    }
+}

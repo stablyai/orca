@@ -313,3 +313,37 @@ it('isolates colliding slot request ids when a retired lane is reused', async ()
   await Promise.resolve()
   expect(replacement.exitCode).toBe(0)
 })
+
+it('keeps Linux desktop on the Node reader', async () => {
+  await expect(
+    resolveNativeJournalReader({ ...local, platform: 'linux', arch: 'x64' }, () => true)
+  ).resolves.toBeNull()
+})
+
+it('falls back to Node without forwarding a Rust startup failure frame', async () => {
+  const rustChild = new FakeRustChild()
+  const nodeWorker = new FakeNodeWorker()
+  let broken = false
+  const worker = new RustJournalReaderWorker(
+    { filename: '/tmp/domain.db', originalFilename: '/tmp/orig.db' },
+    () => nodeWorker,
+    () => Promise.resolve('/fake/orca-journal-reader'),
+    () => rustChild,
+    async () => {},
+    () => {
+      broken = true
+    }
+  )
+  const messages: unknown[] = []
+  worker.on('message', (msg) => messages.push(msg))
+  await new Promise((resolve) => setImmediate(resolve))
+  const read = { id: 7, operation: { kind: 'database', operation: { kind: 'legacy-absorbed' } } }
+  worker.postMessage(read)
+
+  rustChild.emit('message', { type: 'failed', error: { message: 'cannot open lane' } })
+
+  expect(messages).toEqual([])
+  expect(broken).toBe(true)
+  expect(nodeWorker.sent).toEqual([read])
+  await worker.terminate()
+})

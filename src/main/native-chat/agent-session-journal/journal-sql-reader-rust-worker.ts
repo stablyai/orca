@@ -191,7 +191,7 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
     child.on('message', (raw: unknown) => {
       // A reader given up on may still answer late.
       if (this.rust === child) {
-        this.onRustMessage(raw)
+        this.onRustMessage(child, raw)
       }
     })
     child.on('error', (error) => {
@@ -233,7 +233,7 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
     this.startNodeOnly()
   }
 
-  private onRustMessage(raw: unknown): void {
+  private onRustMessage(child: RustReaderChildProcess, raw: unknown): void {
     if (this.terminating || !isJournalReply(raw)) {
       return
     }
@@ -243,6 +243,10 @@ export class RustJournalReaderWorker extends EventEmitter implements HostedWorke
       for (const msg of this.queuedBeforeReady.splice(0)) {
         this.sendToRust(msg)
       }
+      return
+    }
+    if (!this.rustReady && raw.type === 'failed') {
+      this.failRustStart(child)
       return
     }
     this.emit('message', raw)
