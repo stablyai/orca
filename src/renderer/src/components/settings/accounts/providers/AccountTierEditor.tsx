@@ -111,7 +111,9 @@ function ProviderAccountTiers({
   const saveConfig = (next: AccountTiers) => save({ providerAccountTiers: { [provider]: next } })
   const place = (accountId: string, targetTier: string | null, targetAccount?: string) => {
     if (targetTier !== (config.accountTier[accountId] ?? null)) {
-      const { [accountId]: _previous, ...accountTier } = config.accountTier
+      const accountTier = Object.fromEntries(
+        Object.entries(config.accountTier).filter(([id]) => id !== accountId)
+      )
       saveConfig({
         ...config,
         accountTier: targetTier === null ? accountTier : { ...accountTier, [accountId]: targetTier }
