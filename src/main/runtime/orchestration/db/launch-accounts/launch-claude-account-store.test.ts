@@ -228,3 +228,65 @@ it('refuses a plain create that could found the chat, and lets one reach a chat 
   pending.finish('fails')
   await first
 })
+
+it('never founds a chat on a crash-left binding when clearing it failed', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  let installs = 0
+  const created = createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    // The first install fails; the create's own install then succeeds.
+    ensureHost: async () => {
+      installs += 1
+      if (installs === 1) {
+        throw new Error('the host did not install')
+      }
+    },
+    exists: (id) => chats.has(id),
+    create: async (assertBound) => {
+      assertBound()
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  await expect(created).rejects.toThrow('could not be started on its Claude account')
+  expect(chats.has('session-1')).toBe(false)
+})
+
+it('holds a plain create joining a launch until the launch has cleared a crash-left binding', async () => {
+  db.recordLaunchClaudeAccount('session-1', 'work')
+  let installed = (): void => {}
+  const installing = new Promise<void>((done) => {
+    installed = done
+  })
+  const first = createWithLaunchClaudeAccount({
+    db,
+    sessionId: 'session-1',
+    accountId: undefined,
+    // The host is installed, but the launch still waits for its backfill.
+    ensureHost: () => installing,
+    exists: (id) => chats.has(id),
+    create: async () => ({ ok: false })
+  })
+  let seen: string | null | undefined
+  const plain = createWithLaunchClaudeAccount({
+    db: null,
+    sessionId: 'session-1',
+    accountId: undefined,
+    ensureHost: async () => {},
+    exists: (id) => chats.has(id),
+    create: async () => {
+      // The plain create founds the chat on whatever binding it reads now.
+      seen = launchClaudeAccountOf(db, 'session-1')
+      chats.add('session-1')
+      return { ok: true }
+    }
+  })
+  await Promise.resolve()
+  expect(seen).toBeUndefined()
+  installed()
+  await expect(plain).resolves.toEqual({ ok: true })
+  await first
+  expect(seen).toBeNull()
+})
