@@ -1,5 +1,5 @@
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { assertProjectAgentAccess } from '../../../agent-launch/access/project-agent-access'
+import { assertPreparedPtyAgentAccess } from '../../../agent-launch/access/project-agent-access-pty'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
@@ -181,14 +181,24 @@ export async function prepareRuntimePtySpawn(
   ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env
   if (!ctx.preAdoptedStablePane) {
-    await assertProjectAgentAccess({
+    const checked = await assertPreparedPtyAgentAccess({
       store: ctx.deps.store,
       workspaceId: args.worktreeId,
       cwd: ctx.cwd,
       agent: args.launchAgent ?? (ctx.isClaudeLaunch ? 'claude' : undefined),
       env: ctx.env,
+      command: args.command,
+      envToDelete: args.envToDelete,
+      selectedCodexHomePath: hostEnv.selectedCodexHomePath,
+      skipCodexHomeEnv: hostEnv.skipCodexHomeEnv,
+      stripInheritedOrcaCodexHome: hostEnv.stripInheritedOrcaCodexHome,
+      cleanupSessionId: ctx.callerRequestedSessionId === undefined ? ctx.sessionId : undefined,
       connectionId: args.connectionId
     })
+    if (checked) {
+      ctx.env = checked.env
+      args.envToDelete = checked.envToDelete
+    }
   }
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected

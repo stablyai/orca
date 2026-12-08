@@ -39,6 +39,7 @@ afterEach(async () => {
 })
 
 const before = {
+  agentAccessPolicy: { revision: 1, projects: {}, accounts: {} },
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
@@ -46,6 +47,7 @@ const before = {
   orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
+  agentAccessPolicy: { revision: 1, projects: { alpha: { agents: {} } }, accounts: {} },
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
@@ -82,7 +84,10 @@ const refused: Record<string, RpcDispatchStreamingOptions> = {
 it('lets only a person at a paired desktop app change the settings that limit agents', async () => {
   const dataFile = join(directory, 'state.json')
   const store = createSqliteTestStore(Store, { dataFile })
-  store.updateSettings({ artifactSharingEnabled: false })
+  store.updateSettings({
+    artifactSharingEnabled: false,
+    agentAccessPolicy: { projects: {}, accounts: {} }
+  })
   const runtime = new OrcaRuntimeService(store)
   runtime.setArtifactService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
@@ -121,10 +126,18 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   for (const [key, value] of Object.entries(after)) {
     await expect(update(desktopPerson, { [key]: value })).resolves.toMatchObject({
       ok: true,
-      result: { settings: { [key]: value, hostSettingWrites: expect.arrayContaining([key]) } }
+      result: {
+        settings: {
+          [key]: key === 'agentAccessPolicy' ? { ...after.agentAccessPolicy, revision: 2 } : value,
+          hostSettingWrites: expect.arrayContaining([key])
+        }
+      }
     })
   }
-  expect(persisted()).toEqual(after)
+  expect(persisted()).toEqual({
+    ...after,
+    agentAccessPolicy: { ...after.agentAccessPolicy, revision: 2 }
+  })
 })
 
 it('lets an agent approve worker prompts only after a person at a paired desktop app allows it', async () => {
@@ -265,4 +278,23 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     result: { settings: { giteaApiBaseUrl: null } }
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
+})
+
+it('atomically rejects a stale policy save without losing the newer persisted restriction', () => {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  store.updateSettings({ agentAccessPolicy: { projects: {}, accounts: {} } })
+  const editorA = store.getSettings().agentAccessPolicy!
+  const editorB = JSON.parse(JSON.stringify(editorA))
+  store.updateSettings({ agentAccessPolicy: { ...editorA, projects: { alpha: { agents: {} } } } })
+  expect(() =>
+    store.updateSettings({ agentAccessPolicy: { ...editorB, projects: { beta: { agents: {} } } } })
+  ).toThrow('policy changed')
+  store.updateSettings({ agentAccessPolicy: undefined })
+  store.flushOrThrow()
+  expect(readPersistedState(dataFile).settings.agentAccessPolicy).toEqual({
+    revision: 2,
+    projects: { alpha: { agents: {} } },
+    accounts: {}
+  })
 })

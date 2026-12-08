@@ -154,9 +154,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retireOutgrownChild,
     childOnOtherAccount: (sessionId) =>
       structuredAgentSessionChildOnOtherAccount(deps, sessions, sessionId),
-    ...stoppingAgentAccessCheck(deps.assertAgentAccess, (id) =>
-      input.stopAgent(id, { cause: 'evict', resting: true })
-    ),
+    ...stoppingAgentAccessCheck(deps, input.stopAgent),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),

@@ -131,12 +131,18 @@ async function readCodexStructuredInvocation(
 }
 
 /** The host compares this with the selection to move an idle chat to a newly picked account. */
-export function codexLaunchedAccountHome(launch: Pick<CodexStructuredLaunch, 'codexHome'>): {
+export function codexLaunchedAccountHome(
+  launch: Pick<CodexStructuredLaunch, 'codexHome' | 'accessAccountId'>
+): {
   accountHome?: AgentSessionAccountHome
+  accessAccountId?: string | null
 } {
-  return launch.codexHome
-    ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
-    : {}
+  return {
+    ...(launch.codexHome
+      ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launch.codexHome) }
+      : {}),
+    ...(launch.accessAccountId !== undefined ? { accessAccountId: launch.accessAccountId } : {})
+  }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */

@@ -1,3 +1,7 @@
+import {
+  assertProjectAgentAccess,
+  type AgentAccessStore
+} from '../../../agent-launch/access/project-agent-access'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { inheritOmpLaunchEnvironment } from '../host-env/omp-launch-environment'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -34,6 +38,7 @@ import {
 import { prepareAntigravityAccountForTerminalLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
+  store?: AgentAccessStore | null
   runtime?: OrcaRuntimeService
   getSettings?: () => GlobalSettings
   getSelectedCodexHomePath?: GetSelectedCodexHomePath
@@ -153,6 +158,21 @@ export function configureLocalPtyProvider(args: {
     return env
   }
   localProvider.configure({
+    assertSpawnAccess: async (id, spawn, env, cwd) => {
+      try {
+        await assertProjectAgentAccess({
+          store: args.store,
+          workspaceId: spawn.worktreeId,
+          cwd,
+          agent: spawn.launchAgent,
+          command: spawn.command,
+          env
+        })
+      } catch (error) {
+        clearProviderPtyState(id)
+        throw error
+      }
+    },
     isHistoryEnabled: () => getSettings?.()?.terminalScopeHistoryByWorktree ?? true,
     getWindowsShell: () => getSettings?.()?.terminalWindowsShell,
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,

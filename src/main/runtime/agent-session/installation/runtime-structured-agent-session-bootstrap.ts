@@ -99,6 +99,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   assertStructuredAgentAccess: NonNullable<StructuredHostDeps['assertAgentAccess']>
+  verifyStructuredAgentLaunchAccess: NonNullable<StructuredHostDeps['verifyLaunchAccess']>
   resolveStructuredAgentSwitchAccountHome: NonNullable<
     StructuredHostDeps['resolveSwitchAccountHome']
   >
@@ -185,6 +186,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
       assertAgentAccess: (record) => context.assertStructuredAgentAccess(record),
+      verifyLaunchAccess: (record, cwd, env) =>
+        context.verifyStructuredAgentLaunchAccess(record, cwd, env),
       resolveSwitchAccountHome: (agent, record, permissionMode) =>
         context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>

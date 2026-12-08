@@ -99,6 +99,8 @@ export function agentPinsAccountHome(
  *  moves on, so its founding `accountHome` no longer says where it ran. `accountId` names the
  *  saved account where one home holds several (agy swaps its one login); older builds ignore it. */
 export type AgentSessionLaunchedAccount = {
+  /** Host-verified launch identity; null is unverified, absent belongs to older producers. */
+  accessAccountId?: string | null
   fence: number
   accountHome: AgentSessionAccountHome
   accountId?: string
@@ -117,6 +119,10 @@ export function isOptionalAgentSessionLaunchedAccount(
       typeof value.fence === 'number' &&
       Number.isSafeInteger(value.fence) &&
       value.fence > 0 &&
+      (!('accessAccountId' in value) ||
+        value.accessAccountId === undefined ||
+        value.accessAccountId === null ||
+        isBoundedAccountString(value.accessAccountId, 512)) &&
       'accountHome' in value &&
       isAgentSessionAccountHome(value.accountHome) &&
       (!('accountId' in value) ||

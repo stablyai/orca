@@ -7,6 +7,7 @@ export type ProjectAgentAccess = {
 }
 
 export type AgentAccessPolicy = {
+  revision?: number
   projects: Record<string, ProjectAgentAccess>
   /** A saved account may belong to several projects; an empty list blocks it everywhere. */
   accounts: Record<string, Record<string, string[]>>
@@ -17,6 +18,7 @@ const identifier = lazyZodSchema(() => z.string().trim().min(1).max(512))
 export const AgentAccessPolicySchema = lazyZodSchema(() =>
   z
     .object({
+      revision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
       projects: z.record(
         identifier,
         z
@@ -47,6 +49,7 @@ export function accountProvider(agent: string): string {
 export function agentAccessDenial(input: {
   policy: AgentAccessPolicy | undefined
   projectIds: readonly string[]
+  ancestorProjectScopes?: readonly (readonly string[])[]
   agent: string
   accountId?: string | null
 }): string | null {
@@ -78,7 +81,12 @@ export function agentAccessDenial(input: {
     return 'The agent account could not be verified against its project restrictions.'
   }
   const allowedProjects = accountId ? restrictions?.[accountId] : undefined
-  if (allowedProjects && !projectIds.some((id) => allowedProjects.includes(id))) {
+  if (
+    allowedProjects &&
+    [projectIds, ...(input.ancestorProjectScopes ?? [])].some(
+      (scope) => !scope.some((id) => allowedProjects.includes(id))
+    )
+  ) {
     return 'This agent account is restricted to other projects.'
   }
   return null
@@ -94,4 +102,16 @@ export function agentNeedsAccountVerification(
     Object.keys(policy?.accounts[provider] ?? {}).length > 0 ||
     projectIds.some((id) => policy?.projects[id]?.agents?.[provider]?.accountIds !== undefined)
   )
+}
+
+export function replaceAgentAccessPolicy(
+  current: AgentAccessPolicy | undefined,
+  replacement: AgentAccessPolicy
+): AgentAccessPolicy {
+  const next = AgentAccessPolicySchema.parse(replacement)
+  const revision = current?.revision ?? 0
+  if ((next.revision ?? 0) !== revision || revision === Number.MAX_SAFE_INTEGER) {
+    throw new Error('Agent access policy changed. Reload the policy before saving again.')
+  }
+  return { ...next, revision: revision + 1 }
 }

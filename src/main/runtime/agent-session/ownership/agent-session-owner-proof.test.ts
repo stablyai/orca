@@ -35,3 +35,26 @@ it('keeps the saved account a launch ran on, in the home it ran in, as a record 
   // Neither a home nor a saved account: nothing is claimed about where this fence ran.
   expect(launchedAgentSessionAccount(started, { fence: 5 })).toBeUndefined()
 })
+
+it('persists the launch access identity, including an explicitly unverified launch', () => {
+  const source = record([])
+  const bound = launchedAgentSessionAccount(source, {
+    fence: 7,
+    launchedAccountHome: agyHome,
+    accessAccountId: 'saved-account'
+  })
+  expect(JSON.parse(JSON.stringify(bound))).toEqual({
+    fence: 7,
+    accountHome: agyHome,
+    accessAccountId: 'saved-account'
+  })
+  expect(isOptionalAgentSessionLaunchedAccount(bound)).toBe(true)
+  expect(
+    launchedAgentSessionAccount(source, {
+      fence: 8,
+      launchedAccountHome: agyHome,
+      accessAccountId: null
+    })
+  ).toMatchObject({ accessAccountId: null })
+  expect(isOptionalAgentSessionLaunchedAccount({ ...bound, accessAccountId: 42 })).toBe(false)
+})

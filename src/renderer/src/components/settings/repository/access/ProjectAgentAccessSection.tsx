@@ -1,28 +1,22 @@
-import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { Project } from '../../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  accountProvider,
-  type AgentAccessPolicy
-} from '../../../../../../shared/agent-accounts/access/agent-access-policy'
+import { accountProvider } from '../../../../../../shared/agent-accounts/access/agent-access-policy'
 import { useAccountsPaneRoster } from '../../accounts/use-accounts-pane-roster'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { ProjectAgentAccessSettings } from './ProjectAgentAccessSettings'
 import { matchesSettingsSearch } from '../../search/settings-search'
 import { projectAgentAccessSearch } from './project-agent-access-search'
 
-const EMPTY_POLICY: AgentAccessPolicy = { projects: {}, accounts: {} }
+import { useAgentAccessPolicy } from './use-agent-access-policy'
+import { Button } from '@/components/ui/button'
 
 function environmentForRepo(repo: Repo): string | null {
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
@@ -76,47 +70,9 @@ function HostProjectAgentAccess({
 }): React.JSX.Element {
   const t = useTranslate()
   const environmentId = environmentForRepo(repo)
-  const localSettings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
   const projects = useAppStore((state) => state.projects)
   const roster = useAccountsPaneRoster(environmentId)
-  const detection = useDetectedAgents(
-    environmentId ? { kind: 'runtime', environmentId } : { kind: 'local' },
-    'all'
-  )
-  const [remote, setRemote] = useState<{ policy: AgentAccessPolicy; supported: boolean } | null>(
-    null
-  )
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    if (!environmentId) {
-      return
-    }
-    const controller = new AbortController()
-    void callRuntimeRpc<{ settings: Partial<GlobalSettings> & { hostSettingWrites?: string[] } }>(
-      { kind: 'environment', environmentId },
-      'settings.get',
-      undefined,
-      { signal: controller.signal, timeoutMs: 15_000 }
-    ).then(
-      ({ settings }) => {
-        if (!controller.signal.aborted) {
-          setRemote({
-            policy: settings.agentAccessPolicy ?? EMPTY_POLICY,
-            supported: settings.hostSettingWrites?.includes('agentAccessPolicy') === true
-          })
-        }
-      },
-      (cause: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : String(cause))
-        }
-      }
-    )
-    return () => controller.abort()
-  }, [environmentId])
-  const policy = environmentId ? remote?.policy : (localSettings?.agentAccessPolicy ?? EMPTY_POLICY)
+  const { policy, supported, saving, error, save, reload } = useAgentAccessPolicy(environmentId)
   const seen = new Set<string>()
   const agents = getAgentCatalog()
     .filter((agent) => {
@@ -124,15 +80,8 @@ function HostProjectAgentAccess({
       if (seen.has(provider)) {
         return false
       }
-      const known =
-        detection.detectedIds?.some((id) => accountProvider(id) === provider) ||
-        policy?.projects[project.id]?.agents?.[provider] !== undefined ||
-        (provider === 'claude' && roster.ownerClaudeAccounts.accounts.length > 0) ||
-        (provider === 'codex' && roster.ownerCodexAccounts.accounts.length > 0)
-      if (known) {
-        seen.add(provider)
-      }
-      return known
+      seen.add(provider)
+      return true
     })
     .map((agent) => {
       const id = accountProvider(agent.id)
@@ -163,7 +112,7 @@ function HostProjectAgentAccess({
       [project, ...projects].map((entry) => [entry.id, { id: entry.id, label: entry.displayName }])
     ).values()
   ]
-  if (environmentId && remote && !remote.supported) {
+  if (supported === false) {
     return (
       <p className="text-sm text-muted-foreground">
         {t(
@@ -181,18 +130,10 @@ function HostProjectAgentAccess({
           projectId={project.id}
           projects={choices}
           agents={agents}
-          disabled={saving || detection.isLoading}
-          onChange={(next) =>
-            void saveAgentAccessPolicy(next, {
-              environmentId,
-              updateLocal: updateSettings,
-              remoteSaved: (policy) => setRemote({ policy, supported: true }),
-              saving: setSaving,
-              error: setError
-            })
-          }
+          disabled={saving}
+          onChange={(next) => void save(next)}
         />
-      ) : (
+      ) : error ? null : (
         <p className="text-sm text-muted-foreground">
           {t('settings.project.agentAccess.loading', 'Loading agent access policy…')}
         </p>
@@ -204,39 +145,11 @@ function HostProjectAgentAccess({
             'Could not read or save the agent access policy.'
           )}{' '}
           {error}
+          <Button type="button" variant="ghost" size="sm" onClick={reload}>
+            {t('settings.project.agentAccess.reload', 'Reload policy')}
+          </Button>
         </p>
       ) : null}
     </div>
   )
-}
-
-async function saveAgentAccessPolicy(
-  next: AgentAccessPolicy,
-  host: {
-    environmentId: string | null
-    updateLocal: (updates: Partial<GlobalSettings>) => Promise<void>
-    remoteSaved: (policy: AgentAccessPolicy) => void
-    saving: (value: boolean) => void
-    error: (message: string | null) => void
-  }
-): Promise<void> {
-  host.saving(true)
-  host.error(null)
-  try {
-    if (host.environmentId) {
-      const { settings } = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
-        { kind: 'environment', environmentId: host.environmentId },
-        'settings.update',
-        { agentAccessPolicy: next },
-        { timeoutMs: 15_000 }
-      )
-      host.remoteSaved(settings.agentAccessPolicy ?? EMPTY_POLICY)
-    } else {
-      await host.updateLocal({ agentAccessPolicy: next })
-    }
-  } catch (cause) {
-    host.error(cause instanceof Error ? cause.message : String(cause))
-  } finally {
-    host.saving(false)
-  }
 }

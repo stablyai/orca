@@ -1,3 +1,4 @@
+import { replaceAgentAccessPolicy } from '../../../shared/agent-accounts/access/agent-access-policy'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
@@ -61,6 +62,14 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  if (updates.agentAccessPolicy !== undefined) {
+    sanitizedUpdates.agentAccessPolicy = replaceAgentAccessPolicy(
+      operations.state.settings.agentAccessPolicy,
+      updates.agentAccessPolicy
+    )
+  } else {
+    delete sanitizedUpdates.agentAccessPolicy
+  }
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (

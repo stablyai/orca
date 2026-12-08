@@ -9,7 +9,10 @@ import type { AgentSessionAccountHome } from '../../../../shared/agent-session/l
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { assertProjectAgentAccess } from '../../../agent-launch/access/project-agent-access'
+import {
+  assertProjectAgentAccess,
+  verifiedLaunchAccount
+} from '../../../agent-launch/access/project-agent-access'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { hasAgentAccessRules } from '../../../../shared/agent-accounts/access/agent-access-policy'
 
@@ -26,22 +29,37 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     const cwd =
       record.launchDirectory ??
       (workspaceId ? (await this.resolveRuntimeFileTarget(workspaceId)).worktree.path : undefined)
-    const home = record.launchedAccount?.accountHome ?? record.accountHome
-    const launchEnv = await resolveHostStructuredAgentLaunchEnvironment(
-      record.provider,
-      this.requireStore().getSettings(),
-      true
-    )
+    const launched = record.launchedAccount
     await assertProjectAgentAccess({
       store: this.requireStore(),
       workspaceId,
       cwd,
       agent: record.provider,
-      env: isLegacyAgentSessionAccountHome(home)
-        ? { ...launchEnv, [home.variable]: home.path }
-        : launchEnv
+      identity: {
+        accountId:
+          launched?.fence === record.lease.runtimeFence ? (launched.accessAccountId ?? null) : null
+      }
     })
   }
+
+  async verifyStructuredAgentLaunchAccess(
+    record: AgentSessionRecord,
+    cwd: string,
+    env: Record<string, string>
+  ): Promise<string | null> {
+    const accountId =
+      (await verifiedLaunchAccount(this.requireStore(), record.provider, env)) ?? null
+    await assertChatAgentAccess({
+      store: this.requireStore(),
+      workspaceId: record.location?.workspaceId,
+      cwd,
+      agent: record.provider,
+      env,
+      identity: { accountId }
+    })
+    return accountId
+  }
+
   /** Resolve account home through this host's agent registration; null means unregistered and create refuses. */
   protected structuredAgentAccountHomeResolver(
     agent: StructuredAgentId,

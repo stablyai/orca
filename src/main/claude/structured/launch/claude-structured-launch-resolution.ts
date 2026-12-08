@@ -95,6 +95,7 @@ export type ClaudeStructuredLaunch = {
   env?: Record<string, string>
   envToDelete?: readonly string[]
   claudeConfigDir: string
+  accessAccountId?: string | null
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
@@ -323,7 +324,7 @@ export function claudeStructuredLaunchPart(
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
           : {})
       },
-      env: withSessionMcpToolsEnv(baseEnv, delivered),
+      env: withSessionMcpToolsEnv(launchEnv, delivered),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

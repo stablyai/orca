@@ -2970,7 +2970,7 @@
         "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
-        "projectAgentAccessDenied": "The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent.",
+        "projectAgentAccessDenied": "The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent. For SSH, use its paired Orca runtime.",
         "providerExitedAnswer": "{{agent}} has stopped, so your answer was not sent. Send a message to continue.",
         "providerExitedRejection": "{{agent}} stopped before this message was sent.",
         "providerExitedRow": "{{agent}} stopped while this response was in progress. You can continue in this conversation.",

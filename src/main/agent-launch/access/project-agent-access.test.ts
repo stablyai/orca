@@ -1,3 +1,4 @@
+import { agentAccessDenial } from '../../../shared/agent-accounts/access/agent-access-policy'
 import { mkdtemp, mkdir, writeFile, symlink, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -122,7 +123,9 @@ it('cannot claim an allowed workspace while launching outside it, including thro
   await expect(projectAgentAccessScope(store, `repo-a::${alpha}`, alias)).rejects.toThrow(
     'outside the selected workspace'
   )
-  expect(await projectAgentAccessScope(store, `repo-b::${alias}`, alias)).toEqual(['beta'])
+  expect((await projectAgentAccessScope(store, `repo-b::${alias}`, alias)).projectIds).toEqual([
+    'beta'
+  ])
 })
 
 it('inherits restrictions through child worktrees and folder workspaces', async () => {
@@ -138,8 +141,8 @@ it('inherits restrictions through child worktrees and folder workspaces', async 
     getWorkspaceLineage: (id) =>
       id === 'folder:task' ? { parentWorkspaceKey: `worktree:${parentId}` } : undefined
   }
-  expect(await projectAgentAccessScope(inherited, childId, child)).toEqual(['alpha'])
-  expect(await projectAgentAccessScope(inherited, 'folder:task', child)).toEqual([
+  expect((await projectAgentAccessScope(inherited, childId, child)).projectIds).toEqual(['alpha'])
+  expect((await projectAgentAccessScope(inherited, 'folder:task', child)).projectIds).toEqual([
     'folder-project',
     'alpha'
   ])
@@ -198,4 +201,29 @@ it('rejects Codex API authentication and workspace mismatches even with cached s
   await writeFile(join(home, 'auth.json'), JSON.stringify(auth))
   account.workspaceAccountId = 'other-workspace'
   await expect(launch()).rejects.toThrow('could not be verified')
+})
+
+it('inherits plain folder ownership and enforces each ancestor without denying accounts allowed through a parent', async () => {
+  const { alpha, beta, store } = await catalog()
+  const folder = join(alpha, 'tasks')
+  await mkdir(folder)
+  const childId = `repo-b::${beta}`
+  const inherited: AgentAccessScopeStore = {
+    ...store,
+    getFolderWorkspace: () => ({ folderPath: folder }),
+    getWorkspaceLineage: (id: string) =>
+      id.includes(childId) ? { parentWorkspaceKey: 'folder:parent' } : undefined
+  }
+  const scope = await projectAgentAccessScope(inherited, childId, beta)
+  expect(scope).toEqual({ projectIds: ['beta', 'alpha'], ancestorProjectScopes: [['alpha']] })
+  const policy = {
+    projects: {},
+    accounts: { claude: { onlyChild: ['beta'], throughParent: ['alpha'] } }
+  }
+  expect(agentAccessDenial({ policy, ...scope, agent: 'claude', accountId: 'onlyChild' })).toBe(
+    'This agent account is restricted to other projects.'
+  )
+  expect(
+    agentAccessDenial({ policy, ...scope, agent: 'claude', accountId: 'throughParent' })
+  ).toBeNull()
 })

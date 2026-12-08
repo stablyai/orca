@@ -29,6 +29,7 @@ export function launchedAgentSessionAccount(
   args: {
     fence: number
     launchedAccountHome?: AgentSessionAccountHome
+    accessAccountId?: string | null
     launchedAccountId?: string
     movedAccountHome?: AgentSessionAccountHome
   }
@@ -44,7 +45,8 @@ export function launchedAgentSessionAccount(
   return {
     fence: args.fence,
     accountHome,
-    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {})
+    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {}),
+    ...(args.accessAccountId !== undefined ? { accessAccountId: args.accessAccountId } : {})
   }
 }
 
@@ -66,6 +68,7 @@ export function createAgentSessionOwnerProof(
     /** The account this runtime launched under, when the provider reports one. */
     launchedAccountHome?: AgentSessionAccountHome
     /** The saved account it launched on, where one home holds several. */
+    accessAccountId?: string | null
     launchedAccountId?: string
     /** The home a chat with no conversation yet moved to at this launch. */
     movedAccountHome?: AgentSessionAccountHome

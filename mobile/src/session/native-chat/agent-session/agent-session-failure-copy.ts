@@ -15,7 +15,7 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
       projectAgentAccessDenied: (values) =>
         t(
           'session.failure.projectAgentAccessDenied',
-          'The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent.',
+          'The project agent access policy does not permit this agent or account, or its identity could not be verified. Review Agent access in project settings on the computer running this agent. For SSH, use its paired Orca runtime.',
           values
         ),
       forkOriginalMissing: (values) =>

@@ -71,6 +71,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
   assertAgentAccess?: StructuredAgentSessionHostDeps['assertAgentAccess']
+  verifyLaunchAccess?: (
+    record: AgentSessionRecord,
+    cwd: string,
+    env: Record<string, string>
+  ) => Promise<string | null>
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   idleSweep?: StructuredAgentSessionHostDeps['idleSweep']
   idleCompaction?: StructuredAgentSessionHostDeps['idleCompaction']

@@ -92,6 +92,8 @@ export async function spawnLocalPty(
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()
     enforceLocalPtySpawnEnvironmentOverrides(args, finalEnv)
+    await getOptions().assertSpawnAccess?.(id, args, finalEnv, plan.cwd)
+    throwIfCanceled()
     const historyResult = finalizeLocalPtySpawnEnvironment({
       spawn: args,
       getOptions,

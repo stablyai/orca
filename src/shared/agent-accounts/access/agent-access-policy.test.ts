@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { agentAccessDenial, AgentAccessPolicySchema } from './agent-access-policy'
+import {
+  agentAccessDenial,
+  AgentAccessPolicySchema,
+  replaceAgentAccessPolicy
+} from './agent-access-policy'
 
 describe('project agent access boundary', () => {
   const policy = {
@@ -62,4 +66,23 @@ describe('project agent access boundary', () => {
         .success
     ).toBe(false)
   })
+})
+
+it('refuses a stale replacement instead of losing another editor’s restrictions', () => {
+  const baseline = { projects: {}, accounts: {} }
+  const first = replaceAgentAccessPolicy(baseline, {
+    ...baseline,
+    projects: { alpha: { agents: {} } }
+  })
+  expect(first).toEqual({ revision: 1, projects: { alpha: { agents: {} } }, accounts: {} })
+  expect(() =>
+    replaceAgentAccessPolicy(first, { ...baseline, projects: { beta: { agents: {} } } })
+  ).toThrow('policy changed')
+  expect(first.projects.alpha).toEqual({ agents: {} })
+  expect(
+    replaceAgentAccessPolicy(first, {
+      ...first,
+      projects: { ...first.projects, beta: { agents: {} } }
+    }).revision
+  ).toBe(2)
 })

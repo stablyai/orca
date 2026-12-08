@@ -4,14 +4,21 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 
 export function stoppingAgentAccessCheck(
-  check: StructuredAgentSessionHostDeps['assertAgentAccess'],
-  stopAgent: (sessionId: string) => Promise<void>
+  deps: Pick<StructuredAgentSessionHostDeps, 'assertAgentAccess' | 'logger'>,
+  stopAgent: (sessionId: string, ending: { cause: 'evict'; resting: true }) => Promise<void>
 ): Pick<StructuredAgentSessionHostDeps, 'assertAgentAccess'> {
+  const check = deps.assertAgentAccess
   if (!check) {
     return {}
   }
   const deny = async (sessionId: string) => {
-    await stopAgent(sessionId)
+    await stopAgent(sessionId, { cause: 'evict', resting: true }).catch((error: unknown) =>
+      deps.logger.error('Access-denied child exit is unproven', {
+        scope: 'agent-access-stop',
+        sessionId,
+        error
+      })
+    )
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
       ...agentSessionFailureWords(

@@ -1,3 +1,5 @@
+import { normalizeAgentAccessEnvironment } from './project-agent-access-environment'
+import { recognizeAgentLaunchCommand } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -22,17 +24,22 @@ import { ProjectAgentAccessError } from './project-agent-access-error'
 type AccountAccessSettings = Partial<
   Pick<GlobalSettings, 'agentAccessPolicy' | 'claudeManagedAccounts' | 'codexManagedAccounts'>
 >
-type AgentAccessStore = AgentAccessScopeStore & { getSettings: () => AccountAccessSettings }
+export type AgentAccessStore = AgentAccessScopeStore & { getSettings: () => AccountAccessSettings }
 
-export async function assertProjectAgentAccess(input: {
+type ProjectAgentAccessInput = {
   store: AgentAccessStore | null | undefined
   workspaceId?: string
   cwd?: string
   agent: string | null | undefined
+  command?: string
+  identity?: { accountId: string | null }
   env?: Readonly<NodeJS.ProcessEnv>
   connectionId?: string | null
-}): Promise<void> {
-  const { store, agent } = input
+}
+
+async function resolveAccess(input: ProjectAgentAccessInput) {
+  const { store } = input
+  const agent = recognizeAgentLaunchCommand(input.command)?.agent ?? input.agent
   if (!store || !agent) {
     return
   }
@@ -56,27 +63,61 @@ export async function assertProjectAgentAccess(input: {
   if (!input.cwd) {
     throw new ProjectAgentAccessError('Agent access: the launch directory could not be verified.')
   }
-  const projectIds = await projectAgentAccessScope(store, input.workspaceId ?? '', input.cwd).catch(
+  const scope = await projectAgentAccessScope(store, input.workspaceId ?? '', input.cwd).catch(
     () => {
       throw new ProjectAgentAccessError('Agent access: project ownership could not be verified.')
     }
   )
-  const accountId = agentNeedsAccountVerification(policy, projectIds, agent)
-    ? await verifiedLaunchAccount(store, accountProvider(agent), input.env ?? process.env)
-    : undefined
-  const denial = agentAccessDenial({ policy, projectIds, agent, accountId })
+  return { store, agent, policy, scope }
+}
+
+/** Reject prohibited agents before creating a surface; final spawn still verifies the account. */
+export async function assertProjectAgentAllowed(input: ProjectAgentAccessInput): Promise<void> {
+  const access = await resolveAccess(input)
+  if (!access) {
+    return
+  }
+  for (const id of access.scope.projectIds) {
+    const agents = access.policy.projects[id]?.agents
+    if (agents && !agents[accountProvider(access.agent)]) {
+      throw new ProjectAgentAccessError(
+        `Agent access: ${access.agent} is not allowed in this project.`
+      )
+    }
+  }
+}
+
+export async function assertProjectAgentAccess(input: ProjectAgentAccessInput): Promise<void> {
+  const access = await resolveAccess(input)
+  if (!access) {
+    return
+  }
+  const { store, agent, policy, scope } = access
+  const accountId = input.identity
+    ? input.identity.accountId
+    : agentNeedsAccountVerification(policy, scope.projectIds, agent)
+      ? await verifiedLaunchAccount(store, accountProvider(agent), input.env ?? process.env)
+      : undefined
+  const denial = agentAccessDenial({ policy, ...scope, agent, accountId })
   if (denial) {
     throw new ProjectAgentAccessError(`Agent access: ${denial}`)
   }
 }
 
-async function verifiedLaunchAccount(
+export async function verifiedLaunchAccount(
   store: { getSettings: () => AccountAccessSettings },
   provider: string,
-  env: Readonly<NodeJS.ProcessEnv>
+  inputEnv: Readonly<NodeJS.ProcessEnv>
 ): Promise<string | undefined> {
+  const env = normalizeAgentAccessEnvironment(inputEnv)
+  if (!env) {
+    return undefined
+  }
   const settings = store.getSettings()
   if (provider === 'claude') {
+    if (!settings.claudeManagedAccounts?.length) {
+      return undefined
+    }
     if (
       CLAUDE_AUTH_ENV_VARS.some((key) => env[key]) ||
       ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some(
@@ -100,6 +141,9 @@ async function verifiedLaunchAccount(
     return matches.length === 1 ? matches[0].id : undefined
   }
   if (provider === 'codex') {
+    if (!settings.codexManagedAccounts?.length) {
+      return undefined
+    }
     if (env.OPENAI_API_KEY) {
       return undefined
     }
