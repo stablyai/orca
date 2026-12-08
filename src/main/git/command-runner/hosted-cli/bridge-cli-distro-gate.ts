@@ -15,15 +15,12 @@ type GateOptions = {
   urgent?: boolean
 }
 
+// A queued call needs this much of its deadline left to be worth a wsl.exe launch.
+export const BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS = 1_500
+
 function queueTimeoutError(command: GatedCommand): Error {
-  // Same shape as a child killed at its deadline, so callers treat both alike.
-  return Object.assign(new Error(`${command.binary} timed out.`), {
-    code: null,
-    killed: true,
-    signal: null,
-    stdout: '',
-    stderr: ''
-  })
+  // Same plain error the capture raises at its deadline; callers match on the message.
+  return new Error(`${command.binary} timed out.`)
 }
 
 function waitForSlot(gate: Gate, command: GatedCommand, options: GateOptions): Promise<void> {
@@ -74,13 +71,19 @@ export async function withBridgeCliDistroSlot<T>(
   const key = distro.toLowerCase()
   const gate = gates.get(key) ?? { active: 0, waiters: [] }
   gates.set(key, gate)
-  if (gate.active >= BRIDGE_CLI_DISTRO_CAP) {
+  const queued = gate.active >= BRIDGE_CLI_DISTRO_CAP
+  if (queued) {
     await waitForSlot(gate, command, options)
   } else {
     gate.active++
   }
   try {
-    return await run(Math.max(1, options.timeoutMs - (Date.now() - startedAt)))
+    const remainingMs = options.timeoutMs - (Date.now() - startedAt)
+    // A launch with a sliver of deadline left would only add a leaked wslhost.exe.
+    if (queued && remainingMs < BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS) {
+      throw queueTimeoutError(command)
+    }
+    return await run(Math.max(1, remainingMs))
   } finally {
     // Hand the slot straight to the next waiter so a new arrival cannot take it in between.
     const next = gate.waiters.shift()

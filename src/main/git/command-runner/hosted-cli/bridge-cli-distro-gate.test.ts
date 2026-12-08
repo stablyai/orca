@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from './gh-exec-file'
 import { glabExecFileAsync } from './glab-exec-file'
-import { BRIDGE_CLI_DISTRO_CAP, withBridgeCliDistroSlot } from './bridge-cli-distro-gate'
+import {
+  BRIDGE_CLI_DISTRO_CAP,
+  BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS,
+  withBridgeCliDistroSlot
+} from './bridge-cli-distro-gate'
 
 const mocks = vi.hoisted(() => ({
   resolveCommand: vi.fn(),
@@ -194,10 +198,7 @@ describe('bridge gh/glab per-distro cap', () => {
         remaining.push(ms)
       })
       const stuck = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 5_000 }, async () => 'never')
-      const stuckResult = expect(stuck).rejects.toMatchObject({
-        message: 'wsl.exe timed out.',
-        killed: true
-      })
+      const stuckResult = expect(stuck).rejects.toThrow('wsl.exe timed out.')
       await vi.advanceTimersByTimeAsync(5_000)
       await stuckResult
       await vi.advanceTimersByTimeAsync(5_000)
@@ -207,6 +208,38 @@ describe('bridge gh/glab per-distro cap', () => {
       expect(remaining).toEqual([20_000])
       holders[1].resolve()
       await Promise.all([held[1], late])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects a waiter admitted with too little deadline left and passes the slot on', async () => {
+    const FEDORA = freshDistro()
+    vi.useFakeTimers()
+    try {
+      const holders = Array.from({ length: BRIDGE_CLI_DISTRO_CAP }, () =>
+        Promise.withResolvers<void>()
+      )
+      const held = holders.map((h) =>
+        withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
+      )
+      const launched: string[] = []
+      const short = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 10_000 }, async () => {
+        launched.push('short')
+      })
+      const shortResult = expect(short).rejects.toThrow('wsl.exe timed out.')
+      const next = withBridgeCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
+        launched.push('next')
+      })
+      // Admitted with 1s of its 10s left: below the launch budget, so no wsl.exe starts.
+      await vi.advanceTimersByTimeAsync(10_000 - BRIDGE_CLI_MIN_LAUNCH_BUDGET_MS + 500)
+      holders[0].resolve()
+      await held[0]
+      await shortResult
+      await next
+      expect(launched).toEqual(['next'])
+      holders[1].resolve()
+      await held[1]
     } finally {
       vi.useRealTimers()
     }

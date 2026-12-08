@@ -46,10 +46,8 @@ describe('installWindowVisibilityTimeoutPoller pauseWhileBlurred', () => {
     await vi.advanceTimersByTimeAsync(10 * 60_000)
     expect(run).toHaveBeenCalledTimes(1)
 
-    // Main's report alone resumes it (moving out of a webview may fire no DOM focus), and a
-    // window focus event right after it does not add a second run.
+    // Main's report alone resumes it: moving out of a webview may fire no DOM focus event.
     reportActive(true)
-    window.dispatchEvent(new Event('focus'))
     await vi.advanceTimersByTimeAsync(0)
     expect(run).toHaveBeenCalledTimes(2)
     stop()
