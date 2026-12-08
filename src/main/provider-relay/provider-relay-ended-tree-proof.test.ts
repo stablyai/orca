@@ -7,7 +7,9 @@ import { PROTOCOL_VERSION } from '../daemon/protocol/daemon-protocol-version'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type * as WindowsProcessTable from '../windows/windows-process-table'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { isWslGuestProcess } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
 
 type Row = { pid: number; ppid: number; name: string; creationTimeMs?: number }
@@ -155,7 +157,10 @@ it('ends an exited run its daemon can never prove only once nothing the agent st
   expect(await verdict('win32', [SELF])).toBe('kept')
 })
 
-it.skipIf(realPlatform !== 'darwin' && realPlatform !== 'linux')(
+it.skipIf(
+  (realPlatform !== 'darwin' && realPlatform !== 'linux') ||
+    (realPlatform === 'linux' && (process.env[ORCAD_WSL_HOST_ENV] === '1' || isWslGuestProcess()))
+)(
   'settles only an allowed exit with an empty POSIX process group on the answering host',
   async () => {
     const startedAtMs =
@@ -258,6 +263,16 @@ it.skipIf(realPlatform !== 'darwin' && realPlatform !== 'linux')(
         true,
         true
       ])
+      if (realPlatform === 'linux') {
+        vi.stubEnv('WSL_DISTRO_NAME', 'test-wsl')
+        try {
+          expect(
+            (await settle(info.exit, { ...source, client: { ...client } })).treeCloseUnproven
+          ).toBe(true)
+        } finally {
+          vi.unstubAllEnvs()
+        }
+      }
     } finally {
       supervisor.kill('SIGKILL')
       provider.kill('SIGKILL')
