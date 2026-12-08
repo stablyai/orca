@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { resolveNewChatPermissionForSettings } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -56,6 +57,10 @@ function makeBot(overrides: Partial<Omit<Bot, 'hostId'>> & { hostId?: ExecutionH
 
 function RowValueProbe({ bot, computer }: { bot: Bot; computer: string }): React.JSX.Element {
   return <div data-testid="row-value">{useBotPermissionRowValue(bot, computer)}</div>
+}
+
+function renderWithTooltip(ui: React.ReactNode) {
+  return render(<TooltipProvider delayDuration={0}>{ui}</TooltipProvider>)
 }
 
 const openSettingsTarget = vi.fn()
@@ -140,10 +145,10 @@ describe('resolveNewChatPermissionForSettings', () => {
 })
 
 describe('BotPermissionSettings', () => {
-  it('follows the local default with Default permission tag, sibling Settings link, and Default row marker', () => {
+  it('follows the local default with a clickable Default badge, tooltip text, and Default row marker', () => {
     const bot = makeBot({ agent: 'claude', hostId: 'local' })
     const update = vi.fn(async () => bot)
-    render(
+    renderWithTooltip(
       <>
         <RowValueProbe bot={bot} computer="This computer" />
         <BotPermissionSettings bot={bot} update={update} />
@@ -151,17 +156,21 @@ describe('BotPermissionSettings', () => {
     )
 
     expect(screen.queryByText('Same as chats')).toBeNull()
+    expect(screen.queryByText('Default permission')).toBeNull()
     expect(screen.getByTestId('row-value').textContent).toBe('Default Approve for me')
 
     const autoRow = screen.getByRole('radio', { name: /Approve for me/ })
     expect(autoRow.getAttribute('aria-checked')).toBe('true')
     expect(autoRow.getAttribute('tabindex')).toBe('0')
-    expect(autoRow.textContent).toContain('Default permission')
 
-    // Settings → Agents link must not be nested inside role="radio".
-    const link = screen.getByRole('button', { name: 'Settings → Agents' })
-    expect(link.closest('[role="radio"]')).toBeNull()
-    fireEvent.click(link)
+    // Default badge sits outside role="radio", carries the tooltip text, and opens Settings → Agents.
+    const badge = screen.getByRole('button', { name: 'Default' })
+    expect(badge.closest('[role="radio"]')).toBeNull()
+    expect(badge.getAttribute('aria-description')).toBe('From Settings → Agents')
+    // No separate source line rendered inline under the mode.
+    expect(screen.queryByText('From Settings → Agents')).toBeNull()
+
+    fireEvent.click(badge)
     expect(update).not.toHaveBeenCalled()
     expect(openSettingsTarget).toHaveBeenCalledWith({
       pane: 'agents',
@@ -178,33 +187,36 @@ describe('BotPermissionSettings', () => {
   it('pins any picked mode (including the tagged default) and resets back to following', () => {
     const followingBot = makeBot({ agent: 'claude', hostId: 'local' })
     const update = vi.fn(async () => followingBot)
-    const { rerender } = render(<BotPermissionSettings bot={followingBot} update={update} />)
+    const { rerender } = renderWithTooltip(
+      <BotPermissionSettings bot={followingBot} update={update} />
+    )
 
     fireEvent.click(screen.getByRole('radio', { name: /Approve for me/ }))
     expect(update).toHaveBeenCalledWith({ permissionMode: 'auto' })
 
     const pinnedBot = makeBot({ agent: 'claude', hostId: 'local', permissionMode: 'full-access' })
     rerender(
-      <>
+      <TooltipProvider delayDuration={0}>
         <RowValueProbe bot={pinnedBot} computer="This computer" />
         <BotPermissionSettings bot={pinnedBot} update={update} />
-      </>
+      </TooltipProvider>
     )
     expect(screen.getByTestId('row-value').textContent).toBe('Full access')
     expect(screen.getByRole('radio', { name: /Full access/ }).getAttribute('aria-checked')).toBe(
       'true'
     )
-    const defaultRow = screen.getByRole('radio', { name: /Approve for me/ })
-    expect(defaultRow.getAttribute('aria-checked')).toBe('false')
-    expect(defaultRow.textContent).toContain('Default permission')
+    expect(screen.getByRole('radio', { name: /Approve for me/ }).getAttribute('aria-checked')).toBe(
+      'false'
+    )
+    expect(screen.getByRole('button', { name: 'Default' })).toBeTruthy()
 
-    const reset = screen.getByRole('button', { name: 'Reset to default permission' })
+    const reset = screen.getByRole('button', { name: 'Reset to default' })
     expect(reset.closest('[role="radiogroup"]')).toBeNull()
     fireEvent.click(reset)
     expect(update).toHaveBeenLastCalledWith({ permissionMode: null })
   })
 
-  it('reads paired host settings (never desktop) and explains unsupported-mode fallback', async () => {
+  it('reads paired host settings (never desktop) and puts fallback details in the Default badge tooltip', async () => {
     setLocalPermission('full-access')
     hostLabel.current = 'studio-mini'
     readHostSettings.mockResolvedValue({
@@ -213,7 +225,7 @@ describe('BotPermissionSettings', () => {
 
     const bot = makeBot({ agent: 'codex', hostId: PAIRED_HOST_ID })
     const update = vi.fn(async () => bot)
-    render(
+    renderWithTooltip(
       <>
         <RowValueProbe bot={bot} computer="studio-mini" />
         <BotPermissionSettings bot={bot} update={update} />
@@ -227,10 +239,21 @@ describe('BotPermissionSettings', () => {
     expect(screen.getByTestId('row-value').textContent).toBe('Default Ask for approval')
     const askRow = screen.getByRole('radio', { name: /Ask for approval/ })
     expect(askRow.getAttribute('aria-checked')).toBe('true')
-    expect(askRow.textContent).toContain('Default permission')
-    expect(screen.getByText(/Codex has no Accept edits/)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings → Agents' }))
+    const badge = screen.getByRole('button', { name: 'Default' })
+    const expectedTooltip =
+      'From Settings → Agents on studio-mini. Codex has no Accept edits, so it starts in Ask for approval.'
+    expect(badge.getAttribute('aria-description')).toBe(expectedTooltip)
+    // Fallback text is in the tooltip, not a separate inline line.
+    expect(screen.queryByText(expectedTooltip)).toBeNull()
+
+    // Keyboard focus (Tab) opens the tooltip with the fallback text.
+    fireEvent.keyDown(document, { key: 'Tab' })
+    fireEvent.focus(badge)
+    expect(await screen.findByRole('tooltip')).toBeTruthy()
+    expect(screen.getByRole('tooltip').textContent).toBe(expectedTooltip)
+
+    fireEvent.click(badge)
     expect(openSettingsTarget).toHaveBeenCalledWith({
       pane: 'agents',
       repoId: null,
@@ -242,7 +265,7 @@ describe('BotPermissionSettings', () => {
     setLocalPermission('own')
     const followingBot = makeBot({ agent: 'claude', hostId: 'local' })
     const update = vi.fn(async () => followingBot)
-    const { rerender } = render(
+    const { rerender } = renderWithTooltip(
       <>
         <RowValueProbe bot={followingBot} computer="This computer" />
         <BotPermissionSettings bot={followingBot} update={update} />
@@ -252,11 +275,15 @@ describe('BotPermissionSettings', () => {
     expect(screen.getByTestId('row-value').textContent).toBe('Default Own settings')
     const ownRow = screen.getByRole('radio', { name: /Own settings/ })
     expect(ownRow.getAttribute('aria-checked')).toBe('true')
-    expect(ownRow.textContent).toContain('Default permission')
+    expect(screen.getByRole('button', { name: 'Default' })).toBeTruthy()
 
     // While pinned, Own settings remains unchecked as the reset target (never pins 'own').
     const pinnedBot = makeBot({ agent: 'claude', hostId: 'local', permissionMode: 'ask' })
-    rerender(<BotPermissionSettings bot={pinnedBot} update={update} />)
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <BotPermissionSettings bot={pinnedBot} update={update} />
+      </TooltipProvider>
+    )
     const ownRowPinned = screen.getByRole('radio', { name: /Own settings/ })
     expect(ownRowPinned.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(ownRowPinned)
@@ -268,7 +295,7 @@ describe('BotPermissionSettings', () => {
     hostLabel.current = 'studio-mini'
     const followingBot = makeBot({ agent: 'claude', hostId: PAIRED_HOST_ID })
     const update = vi.fn(async () => followingBot)
-    const { rerender } = render(
+    const { rerender } = renderWithTooltip(
       <SettingsControlsOffContext.Provider value={true}>
         <fieldset disabled>
           <RowValueProbe bot={followingBot} computer="studio-mini" />
@@ -279,11 +306,10 @@ describe('BotPermissionSettings', () => {
 
     expect(screen.getByTestId('row-value').textContent).toBe('studio-mini offline')
     expect(screen.getByText(/can’t read studio-mini right now/)).toBeTruthy()
-    // No dead Settings → Agents button while offline inside disabled fieldset.
+    expect(screen.queryByRole('button', { name: 'Default' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Settings → Agents' })).toBeNull()
     for (const radio of screen.getAllByRole('radio')) {
       expect(radio.getAttribute('aria-checked')).toBe('false')
-      expect(radio.textContent).not.toContain('Default permission')
     }
 
     const pinnedBot = makeBot({
@@ -292,12 +318,14 @@ describe('BotPermissionSettings', () => {
       permissionMode: 'full-access'
     })
     rerender(
-      <SettingsControlsOffContext.Provider value={true}>
-        <fieldset disabled>
-          <RowValueProbe bot={pinnedBot} computer="studio-mini" />
-          <BotPermissionSettings bot={pinnedBot} update={update} />
-        </fieldset>
-      </SettingsControlsOffContext.Provider>
+      <TooltipProvider delayDuration={0}>
+        <SettingsControlsOffContext.Provider value={true}>
+          <fieldset disabled>
+            <RowValueProbe bot={pinnedBot} computer="studio-mini" />
+            <BotPermissionSettings bot={pinnedBot} update={update} />
+          </fieldset>
+        </SettingsControlsOffContext.Provider>
+      </TooltipProvider>
     )
     expect(screen.getByTestId('row-value').textContent).toBe('Full access')
     expect(screen.getByRole('radio', { name: /Full access/ }).getAttribute('aria-checked')).toBe(
