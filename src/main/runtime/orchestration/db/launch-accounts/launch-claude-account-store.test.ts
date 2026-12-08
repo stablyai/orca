@@ -153,15 +153,16 @@ it('removes the binding of a create that failed before committing the chat', asy
   expect(launchClaudeAccountOf(db, 'session-1')).toBeNull()
 })
 
-it('removes its binding when another create committed the chat and this one was refused', async () => {
+it('keeps the binding when the create was refused after reserving its chat record', async () => {
   const pending = later()
   const first = launch('session-1', 'work', pending.outcome)
   await Promise.resolve()
-  // Some other path committed the same id; this create's refusal proves it made nothing.
+  // An eager start reserves the record before Claude starts; Claude then failed to start.
   chats.add('session-1')
   pending.finish('fails')
   await first
-  expect(launchClaudeAccountOf(db, 'session-1')).toBeNull()
+  // The record was founded on this account, so a retry or a later start of it stays there.
+  expect(launchClaudeAccountOf(db, 'session-1')).toBe('work')
 })
 
 it('keeps the binding when the create threw after its chat committed', async () => {
