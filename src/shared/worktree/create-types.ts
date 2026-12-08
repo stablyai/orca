@@ -167,6 +167,8 @@ export type CreateWorktreeProgressEvent = {
   checkout?: WorktreeCheckoutProgress | null
   /** Local creates name the checkout before Git publishes it. */
   worktreeId?: string
+  /** A slow base fetch the user may skip: the tracking ref already on disk, e.g. `origin/main`. */
+  existingBase?: string
 }
 
 export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {

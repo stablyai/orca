@@ -5957,6 +5957,10 @@
             "provision": "Provision VM",
             "retryChecks": "Retry checks",
             "title": "Building your VM"
+          },
+          "UseExistingBaseButton": {
+            "label": "Use local {{base}}",
+            "caveat": "It may be missing recent remote changes."
           }
         }
       },

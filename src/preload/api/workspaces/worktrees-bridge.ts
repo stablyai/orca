@@ -29,6 +29,8 @@ export const worktreesApi = {
 
   create: (args) => ipcRenderer.invoke('worktrees:create', args),
 
+  createFromExistingBase: (args) => ipcRenderer.invoke('worktrees:createFromExistingBase', args),
+
   adoptProvisionedRoot: (args) => ipcRenderer.invoke('worktrees:adoptProvisionedRoot', args),
 
   runApprovedSetup: (args) => ipcRenderer.invoke('worktrees:runApprovedSetup', args),

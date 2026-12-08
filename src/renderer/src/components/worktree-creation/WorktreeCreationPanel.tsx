@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
+import { UseExistingBaseButton } from './UseExistingBaseButton'
 import { PaneCard } from '@/components/tab-group/panel/PaneCard'
 
 /** Debounced in-frame creation placeholder: tab strip names the workspace while body shows status, enabling same-frame handoff without duplicating labels. */
@@ -120,6 +121,7 @@ export default function WorktreeCreationPanel({
               </span>
               <span className="text-muted-foreground/70">{elapsedLabel}</span>
             </div>
+            <UseExistingBaseButton entry={entry} />
             {checkoutProgress ? (
               <Progress
                 value={checkoutProgress.percent}

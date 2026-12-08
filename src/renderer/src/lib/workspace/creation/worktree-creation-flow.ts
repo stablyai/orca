@@ -136,6 +136,7 @@ export function continueBackgroundWorktreeCreation(
     errorHelp: undefined,
     provisioningLog: undefined,
     checkoutProgress: undefined,
+    existingBase: undefined,
     request
   })
   // Late background preflight preserves pending rows without reselecting creation after navigation.
@@ -176,6 +177,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
     provisioningLog: undefined,
     environmentCheck: undefined,
     checkoutProgress: undefined,
+    existingBase: undefined,
     worktreeId: undefined,
     chatHandedOffAt: undefined
   })

@@ -85,6 +85,8 @@ export type WorktreeApi = {
   /** User act: scan a local repo inside its WSL distro's user-act scope, which may start it. */
   scanStartingWslDistro?: (args: { repoId: string }) => Promise<void>
   create: (args: CreateWorktreeArgs) => Promise<CreateWorktreeResult>
+  /** Stop a local create's slow base fetch wait and start from the tracking ref already on disk. */
+  createFromExistingBase?: (args: { creationId: string }) => Promise<void>
   adoptProvisionedRoot: (args: AdoptProvisionedRootArgs) => Promise<CreateWorktreeResult>
   /** Absent on clients whose host cannot run an existing worktree's approved setup. */
   runApprovedSetup?: (args: RunApprovedWorktreeSetupArgs) => Promise<RunApprovedWorktreeSetupResult>

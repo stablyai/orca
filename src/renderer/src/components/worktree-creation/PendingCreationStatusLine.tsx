@@ -8,6 +8,7 @@ import {
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
+import { UseExistingBaseButton } from './UseExistingBaseButton'
 
 /** The workspace loader line a pending chat shows before its first message; the clock stays here so the composer does not rerender every second. */
 export function PendingCreationStatusLine({
@@ -36,6 +37,7 @@ export function PendingCreationStatusLine({
           {formatElapsedTime(now - (entry.chatHandedOffAt ?? entry.startedAt))}
         </span>
       </div>
+      {handedOff ? null : <UseExistingBaseButton entry={entry} />}
       {checkoutProgress ? (
         <Progress
           value={checkoutProgress.percent}
