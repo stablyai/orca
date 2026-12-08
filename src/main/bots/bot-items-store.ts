@@ -51,7 +51,7 @@ export class BotItemsStore extends BotItemsOwner {
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, access === 'read-only')
+    return new BotItemsStore(db, access === 'read-only', access === 'current')
   }
 
   /** Visible Needs you counts and newest non-owner events, plus the next time to refresh. */

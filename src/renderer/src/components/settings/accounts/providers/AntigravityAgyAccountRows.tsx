@@ -411,9 +411,9 @@ function DetailLines({ children }: { children: React.ReactNode }): React.JSX.Ele
 
 function ActionError({ message }: { message: string }): React.JSX.Element {
   return (
-    <span role="alert" className="flex min-w-0 items-center gap-1.5 text-destructive">
-      <AlertCircle className="size-3 shrink-0" />
-      {message}
+    <span role="alert" className="flex min-w-0 items-start gap-1.5 text-destructive">
+      <AlertCircle className="mt-0.5 size-3 shrink-0" />
+      <span className="min-w-0 break-words">{message}</span>
     </span>
   )
 }

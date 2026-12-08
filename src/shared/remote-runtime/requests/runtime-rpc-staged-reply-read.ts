@@ -9,7 +9,10 @@ import {
   type RuntimeRpcStagedReplyPart
 } from '../rpc/runtime-rpc-staged-reply'
 
-const MAX_PARALLEL_STAGED_PARTS = 6
+// Cap in-flight parts at 2 so at most 1 frame queues in the relay's 8.25 MiB splice cap while another drains.
+const MAX_PARALLEL_STAGED_PARTS = 2
+// Fall back to sequential reads when a batch is slow so backpressured links avoid relay wedged timeouts.
+const SLOW_STAGED_PART_BATCH_MS = 2_000
 
 export type RuntimeRpcStagedReplyReadOptions = {
   /** Parses the joined reply; defaults to the remote-runtime structure budget. */
@@ -51,18 +54,19 @@ export async function readRuntimeRpcStagedReply<TResult>(
   let offset = 0
   const knownOffsets = validatePartOffsets(handle.partOffsets, handle.length)
   if (knownOffsets && knownOffsets.length > 1) {
-    // Fetch all non-final parts in parallel batches; hold back the final part so the host keeps replyId alive until earlier parts succeed.
+    // Hold back the final part so the host keeps replyId alive until earlier parts succeed.
     const nonFinal = knownOffsets.slice(0, -1)
+    let batchSize = 1
+    let cursor = 0
     let shifted = false
-    for (
-      let cursor = 0;
-      cursor < nonFinal.length && !shifted;
-      cursor += MAX_PARALLEL_STAGED_PARTS
-    ) {
-      const batch = nonFinal.slice(cursor, cursor + MAX_PARALLEL_STAGED_PARTS)
+    while (cursor < nonFinal.length && !shifted) {
+      const batch = nonFinal.slice(cursor, cursor + batchSize)
+      cursor += batch.length
+      const startedAt = performance.now()
       const responses = await Promise.all(
         batch.map((partOffset) => readPart({ replyId: handle.replyId, offset: partOffset }))
       )
+      const elapsedMs = performance.now() - startedAt
       for (let index = 0; index < responses.length; index++) {
         const part = responses[index]!
         const requestedOffset = batch[index]!
@@ -80,6 +84,7 @@ export async function readRuntimeRpcStagedReply<TResult>(
         parts.push(text)
         offset += text.length
       }
+      batchSize = elapsedMs >= SLOW_STAGED_PART_BATCH_MS ? 1 : MAX_PARALLEL_STAGED_PARTS
     }
   }
   while (offset < handle.length) {

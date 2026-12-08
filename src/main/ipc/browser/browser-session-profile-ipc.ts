@@ -301,7 +301,7 @@ function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
 type DetectedBrowserPickerEntry = {
   family: string
   label: string
-  profiles: { name: string; directory: string }[]
+  profiles: { name: string; directory: string; account?: string }[]
   selectedProfile: string
 }
 

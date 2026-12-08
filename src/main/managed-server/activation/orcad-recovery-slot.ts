@@ -27,7 +27,7 @@ import {
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
-import { heldDataRootPidFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
+import { heldDataRootOwnerFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   initialOrcadActivationAdmissionCommand,
   parseInitialOrcadActivationAdmission,
@@ -66,24 +66,28 @@ export async function resolveOrcadSlotIdentity(
   return { version, remoteDir, buildHash: await readRemoteOrcadBuildHash(options, remoteDir) }
 }
 
-export function launchOrcadSlot(
+export async function launchOrcadSlot(
   options: OrcadSlotOptions,
   identity: OrcadSlotIdentity
 ): Promise<ServeReadiness> {
-  return launchOrcadSlotAndAwaitReadiness(
-    options,
-    {
-      remoteInstallDir: identity.remoteDir,
-      nodePath: options.nodePath,
-      fullVersion: identity.version,
-      userDataDir: options.userDataDir,
-      bindHost: options.bindHost,
-      port: options.port,
-      // Every SSH launch is client-managed, so every one may idle out and be woken on connect.
-      activationRoot: orcadActivationTransactionRoot(options.host, options.remoteHome)
-    },
-    expectation(identity)
-  )
+  try {
+    return await launchOrcadSlotAndAwaitReadiness(
+      options,
+      {
+        remoteInstallDir: identity.remoteDir,
+        nodePath: options.nodePath,
+        fullVersion: identity.version,
+        userDataDir: options.userDataDir,
+        bindHost: options.bindHost,
+        port: options.port,
+        // Every SSH launch is client-managed, so every one may idle out and be woken on connect.
+        activationRoot: orcadActivationTransactionRoot(options.host, options.remoteHome)
+      },
+      expectation(identity)
+    )
+  } catch (error) {
+    throw await withHeldDataRootCode(options, identity, error)
+  }
 }
 
 /** Proves the slot serves, starting it only on proven exit. */
@@ -106,11 +110,7 @@ export async function ensureOrcadSlotServing(
       `orcad ${identity.version} process state is unverifiable.`
     )
   }
-  try {
-    return await launchOrcadSlot(options, identity)
-  } catch (error) {
-    throw await withHeldDataRootCode(options, identity, error)
-  }
+  return await launchOrcadSlot(options, identity)
 }
 
 /** orcad refused the data root to a live owner that still holds it, so retrying cannot succeed. Usually one this app didn't start; an orphan of ours is stopped the same way. */
@@ -122,14 +122,18 @@ async function withHeldDataRootCode(
   if (!(error instanceof OrcadLaunchReadinessError)) {
     return error
   }
-  const pid = heldDataRootPidFromOrcadLog(error.message)
-  if (!pid) {
+  const owner = heldDataRootOwnerFromOrcadLog(error.message)
+  if (!owner) {
     return error
   }
   try {
-    // orcad.log is append-only, so the refusal may predate this launch; the owner it named must still be live.
+    // orcad.log is append-only, so the refusal may predate this launch; the owner it named must still be live
+    // with the same start timestamp so a recycled decimal PID cannot be misattributed.
     const admission = await dataRootOwnerAdmission(options, identity.remoteDir)
-    if (admission.decision !== 'defer' || admission.livePid !== pid) {
+    if (admission.decision !== 'defer' || admission.livePid !== owner.pid) {
+      return error
+    }
+    if (owner.startedAt !== null && admission.liveStartedAt !== owner.startedAt) {
       return error
     }
     return new OrcadLaunchReadinessError(error.verdict, error.message, admission.code)

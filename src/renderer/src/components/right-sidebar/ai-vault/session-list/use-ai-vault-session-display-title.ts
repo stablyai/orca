@@ -57,7 +57,12 @@ export function useAiVaultSessionDisplayTitle(
   }
   return owner
     ? {
-        title: structuredChatDisplayName(customLabel, naming.name, session.title),
+        title: structuredChatDisplayName(
+          customLabel,
+          naming.name,
+          session.title,
+          naming.userNamed ? 'user' : undefined
+        ),
         forked: naming.forkSourceId !== null
       }
     : { title: terminalTabTitle || savedTerminalName || session.title, forked: false }

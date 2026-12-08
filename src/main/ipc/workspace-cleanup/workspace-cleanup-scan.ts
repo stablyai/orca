@@ -4,7 +4,6 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
 import type {
   WorkspaceCleanupAutomationRunLookup,
@@ -16,7 +15,6 @@ import {
   handleRepoWorktreeListError,
   listCleanupGitWorktrees
 } from './workspace-cleanup-worktree-listing'
-import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
@@ -173,13 +171,9 @@ async function scanRepoWorkspaces(
   } = args
   const errors: WorkspaceCleanupScanResult['errors'] = []
   const repoIsFolder = isFolderRepo(repo)
-  let route: WorkspaceCleanupGitRoute
-  let gitWorktrees: GitWorktreeInfo[] = []
-
+  let discovered: Awaited<ReturnType<typeof listCleanupGitWorktrees>>
   try {
-    const discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
-    route = discovered.route
-    gitWorktrees = discovered.gitWorktrees
+    discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
@@ -192,6 +186,7 @@ async function scanRepoWorkspaces(
       onErrors
     })
   }
+  const { route, gitWorktrees, localGitOptions } = discovered
 
   if (route.kind === 'ssh') {
     // Full lists retain unreachable workspaces as blocked; legacy scans omit uninspectable hosts.
@@ -291,14 +286,17 @@ async function scanRepoWorkspaces(
         scannedAt,
         route,
         prCache,
-        // Defer Git for active rows during fleet scans; forced removal preflight reads fresh evidence.
-        skipGit: skipGitWorktreeIds.has(worktreeWithActivity.id) || !isInactive,
+        // Defer Git for active rows during fleet scans; forced removal preflight and prunable rows read fresh evidence.
+        skipGit:
+          skipGitWorktreeIds.has(worktreeWithActivity.id) ||
+          (!isInactive && !worktreeWithActivity.prunable),
         forceGitCheck: Boolean(targetWorktreeIds),
         findAutomationRun,
         releasedWorker: await findReleasedWorker(worktreeWithActivity, mergedWorktrees),
         signal,
         repoRefs,
-        gitEvidenceReuse
+        gitEvidenceReuse,
+        localGitOptions
       }).catch((error) => {
         if (error instanceof WorkspaceCleanupScanCancelledError) {
           throw error

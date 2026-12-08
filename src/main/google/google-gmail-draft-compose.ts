@@ -112,6 +112,13 @@ async function savedAttachments(api: GoogleApi, message: Message): Promise<MimeA
   })
 }
 
+/** RFC 5322 3.6.4: the parent's References, or else its In-Reply-To when that names one message, then its Message-ID. */
+function replyReferences(parent: Message, messageId: string | undefined): string | undefined {
+  const inReplyTo = header(parent, 'In-Reply-To')?.match(/<[^<>]+>/g)
+  const ancestry = header(parent, 'References') || (inReplyTo?.length === 1 ? inReplyTo[0] : '')
+  return [ancestry, messageId].filter(Boolean).join(' ') || undefined
+}
+
 export type Composed = { mime: MimeDraft; threadId?: string; kind: GmailDraftView['kind'] }
 
 export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promise<Composed> {
@@ -139,6 +146,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
   }
   const to = people([...replyTo, ...args.to], new Set([me]))
   const messageId = header(original, 'Message-ID')
+  const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
     threadId: original.threadId,
@@ -148,12 +156,8 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
       bcc: args.bcc,
       subject,
       body: [args.body ?? '', '', quoted(original, await gmailBodyText(api, original))].join('\n'),
-      ...(messageId
-        ? {
-            inReplyTo: messageId,
-            references: [header(original, 'References'), messageId].filter(Boolean).join(' ')
-          }
-        : {}),
+      ...(messageId ? { inReplyTo: messageId } : {}),
+      ...(references ? { references } : {}),
       attachments: []
     }
   }
