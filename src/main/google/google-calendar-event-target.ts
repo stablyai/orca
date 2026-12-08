@@ -56,5 +56,5 @@ export function eventLength(event: CalendarEvent): { minutes: number | null; day
     return { minutes: null, days: Math.max(1, days) }
   }
   const ms = Date.parse(event.end.dateTime ?? '') - Date.parse(event.start.dateTime ?? '')
-  return { minutes: Number.isFinite(ms) ? Math.round(ms / 60_000) : DEFAULT_EVENT_MINUTES, days: 0 }
+  return { minutes: Number.isFinite(ms) ? ms / 60_000 : DEFAULT_EVENT_MINUTES, days: 0 }
 }

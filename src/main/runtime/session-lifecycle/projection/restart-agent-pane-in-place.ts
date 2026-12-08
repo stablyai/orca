@@ -172,10 +172,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return { ok: false, reason: 'create_failed' }
       }
       try {
-        // 'replaced' keeps the pane's surface through the exit for the new terminal to take.
+        // 'replaced-resume' also holds an active worker Dispatch while its resumed agent starts.
         const settleStop = this.intentionalPtyStops.mark(
           ptyId,
-          'replaced',
+          resumed ? 'replaced-resume' : 'replaced',
           pty.incarnationId ?? null
         )
         try {
