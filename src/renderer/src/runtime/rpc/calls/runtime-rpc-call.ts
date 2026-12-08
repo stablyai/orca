@@ -112,7 +112,7 @@ export async function callRuntimeRpcResponse<TResult>(
     return await callRuntimeRpcResponseOnce<TResult>(target, method, params, options)
   } catch (error) {
     if (relayedHostRefused(target, error)) {
-      relistRelayedWslHostAfterRefusal(target.environmentId)
+      void relistRelayedWslHostAfterRefusal(target.environmentId)
     }
     if (!relayedRuntimeMoved(target, error)) {
       throw error

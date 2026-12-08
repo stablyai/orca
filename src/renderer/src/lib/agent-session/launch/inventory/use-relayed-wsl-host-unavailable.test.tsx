@@ -8,7 +8,10 @@ import { toRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-r
 import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { installRelayedWslHostStatuses } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
 import { useRelayedWslHostReach } from './use-relayed-wsl-host-unavailable'
+
+let uninstall = () => {}
 
 const relayedId = toRelayedWslHostEnvironmentId({
   pairedEnvironmentId: 'windows',
@@ -34,10 +37,13 @@ const machineStatus: RuntimeStatus = {
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.getState().setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'windows' })])
+  // As at startup: the catalog asks the store whether the machine is connected before re-reading.
+  uninstall = installRelayedWslHostStatuses()
 })
 
 afterEach(() => {
   cleanup()
+  uninstall()
   vi.unstubAllGlobals()
   setRelayedWslHosts([])
 })

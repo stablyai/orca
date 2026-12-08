@@ -82,6 +82,7 @@ const catalog = new RelayedWslHostCatalog(
   async () => await window.api.runtimeEnvironments.listRelayedWslHosts?.(),
   (views) => {
     setRelayedWslHosts(views)
+    forgetChangedListings(views)
     if (statusStore) {
       void syncRelayedWslHostStatuses(views, statusStore)
     }
@@ -92,11 +93,37 @@ export function refreshRelayedWslHosts(): Promise<readonly RelayedWslHostView[]>
   return catalog.refresh()
 }
 
-/** A relayed host its machine just refused while it is still listed as ready (it stopped since):
- *  read the list again so every surface shows the machine's reason. Once relisted, never again. */
-export function relistRelayedWslHostAfterRefusal(environmentId: string): void {
-  const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
-  if (view && loadableRelayedWslHostIds([view]).length > 0) {
-    void catalog.refresh()
+// The listing each host was last re-read for. Every read publishes a new list, so the key is what
+// the machine says of the host: one still listing a down host as ready costs one re-read, not one
+// per refused call. A different listing (stopped, then ready again) re-arms it.
+const relistedListing = new Map<string, string>()
+
+function forgetChangedListings(views: readonly RelayedWslHostView[]): void {
+  const byId = new Map(views.map((view) => [view.environmentId, JSON.stringify(view)]))
+  for (const [environmentId, listing] of relistedListing) {
+    if (byId.get(environmentId) !== listing) {
+      relistedListing.delete(environmentId)
+    }
   }
+}
+
+/** A relayed host its connected machine just refused while it is still listed as ready (it stopped
+ *  since): read the list again so every surface shows the machine's reason, once per listing. */
+export function relistRelayedWslHostAfterRefusal(
+  environmentId: string
+): Promise<readonly RelayedWslHostView[]> | null {
+  const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))
+  if (!view || loadableRelayedWslHostIds([view]).length === 0) {
+    return null
+  }
+  // Why: a list read while the machine is offline omits it, dropping the host's label and status.
+  if (!statusStore?.machineConnected(view.pairedEnvironmentId)) {
+    return null
+  }
+  const listing = JSON.stringify(view)
+  if (relistedListing.get(environmentId) === listing) {
+    return null
+  }
+  relistedListing.set(environmentId, listing)
+  return catalog.refresh()
 }

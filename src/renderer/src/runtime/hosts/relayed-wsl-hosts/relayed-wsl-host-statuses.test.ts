@@ -116,4 +116,12 @@ describe('a paired machine’s relayed WSL host status', () => {
     machines = []
     await refreshRelayedWslHosts()
   })
+  it('counts a paired machine as connected only once it answers', () => {
+    expect(appStore().machineConnected('windows')).toBe(false)
+    useAppStore.getState().setRuntimeEnvironmentStatus('windows', {
+      status: { ...status, runtimeId: 'win' },
+      checkedAt: 1
+    })
+    expect(appStore().machineConnected('windows')).toBe(true)
+  })
 })

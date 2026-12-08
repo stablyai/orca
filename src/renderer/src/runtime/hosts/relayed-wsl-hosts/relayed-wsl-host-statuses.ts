@@ -10,6 +10,8 @@ import {
 } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import {
   runtimeCompatibilityChecks,
   subscribeRuntimeCompatibilityStatus
@@ -21,6 +23,7 @@ export type RelayedWslHostStatusStore = {
   statusIds: () => Iterable<string>
   publish: (environmentId: string, status: RuntimeStatus) => void
   clear: (environmentId: string) => void
+  machineConnected: (pairedEnvironmentId: string) => boolean
 }
 
 /** Reads every loadable listed host's status; a host no longer listed loses its entry. A failed read
@@ -58,7 +61,11 @@ export function relayedWslHostStatusStoreOf(state: () => StatusState): RelayedWs
     statusIds: () => state().runtimeStatusByEnvironmentId.keys(),
     publish: (environmentId, status) =>
       state().setRuntimeEnvironmentStatus(environmentId, { status, checkedAt: Date.now() }),
-    clear: (environmentId) => state().clearRuntimeEnvironmentStatus(environmentId)
+    clear: (environmentId) => state().clearRuntimeEnvironmentStatus(environmentId),
+    machineConnected: (pairedEnvironmentId) =>
+      runtimeHostContactForEntry(
+        runtimeHostStatusEntry(state().runtimeStatusByEnvironmentId, pairedEnvironmentId)
+      ).verdict === 'live'
   }
 }
 

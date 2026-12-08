@@ -78,7 +78,7 @@ async function createWebRuntimeTerminal(
   }
   const created = await create()
   if (created.hostFailed && environmentId) {
-    relistRelayedWslHostAfterRefusal(environmentId)
+    void relistRelayedWslHostAfterRefusal(environmentId)
   }
   // A New Terminal the user asked for always says why it failed, even before reaching the host.
   if (created.outcome.status === 'failed' && (created.hostFailed || options.userAct)) {
