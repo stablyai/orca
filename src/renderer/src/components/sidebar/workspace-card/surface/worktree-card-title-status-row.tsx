@@ -133,7 +133,8 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
         // Why: a disconnected bot line hides live status but must still say it is offline.
         <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
       ) : null}
-      {status.unread ? <TitleUnreadDot /> : null}
+      {/* Why: the lane dot is hidden when status is off, so this dot follows the same setting. */}
+      {status.showStatus && status.unread ? <TitleUnreadDot /> : null}
       {showLiveWorkInTimeSlot ? (
         <span
           role="img"
