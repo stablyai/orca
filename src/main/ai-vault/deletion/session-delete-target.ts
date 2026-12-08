@@ -9,6 +9,7 @@ import {
   type AiVaultSessionDeleteValidationResult,
   type AiVaultSessionDeleteWitness
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isGrokLegacySummaryPath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -144,7 +145,7 @@ function sessionDeleteRemovals(args: {
 
   if (
     AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent) &&
-    (agent !== 'grok' || basename(resolvedPath) === 'summary.json')
+    (agent !== 'grok' || isGrokLegacySummaryPath(resolvedPath))
   ) {
     const sessionDir = dirname(resolvedPath)
     if (sessionDir === matchedRoot || !isPathInsideOrEqual(matchedRoot, sessionDir)) {

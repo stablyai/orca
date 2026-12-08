@@ -101,6 +101,11 @@ it('indexes Grok agent-host transcripts with their own metadata and keeps histor
       {
         role: 'user',
         timestamp: row.time,
+        message: { content: '<user_info>OS: linux</user_info>\n<rules>be brief</rules>' }
+      },
+      {
+        role: 'user',
+        timestamp: row.time,
         message: { content: [{ type: 'text', text: 'First request' }] }
       },
       { role: 'assistant', timestamp: row.time, message: { content: 'Recorded answer' } }

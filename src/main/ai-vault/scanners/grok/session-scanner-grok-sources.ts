@@ -1,11 +1,17 @@
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
+import { grokAgentHostProjectsDir } from '../../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import {
   resolveGrokHomeDir,
   resolveGrokSessionsDir
 } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { isGrokLegacySummaryPath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
-import { uniqueDirs } from '../../discovery/session-scanner-roots'
+import {
+  AGENT_SESSION_HOME_SEGMENTS,
+  uniqueDirs,
+  wslHomeSessionDirs
+} from '../../discovery/session-scanner-roots'
 import {
   grokAgentHostMetadataPath,
   isInsideGrokAgentHostStore
@@ -19,19 +25,19 @@ export const GROK_AGENT_SOURCE: AiVaultAgentSource = {
         ? [options.grokSessionsDir]
         : [
             resolveGrokSessionsDir(),
-            join(resolveGrokHomeDir(), 'agent-host', 'projects'),
-            join(homedir(), '.grok', 'agent-host-daemon', 'projects')
+            grokAgentHostProjectsDir(resolveGrokHomeDir()),
+            ...AGENT_SESSION_HOME_SEGMENTS['grok-agent-host-daemon'].map((segments) =>
+              join(homedir(), ...segments)
+            )
           ]),
-      ...wslHomeDirs.flatMap((home) => [
-        join(home, '.grok', 'sessions'),
-        join(home, '.grok', 'agent-host', 'projects'),
-        join(home, '.grok', 'agent-host-daemon', 'projects')
-      ])
+      ...(['grok', 'grok-agent-host', 'grok-agent-host-daemon'] as const).flatMap((agent) =>
+        wslHomeSessionDirs(agent, wslHomeDirs)
+      )
     ]),
   extensions: ['.json', '.jsonl'],
   filePredicate: (file) =>
     grokAgentHostMetadataPath(file) !== undefined ||
-    (basename(file) === 'summary.json' && !isInsideGrokAgentHostStore(file)),
+    (isGrokLegacySummaryPath(file) && !isInsideGrokAgentHostStore(file)),
   contentDependencyPath: grokAgentHostMetadataPath,
   mergeRootDiscoveries: true
 }

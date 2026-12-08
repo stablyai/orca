@@ -1,4 +1,5 @@
 import { basename, dirname, join } from 'node:path'
+import { GROK_AGENT_TRANSCRIPTS_DIR } from '../../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 import { isSafeGrokSessionId } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { pathSegments } from '../../discovery/session-file-discovery'
 
@@ -25,7 +26,7 @@ export function grokAgentHostMetadataPath(transcriptPath: string): string | unde
   if (
     !isSafeGrokSessionId(sessionId) ||
     basename(sessionDir) !== sessionId ||
-    basename(transcriptsDir) !== 'agent-transcripts' ||
+    basename(transcriptsDir) !== GROK_AGENT_TRANSCRIPTS_DIR ||
     basename(projectsDir) !== 'projects' ||
     !GROK_AGENT_HOST_DIRS.includes(basename(hostRoot))
   ) {
