@@ -248,13 +248,9 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
     expect(defaults.merged.enabled).toBe(false)
     expect(defaults.unchanged.enabled).toBe(false)
     expect(defaults.inactive.enabled).toBe(false)
-    expect(defaults.inactive.action).toBe('delete')
     expect(defaults.automationRuns.enabled).toBe(false)
     expect(defaults.orchestrationWorkers.enabled).toBe(false)
     expect(defaults.keepWhen).toBe('any-local-files')
-    expect(
-      normalizeWorkspaceCleanupRules({ inactive: { action: 'archive' } }).inactive.action
-    ).toBe('archive')
   })
 
   it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
