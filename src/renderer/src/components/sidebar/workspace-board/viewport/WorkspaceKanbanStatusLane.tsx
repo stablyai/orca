@@ -12,6 +12,9 @@ import {
 } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { useAppStore } from '@/store'
+import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import WorkspaceKanbanLaneCardList from './WorkspaceKanbanLaneCardList'
 import { serializeWorkspaceLaneFullIds } from '../drag/workspace-kanban-filtered-drop-index'
@@ -81,6 +84,7 @@ function WorkspaceKanbanStatusLane({
   useUiLanguageRevision()
   const laneScrollRef = useRef<HTMLDivElement | null>(null)
   const meta = getWorkspaceStatusVisualMeta(status, t)
+  const isHostManaged = useAppStore((s) => !isWorkspaceStatusAllowedOnHost(s, null, status.id))
   // Only filtered-away cards justify No matches; intrinsically empty lanes remain Empty.
   const laneTotalCount = totalCount ?? items.length
   const isFiltered = hasQuery && laneTotalCount > 0
@@ -172,6 +176,13 @@ function WorkspaceKanbanStatusLane({
             {isFiltered ? `${items.length} / ${laneTotalCount}` : items.length}
           </div>
         </div>
+        {isHostManaged ? (
+          <Badge variant="compactMuted" className="max-w-[50%] px-1">
+            <span className="truncate">
+              {t('auto.components.sidebar.WorkspaceKanbanStatusLane.hostManaged', 'Host-managed')}
+            </span>
+          </Badge>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>{createButton}</TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={6}>
