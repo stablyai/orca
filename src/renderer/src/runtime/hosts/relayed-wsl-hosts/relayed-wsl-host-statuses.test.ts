@@ -98,10 +98,11 @@ describe('a paired machine’s relayed WSL host status', () => {
   })
 
   it('reads each listed host’s status whenever its machine’s list is read', async () => {
+    let machines = [{ pairedEnvironmentId: 'windows', hosts: [view] }]
     vi.stubGlobal('window', {
       api: {
         runtimeEnvironments: {
-          listRelayedWslHosts: async () => [{ pairedEnvironmentId: 'windows', hosts: [view] }],
+          listRelayedWslHosts: async () => machines,
           call: async () => ({ id: 'status.get', ok: true, result: status, _meta: {} })
         }
       }
@@ -111,5 +112,8 @@ describe('a paired machine’s relayed WSL host status', () => {
     await vi.waitFor(() =>
       expect(capabilities()).toContain(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
     )
+    // The catalog is module state: a shared test worker's next file must not see this host.
+    machines = []
+    await refreshRelayedWslHosts()
   })
 })
