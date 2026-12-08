@@ -386,7 +386,7 @@ describe('local webhook routes', () => {
     if (!local) {
       throw new Error('no hook')
     }
-    const calls = []
+    const calls: LocalCall[] = []
     for (let i = 0; i < 50; i++) {
       calls.push(await handedOver(local))
     }
