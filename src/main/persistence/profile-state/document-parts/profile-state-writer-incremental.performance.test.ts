@@ -397,11 +397,18 @@ describe('profile-state-writer incremental performance contract', () => {
         `UPDATE ${PROFILE_STATE_DOCUMENT_PARTS_TABLE} SET ordinal = ?
          WHERE domain = ? AND part_key = ?`
       )
-      existingRows.forEach((row, idx) => {
-        if (isRecord(row) && typeof row.part_key === 'string') {
-          setLegacyOrdinal.run(idx * 1024, 'workspaceSession', row.part_key)
-        }
-      })
+      db.exec('BEGIN')
+      try {
+        existingRows.forEach((row, idx) => {
+          if (isRecord(row) && typeof row.part_key === 'string') {
+            setLegacyOrdinal.run(idx * 1024, 'workspaceSession', row.part_key)
+          }
+        })
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
 
       // Warm cache with one update, then perform 25 consecutive appends into the non-last nested map.
       // With legacy bisection + global fallback, insertion #11 renumbered all 2,001 rows.
