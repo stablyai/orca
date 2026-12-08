@@ -48,8 +48,10 @@ export function canonicalCodexRolloutKey(filePath: string): string | null {
 
 /** A paginated thread's first rollout; continuation pages append `_<pageId>` to its name. */
 export function isCodexThreadRootRollout(filePath: string): boolean {
-  const name = codexRolloutAliasName(lastPathSegment(filePath))
-  return CANONICAL_ROLLOUT.test(name) && !ROLLOUT_PAGE_SUFFIX.test(name)
+  return (
+    canonicalCodexRolloutKey(filePath) !== null &&
+    !ROLLOUT_PAGE_SUFFIX.test(codexRolloutAliasName(lastPathSegment(filePath)))
+  )
 }
 
 export function codexRolloutHardlinkIdentity(file: {

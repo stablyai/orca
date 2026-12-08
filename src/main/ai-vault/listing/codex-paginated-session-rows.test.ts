@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  OPENS_EVERY_STRUCTURED_CHAT,
+  projectStructuredAiVaultSessions
+} from '../structured-sessions/structured-session-ownership'
 import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
 
 const THREAD_ID = '01a2120a-2e07-7000-ac8c-1611ab34fa49'
@@ -38,7 +42,7 @@ function codexPage(
     lastUserPrompt: messageCount > 0 ? `page ${messageCount}` : null,
     queuedMessageCount: 0,
     subagentTranscriptCount: 0,
-    resumeCommand: `codex resume ${THREAD_ID}`,
+    resumeCommand: `cd '/home/me/code' && codex resume ${THREAD_ID}`,
     subagent: null,
     ...overrides
   }
@@ -49,25 +53,62 @@ test('folds a paginated Codex thread into one row anchored at its first rollout'
     sessionId: '01a2120a-0000-7000-8000-000000000000'
   })
   const root = codexPage(ROOT_PAGE, '2026-12-04T05:03:27.783Z', 332, { totalTokens: 569_458_068 })
-  const next = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25, { totalTokens: 585_432_104 })
+  const next = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25, {
+    totalTokens: 585_432_104,
+    cwd: '/home/me/moved',
+    branch: 'feature',
+    model: 'gpt-5.1',
+    resumeCommand: `cd '/home/me/moved' && codex resume ${THREAD_ID}`
+  })
   // A revert opens a page holding only session_meta; it is newest but has no conversation.
-  const revert = codexPage(REVERT_PAGE, '2026-12-07T14:33:05.000Z', 0, { totalTokens: 0 })
+  const revert = codexPage(REVERT_PAGE, '2026-12-07T14:33:05.000Z', 0, {
+    totalTokens: 0,
+    cwd: '/home/me/moved',
+    branch: null,
+    model: null,
+    resumeCommand: `cd '/home/me/moved' && codex resume ${THREAD_ID}`
+  })
 
   const rows = mergeCodexPaginatedSessionRows([revert, other, next, root])
 
   expect(rows).toEqual([
     {
       ...root,
+      cwd: '/home/me/moved',
+      branch: 'feature',
+      model: 'gpt-5.1',
       updatedAt: revert.updatedAt,
       modifiedAt: revert.modifiedAt,
       messageCount: 357,
       totalTokens: 585_432_104,
       previewMessages: next.previewMessages,
       previewMessagesTruncated: true,
-      lastUserPrompt: next.lastUserPrompt
+      lastUserPrompt: next.lastUserPrompt,
+      resumeCommand: next.resumeCommand
     },
     other
   ])
+})
+
+test('marks mid-thread previews truncated when the root rollout is outside the scan window', () => {
+  const next = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25)
+  const revert = codexPage(REVERT_PAGE, '2026-12-07T14:33:05.000Z', 0, { totalTokens: 0 })
+
+  const [merged] = mergeCodexPaginatedSessionRows([revert, next])
+
+  expect(merged?.filePath).toBe(NEXT_PAGE)
+  expect(merged?.previewMessages).toEqual(next.previewMessages)
+  expect(merged?.previewMessagesTruncated).toBe(true)
+})
+
+test('preserves untruncated root preview when only an empty revert page follows it', () => {
+  const root = codexPage(ROOT_PAGE, '2026-12-04T05:03:27.783Z', 3)
+  const revert = codexPage(REVERT_PAGE, '2026-12-07T14:33:05.000Z', 0, { totalTokens: 0 })
+
+  const [merged] = mergeCodexPaginatedSessionRows([revert, root])
+
+  expect(merged?.previewMessages).toEqual(root.previewMessages)
+  expect(merged?.previewMessagesTruncated).toBeUndefined()
 })
 
 test('keeps pages apart across hosts, WSL namespaces, agents and non-rollout files', () => {
@@ -81,4 +122,17 @@ test('keeps pages apart across hosts, WSL namespaces, agents and non-rollout fil
   ]
 
   expect(mergeCodexPaginatedSessionRows(rows)).toBe(rows)
+})
+
+test('accounts folded Codex pages in hiddenRowCount only when listsChatOnce is enabled', () => {
+  const root = codexPage(ROOT_PAGE, '2026-12-04T05:03:27.783Z', 5)
+  const next = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 3)
+  const base = { sessions: [next, root], issues: [], scannedAt: '2026-12-07T00:00:00.000Z' }
+
+  const folded = projectStructuredAiVaultSessions(base, OPENS_EVERY_STRUCTURED_CHAT, true)
+  expect(folded.sessions).toHaveLength(1)
+  expect(folded.hiddenRowCount).toBe(1)
+
+  const legacy = projectStructuredAiVaultSessions(base, OPENS_EVERY_STRUCTURED_CHAT, false)
+  expect(legacy).toBe(base)
 })
