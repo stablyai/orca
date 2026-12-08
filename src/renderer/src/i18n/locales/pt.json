@@ -3639,7 +3639,6 @@
           "localBaseRefNotUpdatedDirty": "Alterações não confirmadas em {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits apenas locais em {{value0}}.",
           "localBaseRefNotUpdatedError": "Erro do Git.",
-          "0216895fb5": "Falha ao excluir a branch",
           "c6cf133786": "Este espaço de trabalho não está mais disponível.",
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
@@ -4034,11 +4033,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nova Aba do Navegador"
-            }
-          },
           "availability": {
             "desktopOnly": "Somente no app para desktop."
           }
@@ -11673,7 +11667,10 @@
           "unknownHost": "Host desconhecido"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente do host “{{host}}”. Salve uma chave abaixo para usá-la no lugar da chave do ambiente."
+          "usingEnvOnHostHelp": "O Orca lê DEEPSEEK_API_KEY do ambiente do host “{{host}}”. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
+          "keyStoredOnHostHelpNoName": "A chave fica armazenada no servidor remoto. Para consultar o saldo, esse servidor só envia a chave para api.deepseek.com. A chave salva tem prioridade sobre DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "O Orca lê DEEPSEEK_API_KEY do ambiente do servidor remoto. Salve uma chave abaixo para usá-la no lugar da chave do ambiente.",
+          "notConfiguredOnHostHelpNoName": "Salve uma chave de API do DeepSeek abaixo ou defina DEEPSEEK_API_KEY no servidor remoto."
         }
       },
       "right": {
@@ -13817,11 +13814,7 @@
                 "e61d78054f": "Excluindo branches locais: {{value0}}",
                 "1e1a5f6763": "Branches locais excluídas: {{value0}}",
                 "43d9395605": "{{value0}} excluída(s), {{value1}} não excluída(s)",
-                "d42f1f14e0_one": "Tentar Novamente {{count}} Branch",
-                "d42f1f14e0_other": "Tentar Novamente {{count}} Branches",
-                "d42f1f14e0_many": "Tentar Novamente {{count}} Branches",
                 "cea24c2b7d": "{{count}} espaços de trabalho removidos",
-                "d42f1f14e0": "Tentar {{count}} Branches Novamente",
                 "0e0379f24a_one": "{{count}} branch mantida",
                 "0e0379f24a_other": "{{count}} branches mantidas",
                 "0e0379f24a_many": "{{count}} branches mantidas",
@@ -20744,8 +20737,7 @@
             "bbc177f98f": "Ativar",
             "adc281394d": "Descartar",
             "8cf80db43b": "Configure a CLI do Orca e a skill de agente para que os agentes possam se coordenar através do Orca.",
-            "2a3c5ddf5e": "Ativar orquestração",
-            "8b14ba6c17": "Nova Aba do Navegador"
+            "2a3c5ddf5e": "Ativar orquestração"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Mostrar espaço de trabalho flutuante",
@@ -21189,7 +21181,6 @@
         "0037b21794": "Não Salvar",
         "21295c6b8c": "Alterações Não Salvas",
         "5c1d2a32bb": "Carregando editor...",
-        "f0600556b3": "Falha ao criar o arquivo markdown sem título.",
         "37da0d736f": "Nova Aba do Navegador",
         "a2a279b32a": "O salvamento expirou ou falhou. Corrija os erros antes de fechar.",
         "46e08bc5c8": "Este arquivo tem alterações não salvas.",
@@ -22483,7 +22474,8 @@
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "de {{before}} tokens",
         "compactionTokensAfter": "agora {{after}} tokens",
-        "idleCompaction": "Contexto compactado enquanto ocioso"
+        "idleCompaction": "Contexto compactado enquanto ocioso",
+        "harnessSwitched": "Mudou de {{from}} para {{to}}"
       },
       "composer": {
         "planMode": "Planejar",
@@ -24498,6 +24490,9 @@
         "goneNotAdded": "As notas sobre {{name}} não foram adicionadas.",
         "closeAdds": "Adicionadas à sua mensagem ao fechar",
         "closeAndAdd": "Fechar e adicionar as notas à mensagem"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Mudará para {{agent}} na sua próxima mensagem"
       }
     },
     "tab": {
@@ -25851,7 +25846,6 @@
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
-      "markdownCreateFailed": "Falha ao criar o arquivo markdown sem título.",
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
@@ -32361,6 +32355,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Não foi possível verificar com o Git, por isso a limpeza não foi concluída",
       "replacementCheckoutKept": "Esta pasta foi mantida porque um novo checkout passou a usá-la"
     }
   }

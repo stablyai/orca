@@ -1929,7 +1929,6 @@
           "localBaseRefRefreshTurnedOff": "Orca 将不再更新本地 {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "可在设置 › {{value0}} 中重新开启",
           "localBaseRefRefreshTurnOffFailed": "无法关闭 {{value0}}",
-          "0216895fb5": "删除分支失败",
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
@@ -2136,15 +2135,6 @@
               "9f00d7df0c": "检查提示为空，请更新源代码管理 AI 设置",
               "2ebf794906": "此工作区主机上未检测到已启用的 AI 代理",
               "4c7f783a7a": "保存的检查代理在此工作区主机上不可用"
-            }
-          }
-        }
-      },
-      "floating": {
-        "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "新浏览器选项卡"
             }
           }
         }
@@ -3981,7 +3971,6 @@
         "0037b21794": "不保存",
         "21295c6b8c": "未保存的更改",
         "5c1d2a32bb": "正在加载编辑器...",
-        "f0600556b3": "无法创建无标题 Markdown 文件",
         "37da0d736f": "新浏览器选项卡",
         "a2a279b32a": "保存超时或失败，关闭前修复错误",
         "46e08bc5c8": "该文件有未保存的更改",
@@ -7903,10 +7892,7 @@
                 "e61d78054f": "删除本地分支：{{value0}}",
                 "1e1a5f6763": "已删除本地分支：{{value0}}",
                 "43d9395605": "{{value0}} 已删除，{{value1}} 未删除",
-                "d42f1f14e0_one": "重试 {{count}} 分支",
-                "d42f1f14e0_other": "重试 {{count}} 分支",
                 "cea24c2b7d": "{{count}} 工作区已删除",
-                "d42f1f14e0": "重试 {{count}} 分支",
                 "0e0379f24a_one": "保留 {{count}} 分支",
                 "0e0379f24a_other": "保留 {{count}} 分支",
                 "0e0379f24a": "保留 {{count}} 分支"
@@ -14404,12 +14390,15 @@
           "keyStored": "API 密钥已保存",
           "keyStoredHelp": "保存在本地，只会发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
           "keyStoredOnHostHelp": "保存在 {{host}} 上，只会从该主机发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
+          "keyStoredOnHostHelpNoName": "保存在远程服务器上，只会从该服务器发送到 api.deepseek.com 用于查询余额，优先级高于 DEEPSEEK_API_KEY",
           "usingEnv": "正在使用环境变量中的 DEEPSEEK_API_KEY",
           "usingEnvHelp": "Orca 从此电脑的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
           "usingEnvOnHostHelp": "Orca 从 {{host}} 的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
+          "usingEnvOnHostHelpNoName": "Orca 从远程服务器的环境变量读取 DEEPSEEK_API_KEY。在下方保存密钥即可覆盖它",
           "notConfigured": "尚未关联 DeepSeek API 密钥",
           "notConfiguredHelp": "在下方保存 DeepSeek API 密钥，或在环境变量中设置 DEEPSEEK_API_KEY",
           "notConfiguredOnHostHelp": "在下方保存 DeepSeek API 密钥，或在 {{host}} 上设置 DEEPSEEK_API_KEY",
+          "notConfiguredOnHostHelpNoName": "在下方保存 DeepSeek API 密钥，或在远程服务器上设置 DEEPSEEK_API_KEY",
           "refreshBalance": "刷新余额",
           "hostOnly": "请在运行 Orca 的电脑上的桌面应用中更改 DeepSeek API 密钥",
           "keyTitle": "API 密钥",
@@ -16563,8 +16552,7 @@
             "bbc177f98f": "启用",
             "adc281394d": "关闭",
             "8cf80db43b": "设置 Orca CLI 和代理技能，以便代理可以通过 Orca 进行协调",
-            "2a3c5ddf5e": "启用编排",
-            "8b14ba6c17": "新浏览器选项卡"
+            "2a3c5ddf5e": "启用编排"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "显示浮动工作区",
@@ -23658,7 +23646,6 @@
       "filesDropFailed": "拖放文件失败",
       "filesUploadFailed": "上传文件失败",
       "filesResolveDroppedFailed": "解析拖放的文件失败",
-      "markdownCreateFailed": "创建无标题 Markdown 文件失败",
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
@@ -31536,6 +31523,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "无法通过 Git 确认，因此未能完成清理",
       "replacementCheckoutKept": "新的仓库副本正在使用此文件夹，因此保留了该文件夹"
     }
   }

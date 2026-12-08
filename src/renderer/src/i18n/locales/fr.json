@@ -2369,7 +2369,6 @@
           "localBaseRefNotUpdatedDirty": "Modifications non commitées dans {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits uniquement locaux sur {{value0}}.",
           "localBaseRefNotUpdatedError": "Erreur Git.",
-          "0216895fb5": "Échec de la suppression de la branche",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
@@ -2598,11 +2597,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nouvel onglet de navigateur"
-            }
-          },
           "availability": {
             "desktopOnly": "Uniquement dans l'application de bureau."
           }
@@ -4496,7 +4490,6 @@
         "0037b21794": "Ne pas enregistrer",
         "21295c6b8c": "Modifications non enregistrées",
         "5c1d2a32bb": "Chargement de l'éditeur...",
-        "f0600556b3": "Échec de la création du fichier markdown sans titre.",
         "37da0d736f": "Nouvel onglet de navigateur",
         "a2a279b32a": "L'enregistrement a expiré ou échoué. Corrigez les erreurs avant de fermer.",
         "46e08bc5c8": "Ce fichier contient des modifications non enregistrées.",
@@ -8563,11 +8556,7 @@
                 "e61d78054f": "Suppression des branches locales : {{value0}}",
                 "1e1a5f6763": "Branches locales supprimées : {{value0}}",
                 "43d9395605": "{{value0}} supprimées, {{value1}} non supprimées",
-                "d42f1f14e0_one": "Réessayer {{count}} branche",
-                "d42f1f14e0_other": "Réessayer {{count}} branches",
-                "d42f1f14e0_many": "Réessayer {{count}} branches",
                 "cea24c2b7d": "{{count}} espaces supprimés",
-                "d42f1f14e0": "Réessayer {{count}} branches",
                 "0e0379f24a_one": "{{count}} branche conservée",
                 "0e0379f24a_other": "{{count}} branches conservées",
                 "0e0379f24a_many": "{{count}} branches conservées",
@@ -15103,7 +15092,10 @@
           "samePublisher": "Autres éléments répertoriés sous {{value0}}"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place."
+          "usingEnvOnHostHelp": "Orca lit DEEPSEEK_API_KEY dans l’environnement de l’hôte « {{host}} ». Enregistrez une clé ci-dessous pour l’utiliser à la place.",
+          "keyStoredOnHostHelpNoName": "La clé est enregistrée sur le serveur distant. Pour vérifier le solde, elle est envoyée depuis ce serveur uniquement à api.deepseek.com. Elle a priorité sur DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "Orca lit DEEPSEEK_API_KEY dans l’environnement du serveur distant. Enregistrez une clé ci-dessous pour l’utiliser à la place.",
+          "notConfiguredOnHostHelpNoName": "Enregistrez une clé API DeepSeek ci-dessous ou définissez DEEPSEEK_API_KEY sur le serveur distant."
         }
       },
       "right": {
@@ -17303,8 +17295,7 @@
             "bbc177f98f": "Activer",
             "adc281394d": "Ignorer",
             "8cf80db43b": "Configurez le CLI Orca et la skill d'agent pour que les agents puissent se coordonner via Orca.",
-            "2a3c5ddf5e": "Activer l'orchestration",
-            "8b14ba6c17": "Nouvel onglet de navigateur"
+            "2a3c5ddf5e": "Activer l'orchestration"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Afficher l'espace de travail flottant",
@@ -21892,7 +21883,8 @@
         "compactionTokens": "{{before}} → {{after}} jetons",
         "compactionTokensBefore": "depuis {{before}} jetons",
         "compactionTokensAfter": "maintenant {{after}} jetons",
-        "idleCompaction": "Contexte compacté pendant l’inactivité"
+        "idleCompaction": "Contexte compacté pendant l’inactivité",
+        "harnessSwitched": "Changement d’agent effectué. Avant : {{from}}. Maintenant : {{to}}."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -23224,6 +23216,9 @@
         "goneNotAdded": "Les notes sur {{name}} n’ont pas été ajoutées.",
         "closeAdds": "Ajoutées à votre message à la fermeture",
         "closeAndAdd": "Fermer et ajouter les notes au message"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Passage à {{agent}} pour votre prochain message"
       }
     },
     "tab": {
@@ -24709,7 +24704,6 @@
       "filesDropFailed": "Impossible de déposer les fichiers.",
       "filesUploadFailed": "Impossible d'envoyer les fichiers.",
       "filesResolveDroppedFailed": "Impossible de résoudre les fichiers déposés.",
-      "markdownCreateFailed": "Impossible de créer le fichier Markdown sans titre.",
       "markdownOpenFailed": "Impossible d'ouvrir le fichier Markdown.",
       "fileDuplicateFailed": "Impossible de dupliquer « {{name}} ».",
       "fileCreateFailed": "Impossible de créer « {{name}} ».",
@@ -31930,6 +31924,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Impossible de vérifier avec Git, le nettoyage n'a donc pas pu être terminé",
       "replacementCheckoutKept": "Ce dossier a été conservé car un nouveau checkout l’utilise désormais"
     }
   }

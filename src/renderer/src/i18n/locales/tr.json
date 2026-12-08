@@ -2706,7 +2706,6 @@
           "localBaseRefRefreshTurnedOff": "Orca artık yerel {{value0}} branch'ini güncellemeyecek",
           "localBaseRefRefreshTurnedOffDescription": "Ayarlar › {{value0}} bölümünden tekrar açın.",
           "localBaseRefRefreshTurnOffFailed": "{{value0}} kapatılamadı",
-          "0216895fb5": "Branch silinemedi",
           "c6cf133786": "Bu çalışma alanı artık kullanılamıyor.",
           "5366d13eec": "Çalışma alanı silindi, branch korundu",
           "2e17f825d4": "Worktree silindi, branch korundu",
@@ -2920,11 +2919,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Yeni Tarayıcı Sekmesi"
-            }
-          },
           "availability": {
             "desktopOnly": "Yalnızca masaüstü uygulamasında kullanılabilir."
           }
@@ -4811,7 +4805,6 @@
         "0037b21794": "Kaydetme",
         "21295c6b8c": "Kaydedilmemiş Değişiklikler",
         "5c1d2a32bb": "Düzenleyici yükleniyor…",
-        "f0600556b3": "Adsız markdown dosyası oluşturulamadı.",
         "37da0d736f": "Yeni Tarayıcı Sekmesi",
         "a2a279b32a": "Kaydetme zaman aşımına uğradı veya başarısız oldu. Kapatmadan önce hataları düzeltin.",
         "46e08bc5c8": "Bu dosyada kaydedilmemiş değişiklikler var.",
@@ -8788,10 +8781,7 @@
                 "e61d78054f": "Yerel branch'ler siliniyor: {{value0}}",
                 "1e1a5f6763": "Silinen yerel branch'ler: {{value0}}",
                 "43d9395605": "{{value0}} silindi, {{value1}} silinmedi",
-                "d42f1f14e0_one": "{{count}} Branch'i Yeniden Dene",
-                "d42f1f14e0_other": "{{count}} Branch'i Yeniden Dene",
                 "cea24c2b7d": "{{count}} çalışma alanı kaldırıldı",
-                "d42f1f14e0": "{{count}} Branch İçin Yeniden Dene",
                 "0e0379f24a_one": "{{count}} branch korundu",
                 "0e0379f24a_other": "{{count}} branch korundu",
                 "0e0379f24a": "{{count}} branch korundu"
@@ -15296,7 +15286,10 @@
           }
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca, DEEPSEEK_API_KEY değişkenini {{host}} ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz."
+          "usingEnvOnHostHelp": "Orca, DEEPSEEK_API_KEY değişkenini {{host}} ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
+          "keyStoredOnHostHelpNoName": "Anahtar uzak sunucuda saklanır ve bakiye sorgulamak için bu sunucudan yalnızca api.deepseek.com adresine gönderilir. Kaydedilen anahtar DEEPSEEK_API_KEY değişkeninden önceliklidir.",
+          "usingEnvOnHostHelpNoName": "Orca, DEEPSEEK_API_KEY değişkenini uzak sunucunun ortamından okur. Bunun yerine aşağıda kaydedeceğiniz anahtarı kullanabilirsiniz.",
+          "notConfiguredOnHostHelpNoName": "Aşağıda bir DeepSeek API anahtarı kaydedin veya uzak sunucuda DEEPSEEK_API_KEY değişkenini ayarlayın."
         }
       },
       "right": {
@@ -17445,8 +17438,7 @@
             "bbc177f98f": "Etkinleştir",
             "adc281394d": "Kapat",
             "8cf80db43b": "Ajanların Orca üzerinden koordinasyon sağlayabilmesi için Orca CLI'yi ve ajan becerisini kurun.",
-            "2a3c5ddf5e": "Orkestrasyonu etkinleştir",
-            "8b14ba6c17": "Yeni Tarayıcı Sekmesi"
+            "2a3c5ddf5e": "Orkestrasyonu etkinleştir"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Yüzen çalışma alanını göster",
@@ -21643,7 +21635,8 @@
         "compactionTokens": "{{before}} → {{after}} token",
         "compactionTokensBefore": "{{before}} tokendan",
         "compactionTokensAfter": "şimdi {{after}} token",
-        "idleCompaction": "Bağlam boştayken sıkıştırıldı"
+        "idleCompaction": "Bağlam boştayken sıkıştırıldı",
+        "harnessSwitched": "Geçiş tamamlandı: {{from}} yerine {{to}}"
       },
       "composer": {
         "planMode": "Planla",
@@ -23369,6 +23362,9 @@
         "goneNotAdded": "{{name}} için notlar eklenmedi.",
         "closeAdds": "Kapattığınızda mesajınıza eklenir",
         "closeAndAdd": "Kapat ve notları mesaja ekle"
+      },
+      "harnessSwitch": {
+        "pendingNextTurn": "Sonraki mesajınızda bu ajana geçilecek: {{agent}}"
       }
     },
     "tab": {
@@ -24745,7 +24741,6 @@
       "filesDropFailed": "Sürükleyip bıraktığınız dosyalar eklenemedi.",
       "filesUploadFailed": "Dosyalar yüklenemedi.",
       "filesResolveDroppedFailed": "Bırakılan dosyaların konumları belirlenemedi.",
-      "markdownCreateFailed": "Adsız markdown dosyası oluşturulamadı.",
       "markdownOpenFailed": "Markdown dosyası açılamadı.",
       "fileDuplicateFailed": "“{{name}}” çoğaltılamadı.",
       "fileCreateFailed": "“{{name}}” oluşturulamadı.",
@@ -31859,6 +31854,7 @@
   },
   "workspaceCleanup": {
     "removal": {
+      "gitUnconfirmed": "Git ile doğrulama yapılamadığı için temizleme tamamlanamadı",
       "replacementCheckoutKept": "Yeni bir checkout artık bu klasörü kullandığı için klasör korundu"
     }
   }
