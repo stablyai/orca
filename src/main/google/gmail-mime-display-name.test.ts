@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { formatAddress } from './gmail-mime-message'
+import { buildMimeMessage, formatAddress } from './gmail-mime-message'
+import { GoogleToolError } from './google-api-client'
 
 it('keeps escaped quotes in a quoted display name escaped once', () => {
   expect(formatAddress('"Lee \\"JJ\\" Kim" <jj@x.com>')).toBe('"Lee \\"JJ\\" Kim" <jj@x.com>')
@@ -17,4 +18,20 @@ it.each([
 
 it('rejects an address that is only inside a comment', () => {
   expect(() => formatAddress('not-an-address (alice@x.com)')).toThrow("isn't an email address")
+})
+
+it('rejects a recipient list inside one entry before it can lose an address in a MIME header', () => {
+  for (const header of ['to', 'cc', 'bcc'] as const) {
+    expect(() =>
+      buildMimeMessage({
+        to: [],
+        cc: [],
+        bcc: [],
+        [header]: ['a@example.com, Bob <b@example.com>'],
+        subject: 'Synthetic address fixture',
+        body: 'No message is sent.',
+        attachments: []
+      })
+    ).toThrow(GoogleToolError)
+  }
 })

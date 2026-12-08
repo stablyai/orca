@@ -44,6 +44,30 @@ export function encodeHeaderText(value: string): string {
   return words.map((word) => `=?UTF-8?B?${Buffer.from(word).toString('base64')}?=`).join(' ')
 }
 
+/** Validate one input mailbox without treating extra addresses as part of its display name. */
+function singleMailboxAddress(entry: string): string | null {
+  const text = withoutAddressComments(entry).trim()
+  const named = /^(.*)<([^<>]+)>$/.exec(text)
+  if (named) {
+    let quoted = false
+    for (let index = 0; index < named[1].length; index++) {
+      const char = named[1][index]
+      if (quoted && char === '\\') {
+        index += 1
+      } else if (char === '"') {
+        quoted = !quoted
+      } else if (!quoted && /[<>,;:@\\[\]]/.test(char)) {
+        return null
+      }
+    }
+    if (quoted) {
+      return null
+    }
+  }
+  const address = (named?.[2] ?? text).trim()
+  return /^[^\s@<>(),;:"[\]\\]+@[^\s@<>(),;:"[\]\\]+$/.test(address) ? address.toLowerCase() : null
+}
+
 const EMAIL = /^[^\s@<>(),;:"[\]]+@[^\s@<>(),;:"[\]]+\.[^\s@<>(),;:"[\]]+$/
 
 /** "Sam Lee <sam@x.com>" or "sam@x.com" as one header address, the name encoded when needed. */
@@ -52,7 +76,7 @@ export function formatAddress(entry: string): string {
   const clean = text.endsWith('>') ? text : withoutAddressComments(text).trim()
   const named = /^(.*)<([^<>]+)>$/.exec(clean)
   const email = (named?.[2] ?? clean).trim()
-  if (!EMAIL.test(email)) {
+  if (singleMailboxAddress(clean) === null || !EMAIL.test(email)) {
     throw new GoogleToolError(
       `"${text.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
     )
