@@ -1929,7 +1929,6 @@
           "localBaseRefRefreshTurnedOff": "Orca 将不再更新本地 {{value0}}",
           "localBaseRefRefreshTurnedOffDescription": "可在设置 › {{value0}} 中重新开启",
           "localBaseRefRefreshTurnOffFailed": "无法关闭 {{value0}}",
-          "0216895fb5": "删除分支失败",
           "5366d13eec": "工作区已删除，分支已保留",
           "2e17f825d4": "工作树已删除，分支已保留",
           "runtimeScopeForbiddenTitle": "此连接具有受限(移动端)访问权限",
@@ -7893,10 +7892,7 @@
                 "e61d78054f": "删除本地分支：{{value0}}",
                 "1e1a5f6763": "已删除本地分支：{{value0}}",
                 "43d9395605": "{{value0}} 已删除，{{value1}} 未删除",
-                "d42f1f14e0_one": "重试 {{count}} 分支",
-                "d42f1f14e0_other": "重试 {{count}} 分支",
                 "cea24c2b7d": "{{count}} 工作区已删除",
-                "d42f1f14e0": "重试 {{count}} 分支",
                 "0e0379f24a_one": "保留 {{count}} 分支",
                 "0e0379f24a_other": "保留 {{count}} 分支",
                 "0e0379f24a": "保留 {{count}} 分支"

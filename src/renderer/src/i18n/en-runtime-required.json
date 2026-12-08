@@ -1096,10 +1096,7 @@
                 "branchesToReview_other": "{{count}} branches to review",
                 "cea24c2b7d": "{{count}} workspaces removed",
                 "cea24c2b7d_one": "{{count}} workspace removed",
-                "cea24c2b7d_other": "{{count}} workspaces removed",
-                "d42f1f14e0": "Retry {{count}} Branches",
-                "d42f1f14e0_one": "Retry {{count}} Branch",
-                "d42f1f14e0_other": "Retry {{count}} Branches"
+                "cea24c2b7d_other": "{{count}} workspaces removed"
               }
             }
           }
@@ -4394,6 +4391,14 @@
       "linkedCount_other": "{{count}} linked",
       "showLinked_one": "Show {{count}} linked review or task",
       "showLinked_other": "Show {{count}} linked reviews and tasks"
+    }
+  },
+  "workspaceDeletion": {
+    "branchRefusal": {
+      "batchNoneDeleted_one": "Couldn't delete {{count}} branch",
+      "batchNoneDeleted_other": "Couldn't delete {{count}} branches",
+      "moreCount_one": "+{{count}} more",
+      "moreCount_other": "+{{count}} more"
     }
   },
   "workspaceSpace": {

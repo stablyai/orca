@@ -2706,7 +2706,6 @@
           "localBaseRefRefreshTurnedOff": "Orca artık yerel {{value0}} branch'ini güncellemeyecek",
           "localBaseRefRefreshTurnedOffDescription": "Ayarlar › {{value0}} bölümünden tekrar açın.",
           "localBaseRefRefreshTurnOffFailed": "{{value0}} kapatılamadı",
-          "0216895fb5": "Branch silinemedi",
           "c6cf133786": "Bu çalışma alanı artık kullanılamıyor.",
           "5366d13eec": "Çalışma alanı silindi, branch korundu",
           "2e17f825d4": "Worktree silindi, branch korundu",
@@ -8782,10 +8781,7 @@
                 "e61d78054f": "Yerel branch'ler siliniyor: {{value0}}",
                 "1e1a5f6763": "Silinen yerel branch'ler: {{value0}}",
                 "43d9395605": "{{value0}} silindi, {{value1}} silinmedi",
-                "d42f1f14e0_one": "{{count}} Branch'i Yeniden Dene",
-                "d42f1f14e0_other": "{{count}} Branch'i Yeniden Dene",
                 "cea24c2b7d": "{{count}} çalışma alanı kaldırıldı",
-                "d42f1f14e0": "{{count}} Branch İçin Yeniden Dene",
                 "0e0379f24a_one": "{{count}} branch korundu",
                 "0e0379f24a_other": "{{count}} branch korundu",
                 "0e0379f24a": "{{count}} branch korundu"
