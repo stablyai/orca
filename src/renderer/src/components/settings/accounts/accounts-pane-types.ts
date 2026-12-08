@@ -17,6 +17,25 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AccountsPaneOrder } from './accounts-pane-order'
+import type { AccountsPanePaused } from './account-pause-button'
+
+export type AccountsPaneCodexResetAction = {
+  canRedeem: boolean
+  creditCount: number
+  isRedeeming: boolean
+  /** Account id that owns the active or failed reset so progress never appears on another card. */
+  redeemingAccountId?: string | null
+  failed: boolean
+  onReset: (accountId: string) => void
+}
+
+export type AccountsPaneUsageActions = {
+  refreshingClaude: boolean
+  refreshingCodex: boolean
+  refreshClaude: () => void
+  refreshCodex: () => void
+  codexReset?: AccountsPaneCodexResetAction | null
+}
 
 export type AccountsPaneProps = {
   settings: GlobalSettings
@@ -76,6 +95,7 @@ export type ClaudeAccountActionRunner = (
 export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
+  pausedAccounts?: AccountsPanePaused
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -127,6 +147,7 @@ export type AccountsPaneSectionModel = {
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
   codexAccountUsage: ObservedAccountUsage
+  usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
   runCodexAccountAction: CodexAccountActionRunner
   recordOpenCodeSettingEdit: (field: 'cookie' | 'workspaceId' | 'apiKey') => void

@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -10,6 +11,20 @@ import {
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import { findHookRepo } from './hook-owner-resolution'
+
+export const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
+
+export function showHookSkippedWarningToast(args: {
+  message: string
+  description?: string
+  action?: { label: string; onClick: () => void }
+}): void {
+  toast.warning(args.message, {
+    duration: HOOK_SKIPPED_WARNING_TOAST_MS,
+    ...(args.description ? { description: args.description } : {}),
+    ...(args.action ? { action: args.action } : {})
+  })
+}
 
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
 export type SkippedSetupReview = 'created-branch' | 'automation'
@@ -52,11 +67,30 @@ export function isDesktopHookRepoTrusted(
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
+export type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled'
+
 /** A run carries the approved content's hash (empty content included) unless the whole repo is trusted. */
-export type HookTrustApproval = { decision: 'run' | 'skip'; approvedContentHash?: string }
+export type HookTrustApproval = {
+  decision: 'run' | 'skip'
+  approvedContentHash?: string
+  skipReason?: HookTrustSkipReason
+  /** True when inspection confirmed a non-empty shared script before skipping. */
+  hasSharedScript?: boolean
+}
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }
 export const RUN_ANY: HookTrustApproval = { decision: 'run' }
+
+export function skipHookApproval(
+  skipReason: HookTrustSkipReason,
+  options?: { hasSharedScript?: boolean }
+): HookTrustApproval {
+  return {
+    decision: 'skip',
+    skipReason,
+    ...(options?.hasSharedScript ? { hasSharedScript: true } : {})
+  }
+}
 
 export async function confirmScriptContent(
   state: AppState,
@@ -70,7 +104,7 @@ export async function confirmScriptContent(
   context: HookTrustContext = 'workspace'
 ): Promise<HookTrustApproval> {
   if (isCancelled() || signal?.aborted) {
-    return SKIP
+    return skipHookApproval('cancelled')
   }
   if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
     return RUN_ANY
@@ -79,7 +113,7 @@ export async function confirmScriptContent(
   const versionOnly = usesVersionedHookTrust(state, repoId, context)
   const contentHash = await hashOrcaHookScript(scriptContent)
   if (isCancelled() || signal?.aborted) {
-    return SKIP
+    return skipHookApproval('cancelled')
   }
   const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
   const existingHash = state.trustedOrcaHooks[repoId]?.[scriptKind]?.contentHash
@@ -97,6 +131,7 @@ export async function confirmScriptContent(
   const repoName = repo?.displayName ?? 'this repository'
   const previouslyApproved = versionOnly && Boolean(existingHash)
 
+  let cancelledByAbort = false
   const decision = await new Promise<'run' | 'trust' | 'skip'>((resolve) => {
     let settled = false
     const settle = (decision: 'run' | 'trust' | 'skip'): void => {
@@ -112,6 +147,7 @@ export async function confirmScriptContent(
       if (settled) {
         return
       }
+      cancelledByAbort = true
       settle('skip')
       state.closeModal()
     }
@@ -133,5 +169,11 @@ export async function confirmScriptContent(
       [MODAL_DISMISSED_KEY]: () => settle('skip')
     })
   })
-  return decision === 'trust' && !versionOnly ? RUN_ANY : decision !== 'skip' ? approved : SKIP
+  return decision === 'trust' && !versionOnly
+    ? RUN_ANY
+    : decision !== 'skip'
+      ? approved
+      : skipHookApproval(cancelledByAbort || isCancelled() ? 'cancelled' : 'declined', {
+          hasSharedScript: true
+        })
 }

@@ -102,58 +102,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      terminalAttention: {
-        title: translate(
-          'auto.components.settings.experimental.search.9e4ddf776d',
-          'Terminal attention'
-        ),
-        description: translate(
-          'auto.components.settings.experimental.search.11877246fc',
-          'Persistent pane highlight for terminal bell and agent-completion events.'
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.9bb3bd5098',
-            'terminal'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.01567f19ca',
-            'attention'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.268e99d957',
-            'highlight'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.edc49480a1',
-            'pane'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.8facf10138',
-            'bell'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.7695fd30e9',
-            'notification'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.5f067ba0f9',
-            'agent'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.f10d307468',
-            'completion'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.7b79081695',
-            'unread'
-          )
-        ]
-      },
       sharedCodexServers: {
         title: translate(
           'auto.components.settings.experimental.search.sharedCodexServers.title',
@@ -214,42 +162,6 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
-      rustTerminalHost: {
-        title: translate(
-          'auto.components.settings.experimental.search.rustTerminalHost.title',
-          'Rust terminal host'
-        ),
-        description: translate(
-          'auto.components.settings.experimental.search.rustTerminalHost.description',
-          'Runs new terminals through the native Rust PTY host instead of node-pty. Applies to terminals started after you change it; existing terminals stay running.'
-        ),
-        keywords: [
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.0d24759f14',
-            'experimental'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.rust',
-            'rust'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.terminal',
-            'terminal'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.pty',
-            'pty'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.host',
-            'host'
-          ),
-          ...translateSearchKeyword(
-            'auto.components.settings.experimental.search.rustTerminalHost.shell',
-            'shell'
-          )
-        ]
-      },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry()
@@ -258,7 +170,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
 
 /** Experiments new users no longer see. Their rows and search entries stay only for people who
  *  already turned them on, so nobody loses a feature they use. */
-export type OptInOnlyExperimentKey = 'agentDashboard' | 'terminalAttention'
+export type OptInOnlyExperimentKey = 'agentDashboard'
 
 export type OptInOnlyExperimentVisibility = Record<OptInOnlyExperimentKey, boolean>
 
@@ -267,9 +179,7 @@ export function getOptInOnlyExperimentVisibility(
     | Partial<
         Pick<
           GlobalSettings,
-          | 'experimentalAgentDashboardPopout'
-          | 'experimentalAgentDashboardEverEnabled'
-          | 'experimentalTerminalAttention'
+          'experimentalAgentDashboardPopout' | 'experimentalAgentDashboardEverEnabled'
         >
       >
     | null
@@ -278,13 +188,12 @@ export function getOptInOnlyExperimentVisibility(
   return {
     agentDashboard:
       settings?.experimentalAgentDashboardPopout === true ||
-      settings?.experimentalAgentDashboardEverEnabled === true,
-    terminalAttention: settings?.experimentalTerminalAttention === true
+      settings?.experimentalAgentDashboardEverEnabled === true
   }
 }
 
 function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
-  return key === 'agentDashboard' || key === 'terminalAttention'
+  return key === 'agentDashboard'
 }
 
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(

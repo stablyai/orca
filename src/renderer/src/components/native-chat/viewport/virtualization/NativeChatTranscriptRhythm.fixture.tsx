@@ -360,7 +360,8 @@ function PromptWithNewLine() {
     place: 'above-row' as const,
     arriving: false,
     onArrived: () => {},
-    onDismiss: () => {}
+    onDismiss: () => {},
+    actedSinceArrival: () => false
   }
   return (
     <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane p-4">

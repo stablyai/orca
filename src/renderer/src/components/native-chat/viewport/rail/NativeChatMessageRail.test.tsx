@@ -53,8 +53,10 @@ function Rail({ loaded, outline = 0, listEnabled = true, onSelect }: Props): Rea
     () =>
       Array.from({ length: outline }, (_, index) => ({
         id: `m${index}`,
+        slotIndex: null,
         text: `older ${index + 1}`,
-        hasImages: false
+        hasImages: false,
+        timestamp: null
       })),
     [outline]
   )
@@ -178,15 +180,22 @@ describe('NativeChatMessageRail in a tall pane', () => {
     expect(labels.at(-1)).toBe('Message 180 of 180: prompt 180')
   })
 
-  it('caps 20 loaded and 160 outline messages at 20 ticks with no list', () => {
-    render({ loaded: 20, outline: 160 })
+  it('lists older outline messages when few are loaded, and a pick pages them in', async () => {
+    const keys = user()
+    render({ loaded: 5, outline: 35 })
     expect(ticks()).toHaveLength(20)
     hoverRail()
-    wait(400)
+    wait(200)
+    expect(panel()).not.toBeNull()
+    await keys.click(filter()!)
+    await keys.keyboard('older 7')
+    expect(panel()?.textContent).toContain('1 of 40')
+    // An outline row has no slot yet: the pick goes to the jump that pages history in.
+    await keys.keyboard('{Enter}')
+    expect(onSelect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'm6', slotIndex: null })
+    )
     expect(panel()).toBeNull()
-    // An outline tick keeps today's jump, which pages history in.
-    act(() => ticks()[0]!.click())
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'm0', slotIndex: null }))
   })
 
   it('closes the list and its timers when loaded history trims back to 20', () => {
@@ -223,7 +232,7 @@ describe('NativeChatMessageRail in a 140px pane', () => {
 })
 
 describe('rail keys', () => {
-  it('walks into unsampled outline ticks; Space jumps one; Alt+↓ lists only loaded', async () => {
+  it('walks into unsampled outline ticks; Space jumps one; Alt+↓ lists every message', async () => {
     const keys = user()
     render({ loaded: 30, outline: 150 })
     act(() => tabStop().focus())
@@ -236,9 +245,8 @@ describe('rail keys', () => {
     await keys.keyboard('{Alt>}{ArrowDown}{/Alt}')
     expect(document.activeElement).toBe(filter())
     expect(panel()?.getAttribute('role')).toBe('dialog')
-    // Only the 30 loaded prompts are listed; the 150 outline ones are not.
     await keys.keyboard('p')
-    expect(panel()?.textContent).toContain('30 of 30')
+    expect(panel()?.textContent).toContain('30 of 180')
     // Esc clears the query, then returns to the outline tick that opened the list.
     await keys.keyboard('{Escape}{Escape}')
     expect(panel()).toBeNull()

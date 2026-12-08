@@ -198,3 +198,61 @@ describe('rich markdown round trip', () => {
     expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
   })
 })
+
+describe('rich markdown ordered list start numbers', () => {
+  it.each([
+    ['0. zero\n1. one', '0. zero\n1. one'],
+    ['0) zero\n1) one', '0. zero\n1. one'],
+    ['- parent\n  0. zero\n  1. one', '- parent\n  0. zero\n  1. one'],
+    ['1. one\n   0. zero\n   1. one', '1. one\n   0. zero\n   1. one'],
+    ['1. one\n2. two', '1. one\n2. two'],
+    ['3. three\n4. four', '3. three\n4. four']
+  ])('keeps the first number of %j across two saves', (markdown, expected) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it('falls back to 1 when the start is not a number', () => {
+    // An HTML paste of <ol start="x"> parses its start as NaN.
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'orderedList',
+            attrs: { start: Number.NaN },
+            content: [
+              {
+                type: 'listItem',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    try {
+      expect(editor.getMarkdown()).toBe('1. a')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('rich markdown heading closing sequence', () => {
+  it.each([
+    ['Issue #', '# Issue \\#'],
+    ['Issue ##', '# Issue \\##'],
+    ['#', '# \\#'],
+    ['C#', '# C#'],
+    ['Title\t#', '# Title\t#'],
+    ['Issue #1', '# Issue #1']
+  ])('saves heading text %j so it reopens unchanged', (typed, expected) => {
+    const saved = markdownAfterTextReplace('# Title', 'Title', typed)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
+  })
+})

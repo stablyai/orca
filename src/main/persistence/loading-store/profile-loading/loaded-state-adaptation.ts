@@ -2,7 +2,6 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import { createProjectGroup } from '../../../../shared/project/groups/project-groups'
 import { createNestedProjectGroupResolver } from '../../../project-groups/nested-repo-import'
-import { autoMigrateHookFreeFolderScanGroups } from './folder-scan-group-project-migration'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 
@@ -112,13 +111,8 @@ export class LoadedStateAdaptationOperations {
     return changed
   }
 
-  autoMigrateHookFreeFolderScanProjectGroups(): boolean {
-    return autoMigrateHookFreeFolderScanGroups(this.runtime.state)
-  }
-
-  adaptLoadedProjectGroups(allowAutoMigration: boolean): boolean {
-    const adaptedFlat = this.adaptFlatFolderScanProjectGroups()
-    const autoMigrated = allowAutoMigration && this.autoMigrateHookFreeFolderScanProjectGroups()
-    return adaptedFlat || autoMigrated
+  adaptLoadedProjectGroups(): boolean {
+    // Only adapt legacy flat scan metadata on boot; upgrading folder-scan groups to Multi-Repo Projects is explicit opt-in.
+    return this.adaptFlatFolderScanProjectGroups()
   }
 }

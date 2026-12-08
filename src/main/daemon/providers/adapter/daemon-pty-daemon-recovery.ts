@@ -200,6 +200,9 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     await this.respawnPromise
   }
 
+  /** Re-checks a stale daemon kept for its sessions until it drains (DaemonPtyPreservedHostLoss). */
+  abstract watchStaleBundleDaemon(): void
+
   /** Replace a stale packaged daemon only after its live sessions drain. */
   protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
     if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
@@ -239,6 +242,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
           ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
           : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
       )
+      this.watchStaleBundleDaemon()
       return
     }
 

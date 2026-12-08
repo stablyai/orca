@@ -24,6 +24,7 @@ import {
   normalizeAutomaticUpdateMode
 } from '../../../shared/updater/automatic-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
@@ -41,6 +42,8 @@ export async function handleSettingsSet(
   delete sanitizedArgs.activeRuntimeEnvironmentId
   // Only the main-process directory picker may grant trusted floating-workspace paths.
   delete sanitizedArgs.floatingTerminalTrustedCwds
+  // Only the main-process UNC confirmation dialog may persist trusted UNC hosts.
+  delete sanitizedArgs.allowedUncHosts
   // Cooldowns, handled cut identities and floors are written only by the host's account operations.
   delete sanitizedArgs.accountCooldowns
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
@@ -105,6 +108,9 @@ export async function handleSettingsSet(
   }
   if ('uiLanguage' in args) {
     sanitizedArgs.uiLanguage = normalizeUiLanguage(args.uiLanguage)
+  }
+  if ('giteaApiBaseUrl' in args) {
+    sanitizedArgs.giteaApiBaseUrl = normalizeGiteaApiBaseUrlSetting(args.giteaApiBaseUrl)
   }
   if ('mobilePairingCustomAddress' in args) {
     sanitizedArgs.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(

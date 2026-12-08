@@ -42,9 +42,11 @@ export function AccountCard({
   orderHandle,
   tags,
   active = false,
+  paused = false,
   attention,
   detail,
   tooltip,
+  usage,
   actions,
   onSelect,
   selectDisabled = false
@@ -54,10 +56,12 @@ export function AccountCard({
   /** Tags before Active, such as the account's runtime. */
   tags?: React.ReactNode
   active?: boolean
+  paused?: boolean
   attention?: boolean | string
   detail?: React.ReactNode
   /** Optional tooltip for the card's primary area (e.g. last signed-in time), reachable even when disabled. */
   tooltip?: string
+  usage?: React.ReactNode
   actions?: React.ReactNode
   onSelect?: () => void
   selectDisabled?: boolean
@@ -66,7 +70,14 @@ export function AccountCard({
   const body = (
     <>
       <div className="flex min-w-0 items-center gap-1.5">
-        <span className="truncate text-sm font-medium">{title}</span>
+        <span
+          className={cn(
+            'truncate text-sm font-medium',
+            paused && 'text-muted-foreground opacity-75'
+          )}
+        >
+          {title}
+        </span>
         {tags}
         {active ? (
           <AccountCardTag tone="active">
@@ -82,7 +93,8 @@ export function AccountCard({
         <div
           className={cn(
             'flex min-w-0 items-center gap-1.5 text-2xs max-sm:flex-wrap',
-            attention ? 'text-destructive' : 'text-muted-foreground'
+            attention ? 'text-destructive' : 'text-muted-foreground',
+            paused && !attention && 'opacity-75'
           )}
         >
           {detail}
@@ -125,9 +137,16 @@ export function AccountCard({
       ) : (
         primaryContent
       )}
-      {actions ? (
-        <div className="relative flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:w-full">
-          {actions}
+      {usage || actions ? (
+        <div className="relative flex shrink-0 items-center justify-end gap-3 @max-[420px]:w-full">
+          {usage ? (
+            <div className="flex shrink-0 items-center gap-1.5 empty:hidden">{usage}</div>
+          ) : null}
+          {actions ? (
+            <div className="flex shrink-0 items-center justify-end gap-0.5 @max-[420px]:ml-auto">
+              {actions}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

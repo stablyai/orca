@@ -51,6 +51,7 @@
     "check:ratchets": "node config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs",
     "check:max-lines-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-max-lines-ratchet.mjs",
     "check:ts-nocheck-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-ts-nocheck-ratchet.mjs",
+    "check:vague-module-name-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-vague-module-name-ratchet.mjs",
     "check:host-list-render-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-host-list-render-ratchet.mjs",
     "check:whole-hot-map-selector-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-whole-hot-map-selector-ratchet.mjs",
     "check:zod-prefer-lazy-ratchet": "node config/scripts/static-analysis/ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs",

@@ -74,6 +74,19 @@ export type StructuredAgentSessionAttachOptions = {
   /** An agent start's: its steps run outside the session's serialize and commit under it. */
   lock?: StructuredAgentSessionAttachLock
   startupAttemptId?: string
+  /** A replayed start's launch account; see `StructuredAgentSessionStartupAttempt.accountFence`. */
+  accountFence?: AttachFlowInput['accountFence']
   /** The attach made its child the session's. */
   onPublished?: () => void
+}
+
+/** What a start's own startup attempt carries to its acquisition from the attach options. */
+export function attachStartupAttemptFields(
+  options: StructuredAgentSessionAttachOptions
+): Pick<AttachFlowInput, 'startupAttemptId' | 'startupOptions' | 'accountFence'> {
+  return {
+    ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
+    ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
+    ...(options.accountFence ? { accountFence: options.accountFence } : {})
+  }
 }

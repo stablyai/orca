@@ -18,8 +18,11 @@ export type WslMoveOrchestratorTrigger =
   /** A backoff retry or deferred re-check; runs only while the host stays ready. */
   | 'timer'
 
-/** "Use on this computer again" (`released-here`) or a Remove of the distro's host (`removed`). */
-export type WslMoveOrchestratorDeclineCause = 'released-here' | 'removed'
+/**
+ * "Use on this computer again" (`released-here`), a Remove of the distro's host (`removed`), or
+ * "Don't ask again" on the distro's move prompt (`not-asked`).
+ */
+export type WslMoveOrchestratorDeclineCause = 'released-here' | 'removed' | 'not-asked'
 
 /** Why the orchestrator stopped trying on its own; each needs the user. */
 export type WslMoveOrchestratorParkReason =
@@ -83,8 +86,8 @@ export type WslMoveOrchestratorRecord = {
   updatedAt: number
 }
 
-/** What the user asked of a distro's move from its status line. */
-export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'restore'
+/** What the user asked of a distro's move from its status line or its move prompt. */
+export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'restore' | 'decline'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */

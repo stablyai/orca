@@ -206,16 +206,21 @@ function createHostDaemonClient(host: ProviderRelayHost, clientId = 'client-1') 
         case 'relayDetach':
           await host.detach(clientId, payload?.relayId, payload?.policy)
           return {}
-        case 'relayList':
+        case 'relayList': {
           listPayloads.push(payload)
+          const listed = host.list(
+            Array.isArray(payload?.relayIds) ? payload.relayIds : undefined,
+            payload?.chatKeys
+          )
           return {
-            ...host.list(
-              Array.isArray(payload?.relayIds) ? payload.relayIds : undefined,
-              payload?.chatKeys
-            ),
+            ...listed,
+            relays: advertiseClosesFinished
+              ? listed.relays
+              : listed.relays.map(({ outputEnded: _o, exitDelivered: _e, ...legacy }) => legacy),
             daemonInstance: activeInstance,
             ...(advertiseClosesFinished ? { closesFinishedRelays: true as const } : {})
           }
+        }
         default:
           return {}
       }
@@ -699,30 +704,37 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(host.list([relayId]).relays).toHaveLength(0)
   })
 
-  it('skips ACP version probes on refused unproven restarts, probes once recovered, and settles pre-outputEnded daemons', async () => {
+  it('preserves draining ACP tail on pre-outputEnded daemons, skips version probes until drained and proven closed, then settles and probes once', async () => {
     registerReattachableProviderRelayAgent('acp-opens-ended', {
       provider: 'acp',
       opensEnded: true
     })
     const chatKey = `chat-acp-version-${Date.now()}`
     chatKeys.push(chatKey)
-    const { dir, host, setAdvertiseClosesFinished } = await createTestHost({
+    let childStdout: PassThrough | null = null
+    const { dir, host, calls, setAdvertiseClosesFinished } = await createTestHost({
       prefix: 'orca-relay-acp-version-',
       closeResults: [
         { root: 'exited', tree: 'live' },
         { root: 'exited', tree: 'live' },
         { root: 'exited', tree: 'exited' }
       ],
-      keepStdoutOpenOnExit: true
+      keepStdoutOpenOnExit: true,
+      onCreated: (stdout) => {
+        childStdout = stdout
+      }
     })
-    // Simulate a pre-#56229 daemon that omits closesFinishedRelays and outputEnded.
+    // Simulate a surviving v67 (pre-#56229) daemon that omits closesFinishedRelays and outputEnded.
     setAdvertiseClosesFinished(false)
     const relayId = await spawnTestRelay(host, dir, chatKey, 'acp-opens-ended')
     await expect(host.close(relayId, undefined)).resolves.toBe(false)
 
     const record = relayedRecord(chatKey, relayId, 'acp', 'tok-acp-old')
+    installProviderRelayRunGate((key) =>
+      key === chatKey ? providerRelayRunLiveness(record, { fresh: true }) : Promise.resolve('gone')
+    )
     expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
-    expect(keptRunningProviderRelayPid(chatKey)).toBeNull()
+    expect(keptRunningProviderRelayPid(chatKey)).toBe(42_535)
     expect(providerRelayKeptFromLastRun(chatKey)).toBe(true)
 
     let versionReads = 0
@@ -731,6 +743,51 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
       return { version: '1.2.3' }
     }
     const spec = { agent: 'opencode', minimumVersions: [] }
+
+    // Before relayExit proves stdout ended on the v67 daemon: preflight must skip probing and MUST NOT close/delete the relay.
+    calls.length = 0
+    const skipped = await checkAcpLaunchVersion(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test checks version probe gating with minimal AcpLaunchSpec fields.
+      spec as never,
+      { command: '/usr/bin/acp', prefixArgs: [], cwd: dir, env: {}, chat: chatKey },
+      true,
+      probe
+    )
+    expect(skipped).toEqual({ status: 'unknown', version: null })
+    expect(versionReads).toBe(0)
+    expect(takeAcpKeptVersionSkip(chatKey)).toBe(true)
+    expect(calls).not.toContain('relayClose')
+    expect(host.list([relayId]).relays).toHaveLength(1)
+
+    // A final ACP line arrives while stdout is still draining; reattach replays it and observes relayExit once stdout ends.
+    childStdout!.write('{"type":"legacy-final-tail"}\n')
+    await turns()
+
+    calls.length = 0
+    const reattached = await launchRelayedProviderProcess(
+      { command: '/usr/bin/acp', args: [], cwd: dir },
+      { chatKey, markers: { agent: 'acp-opens-ended', markers: [] }, only: 'reattach' }
+    )
+    expect(reattached).not.toBeNull()
+    expect(calls).toContain('relayAttach')
+    expect(calls).not.toContain('relayClose')
+
+    const received: string[] = []
+    reattached!.child.stdout.on('data', (chunk: Buffer) => received.push(chunk.toString('utf8')))
+    reattached!.child.releaseOutput()
+    childStdout!.end()
+    await vi.waitFor(() => {
+      expect(received.join('')).toContain('{"type":"legacy-final-tail"}')
+      expect(host.list([relayId]).relays[0]).toMatchObject({
+        ackedSeq: 1,
+        attached: false
+      })
+    })
+
+    // After relayExit proved stdout ended and unread output is acked, the v67 relay is no longer attachable.
+    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
+    expect(keptRunningProviderRelayPid(chatKey)).toBeNull()
+    expect(providerRelayKeptFromLastRun(chatKey)).toBe(true)
 
     // While tree close is still unproven: checkAcpLaunchVersion refuses without spawning --version.
     await expect(
@@ -756,7 +813,35 @@ describe('ended kept-relay settlement across unproven close and recovery', () =>
     expect(checked.version).toBe('1.2.3')
     expect(versionReads).toBe(1)
     expect(takeAcpKeptVersionSkip(chatKey)).toBe(false)
-    expect(providerRelayKeptFromLastRun(chatKey)).toBe(false)
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
     expect(host.list([relayId]).relays).toHaveLength(0)
+    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('gone')
+  })
+
+  it('selects refusal reason from the single verification snapshot when saved info.exit was null', async () => {
+    registerReattachableProviderRelayAgent('claude-code', { provider: 'claude' })
+    const chatKey = `chat-verify-reason-${Date.now()}`
+    chatKeys.push(chatKey)
+    const { dir, host, client } = await createTestHost({
+      prefix: 'orca-relay-verify-reason-',
+      closeResults: [{ root: 'exited', tree: 'live' }]
+    })
+    const channel = providerRelayChannel(client)
+    const relayId = await spawnTestRelay(host, dir, chatKey)
+    const staleLiveInfo = host.list([relayId]).relays[0]
+    expect(staleLiveInfo.exit).toBeNull()
+    const staleRelay = { channel, info: staleLiveInfo, daemonInstance: INSTANCE }
+
+    // While verified live, attach failure reports attach-failed.
+    await expect(
+      settleEndedKeptProviderRelay(chatKey, staleRelay, { connected: true })
+    ).rejects.toMatchObject({ code: 'attach-failed' })
+
+    // Once the relay exits with unproven tree close, the same stale info reports tree-close-unproven.
+    await expect(host.close(relayId, undefined)).resolves.toBe(false)
+    expect(host.list([relayId]).relays[0]).toMatchObject({ treeCloseUnproven: true })
+    await expect(
+      settleEndedKeptProviderRelay(chatKey, staleRelay, { connected: true })
+    ).rejects.toMatchObject({ code: 'tree-close-unproven' })
   })
 })

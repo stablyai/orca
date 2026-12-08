@@ -110,9 +110,7 @@ export async function provisionEphemeralVmRuntime(
         orcaVersion: args.orcaVersion,
         instanceId: writeAhead.instanceId
       },
-      ...(args.extraEnv && Object.keys(args.extraEnv).length > 0
-        ? { env: { ...process.env, ...args.extraEnv } }
-        : {}),
+      ...(args.extraEnv && Object.keys(args.extraEnv).length > 0 ? { env: args.extraEnv } : {}),
       signal: args.signal,
       onSpawn: () => {
         writeAhead.launched = true
