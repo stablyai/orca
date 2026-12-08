@@ -308,7 +308,9 @@ orca events subscribe --terminal <handle> --json
 The command prints one JSON object per line until you press Ctrl+C. The first line is
 `{"type":"subscription_started"}`. Each `agent.status.changed` event has a `payload` with the
 workspace ID, terminal handle when known, state, and `receivedAt` (Unix milliseconds).
-The stream reports live terminal agent status only, not transcripts, native Chat sessions,
+Recognized live terminal titles can report `working`, `blocked`, or `waiting`; title-only
+observations do not prove completion. The stream reports live terminal agent status only,
+not transcripts, native Chat sessions,
 or terminal output. Use `--worktree` and `--terminal` separately or together to narrow the
 stream. Use an ID from `orca worktree list --json` or a handle from
 `orca terminal list --json`, on the same host.

@@ -1,7 +1,14 @@
 import { OrcaRuntimeWithEmitDaemonPtyTransientFact } from './terminal-transient-facts'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
-import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
+import {
+  classifyAgentTitle,
+  ptyTitleProvesAgentPresence
+} from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type {
+  RuntimePtyTitleTrackerEntry,
+  RuntimePtyWorktreeRecord
+} from '../records/runtime-terminal-state-records'
 import {
   type TerminalTitleFactMeta,
   createTerminalTitleTracker
@@ -16,6 +23,11 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
     normalizedTitle: string,
     meta?: TerminalTitleFactMeta
   ): boolean
+  protected abstract onLiveTitleAgentStatusChanged(
+    pty: RuntimePtyWorktreeRecord,
+    status: AgentStatus,
+    observedAt: number
+  ): void
   protected abstract confirmPtyAgentExit(ptyId: string, recoverCompletedHook?: boolean): void
   protected abstract classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
   protected abstract applyPtyProgramActivity(ptyId: string, activity: AgentStatus | null): void
@@ -103,8 +115,23 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
               ...(meta?.staleWorkingTitleClear ? { staleWorkingTitleClear: true } : {})
             })
           }
+          const trackedPty = this.ptysById.get(ptyId)
+          const previousStatus = trackedPty?.lastAgentStatus
           const changed = this.applyTrackedPtyTitle(ptyId, rawTitle, normalizedTitle, meta)
           const identityOnlyTitle = this.isLiveCursorNativeTitle(rawTitle, meta)
+          const currentStatus = trackedPty?.lastAgentStatus
+          if (
+            trackedPty &&
+            currentStatus &&
+            currentStatus !== previousStatus &&
+            live?.applyingChunk &&
+            !live.programActivity &&
+            !meta?.staleWorkingTitleClear &&
+            !identityOnlyTitle &&
+            ptyTitleProvesAgentPresence(trackedPty, rawTitle, classifyAgentTitle(rawTitle))
+          ) {
+            this.onLiveTitleAgentStatusChanged(trackedPty, currentStatus, nowMs)
+          }
           const tracksReplicatedStatus =
             live?.applyingChunk === true && this.mobileSessionTabListeners.size > 0
           const titleStatus = tracksReplicatedStatus

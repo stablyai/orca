@@ -18,6 +18,13 @@ const AgentStatusEventRecordSchema = lazyZodSchema(() =>
 )
 
 export const AgentStatusEventStartSchema = lazyZodSchema(() =>
+  z.object({
+    worktree: z.string().trim().min(1).max(2048).optional(),
+    terminal: z.string().trim().min(1).max(512).optional()
+  })
+)
+
+export const AgentStatusEventSubscriptionSchema = lazyZodSchema(() =>
   z.object({ subscriptionId: z.uuid() })
 )
 

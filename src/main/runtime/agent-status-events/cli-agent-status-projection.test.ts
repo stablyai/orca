@@ -53,3 +53,38 @@ it('forwards only live owner terminal status metadata, not internal hook fields'
     agentStatusEvents.clear()
   }
 })
+
+it('matches WSL relay events to the local workspace without mixing SSH events', async () => {
+  const agentStatusEvents = new AgentStatusSubscriptions()
+  const workspaceId = 'repo::/workspace'
+  const local = agentStatusEvents.start('local-cli', {
+    workspace: { key: workspaceId, connectionId: null }
+  })
+  const ssh = agentStatusEvents.start('local-cli', {
+    workspace: { key: workspaceId, connectionId: 'ssh-fixture' }
+  })
+  const runtime = { agentStatusEvents, getTerminalHandleForPaneKey: () => 'term_owner' }
+  const row: EnrichedAgentHookEventPayload = {
+    paneKey: 'fixture-pane',
+    worktreeId: workspaceId,
+    connectionId: null,
+    receivedAt: 20,
+    stateStartedAt: 20,
+    payload: { state: 'waiting' }
+  }
+  try {
+    forwardCliAgentStatus(runtime, { ...row, connectionId: 'wsl:Ubuntu', receivedAt: 21 })
+    forwardCliAgentStatus(runtime, { ...row, connectionId: 'ssh-fixture', receivedAt: 22 })
+    forwardCliAgentStatus(runtime, row)
+    const localEvents = await agentStatusEvents.read('local-cli', local)
+    const sshEvents = await agentStatusEvents.read('local-cli', ssh)
+    expect(
+      localEvents.kind === 'events' && localEvents.events.map((e) => e.payload.receivedAt)
+    ).toEqual([21, 20])
+    expect(
+      sshEvents.kind === 'events' && sshEvents.events.map((e) => e.payload.receivedAt)
+    ).toEqual([22])
+  } finally {
+    agentStatusEvents.clear()
+  }
+})

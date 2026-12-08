@@ -1,7 +1,7 @@
 import {
   AGENT_STATUS_EVENT_TYPE,
   AgentStatusEventBatchSchema,
-  AgentStatusEventStartSchema,
+  AgentStatusEventSubscriptionSchema,
   type AgentStatusEventBatch,
   type AgentStatusEventRecord
 } from '../../shared/rpc-contract/events/agent-status-events'
@@ -64,7 +64,7 @@ const subscribe: CommandHandler = async ({ client, flags, json }) => {
       worktree,
       terminal
     })
-    const start = AgentStatusEventStartSchema.safeParse(result)
+    const start = AgentStatusEventSubscriptionSchema.safeParse(result)
     if (!start.success) {
       throw new RuntimeClientError('invalid_response', 'The host returned an invalid subscription.')
     }

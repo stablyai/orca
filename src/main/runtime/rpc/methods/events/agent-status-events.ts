@@ -1,7 +1,9 @@
-import { z } from 'zod'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 import { resolveCliAgentStatusFilter } from '../../../agent-status-events/cli-agent-status-filter'
-import { AgentStatusEventStartSchema } from '../../../../../shared/rpc-contract/events/agent-status-events'
+import {
+  AgentStatusEventStartSchema,
+  AgentStatusEventSubscriptionSchema
+} from '../../../../../shared/rpc-contract/events/agent-status-events'
 
 function cliCallerKey({ caller, callerScope, clientKind, plugin }: RpcContext): string {
   if (
@@ -31,10 +33,7 @@ export const AGENT_STATUS_EVENT_METHODS = [
   defineMethod({
     name: 'events.agentStatusStart',
     ...notShared('workspace'),
-    params: z.object({
-      worktree: z.string().trim().min(1).max(2048).optional(),
-      terminal: z.string().trim().min(1).max(512).optional()
-    }),
+    params: AgentStatusEventStartSchema,
     handler: async (params, context) => {
       const callerKey = cliCallerKey(context)
       const filter = await resolveCliAgentStatusFilter(context.runtime, params)
@@ -44,7 +43,7 @@ export const AGENT_STATUS_EVENT_METHODS = [
   defineMethod({
     name: 'events.agentStatusRead',
     ...notShared('workspace'),
-    params: AgentStatusEventStartSchema,
+    params: AgentStatusEventSubscriptionSchema,
     handler: (params, context) =>
       context.runtime.agentStatusEvents.read(
         cliCallerKey(context),
@@ -55,7 +54,7 @@ export const AGENT_STATUS_EVENT_METHODS = [
   defineMethod({
     name: 'events.agentStatusStop',
     ...notShared('workspace'),
-    params: AgentStatusEventStartSchema,
+    params: AgentStatusEventSubscriptionSchema,
     handler: (params, context) => {
       context.runtime.agentStatusEvents.stop(cliCallerKey(context), params.subscriptionId)
       return { stopped: true }
