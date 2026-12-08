@@ -161,6 +161,7 @@ function WorkspaceOptionsContent({
         newCardStyle: view.newCardStyle,
         hasRemoteHosts: model.hostFilter.hasRemote,
         projectCount: model.uniqueRepos.length,
+        hasProjectFilter: view.filters.filterRepoIds.length > 0,
         mayHaveServerHosts: model.mayHaveServerHosts
       })
     )
