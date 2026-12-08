@@ -8,7 +8,7 @@ import { PLUGIN_PANEL_ICONS } from './plugin-panel-contribution'
 
 /** First release that reads `contributes.statusBarItems` and `statusBar.update`. */
 export const PLUGIN_STATUS_BAR_SINCE = '1.4.248'
-export const PLUGIN_STATUS_BAR_ALIGNMENT_SINCE = '1.4.287'
+export const PLUGIN_STATUS_BAR_ALIGNMENT_SINCE = '1.4.300'
 export const PLUGIN_STATUS_BAR_ITEM_ALIGNMENTS = ['left', 'right'] as const
 export type PluginStatusBarItemAlignment = (typeof PLUGIN_STATUS_BAR_ITEM_ALIGNMENTS)[number]
 export const PLUGIN_STATUS_BAR_ITEM_LIMIT = 8

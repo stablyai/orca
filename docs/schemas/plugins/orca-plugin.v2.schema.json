@@ -1598,7 +1598,7 @@
         },
         "alignment": {
           "description": "Side of the status bar the item appears on. Defaults to `right`.",
-          "x-orca-since": "1.4.287",
+          "x-orca-since": "1.4.300",
           "examples": [
             "left"
           ],

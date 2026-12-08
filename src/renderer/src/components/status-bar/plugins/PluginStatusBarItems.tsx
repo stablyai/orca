@@ -103,12 +103,13 @@ export function PluginStatusBarItems({
   const segments = visibleItems.map((item) => <PluginStatusBarItem key={item.key} item={item} />)
   if (alignment === 'left') {
     return (
+      // Why: gives way before right-side segments once usage reaches its floor; inner end padding stands in for the row gap.
       <div
         ref={attachSidewaysWheel}
         data-plugin-status-bar-group="left"
-        className="-me-4 flex min-w-0 max-w-[35%] shrink-[999] items-center self-stretch overflow-x-auto scrollbar-none"
+        className="-ms-1 -me-4 flex min-w-0 max-w-[35%] shrink-[999] items-center self-stretch overflow-x-auto scrollbar-none"
       >
-        <div className="flex w-max items-center gap-3 pe-4">{segments}</div>
+        <div className="flex w-max items-center gap-3 ps-1 pe-4">{segments}</div>
       </div>
     )
   }

@@ -210,17 +210,15 @@ describe('catalog update approval', () => {
     const before = withItems({}, {})
     const displayOnly = withItems(
       { title: 'Grid style', description: 'Shown grid', enumLabels: ['A', 'B'], placeholder: 'a' },
-      { text: 'Display mode', tooltip: 'Mode label', icon: 'bell', tone: 'warning' }
+      {
+        text: 'Display mode',
+        tooltip: 'Mode label',
+        icon: 'bell',
+        tone: 'warning',
+        alignment: 'left'
+      }
     )
     expect((await runUpdate({ before, after: displayOnly })).outcome).toMatchObject({
-      needsReview: false
-    })
-    const alignedItem = { ...before.contributes.statusBarItems[0], alignment: 'left' as const }
-    const placementOnly = {
-      ...before,
-      contributes: { ...before.contributes, statusBarItems: [alignedItem] }
-    }
-    expect((await runUpdate({ before, after: placementOnly })).outcome).toMatchObject({
       needsReview: false
     })
     for (const after of [

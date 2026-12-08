@@ -52,6 +52,7 @@ export function collectPluginStatusBarItems(
   overrides: PluginStatusBarOverrides,
   t?: Translate
 ): ActivePluginStatusBarItem[] {
+  let names: ReadonlyMap<string, string> | undefined
   return plugins.filter(isLivePlugin).flatMap((plugin) =>
     (plugin.statusBarItems ?? []).flatMap((declared) => {
       const item = { ...declared, ...overrides[plugin.pluginKey]?.[declared.id] }
@@ -59,8 +60,8 @@ export function collectPluginStatusBarItems(
         return []
       }
       const command = plugin.commands.find((candidate) => candidate.id === declared.command)
-      const names = installedPluginDisplayNames(plugins, t)
-      const pluginName = names.get(plugin.pluginKey) ?? plugin.name
+      const pluginNames = (names ??= installedPluginDisplayNames(plugins, t))
+      const pluginName = pluginNames.get(plugin.pluginKey) ?? plugin.name
       return [
         {
           key: `${plugin.pluginKey}/${declared.id}`,
@@ -70,7 +71,7 @@ export function collectPluginStatusBarItems(
           alignment: declared.alignment ?? 'right',
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
-          command: command ? fromPlugin(plugin, command, names) : null
+          command: command ? fromPlugin(plugin, command, pluginNames) : null
         }
       ]
     })
