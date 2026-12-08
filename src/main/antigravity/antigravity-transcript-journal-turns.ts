@@ -54,7 +54,6 @@ type JournalTurnBuilder = {
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
-  steerOnly?: boolean
 }
 
 function isFoldableSelfOpenedTurn(
@@ -213,11 +212,7 @@ export async function buildAntigravityJournalTurns(input: {
         endPosition: associated
           ? maxJournalPosition(item, associated)
           : positionOfJournalItem(item),
-        turnItemIds: new Set<string>(associated ? [associated.itemId] : []),
-        steerOnly:
-          !associated &&
-          scopedCandidate?.userItemId !== undefined &&
-          scopedCandidate.userItemId !== scopedCandidate.itemId
+        turnItemIds: new Set<string>(associated ? [associated.itemId] : [])
       }
       builders.push(entry)
       if (associated) {
@@ -293,8 +288,7 @@ export async function buildAntigravityJournalTurns(input: {
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,
           startPosition: entry.startPosition,
           endPosition: entry.endPosition,
-          turnItemIds: entry.turnItemIds,
-          steerOnly: entry.steerOnly === true
+          turnItemIds: entry.turnItemIds
         }
       })
   }

@@ -44,7 +44,7 @@ export type AntigravityJournalView = {
   hasPriorConversation: boolean
   conversationFloorPosition: PositionedJournalItem | null
   queuedSubmissionIds: ReadonlySet<string>
-  journalTurns: readonly AntigravityJournalTurn[]
+  journalTurns: AntigravityJournalTurn[]
   keptStepRevisions: ReadonlyMap<string, { revision: number; bodyDigest: string }>
 }
 
