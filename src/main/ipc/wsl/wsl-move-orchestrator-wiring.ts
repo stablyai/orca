@@ -15,6 +15,7 @@ import {
 } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { movedWslDistros, releaseWslMovesForNewHostNow } from './wsl-move-new-host-wiring'
 import { moveProjectsToWslHost } from '../../persistence/moving-wsl-projects/wsl-move-driver'
 import { previewWslMove } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-preview'
 import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
@@ -167,6 +168,8 @@ function createOrchestrator(
       )
     },
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
+    movedDistros: () => movedWslDistros(userDataPath),
+    releaseForNewHost: (distro) => releaseWslMovesForNewHostNow(userDataPath, distro, driverDeps),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
     load: sidecar.load,
@@ -264,6 +267,10 @@ export function registerWslMoveOrchestrator(
     (created) => {
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
       publish(created.list(), created.choicesLoaded)
+      // A distro replaced while Orca was closed is offered now, from the registry alone.
+      void created
+        .recheckMovedDistros()
+        .catch((error: unknown) => console.warn('[wsl-move] Could not check moved distros', error))
       followWslMovedHostHealth(app.getPath('userData'))
       // A Remove is the user declining the host; only their own Add (or Retry) takes it back.
       onWslHostUserAction(async ({ kind, distro }) =>

@@ -113,7 +113,10 @@ describe('Stage 2 automatic moves', () => {
       vi.mocked(ports.checkMovedDistro).mockImplementation(async () => verdict)
       await orchestrator.userAction('Ubuntu', action)
       await orchestrator.trigger('Ubuntu', 'connect')
-      expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-gone' })
+      // A decline outlives the distro going; Not now lives on as the answer.
+      expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject(
+        action === 'decline' ? kept : { kind: 'distro-gone' }
+      )
       verdict = 'present'
       await orchestrator.trigger('Ubuntu', 'connect')
       await orchestrator.trigger('Ubuntu', 'project-opened')

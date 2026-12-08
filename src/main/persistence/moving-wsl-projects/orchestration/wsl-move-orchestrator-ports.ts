@@ -5,6 +5,7 @@ import type {
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
@@ -69,6 +70,10 @@ export type WslMoveOrchestratorPorts = {
   finishedMove: (distro: string) => WslMoveFinishedMove | null
   /** R38: reads the registry; never boots the distro. */
   checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
+  /** Distros with a finished move in the journal, for the startup R38 check. */
+  movedDistros: () => readonly string[]
+  /** R38 Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */
+  releaseForNewHost: (distro: string) => Promise<WslMoveNewHostRelease>
   load: () => WslMoveOrchestratorLoad
   /** Throws on failure; never called before a load succeeded. */
   save: (

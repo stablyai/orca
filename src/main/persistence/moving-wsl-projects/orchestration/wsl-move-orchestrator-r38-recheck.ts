@@ -1,0 +1,43 @@
+/**
+ * R38 at startup, from the registry alone: with every project moved, nothing opens a bridge
+ * project and a stopped distro's host never turns ready, so a replacement made while Orca was
+ * closed would go unseen. Reads the registry only; never connects or boots anything.
+ */
+import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  applyWslMovedDistroVerdict,
+  type WslMovedDistroVerdict
+} from './wsl-move-orchestrator-external-transitions'
+import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
+import { readWslMoveFinishedMove, wslMoveAcceptedFinishedMove } from './wsl-move-orchestrator-step'
+
+export async function recheckWslMovedDistros(input: {
+  ports: Pick<WslMoveOrchestratorPorts, 'finishedMove' | 'checkMovedDistro' | 'now'>
+  distros: readonly string[]
+  mayCheck: (key: string) => boolean
+  recordFor: (key: string, distro: string) => WslMoveOrchestratorRecord
+  changedUnder: (key: string, seen: WslMoveOrchestratorRecord) => boolean
+  commit: (key: string, next: WslMoveOrchestratorRecord) => void
+}): Promise<void> {
+  const { ports } = input
+  for (const distro of input.distros) {
+    const key = wslMoveJournalKey(distro)
+    if (!input.mayCheck(key)) {
+      continue
+    }
+    const finished = readWslMoveFinishedMove(ports, distro)
+    if (!finished || finished === 'unknown') {
+      continue
+    }
+    const seen = input.recordFor(key, distro)
+    const verdict = await ports
+      .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(seen, finished))
+      .catch((): WslMovedDistroVerdict => 'unknown')
+    const next = applyWslMovedDistroVerdict(seen, verdict, ports.now())
+    // Unchanged records are not written: a distro with no record keeps none.
+    if (next !== seen && input.mayCheck(key) && !input.changedUnder(key, seen)) {
+      input.commit(key, next)
+    }
+  }
+}

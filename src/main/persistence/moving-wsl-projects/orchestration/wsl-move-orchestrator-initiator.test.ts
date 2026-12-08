@@ -86,7 +86,7 @@ describe("the orchestrator's move initiator", () => {
     expect(vi.mocked(ports.start).mock.calls.map((call) => call[3])).toEqual(['user'])
   })
   // #60251 follow-up: the comparison must see the answer, or a Retry that clears it is dropped.
-  it('lets a Retry on the new host clear the answer while busy, so the next wake resumes the move', async () => {
+  it('keeps the answer through a deferred Move to the new host, and the next wake resumes it as the user’s', async () => {
     const { ports, orchestrator } = adopting(
       { kind: 'distro-replaced' },
       { answer: { choice: 'not-asked' } }
@@ -97,11 +97,12 @@ describe("the orchestrator's move initiator", () => {
     await orchestrator.userAction('Ubuntu', 'retry')
     await orchestrator.whenIdle()
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('deferred')
-    expect(orchestrator.list()[0]?.answer).toBeNull()
+    expect(orchestrator.list()[0]?.answer).toEqual({ choice: 'not-asked' })
 
     await orchestrator.trigger('Ubuntu', 'connect')
     await orchestrator.whenIdle()
     expect(vi.mocked(ports.start).mock.calls.map((call) => call[3])).toEqual(['user'])
+    expect(orchestrator.list()[0]?.answer).toBeNull()
   })
   // Real flows always change userAsked alongside the answer, so the answer is checked on its own here.
   it('treats a record whose answer alone changed as a new decision', () => {

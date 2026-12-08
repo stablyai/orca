@@ -154,7 +154,8 @@ export function mayStartWslMove(
     return state.kind !== 'distro-gone'
   }
   // Stage 2 moves only distros that never answered the prompt, whatever state they reached since.
-  if (wslMoveOrchestratorAnswerOf(record)) {
+  // A wake may still resume the user's own Move to a new host, which keeps the answer until it starts.
+  if (wslMoveOrchestratorAnswerOf(record) && !record.userAsked) {
     return false
   }
   switch (state.kind) {

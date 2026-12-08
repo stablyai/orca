@@ -31,6 +31,7 @@ import {
 } from './orchestration/wsl-move-orchestrator-external-transitions'
 import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrator-sidecar'
 import { pruneWslMoveOrchestratorRecords } from './orchestration/wsl-move-orchestrator-prune'
+import { recheckWslMovedDistros } from './orchestration/wsl-move-orchestrator-r38-recheck'
 
 /** A project opened again within this window does not read the running distros again. */
 export const WSL_MOVE_ORCHESTRATOR_PROJECT_OPENED_THROTTLE_MS = 60_000
@@ -39,6 +40,8 @@ export class WslMoveOrchestrator {
   private readonly records = new Map<string, WslMoveOrchestratorRecord>()
   private readonly sidecar: WslMoveOrchestratorSidecar
   private readonly busy = new Set<string>()
+  /** Distros whose next user step is a Move to a replaced distro's host. */
+  private readonly newHostMoves = new Set<string>()
   private readonly timers = new Map<string, () => void>()
   private readonly projectOpenedAt = new Map<string, number>()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
@@ -245,6 +248,9 @@ export class WslMoveOrchestrator {
     if (this.busy.has(key) && action !== 'not-now' && action !== 'decline') {
       return { record: current }
     }
+    if (action === 'retry' && current.state.kind === 'distro-replaced') {
+      this.newHostMoves.add(key)
+    }
     const act = (record: WslMoveOrchestratorRecord) =>
       applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion)
     this.commit(key, 'user', act(current), undefined, act)
@@ -253,6 +259,23 @@ export class WslMoveOrchestrator {
       void this.trigger(distro, 'user')
     }
     return { record: this.recordFor(key, distro) }
+  }
+
+  /** Startup R38, from the registry alone: a moved distro replaced while Orca was closed is offered. */
+  async recheckMovedDistros(): Promise<void> {
+    this.retryLoad()
+    await recheckWslMovedDistros({
+      ports: this.ports,
+      distros: this.ports.movedDistros(),
+      mayCheck: (key) =>
+        this.choicesLoaded &&
+        !this.disposed &&
+        !this.busy.has(key) &&
+        !this.sidecar.holdsAutomaticSteps(key),
+      recordFor: (key, distro) => this.recordFor(key, distro),
+      changedUnder: (key, seen) => this.changedUnder(key, seen),
+      commit: (key, next) => this.commit(key, 'startup', next)
+    })
   }
 
   dispose(): void {
@@ -284,6 +307,7 @@ export class WslMoveOrchestrator {
       {
         ports: this.ports,
         record: this.recordFor(key, distro),
+        newHost: trigger === 'user' && this.newHostMoves.delete(key),
         changedUnder: (seen) => this.changedUnder(key, seen),
         commit: (next, cause) => this.commit(key, trigger, next, cause)
       },

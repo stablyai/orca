@@ -13,10 +13,6 @@ import type {
   WslMoveRecordStoreRewrittenResult
 } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 import type {
-  WslMovedProjectKind,
-  WslMoveUseLocallyResult
-} from '../../../shared/wsl-move/wsl-moved-project'
-import type {
   WslMoveWorktreeRepairRequest,
   WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
@@ -44,13 +40,6 @@ export type WslMoveApi = {
   recordStoreRewritten: (
     request: WslMoveRecordStoreRewrittenRequest
   ) => Promise<WslMoveRecordStoreRewrittenResult>
-  /** Retired ("Use on this computer again"): main always refuses with `retired`. */
-  useProjectHereAgain: (project: {
-    kind: WslMovedProjectKind
-    id: string
-    /** Workspaces with unsaved files; main refuses if the move brings any of them back. */
-    unsavedWorkspaceIds?: string[]
-  }) => Promise<WslMoveUseLocallyResult>
   /** The WSL host's Git repairs a repo's Git-for-Windows worktree links; never starts the distro. */
   repairWindowsGitWorktrees: (
     request: WslMoveWorktreeRepairRequest
@@ -90,7 +79,6 @@ export const wslMoveApi: WslMoveApi = {
   },
   listPendingRendererRewrites: () => ipcRenderer.invoke('wslMove:listPendingRendererRewrites'),
   recordStoreRewritten: (request) => ipcRenderer.invoke('wslMove:recordStoreRewritten', request),
-  useProjectHereAgain: (project) => ipcRenderer.invoke('wslMove:useProjectHereAgain', project),
   repairWindowsGitWorktrees: (request) =>
     ipcRenderer.invoke('wslMove:repairWindowsGitWorktrees', request),
   listOrchestrator: () => ipcRenderer.invoke('wslMoveOrchestrator:list'),

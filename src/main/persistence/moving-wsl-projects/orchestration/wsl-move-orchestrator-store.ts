@@ -104,7 +104,11 @@ const recordSchema = lazyZodSchema(() =>
       .optional()
       .catch(undefined),
     // Telemetry only; lenient, so a bad value reads as absent rather than dropping the record.
-    userAsked: z.literal(true).optional().catch(undefined)
+    userAsked: z.literal(true).optional().catch(undefined),
+    acceptedDistro: z
+      .object({ migrationId: z.string(), distroGuid: z.string() })
+      .optional()
+      .catch(undefined)
   })
 )
 

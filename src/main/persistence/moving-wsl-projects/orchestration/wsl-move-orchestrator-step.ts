@@ -12,7 +12,10 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import {
+  applyWslMoveNewHostAccepted,
+  applyWslMoveNewHostRefused,
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
@@ -35,6 +38,8 @@ export type WslMoveOrchestratorStepContext = {
   record: WslMoveOrchestratorRecord
   /** True when the stored record is no longer `seen`. */
   changedUnder: (seen: WslMoveOrchestratorRecord) => boolean
+  /** The user's Move from `distro-replaced`: the old moves are released before the preview. */
+  newHost?: boolean
   /** Stores the record and returns the one now stored. */
   commit: (
     next: WslMoveOrchestratorRecord,
@@ -52,6 +57,17 @@ export function readWslMoveFinishedMove(
   } catch {
     return 'unknown'
   }
+}
+
+/** The finished move as R38 checks it: a new GUID the user's Move accepted counts as its own. */
+export function wslMoveAcceptedFinishedMove(
+  record: WslMoveOrchestratorRecord,
+  finished: WslMoveFinishedMove
+): WslMoveFinishedMove {
+  const accepted = record.acceptedDistro
+  return accepted?.migrationId === finished.migrationId
+    ? { ...finished, distroGuid: accepted.distroGuid }
+    : finished
 }
 
 /** A port that throws is a transient failure, never a lost record. */
@@ -115,14 +131,34 @@ export async function runWslMoveOrchestratorStep(
   if (finished === 'unknown') {
     return
   }
-  if (finished) {
+  // The user's Move to a replaced distro's host already answered R38: it goes ahead.
+  if (finished && !context.newHost) {
     const verdict = await ports
-      .checkMovedDistro(distro, finished)
+      .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(record, finished))
       .catch((): WslMovedDistroVerdict => 'unknown')
     if (changedUnder(record)) {
       return
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
+  }
+  if (finished && trigger === 'user' && context.newHost) {
+    const release = await ports
+      .releaseForNewHost(distro)
+      .catch((error: unknown): WslMoveNewHostRelease => ({
+        kind: 'failed',
+        detail: error instanceof Error ? error.message : 'release_failed'
+      }))
+    if (changedUnder(record)) {
+      return
+    }
+    if (release.kind !== 'released') {
+      commit(
+        release.kind === 'held'
+          ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, now())
+          : applyWslMoveNewHostRefused(record, now())
+      )
+      return
+    }
   }
   // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
   if (trigger !== 'user' && !ports.autoMovesBridgeProjects()) {
@@ -150,7 +186,12 @@ export async function runWslMoveOrchestratorStep(
   if (changedUnder(record)) {
     return
   }
-  record = commit(apply(record, preview), preview)
+  const previewed = apply(record, preview)
+  // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
+  record = commit(
+    previewed.state.kind === 'moving' ? { ...previewed, answer: null } : previewed,
+    preview
+  )
   if (record.state.kind !== 'moving') {
     return
   }

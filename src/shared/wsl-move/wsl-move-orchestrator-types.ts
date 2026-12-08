@@ -71,8 +71,9 @@ export type WslMoveOrchestratorState =
   /** R38: a finished move's distro is registered under neither its name nor its recorded GUID. */
   | { kind: 'distro-gone' }
   /**
-   * R38: a distro was registered again under the gone one's name. The user moves to its new host
-   * or removes the host; nothing is restored. Older builds' `restore-offered` is read as this.
+   * R38: the distro's name is registered under a new GUID (replaced, or restored from a backup).
+   * Only the user's Move or Remove settles it; nothing is restored and nothing starts on its own.
+   * Older builds' `restore-offered` is read as this.
    */
   | { kind: 'distro-replaced' }
 
@@ -96,6 +97,11 @@ export type WslMoveOrchestratorRecord = {
   answer?: WslMoveOrchestratorAnswer | null
   /** The user's Retry asked for this move; a later wake that resumes it still starts it as theirs. */
   userAsked?: true
+  /**
+   * R38: the user's Move found the replaced distro's host already holding the finished move's
+   * projects, so its GUID counts as that move's distro from then on.
+   */
+  acceptedDistro?: { migrationId: string; distroGuid: string }
 }
 
 export type WslMoveOrchestratorAnswer =

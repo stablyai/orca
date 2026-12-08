@@ -64,7 +64,7 @@ function retryLabel(
     return t('wslMove.orchestrator.move', 'Move')
   }
   if (kind === 'distro-replaced') {
-    return t('wslMove.orchestrator.moveToNewHost', 'Move to new host')
+    return t('wslMove.orchestrator.moveToHost', 'Move to host')
   }
   return kind === 'declined'
     ? t('wslMove.orchestrator.moveAgain', 'Move again')
@@ -124,7 +124,13 @@ export function WslMoveOrchestratorStatusLine({
             </Button>
           )}
           {line.kind === 'distro-gone' || line.kind === 'distro-replaced' ? (
-            <Button type="button" size="xs" variant="outline" onClick={onRemoveHost}>
+            // Secondary beside Move: a restored distro's host may be working fine.
+            <Button
+              type="button"
+              size="xs"
+              variant={line.kind === 'distro-gone' ? 'outline' : 'ghost'}
+              onClick={onRemoveHost}
+            >
               {t('wslMove.orchestrator.removeHost', 'Remove host…')}
             </Button>
           ) : null}

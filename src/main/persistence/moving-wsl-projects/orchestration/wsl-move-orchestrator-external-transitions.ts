@@ -38,7 +38,7 @@ export type WslMovedDistroVerdict =
   | 'present'
   /** Neither its name nor its recorded GUID is registered. */
   | 'gone'
-  /** Only its name is registered, under a new GUID: a reinstall, or a re-import of the same files. */
+  /** Only its name is registered, under a new GUID: a reinstall, or a backup restored. */
   | 'replaced'
   /** The registry or host could not be read, or only the GUID differs; nothing is concluded. */
   | 'unknown'
@@ -50,20 +50,55 @@ export function applyWslMovedDistroVerdict(
 ): WslMoveOrchestratorRecord {
   switch (verdict) {
     case 'gone':
-      return keepingAnswer(record, { kind: 'distro-gone' }, now)
+      // A decline is the user's; the distro going and coming back must not undo it.
+      return isDeclined(record) ? record : keepingAnswer(record, { kind: 'distro-gone' }, now)
     case 'replaced':
-      // Only after it was gone: a re-import of a distro that never went keeps working as it was.
-      return wasGone(record) ? keepingAnswer(record, { kind: 'distro-replaced' }, now) : record
+      return SETTLED_KINDS.has(record.state.kind)
+        ? keepingAnswer(record, { kind: 'distro-replaced' }, now)
+        : record
     case 'present':
-      // The very distro the projects moved into is back.
-      return wasGone(record) ? freed(record, now) : record
+      // The very distro the projects moved into is back; a replacement waits for the user.
+      return record.state.kind === 'distro-gone' ? freed(record, now) : record
     case 'unknown':
       return record
   }
 }
 
-function wasGone(record: WslMoveOrchestratorRecord): boolean {
-  return record.state.kind === 'distro-gone' || record.state.kind === 'distro-replaced'
+// No move in flight and no choice of the user's to keep: a new GUID can be offered.
+const SETTLED_KINDS = new Set<WslMoveOrchestratorState['kind']>([
+  'idle',
+  'pending',
+  'done',
+  'distro-gone',
+  'distro-replaced'
+])
+
+function isDeclined(record: WslMoveOrchestratorRecord): boolean {
+  const { state } = record
+  return (
+    state.kind === 'parked' && (state.reason === 'declined' || state.reason === 'removal-pending')
+  )
+}
+
+/** The user's Move found the replaced distro's host holding every moved project: it is theirs now. */
+export function applyWslMoveNewHostAccepted(
+  record: WslMoveOrchestratorRecord,
+  finished: { migrationId: string },
+  distroGuid: string | undefined,
+  now: number
+): WslMoveOrchestratorRecord {
+  return {
+    ...keepingAnswer(record, { kind: 'done', migrationId: finished.migrationId }, now),
+    ...(distroGuid ? { acceptedDistro: { migrationId: finished.migrationId, distroGuid } } : {})
+  }
+}
+
+/** The new host could not be read for the user's Move: the offer stands. */
+export function applyWslMoveNewHostRefused(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
+  return keepingAnswer(record, { kind: 'distro-replaced' }, now)
 }
 
 /** The record after a user action. */
@@ -88,11 +123,15 @@ export function applyWslMoveUserAction(
   if (action === 'decline') {
     return applyWslMoveReleasedByUser(record, now, 'not-asked')
   }
-  // Retry is the user's own Move: it takes the answer back and asks for this move.
+  // Retry is the user's own Move: it asks for this move and takes the answer back. A Move to a
+  // replaced distro's host keeps the answer until a move really starts: it may find nothing to move.
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
     appVersion,
-    answer: null,
+    answer:
+      record.state.kind === 'distro-replaced'
+        ? (wslMoveOrchestratorAnswerOf(record) ?? null)
+        : null,
     userAsked: true
   })
 }
