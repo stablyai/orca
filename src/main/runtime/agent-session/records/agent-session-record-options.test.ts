@@ -20,14 +20,14 @@ it('keeps the picked model through a usage-limit fallback, and lets a pick made 
   expect(fallen?.options).toEqual({ model: 'fable', effort: 'high' })
   expect(fallen && activeChatModelFallback(fallen)).toEqual(fallback)
 
-  const pick = (key: string, value: string) =>
-    pickAgentSessionOption(fallen!, {
+  const pick = (key: string, value: string, record = fallen!, now = 9) =>
+    pickAgentSessionOption(record, {
       sessionId: 'chat',
       fence: 1,
       key,
       value,
       models: undefined,
-      now: 9
+      now
     })
   expect(pick('effort', 'low').modelFallback).toEqual(fallback)
   expect(pick('model', 'sonnet').modelFallback).toBeUndefined()
@@ -36,6 +36,11 @@ it('keeps the picked model through a usage-limit fallback, and lets a pick made 
   expect(repicked.modelFallback).toBeUndefined()
   expect(
     markAgentSessionModelFallback(repicked, { ...begin, unchangedSince: fallen!.updatedAt })
+  ).toBeNull()
+  // Also when that pick lands in the same millisecond as the write before it.
+  const sameTick = pick('model', 'fable', picked, picked.updatedAt)
+  expect(
+    markAgentSessionModelFallback(sameTick, { ...begin, unchangedSince: picked.updatedAt })
   ).toBeNull()
 
   const end = { kind: 'model-fallback-end' as const, now: 12 }

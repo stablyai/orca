@@ -53,6 +53,7 @@ function beginAccountSwitch(
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
   const markModelFallback = switchModelFallbackMarker(store, context.now, warn)
   return (running: () => boolean, cancelling: (id: string, cut: HostUsageLimitCut) => boolean) => {
+    void markModelFallback.settle()
     const active = () => running() && auto?.isAccountSwitchingEnabled?.() === true
     if (!auto?.automaticSwitchAdapters?.size || !active()) {
       return

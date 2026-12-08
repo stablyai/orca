@@ -46,9 +46,10 @@ export function pickAgentSessionOption(
   if (key !== 'model') {
     return picked
   }
-  // A model pick is the person's choice: it ends any fallback Orca made.
+  // A model pick is the person's choice: it ends any fallback Orca made, and reads as a change
+  // even within the millisecond of the last one.
   const { modelFallback: _fallback, ...rest } = picked
-  return rest
+  return { ...rest, updatedAt: Math.max(picked.updatedAt, record.updatedAt + 1) }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */
