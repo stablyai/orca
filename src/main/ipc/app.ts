@@ -13,9 +13,17 @@ import {
   relaunchApp,
   runBeforeRelaunchCleanup
 } from '../startup/quit/app-relaunch'
+import {
+  isInstalledBundleReplaced,
+  recordLaunchBundleIdentity
+} from '../startup/quit/installed-bundle-replacement'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { isTrustedUIRenderer } from './ui'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
+import {
+  isOrcaAppWindowRenderer,
+  routeAppRestartRequest
+} from './renderer-requests/app-restart-request'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { getDevInstanceIdentity } from '../startup/profile-startup/dev-instance-identity'
@@ -122,6 +130,7 @@ function resolveDevFeatureWallAssetDir(): string {
 }
 
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
+  recordLaunchBundleIdentity()
   if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
     ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
       if (
@@ -266,9 +275,17 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     }, 150)
   })
 
+  ipcMain.handle(
+    'app:isInstalledBundleReplaced',
+    (event) => isOrcaAppWindowRenderer(event.sender) && isInstalledBundleReplaced()
+  )
+
   ipcMain.handle('app:quit', (event) => handleAppQuitRequest(event, () => options.onQuit?.()))
 
-  ipcMain.handle('app:restart', async () => {
+  ipcMain.handle('app:restart', async (event) => {
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
     // Normal quit flushes daemon checkpoints and telemetry.
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()

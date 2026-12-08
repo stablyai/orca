@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
@@ -51,6 +52,19 @@ function OwnToolRow(props: {
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
   const other = problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
   const otherText = botToolProblemText(other, t)
+  const signInPicker =
+    !keyFix && signIn.action?.choices ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={botToolTitle(tool.name)}
+        label={signIn.action.label}
+        choices={signIn.action.choices}
+        onChoose={signIn.action.run}
+        size="xs"
+        className="relative w-auto"
+        disabled={busy || signIn.action.busy}
+      />
+    ) : null
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -78,16 +92,16 @@ function OwnToolRow(props: {
       fix={
         keyFix
           ? keyFix.fix
-          : signIn.action
+          : signIn.action && !signInPicker
             ? {
                 label: signIn.action.label,
                 disabled: busy || signIn.action.busy,
-                onClick: signIn.action.run,
+                onClick: () => signIn.action?.run(),
                 opensRow: true
               }
             : null
       }
-      trailing={null}
+      trailing={signInPicker}
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
@@ -258,7 +272,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
         {/* Present only from a host that serves MCP servers. */}
         {tools?.hostMcpServers !== undefined ? (
-          <BotHostMcpServersRow bot={bot} enabled={tools.hostMcpServers} />
+          <BotHostMcpServersRow
+            bot={bot}
+            enabled={tools.hostMcpServers}
+            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+          />
         ) : null}
         <ComposioToolRow bot={bot} />
         {tools
