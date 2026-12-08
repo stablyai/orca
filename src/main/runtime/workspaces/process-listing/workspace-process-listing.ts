@@ -30,7 +30,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
   )
 
   /** The task each pane was dispatched, by pane key, as `worktree.ps` rows title it. */
-  listAgentTasksByPaneKey = () => this.agentOrchestrationProjection.buildByPaneKey() ?? {}
+  listAgentTasksByPaneKey = () => this.agentOrchestrationByPaneKey() ?? {}
 
   async getWorktreePs(
     limit = 200,
@@ -125,7 +125,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
-      orchestrationByPaneKey: this.agentOrchestrationProjection.buildByPaneKey(),
+      orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),
       agentList: this.readAgentListPublication()
