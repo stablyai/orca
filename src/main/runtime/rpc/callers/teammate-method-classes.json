@@ -1285,29 +1285,6 @@
     "worktree.persistSortOrder",
     "worktree.releaseBotHome",
     "worktree.resolveCallerParent",
-    "network.mobileBrowserTunnel",
-    "network.mobileBrowserTunnel.unsubscribe",
-    "aiVault.exportChatFork",
-    "aiVault.readChatForkExport",
-    "aiVault.releaseChatForkExport",
-    "aiVault.beginChatForkImport",
-    "aiVault.appendChatForkImport",
-    "aiVault.commitChatForkImport",
-    "aiVault.cancelChatForkImport",
-    "projectHostSetup.findExistingCheckouts",
-    "terminal.chatAgentState",
-    "terminal.restartAgent",
-    "terminal.codeBlockRunSupport",
-    "terminal.runCodeBlock",
-    "accounts.loginSlots",
-    "accounts.loginSlotsConvert",
-    "accounts.loginSlotsRevert",
-    "accounts.loginSlotsSwitch",
-    "accounts.loginSlotsAutoSwitch",
-    "accounts.loginSlotsAdd",
-    "accounts.loginSlotsRemove",
-    "accounts.loginSlotsAddAgent",
-    "accounts.loginSlotsRemoveAgent",
     "relayClient.csr",
     "relayClient.toolConfig",
     "relayClient.reset",
@@ -1369,14 +1346,6 @@
     "orchestration.joinedWorkerRemove",
     "orchestration.workerJoinLocal",
     "orchestration.workerLeaveLocal",
-    "review.reviewers",
-    "review.run",
-    "review.status",
-    "review.findings",
-    "review.autoReview.get",
-    "review.autoReview.set",
-    "review.cancel",
-    "review.subscribe",
     "orchestration.workerMoveCancel",
     "orchestration.fleetWorkerMoveCancel",
     "orchestration.fleetHostUseAsWorker",
@@ -1417,31 +1386,18 @@
     "orchestration.workerTransferNote"
   ],
   "hostWindow": {
-    "refused": [
-      "terminal.reveal"
-    ],
+    "refused": ["terminal.reveal"],
     "conditional": {
-      "activatesOnlyForCaller": [
-        "worktree.create"
-      ],
-      "callerNavigation": [
-        "agentSession.reveal",
-        "worktree.activate"
-      ],
-      "clientPlacement": [
-        "browser.tabCreate"
-      ],
+      "activatesOnlyForCaller": ["worktree.create"],
+      "callerNavigation": ["agentSession.reveal", "worktree.activate"],
+      "clientPlacement": ["browser.tabCreate"],
       "ownClientPage": [
         "browser.clientPage.initializationAction",
         "browser.clipboardRead",
         "browser.clipboardWrite"
       ],
-      "unfocusedInOwnList": [
-        "browser.tabSwitch"
-      ],
-      "namedTerminal": [
-        "terminal.split"
-      ],
+      "unfocusedInOwnList": ["browser.tabSwitch"],
+      "namedTerminal": ["terminal.split"],
       "ownOrShownHostPage": [
         "browser.addWordToDictionary",
         "browser.back",
@@ -2102,14 +2058,8 @@
       "terminal.createAgentSession",
       "terminal.ensureAgentSession"
     ],
-    "hostList": [
-      "session.tabs.closeLifecycle",
-      "terminal.adoptOrphans",
-      "worktree.sleep"
-    ],
-    "none": [
-      "session.tabs.terminalShellChoices"
-    ]
+    "hostList": ["session.tabs.closeLifecycle", "terminal.adoptOrphans", "worktree.sleep"],
+    "none": ["session.tabs.terminalShellChoices"]
   },
   "viewOwnerWindow": {
     "ownFacts": [
@@ -2125,9 +2075,7 @@
       "ui.get",
       "workspacePorts.probePage"
     ],
-    "quietStreams": [
-      "agentSession.subscribeTurnCompletions"
-    ]
+    "quietStreams": ["agentSession.subscribeTurnCompletions"]
   },
   "accountWide": [
     "bots.composio.removeKey",

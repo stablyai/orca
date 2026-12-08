@@ -1,0 +1,65 @@
+---
+title: Fleet Limits and Troubleshooting
+description: Known limits of the Orca worker fleet and fixes for common problems with pairing, joining, placement, pools, moves and the credential gateway.
+---
+
+## Limits
+
+- **Experimental.** Command, flag, setting and variable names can change between releases.
+- **Same version everywhere.** Hosts that run an older Orca miss newer features and may be refused for some starts (attached agents, moves, gateway certificates).
+- **Moves happen at turn boundaries.** A running command is never carried over; `--force` cuts the turn and the agent resumes from where it stopped.
+- **Git-ignored files do not move.** Dependencies and build output are rebuilt by the project's setup on the target.
+- **Command jobs need `sh`**, so they do not run on Windows hosts yet.
+- **The credential gateway does not start on a macOS coordinator.**
+- **One coordinator per Run.** Hosts trust their coordinator fully: a paired client can open terminals on the host.
+- **No public exposure.** Hosts, pools and the gateway are meant for private networks only.
+
+## Daily checks
+
+```bash
+orca status
+orca orchestration host-list --refresh
+orca orchestration server-list
+orca orchestration pool-list
+orca orchestration job-list
+orca orchestration worker-list --include-remote
+```
+
+On a Linux host:
+
+```bash
+orca-ide serve service status
+journalctl --user -u 'orca*' -n 100 --no-pager
+```
+
+On Kubernetes:
+
+```bash
+kubectl -n builders get pods,pvc -o wide
+kubectl -n builders logs <pod-name> --tail 100
+kubectl -n builders describe resourcequota
+```
+
+## Problems
+
+| Symptom                                                 | Check or fix                                                                                                                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Pairing fails, connection refused                       | From the coordinator, `nc -vz 203.0.113.20 6768`. Check that your firewall or network rules let the coordinator reach that port, and that the service runs.                                      |
+| "public address refused"                                | Pair over a private address. Do not use `--allow-public` for fleet hosts.                                                                                                                        |
+| `orca join` fails                                       | The link was used, expired or revoked: generate a new one. The host must reach the coordinator's address and port, and have the worker fleet setting on.                                         |
+| Two hosts act as one, or pairing jumps between machines | A cloned disk image. Run `orca-ide serve reset-identity --yes` on the copy, or set a unique `ORCA_INSTANCE_ID`, then pair again.                                                                 |
+| "is at trust none"                                      | Approve the host in Fleet with **Trust…**.                                                                                                                                                       |
+| Paired host never gets workers                          | With the worker fleet on, pairing makes a remote host only. Use **Use as fleet worker…** or `host-role --worker on` from the app.                                                                |
+| "no host fits"                                          | The error lists each host's reason (not live, weight not accepted, full, no agent CLI, no login). Run `host-list --refresh`, lower the start's needs, or wait with `--queue-ms`.                 |
+| "has no Claude login"                                   | The host is below `owner` and has no login of its own. Sign it in there, lend logins (`owner`), or run the credential gateway and pass `--account selected`.                                     |
+| Both machines get signed out of an account              | The same refreshable login is used on two machines. Remove it from one; use worker logins or the credential gateway.                                                                             |
+| Worker stuck "starting"                                 | The agent waits on a first-run prompt on the host (trust this folder, a new MCP server). `worker-show` reports it; answer it once in that terminal.                                              |
+| Setup failed (`pnpm: command not found`)                | Install the tool on the host, or start with `--setup skip`.                                                                                                                                      |
+| Pool pods do not appear                                 | `kubectl get pods` in the pool namespace; check the image pull, the join Secret and that pods reach the coordinator's address. A used or revoked pool link needs **Copy install command again**. |
+| Pool start refused or waiting                           | The namespace quota or pool budget is full (the refusal names it with numbers), or max pods is reached.                                                                                          |
+| `worker-move` refused                                   | The target is at trust `none`, full, or not live; or, without the fleet setting, the worker is in a turn.                                                                                        |
+| Work still runs on a host marked lost                   | It came back after its worker was replaced; that copy is stopped. Mark `server-lost` only when the machine is really off.                                                                        |
+| `[credential-gateway] not started`                      | Read the reason: TLS files missing or unreadable, a wildcard listen address, a non-tailnet address without TLS, or a macOS coordinator.                                                          |
+| Host gets no gateway certificate                        | `ORCA_CREDENTIAL_GATEWAY_CA` is unset, the gateway serves no TLS, or the signing helper refused (its last stderr line is in the error). Check `sudo -n` may run it.                              |
+| Gateway request answers 401                             | The host's trust dropped, it left or was lost, or the launch token belongs to another host.                                                                                                      |
+| Git through the gateway refused                         | The repository is not linked to the coordinator's checkout, or the push targets another branch than the worker's.                                                                                |

@@ -1,0 +1,12 @@
+{
+  "title": "Worker Fleet",
+  "pages": [
+    "index",
+    "join",
+    "kubernetes",
+    "placement",
+    "moving-work",
+    "trust-and-logins",
+    "troubleshooting"
+  ]
+}
