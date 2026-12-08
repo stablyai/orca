@@ -432,6 +432,8 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "編輯並重新傳送",
+      "copyAndStartNewChat": "複製並開啟新聊天",
       "clipboardRejected": "無法將文字複製到剪貼簿。",
       "copyFailed": "複製失敗",
       "copyMessage": "複製訊息",
@@ -897,6 +899,15 @@
         "handedOff": "已交接",
         "task": "任務"
       }
+    },
+    "newChat": {
+      "busy": "另一個聊天或終端機正在開啟。請稍候，再試著開啟 {{agent}} 聊天。",
+      "fullMessageUnavailable": "無法載入完整訊息。",
+      "imageCopyFailed": "無法複製這則訊息中的圖片。",
+      "imagesNotCopied": "有些圖片無法複製到新聊天。",
+      "terminalImagesNotCopied": "無法將圖片複製到終端機。",
+      "draftAdded": "訊息已加入新聊天。",
+      "draftNotAdded": "新聊天已有輸入內容，因此未加入這則訊息。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 已離線 · 截至 {{time}}",

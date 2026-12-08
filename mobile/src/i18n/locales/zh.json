@@ -430,6 +430,8 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "编辑并重新发送",
+      "copyAndStartNewChat": "复制并开启新聊天",
       "clipboardRejected": "剪贴板拒绝接收该文本",
       "copyFailed": "复制失败",
       "copyMessage": "复制消息",
@@ -889,6 +891,15 @@
         "handedOff": "已移交",
         "task": "任务"
       }
+    },
+    "newChat": {
+      "busy": "另一个聊天或终端正在打开。请稍候，再尝试开启 {{agent}} 聊天。",
+      "fullMessageUnavailable": "无法加载完整消息。",
+      "imageCopyFailed": "无法复制这条消息中的图片。",
+      "imagesNotCopied": "有些图片未能复制到新聊天。",
+      "terminalImagesNotCopied": "无法将图片复制到终端。",
+      "draftAdded": "消息已添加到新聊天。",
+      "draftNotAdded": "新聊天中已有输入内容，未添加这条消息。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 已离线 · 截至 {{time}}",
