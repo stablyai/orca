@@ -89,7 +89,6 @@ const makeMockRuntime = (
     store: () => undefined,
     isReattachedPty: () => false,
     getPtyRecordForPaneKey: () => pty,
-    resolveHostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     paneOfPty: () => ({ paneKey: PANE_KEY }),
     listClaudePanes: () => [],
     snapshotAgyHostPtys: () => [],
@@ -110,7 +109,6 @@ function makeClaudeHarness(options?: {
   paneAccount?: string | null | undefined
   cooldowns?: Record<string, number>
   cannotFollow?: boolean
-  cannotFollowReason?: 'agent-team'
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
@@ -124,9 +122,10 @@ function makeClaudeHarness(options?: {
     pty,
     paneKey: PANE_KEY,
     session: { key: 'session_id', id: 'sess-1', transcriptPath: '/tmp/a/projects/x/sess-1.jsonl' },
-    ...(options?.cannotFollow ? { cannotFollow: true } : {}),
-    ...(options?.cannotFollowReason ? { cannotFollowReason: options.cannotFollowReason } : {})
+    ...(options?.cannotFollow ? { cannotFollow: true } : {})
   }
+  let currentPane = pane
+  let currentPaneAccount = paneAccount
   const snapshotReads = vi.fn(() => ({
     activeAccountId: hostAccount,
     systemDefaultDir: '/tmp/sys',
@@ -153,18 +152,25 @@ function makeClaudeHarness(options?: {
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId, s) => {
       restarted.push({ ptyId, followupPrompt: s.followupPrompt })
-      return { ok: true, ptyId: `${ptyId}-next` }
+      const nextPtyId = `${ptyId}-next`
+      currentPane = { ...currentPane, pty: makePty(nextPtyId) }
+      return { ok: true, ptyId: nextPtyId }
     }
   })
-  const paneAccountSpy = vi.fn(() => paneAccount)
+  const paneAccountSpy = vi.fn((candidate: AutomaticSwitchTerminalPane) =>
+    candidate.pty.ptyId === currentPane.pty.ptyId ? currentPaneAccount : paneAccount
+  )
   const hostAccountSpy = vi.fn(() => hostAccount)
   const terminalAdapter = {
     ...realClaude,
-    panes: async () => [pane],
-    paneForKey: (key: string) => (key === PANE_KEY ? pane : null),
+    panes: async () => [currentPane],
+    paneForKey: (key: string) => (key === PANE_KEY ? currentPane : null),
     paneAccount: paneAccountSpy,
     hostAccount: hostAccountSpy,
-    paneStillMoves: () => true
+    paneStillMoves: () => true,
+    noteRestarted: (_ptyId: string, nextAccount: string | null | undefined) => {
+      currentPaneAccount = nextAccount
+    }
   }
   const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
     if (options?.switchImpl) {
@@ -172,12 +178,7 @@ function makeClaudeHarness(options?: {
     }
     const from = hostAccount
     hostAccount = 'acc-b'
-    void paneMover.moveAfterSwitch('claude', terminalAdapter, from, {
-      limitedPaneKeys: new Set(
-        req.cuts.flatMap((c) => (c.subject?.kind === 'terminal' ? [c.subject.paneKey] : []))
-      ),
-      movedToLabel: 'Account B'
-    })
+    void paneMover.moveAfterSwitch('claude', terminalAdapter, from)
     return { ...req.cuts[0], movedTo: 'Account B' }
   })
   const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -198,6 +199,7 @@ function makeClaudeHarness(options?: {
     isSwitchingEnabled: () => options?.switchingEnabled ?? true,
     adapters: () => adapters,
     paneMover: () => paneMover,
+    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow: () => row ?? null,
     phaseOf: () => 'done',
     readCooldowns: () => options?.cooldowns,
@@ -304,7 +306,7 @@ describe('TerminalUsageLimit', () => {
       'one Claude account'
     )
 
-    const team = makeClaudeHarness({ cannotFollow: true, cannotFollowReason: 'agent-team' })
+    const team = makeClaudeHarness({ cannotFollow: true })
     team.trigger.observe(movedToDone())
     expect(await team.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)).toEqual({
       outcome: 'unmoved'
@@ -394,6 +396,7 @@ describe('TerminalUsageLimit', () => {
       isSwitchingEnabled: () => true,
       adapters: () => adapters,
       paneMover: () => paneMover,
+      hostLaunchHome: async () => ({ variable: 'ANTIGRAVITY_HOME', path: '/tmp/agy-a' }),
       readHookRow: () => agyRow,
       phaseOf: () => 'done',
       readCooldowns: () => ({ 'user-a@example.com:gemini': NOW + 3600_000 }),
@@ -418,8 +421,7 @@ describe('TerminalUsageLimit', () => {
         pty: makePty('pty-team'),
         paneKey: PANE_KEY,
         session: { key: 'session_id', id: 's-team' },
-        cannotFollow: true,
-        cannotFollowReason: 'agent-team'
+        cannotFollow: true
       }
     )
     expect(moved).toBe(false)
@@ -434,6 +436,10 @@ describe('TerminalUsageLimit', () => {
       paneKey: `t:${n}`,
       session: { key: 'session_id', id: `s${n}` }
     }))
+    const accountByPty = new Map<string, string | null | undefined>([
+      ['pty-1', 'acc-a'],
+      ['pty-2', 'acc-a']
+    ])
     const restarted: { ptyId: string; followupPrompt?: string }[] = []
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => true,
@@ -442,7 +448,12 @@ describe('TerminalUsageLimit', () => {
       restartRefusalBeforeStop: () => null,
       restartAgentPaneInPlace: async (ptyId, s) => {
         restarted.push({ ptyId, followupPrompt: s.followupPrompt })
-        return { ok: true, ptyId: `${ptyId}-next` }
+        const nextPtyId = `${ptyId}-next`
+        const idx = panes.findIndex((p) => p.pty.ptyId === ptyId)
+        if (idx !== -1) {
+          panes[idx] = { ...panes[idx]!, pty: makePty(nextPtyId) }
+        }
+        return { ok: true, ptyId: nextPtyId }
       }
     })
     const terminal: NonNullable<AutomaticSwitchAdapter['terminal']> = {
@@ -451,18 +462,17 @@ describe('TerminalUsageLimit', () => {
       limit: () => ({ resetsAt: NOW + 3600_000 }),
       panes: async () => panes,
       paneForKey: (k) => panes.find((p) => p.paneKey === k) ?? null,
-      paneAccount: () => 'acc-a',
+      paneAccount: (p) => accountByPty.get(p.pty.ptyId),
       hostAccount: () => host,
-      hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-      isAccountSpent: () => true,
-      paneStillMoves: () => true
+      paneStillMoves: () => true,
+      noteRestarted: (ptyId, nextAccount) => {
+        accountByPty.set(ptyId, nextAccount)
+      }
     }
     const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
       await Promise.resolve()
       host = 'acc-b'
-      void paneMover.moveAfterSwitch('claude', terminal, 'acc-a', {
-        limitedPaneKeys: new Set(req.cuts.flatMap((c) => (c.subject ? [c.subject.paneKey] : [])))
-      })
+      void paneMover.moveAfterSwitch('claude', terminal, 'acc-a')
       return { ...req.cuts[0], movedTo: 'Account B' }
     })
     const adapters = new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
@@ -483,6 +493,7 @@ describe('TerminalUsageLimit', () => {
       isSwitchingEnabled: () => true,
       adapters: () => adapters,
       paneMover: () => paneMover,
+      hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
       readHookRow: (k) => makeRow({ paneKey: k }),
       phaseOf: () => 'done',
       readCooldowns: () => undefined,

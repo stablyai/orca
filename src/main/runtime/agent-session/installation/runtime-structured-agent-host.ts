@@ -193,8 +193,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         store: () => this.store ?? undefined,
         isReattachedPty: (pty) => this.reattachedProviderSequenceByPtyId.has(pty.ptyId),
         getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
-        resolveHostLaunchHome: (provider) =>
-          this.resolveStructuredAgentAccountHome(provider, 'read'),
         paneOfPty: (pty) => this.paneOfPty(pty),
         listClaudePanes: () => this.listClaudePanes(),
         snapshotAgyHostPtys: () => this.snapshotAgyHostPtys(),

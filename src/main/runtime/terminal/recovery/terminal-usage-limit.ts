@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -11,6 +12,7 @@ import type {
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
+import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import {
   isAgentPaneIdlePhase,
   type AutomaticPaneMover
@@ -24,6 +26,7 @@ export type TerminalUsageLimitDeps = {
   isSwitchingEnabled: () => boolean
   adapters: () => ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
   paneMover: () => AutomaticPaneMover
+  hostLaunchHome: (provider: AutomaticSwitchProvider) => Promise<AgentSessionAccountHome | null>
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
@@ -39,15 +42,26 @@ const setBounded = <K, V>(map: Map<K, V>, key: K, value: V, max: number): void =
   }
 }
 
+const isAccountSpent = (
+  adapter: AutomaticSwitchAdapter,
+  accountId: string | null,
+  cooldowns: Readonly<Record<string, number>> | undefined,
+  now: number
+): boolean => {
+  if (adapter.terminal?.isAccountSpent) {
+    return adapter.terminal.isAccountSpent(accountId, cooldowns, now)
+  }
+  return (
+    (adapter.provider === 'claude' || adapter.provider === 'codex') &&
+    (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
+  )
+}
+
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. Zero timers. */
 export class TerminalUsageLimit {
-  private readonly pendingByPane = new Map<
+  private readonly outcomeByPane = new Map<
     string,
     { stateStartedAt: number; promise: Promise<TerminalLimitSwitchOutcome> }
-  >()
-  private readonly settledByPane = new Map<
-    string,
-    { stateStartedAt: number; result: TerminalLimitSwitchOutcome }
   >()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchProvider,
@@ -85,48 +99,33 @@ export class TerminalUsageLimit {
       !row ||
       !adapter?.terminal ||
       (!limit && !hasCooling) ||
-      this.pendingByPane.get(change.paneKey)?.stateStartedAt === row.stateStartedAt
+      this.outcomeByPane.get(change.paneKey)?.stateStartedAt === row.stateStartedAt
     ) {
       return
     }
-    let resolve!: (result: TerminalLimitSwitchOutcome) => void
-    const promise = new Promise<TerminalLimitSwitchOutcome>((r) => {
-      resolve = r
-    })
-    if (limit !== null) {
-      this.pendingByPane.set(change.paneKey, { stateStartedAt: row.stateStartedAt, promise })
-    }
-    void this.handle(change.paneKey, row, adapter, limit, now)
-      .catch((error: unknown) => {
+    const promise = this.handle(change.paneKey, row, adapter, limit, now).catch(
+      (error: unknown) => {
         console.warn('[runtime] terminal usage-limit handling failed', {
           paneKey: change.paneKey,
           error
         })
         return UNMOVED
-      })
-      .then((result) => {
-        if (limit !== null) {
-          if (this.pendingByPane.get(change.paneKey)?.promise === promise) {
-            this.pendingByPane.delete(change.paneKey)
-          }
-          setBounded(
-            this.settledByPane,
-            change.paneKey,
-            { stateStartedAt: row.stateStartedAt, result },
-            64
-          )
-        }
-        resolve(result)
-      })
+      }
+    )
+    if (limit !== null) {
+      setBounded(
+        this.outcomeByPane,
+        change.paneKey,
+        { stateStartedAt: row.stateStartedAt, promise },
+        64
+      )
+    }
+    void promise
   }
 
   awaitLimitSwitch(paneKey: string, stateStartedAt: number) {
-    const pending = this.pendingByPane.get(paneKey)
-    if (pending?.stateStartedAt === stateStartedAt) {
-      return pending.promise
-    }
-    const settled = this.settledByPane.get(paneKey)
-    return settled?.stateStartedAt === stateStartedAt ? Promise.resolve(settled.result) : null
+    const entry = this.outcomeByPane.get(paneKey)
+    return entry?.stateStartedAt === stateStartedAt ? entry.promise : null
   }
 
   classifyLimit(row: AgentStatusIpcPayload, now: number) {
@@ -160,114 +159,103 @@ export class TerminalUsageLimit {
       return UNMOVED
     }
     const mover = this.deps.paneMover()
-    mover.watchMovedPty(pane.pty.ptyId)
+    const paneMoved = (): boolean => {
+      const current = terminal.paneForKey?.(paneKey)
+      return Boolean(
+        current &&
+        current.pty.ptyId !== pane.pty.ptyId &&
+        terminal.paneAccount(current) === terminal.hostAccount()
+      )
+    }
+    const moveIfSpent = async (continueAfterLimit: boolean): Promise<TerminalLimitSwitchOutcome> =>
+      paneMoved() ||
+      (terminal.hostAccount() !== account &&
+        isAccountSpent(
+          adapter,
+          account,
+          this.deps.readCooldowns(adapter.provider),
+          this.deps.now()
+        ) &&
+        (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
+        ? { outcome: 'moved' }
+        : UNMOVED
+    if (limit === null) {
+      return moveIfSpent(false)
+    }
+    mover.noteLimitedPane(adapter.provider, paneKey)
     try {
-      const moveIfSpent = async (
-        continueAfterLimit: boolean
-      ): Promise<TerminalLimitSwitchOutcome> =>
-        mover.wasPtyMoved(pane.pty.ptyId) ||
-        (terminal.hostAccount() !== account &&
-          terminal.isAccountSpent?.(
-            account,
-            this.deps.readCooldowns(adapter.provider),
-            this.deps.now()
-          ) &&
-          (await mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit })))
-          ? { outcome: 'moved' }
-          : UNMOVED
-      if (limit === null) {
-        return moveIfSpent(false)
-      }
-      mover.noteLimitedPane(adapter.provider, paneKey)
-      const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
-      if (!inFlight && account !== terminal.hostAccount()) {
-        return moveIfSpent(true)
-      }
       const turnEndedAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
       const after = adapter.after()
-      if (
-        !inFlight &&
-        (!Number.isFinite(after) ||
-          turnEndedAt <= after ||
-          turnEndedAt > now ||
-          cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now)
-      ) {
-        return UNMOVED
-      }
+      const eligible = () =>
+        Number.isFinite(after) &&
+        turnEndedAt > after &&
+        turnEndedAt <= now &&
+        cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) > now
       let result: AutomaticAccountSwitchResult | undefined
-      if (inFlight) {
-        // Single-flight per provider: concurrent limits share the active switch preflight.
-        result = await inFlight
-      }
-      if (result === undefined && terminal.hostAccount() === account) {
-        // Another woken follower may have already claimed leadership; join it before retrying.
-        const replacement = this.inFlightSwitchByProvider.get(adapter.provider)
-        if (replacement) {
-          result = await replacement
-        } else {
-          if (
-            !Number.isFinite(after) ||
-            turnEndedAt <= after ||
-            turnEndedAt > now ||
-            cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now) <= now
-          ) {
-            return UNMOVED
+      while (result === undefined && terminal.hostAccount() === account) {
+        const inFlight = this.inFlightSwitchByProvider.get(adapter.provider)
+        if (inFlight) {
+          result = await inFlight
+          continue
+        }
+        if (!eligible()) {
+          return UNMOVED
+        }
+        const isCurrent = () =>
+          this.deps.isSwitchingEnabled() &&
+          isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
+          this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
+          (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
+        if (!isCurrent()) {
+          return UNMOVED
+        }
+        const switchPromise = (async () => {
+          const home = await this.deps.hostLaunchHome(adapter.provider)
+          if (!home) {
+            return undefined
           }
-          const isCurrent = () =>
-            this.deps.isSwitchingEnabled() &&
-            isAgentPaneIdlePhase(this.deps.phaseOf(paneKey)) &&
-            this.deps.readHookRow(paneKey)?.stateStartedAt === row.stateStartedAt &&
-            (!terminal.paneForKey || terminal.paneForKey(paneKey)?.pty.ptyId === pane.pty.ptyId)
-          if (!isCurrent()) {
-            return UNMOVED
-          }
-          const switchPromise = (async () => {
-            const home = await terminal.hostLaunchHome?.()
-            if (!home) {
-              return undefined
-            }
-            return adapter.switch({
-              provider: adapter.provider,
-              hostId: LOCAL_EXECUTION_HOST_ID,
-              cuts: [
-                {
-                  id: `terminal:${paneKey}`,
-                  subject: {
-                    kind: 'terminal',
-                    paneKey,
-                    ptyId: pane.pty.ptyId,
-                    ...(pane.session?.transcriptPath && {
-                      transcriptPath: pane.session.transcriptPath
-                    }),
-                    resumes: terminal.resumes && !pane.cannotFollow
-                  },
-                  cut: {
-                    chain: 0,
-                    turnItemId: String(turnEndedAt),
-                    turnEndedAt,
-                    ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
-                  },
-                  home,
-                  ...(account !== null && { launchedAccountId: account })
-                }
-              ],
-              isCurrent,
-              commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
-            })
-          })()
-          this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
-          try {
-            result = await switchPromise
-          } finally {
-            if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
-              this.inFlightSwitchByProvider.delete(adapter.provider)
-            }
+          return adapter.switch({
+            provider: adapter.provider,
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            cuts: [
+              {
+                id: `terminal:${paneKey}`,
+                subject: {
+                  kind: 'terminal',
+                  paneKey,
+                  ptyId: pane.pty.ptyId,
+                  ...(pane.session?.transcriptPath && {
+                    transcriptPath: pane.session.transcriptPath
+                  }),
+                  resumes: terminal.resumes && !pane.cannotFollow
+                },
+                cut: {
+                  chain: 0,
+                  turnItemId: String(turnEndedAt),
+                  turnEndedAt,
+                  ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt })
+                },
+                home,
+                ...(account !== null && { launchedAccountId: account })
+              }
+            ],
+            isCurrent,
+            commitAtCut: async (_trigger, run) => (isCurrent() ? run() : undefined)
+          })
+        })()
+        this.inFlightSwitchByProvider.set(adapter.provider, switchPromise)
+        try {
+          result = await switchPromise
+        } finally {
+          if (this.inFlightSwitchByProvider.get(adapter.provider) === switchPromise) {
+            this.inFlightSwitchByProvider.delete(adapter.provider)
           }
         }
+        break
       }
       if (result && !('reasons' in result)) {
         await mover.whenIdle(adapter.provider)
-        return mover.wasPtyMoved(pane.pty.ptyId) ? { outcome: 'moved' } : UNMOVED
+        return paneMoved() ? { outcome: 'moved' } : UNMOVED
       }
       if (result && 'reasons' in result) {
         const reason = result.reasons[0]?.reason
@@ -280,7 +268,6 @@ export class TerminalUsageLimit {
       return moveIfSpent(true)
     } finally {
       mover.unnoteLimitedPane(adapter.provider, paneKey)
-      mover.unwatchMovedPty(pane.pty.ptyId)
     }
   }
 }

@@ -1,6 +1,4 @@
-import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   claudeLaunchAccountId,
@@ -18,7 +16,6 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
@@ -53,7 +50,6 @@ export type AutomaticTerminalRuntime = {
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
   getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
-  resolveHostLaunchHome?(provider: OrderedAccountProvider): Promise<AgentSessionAccountHome | null>
   paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
   listClaudePanes(): readonly PaneRecord[]
   snapshotAgyHostPtys(): readonly RuntimePtyWorktreeRecord[]
@@ -95,8 +91,7 @@ export function createClaudeAutomaticTerminalAdapter(
       pty: pane.pty,
       paneKey,
       session: pane.session,
-      ...(cannotFollow ? { cannotFollow: true } : {}),
-      ...(team ? { cannotFollowReason: 'agent-team' as const } : {})
+      ...(cannotFollow ? { cannotFollow: true } : {})
     }
   }
   return {
@@ -119,9 +114,6 @@ export function createClaudeAutomaticTerminalAdapter(
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
     },
-    hostLaunchHome: () => rt.resolveHostLaunchHome?.('claude') ?? Promise.resolve(null),
-    isAccountSpent: (accountId, cooldowns, now) =>
-      (cooldowns?.[hostCooldownAccountKey('claude', accountId)] ?? 0) > now,
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       const pane = isLocalLivePty(pty) ? rt.claudePaneOf(pty) : null

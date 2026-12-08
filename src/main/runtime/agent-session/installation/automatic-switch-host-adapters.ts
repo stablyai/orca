@@ -77,7 +77,6 @@ export function createHostAutomaticSwitchAdapters(
     label: string
   ): AutomaticSwitchAdapter => {
     const terminal = provider === 'claude' ? claudeTerminal : undefined
-    let inFlightSwitch: Promise<unknown> | null = null
     return {
       provider,
       label,
@@ -88,9 +87,6 @@ export function createHostAutomaticSwitchAdapters(
       switch: async (input) => {
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          if (inFlightSwitch) {
-            await inFlightSwitch.catch(() => {})
-          }
           return
         }
         const store = deps.requireStore()
@@ -101,7 +97,7 @@ export function createHostAutomaticSwitchAdapters(
           import('../../../providers/accounts/automatic-account-switch'),
           import('../lifecycle/structured-session-recovery-options')
         ])
-        const run = switchAccountAfterLimit(
+        return switchAccountAfterLimit(
           { ...input, provider },
           {
             lane: MANAGED_ACCOUNT_LANES[provider],
@@ -138,30 +134,12 @@ export function createHostAutomaticSwitchAdapters(
                 if (provider === 'claude') {
                   deps.onAutomaticClaudeAccountSelected()
                 }
-                const limitedPaneKeys = new Set(
-                  input.cuts.flatMap((c) =>
-                    c.subject?.kind === 'terminal' ? [c.subject.paneKey] : []
-                  )
-                )
-                void paneMover.moveAfterSwitch(
-                  provider,
-                  terminal,
-                  fromAccountId,
-                  limitedPaneKeys.size > 0 ? { limitedPaneKeys } : undefined
-                )
+                void paneMover.moveAfterSwitch(provider, terminal, fromAccountId)
               }
               return moved
             }
           }
         )
-        inFlightSwitch = run
-        try {
-          return await run
-        } finally {
-          if (inFlightSwitch === run) {
-            inFlightSwitch = null
-          }
-        }
       }
     }
   }
@@ -210,13 +188,7 @@ export function createHostAutomaticSwitchAdapters(
         now: Date.now
       })
       if (outcome && 'movedTo' in outcome && outcome.movedTo !== undefined) {
-        const limitedPaneKeys = new Set(
-          input.cuts.flatMap((c) => (c.subject?.kind === 'terminal' ? [c.subject.paneKey] : []))
-        )
-        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom, {
-          ...(limitedPaneKeys.size > 0 ? { limitedPaneKeys } : {}),
-          movedToLabel: outcome.movedTo
-        })
+        void paneMover.moveAfterSwitch('antigravity', agyTerminal, switchedFrom)
       }
       return outcome
     }

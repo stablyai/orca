@@ -54,7 +54,6 @@ export type AutomaticSwitchTerminalPane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
   cannotFollow?: boolean
-  cannotFollowReason?: 'agent-team'
 }
 
 export type AutomaticSwitchTerminalLimit = {
@@ -69,7 +68,6 @@ export type AutomaticSwitchTerminalAdapter = {
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
   hostAccount(): string | null
-  hostLaunchHome?(): Promise<AgentSessionAccountHome | null>
   isAccountSpent?(
     accountId: string | null,
     cooldowns: Readonly<Record<string, number>> | undefined,
