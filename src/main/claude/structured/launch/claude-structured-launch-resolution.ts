@@ -2,6 +2,7 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
+  pinnedLaunchEnvToDelete,
   prepareClaudeTarget,
   claudeTargetEnv,
   claudeAccountProbe,
@@ -321,7 +322,7 @@ export function claudeStructuredLaunchPart(
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
       configDir: launchHome,
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: [...refused.envToDelete, ...pinnedLaunchEnvToDelete(pin)],
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }
