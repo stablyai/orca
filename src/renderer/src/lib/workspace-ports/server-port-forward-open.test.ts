@@ -71,6 +71,16 @@ describe('openServerLoopbackInSystemBrowser', () => {
     expect(opened.urls).toEqual(['http://127.0.0.1:3000/app', 'http://localhost:3000/'])
   })
 
+  // Mirrored mode isn't documented to share ::1, so the forward still reaches it.
+  it('forwards an IPv6 loopback literal of a mirrored WSL host', async () => {
+    const { ensure, wslHostSharesLoopback } = stubApi(true)
+
+    await openServerLoopbackInSystemBrowser('http://[::1]:3000/', 'wsl', null)
+
+    expect(wslHostSharesLoopback).not.toHaveBeenCalled()
+    expect(ensure).toHaveBeenCalledOnce()
+  })
+
   it('forwards a WSL host port outside mirrored mode, as before', async () => {
     const { ensure } = stubApi(false)
 

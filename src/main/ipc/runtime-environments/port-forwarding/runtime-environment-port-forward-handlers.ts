@@ -8,7 +8,6 @@ import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RuntimeEnvironmentPortForwardsChanged
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   addPairedPortForward,
@@ -22,10 +21,8 @@ import {
   resetPairedPortForwardTunnel,
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
-import {
-  restoreOrDropPairedPortForwards,
-  wslHostSharesLoopback
-} from '../../../ports/paired-forwards/wsl-host-shared-loopback'
+import { wslHostSharesLoopback } from '../../../ports/paired-forwards/wsl-host-shared-loopback'
+import { restorePairedPortForwardsWhenVerified } from '../../../ports/paired-forwards/wsl-mirrored-forward-migration'
 import { readWslMirroredNetworking } from '../../../wsl/networking/wsl-mirrored-networking'
 import {
   endPairedForwardSession,
@@ -37,7 +34,6 @@ import {
   takeRestoredPairedPortForwardMoves
 } from '../../../ports/paired-forwards/paired-port-forward-saved'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
-import { trackRuntimeEnvironmentVerifiedTransitions } from '../status/runtime-environment-verified-transitions'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
@@ -70,13 +66,8 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
   resetPairedPortForwardTunnel(environmentId)
 })
 
-// One restore pass each time a server comes back; an older server without forwarding restores none.
 onRuntimeEnvironmentStatusPublished(
-  trackRuntimeEnvironmentVerifiedTransitions((environmentId, snapshot) => {
-    if (snapshot.status?.capabilities?.includes(NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY)) {
-      void restoreOrDropPairedPortForwards(environmentId, sharesLoopback)
-    }
-  })
+  restorePairedPortForwardsWhenVerified((environmentId) => sharesLoopback(environmentId))
 )
 
 /** Forwards are made only from this renderer's gestures; paired servers and agents have no route here. */

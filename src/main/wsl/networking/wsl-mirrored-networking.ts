@@ -11,7 +11,8 @@ let cached: { path: string; mtimeMs: number; size: number; mirrored: boolean } |
 export function wslConfigSelectsMirroredNetworking(text: string): boolean {
   const modes = new Map<string, string>()
   let section = ''
-  for (const raw of text.replace(/^﻿/, '').split(/\r?\n/)) {
+  // trim() also drops the byte-order mark Notepad writes before the first section.
+  for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim()
     const header = /^\[([^\]]+)\]$/.exec(line)
     if (header) {

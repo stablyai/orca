@@ -14,6 +14,8 @@ describe('wslConfigSelectsMirroredNetworking', () => {
     expect(wslConfigSelectsMirroredNetworking('[wsl2]\r\nnetworkingMode=mirrored\r\n')).toBe(true)
     expect(wslConfigSelectsMirroredNetworking('[wsl2]\nNetworkingMode = Mirrored')).toBe(true)
     expect(wslConfigSelectsMirroredNetworking('[experimental]\nnetworkingMode=mirrored')).toBe(true)
+    // Notepad saves UTF-8 with a byte-order mark before the first section.
+    expect(wslConfigSelectsMirroredNetworking('\uFEFF[wsl2]\nnetworkingMode=mirrored')).toBe(true)
     expect(
       wslConfigSelectsMirroredNetworking(
         '[experimental]\nnetworkingMode=mirrored\n[wsl2]\nnetworkingMode=nat'
@@ -43,13 +45,30 @@ describe('readWslMirroredNetworking', () => {
     return join(dir, '.wslconfig')
   }
 
-  it('re-reads the file when it changes', async () => {
+  // Same size, so only the modification time or the path tells the two files apart.
+  const MIRRORED = '[wsl2]\nnetworkingMode=mirrored\n'
+  const NAT = '[wsl2]\nnetworkingMode=nat     \n'
+  const at = (seconds: number) => new Date(seconds * 1000)
+
+  it('re-reads the file when its modification time changes', async () => {
     const path = await configFile()
-    await writeFile(path, '[wsl2]\nnetworkingMode=mirrored\n')
+    await writeFile(path, MIRRORED)
+    await utimes(path, at(1_000_000), at(1_000_000))
     await expect(readWslMirroredNetworking(path, WINDOWS_11)).resolves.toBe(true)
-    await writeFile(path, '[wsl2]\nnetworkingMode=nat\n')
-    await utimes(path, new Date(2_000_000_000_000), new Date(2_000_000_000_000))
+    await writeFile(path, NAT)
+    await utimes(path, at(2_000_000), at(2_000_000))
     await expect(readWslMirroredNetworking(path, WINDOWS_11)).resolves.toBe(false)
+  })
+
+  it('reads each path as its own file', async () => {
+    const [mirrored, nat] = [await configFile(), await configFile()]
+    await writeFile(mirrored, MIRRORED)
+    await writeFile(nat, NAT)
+    for (const path of [mirrored, nat]) {
+      await utimes(path, at(3_000_000), at(3_000_000))
+    }
+    await expect(readWslMirroredNetworking(mirrored, WINDOWS_11)).resolves.toBe(true)
+    await expect(readWslMirroredNetworking(nat, WINDOWS_11)).resolves.toBe(false)
   })
 
   it('is NAT without the file or before Windows 11 22H2', async () => {
