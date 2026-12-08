@@ -16,7 +16,7 @@ import {
   OrcadManagedPairingRejectedError
 } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import { OrcadManagedPairingRepairFailedError } from '../../managed-server/lifecycle/orcad-managed-pairing-repair-failure'
-import { readWslDistroRegistryId } from '../discovery/wsl-distro-registry-id'
+import { readWslDistroRegistrations } from '../discovery/wsl-distro-registry-id'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
 import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -33,9 +33,21 @@ export async function replacedWslDistroGuid(
   if (!record.distroId) {
     return null
   }
-  const read = deps.readDistroId ?? readWslDistroRegistryId
+  const read = deps.readDistroId ?? readRegisteredGuid
   const current = await read(record.distro).catch(() => null)
   return current && current !== record.distroId ? current : null
+}
+
+/**
+ * The distro's registered GUID, uncached: a replacement made a moment ago must show. Through the
+ * registrations read (already shared with startup code), so the light worker chunk gains no export.
+ */
+async function readRegisteredGuid(distro: string): Promise<string | null> {
+  const wanted = distro.trim().toLowerCase()
+  const matches = (await readWslDistroRegistrations())?.filter(
+    (registration) => registration.distro.toLowerCase() === wanted
+  )
+  return matches?.length === 1 ? matches[0].id : null
 }
 
 /** The old distro's pairing failed against the server now there: another key, account or grant. */
