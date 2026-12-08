@@ -1120,7 +1120,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
       "agent": "智能体",
-      "agentModelDescription": "用于 bot 的对话和自动化。修改后会在该 bot 会话的下一轮生效；进行中的轮次保持不变。",
+      "agentModelDescription": "用于 bot 的对话和自动化。在该 bot 同一智能体的 Home Chat 中，保存的修改会在各会话的下一轮消息生效；进行中的轮次和已排队的消息保持原模型。",
       "permissions": "权限",
       "permissionsDescription": "新会话的初始权限。超出此权限的操作会在会话中请求批准",
       "active": "已启用",

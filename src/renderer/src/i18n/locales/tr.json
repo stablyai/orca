@@ -1900,7 +1900,7 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Değişiklikler bu botun sohbetlerinde bir sonraki turda uygulanır; devam eden turlar değişmez.",
+      "agentModelDescription": "Bot konuşmaları ve otomasyonlar için kullanılır. Bu botun aynı Agent üzerindeki Home Chat'lerinde kaydedilen değişiklik her sohbetin bir sonraki mesajından itibaren geçerli olur; devam eden turlar ve sıraya alınmış mesajlar modellerini korur.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni oturumların başlangıç izni. Bunun ötesindeki her şey oturumda sorulur.",
       "active": "Etkin",

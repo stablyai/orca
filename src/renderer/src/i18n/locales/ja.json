@@ -1065,7 +1065,7 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットの会話と自動化に使用されます。変更はこのボットのチャットの次のターンから適用され、実行中のターンは変わりません。",
+      "agentModelDescription": "ボットの会話と自動化に使用されます。このボットの同じ Agent の Home Chat では、保存した変更は各チャットの次のメッセージから適用されます。実行中のターンとすでにキューに入ったメッセージは元のモデルのままです。",
       "permissions": "権限",
       "permissionsDescription": "新規セッションの初期権限です。それを超える操作はセッション内で確認されます。",
       "active": "アクティブ",

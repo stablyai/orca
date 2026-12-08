@@ -372,4 +372,18 @@ it('reuses an open empty chat only when its options match the bot current launch
   expect(await openEmptyBotChat(hostFor(withoutLaunch), withoutLaunch)).toBeNull()
   emptyRecord = makeEmptyRecord(CHAT)
   expect(await openEmptyBotChat(hostFor(withoutLaunch), withoutLaunch)).toBe(CHAT)
+
+  // A chat created on the agent's default selection stores it: with the same defaults it is reused.
+  emptyRecord = makeEmptyRecord(CHAT, { model: 'gemini-4-neon' })
+  expect(
+    await openEmptyBotChat(hostFor(withoutLaunch), withoutLaunch, undefined, {
+      model: 'gemini-4-neon'
+    })
+  ).toBe(CHAT)
+  // A stale explicit choice is not the current default selection, so it is not reused.
+  expect(
+    await openEmptyBotChat(hostFor(withoutLaunch), withoutLaunch, undefined, {
+      model: 'gemini-4-hydrogen'
+    })
+  ).toBeNull()
 })

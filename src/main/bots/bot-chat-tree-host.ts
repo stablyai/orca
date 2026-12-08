@@ -111,12 +111,13 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   return { store, inputs, build }
 }
 
-/** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
- *  teammate's), so New chat opens it again; `reusable` narrows it to the chats the asker may have. */
+/** The bot's newest open empty side chat on its agent, so New chat reopens it; `reusable` narrows
+ *  the chats, and `expectedSeed` is what a new chat from the current settings starts on. */
 export async function openEmptyBotChat(
   host: BotChatTreeHost,
   bot: Bot,
-  reusable: (chatId: string) => boolean = () => true
+  reusable: (chatId: string) => boolean = () => true,
+  expectedSeed?: Readonly<Record<string, string>>
 ): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
   const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
@@ -124,7 +125,7 @@ export async function openEmptyBotChat(
     (entry) =>
       entry.empty &&
       (tabbed.has(entry.chatId) || store?.isSessionInBackground?.(entry.chatId) === true) &&
-      botLaunchMatchesSession(bot, store?.getRecord(entry.chatId)) &&
+      botLaunchMatchesSession(bot, store?.getRecord(entry.chatId), expectedSeed) &&
       reusable(entry.chatId)
   )
   return chat?.chatId ?? null
@@ -182,11 +183,10 @@ export async function readBotChatTreeParts(
       )
     )
   })
-  const homeOfChat = host.homeOfChat
   const everyPlaced = placeBotChatDispatches(
     chats,
     build.placement.dispatches(),
-    homeOfChat && ((chatId) => homeOfChat(bot, chatId))
+    host.homeOfChat && ((chatId) => host.homeOfChat!(bot, chatId))
   )
   // A deleted chat's worker row could open nothing; the workspace it ran in stays where it was.
   const placed = everyPlaced.filter(
@@ -278,8 +278,8 @@ function partitionWorkerChats<T extends { chatId: string }>(
     })
   )
   const starters = new Set(placed.map(({ chatId }) => chatId))
-  const shown: T[] = []
-  const hidden: T[] = []
+  const shown: T[] = [],
+    hidden: T[] = []
   for (const chat of chats) {
     if (!workerChats.has(chat.chatId) || starters.has(chat.chatId)) {
       shown.push(chat)

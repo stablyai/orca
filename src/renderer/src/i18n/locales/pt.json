@@ -2926,7 +2926,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Usado para conversas e automações de bots. As alterações passam a valer no próximo turno dos chats deste bot; turnos em andamento permanecem inalterados.",
+      "agentModelDescription": "Usado para conversas e automações de bots. Nos Home Chats deste bot no mesmo agente, uma alteração salva passa a valer na próxima mensagem de cada chat; turnos em andamento e mensagens já na fila mantêm o modelo.",
       "permissions": "Permissões",
       "permissionsDescription": "A permissão inicial para novas sessões. O que for além disso pergunta na sessão.",
       "active": "Ativo",

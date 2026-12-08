@@ -5,6 +5,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startBotSession } from '../bot-chat-session'
+import { botChatLaunchDefaults } from '../bot-start-options'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../bot-chat-tree-host'
 import { botShareAsker, emptyChatReusableBy } from './bot-share-chats'
 import { openBotShareNewChat } from './bot-share-new-chats'
@@ -67,7 +68,8 @@ async function startNewBotShareSession(
   const empty = await openEmptyBotChat(
     runtimeBotChatTreeHost(runtime),
     bot,
-    emptyChatReusableBy(runtime, scope)
+    emptyChatReusableBy(runtime, scope),
+    botChatLaunchDefaults(() => runtime.requireStore().getSettings(), bot)
   ).catch((error: unknown) => {
     console.error('[bots] failed to look for a teammate’s empty chat to reuse:', error)
     return null

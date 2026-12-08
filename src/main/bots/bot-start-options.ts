@@ -26,3 +26,26 @@ export function botStartOptions(
     ...own
   }
 }
+
+/**
+ * The options a new chat from these settings actually starts on: the agent's default selection with
+ * the bot's own launch over it, without the permission default. A chat created on the defaults stores
+ * them, so reusing an empty chat must compare against these rather than the bot's seed alone.
+ */
+export function botChatLaunchDefaults(
+  settings: () => LaunchSettings,
+  bot: Pick<Bot, 'agent' | 'launch'>
+): Record<string, string> {
+  const own = botLaunchSeedOptions(bot.launch)
+  if (own?.model) {
+    return own
+  }
+  let defaults: Record<string, string> | undefined
+  try {
+    defaults = explicitStructuredLaunchSeedOptions(settings(), bot.agent)
+  } catch {
+    // Reuse is a convenience: a host without settings keeps the bot's own seed as the whole match.
+    defaults = undefined
+  }
+  return { ...defaults, ...own }
+}

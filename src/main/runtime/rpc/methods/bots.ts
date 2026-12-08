@@ -25,6 +25,7 @@ import { connectedClientRosters } from '../../orchestration/federation/client-as
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
+import { botChatLaunchDefaults } from '../../../bots/bot-start-options'
 import { forgetDeletedBotTools } from './bots-tools'
 import { composioBotsOf } from './bots-composio'
 import { BOT_CREATE_METHOD } from './bots-create'
@@ -102,7 +103,6 @@ export const BOT_METHODS = [
         }
       }
       const webhooks = runtime.getWebhooks()
-      const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
         // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
@@ -120,7 +120,7 @@ export const BOT_METHODS = [
           githubWorkflows: false,
           githubCiFinished: false
         }),
-        signInServer
+        signInServer: orcaSignInServer(runtime)
       }
     }
   }),
@@ -310,7 +310,8 @@ export const BOT_METHODS = [
       const empty = await openEmptyBotChat(
         runtimeBotChatTreeHost(runtime),
         onAgent,
-        emptyChatReusableBy(runtime, null)
+        emptyChatReusableBy(runtime, null),
+        botChatLaunchDefaults(() => runtime.requireStore().getSettings(), onAgent)
       ).catch((error: unknown) => {
         console.error('[bots] failed to look for an empty chat to reuse:', error)
         return null

@@ -67,14 +67,17 @@ export function sameBotLaunchSeed(
   return leftKeys.every((key) => right[key] === left[key])
 }
 
-/** Whether an existing empty chat record matches the bot's current agent and launch seed. */
+/** Whether an existing empty chat record matches the bot's current agent and launch seed.
+ *  `expectedSeed` is what a new chat from the same settings actually starts on (the agent's default
+ *  selection with the bot's launch over it), so a chat created on the defaults still matches. */
 export function botLaunchMatchesSession(
   bot: { agent: string; launch?: BotLaunch },
-  record: { provider: string; options?: Readonly<Record<string, string>> } | null | undefined
+  record: { provider: string; options?: Readonly<Record<string, string>> } | null | undefined,
+  expectedSeed?: Readonly<Record<string, string>>
 ): boolean {
   return (
     record?.provider === bot.agent &&
-    sameBotLaunchSeed(record.options, botLaunchSeedOptions(bot.launch))
+    sameBotLaunchSeed(record.options, expectedSeed ?? botLaunchSeedOptions(bot.launch))
   )
 }
 

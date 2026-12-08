@@ -64,7 +64,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              "Used for bot conversations and automations. Changes apply on the next turn for this bot's chats; in-flight turns stay unchanged."
+              "Used for bot conversations and automations. In this bot's Home Chats on the same agent, a saved change applies from each chat's next message; in-flight turns and already-queued messages keep their model."
             )}
           </p>
         </div>
