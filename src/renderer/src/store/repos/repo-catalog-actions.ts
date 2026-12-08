@@ -1,7 +1,17 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import {
+  canonicalProjectOrdersEqual,
+  normalizeCanonicalProjectOrder
+} from '../../../../shared/project-order-file/canonical-project-order'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  applyRepoOrderPreservingCurrentRef,
+  applyServerBaseOrderForHost,
+  captureBaseRepoOrderIdentities,
+  restoreBaseRepoOrder
+} from './repo-base-order'
 import { reconcileCatalogRows } from '../../../../shared/collections/catalog-row-reconcile'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { mergeSshRepoReadoptions, reconcileReadoptedSshRepoRows } from './superseded-ssh-repo-rows'
@@ -117,9 +127,30 @@ export function createRepoCatalogActions(
             return s
           }
           // Why: re-adoption leaves a stale row on the old SSH target id (a ghost that fails "SSH target not found"); drop rows a live-host sibling supersedes.
-          const result = mergeFetchedRepoCatalog(catalog, s.repos)
+          const previousBaseRepos = restoreBaseRepoOrder(s.repos, s.baseRepoOrderIdentities)
+          const result = mergeFetchedRepoCatalog(catalog, previousBaseRepos)
           const reconciliation = reconcileSupersededSshRepos(result.repos, s)
-          const prunedRepos = applyManualRepoOrder(reconciliation.repos, s.manualRepoOrder)
+          const web = isWebClientLocation()
+          const webCanonical =
+            web && catalog.canonicalProjectOrder !== undefined
+              ? normalizeCanonicalProjectOrder(catalog.canonicalProjectOrder)
+              : null
+          const effectiveCanonical = webCanonical ?? s.canonicalProjectOrder
+          const serverBaseHostId =
+            web && catalog.repos.length > 0
+              ? getRepoExecutionHostId(catalog.repos[0]!)
+              : result.hostId
+          const baseRepos =
+            web && effectiveCanonical.length === 0
+              ? applyServerBaseOrderForHost(reconciliation.repos, catalog.repos, serverBaseHostId)
+              : reconciliation.repos
+          const nextBaseOrderIdentities = captureBaseRepoOrderIdentities(baseRepos)
+          const prunedRepos = applyRepoOrderPreservingCurrentRef(
+            baseRepos,
+            s.repos,
+            s.manualRepoOrder,
+            effectiveCanonical
+          )
           const validRepoIds = new Set(prunedRepos.map((repo) => repo.id))
           const validRepoHostIdentities = new Set(prunedRepos.map(getRepoHostIdentity))
           const mergedProjectCompatibility = mergeFetchedHostProjectCatalog({
@@ -145,6 +176,14 @@ export function createRepoCatalogActions(
           )
           return {
             repos: prunedRepos,
+            baseRepoOrderIdentities: nextBaseOrderIdentities,
+            ...(webCanonical !== null &&
+            !canonicalProjectOrdersEqual(s.canonicalProjectOrder, webCanonical)
+              ? {
+                  canonicalProjectOrder: webCanonical,
+                  canonicalProjectOrderActive: webCanonical.length > 0
+                }
+              : {}),
             ...(repoCatalogByHost === s.repoCatalogByHost ? {} : { repoCatalogByHost }),
             pendingSshRepoReadoptions: reconciliation.pendingReadoptions,
             ...reconcileFetchedCatalogWorktreeState(

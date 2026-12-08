@@ -25,6 +25,7 @@ import { withoutPendingRuntimeRepoRemovals } from './pending-runtime-repo-remova
 
 export type FetchedRepoCatalog = {
   repos: readonly Repo[]
+  canonicalProjectOrder?: readonly string[]
   projectHostSetupCompatibility: ProjectHostSetupProjection
   hostId: ReturnType<typeof getRuntimeTargetHostId>
   /** This store's repo rows when the request went out; a registration added since is not its to drop. */
@@ -39,18 +40,27 @@ export async function fetchRepoCatalogForTarget(
   sourceOwner?: AppState['githubSourceCollections']
 ): Promise<FetchedRepoCatalog> {
   const sourceWrites = sourceOwner?.catalogSnapshot()
-  const fetchedRepos =
-    target.kind === 'local'
-      ? await window.api.repos.list()
-      : (
-          await callRuntimeRpc<{ repos: Repo[] }>(target, 'repo.list', undefined, {
-            timeoutMs: 15_000,
-            reuseRecentCompatibilityFailure: true
-          })
-        ).repos
+  let fetchedRepos: Repo[]
+  let canonicalProjectOrder: readonly string[] | undefined
+  if (target.kind === 'local') {
+    fetchedRepos = await window.api.repos.list()
+  } else {
+    const response = await callRuntimeRpc<{
+      repos: Repo[]
+      canonicalProjectOrder?: string[]
+    }>(target, 'repo.list', undefined, {
+      timeoutMs: 15_000,
+      reuseRecentCompatibilityFailure: true
+    })
+    fetchedRepos = response.repos
+    canonicalProjectOrder = Array.isArray(response.canonicalProjectOrder)
+      ? response.canonicalProjectOrder
+      : undefined
+  }
   const repos = fetchedRepos.map((repo) => adoptFromEndpoint(target, { kind: 'repo', row: repo }))
   return {
     repos,
+    ...(canonicalProjectOrder !== undefined ? { canonicalProjectOrder } : {}),
     projectHostSetupCompatibility: await fetchProjectHostSetupCompatibility(target, repos),
     hostId: getRuntimeTargetHostId(target),
     reposAtRequest,

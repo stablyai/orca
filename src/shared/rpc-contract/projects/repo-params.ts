@@ -106,7 +106,8 @@ export const RepoSearchRefs = lazyZodSchema(() =>
 
 export const RepoReorder = lazyZodSchema(() =>
   z.object({
-    orderedIds: z.array(z.string())
+    orderedIds: z.array(z.string()),
+    canonicalOrderedKeys: z.array(z.string()).max(10_000).optional()
   })
 )
 

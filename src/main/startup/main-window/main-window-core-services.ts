@@ -118,7 +118,8 @@ async function installMainWindowCoreServices(
       },
       onQuit: quitFromUserCommand,
       orcaAccount,
-      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined
+      rendererCheckpoint: state.core.rendererCheckpoint ?? undefined,
+      projectOrderFileSync: state.core.projectOrderFileSync ?? undefined
     },
     state.core.pluginService ?? undefined,
     state.core.ensurePluginMarketplaceServices

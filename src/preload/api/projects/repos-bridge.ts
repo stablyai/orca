@@ -4,6 +4,10 @@ import type {
   BaseRefSearchResult
 } from '../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type {
+  ProjectOrderFileState,
+  RecordProjectOrderFileResult
+} from '../../../shared/project-order-file/canonical-project-order'
 import type { PreloadApi } from '../../api-types'
 
 export const reposApi = {
@@ -27,6 +31,21 @@ export const reposApi = {
   reorder: (args) => ipcRenderer.invoke('repos:reorder', args),
 
   reorderForHost: (args) => ipcRenderer.invoke('repos:reorderForHost', args),
+
+  getProjectOrderFile: (): Promise<ProjectOrderFileState> =>
+    ipcRenderer.invoke('repos:getProjectOrderFile'),
+
+  recordProjectOrderFile: (args: {
+    orderedKeys: string[]
+  }): Promise<RecordProjectOrderFileResult> =>
+    ipcRenderer.invoke('repos:recordProjectOrderFile', args),
+
+  onProjectOrderFileChanged: (callback: (state: ProjectOrderFileState) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: ProjectOrderFileState) =>
+      callback(state)
+    ipcRenderer.on('repos:projectOrderFileChanged', listener)
+    return () => ipcRenderer.removeListener('repos:projectOrderFileChanged', listener)
+  },
 
   update: (args) => ipcRenderer.invoke('repos:update', args),
 

@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import type { ProjectOrderFileSync } from '../../project-order-file/project-order-file-sync'
 import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
 
 const RELAUNCH_DISMISSAL_CLOSE_TIMEOUT_MS = 2_000
@@ -28,6 +29,7 @@ export type CoreHandlerLifecycleOptions = {
   onQuit?: () => void
   orcaAccount?: OrcaAccountService
   rendererCheckpoint?: RendererShutdownCheckpointService
+  projectOrderFileSync?: ProjectOrderFileSync
   getAdditionalAiVaultCodexHomePaths?: () => readonly string[]
   prepareAiVaultSessionResume?: (
     args: AiVaultPrepareSessionResumeArgs

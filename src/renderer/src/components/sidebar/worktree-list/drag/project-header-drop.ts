@@ -4,8 +4,11 @@ import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
 } from './worktree-sidebar-header-drop-preview'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { getHeaderDragRepo, type Row } from '../../../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 export type ProjectHeaderDragBucketKey = string
 
@@ -25,6 +28,29 @@ export function getProjectHeaderDragBucketKey(
   repo: Pick<Repo, 'projectGroupId'>
 ): ProjectHeaderDragBucketKey {
   return repo.projectGroupId ? `group:${repo.projectGroupId}` : 'ungrouped'
+}
+
+export function partitionSidebarHeaderDragRows(rows: readonly HostSectionRow[]): {
+  orderedHostIds: ExecutionHostId[]
+  nonHostRows: Row[]
+  visibleRepoRowIdentities: string[]
+} {
+  const orderedHostIds: ExecutionHostId[] = []
+  const nonHostRows: Row[] = []
+  const visibleRepoRowIdentities: string[] = []
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]
+    if (row.type === 'host-header') {
+      orderedHostIds.push(row.hostId)
+    } else {
+      nonHostRows.push(row)
+      const headerRepo = row.type === 'header' ? getHeaderDragRepo(row) : undefined
+      if (headerRepo) {
+        visibleRepoRowIdentities.push(getRepoRowIdentity(headerRepo))
+      }
+    }
+  }
+  return { orderedHostIds, nonHostRows, visibleRepoRowIdentities }
 }
 
 export function getSidebarOrderedRepoHeaderIdsByBucket(

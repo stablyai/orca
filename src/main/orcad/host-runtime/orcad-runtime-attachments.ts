@@ -67,6 +67,15 @@ export async function attachOrcadRuntimeServices(args: {
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
+  const { startProjectOrderFileSync } =
+    await import('../../project-order-file/project-order-file-sync')
+  await startProjectOrderFileSync(
+    {
+      homePath: appEnv.getPath('home'),
+      onCanonicalOrderChanged: () => runtime.notifyReposChangedForRemoteClients()
+    },
+    registerCleanup
+  )
   return relay
 }
 

@@ -3,7 +3,11 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { HostRepoCatalogSnapshot } from '../../../../shared/execution-host/host-repo-catalog-snapshot'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
+import {
+  applyRepoOrderPreservingCurrentRef,
+  captureBaseRepoOrderIdentities,
+  restoreBaseRepoOrder
+} from './repo-base-order'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRepoRowIdentity } from './repo-host-identity'
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
@@ -56,12 +60,23 @@ export async function seedReposFromHostCatalogSnapshots(
     return
   }
   set((s) => {
+    const baseRepos = restoreBaseRepoOrder(s.repos, s.baseRepoOrderIdentities)
     const repos = withHostCatalogSnapshotRepos(
-      s.repos,
+      baseRepos,
       snapshots,
       s.removedRuntimeEnvironmentIds,
       (hostId) => hasLiveRepoCatalogApplied(get, hostId)
     )
-    return repos === s.repos ? s : { repos: applyManualRepoOrder(repos, s.manualRepoOrder) }
+    return repos === baseRepos
+      ? s
+      : {
+          repos: applyRepoOrderPreservingCurrentRef(
+            repos,
+            s.repos,
+            s.manualRepoOrder,
+            s.canonicalProjectOrder
+          ),
+          baseRepoOrderIdentities: captureBaseRepoOrderIdentities(repos)
+        }
   })
 }

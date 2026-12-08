@@ -91,7 +91,15 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         onboardingPromise.catch(() => {})
         // Hydrate saved view settings before catalog/session work so first paint reflects them.
-        const persistedUI = await timeRendererStartupStep('ui-get', () => window.api.ui.get())
+        const projectOrderFilePromise =
+          window.api.repos.getProjectOrderFile?.().catch(() => null) ?? Promise.resolve(null)
+        const [persistedUI, projectOrderFile] = await Promise.all([
+          timeRendererStartupStep('ui-get', () => window.api.ui.get()),
+          projectOrderFilePromise
+        ])
+        if (!cancelled && projectOrderFile) {
+          useAppStore.getState().applyCanonicalProjectOrderState(projectOrderFile)
+        }
         uiHydrated = timeRendererStartupSyncStep('hydrate-persisted-ui', () =>
           hydratePersistedUIAfterStartupRead({
             persistedUI,
