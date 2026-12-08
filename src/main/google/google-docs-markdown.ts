@@ -1,5 +1,6 @@
 // Markdown to Docs edits, for `orca docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
+import { codeSpanEnds, normalizeCodeSpanText } from './google-docs-code-spans'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
@@ -87,27 +88,6 @@ function matchLinkDestination(line: string, destStart: number): LinkMatch | unde
   return { failedRunEnd: trailingBackslash ? i + 1 : i }
 }
 
-/** Maps each backtick run's start to its code span's end: the next run of the same length. */
-function codeSpanEnds(text: string): Map<number, number> {
-  // Indexed up front so a run with no closer costs one step, not a rescan.
-  const ends = new Map<number, number>()
-  const nextRunByLength = new Map<number, number>()
-  for (const run of [...text.matchAll(/`+/g)].toReversed()) {
-    const length = run[0].length
-    const next = nextRunByLength.get(length)
-    if (next !== undefined) {
-      ends.set(run.index, next + length)
-    }
-    // Why: an escaped first backtick leaves the rest of the run to open a shorter span one index later.
-    const shorter = nextRunByLength.get(length - 1)
-    if (shorter !== undefined) {
-      ends.set(run.index + 1, shorter + length - 1)
-    }
-    nextRunByLength.set(length, run.index)
-  }
-  return ends
-}
-
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
   const codeEnds = codeSpanEnds(inner)
@@ -167,7 +147,7 @@ function inline(line: string, offset: number): { text: string; spans: Span[] } {
     const start = offset + text.length
     if (ticks !== undefined) {
       // Code spans keep backslashes literally; other inline text uses Markdown escapes.
-      text += line.slice(match.index + ticks.length, last - ticks.length)
+      text += normalizeCodeSpanText(line.slice(match.index + ticks.length, last - ticks.length))
       spans.push({ start, end: offset + text.length, code: true })
       continue
     }
