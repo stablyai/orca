@@ -1,4 +1,5 @@
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
+import { scopedCrewChange } from '../../crew/crew-changes'
 import { generateId } from '../generated-id'
 import {
   beginLifecycleWriteTransaction,
@@ -175,7 +176,9 @@ export function closeRemoteRunLink(
   notify: (handle: string, messageType: string) => void = () => undefined
 ): void {
   const transaction = beginLifecycleWriteTransaction(db.db, 'close_remote_run_link')
+  let closedRunId: string | undefined
   try {
+    const existing = getRemoteRunLink(db, conversationId)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of one column returns exactly that column.
     const held = db.db
       .prepare(
@@ -219,12 +222,15 @@ export function closeRemoteRunLink(
         notify
       )
     }
-    db.db
+    const updated = db.db
       .prepare(
         `UPDATE remote_run_links SET state = 'closed', last_error = ?
          WHERE conversation_id = ? AND state <> 'closed'`
       )
       .run(reason, conversationId)
+    if (updated.changes > 0 && existing) {
+      closedRunId = existing.run_id
+    }
     // Nothing there can prove a stop now, and nothing here may send one.
     db.db
       .prepare(
@@ -232,6 +238,11 @@ export function closeRemoteRunLink(
       )
       .run(conversationId)
     commitLifecycleWriteTransaction(db.db, transaction)
+    if (closedRunId) {
+      db.crewChanges.notify(
+        scopedCrewChange(['topology'], { parties: new Set([`run:${closedRunId}`]) })
+      )
+    }
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error

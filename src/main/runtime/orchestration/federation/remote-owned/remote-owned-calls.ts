@@ -36,6 +36,7 @@ export async function callRemoteOwnedServer(
     params: unknown
     timeoutMs: number
     requestId?: string
+    asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
   }
 ): Promise<unknown> {
@@ -103,6 +104,11 @@ export async function callRemoteOwnedServer(
     }
   }
   requireLink(await runtime.resolveOrchestrationWorkerServer(link.environment_id))
+  const peerRun = {
+    runId: link.run_id,
+    conversationId: link.conversation_id,
+    label: runtime.readMachineName()
+  }
   return runtime.callOrchestrationWorkerServer(
     link.environment_id,
     call.method,
@@ -110,11 +116,7 @@ export async function callRemoteOwnedServer(
     call.timeoutMs,
     {
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
-      orchestrationPeerRun: {
-        runId: link.run_id,
-        conversationId: link.conversation_id,
-        label: runtime.readMachineName()
-      }
+      ...(call.asPerson ? {} : { orchestrationPeerRun: peerRun })
     },
     {
       expectedEnvironmentPairingRevision: link.pairing_revision ?? undefined,

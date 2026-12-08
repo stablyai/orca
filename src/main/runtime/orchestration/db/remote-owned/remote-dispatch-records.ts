@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
+import { scopedCrewChange } from '../../crew/crew-changes'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
 import { writtenRow } from './written-row'
@@ -59,6 +60,31 @@ export function isRemoteAttemptSettledForRetry(
 
 export function isRemoteDispatchActive(record: Pick<RemoteDispatchRow, 'status'>): boolean {
   return ACTIVE_DISPATCH_STATUSES.includes(record.status)
+}
+
+export function notifyRemoteDispatchCrewChange(
+  db: OrchestrationDb,
+  record:
+    | Pick<
+        RemoteDispatchRow,
+        'dispatch_id' | 'run_id' | 'creator_orca_session_id' | 'creator_handle' | 'creator_pane_key'
+      >
+    | undefined
+): void {
+  if (!record) {
+    return
+  }
+  const parties = new Set<string>(
+    [
+      `run:${record.run_id}`,
+      record.creator_orca_session_id,
+      record.creator_handle,
+      record.creator_pane_key
+    ].filter((value): value is string => Boolean(value))
+  )
+  db.crewChanges.notify(
+    scopedCrewChange(['topology'], { dispatchIds: new Set([record.dispatch_id]), parties })
+  )
 }
 
 export function getRemoteDispatch(
