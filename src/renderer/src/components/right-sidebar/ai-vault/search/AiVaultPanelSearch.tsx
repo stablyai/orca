@@ -68,14 +68,14 @@ export function AiVaultPanelSearch({
   search,
   noAgents,
   listed,
-  historyLoading = false,
+  historyLoading,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
   noAgents: boolean
   listed: boolean
   /** A foreground list request is outstanding, so list-only matches may be incomplete. */
-  historyLoading?: boolean
+  historyLoading: boolean
   children: ReactNode
 }) {
   const t = useTranslate()

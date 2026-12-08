@@ -195,9 +195,7 @@ export function useAiVaultSessionRefresh(
         refreshIdRef.current === refreshId &&
         scanKey === currentScanScopeKey() &&
         associationCurrent()
-      // Why: the finished list may wait for typing to pause; loading and the outstanding flag clear in the commit that shows it.
-      // A launch that ends without handing a list to the gate (error, cancel, superseded first) clears them in finally instead,
-      // keeping the flag for a queued foreground request. "Published" means accepted by the gate, not yet painted.
+      // Why: the gate may hold a finished list until typing pauses, so only a launch that never reaches it settles in finally.
       let published = false
       try {
         const previous = conditionalSnapshotRef.current

@@ -218,17 +218,17 @@ export function AiVaultScanProgressStrip({
   progress: reportedProgress,
   agents: reportedAgents,
   active: reportedActiveProp,
-  listPending = false,
-  listGeneration = ''
+  listPending,
+  listGeneration
 }: {
   /** Null when no scan has reported for this list; the strip then only shows a pending wait. */
   progress: AiVaultScanProgress | null
   agents?: AiVaultScanAgentProgress[]
   active?: boolean
   /** The panel's own load is still waiting to show its list. */
-  listPending?: boolean
+  listPending: boolean
   /** Changes with the applied list or requested key; terminal waits also retire their hold. */
-  listGeneration?: string
+  listGeneration: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
