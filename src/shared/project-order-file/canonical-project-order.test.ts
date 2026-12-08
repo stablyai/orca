@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repo } from '../repository/repo-types'
+import { buildSidebarProjectCatalog } from '../sidebar-list/catalog/sidebar-project-catalog'
 import {
   applyCanonicalProjectOrder,
   applyRepoOrder,
@@ -22,7 +23,7 @@ function makeRepo(overrides: Partial<Repo> & Pick<Repo, 'id' | 'displayName'>): 
 }
 
 describe('canonical-project-order', () => {
-  it('derives the same canonical key for identical repos across local, remote, and OS paths', () => {
+  it('derives consistent canonical keys across OS paths, NFC/NFD Unicode, and Git providers while preserving non-GitHub path case', () => {
     const macLocal = makeRepo({
       id: 'mac-uuid-1',
       path: '/Users/alice/Repos/orca',
@@ -41,7 +42,7 @@ describe('canonical-project-order', () => {
       executionHostId: 'runtime:env-home',
       upstream: { owner: 'StablyAI', repo: 'Orca' }
     })
-    const gitlabRepo = makeRepo({
+    const gitlabUpper = makeRepo({
       id: 'gl-1',
       displayName: 'internal',
       gitRemoteIdentity: {
@@ -50,27 +51,39 @@ describe('canonical-project-order', () => {
         remoteUrl: 'https://gitlab.company.com/Team/App.git'
       }
     })
-    const folderA = makeRepo({
-      id: 'folder-a',
-      displayName: 'Office-Manager',
+    const gitlabLower = makeRepo({
+      id: 'gl-2',
+      displayName: 'internal',
+      gitRemoteIdentity: {
+        canonicalKey: 'gitlab.company.com/Team/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://gitlab.company.com/Team/app.git'
+      }
+    })
+    const folderNfc = makeRepo({
+      id: 'folder-nfc',
+      displayName: '프로젝트'.normalize('NFC'),
       kind: 'folder',
       executionHostId: 'local'
     })
-    const folderB = makeRepo({
-      id: 'folder-b',
-      displayName: ' office-manager ',
+    const folderNfd = makeRepo({
+      id: 'folder-nfd',
+      displayName: '프로젝트'.normalize('NFD'),
       kind: 'folder',
       executionHostId: 'runtime:env-home'
     })
 
     expect(getCanonicalProjectOrderKey(macLocal)).toBe('github:stablyai/orca')
     expect(getCanonicalProjectOrderKey(windowsRemote)).toBe('github:stablyai/orca')
-    expect(getCanonicalProjectOrderKey(gitlabRepo)).toBe('git:gitlab.company.com/team/app')
-    expect(getCanonicalProjectOrderKey(folderA)).toBe('folder:office-manager')
-    expect(getCanonicalProjectOrderKey(folderB)).toBe('folder:office-manager')
+    expect(getCanonicalProjectOrderKey(gitlabUpper)).toBe('git:gitlab.company.com/Team/App')
+    expect(getCanonicalProjectOrderKey(gitlabLower)).toBe('git:gitlab.company.com/Team/app')
+    expect(getCanonicalProjectOrderKey(gitlabUpper)).not.toBe(
+      getCanonicalProjectOrderKey(gitlabLower)
+    )
+    expect(getCanonicalProjectOrderKey(folderNfc)).toBe(getCanonicalProjectOrderKey(folderNfd))
   })
 
-  it('orders mixed local and remote repos by canonical order while keeping unranked repos behind in manual order', () => {
+  it('orders mixed local and remote repos by canonical order, preserves array identity when unchanged, and keeps unranked repos behind in manual order', () => {
     const repoA = makeRepo({
       id: 'a',
       displayName: 'alpha',
@@ -92,12 +105,14 @@ describe('canonical-project-order', () => {
     const unranked1 = makeRepo({
       id: 'u1',
       displayName: 'unranked-one',
-      executionHostId: 'local'
+      executionHostId: 'local',
+      gitRemoteIdentity: null
     })
     const unranked2 = makeRepo({
       id: 'u2',
       displayName: 'unranked-two',
-      executionHostId: 'runtime:home'
+      executionHostId: 'runtime:home',
+      gitRemoteIdentity: null
     })
 
     const repos = [unranked1, repoA, unranked2, repoB, repoC]
@@ -115,59 +130,105 @@ describe('canonical-project-order', () => {
     const result = applyRepoOrder(repos, manualOrder, canonicalOrder)
     expect(result.map((r) => r.id)).toEqual(['c', 'b', 'a', 'u2', 'u1'])
 
-    // Preserves array identity when already ordered or canonical order is empty.
     expect(applyCanonicalProjectOrder(result, canonicalOrder)).toBe(result)
     expect(applyCanonicalProjectOrder(repos, [])).toBe(repos)
+
+    // When manual order and canonical order cancel out back to the input order, keep original reference.
+    const alreadyCanonical = [repoB, repoA]
+    expect(
+      applyRepoOrder(
+        alreadyCanonical,
+        [
+          { hostId: 'local', repoId: 'a' },
+          { hostId: 'runtime:home', repoId: 'b' }
+        ],
+        ['github:org/beta', 'github:org/alpha']
+      )
+    ).toBe(alreadyCanonical)
   })
 
-  it('extracts deduplicated canonical keys when the same repo exists on multiple hosts', () => {
-    const localCopy = makeRepo({
+  it('skips Git repos whose remote identity is still pending when extracting keys for file persistence', () => {
+    const resolved = makeRepo({
       id: 'r1',
       displayName: 'orca',
-      executionHostId: 'local',
       upstream: { owner: 'stablyai', repo: 'orca' }
     })
-    const remoteCopy = makeRepo({
+    const pendingGit = makeRepo({
       id: 'r2',
-      displayName: 'orca',
-      executionHostId: 'runtime:home',
-      upstream: { owner: 'stablyai', repo: 'orca' }
+      displayName: 'not-probed-yet',
+      kind: 'git'
+    })
+    const remoteLessGit = makeRepo({
+      id: 'r3',
+      displayName: 'local-only',
+      kind: 'git',
+      gitRemoteIdentity: null
     })
     const folder = makeRepo({ id: 'f1', displayName: 'notes', kind: 'folder' })
 
-    expect(extractCanonicalProjectOrderKeys([localCopy, folder, remoteCopy])).toEqual([
-      'github:stablyai/orca',
-      'folder:notes'
-    ])
+    expect(extractCanonicalProjectOrderKeys([resolved, pendingGit, remoteLessGit, folder])).toEqual(
+      ['github:stablyai/orca', 'local:local-only', 'folder:notes']
+    )
   })
 
-  it('satisfies partial-order merge invariants across partial subsets, reordering, and new entries', () => {
+  it('applies canonical project order across merged own + paired server catalogs for mobile/headless', () => {
+    const ownRepo = makeRepo({
+      id: 'own-1',
+      displayName: 'alpha',
+      executionHostId: 'local',
+      upstream: { owner: 'org', repo: 'alpha' }
+    })
+    const remoteRepo = makeRepo({
+      id: 'remote-1',
+      displayName: 'beta',
+      executionHostId: 'runtime:server-a',
+      upstream: { owner: 'org', repo: 'beta' }
+    })
+
+    const catalog = buildSidebarProjectCatalog(
+      { repos: [ownRepo], projectGroups: [], projects: [], setups: [] },
+      [
+        {
+          hostId: 'runtime:server-a',
+          repos: [remoteRepo],
+          projectGroups: [],
+          projection: { projects: [], setups: [] }
+        }
+      ],
+      { manualRepoOrder: [{ hostId: 'local', repoId: 'own-1' }], projectOrderBy: 'manual' },
+      ['github:org/beta', 'github:org/alpha']
+    )
+
+    expect(catalog.repos.map((r) => r.id)).toEqual(['remote-1', 'own-1'])
+  })
+
+  it('satisfies partial-order merge invariants across subsets, hidden rows, reordering, and new entries', () => {
     const cases: { existing: string[]; visible: string[]; expected: string[] }[] = [
-      // Reorder subset while preserving unseen entries in place.
       {
         existing: ['a', 'b', 'c', 'd', 'e', 'f'],
         visible: ['a', 'f', 'c', 'd'],
         expected: ['a', 'b', 'f', 'c', 'e', 'd']
       },
-      // Insert new item in the middle relative to visible neighbors.
+      {
+        existing: ['a', 'h', 'b'],
+        visible: ['b', 'a'],
+        expected: ['b', 'h', 'a']
+      },
       {
         existing: ['a', 'b', 'c'],
         visible: ['a', 'g', 'c'],
         expected: ['a', 'g', 'b', 'c']
       },
-      // Insert consecutive new items at the start.
       {
         existing: ['a', 'b', 'c'],
         visible: ['g1', 'g2', 'a', 'c'],
         expected: ['g1', 'g2', 'a', 'b', 'c']
       },
-      // Disjoint sets preserve existing first, then append visible in order.
       {
         existing: ['a', 'b'],
         visible: ['x', 'y'],
         expected: ['a', 'b', 'x', 'y']
       },
-      // Reordering and inserting simultaneously.
       {
         existing: ['a', 'b', 'c', 'd'],
         visible: ['c', 'g1', 'g2', 'a'],
@@ -178,19 +239,15 @@ describe('canonical-project-order', () => {
     for (const { existing, visible, expected } of cases) {
       const merged = mergeCanonicalProjectOrder(existing, visible)
       expect(merged).toEqual(expected)
-
-      // Invariant 1: no duplicates.
       expect(new Set(merged).size).toBe(merged.length)
-      // Invariant 2: every existing entry is preserved.
       for (const entry of existing) {
         expect(merged).toContain(entry)
       }
-      // Invariant 3: visible subsequence matches the user's exact drag order.
       const visibleSet = new Set(visible)
       expect(merged.filter((k) => visibleSet.has(k))).toEqual(visible)
-      // Invariant 4: unseen entries keep their exact relative order.
-      const unseenOriginal = existing.filter((k) => !visibleSet.has(k))
-      expect(merged.filter((k) => !visibleSet.has(k))).toEqual(unseenOriginal)
+      expect(merged.filter((k) => !visibleSet.has(k))).toEqual(
+        existing.filter((k) => !visibleSet.has(k))
+      )
     }
   })
 
@@ -219,14 +276,14 @@ describe('canonical-project-order', () => {
     }
   })
 
-  it('rejects invalid JSON or non-array projects fields without guessing', () => {
+  it('rejects invalid JSON, non-array projects, and over-limit files without silent truncation', () => {
     expect(parseProjectOrderDocument('{not json').ok).toBe(false)
     expect(parseProjectOrderDocument('["a", "b"]').ok).toBe(false)
     expect(parseProjectOrderDocument('{"version":1,"projects":"oops"}').ok).toBe(false)
-    const empty = parseProjectOrderDocument('')
-    expect(empty.ok).toBe(true)
-    if (empty.ok) {
-      expect(empty.document.projects).toEqual([])
-    }
+    const overLimit = JSON.stringify({
+      version: 1,
+      projects: Array.from({ length: 10_001 }, (_, i) => `github:org/repo-${i}`)
+    })
+    expect(parseProjectOrderDocument(overLimit).ok).toBe(false)
   })
 })

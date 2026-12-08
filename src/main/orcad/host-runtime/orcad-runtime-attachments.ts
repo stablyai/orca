@@ -72,8 +72,7 @@ export async function attachOrcadRuntimeServices(args: {
   await startProjectOrderFileSync(
     {
       homePath: appEnv.getPath('home'),
-      store,
-      onStoreManualOrderApplied: () => runtime.notifyReposChangedForRemoteClients()
+      onCanonicalOrderChanged: () => runtime.notifyReposChangedForRemoteClients()
     },
     registerCleanup
   )

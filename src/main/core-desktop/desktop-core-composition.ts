@@ -237,8 +237,7 @@ export async function composeDesktopCore(
   core.projectOrderFileSync = await startProjectOrderFileSync(
     {
       homePath: paths.home,
-      store,
-      onStoreManualOrderApplied: () => runtime.notifyReposChangedForRemoteClients()
+      onCanonicalOrderChanged: () => runtime.notifyReposChangedForRemoteClients()
     },
     deps.registerCleanup
   )

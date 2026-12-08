@@ -4,7 +4,10 @@ import type {
   BaseRefSearchResult
 } from '../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { ProjectOrderFileState } from '../../../shared/project-order-file/canonical-project-order'
+import type {
+  ProjectOrderFileState,
+  RecordProjectOrderFileResult
+} from '../../../shared/project-order-file/canonical-project-order'
 import type { PreloadApi } from '../../api-types'
 
 export const reposApi = {
@@ -32,7 +35,9 @@ export const reposApi = {
   getProjectOrderFile: (): Promise<ProjectOrderFileState> =>
     ipcRenderer.invoke('repos:getProjectOrderFile'),
 
-  recordProjectOrderFile: (args: { orderedKeys: string[] }): Promise<ProjectOrderFileState> =>
+  recordProjectOrderFile: (args: {
+    orderedKeys: string[]
+  }): Promise<RecordProjectOrderFileResult> =>
     ipcRenderer.invoke('repos:recordProjectOrderFile', args),
 
   onProjectOrderFileChanged: (callback: (state: ProjectOrderFileState) => void): (() => void) => {

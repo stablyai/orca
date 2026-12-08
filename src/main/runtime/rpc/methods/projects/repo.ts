@@ -2,6 +2,8 @@ import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
+import { applyCanonicalProjectOrder } from '../../../../../shared/project-order-file/canonical-project-order'
+import { getActiveCanonicalProjectOrder } from '../../../../project-order-file/active-canonical-project-order'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
@@ -50,10 +52,13 @@ export const REPO_METHODS = [
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
       const reply = {
-        repos: context.runtime
-          .listVisibleRepos()
-          .filter((repo) => !listed || listed.has(repo.id))
-          .map((repo) => projectRepoVisibilityForClient(repo, context)),
+        repos: applyCanonicalProjectOrder(
+          context.runtime
+            .listVisibleRepos()
+            .filter((repo) => !listed || listed.has(repo.id))
+            .map((repo) => projectRepoVisibilityForClient(repo, context)),
+          getActiveCanonicalProjectOrder()
+        ),
         // Image icons' ids for sidebarInputs.repoIcons: a phone draws no https image itself.
         repoIconIds: listed
           ? Object.fromEntries(

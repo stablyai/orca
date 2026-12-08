@@ -204,6 +204,8 @@ export type RepoSlice = {
   activeRepoId: string | null
   /** Global canonical project keys loaded from ~/.orca/project-order.json (empty when opt-in file is absent). */
   canonicalProjectOrder: readonly string[]
+  canonicalProjectOrderActive: boolean
+  canonicalProjectOrderRevision: number
   applyCanonicalProjectOrderState: (state: ProjectOrderFileState) => void
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
   reposFetchGeneration: number
@@ -326,5 +328,8 @@ export type RepoSlice = {
     options?: { hostId?: ExecutionHostId }
   ) => Promise<boolean>
   setActiveRepo: (projectId: string | null) => void
-  reorderRepos: (orderedIds: string[]) => Promise<void>
+  reorderRepos: (
+    orderedIds: string[],
+    options?: { visibleRepoIds?: readonly string[] }
+  ) => Promise<void>
 }

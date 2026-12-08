@@ -1,66 +1,19 @@
-import { mkdtemp, mkdir, readFile, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
-import type { Repo } from '../../shared/repository/repo-types'
-import { ProjectOrderFileSync, type ProjectOrderFileStoreAdapter } from './project-order-file-sync'
-
-function makeRepo(id: string, name: string, owner?: string): Repo {
-  return {
-    id,
-    path: `/repos/${id}`,
-    displayName: name,
-    badgeColor: '#6b7280',
-    addedAt: 1,
-    ...(owner ? { upstream: { owner, repo: name } } : { kind: 'folder' as const })
-  }
-}
-
-function makeFakeStore(
-  initialRepos: Repo[],
-  initialManualOrder: PersistedUIState['manualRepoOrder'] = []
-) {
-  let repos = [...initialRepos]
-  let ui: Pick<PersistedUIState, 'manualRepoOrder'> = { manualRepoOrder: initialManualOrder }
-  const writeListeners = new Set<(domains: readonly string[]) => void>()
-
-  const store: ProjectOrderFileStoreAdapter & {
-    setRepos: (next: Repo[]) => void
-    getManualRepoOrder: () => PersistedUIState['manualRepoOrder']
-  } = {
-    getRepos: () => repos,
-    getUI: () => ui,
-    updateUI: (updates) => {
-      ui = { ...ui, ...updates }
-    },
-    onStateWritten: (listener) => {
-      writeListeners.add(listener)
-      return () => {
-        writeListeners.delete(listener)
-      }
-    },
-    setRepos: (next) => {
-      repos = next
-      for (const listener of writeListeners) {
-        listener(['repos'])
-      }
-    },
-    getManualRepoOrder: () => ui.manualRepoOrder
-  }
-  return store
-}
-
-async function waitForCondition(check: () => boolean, timeoutMs = 2000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (check()) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-  throw new Error('Timed out waiting for condition')
-}
+import { getActiveCanonicalProjectOrder } from './active-canonical-project-order'
+import { ProjectOrderFileSync } from './project-order-file-sync'
 
 const tempDirs: string[] = []
 const activeSyncs: ProjectOrderFileSync[] = []
@@ -84,35 +37,42 @@ async function createTempHome(): Promise<string> {
 }
 
 describe('ProjectOrderFileSync', () => {
-  it('is strictly opt-in: never creates ~/.orca/project-order.json when absent', async () => {
+  it('is strictly opt-in: never creates ~/.orca/project-order.json when absent and detects later creation', async () => {
     const home = await createTempHome()
-    const repoA = makeRepo('a', 'alpha', 'org')
-    const repoB = makeRepo('b', 'beta', 'org')
-    const store = makeFakeStore(
-      [repoA, repoB],
-      [
-        { hostId: 'local', repoId: 'a' },
-        { hostId: 'local', repoId: 'b' }
-      ]
-    )
+    const observed: { status: string; projects: readonly string[] }[] = []
 
-    const sync = new ProjectOrderFileSync({ homePath: home, store, debounceMs: 25 })
+    const sync = new ProjectOrderFileSync({
+      homePath: home,
+      onOrderChanged: (state) => observed.push({ status: state.status, projects: state.projects }),
+      debounceMs: 25
+    })
     activeSyncs.push(sync)
     await sync.start()
 
-    expect(await sync.getState()).toEqual({ exists: false, projects: [] })
-    expect(await sync.recordOrder(['github:org/beta', 'github:org/alpha'])).toEqual({
+    expect(await sync.getState()).toMatchObject({ status: 'missing', exists: false, projects: [] })
+    const recorded = await sync.recordOrder(['github:org/beta', 'github:org/alpha'])
+    expect(recorded).toMatchObject({
+      status: 'missing',
       exists: false,
-      projects: []
+      projects: [],
+      written: false
     })
     await expect(readFile(sync.getFilePath(), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(store.getManualRepoOrder()).toEqual([
-      { hostId: 'local', repoId: 'a' },
-      { hostId: 'local', repoId: 'b' }
-    ])
+
+    // Creating ~/.orca and the file later (even on a headless host) is picked up by the ancestor watcher.
+    await mkdir(join(home, '.orca'), { recursive: true })
+    await writeFile(
+      sync.getFilePath(),
+      `${JSON.stringify({ version: 1, projects: ['github:org/beta', 'github:org/alpha'] })}\n`,
+      'utf8'
+    )
+    await vi.waitFor(() => {
+      expect(observed.some((entry) => entry.projects.length === 2)).toBe(true)
+    })
+    expect(getActiveCanonicalProjectOrder()).toEqual(['github:org/beta', 'github:org/alpha'])
   })
 
-  it('applies file order at startup while preserving remote-host manualRepoOrder entries, and merges partial drags', async () => {
+  it('merges partial drags without dropping unseen entries, preserves file mode/extra keys, and reports read-only write refusal', async () => {
     const home = await createTempHome()
     await mkdir(join(home, '.orca'), { recursive: true })
     const filePath = join(home, '.orca', 'project-order.json')
@@ -127,44 +87,18 @@ describe('ProjectOrderFileSync', () => {
         null,
         2
       )}\n`,
-      'utf8'
+      { encoding: 'utf8', mode: 0o600 }
     )
 
-    const repoA = makeRepo('a', 'alpha', 'org')
-    const repoB = makeRepo('b', 'beta', 'org')
-    const store = makeFakeStore(
-      [repoA, repoB],
-      [
-        { hostId: 'local', repoId: 'a' },
-        { hostId: 'runtime:home', repoId: 'remote-1' },
-        { hostId: 'local', repoId: 'b' }
-      ]
-    )
-    const onStoreApplied = vi.fn()
-    const onChanged = vi.fn()
-
-    const sync = new ProjectOrderFileSync({
-      homePath: home,
-      store,
-      onOrderChanged: onChanged,
-      onStoreManualOrderApplied: onStoreApplied,
-      debounceMs: 25
-    })
+    const sync = new ProjectOrderFileSync({ homePath: home, debounceMs: 25 })
     activeSyncs.push(sync)
     await sync.start()
 
-    // Local repos are reordered per file; runtime:home entry stays intact.
-    expect(store.getManualRepoOrder()).toEqual([
-      { hostId: 'local', repoId: 'b' },
-      { hostId: 'runtime:home', repoId: 'remote-1' },
-      { hostId: 'local', repoId: 'a' }
-    ])
-    expect(onStoreApplied).toHaveBeenCalledTimes(1)
-
-    // Dragging on this machine preserves 'github:org/other-pc-only' and customMeta.
     const recorded = await sync.recordOrder(['github:org/alpha', 'github:org/beta'])
-    expect(recorded).toEqual({
+    expect(recorded).toMatchObject({
+      status: 'ok',
       exists: true,
+      written: true,
       projects: ['github:org/other-pc-only', 'github:org/alpha', 'github:org/beta']
     })
 
@@ -174,80 +108,128 @@ describe('ProjectOrderFileSync', () => {
       projects: ['github:org/other-pc-only', 'github:org/alpha', 'github:org/beta'],
       customMeta: true
     })
+    if (process.platform !== 'win32') {
+      const modeAfter = (await stat(filePath)).mode & 0o777
+      expect(modeAfter).toBe(0o600)
 
-    // Self-write must not echo back as an external change event.
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    expect(onChanged).not.toHaveBeenCalled()
+      // Read-only file must not be silently replaced via rename, and caller gets written: false.
+      await chmod(filePath, 0o400)
+      try {
+        const refused = await sync.recordOrder(['github:org/beta', 'github:org/alpha'])
+        expect(refused.written).toBe(false)
+        expect(refused.projects).toEqual([
+          'github:org/other-pc-only',
+          'github:org/alpha',
+          'github:org/beta'
+        ])
+        expect(JSON.parse(await readFile(filePath, 'utf8')).projects).toEqual([
+          'github:org/other-pc-only',
+          'github:org/alpha',
+          'github:org/beta'
+        ])
+      } finally {
+        await chmod(filePath, 0o600)
+      }
+    }
   })
 
-  it('watches symlinked targets for external edits and handles deletion cleanly', async () => {
+  it('refuses writes that would exceed entry or byte limits without truncating or corrupting the existing file', async () => {
+    const home = await createTempHome()
+    await mkdir(join(home, '.orca'), { recursive: true })
+    const filePath = join(home, '.orca', 'project-order.json')
+    const baseProjects = Array.from({ length: 10_000 }, (_, i) => `github:org/repo-${i}`)
+    await writeFile(filePath, `${JSON.stringify({ version: 1, projects: baseProjects })}\n`, 'utf8')
+
+    const sync = new ProjectOrderFileSync({ homePath: home, debounceMs: 25 })
+    activeSyncs.push(sync)
+    await sync.start()
+
+    const refused = await sync.recordOrder(['github:org/brand-new-10001'])
+    expect(refused.written).toBe(false)
+    expect(refused.projects).toHaveLength(10_000)
+    expect(JSON.parse(await readFile(filePath, 'utf8')).projects).toHaveLength(10_000)
+  })
+
+  it('watches external edits across symlinks (when supported by platform) and disables sync on deletion', async () => {
     const home = await createTempHome()
     const dotfilesDir = join(home, 'dotfiles')
     await mkdir(join(home, '.orca'), { recursive: true })
     await mkdir(dotfilesDir, { recursive: true })
     const realTarget = join(dotfilesDir, 'project-order.json')
-    const symlinkPath = join(home, '.orca', 'project-order.json')
+    const filePath = join(home, '.orca', 'project-order.json')
     await writeFile(
       realTarget,
       `${JSON.stringify({ version: 1, projects: ['github:org/alpha', 'github:org/beta'] })}\n`,
       'utf8'
     )
-    await symlink(realTarget, symlinkPath)
 
-    const repoA = makeRepo('a', 'alpha', 'org')
-    const repoB = makeRepo('b', 'beta', 'org')
-    const store = makeFakeStore([repoA, repoB])
-    const events: { exists: boolean; projects: readonly string[] }[] = []
+    let activeTarget = realTarget
+    try {
+      await symlink(realTarget, filePath)
+    } catch (error) {
+      // Unprivileged Windows environments without Developer Mode cannot create file symlinks; fall back to direct file.
+      if (process.platform === 'win32') {
+        await writeFile(
+          filePath,
+          `${JSON.stringify({ version: 1, projects: ['github:org/alpha', 'github:org/beta'] })}\n`,
+          'utf8'
+        )
+        activeTarget = filePath
+      } else {
+        throw error
+      }
+    }
 
+    const events: { status: string; exists: boolean; projects: readonly string[] }[] = []
     const sync = new ProjectOrderFileSync({
       homePath: home,
-      store,
-      onOrderChanged: (state) => events.push(state),
+      onOrderChanged: (state) =>
+        events.push({ status: state.status, exists: state.exists, projects: state.projects }),
       debounceMs: 25
     })
     activeSyncs.push(sync)
     await sync.start()
 
-    // External tool updates the symlink target.
     await writeFile(
-      realTarget,
+      activeTarget,
       `${JSON.stringify({ version: 1, projects: ['github:org/beta', 'github:org/alpha'] })}\n`,
       'utf8'
     )
-    await waitForCondition(() => events.length >= 1)
-    expect(events.at(-1)).toEqual({
-      exists: true,
-      projects: ['github:org/beta', 'github:org/alpha']
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.projects[0] === 'github:org/beta')).toBe(true)
     })
-    expect(store.getManualRepoOrder()).toEqual([
-      { hostId: 'local', repoId: 'b' },
-      { hostId: 'local', repoId: 'a' }
-    ])
+    expect(sync.getCanonicalOrder()).toEqual(['github:org/beta', 'github:org/alpha'])
 
-    // Deleting the symlink disables sync and never recreates it.
-    await unlink(symlinkPath)
-    await waitForCondition(() => events.some((event) => !event.exists))
-    expect(await sync.recordOrder(['github:org/alpha', 'github:org/beta'])).toEqual({
+    await unlink(filePath)
+    await vi.waitFor(() => {
+      expect(events.some((event) => !event.exists)).toBe(true)
+    })
+    expect(await sync.recordOrder(['github:org/alpha', 'github:org/beta'])).toMatchObject({
+      status: 'missing',
       exists: false,
-      projects: []
+      written: false
     })
   })
 
-  it('never overwrites a malformed project-order.json file on drag', async () => {
+  it('exposes invalid status without overwriting a malformed project-order.json file', async () => {
     const home = await createTempHome()
     await mkdir(join(home, '.orca'), { recursive: true })
     const filePath = join(home, '.orca', 'project-order.json')
     await writeFile(filePath, '{ broken json', 'utf8')
 
-    const sync = new ProjectOrderFileSync({
-      homePath: home,
-      store: makeFakeStore([makeRepo('a', 'alpha', 'org')]),
-      debounceMs: 25
-    })
+    const sync = new ProjectOrderFileSync({ homePath: home, debounceMs: 25 })
     activeSyncs.push(sync)
     await sync.start()
-    await sync.recordOrder(['github:org/alpha'])
 
+    const state = await sync.getState()
+    expect(state).toMatchObject({ status: 'invalid', exists: true, projects: [] })
+    const recorded = await sync.recordOrder(['github:org/alpha'])
+    expect(recorded).toMatchObject({
+      status: 'invalid',
+      exists: true,
+      projects: [],
+      written: false
+    })
     expect(await readFile(filePath, 'utf8')).toBe('{ broken json')
   })
 })

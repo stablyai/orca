@@ -1,6 +1,17 @@
 import { randomBytes } from 'node:crypto'
-import { readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { constants as fsConstants } from 'node:fs'
+import {
+  access,
+  lstat,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  stat,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   parseProjectOrderDocument,
   type ParsedProjectOrderDocument
@@ -9,6 +20,14 @@ import {
 export const PROJECT_ORDER_FILE_NAME = 'project-order.json'
 export const PROJECT_ORDER_FILE_MAX_BYTES = 1024 * 1024
 
+export type ProjectOrderFileSnapshot = {
+  resolvedPath: string
+  mtimeMs: number
+  size: number
+  ino: number
+  mode: number
+}
+
 export type ReadProjectOrderFileResult =
   | { status: 'missing' }
   | {
@@ -16,12 +35,17 @@ export type ReadProjectOrderFileResult =
       projects: string[]
       document: ParsedProjectOrderDocument
       rawContent: string
+      snapshot: ProjectOrderFileSnapshot
     }
   | { status: 'invalid'; error: string }
 
 export type WriteProjectOrderFileResult =
   | { written: true }
-  | { written: false; readOnly: boolean; error: string }
+  | {
+      written: false
+      reason: 'read-only' | 'missing' | 'conflict' | 'size-limit' | 'io-error'
+      error: string
+    }
 
 const WINDOWS_TRANSIENT_RENAME_CODES = new Set(['EPERM', 'EBUSY'])
 const READ_ONLY_CODES = new Set(['EACCES', 'EROFS', 'EPERM'])
@@ -39,12 +63,31 @@ function getErrorCode(error: unknown): string | undefined {
 }
 
 function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+  return new Promise((resolveDelay) => setTimeout(resolveDelay, ms))
+}
+
+export async function resolveRealTargetPath(filePath: string): Promise<string> {
+  try {
+    return await realpath(filePath)
+  } catch {
+    // If filePath is a dangling symlink, still resolve its intended target path for watchers.
+    try {
+      const linkInfo = await lstat(filePath)
+      if (linkInfo.isSymbolicLink()) {
+        const rawLink = await readlink(filePath)
+        return resolve(dirname(filePath), rawLink)
+      }
+    } catch {
+      // Missing path; return original path.
+    }
+    return filePath
+  }
 }
 
 export async function readProjectOrderFile(filePath: string): Promise<ReadProjectOrderFileResult> {
   try {
-    const info = await stat(filePath)
+    const resolvedPath = await realpath(filePath)
+    const info = await stat(resolvedPath)
     if (!info.isFile()) {
       return { status: 'invalid', error: 'Project order path is not a regular file' }
     }
@@ -54,7 +97,7 @@ export async function readProjectOrderFile(filePath: string): Promise<ReadProjec
         error: `Project order file exceeds ${PROJECT_ORDER_FILE_MAX_BYTES} bytes`
       }
     }
-    const rawContent = await readFile(filePath, 'utf8')
+    const rawContent = await readFile(resolvedPath, 'utf8')
     const parsed = parseProjectOrderDocument(rawContent)
     if (!parsed.ok) {
       return { status: 'invalid', error: parsed.error }
@@ -63,7 +106,14 @@ export async function readProjectOrderFile(filePath: string): Promise<ReadProjec
       status: 'ok',
       projects: parsed.document.projects,
       document: parsed.document,
-      rawContent
+      rawContent,
+      snapshot: {
+        resolvedPath,
+        mtimeMs: info.mtimeMs,
+        size: info.size,
+        ino: info.ino,
+        mode: info.mode & 0o777
+      }
     }
   } catch (error) {
     if (getErrorCode(error) === 'ENOENT') {
@@ -73,14 +123,6 @@ export async function readProjectOrderFile(filePath: string): Promise<ReadProjec
       status: 'invalid',
       error: error instanceof Error ? error.message : 'Failed to read project order file'
     }
-  }
-}
-
-export async function resolveRealTargetPath(filePath: string): Promise<string> {
-  try {
-    return await realpath(filePath)
-  } catch {
-    return filePath
   }
 }
 
@@ -107,18 +149,80 @@ async function renameWithWindowsRetry(tempPath: string, targetPath: string): Pro
   throw lastError
 }
 
+async function verifyWritePreconditions(
+  filePath: string,
+  expected: ProjectOrderFileSnapshot
+): Promise<WriteProjectOrderFileResult | null> {
+  let currentResolvedPath: string
+  let currentInfo: Awaited<ReturnType<typeof stat>>
+  try {
+    currentResolvedPath = await realpath(filePath)
+    currentInfo = await stat(currentResolvedPath)
+  } catch (error) {
+    if (getErrorCode(error) === 'ENOENT') {
+      return { written: false, reason: 'missing', error: 'Project order file was removed' }
+    }
+    return {
+      written: false,
+      reason: 'io-error',
+      error: error instanceof Error ? error.message : 'Failed to verify project order file'
+    }
+  }
+  if (
+    currentResolvedPath !== expected.resolvedPath ||
+    currentInfo.ino !== expected.ino ||
+    currentInfo.mtimeMs !== expected.mtimeMs ||
+    currentInfo.size !== expected.size
+  ) {
+    return {
+      written: false,
+      reason: 'conflict',
+      error: 'Project order file changed externally before commit'
+    }
+  }
+  // Check target write permission explicitly so POSIX rename cannot silently replace a read-only file.
+  try {
+    await access(currentResolvedPath, fsConstants.W_OK)
+  } catch (error) {
+    return {
+      written: false,
+      reason: 'read-only',
+      error: error instanceof Error ? error.message : 'Project order file is read-only'
+    }
+  }
+  return null
+}
+
 export async function writeProjectOrderFileAtomic(
   filePath: string,
-  content: string
+  content: string,
+  expected: ProjectOrderFileSnapshot
 ): Promise<WriteProjectOrderFileResult> {
-  // Follow symlinks (dotfiles / synced folders) so atomic rename updates the real target.
-  const targetPath = await resolveRealTargetPath(filePath)
+  if (Buffer.byteLength(content, 'utf8') > PROJECT_ORDER_FILE_MAX_BYTES) {
+    return {
+      written: false,
+      reason: 'size-limit',
+      error: `Project order file would exceed ${PROJECT_ORDER_FILE_MAX_BYTES} bytes`
+    }
+  }
+
+  const preconditionFailure = await verifyWritePreconditions(filePath, expected)
+  if (preconditionFailure) {
+    return preconditionFailure
+  }
+
+  const targetPath = expected.resolvedPath
   const targetDir = dirname(targetPath)
   const suffix = randomBytes(6).toString('hex')
   const tempPath = join(targetDir, `.${basename(targetPath)}.${process.pid}.${suffix}.tmp`)
 
   try {
-    await writeFile(tempPath, content, 'utf8')
+    await writeFile(tempPath, content, { encoding: 'utf8', mode: expected.mode || 0o644 })
+    const postWriteFailure = await verifyWritePreconditions(filePath, expected)
+    if (postWriteFailure) {
+      await unlink(tempPath).catch(() => undefined)
+      return postWriteFailure
+    }
     await renameWithWindowsRetry(tempPath, targetPath)
     return { written: true }
   } catch (error) {
@@ -132,14 +236,14 @@ export async function writeProjectOrderFileAtomic(
         const fallbackCode = getErrorCode(fallbackError)
         return {
           written: false,
-          readOnly: Boolean(fallbackCode && READ_ONLY_CODES.has(fallbackCode)),
+          reason: fallbackCode && READ_ONLY_CODES.has(fallbackCode) ? 'read-only' : 'io-error',
           error: fallbackError instanceof Error ? fallbackError.message : 'Write failed'
         }
       }
     }
     return {
       written: false,
-      readOnly: Boolean(code && READ_ONLY_CODES.has(code)),
+      reason: code && READ_ONLY_CODES.has(code) ? 'read-only' : 'io-error',
       error: error instanceof Error ? error.message : 'Write failed'
     }
   }

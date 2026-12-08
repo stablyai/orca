@@ -1,6 +1,8 @@
 import {
+  MAX_CANONICAL_PROJECT_ORDER_ENTRIES,
   PROJECT_ORDER_FILE_VERSION,
-  normalizeCanonicalProjectOrder
+  normalizeCanonicalProjectOrder,
+  normalizeCanonicalProjectOrderKey
 } from './canonical-project-order'
 
 export type ProjectOrderDocumentFormat = {
@@ -88,11 +90,26 @@ export function parseProjectOrderDocument(rawText: string): ParseProjectOrderDoc
     }
   }
 
+  const rawProjects = parsed.projects ?? []
+  if (rawProjects.length > MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
+    const uniqueCount = new Set(
+      rawProjects
+        .map((item) => normalizeCanonicalProjectOrderKey(item))
+        .filter((item): item is string => item !== null)
+    ).size
+    if (uniqueCount > MAX_CANONICAL_PROJECT_ORDER_ENTRIES) {
+      return {
+        ok: false,
+        error: `Project order file exceeds ${MAX_CANONICAL_PROJECT_ORDER_ENTRIES} entries`
+      }
+    }
+  }
+
   return {
     ok: true,
     document: {
       version,
-      projects: normalizeCanonicalProjectOrder(parsed.projects ?? []),
+      projects: normalizeCanonicalProjectOrder(rawProjects),
       extraFields,
       format
     }
@@ -106,7 +123,7 @@ export function formatProjectOrderDocument(
   const format = existing?.format ?? DEFAULT_FORMAT
   const payload: Record<string, unknown> = {
     version: existing?.version ?? PROJECT_ORDER_FILE_VERSION,
-    projects: normalizeCanonicalProjectOrder(projects),
+    projects: [...projects],
     ...existing?.extraFields
   }
   let serialized = JSON.stringify(payload, null, format.indent)

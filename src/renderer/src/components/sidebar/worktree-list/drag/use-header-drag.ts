@@ -136,9 +136,9 @@ export function useWorktreeSidebarHeaderDrag(args: {
   }, [hasProjectGroups, projectGroups])
 
   const commitRepoReorder = useCallback(
-    (orderedIds: string[]) => {
+    (orderedIds: string[], visibleRepoIds?: readonly string[]) => {
       onScrollIntent()
-      reorderRepos(orderedIds)
+      reorderRepos(orderedIds, visibleRepoIds ? { visibleRepoIds } : undefined)
     },
     [reorderRepos, onScrollIntent]
   )

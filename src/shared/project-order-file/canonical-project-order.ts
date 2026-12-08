@@ -3,16 +3,27 @@ import type { Repo } from '../repository/repo-types'
 import { applyManualRepoOrder } from '../repository/manual-repo-order'
 import {
   getProjectIdentityKey,
-  isHostLocalProjectId
+  isHostLocalProjectId,
+  isProjectRemoteIdentityPending
 } from '../project/host-setup/project-host-setup-projection'
 
 export const PROJECT_ORDER_FILE_VERSION = 1
 export const MAX_CANONICAL_PROJECT_ORDER_ENTRIES = 10_000
 export const MAX_CANONICAL_PROJECT_ORDER_KEY_LENGTH = 512
 
+export type ProjectOrderFileStatus = 'missing' | 'ok' | 'invalid'
+
 export type ProjectOrderFileState = {
+  status: ProjectOrderFileStatus
   exists: boolean
   projects: readonly string[]
+  revision: number
+  error?: string
+}
+
+export type RecordProjectOrderFileResult = ProjectOrderFileState & {
+  written: boolean
+  writeError?: string
 }
 
 export type CanonicalProjectOrderRepo = Pick<
@@ -22,16 +33,37 @@ export type CanonicalProjectOrderRepo = Pick<
 
 const FOLDER_KEY_PREFIX = 'folder:'
 const LOCAL_KEY_PREFIX = 'local:'
+const GITHUB_KEY_PREFIX = 'github:'
+const GIT_KEY_PREFIX = 'git:'
 
 export function normalizeCanonicalProjectOrderKey(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }
-  const normalized = value.trim().toLowerCase()
-  if (!normalized || normalized.length > MAX_CANONICAL_PROJECT_ORDER_KEY_LENGTH) {
+  const trimmed = value.trim().normalize('NFC')
+  if (!trimmed || trimmed.length > MAX_CANONICAL_PROJECT_ORDER_KEY_LENGTH) {
     return null
   }
-  return normalized
+  const lower = trimmed.toLowerCase()
+  if (lower.startsWith(GIT_KEY_PREFIX)) {
+    // Preserve path case on generic Git servers while normalizing the scheme and host.
+    const body = trimmed.slice(GIT_KEY_PREFIX.length)
+    const slashIdx = body.indexOf('/')
+    if (slashIdx <= 0) {
+      return `${GIT_KEY_PREFIX}${body.toLowerCase()}`
+    }
+    const host = body.slice(0, slashIdx).toLowerCase()
+    const path = body.slice(slashIdx + 1)
+    return `${GIT_KEY_PREFIX}${host}/${path}`
+  }
+  if (
+    lower.startsWith(GITHUB_KEY_PREFIX) ||
+    lower.startsWith(FOLDER_KEY_PREFIX) ||
+    lower.startsWith(LOCAL_KEY_PREFIX)
+  ) {
+    return lower
+  }
+  return lower
 }
 
 export function normalizeCanonicalProjectOrder(value: unknown): string[] {
@@ -57,14 +89,14 @@ export function normalizeCanonicalProjectOrder(value: unknown): string[] {
 export function getCanonicalProjectOrderKey(repo: CanonicalProjectOrderRepo): string {
   const identityKey = getProjectIdentityKey(repo)
   if (!isHostLocalProjectId(identityKey)) {
-    return identityKey.toLowerCase()
+    return normalizeCanonicalProjectOrderKey(identityKey) ?? identityKey.normalize('NFC')
   }
-  const normalizedName = repo.displayName.trim().toLowerCase()
+  const normalizedName = repo.displayName.trim().normalize('NFC').toLowerCase()
   if (normalizedName) {
     const prefix = repo.kind === 'folder' ? FOLDER_KEY_PREFIX : LOCAL_KEY_PREFIX
     return `${prefix}${normalizedName}`
   }
-  return identityKey.toLowerCase()
+  return identityKey.normalize('NFC').toLowerCase()
 }
 
 export function extractCanonicalProjectOrderKeys(
@@ -73,6 +105,10 @@ export function extractCanonicalProjectOrderKeys(
   const keys: string[] = []
   const seen = new Set<string>()
   for (const repo of repos) {
+    // Skip Git repos whose remote identity has not been probed yet so we don't persist a temporary local:<name> key.
+    if (repo.kind !== 'folder' && isProjectRemoteIdentityPending(repo)) {
+      continue
+    }
     const key = normalizeCanonicalProjectOrderKey(getCanonicalProjectOrderKey(repo))
     if (!key || seen.has(key)) {
       continue
@@ -81,6 +117,18 @@ export function extractCanonicalProjectOrderKeys(
     keys.push(key)
   }
   return keys
+}
+
+function sameArrayElements<T>(left: readonly T[], right: readonly T[]): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i] !== right[i]) {
+      return false
+    }
+  }
+  return true
 }
 
 export function applyCanonicalProjectOrder<T extends CanonicalProjectOrderRepo>(
@@ -114,7 +162,7 @@ export function applyCanonicalProjectOrder<T extends CanonicalProjectOrderRepo>(
       return a.rank - b.rank || a.index - b.index
     })
     .map(({ repo }) => repo)
-  return ordered.every((repo, index) => repo === repos[index]) ? repos : ordered
+  return sameArrayElements(ordered, repos) ? repos : ordered
 }
 
 export function applyRepoOrder(
@@ -123,12 +171,13 @@ export function applyRepoOrder(
   canonicalOrder: readonly string[] | null | undefined
 ): readonly Repo[] {
   const manualOrdered = applyManualRepoOrder(repos, manualOrder)
-  return applyCanonicalProjectOrder(manualOrdered, canonicalOrder)
+  const finalOrdered = applyCanonicalProjectOrder(manualOrdered, canonicalOrder)
+  return sameArrayElements(finalOrdered, repos) ? repos : finalOrdered
 }
 
 /**
- * Merges a machine's visible project order into the global canonical order without
- * dropping entries absent from this machine, preserving relative order of all unseen entries.
+ * O(n) partial-order merge: reorders visible entries inside their existing slots while
+ * preserving unseen entries and placing new entries adjacent to their visible neighbors.
  */
 export function mergeCanonicalProjectOrder(
   existingOrder: readonly string[],
@@ -147,41 +196,48 @@ export function mergeCanonicalProjectOrder(
   const visibleSet = new Set(visible)
   const visibleInExisting = visible.filter((key) => existingSet.has(key))
 
+  if (visibleInExisting.length === 0) {
+    return [...existing, ...visible]
+  }
+
   let slotCursor = 0
-  const merged = existing.map((key) =>
+  const slotted = existing.map((key) =>
     visibleSet.has(key) ? visibleInExisting[slotCursor++]! : key
   )
 
-  for (let i = 0; i < visible.length; i += 1) {
-    const key = visible[i]!
+  const beforeFirstAnchor: string[] = []
+  const afterAnchor = new Map<string, string[]>()
+  let lastAnchor: string | null = null
+  const firstAnchor = visibleInExisting[0]!
+
+  for (const key of visible) {
     if (existingSet.has(key)) {
+      lastAnchor = key
       continue
     }
-    let inserted = false
-    for (let prev = i - 1; prev >= 0; prev -= 1) {
-      const prevIdx = merged.indexOf(visible[prev]!)
-      if (prevIdx !== -1) {
-        merged.splice(prevIdx + 1, 0, key)
-        inserted = true
-        break
+    if (lastAnchor === null) {
+      beforeFirstAnchor.push(key)
+    } else {
+      const bucket = afterAnchor.get(lastAnchor)
+      if (bucket) {
+        bucket.push(key)
+      } else {
+        afterAnchor.set(lastAnchor, [key])
       }
     }
-    if (!inserted) {
-      for (let next = i + 1; next < visible.length; next += 1) {
-        const nextIdx = merged.indexOf(visible[next]!)
-        if (nextIdx !== -1) {
-          merged.splice(nextIdx, 0, key)
-          inserted = true
-          break
-        }
-      }
-    }
-    if (!inserted) {
-      merged.push(key)
-    }
-    existingSet.add(key)
   }
 
+  const merged: string[] = []
+  for (const key of slotted) {
+    if (key === firstAnchor && beforeFirstAnchor.length > 0) {
+      merged.push(...beforeFirstAnchor)
+    }
+    merged.push(key)
+    const trailing = afterAnchor.get(key)
+    if (trailing) {
+      merged.push(...trailing)
+    }
+  }
   return merged
 }
 
@@ -189,13 +245,5 @@ export function canonicalProjectOrdersEqual(
   left: readonly string[],
   right: readonly string[]
 ): boolean {
-  if (left.length !== right.length) {
-    return false
-  }
-  for (let i = 0; i < left.length; i += 1) {
-    if (left[i] !== right[i]) {
-      return false
-    }
-  }
-  return true
+  return sameArrayElements(left, right)
 }
