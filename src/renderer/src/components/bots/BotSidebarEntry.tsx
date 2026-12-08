@@ -350,7 +350,20 @@ export function BotSidebarDragFrame({
       data-project-group-header-bucket={
         drag ? (drag.bucket ?? ROOT_PROJECT_GROUP_HEADER_BUCKET) : undefined
       }
-      onPointerDown={drag?.onPointerDown}
+      onPointerDown={
+        drag
+          ? (event) => {
+              // A press in a nested entry (an open group's member) belongs to that entry's own frame.
+              if (
+                event.target instanceof Element &&
+                event.target.closest('[data-bot-sidebar-entry]') !== event.currentTarget
+              ) {
+                return
+              }
+              drag.onPointerDown(event)
+            }
+          : undefined
+      }
     >
       {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}
       <div
