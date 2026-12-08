@@ -10,7 +10,14 @@ import {
 import type { CopyTranslate } from '../i18n/english-translate'
 import { botFailure, botFailureText } from './bot-failure-copy'
 
-export type SecretDraft = { id: string; key: string; value: string; configured: boolean }
+export type SecretDraft = {
+  id: string
+  key: string
+  value: string
+  configured: boolean
+  /** The name its saved value is kept under, so renaming back keeps it. */
+  savedKey?: string
+}
 export type BotToolDraft = {
   name: string
   mode: 'url' | 'command'
@@ -35,7 +42,12 @@ export function draftFromServer(server: BotToolServer | BotToolDetails['server']
     values: Record<string, string> | { key: string; configured: boolean }[] | undefined
   ): SecretDraft[] =>
     Array.isArray(values)
-      ? values.map((row) => ({ ...row, id: createUuid(), value: '' }))
+      ? values.map((row) => ({
+          ...row,
+          id: createUuid(),
+          value: '',
+          savedKey: row.configured ? row.key : undefined
+        }))
       : Object.entries(values ?? {}).map(([key, value]) => ({
           id: createUuid(),
           key,

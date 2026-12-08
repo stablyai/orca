@@ -24,7 +24,7 @@ export function BotToolSecretRows({
   rows: SecretDraft[]
   kind: 'header' | 'variable'
   onChange: (rows: SecretDraft[]) => void
-  /** Settings' form: a lock on saved values, and no note unless saved rows are present. */
+  /** Settings' form: a lock on saved values. */
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
@@ -43,8 +43,7 @@ export function BotToolSecretRows({
       }
       return next
     })
-  const hasConfigured = rows.some((row) => row.configured)
-  const showHint = !locked || hasConfigured
+  const hasSaved = rows.some((row) => row.savedKey !== undefined)
 
   return (
     <div className="space-y-2">
@@ -76,7 +75,12 @@ export function BotToolSecretRows({
                   kind === 'header' ? BOT_TOOL_HEADER_NAME_PATTERN : BOT_TOOL_ENV_NAME_PATTERN
                 ).test(row.key)
               }
-              onChange={(event) => update(index, { key: event.target.value, configured: false })}
+              onChange={(event) =>
+                update(index, {
+                  key: event.target.value,
+                  configured: event.target.value === row.savedKey
+                })
+              }
               placeholder={t('settings.bots.tools.details.keyPlaceholder', 'Name')}
             />
             <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -174,7 +178,7 @@ export function BotToolSecretRows({
           ? t('settings.bots.tools.details.addHeader', '+ Add header')
           : t('settings.bots.tools.details.addVariable', '+ Add variable')}
       </Button>
-      {showHint ? (
+      {hasSaved ? (
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.bots.tools.details.secretsHint',
