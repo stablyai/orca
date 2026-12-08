@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
@@ -302,6 +305,7 @@ it('recovers a focused Claude stale-token failure on backoff and pauses timers w
       : reading('claude', 42)
   })
   codex.mockImplementation(async () => reading('codex', 15))
+  vi.mocked(fetchKimiRateLimits).mockImplementation(async () => reading('kimi', 10))
 
   const service = new RateLimitService()
   let focused = false
@@ -325,10 +329,9 @@ it('recovers a focused Claude stale-token failure on backoff and pauses timers w
     // Showing before focus bootstraps once; focusing admits one immediate retry, then scheduled backoff (60s for streak 2) recovers Claude alone.
     visible = true
     win.emit('show')
-    await vi.advanceTimersByTimeAsync(0)
+    await vi.waitFor(() => expect(claude).toHaveBeenCalledTimes(1))
     expect((await service.getState()).claude?.status).toBe('error')
     expect((await service.getState()).codex?.session?.usedPercent).toBe(15)
-    expect(claude).toHaveBeenCalledTimes(1)
     expect(codex).toHaveBeenCalledTimes(1)
 
     focused = true
@@ -353,5 +356,40 @@ it('recovers a focused Claude stale-token failure on backoff and pauses timers w
     expect((await service.getState()).codex?.session?.usedPercent).toBe(15)
   } finally {
     service.stop()
+  }
+})
+
+it('immediately retries unavailable Codex when its host auth.json appears before MIN_REFETCH_MS', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-codex-cred-watch-'))
+  const service = new RateLimitService()
+  const codex = vi.mocked(fetchCodexRateLimits)
+  service.setCodexHomePathResolver(() => ({ kind: 'ready', codexHomePath: dir }))
+
+  try {
+    codex.mockImplementation(async () => ({
+      provider: 'codex',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Codex not signed in',
+      status: 'unavailable'
+    }))
+    expect((await service.refresh()).codex?.status).toBe('unavailable')
+    expect(codex).toHaveBeenCalledTimes(1)
+
+    // Unchanged missing auth.json stays debounced.
+    vi.setSystemTime(start + 10_000)
+    await service.refreshIfStale()
+    expect(codex).toHaveBeenCalledTimes(1)
+
+    // External `codex login` creates auth.json -> next refreshIfStale recovers immediately.
+    writeFileSync(join(dir, 'auth.json'), '{"tokens":{}}')
+    codex.mockImplementation(async () => reading('codex', 28))
+    vi.setSystemTime(start + 20_000)
+    expect((await service.refreshIfStale()).codex?.session?.usedPercent).toBe(28)
+    expect(codex).toHaveBeenCalledTimes(2)
+  } finally {
+    service.stop()
+    rmSync(dir, { recursive: true, force: true })
   }
 })
