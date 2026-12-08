@@ -117,6 +117,7 @@ export function createBrowserPointerController(
         return false
       }
       if (input.isPrimary) {
+        wheelBatcher.flushNative(input.now)
         cancel()
       }
     } else {
@@ -125,6 +126,7 @@ export function createBrowserPointerController(
     if (gestureCancelled) {
       return false
     }
+    wheelBatcher.flushNative(input.now)
     const point: BrowserPoint = { x: input.x, y: input.y }
     pointers.set(input.pointerId, { ...point, pointerType: input.pointerType })
 
@@ -246,8 +248,11 @@ export function createBrowserPointerController(
       scrolling,
       start
     ]
-    if (up && !wasCancelled && wasScrolling) {
-      wheelBatcher.flushDrag({ x: up.x, y: up.y }, up.now)
+    if (up && !wasCancelled) {
+      if (wasScrolling) {
+        wheelBatcher.flushDrag({ x: up.x, y: up.y }, up.now)
+      }
+      wheelBatcher.flushNative(up.now)
     }
     resetGestureState()
     gestureCancelled = false

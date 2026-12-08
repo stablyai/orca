@@ -319,6 +319,28 @@ describe('createBrowserPointerController', () => {
         { point: { x: 150, y: 120 }, dx: -10, dy: 0, gestureId: 2 }
       ])
 
+      // A left press during a pending 24ms native-wheel batch flushes the buffered delta before starting the click; cancel still discards it.
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 12, ctrlKey: false, now: 1508 })
+      h.controller.pointerDown({
+        pointerId: 10,
+        pointerType: 'mouse',
+        button: 0,
+        isPrimary: true,
+        x: 160,
+        y: 130,
+        now: 1510
+      })
+      h.controller.pointerUp({ pointerId: 10, x: 160, y: 130, now: 1520 })
+      expect(h.wheels[3]).toEqual({ point: { x: 150, y: 120 }, dx: 0, dy: -12, gestureId: 2 })
+      expect(h.clicks).toEqual([{ point: { x: 160, y: 130 }, button: 'left' }])
+
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 8, ctrlKey: false, now: 1530 })
+      h.controller.wheel({ x: 150, y: 120, deltaX: 0, deltaY: 16, ctrlKey: false, now: 1538 })
+      h.controller.cancel()
+      vi.advanceTimersByTime(30)
+      expect(h.wheels).toHaveLength(5)
+      expect(h.wheels[4]).toEqual({ point: { x: 150, y: 120 }, dx: 0, dy: -8, gestureId: 4 })
+
       // Four 0.25-pixel trackpad wheel ticks at 1x accumulate to 1 whole CSS pixel instead of rounding to 0.
       let remainder = { dx: 0, dy: 0 }
       let emitted = 0

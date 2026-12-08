@@ -12,6 +12,7 @@ export type BrowserWheelBatcher = {
   queueDrag: (point: BrowserPoint, dx: number, dy: number, now: number) => void
   flushDrag: (point: BrowserPoint, now: number) => void
   queueNativeWheel: (point: BrowserPoint, deltaX: number, deltaY: number, now: number) => void
+  flushNative: (now: number) => void
   reset: () => void
 }
 
@@ -60,6 +61,8 @@ export function createBrowserWheelBatcher(
     nativePending = null
     dragAcc = { x: 0, y: 0 }
     lastDragAt = -Infinity
+    lastNativeAt = -Infinity
+    lastNativeFlushAt = -Infinity
   }
 
   return {
@@ -95,6 +98,7 @@ export function createBrowserWheelBatcher(
         nativeTimer = setTimeout(() => flushNative(flushAt), WHEEL_INTERVAL_MS - elapsed)
       }
     },
+    flushNative,
     reset
   }
 }
