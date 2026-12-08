@@ -27,37 +27,48 @@ function isAlphanumeric(char: string): boolean {
   return ALPHANUMERIC.test(char)
 }
 
+function characterAt(text: string, index: number): string {
+  const point = text.codePointAt(index)
+  return point === undefined ? '' : String.fromCodePoint(point)
+}
+
 function originalIndexAt(text: NormalizedText, index: number): number {
   return text.starts ? text.starts[index] : index
 }
 
-function isCamelBoundary(text: NormalizedText, index: number): boolean {
+function isCamelBoundary(text: NormalizedText, index: number, previousIndex: number): boolean {
   if (index <= 0) {
     return false
   }
   const original = text.original
   const here = originalIndexAt(text, index)
-  const before = originalIndexAt(text, index - 1)
+  const before = originalIndexAt(text, previousIndex)
   if (here === before) {
     return false
   }
-  return UPPERCASE.test(original[here] ?? '') && !UPPERCASE.test(original[before] ?? '')
+  return (
+    UPPERCASE.test(characterAt(original, here)) && !UPPERCASE.test(characterAt(original, before))
+  )
 }
 
 function splitComponentIntoWords(text: NormalizedText, component: PaletteComponent): PaletteWord[] {
   const words: PaletteWord[] = []
   const normalized = text.normalized
   let start = component.start
-  for (let index = component.start + 1; index < component.end; index += 1) {
-    const previous = normalized[index - 1]
-    const current = normalized[index]
+  let previousIndex = start
+  let previous = characterAt(normalized, start)
+  for (let index = start + previous.length; index < component.end;) {
+    const current = characterAt(normalized, index)
     const classChanged =
       (LETTER.test(previous) && DIGIT.test(current)) ||
       (DIGIT.test(previous) && LETTER.test(current))
-    if (classChanged || isCamelBoundary(text, index)) {
+    if (classChanged || isCamelBoundary(text, index, previousIndex)) {
       words.push({ start, end: index, text: normalized.slice(start, index) })
       start = index
     }
+    previousIndex = index
+    previous = current
+    index += current.length
   }
   words.push({ start, end: component.end, text: normalized.slice(start, component.end) })
   return words
@@ -70,18 +81,22 @@ function buildAtom(text: NormalizedText, start: number, end: number): PaletteAto
   const compactOffsets: number[] = []
   let runStart = -1
 
-  for (let index = start; index <= end; index += 1) {
-    const inRun = index < end && isAlphanumeric(normalized[index])
+  for (let index = start; index <= end;) {
+    const character = index < end ? characterAt(normalized, index) : ''
+    const inRun = character !== '' && isAlphanumeric(character)
     if (inRun) {
       if (runStart === -1) {
         runStart = index
       }
-      compact += normalized[index]
-      compactOffsets.push(index)
+      compact += character
+      for (let unit = 0; unit < character.length; unit += 1) {
+        compactOffsets.push(index + unit)
+      }
     } else if (runStart !== -1) {
       components.push({ start: runStart, end: index, text: normalized.slice(runStart, index) })
       runStart = -1
     }
+    index += character.length || 1
   }
 
   return { start, end, components, compact, compactOffsets: Int32Array.from(compactOffsets) }
