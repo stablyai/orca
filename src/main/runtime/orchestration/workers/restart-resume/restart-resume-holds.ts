@@ -66,6 +66,8 @@ export type HeldWorker = {
   inPlace?: { paneKey: string; lostIncarnation: string | null; timer: { cancel: () => void } }
   /** Offered to a person: its pane's new process takes the Dispatch, but nothing asks it to go on. */
   offered?: true
+  /** Replaced in place (account switch, MCP restart): does not enter startup-recovery's `resumed` set. */
+  replaced?: true
   /** A person's Resume waiting on this worker: told whether its agent came back. */
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */
@@ -202,7 +204,9 @@ export abstract class RestartResumeHolds {
     if (worker.offered) {
       return true
     }
-    this.resumed.add(dispatchId)
+    if (!worker.replaced) {
+      this.resumed.add(dispatchId)
+    }
     worker.settled?.(true)
     // A worker at rest or at a prompt was waiting already; only a cut turn is asked to go on.
     if (worker.claim.presence !== 'working') {

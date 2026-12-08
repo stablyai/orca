@@ -82,7 +82,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       if (!claim) {
         return false
       }
-      this.held.set(dispatchId, { claim, fail })
+      this.held.set(dispatchId, { claim, fail, replaced: true })
     } else {
       const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
       if (!this.hold(dispatchId, fail, offered)) {

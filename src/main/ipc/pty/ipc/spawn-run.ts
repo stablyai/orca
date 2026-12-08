@@ -49,7 +49,8 @@ async function replacePty(
 ): Promise<{ prepared: PreparedCodexResumeHome | null } | null> {
   const { deps, args } = ctx
   let stopStarted = false
-  const resumesAgent = normalizeAgentProviderSession(args.resumeProviderSession) !== null
+  const resumesAgent =
+    !args.connectionId && normalizeAgentProviderSession(args.resumeProviderSession) !== null
   const stop = async () => {
     stopStarted = true
     ctx.replacedPaneOwner = await stopReplacedPaneOwner(deps, {

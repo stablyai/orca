@@ -18,6 +18,24 @@ import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-top
 
 /** A worker's terminal ending or losing its agent, told to the Dispatch it runs. */
 export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurfaceReads {
+  /** Proven agent exits deferred while an in-place replacement stop is in flight, replayed if the stop fails. */
+  private readonly deferredAgentExitPaneByPtyId = new Map<string, string>()
+
+  protected override onPtyStopSettled(ptyId: string, stopped: boolean): void {
+    super.onPtyStopSettled(ptyId, stopped)
+    const paneKey = this.deferredAgentExitPaneByPtyId.get(ptyId)
+    if (!paneKey) {
+      return
+    }
+    this.deferredAgentExitPaneByPtyId.delete(ptyId)
+    if (!stopped) {
+      this.observeWorkerAgentExit(paneKey)
+    }
+  }
+
+  protected clearDeferredWorkerAgentExit(ptyId: string): void {
+    this.deferredAgentExitPaneByPtyId.delete(ptyId)
+  }
   /** Observe exits here, so a Dispatch settles without waiting for coordinator polling. */
   protected failActiveDispatchOnExit(
     handle: string,
@@ -163,6 +181,9 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     }
     const pty = this.ptysById.get(ptyId)
     if (this.intentionalPtyStops.claimExit(ptyId, pty?.incarnationId).includes('replaced-resume')) {
+      if (this.intentionalPtyStops.isKindInFlight(ptyId, 'replaced-resume')) {
+        this.deferredAgentExitPaneByPtyId.set(ptyId, paneKey)
+      }
       return
     }
     this.retireStatusAfterProvenAgentExit(ptyId)

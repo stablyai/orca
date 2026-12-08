@@ -81,9 +81,14 @@ export class TerminalIntentionalStops {
     return [...stop.ownersByKind.keys()]
   }
 
+  /** Whether a stop of this PTY with the given kind is currently in flight. */
+  isKindInFlight(ptyId: string, kind: TerminalIntentionalStopKind): boolean {
+    return (this.stopsByPtyId.get(ptyId)?.ownersByKind.get(kind)?.inFlight ?? 0) > 0
+  }
+
   /** Whether a stop of this PTY that may still be undone is in flight. */
   isReversibleStopInFlight(ptyId: string): boolean {
-    return (this.stopsByPtyId.get(ptyId)?.ownersByKind.get('reversible')?.inFlight ?? 0) > 0
+    return this.isKindInFlight(ptyId, 'reversible')
   }
 
   /** Clear an unpinned landed stop at spawn commit so a reused PTY id cannot claim the new process's exit. */

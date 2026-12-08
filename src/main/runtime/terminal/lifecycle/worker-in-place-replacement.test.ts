@@ -186,6 +186,13 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       )
       expect(db.getDispatchContextById(dispatchId)?.consumer_generation).toBe(initialGeneration + 2)
       expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('retained')
+      // In-place replacements must not accumulate in startup-recovery's resumed set.
+      const restartResume = (
+        runtime as unknown as {
+          terminalWorkerRestartResume: { isResumingThisStart: (id: string) => boolean }
+        }
+      ).terminalWorkerRestartResume
+      expect(restartResume.isResumingThisStart(dispatchId)).toBe(false)
     } finally {
       db.close()
     }
@@ -226,6 +233,26 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       const ctx = db.getDispatchContextById(dispatchId)!
       expect(ctx.status).toBe('completed')
       expect(ctx.process_incarnation).toBe(`${PTY_ID}:mailbox-incarnation`)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('replays a deferred agent exit when an in-flight replaced-resume stop fails', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { retained: true })
+      const settle = runtime.intentionalPtyStops.mark(
+        PTY_ID,
+        'replaced-resume',
+        'mailbox-incarnation'
+      )
+      runtime.observeWorkerAgentExit(PANE_KEY)
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+
+      settle(false)
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
     } finally {
       db.close()
     }
