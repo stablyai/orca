@@ -5,9 +5,11 @@ export type LocaleLowercaseIndex = {
 }
 
 // Each substitution keeps its UTF-16 width, so an index over the result still maps to the input.
+// Keep ASCII escapes in the regex so the orcad server bundle stays ASCII-only.
 const foldSearchVariants = (text: string): string =>
-  text.replace(/([‘’‚‛′‵‹›＇])|[“”„‟″‶«»＂ς]/g, (char, singleQuote) =>
-    singleQuote ? "'" : char === 'ς' ? 'σ' : '"'
+  text.replace(
+    /([\u2018\u2019\u201a\u201b\u2032\u2035\u2039\u203a\uff07])|[\u201c\u201d\u201e\u201f\u2033\u2036\u00ab\u00bb\uff02\u03c2]/g,
+    (char, singleQuote) => (singleQuote ? "'" : char === '\u03c2' ? '\u03c3' : '"')
   )
 
 export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
@@ -21,7 +23,7 @@ export function findFoldedText(text: string, searchVariants: boolean): string {
 
 /** Whole-string folding for a yes/no match, skipping the per-character offset walk. */
 export function foldSearchText(text: string): string {
-  return foldSearchVariants(text).toLocaleLowerCase().replaceAll('ς', 'σ')
+  return foldSearchVariants(text).toLocaleLowerCase().replaceAll('\u03c2', '\u03c3')
 }
 
 export function buildContextualLocaleLowercaseIndex(original: string): LocaleLowercaseIndex {
