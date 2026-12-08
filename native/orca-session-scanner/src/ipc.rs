@@ -100,19 +100,10 @@ fn serve(
     let mut read_db: Option<rusqlite::Connection> = None;
     let scan_in_progress = Arc::new(Mutex::new(()));
     let mut index_tx: Option<mpsc::Sender<IndexCmd>> = None;
-    let last_status = Arc::new(Mutex::new(json!({
-        "enabled": false,
-        "phase": "idle",
-        "filesIndexed": 0,
-        "filesDue": 0,
-        "filesFailed": 0,
-        "degradedRoots": [],
-        "lastReconcileAt": null,
-        "lastSweepCompletedAt": null,
-        "generation": 0
-    })));
+    let last_status = Arc::new(Mutex::new(unavailable_search_status(false)));
     let mut search_epoch = 0;
     let mut search_cutoff = None;
+    let mut search_enabled = false;
     let mut search_database: Option<String> = None;
     let mut indexer: Option<JoinHandle<()>> = None;
     // Scans run on their own lane so search requests are answered while one is in progress.
@@ -133,7 +124,8 @@ fn serve(
                 }
                 let _ = lane.send(message.clone());
                 search_database = database_path(&message["sessionSearch"]);
-                if message["sessionSearch"]["settings"]["enabled"] == true {
+                search_enabled = message["sessionSearch"]["settings"]["enabled"] == true;
+                if search_enabled {
                     start_search_init = Some(message["sessionSearch"].clone());
                 }
                 initialized = true;
@@ -211,7 +203,10 @@ fn serve(
                                     None => result(
                                         id,
                                         operation,
-                                        json!({"kind": "unavailable", "reason": "disabled"}),
+                                        json!({
+                                            "kind": "unavailable",
+                                            "reason": if search_enabled { "not-ready" } else { "disabled" }
+                                        }),
                                     ),
                                 },
                                 Some("searchStatus") => result(
@@ -220,17 +215,7 @@ fn serve(
                                     if read_db.is_some() {
                                         last_status.lock().expect("status").clone()
                                     } else {
-                                        json!({
-                                            "enabled": false,
-                                            "phase": "idle",
-                                            "filesIndexed": 0,
-                                            "filesDue": 0,
-                                            "filesFailed": 0,
-                                            "degradedRoots": [],
-                                            "lastReconcileAt": null,
-                                            "lastSweepCompletedAt": null,
-                                            "generation": 0
-                                        })
+                                        unavailable_search_status(search_enabled)
                                     },
                                 ),
                                 Some("searchReconcile") => result(id, operation, Value::Null),
@@ -256,7 +241,8 @@ fn serve(
                 }
                 read_db = None;
                 search_database = database_path(&message["init"]);
-                if message["init"]["settings"]["enabled"] == true {
+                search_enabled = message["init"]["settings"]["enabled"] == true;
+                if search_enabled {
                     start_search_init = Some(message["init"].clone());
                 } else {
                     continue;
@@ -271,9 +257,17 @@ fn serve(
         if let Some(init_val) = start_search_init {
             search_epoch = init_val["epoch"].as_u64().unwrap_or(search_epoch + 1);
             let epoch = search_epoch;
-            let mut idx = open(&init_val)?;
+            // Node keeps scans running and reports search as not ready when its index cannot open.
+            let opened = open(&init_val).and_then(|idx| Ok((open(&init_val)?.db, idx)));
+            let (ro, mut idx) = match opened {
+                Ok(opened) => opened,
+                Err(error) => {
+                    eprintln!("Session search index unavailable: {error}");
+                    *last_status.lock().expect("status") = unavailable_search_status(true);
+                    continue;
+                }
+            };
             search_cutoff = idx.cutoff;
-            let ro = open(&init_val)?.db;
             read_db = Some(ro);
             let (tx, rx) = mpsc::channel::<IndexCmd>();
             index_tx = Some(tx);
@@ -344,6 +338,20 @@ fn serve(
     drop(lane);
     let _ = scan_lane.join();
     Ok(())
+}
+
+fn unavailable_search_status(enabled: bool) -> Value {
+    json!({
+        "enabled": enabled,
+        "phase": "idle",
+        "filesIndexed": 0,
+        "filesDue": 0,
+        "filesFailed": 0,
+        "degradedRoots": [],
+        "lastReconcileAt": null,
+        "lastSweepCompletedAt": null,
+        "generation": 0
+    })
 }
 
 type Pending = Mutex<HashMap<i64, bool>>;

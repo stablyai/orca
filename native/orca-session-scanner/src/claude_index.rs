@@ -26,6 +26,7 @@ pub struct ClaudeIndex {
     failed: usize,
     degraded: Vec<Value>,
     pub cutoff: Option<i64>,
+    history_days: Option<i64>,
 }
 
 pub fn open(init: &Value) -> SearchResult<ClaudeIndex> {
@@ -71,22 +72,34 @@ pub fn open(init: &Value) -> SearchResult<ClaudeIndex> {
         "INSERT INTO messages_fts(messages_fts,rank) VALUES ('automerge',8)",
         [],
     )?;
-    let cutoff = init["settings"]["historyDays"]
-        .as_i64()
-        .filter(|d| *d > 0)
-        .map(|days| {
-            chrono::DateTime::<Utc>::from(std::time::SystemTime::now())
-                .timestamp_millis()
-                .saturating_sub(days.saturating_mul(86_400_000))
-        });
+    let history_days = history_days(&init["settings"]["historyDays"]);
     Ok(ClaudeIndex {
         db,
         options,
         last: None,
         failed: 0,
         degraded: Vec::new(),
-        cutoff,
+        cutoff: history_cutoff(history_days, now_ms()),
+        history_days,
     })
+}
+
+const HISTORY_DAYS_MAX: i64 = 3_650;
+
+fn history_days(value: &Value) -> Option<i64> {
+    let days = value
+        .as_f64()
+        .filter(|days| days.is_finite() && *days > 0.0)?
+        .floor();
+    (days >= 1.0).then(|| (days as i64).min(HISTORY_DAYS_MAX))
+}
+
+fn history_cutoff(days: Option<i64>, now_ms: i64) -> Option<i64> {
+    days.map(|days| now_ms.saturating_sub(days.saturating_mul(86_400_000)))
+}
+
+fn now_ms() -> i64 {
+    chrono::DateTime::<Utc>::from(std::time::SystemTime::now()).timestamp_millis()
 }
 
 pub fn meta(db: &Connection, key: &str) -> rusqlite::Result<String> {
@@ -191,11 +204,10 @@ impl ClaudeIndex {
         // Row ids follow this order and decide search candidate cutoffs and ties.
         let order = candidate_order(files.iter().map(|(file, _)| file));
         files.sort_by_cached_key(|(file, _)| order(file));
+        // Recompute per pass so an expired transcript cannot be re-indexed after startup.
+        let cutoff = history_cutoff(self.history_days, now_ms());
         for (file, stat) in files {
-            if self
-                .cutoff
-                .is_some_and(|cutoff| file.modified_ms() < cutoff as f64)
-            {
+            if cutoff.is_some_and(|cutoff| file.modified_ms() < cutoff as f64) {
                 continue;
             }
             let Some(path) = file.path.to_str() else {
@@ -447,12 +459,12 @@ fn write_file(
     };
     if let Some((db, sid)) = crate::orca_journal::is_orca_journal_path(&file.path.to_string_lossy())
     {
-        if let Some((_, msgs)) =
+        // A capture over its limits must fail the write, so the transaction rolls back and the file stays due.
+        let (_, msgs) =
             crate::orca_journal::read_session(Path::new(db), sid, false, true, folder_paths)
-        {
-            for m in msgs {
-                emit(&m.role, &m.text, m.timestamp.as_deref());
-            }
+                .ok_or("Orca journal capture exceeded its limits")?;
+        for m in msgs {
+            emit(&m.role, &m.text, m.timestamp.as_deref());
         }
     } else {
         match file.agent {
@@ -587,6 +599,18 @@ fn write_message(
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn history_days_match_node_normalization() {
+        assert_eq!(history_days(&json!(null)), None);
+        assert_eq!(history_days(&json!(0)), None);
+        assert_eq!(history_days(&json!(-3)), None);
+        assert_eq!(history_days(&json!(0.5)), None);
+        assert_eq!(history_days(&json!(7.9)), Some(7));
+        assert_eq!(history_days(&json!(10_000)), Some(HISTORY_DAYS_MAX));
+        assert_eq!(history_cutoff(Some(1), 86_400_000), Some(0));
+        assert_eq!(history_cutoff(None, 86_400_000), None);
+    }
 
     #[test]
     fn retires_only_proven_absence() -> SearchResult<()> {

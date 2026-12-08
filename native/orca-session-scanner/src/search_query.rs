@@ -767,24 +767,23 @@ fn read_page(
             legacy = true;
         }
     }
+    let operators = Operators::parse(cut(query, 512));
+    let filter = Filter {
+        paths: &paths,
+        agents: &agents,
+        since,
+        operators: &operators,
+        cutoff,
+    };
     let mut cursor = if let Some(frozen) = next {
         frozen
     } else {
-        let source = cut(query, 512);
-        let operators = Operators::parse(source);
         let mut plan = Plan::new(&operators.text, None);
         let mut repaired_terms = None;
         let mut route = "or";
         let mut rows = Vec::new();
         let mut incomplete = false;
         let recent = plan.terms.is_empty() && operators.active();
-        let filter = Filter {
-            paths: &paths,
-            agents: &agents,
-            since,
-            operators: &operators,
-            cutoff,
-        };
         if recent {
             (rows, incomplete) = filter.recent(db)?;
         } else if !plan.terms.is_empty() {
@@ -865,7 +864,7 @@ fn read_page(
         });
         rows.truncate(CANDIDATES);
         let rows = rows.into_iter().map(|row| row.hit).collect();
-        let query_truncated = plan.truncated || source.len() != query.len();
+        let query_truncated = plan.truncated || cut(query, 512).len() != query.len();
         Cursor {
             v: 2,
             i: i.clone(),
@@ -885,8 +884,21 @@ fn read_page(
     };
     let mut hits = Vec::new();
     let mut truncated = 0;
+    // Cursor IDs are untrusted: admit only sessions the fresh path would return for this query.
+    let mut eligible = db.prepare_cached(&format!(
+        "SELECT {SESSION_COLUMNS} FROM sessions WHERE id=?1"
+    ))?;
     let mut stmt=db.prepare_cached("SELECT session_id,file_path,title,cwd,branch,updated_at,message_count,resume_command,agent,codex_home FROM sessions WHERE id=?1 AND (?2 IS NULL OR EXISTS(SELECT 1 FROM files WHERE session_row_id=sessions.id AND mtime_ms>=?2))")?;
     for row in cursor.hits.iter().skip(cursor.o).take(limit) {
+        let admitted = eligible
+            .query_row(params![row.s], |r| {
+                filter.accept(r).map(|session| session.is_some())
+            })
+            .optional()?
+            .unwrap_or(false);
+        if !admitted {
+            return Ok(malformed());
+        }
         let Some((session_id, path, title, cwd, branch, updated, count, resume, agent, codex_home)) =
             stmt.query_row(params![row.s, cutoff], |r| {
                 Ok((
@@ -967,7 +979,8 @@ fn read_page(
 
 #[cfg(test)]
 mod tests {
-    use super::{identifier_terms, search};
+    use super::{identifier_terms, search, Cursor, Hit, URL_SAFE_NO_PAD};
+    use base64::Engine;
     use serde_json::json;
 
     #[test]
@@ -983,6 +996,48 @@ mod tests {
                 .len()
         };
         assert_eq!((hits(None), hits(Some(11))), (1, 0));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn resumed_cursor_rejects_sessions_outside_the_filters() {
+        let path = std::env::temp_dir().join(format!("orca-resume-{}.db", uuid::Uuid::new_v4()));
+        let db = crate::claude_index::open(&json!({"databasePath":path,"roots":{}}))
+            .unwrap()
+            .db;
+        db.execute_batch("INSERT INTO sessions(agent,session_id,file_path,title,message_count,resume_command,updated_at) VALUES('claude','a','/a','a',1,'r','2026-01-03'),('claude','c','/a','c',1,'r','2026-01-02'),('codex','b','/a','b',1,'r','2026-01-01');").unwrap();
+        let outside: i64 = db
+            .query_row("SELECT id FROM sessions WHERE agent='codex'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let request = json!({"query":"path:/a","limit":1,"filters":{"agents":["claude"]}});
+        let first = search(&db, &request, &json!(null), None).unwrap();
+        let token = first["page"]["cursor"].as_str().unwrap().to_owned();
+        let page = |cursor: &str| {
+            search(&db, &json!({"query":"path:/a","limit":1,"filters":{"agents":["claude"]},"cursor":cursor}), &json!(null), None)
+                .unwrap()["kind"]
+                .clone()
+        };
+        assert_eq!(page(&token), json!("results"));
+        let mut forged: Cursor = serde_json::from_slice(
+            &URL_SAFE_NO_PAD
+                .decode(token.strip_prefix("ss2.").unwrap())
+                .unwrap(),
+        )
+        .unwrap();
+        forged.hits = vec![Hit {
+            s: outside,
+            m: None,
+            score: 0.0,
+            d: 0,
+        }];
+        forged.o = 0;
+        let forged = format!(
+            "ss2.{}",
+            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&forged).unwrap())
+        );
+        assert_eq!(page(&forged), json!("malformed-cursor"));
         std::fs::remove_file(path).unwrap();
     }
 
