@@ -9,14 +9,21 @@ import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  CommandOf,
+  LayoutCommand
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
-import { loadPaneCommandSlice, type PaneCommandIds } from './pane-admission-slice-load'
+import {
+  loadBatchCommandSlice,
+  loadPaneCommandSlice,
+  type PaneCommandIds
+} from './pane-admission-slice-load'
 import {
   isReplayingFullSlicedOracle,
   noteSliceUsedForOracle,
@@ -146,6 +153,39 @@ export function loadLayoutCommand(
       : null
   const slice = ids
     ? loadPaneCommandSlice(hostId, session, ids, { ...context, emptyGroupKeys: () => [] })
+    : null
+  if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice) {
+    noteSliceUsedForOracle()
+  }
+  return slice
+    ? { loaded: slice.loaded, sliced: true }
+    : { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
+}
+
+/** Main-owned rename batches load only their targeted workspaces, falling back past the slice cap. */
+export function loadRenamesLayout(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  renames: readonly CommandOf<'renameTab'>[],
+  context: WorkspaceLayoutLoadContext
+): { loaded: LoadedWorkspaceLayout; sliced: boolean } {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return { loaded: loadWorkspaceLayoutWithoutReport(hostId, session, context), sliced: false }
+  }
+  const forceFull =
+    (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+    isReplayingFullSlicedOracle()
+  const slice = !forceFull
+    ? loadBatchCommandSlice(
+        hostId,
+        session,
+        renames.map((rename) => ({
+          workspace: rename.workspace,
+          tabIds: [rename.tabId],
+          leafIds: []
+        })),
+        context
+      )
     : null
   if ((import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') && slice) {
     noteSliceUsedForOracle()

@@ -13,7 +13,6 @@ import type {
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import {
@@ -234,34 +233,7 @@ export function applyCommandToSession(
   return prunedElsewhere ? { ...withViews, workspaces: undefined } : withViews
 }
 
-/** Apply renames on one partition load; return each refused rename and code. */
-export function applyRenamesToSession(
-  hostId: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState,
-  renames: readonly CommandOf<'renameTab'>[]
-): PaneLayoutChange<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
-  const loaded = loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-  let layout = loaded.layout
-  const refused: { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[] = []
-  for (const rename of renames) {
-    const applied = applyLayoutCommand(layout, rename, RENAME_CONTEXT)
-    if (applied.ok) {
-      layout = applied.model
-    } else {
-      refused.push({ rename, code: applied.code })
-    }
-  }
-  return {
-    value: refused,
-    session:
-      layout === loaded.layout
-        ? null
-        : touchedRecords(session, loaded, saveWorkspaceLayout({ ...loaded, layout })),
-    workspaces: replacedWorkspaces(loaded.layout, layout)
-  }
-}
-
-const RENAME_CONTEXT = { mintId: randomUUID, mintLeafId: randomUUID, now: Date.now }
+export { applyRenamesToSession } from './pane-admission-renames'
 
 /** Central admission prevents any create path from resurrecting a closed tab. */
 function applyToSession(
