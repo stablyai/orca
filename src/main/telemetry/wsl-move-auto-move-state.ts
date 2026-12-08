@@ -7,9 +7,8 @@ import { wslMoveAutoMovesBridgeProjects } from '../../shared/wsl-move/wsl-move-r
 /** `rollout_in` / `rollout_out`: a percent rollout that does or doesn't reach this install. */
 export type WslMoveAutoMoveState = 'off' | 'on' | 'rollout_in' | 'rollout_out'
 
-// TODO(#60251): once the remote policy drives Stage 2, read its launch value and this install's
-// answer (wsl-move-auto-move-policy) so a percent rollout reports rollout_in / rollout_out.
-// That PR changes wslMoveAutoMovesBridgeProjects' signature, so this call fails to build until wired.
+// TODO(#60251): merges first; this PR is then rebased onto it and wired to its policy accessor
+// (wsl-move-auto-move-policy) before merging, so a percent rollout reports rollout_in / rollout_out.
 export function wslMoveAutoMoveState(): WslMoveAutoMoveState {
   return wslMoveAutoMovesBridgeProjects() ? 'on' : 'off'
 }
