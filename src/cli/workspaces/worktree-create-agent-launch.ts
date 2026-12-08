@@ -1,7 +1,8 @@
 // Use agent.launch for surface/model/effort; older hosts fall back to the create startup terminal.
 import {
   assertClaudeLaunchAccountCapability,
-  readClaudeLaunchAccountFlag
+  readClaudeLaunchAccountFlag,
+  withClaudeAccountIdArgs
 } from '../accounts/claude-launch-account-flag'
 
 import {
@@ -113,7 +114,7 @@ export async function createWorktreeWithAgent(args: {
         presentation: create.activate === true ? 'focused' : 'background'
       },
       capabilities,
-      rawArgs
+      rawArgs && claudeAccountId ? withClaudeAccountIdArgs(rawArgs, claudeAccountId) : rawArgs
     ),
     launch.operationId !== undefined
   )

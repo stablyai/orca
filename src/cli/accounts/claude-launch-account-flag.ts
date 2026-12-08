@@ -17,7 +17,9 @@ export function assertClaudeLaunchAccountCapability(capabilities: readonly strin
   }
 }
 
-/** Resolves `--account` (an id, email or label) to the saved Claude account id, or undefined. */
+/** Resolves `--account` (an id, email or label) to the saved Claude account id, or undefined. A
+ *  replay asks for a launch already sent, whose account may be gone since: it passes the value
+ *  through, and the host answers only if it names the id the launch recorded. */
 export async function readClaudeLaunchAccountFlag(
   flags: Flags,
   client: RuntimeClient
@@ -25,5 +27,23 @@ export async function readClaudeLaunchAccountFlag(
   if (!flags.has('account')) {
     return undefined
   }
-  return resolveClaudeAccountId(client, getRequiredStringFlag(flags, 'account'))
+  const value = getRequiredStringFlag(flags, 'account')
+  try {
+    return await resolveClaudeAccountId(client, value)
+  } catch (error) {
+    if (flags.has('retry-launch') || flags.has('retry-request')) {
+      return value
+    }
+    throw error
+  }
+}
+
+/** `args` with `--account` naming the resolved id, so a printed recovery command replays by it. */
+export function withClaudeAccountIdArgs(args: readonly string[], accountId: string): string[] {
+  return args.flatMap((arg, index) => {
+    if (arg.startsWith('--account=')) {
+      return [`--account=${accountId}`]
+    }
+    return index > 0 && args[index - 1] === '--account' ? [accountId] : [arg]
+  })
 }
