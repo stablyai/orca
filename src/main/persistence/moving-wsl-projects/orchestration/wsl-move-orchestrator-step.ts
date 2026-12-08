@@ -124,7 +124,7 @@ export async function runWslMoveOrchestratorStep(
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
   }
-  // Stage 1: only the user starts a move; the checks above (Remove, R38) still run for every wake.
+  // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
   if (trigger !== 'user' && !ports.autoMovesBridgeProjects()) {
     return
   }

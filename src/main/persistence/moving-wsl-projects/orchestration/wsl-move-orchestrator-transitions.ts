@@ -152,7 +152,7 @@ export function mayStartWslMove(
     case 'backoff':
       return now >= state.nextAttemptAt
     case 'parked':
-      return parkedMayStart(state, record.appVersion !== appVersion, now)
+      return parkedMayStart(state, record.appVersion !== appVersion)
     case 'distro-gone':
     case 'restore-offered':
       return false

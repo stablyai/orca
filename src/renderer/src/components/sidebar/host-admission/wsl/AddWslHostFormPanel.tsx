@@ -13,7 +13,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
-import { wslMoveAutoMovesBridgeProjects } from '../../../../../../shared/wsl-move/wsl-move-rollout-stage'
+import { useAppStore } from '@/store'
 import {
   canAddWslDistro,
   hasWsl2Distro,
@@ -52,6 +52,7 @@ export function AddWslHostFormPanel({
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const autoMovesBridgeProjects = useAppStore((s) => s.wslMoveAutoMovesBridgeProjects)
   const selected = distros.find((distro) => distro.name === selectedDistro)
   // The closed select hides each row's reason, so the first WSL 1 distro's is repeated below it.
   const wsl1Distro = distros.find((distro) => distro.version === 1)
@@ -65,7 +66,7 @@ export function AddWslHostFormPanel({
           {t('auto.components.sidebar.AddWslHostFormPanel.title', 'Add WSL distro')}
         </DialogTitle>
         <DialogDescription>
-          {wslMoveAutoMovesBridgeProjects()
+          {autoMovesBridgeProjects
             ? t(
                 'auto.components.sidebar.AddWslHostFormPanel.descriptionAutoMove',
                 'Git, files and terminals run natively in Linux. Your WSL projects move here once their terminals are idle.'
