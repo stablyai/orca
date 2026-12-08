@@ -1,3 +1,4 @@
+import { assertClaudeLaunchAccountUsable } from '../../../../../../../agent-launch/agent-launch-claude-account'
 import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
@@ -81,6 +82,10 @@ export async function resolveLocalWorkerStartLaunch(args: {
     openCodeModelLaunchSupported,
     listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
   })
+  if (prepared.launch.claudeAccountId) {
+    // Before the Dispatch exists: an unknown or signed-out account starts nothing.
+    await assertClaudeLaunchAccountUsable(prepared.launch.claudeAccountId)
+  }
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }
 }

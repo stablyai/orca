@@ -25,21 +25,39 @@ export function isClaudeAccountMarkedSignedOut(
   return account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt
 }
 
-/** Refused once the account is removed, a WSL one, marked signed out, or its folder holds no login
- *  or another account's. */
+/** Whether a launch pinned to `accountId` could start now, read without side effects. */
+export function pinnedClaudeAccountState(
+  router: Pick<PinRouter, 'savedAccount' | 'savedAccounts' | 'accountLogin'>,
+  accountId: string
+): PinnedClaudeAccountState {
+  return pinnedAccountStateFor(router, accountId, router.accountLogin(accountId))
+}
+
+type PinnedClaudeAccountState = 'usable' | 'missing' | 'signedOut'
+
+/** `signedOut` covers a folder that holds another account's login. */
+function pinnedAccountStateFor(
+  router: Pick<PinRouter, 'savedAccount' | 'savedAccounts'>,
+  accountId: string,
+  login: ClaudeFolderLogin | null
+): PinnedClaudeAccountState {
+  const saved = router.savedAccount(accountId)
+  if (!saved || saved.managedAuthRuntime === 'wsl') {
+    return 'missing'
+  }
+  return login &&
+    !isClaudeAccountMarkedSignedOut(saved) &&
+    isClaudeFolderLoginForAccount(router.savedAccounts(), saved, login)
+    ? 'usable'
+    : 'signedOut'
+}
+
 function assertPinnedClaudeAccountSignedIn(
   router: Pick<PinRouter, 'savedAccount' | 'savedAccounts'>,
   accountId: string,
   login: ClaudeFolderLogin | null
 ): void {
-  const saved = router.savedAccount(accountId)
-  if (
-    !saved ||
-    saved.managedAuthRuntime === 'wsl' ||
-    isClaudeAccountMarkedSignedOut(saved) ||
-    !login ||
-    !isClaudeFolderLoginForAccount(router.savedAccounts(), saved, login)
-  ) {
+  if (pinnedAccountStateFor(router, accountId, login) !== 'usable') {
     throw claudeBotAccountUnavailable()
   }
 }

@@ -10,6 +10,7 @@ import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/ho
 import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { launchClaudeAccountOf } from '../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { listeningClients } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import type { StructuredChatHostDeps } from './structured-chat-host-contract'
 
@@ -61,8 +62,14 @@ function wireBotSessions(
   wire: BotWiring
 ): ReturnType<BotWiring> {
   const homes = createBotLookupIndex(() => host.store?.getBots?.() ?? [])
-  // Every chat in a bot's home (Home Chat, other chats, automation runs) runs on its own account.
-  installClaudeAccountPins((workspaceId) => homes.byHome(workspaceId)?.claudeAccountId ?? null)
+  // A chat started with `--account` runs on that account; every other chat in a bot's home (Home
+  // Chat, other chats, automation runs) runs on the bot's own account.
+  installClaudeAccountPins({
+    bot: (workspaceId) => homes.byHome(workspaceId)?.claudeAccountId ?? null,
+    // Opens an existing DB on demand: a chat restored at startup can launch before anything
+    // else has opened it, and a missed binding would start it on the host selection.
+    launch: (sessionId) => launchClaudeAccountOf(orchestration.getExistingOrchestrationDb(), sessionId)
+  })
   return wire({
     store,
     botsAtInstall: host.store?.getBots?.() ?? [],

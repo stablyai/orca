@@ -43,19 +43,25 @@ const eligible = (id: string) => eligibleAccountSwitchCut(deps, id, CUT, true, (
 afterEach(() => installClaudeAccountPins(undefined))
 
 it('keeps a chat pinned to a bot account out of automatic switching', () => {
-  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'bot-account' : null))
+  installClaudeAccountPins({
+    bot: (workspaceId) => (workspaceId === 'bot-home' ? 'bot-account' : null)
+  })
   expect(eligible('pinned')).toBeNull()
 })
 
 it('still switches an unpinned chat, and the same chat once its pin is cleared', () => {
-  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'bot-account' : null))
+  installClaudeAccountPins({
+    bot: (workspaceId) => (workspaceId === 'bot-home' ? 'bot-account' : null)
+  })
   expect(eligible('unpinned')).toMatchObject({ id: 'unpinned', home: HOME })
   installClaudeAccountPins(undefined)
   expect(eligible('pinned')).toMatchObject({ id: 'pinned', home: HOME })
 })
 
 it('considers only the unpinned chats when pinned and unpinned ones hit their limit together', () => {
-  installClaudeAccountPins((workspaceId) => (workspaceId === 'bot-home' ? 'bot-account' : null))
+  installClaudeAccountPins({
+    bot: (workspaceId) => (workspaceId === 'bot-home' ? 'bot-account' : null)
+  })
   const considered = [...RECORDS.keys()].filter((id) => eligible(id) !== null)
   // A pin names a Claude account, so a Codex chat in the bot's home still switches as before.
   expect(considered).toEqual(['unpinned', 'codex-in-bot-home'])

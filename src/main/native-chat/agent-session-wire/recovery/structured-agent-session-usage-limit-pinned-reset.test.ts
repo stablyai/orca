@@ -38,7 +38,9 @@ it("shows a pinned chat its own reset, not another account's earlier one", () =>
   // Unpinned, the chat can switch, so it shows the earlier reset of another account.
   expect(published(record)?.switchResetAt).toBe(OTHER_ACCOUNT_RESET)
 
-  installClaudeAccountPins((ws) => (ws === record.location.workspaceId ? 'bot-account' : null))
+  installClaudeAccountPins({
+    bot: (ws) => (ws === record.location.workspaceId ? 'bot-account' : null)
+  })
   const pinned = published(record)
   expect(pinned?.state).toBe('scheduled')
   expect(pinned?.switchResetAt).toBeUndefined()

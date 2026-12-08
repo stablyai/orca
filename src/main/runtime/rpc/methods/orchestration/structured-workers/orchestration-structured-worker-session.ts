@@ -1,3 +1,7 @@
+import {
+  bindLaunchClaudeAccount,
+  confirmLaunchClaudeAccount
+} from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import { closeStructuredAgentSessionChild } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 /** Create structured workers directly; attach is not readiness, so hold the preamble until the agent takes it.
@@ -6,12 +10,7 @@ import { closeStructuredAgentSessionChild } from '../../../../agent-session/life
 import { randomUUID } from 'node:crypto'
 import { isDefinitiveAgentSessionCreateRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import { readAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import {
-  agentSessionFailureDetailText,
-  quotedProviderDetail
-} from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { preambleDispatchState } from './orchestration-structured-worker-preamble-verdict'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -134,6 +133,8 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  /** `--account`: bound before the chat first launches, so it and every relaunch run there. */
+  claudeAccountId?: string
   person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
@@ -158,6 +159,9 @@ export async function createStructuredWorkerSession(args: {
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
+    if (args.claudeAccountId) {
+      bindLaunchClaudeAccount(args.runtime.getOrchestrationDb(), sessionId, args.claudeAccountId)
+    }
     created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
@@ -189,6 +193,7 @@ export async function createStructuredWorkerSession(args: {
         `The structured ${args.agent} session for this worker was refused: ${created.refusal.message}`
       )
     }
+    confirmLaunchClaudeAccount(args.runtime.getOrchestrationDb(), sessionId, args.claudeAccountId)
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
     if (!record || !structuredWorkerHostScope(record.location)) {
@@ -238,11 +243,6 @@ export async function discardStructuredWorkerSession(
       outcome.reason
     )
   }
-}
-
-/** A submission reason as a clause: host sentences end in a period, legacy markers do not. */
-function reasonClause(reason: string | null | undefined): string {
-  return (reason ?? 'no reason given').replace(/[.\s]+$/, '')
 }
 
 /** What a preamble send reads of the host. */
@@ -297,42 +297,6 @@ export async function sendStructuredWorkerPreamble(args: {
   const state = outcome.kind === 'queued' ? 'pending' : preambleDispatchState(outcome.submission)
   const starting = state === 'pending' && args.host.reads.agentStarting(args.sessionId)
   return starting ? { state: 'starting', clientMessageId: outcome.clientMessageId } : state
-}
-
-/** A sent preamble's verdict: acknowledged, or held for its agent; anything else throws. */
-export function preambleDispatchState(
-  submission: AgentJournalSubmission | undefined
-): 'accepted' | 'pending' {
-  if (submission?.dispatchState === 'accepted' || submission?.dispatchState === 'pending') {
-    return submission.dispatchState
-  }
-  if (submission?.dispatchState === 'rejected') {
-    const fact = readAgentSessionFailureFact(submission.rejection)
-    // Name the failure detail unless the reason already quotes it.
-    const detail = agentSessionFailureDetailText(fact)
-    const quoted = detail ? quotedProviderDetail(detail) : ''
-    const detailClause =
-      quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
-    // Definitive rejection gets a typed non-delivery code so the coordinator can retry without a duplicate turn.
-    throw new OrchestrationError(
-      'dispatch_preamble_undelivered',
-      `The dispatch preamble was not delivered${
-        submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.${detailClause}`,
-      fact
-        ? {
-            failureKind: fact.kind,
-            ...(fact.agentUpdate ? { agentUpdate: fact.agentUpdate } : {}),
-            ...(detail ? { failureDetail: detail } : {})
-          }
-        : undefined
-    )
-  }
-  // Only accepted proves delivery; adapter/transport unknown requires an outcome_unknown receipt that tells the coordinator to inspect.
-  throw new OrchestrationError(
-    'operation_unknown',
-    `The dispatch preamble was submitted but not acknowledged (${submission?.dispatchState ?? 'unknown'}): ${reasonClause(submission?.reason)}.`
-  )
 }
 
 function requireInstalledHost(): StructuredAgentSessionHost {
