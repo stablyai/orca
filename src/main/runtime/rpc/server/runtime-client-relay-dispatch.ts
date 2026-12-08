@@ -97,6 +97,7 @@ function forwardRelayedCall(
       deviceId: device.deviceId,
       deviceToken: socket.device.clientId,
       clientCapabilities: () => socket.clientCapabilities,
+      connected: () => socket.ws.readyState === socket.ws.OPEN,
       reply: (response, method) => call.reply(response, method ?? 'other'),
       sendBinary: (bytes) => {
         call.sendBinary(bytes, {

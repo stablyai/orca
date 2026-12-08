@@ -274,4 +274,27 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
     expect(relayLinks().map((link) => [...link.channels])).toEqual([[CHANNEL + 1]])
     expect(laptop.frames.some((frame) => frame.id === 'dropped')).toBe(false)
   })
+
+  it('opens no link for a client whose socket closed while its call was admitted', async () => {
+    let admitting!: () => void
+    const reachedAdmission = new Promise<void>((resolve) => (admitting = resolve))
+    let admit!: () => void
+    const admitted = new Promise<void>((resolve) => (admit = resolve))
+    const { desktop, client, relayLinks } = await startTopology(() => (admitting(), admitted))
+    const relay = desktop['mobileDesktopRelay']!
+    const forward = vi.spyOn(relay, 'forward')
+    const closed = vi.spyOn(relay, 'closePhoneConnection')
+    const laptop = await client('Laptop')
+    laptop.send('orphan', 'test.echoLane', null, TARGET, undefined, undefined, {
+      binaryChannel: CHANNEL
+    })
+    await reachedAdmission
+    laptop.close()
+    await vi.waitFor(() => expect(closed).toHaveBeenCalled())
+    admit()
+
+    await vi.waitFor(() => expect(forward).toHaveBeenCalled())
+    await forward.mock.results[0]!.value
+    expect(relayLinks()).toEqual([])
+  })
 })
