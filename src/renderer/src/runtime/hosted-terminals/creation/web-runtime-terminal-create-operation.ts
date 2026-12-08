@@ -5,7 +5,7 @@ import { publishedTerminalColorQueryReplyColors } from '../../../components/term
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { agentProviderSessionForHostEnsure } from './agent-launch/agent-session-ensure-provider-session'
-import { translate } from '../../../i18n/i18n'
+import { webRuntimeTerminalUnavailableReason } from './web-runtime-terminal-availability'
 import { agentResumeHostAuthorityCapability } from './agent-launch/agent-resume-host-authority-capability'
 import {
   createAgentSessionCreateOperation,
@@ -24,7 +24,6 @@ import {
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
-  isWebRuntimeSessionActive,
   matchesWebSessionIntentOwner
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
@@ -56,16 +55,9 @@ export async function createWebRuntimeSessionTerminalResult(
   args: CreateWebRuntimeSessionTerminalOnHostArgs
 ): Promise<CreatedWebRuntimeSessionTerminal> {
   const environmentId = resolveWebRuntimeSessionEnvironmentId(args.environmentId, null)
-  if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
-    return {
-      outcome: {
-        status: 'failed',
-        message: translate(
-          'auto.runtime.webRuntimeSession.remoteHostDisconnected',
-          'The workspace is not connected to a remote Orca host.'
-        )
-      }
-    }
+  const unavailable = webRuntimeTerminalUnavailableReason(environmentId)
+  if (!environmentId || unavailable !== null) {
+    return { outcome: { status: 'failed', message: unavailable ?? '' } }
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)

@@ -13,6 +13,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
+import { useProjectScopedWebClient } from '@/runtime/rpc/compatibility/use-project-scoped-host'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import WorktreeList from './worktree-list/listing/WorktreeList'
@@ -210,7 +211,9 @@ function Sidebar({
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } })
   )
-  const botsShown = sidebarBody !== 'agents' && botsEnabled
+  // A connection limited to shared projects runs no agents, so it has no bots to show.
+  const sharedProjectsOnly = useProjectScopedWebClient()
+  const botsShown = sidebarBody !== 'agents' && botsEnabled && !sharedProjectsOnly
   // Projects folds only when Bots is shown, so turning bots off always brings the list back.
   const projectsCollapsed = useAppStore(
     (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)

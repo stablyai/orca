@@ -2,9 +2,11 @@ import { lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import {
+  PATH_ACCESS_DENIED_MESSAGE,
   resolveAuthorizedPath,
   type ResolveAuthorizedPathOptions
 } from '../../ipc/filesystem/access/filesystem-auth'
+import { isWithinConfinedCheckout } from './project-checkout-confinement'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { nativeChatScratchRootFor } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -17,17 +19,21 @@ function chatScratchRoot(): string {
   return nativeChatScratchRootFor(getProfileUserDataPath())
 }
 
-export function resolveRuntimeAuthorizedPath(
+export async function resolveRuntimeAuthorizedPath(
   targetPath: string,
   store: RuntimeStore,
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
   const floating = getFloatingWorkspaceFileRoots(store)
-  return resolveAuthorizedPath(targetPath, store, {
+  const authorized = await resolveAuthorizedPath(targetPath, store, {
     ...options,
     extraRoots: [chatScratchRoot(), ...floating.extraRoots],
     exactRoots: floating.exactRoots
   })
+  if (!isWithinConfinedCheckout(authorized)) {
+    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+  }
+  return authorized
 }
 
 export function isChatScratchWorktreeId(worktreeId: string): boolean {

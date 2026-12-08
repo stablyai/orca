@@ -1,3 +1,4 @@
+import { isProjectScopeRefusal } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
@@ -219,7 +220,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           if (current()) {
             checkedAt.set(key, 0)
           }
-          console.warn('[agent-cli-update] check failed:', error)
+          if (!isProjectScopeRefusal(error)) {
+            console.warn('[agent-cli-update] check failed:', error)
+          }
         })
         .finally(() => {
           if (current()) {

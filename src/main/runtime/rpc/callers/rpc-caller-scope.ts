@@ -4,6 +4,7 @@ import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '../../../../shared/bots/bot-share-rpc-methods'
 import { projectScopedMethodRule } from './project-scoped-methods'
+import { projectScopedMethodDenial } from '../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 
 /** A pairing held to some of the host's projects (`DeviceEntry.projectAccess`): only the methods
  *  project-scoped-methods.ts lists, each checked against these repos at admission. */
@@ -72,9 +73,7 @@ export function denyRpcMethodForCaller(
 ): string | null {
   // Deny by default: a project-scoped pairing reaches only the listed methods, whatever its other grants.
   if (projectScopeOf(scope)) {
-    return projectScopedMethodRule(methodName)
-      ? null
-      : `Method '${methodName}' is not available to a connection limited to shared projects.`
+    return projectScopedMethodRule(methodName) ? null : projectScopedMethodDenial(methodName)
   }
   if (scope.kind === 'mobile') {
     if (!MOBILE_RPC_METHOD_ALLOWLIST.has(methodName)) {

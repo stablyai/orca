@@ -1,6 +1,7 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
+import { runtimeEnvironmentOffers } from '../../rpc/compatibility/runtime-project-scope'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
   captureRuntimeEnvironmentCall,
@@ -20,7 +21,12 @@ export async function activateWebRuntimeSessionWorktree(args: {
     args.environmentId?.trim() ??
     useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim() ??
     null
-  if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
+  // A connection limited to shared projects has no host session surfaces to publish.
+  if (
+    !environmentId ||
+    !isWebRuntimeSessionActive(environmentId) ||
+    !runtimeEnvironmentOffers(environmentId, 'worktree.activate')
+  ) {
     return false
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)

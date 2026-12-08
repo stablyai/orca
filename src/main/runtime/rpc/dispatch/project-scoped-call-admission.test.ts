@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,7 @@ import {
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { PROJECT_SCOPED_METHOD_NAMES } from '../callers/project-scoped-methods'
 import { denyRpcMethodForCaller } from '../callers/rpc-caller-scope'
+import { eraseRpcMethods, isStreamingMethod } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
 import type { DeviceEntry } from '../server/pairing/device-entry'
@@ -22,6 +23,7 @@ import { callerScopeOf } from '../server/pairing/device-principal'
 import { DeviceRegistry } from '../server/pairing/device-registry'
 import { DEVICE_REGISTRY_FILENAME } from '../server/pairing/mobile-pairing-files'
 import { admitRuntimeClientRelay } from '../server/runtime-client-relay-admission'
+import { admitProjectScopedCall } from './project-scoped-call-admission'
 
 // Two people paired to one host, each given one project: the real store, runtime, registry and
 // dispatcher, so every refusal below is the one a paired client's request meets.
@@ -249,7 +251,7 @@ describe('two pairings, each given one project', () => {
 
   it('denies every method it was not explicitly given', () => {
     const scope = optionsOf(alice).callerScope
-    const allowed = new Set(PROJECT_SCOPED_METHOD_NAMES)
+    const allowed = new Set<string>(PROJECT_SCOPED_METHOD_NAMES)
     for (const name of allowed) {
       expect(
         ALL_RPC_METHODS.some((entry) => entry.name === name),
@@ -320,6 +322,55 @@ describe('what a limited pairing never reaches through another path', () => {
     })
     expect(registry.validateToken(limitedPhone.token)).toBeNull()
     expect(registry.validateToken(fullPhone.token)?.deviceId).toBe(fullPhone.deviceId)
+  })
+
+  it('tells nothing about a link target outside, whether or not it exists', async () => {
+    await symlink(join(sandbox, 'missing-outside'), join(sandbox, 'alpha', 'gone'))
+    const ask = (method: string, params: Record<string, unknown>) =>
+      call(alice, method, { worktree: alpha.worktree, ...params })
+    for (const name of ['link.txt', 'gone']) {
+      expect(await ask('files.stat', { relativePath: name }), name).toMatchObject(FORBIDDEN)
+      expect(await ask('files.pathsExist', { relativePaths: [name] }), name).toMatchObject(
+        FORBIDDEN
+      )
+    }
+    expect(await ask('files.pathsExist', { relativePaths: ['nothing-here'] })).toMatchObject({
+      ok: true
+    })
+    const listed = z
+      .object({ result: z.array(z.looseObject({ name: z.string(), isSymlink: z.boolean() })) })
+      .parse(await ask('files.readDir', { relativePath: '' }))
+    expect(
+      listed.result
+        .filter((entry) => entry.isSymlink)
+        .toSorted((a, b) => (a.name < b.name ? -1 : 1))
+    ).toEqual(
+      ['escape', 'gone', 'link.txt'].map((name) => ({ name, isDirectory: false, isSymlink: true }))
+    )
+  })
+
+  it('lands no write in another project when its folder becomes a link after admission', async () => {
+    const write = eraseRpcMethods(ALL_RPC_METHODS).find((entry) => entry.name === 'files.write')!
+    const params = {
+      worktree: alpha.worktree,
+      relativePath: 'src/notes.txt',
+      content: 'x',
+      expectedExecutionHostId: 'local'
+    }
+    const admitted = await admitProjectScopedCall(
+      runtime,
+      projectScopeOfDevice(registry, alice)!,
+      { method: write, params },
+      { connectionId: 'c' }
+    )
+    if ('refusal' in admitted || isStreamingMethod(admitted.method)) {
+      throw new Error('write not admitted')
+    }
+    // Another local process swaps the folder for a link into the sibling project.
+    await rename(join(sandbox, 'alpha', 'src'), join(sandbox, 'alpha', 'src-old'))
+    await symlink(join(sandbox, 'beta'), join(sandbox, 'alpha', 'src'))
+    await expect(admitted.method.handler(admitted.params, { runtime })).rejects.toThrow()
+    expect(existsSync(join(sandbox, 'beta', 'notes.txt'))).toBe(false)
   })
 
   it('relays no call to another host', async () => {

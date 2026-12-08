@@ -20,6 +20,7 @@ import {
 import {
   confineProjectLiteralPath,
   confineProjectReadPath,
+  confinedWrite,
   type ConfinedPath
 } from './project-scoped-paths'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -286,7 +287,8 @@ async function admitByRule<A extends Admitted>(
         }
       }
       const runs = reads ? rereadAfter(method, checkout, rule, params) : method
-      return { ...admitted, method: runs, params: pinned }
+      const confined = rule.kind === 'write' ? confinedWrite(runs, paths) : runs
+      return confined ? { ...admitted, method: confined, params: pinned } : null
     }
     case 'client-events':
       return isStreamingMethod(method)

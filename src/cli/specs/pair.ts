@@ -7,13 +7,14 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Pair a phone or another Orca with the Orca already running here, without restarting it',
     usage:
-      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
+      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control | --projects <ids>] [--rotate] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'mobile',
       'relay',
       'address',
       'grant-desktop-control',
+      'projects',
       'rotate'
     ],
     notes: [
@@ -25,12 +26,14 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'An unused offer is reused until --rotate replaces it. After Orca restarts it can’t be printed again, so a new one is made and the earlier link keeps working until --rotate. Clients that already paired keep their access.',
       'Use `orca pair devices` to find the device ID and `orca pair revoke <id>` to remove access.',
       "--grant-desktop-control lets Orca drive this machine's desktop (orca computer) for the paired Orca. Off, Orca won't do it for the client; anything with a terminal here can. It applies only to an access link, not to a phone.",
+      '--projects limits an access link to these projects (comma-separated ids from `orca repo list --json`): it can browse and edit their files and read their Git state, but gets no terminal, agent, browser or settings, and never reaches projects added later.',
       'Paired clients and phones can’t create offers through Orca, but anything with a terminal here can. Revoking a paired client also revokes links made from terminals it opened.'
     ],
     examples: [
       'orca pair --mobile',
       'orca pair --mobile --address 100.64.1.20',
       'orca pair --address 100.64.1.20',
+      'orca pair --projects <repo-id>,<repo-id>',
       'orca pair --mobile --rotate --json'
     ]
   },

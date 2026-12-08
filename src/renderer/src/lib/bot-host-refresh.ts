@@ -1,4 +1,5 @@
 // Reads each bot host's list: one read out per host, a few paired servers at once, never a disconnected one.
+import { isProjectScopeRefusal } from '../runtime/rpc/calls/runtime-rpc-result'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
 import {
@@ -142,7 +143,9 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
     }
     noteBotHostLinkRead(hostId, false, ticket)
     markBotsListFailed(hostId)
-    console.error('Failed to list bots:', error)
+    if (!isProjectScopeRefusal(error)) {
+      console.error('Failed to list bots:', error)
+    }
   }
 }
 

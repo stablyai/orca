@@ -10,6 +10,8 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
+import { SharedProjectsSidebarNotice } from '../../project-scope/SharedProjectsSidebarNotice'
+import { useProjectScopedWebClient } from '@/runtime/rpc/compatibility/use-project-scoped-host'
 import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -61,7 +63,8 @@ const LazySidebarTaskNavButton = lazyWithRetry(
 
 const SidebarNav = React.memo(function SidebarNav() {
   const t = useTranslate()
-  const botsEnabled = useBotsEnabled()
+  const sharedProjectsOnly = useProjectScopedWebClient()
+  const botsEnabled = useBotsEnabled() && !sharedProjectsOnly
   // Subscribe across this memo boundary; translate still handles pseudo-localization.
   useTranslation()
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
@@ -136,7 +139,7 @@ const SidebarNav = React.memo(function SidebarNav() {
           ))}
         </span>
       </button>
-      <SetupGuideSidebarEntry />
+      {sharedProjectsOnly ? <SharedProjectsSidebarNotice /> : <SetupGuideSidebarEntry />}
       {appRailVisible ? null : (
         <React.Suspense fallback={null}>
           <LazySidebarTaskNavButton />

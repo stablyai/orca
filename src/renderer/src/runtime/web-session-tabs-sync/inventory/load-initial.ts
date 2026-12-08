@@ -1,3 +1,4 @@
+import { isProjectScopeDenial } from '../../../../../shared/remote-runtime/pairing/project-scoped-method-names'
 import {
   captureBrowserInitializationDelivery,
   recordBrowserInitializationReceipt
@@ -63,7 +64,10 @@ export function loadInitialWebSessionTabs({
         return
       }
       if (response.ok === false) {
-        console.warn('[web-session-tabs-sync] initial listAll failed:', response.error.message)
+        // A limited connection has no host session tabs to mirror.
+        if (!isProjectScopeDenial(response.error.message)) {
+          console.warn('[web-session-tabs-sync] initial listAll failed:', response.error.message)
+        }
         return
       }
       const result = response.result

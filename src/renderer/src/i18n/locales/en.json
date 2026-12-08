@@ -332,6 +332,10 @@
     },
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
+    },
+    "sharedProjectsOnly": {
+      "title": "Shared projects only",
+      "detail": "You can browse and edit files. Terminals, agents and bots aren’t available on this connection."
     }
   },
   "app": {
@@ -22080,7 +22084,8 @@
       "webRuntimeSession": {
         "remoteHostDisconnected": "The workspace is not connected to a remote Orca host.",
         "splitSourceUnpublished": "The pane didn’t split: its terminal hasn’t started on the host yet.",
-        "terminalCreateUnconfirmed": "Orca couldn’t confirm that the new terminal opened on the host."
+        "terminalCreateUnconfirmed": "Orca couldn’t confirm that the new terminal opened on the host.",
+        "terminalsNotShared": "Terminals and agents aren’t available on a connection limited to shared projects."
       },
       "gitlabJobTraceClient": {
         "loadFailed": "Failed to load the GitLab job log.",
@@ -27961,6 +27966,10 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
+    },
+    "sharedProjectsOnly": {
+      "title": "Shared projects only",
+      "detail": "Open files from the Explorer to read and edit them. Terminals and agents aren’t available on this connection."
     }
   },
   "tabHoverCard": {
@@ -33651,6 +33660,9 @@
       "featureOff": "Off",
       "turnOn": "Turned off. Show it to turn it back on.",
       "moreOptions": "More options"
+    },
+    "sharedProjectsOnly": {
+      "note": "Terminals and agents aren’t available on a connection limited to shared projects."
     }
   },
   "emulatorPane": {

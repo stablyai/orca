@@ -11,6 +11,7 @@ import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
+import { useProjectScopedWebClient } from '@/runtime/rpc/compatibility/use-project-scoped-host'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -111,6 +112,8 @@ export function SidebarHeaderActions({
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
+  // A connection limited to shared projects can't add projects or create workspaces.
+  const sharedProjectsOnly = useProjectScopedWebClient()
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open
@@ -152,7 +155,7 @@ export function SidebarHeaderActions({
       {inboxShowing ? null : (
         <>
           {/* The activity view lists agents, not projects. */}
-          {agentsViewActive ? null : (
+          {agentsViewActive || sharedProjectsOnly ? null : (
             <div
               className={cn(
                 'flex shrink-0 items-center',
@@ -167,7 +170,7 @@ export function SidebarHeaderActions({
             </div>
           )}
           {activityBell}
-          <NewWorkspaceButton preserveWorkspaceBoardOpen />
+          {sharedProjectsOnly ? null : <NewWorkspaceButton preserveWorkspaceBoardOpen />}
         </>
       )}
     </div>

@@ -20,6 +20,7 @@ import {
   recordAcceptedWebSessionTabsEnvironment
 } from './tracking'
 import { clearWebSessionTabsTrackingForWorktree } from './tracking-lifecycle'
+import { runtimeEnvironmentOffers } from '../../rpc/compatibility/runtime-project-scope'
 import { queueAcceptedWebSessionTerminalSnapshot } from '../terminal-handles/web-session-terminal-handle-events'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
@@ -199,7 +200,10 @@ export function shouldSyncRuntimeSessionTabs(args: {
   if (!environmentId || !args.workspaceSessionReady) {
     return false
   }
-  return Boolean(args.activeWorktreeId?.trim())
+  return (
+    Boolean(args.activeWorktreeId?.trim()) &&
+    runtimeEnvironmentOffers(environmentId, 'session.tabs.subscribe')
+  )
 }
 
 export function shouldSyncAllRuntimeSessionTabs(args: {
@@ -207,5 +211,9 @@ export function shouldSyncAllRuntimeSessionTabs(args: {
   workspaceSessionReady: boolean
 }): boolean {
   const environmentId = args.activeRuntimeEnvironmentId?.trim()
-  return Boolean(environmentId && args.workspaceSessionReady)
+  return Boolean(
+    environmentId &&
+    args.workspaceSessionReady &&
+    runtimeEnvironmentOffers(environmentId, 'session.tabs.subscribeAll')
+  )
 }

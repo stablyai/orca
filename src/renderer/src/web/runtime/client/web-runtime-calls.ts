@@ -24,6 +24,10 @@ import {
   updateEnvironmentFromResponse
 } from './web-runtime-session'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from './web-runtime-request-registry'
+import {
+  notSharedFailure,
+  runtimeEnvironmentOffers
+} from '../../../runtime/rpc/compatibility/runtime-project-scope'
 
 export type WebRuntimeResultCaller = <TResult>(
   method: string,
@@ -48,6 +52,9 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   const environment = requireActiveEnvironment()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
+  }
+  if (!runtimeEnvironmentOffers(environment.id, method)) {
+    return notSharedFailure(method)
   }
   const response = await runtimeCallQueuePool.enqueue(
     environment.id,
@@ -177,6 +184,9 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   assertPairing()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
+  }
+  if (!runtimeEnvironmentOffers(environment.id, method)) {
+    return notSharedFailure(method)
   }
   const response = await runtimeCallQueuePool.enqueue(
     environment.id,

@@ -31,6 +31,21 @@ type RuntimeProjectAccessDialogProps = {
   onSaved: () => void
 }
 
+type SaveOutcome = { kind: 'updated' | 'gone' } | { kind: 'failed'; message: string | null }
+
+// Outside the component: the React compiler can't lower a try inside it.
+async function saveProjectAccess(
+  deviceId: string,
+  projectAccess: RuntimeProjectAccess
+): Promise<SaveOutcome> {
+  try {
+    const result = await window.api.mobile.updateRuntimeAccess({ deviceId, projectAccess })
+    return { kind: result.updated ? 'updated' : 'gone' }
+  } catch (error) {
+    return { kind: 'failed', message: error instanceof Error ? error.message : null }
+  }
+}
+
 /** Edits an existing link's projects; the host disconnects its open sessions so they reconnect under the new access. */
 export function RuntimeProjectAccessDialog({
   grant,
@@ -49,37 +64,32 @@ export function RuntimeProjectAccessDialog({
 
   const save = async (): Promise<void> => {
     setSaving(true)
-    try {
-      const result = await window.api.mobile.updateRuntimeAccess({
-        deviceId: grant.deviceId,
-        projectAccess: draft
-      })
-      if (result.updated) {
-        toast.success(
-          t('auto.components.settings.RuntimeProjectAccessDialog.saved', 'Access updated.')
-        )
-      } else {
-        toast.error(
-          t(
-            'auto.components.settings.RuntimeProjectAccessDialog.gone',
-            'This link was already revoked.'
-          )
-        )
-      }
-      onSaved()
-      onClose()
-    } catch (error) {
+    const outcome = await saveProjectAccess(grant.deviceId, draft)
+    setSaving(false)
+    if (outcome.kind === 'failed') {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RuntimeProjectAccessDialog.failed',
-              'Failed to update access.'
-            )
+        outcome.message ??
+          t(
+            'auto.components.settings.RuntimeProjectAccessDialog.failed',
+            'Failed to update access.'
+          )
       )
-    } finally {
-      setSaving(false)
+      return
     }
+    if (outcome.kind === 'updated') {
+      toast.success(
+        t('auto.components.settings.RuntimeProjectAccessDialog.saved', 'Access updated.')
+      )
+    } else {
+      toast.error(
+        t(
+          'auto.components.settings.RuntimeProjectAccessDialog.gone',
+          'This link was already revoked.'
+        )
+      )
+    }
+    onSaved()
+    onClose()
   }
 
   return (
