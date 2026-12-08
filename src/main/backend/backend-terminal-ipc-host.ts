@@ -28,6 +28,7 @@ export type BackendTerminalIpcHost = {
   invoke(params: BackendRuntimeTerminalInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeTerminalNotifyParams): void
   cleanupSender(senderId: number): void
+  syntheticSenderCount(): number
   dispose(): void
 }
 
@@ -40,6 +41,8 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   const onListeners = new Map<string, PtyOnListener[]>()
   const syntheticSenders = new Map<number, SyntheticSenderEntry>()
   const admittedResourceViewCounts = new Map<number, number>()
+  const activeResourceViewRevokers = new Map<number, Set<() => void>>()
+  const activeWorkCancellations = new Set<() => void>()
   let terminalFitHandlers: RuntimeTerminalFitHandlers | null = null
   let disposed = false
 
@@ -73,6 +76,17 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
   })
 
+  const createEphemeralSender = (senderId: number): SyntheticSender =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Notify handlers only read sender.id or ignore event; ephemeral proxy never allocates cached listeners.
+    ({
+      id: senderId,
+      isDestroyed: () => true,
+      on: () => undefined,
+      once: () => undefined,
+      off: () => undefined,
+      removeListener: () => undefined
+    }) as unknown as SyntheticSender
+
   const getSyntheticSender = (senderId: number): SyntheticSender => {
     const existing = syntheticSenders.get(senderId)
     if (existing && !existing.destroyed) {
@@ -100,12 +114,12 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   }
 
   const createSyntheticEvent = (
-    senderId: number,
+    sender: SyntheticSender,
     isMainWindow?: boolean
   ): PtyInvokeEvent & PtyOnEvent & { trustedMainWindow?: boolean } =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Synthetic event carries the validated sender proxy and trustedMainWindow flag for backend-hosted PTY handlers.
     ({
-      sender: getSyntheticSender(senderId),
+      sender,
       ...(isMainWindow ? { trustedMainWindow: true } : {})
     }) as unknown as PtyInvokeEvent & PtyOnEvent & { trustedMainWindow?: boolean }
 
@@ -114,13 +128,28 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     if (!listeners?.length) {
       return
     }
-    const event = createSyntheticEvent(senderId)
+    const existing = syntheticSenders.get(senderId)
+    const sender =
+      existing && !existing.destroyed ? existing.sender : createEphemeralSender(senderId)
+    const event = createSyntheticEvent(sender)
     for (const listener of listeners.slice()) {
       listener(event, ...args)
     }
   }
 
+  const revokeAllResourceViewsForSender = (senderId: number): void => {
+    const revokers = activeResourceViewRevokers.get(senderId)
+    if (!revokers) {
+      return
+    }
+    for (const revoke of revokers) {
+      revoke()
+    }
+    activeResourceViewRevokers.delete(senderId)
+  }
+
   const cleanupSender = (senderId: number): void => {
+    revokeAllResourceViewsForSender(senderId)
     const entry = syntheticSenders.get(senderId)
     if (!entry) {
       return
@@ -139,6 +168,11 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     async invoke(params, signal): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend terminal IPC host is disposed.')
+      }
+      if (signal.aborted) {
+        throw signal.reason instanceof Error
+          ? signal.reason
+          : new Error('Terminal IPC call aborted')
       }
       if (params.channel === 'runtime:getTerminalFitOverrides') {
         if (!terminalFitHandlers) {
@@ -174,11 +208,37 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
       const admitResourceView =
         params.channel === 'pty:listSessions' && params.resourceViewVisible === true
+      let admitted = false
+      const revokeAdmission = (): void => {
+        if (!admitted) {
+          return
+        }
+        admitted = false
+        const remaining = (admittedResourceViewCounts.get(params.senderId) ?? 1) - 1
+        if (remaining <= 0) {
+          admittedResourceViewCounts.delete(params.senderId)
+        } else {
+          admittedResourceViewCounts.set(params.senderId, remaining)
+        }
+        const set = activeResourceViewRevokers.get(params.senderId)
+        set?.delete(revokeAdmission)
+        if (set?.size === 0) {
+          activeResourceViewRevokers.delete(params.senderId)
+        }
+      }
       if (admitResourceView) {
+        admitted = true
         admittedResourceViewCounts.set(
           params.senderId,
           (admittedResourceViewCounts.get(params.senderId) ?? 0) + 1
         )
+        let set = activeResourceViewRevokers.get(params.senderId)
+        if (!set) {
+          set = new Set()
+          activeResourceViewRevokers.set(params.senderId, set)
+        }
+        set.add(revokeAdmission)
+        signal.addEventListener('abort', revokeAdmission, { once: true })
       }
 
       const inspectArg = params.args[0]
@@ -197,27 +257,21 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
               dispatchNotify('pty:cancelRunningWorkCheck', params.senderId, [runningWorkCheckId])
           : undefined
       if (onAbort) {
-        if (signal.aborted) {
-          onAbort()
-        } else {
-          signal.addEventListener('abort', onAbort, { once: true })
-        }
+        activeWorkCancellations.add(onAbort)
+        signal.addEventListener('abort', onAbort, { once: true })
       }
 
       try {
-        const event = createSyntheticEvent(params.senderId, params.isMainWindow)
+        const event = createSyntheticEvent(getSyntheticSender(params.senderId), params.isMainWindow)
         return await handler(event, ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)
+          activeWorkCancellations.delete(onAbort)
         }
         if (admitResourceView) {
-          const remaining = (admittedResourceViewCounts.get(params.senderId) ?? 1) - 1
-          if (remaining <= 0) {
-            admittedResourceViewCounts.delete(params.senderId)
-          } else {
-            admittedResourceViewCounts.set(params.senderId, remaining)
-          }
+          signal.removeEventListener('abort', revokeAdmission)
+          revokeAdmission()
         }
       }
     },
@@ -231,11 +285,22 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
     cleanupSender,
 
+    syntheticSenderCount(): number {
+      return syntheticSenders.size
+    },
+
     dispose(): void {
       if (disposed) {
         return
       }
       disposed = true
+      for (const cancel of activeWorkCancellations) {
+        cancel()
+      }
+      activeWorkCancellations.clear()
+      for (const senderId of Array.from(activeResourceViewRevokers.keys())) {
+        revokeAllResourceViewsForSender(senderId)
+      }
       for (const senderId of Array.from(syntheticSenders.keys())) {
         cleanupSender(senderId)
       }

@@ -19,7 +19,11 @@ const ipcState = vi.hoisted(() => ({
   listeners: new Map<string, ((event: unknown, ...args: unknown[]) => void)[]>(),
   windowsByContents: new WeakMap<
     object,
-    { isDestroyed: () => boolean; isVisible: () => boolean; isMinimized: () => boolean }
+    EventEmitter & {
+      isDestroyed: () => boolean
+      isVisible: () => boolean
+      isMinimized: () => boolean
+    }
   >()
 }))
 
@@ -61,6 +65,7 @@ import {
 } from '../pty/pane/serializer-state'
 import { installPtyTerminalAttentionIpcHandler } from '../pty/ipc/terminal-attention'
 import { assertResourceViewVisible } from '../../window/visibility/resource-view-admission'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from './backend-terminal-forwarding'
@@ -107,19 +112,22 @@ function createHarness(options?: {
   const host = createBackendTerminalIpcHost()
   const mainSender = new FakeWebContents(41)
   const secondarySender = new FakeWebContents(42)
-  const mainWindow = {
+  const mainWindow = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     isFocused: () => true,
     isVisible: () => options?.mainWindowVisible ?? true,
     isMinimized: () => false,
     webContents: mainSender
-  }
-  ipcState.windowsByContents.set(mainSender, mainWindow)
-  ipcState.windowsByContents.set(secondarySender, {
-    isDestroyed: () => false,
-    isVisible: () => false,
-    isMinimized: () => false
   })
+  ipcState.windowsByContents.set(mainSender, mainWindow)
+  ipcState.windowsByContents.set(
+    secondarySender,
+    Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      isVisible: () => false,
+      isMinimized: () => false
+    })
+  )
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal stub implementing only the runtime methods exercised by Row 5 handlers.
   const runtime = {
@@ -195,6 +203,7 @@ function createHarness(options?: {
     mainSender,
     secondarySender,
     mainWindow,
+    terminalForwarder,
     mainRpc,
     backendRpc,
     port1,
@@ -390,6 +399,108 @@ describe('backend terminal forwarding (Row 5)', () => {
     await vi.waitFor(() => {
       expect(cancelledChecks).toEqual(['check-42'])
       expect(hasPendingRendererSerializerForPaneKey(paneKey)).toBe(false)
+      expect(h.host.syntheticSenderCount()).toBe(0)
+    })
+  })
+
+  it('revokes resource-view admission immediately when the window hides mid-listing', async () => {
+    const h = createHarness()
+    cleanups.push(h.cleanup)
+
+    let resumeListing!: () => void
+    let secondCheckFailed = false
+    const backendIpc = getPtyIpc()
+    backendIpc.handle('pty:listSessions', async (event, _scope, admission: unknown) => {
+      const parsedAdmission: ResourceViewAdmission | undefined =
+        typeof admission === 'object' &&
+        admission !== null &&
+        'resourceManagerView' in admission &&
+        admission.resourceManagerView === true
+          ? { resourceManagerView: true }
+          : undefined
+      assertResourceViewVisible(event, parsedAdmission)
+      await new Promise<void>((resolve) => {
+        resumeListing = resolve
+      })
+      try {
+        assertResourceViewVisible(event, parsedAdmission)
+      } catch (error) {
+        if (error instanceof Error && error.message === 'view_not_visible') {
+          secondCheckFailed = true
+        }
+        throw error
+      }
+      return [{ id: 'pty-1', cwd: '/tmp', title: 'bash' }]
+    })
+
+    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
+    const pendingList = ipcState.handlers.get('pty:listSessions')!(event, undefined, {
+      resourceManagerView: true
+    })
+
+    await vi.waitFor(() => {
+      expect(typeof resumeListing).toBe('function')
+    })
+
+    // Window hides while listing is waiting on provider startup.
+    h.mainWindow.emit('hide')
+    await expect(pendingList).rejects.toThrow()
+    await vi.waitFor(() => {
+      expect(getRuntimeDesktopSurface().isResourceViewVisible?.(h.mainSender.id)).toBe(false)
+    })
+    resumeListing()
+
+    await vi.waitFor(() => {
+      expect(secondCheckFailed).toBe(true)
+    })
+  })
+
+  it('cancels active work on dispose and skips handlers for pre-aborted signals', async () => {
+    const h = createHarness()
+    cleanups.push(h.cleanup)
+
+    const backendIpc = getPtyIpc()
+    let preAbortedCalled = false
+    backendIpc.handle('pty:hasPty', () => {
+      preAbortedCalled = true
+      return true
+    })
+    const preAborted = new AbortController()
+    preAborted.abort(new Error('already_aborted'))
+    await expect(
+      h.host.invoke(
+        { channel: 'pty:hasPty', args: [{ id: 'pty-1' }], senderId: 41 },
+        preAborted.signal
+      )
+    ).rejects.toThrow('already_aborted')
+    expect(preAbortedCalled).toBe(false)
+
+    const cancelledChecks: string[] = []
+    let inspectStarted = false
+    backendIpc.on('pty:cancelRunningWorkCheck', (_event, checkId: unknown) => {
+      if (typeof checkId === 'string') {
+        cancelledChecks.push(checkId)
+      }
+    })
+    backendIpc.handle('pty:inspectProcess', async () => {
+      inspectStarted = true
+      await new Promise(() => {})
+    })
+
+    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
+    const pendingInspect = ipcState.handlers.get('pty:inspectProcess')!(event, {
+      id: 'pty-1',
+      runningWorkSinceMs: 1000,
+      runningWorkCheckId: 'check-dispose'
+    })
+    await vi.waitFor(() => {
+      expect(inspectStarted).toBe(true)
+    })
+
+    h.terminalForwarder.dispose()
+    await expect(pendingInspect).rejects.toThrow()
+    await vi.waitFor(() => {
+      expect(cancelledChecks).toEqual(['check-dispose'])
     })
   })
 })

@@ -42,6 +42,8 @@ export function createBackendTerminalForwarder(
   backend: BackendRuntimeControlClient,
   options: BackendTerminalForwarderOptions
 ): BackendTerminalForwarder {
+  const activeControllers = new Set<AbortController>()
+
   const forwardInvoke = async (
     channel: BackendTerminalInvokeChannel,
     event: IpcMainInvokeEvent,
@@ -53,6 +55,7 @@ export function createBackendTerminalForwarder(
     options.trackSender(event.sender)
 
     let resourceViewVisible: boolean | undefined
+    let watchedResourceWindow: BrowserWindow | null = null
     if (channel === 'pty:listSessions') {
       const admission = args[1]
       if (
@@ -61,11 +64,12 @@ export function createBackendTerminalForwarder(
         'resourceManagerView' in admission &&
         admission.resourceManagerView === true
       ) {
-        const visible = isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))
-        if (!visible) {
+        const window = BrowserWindow.fromWebContents(event.sender)
+        if (!isResourceWindowVisible(window)) {
           throw new Error('view_not_visible')
         }
         resourceViewVisible = true
+        watchedResourceWindow = window
       }
     }
 
@@ -77,7 +81,22 @@ export function createBackendTerminalForwarder(
       isMainWindow = true
     }
 
+    const controller = new AbortController()
+    activeControllers.add(controller)
     const lifetime = abortWhenRendererGone(event.sender)
+    const abortCall = (): void => controller.abort()
+    lifetime.signal.addEventListener('abort', abortCall, { once: true })
+
+    // Revoke resource-view admission immediately if the window hides, minimizes, or closes mid-listing.
+    const onWindowHidden = watchedResourceWindow
+      ? () => controller.abort(new Error('view_not_visible'))
+      : undefined
+    if (watchedResourceWindow && onWindowHidden) {
+      watchedResourceWindow.once?.('hide', onWindowHidden)
+      watchedResourceWindow.once?.('minimize', onWindowHidden)
+      watchedResourceWindow.once?.('closed', onWindowHidden)
+    }
+
     try {
       return await backend.callRuntimeControl(
         BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
@@ -88,10 +107,17 @@ export function createBackendTerminalForwarder(
           ...(resourceViewVisible !== undefined ? { resourceViewVisible } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
-        lifetime.signal
+        controller.signal
       )
     } finally {
+      activeControllers.delete(controller)
+      lifetime.signal.removeEventListener('abort', abortCall)
       lifetime.dispose()
+      if (watchedResourceWindow && onWindowHidden) {
+        watchedResourceWindow.off?.('hide', onWindowHidden)
+        watchedResourceWindow.off?.('minimize', onWindowHidden)
+        watchedResourceWindow.off?.('closed', onWindowHidden)
+      }
     }
   }
 
@@ -134,6 +160,10 @@ export function createBackendTerminalForwarder(
     },
 
     dispose(): void {
+      for (const controller of activeControllers) {
+        controller.abort()
+      }
+      activeControllers.clear()
       removeHandlers()
     }
   }
