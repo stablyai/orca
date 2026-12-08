@@ -381,5 +381,31 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     await Promise.all([inactiveRun, activeRun])
 
     expect(events).toEqual(['inactive:bob', 'inactive:carol', 'active'])
+
+    // Reverse ordering: active running -> inactive parks -> second active queues (no deadlock).
+    events.length = 0
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      events.push(`inactive:${account.id}`)
+      return { kind: 'ok', limits: antigravityOk(20), refreshedCredentials: null }
+    })
+    let releaseActive!: () => void
+    let activeCalls = 0
+    vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => {
+      activeCalls += 1
+      events.push(`active:${activeCalls}`)
+      if (activeCalls === 1) {
+        await new Promise<void>((resolve) => {
+          releaseActive = resolve
+        })
+      }
+      return antigravityOk(10)
+    })
+    const active1 = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    await vi.waitFor(() => expect(events).toEqual(['active:1']))
+    const inactive2 = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
+    const active2 = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    releaseActive()
+    await Promise.all([active1, active2, inactive2])
+    expect(events).toEqual(['active:1', 'active:2', 'inactive:bob', 'inactive:carol'])
   })
 })

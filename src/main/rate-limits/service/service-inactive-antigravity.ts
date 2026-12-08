@@ -239,15 +239,15 @@ async function runInactiveAntigravityPass(
             refreshedCredentials: outcome.refreshedCredentials,
             limits: outcome.kind === 'ok' ? outcome.limits : null
           })
-          if (
-            pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||
-            Date.now() - lastFlushAt >= INACTIVE_FLUSH_INTERVAL_MS
-          ) {
-            await flushPending()
-          }
         }
       } catch {
         // Isolate each account's failure so sibling accounts continue.
+      }
+      if (
+        pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||
+        (pendingUpdates.length > 0 && Date.now() - lastFlushAt >= INACTIVE_FLUSH_INTERVAL_MS)
+      ) {
+        await flushPending()
       }
     }
   } finally {
