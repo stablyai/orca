@@ -19,10 +19,12 @@ import type { WorktreeContextMenuDeleteIntent } from '../../workspace-actions/co
 import { useSidebarWorkspaceDeleteKeyboard } from './use-sidebar-workspace-delete-keyboard'
 import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
 import { useWorkspaceNeighborPrewarm } from './use-neighbor-prewarm'
+import { useForwardedWorktreeNavigation } from './use-forwarded-worktree-navigation'
 
 const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120
 const PREVIEW_COMMIT_MIN_MS = 50
 const PREVIEW_COMMIT_MAX_MS = 200
+type KeyboardPreview = LastActiveCycleWorkspace & { fromWorktreeId: string | null }
 
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
 
@@ -73,9 +75,7 @@ export function useWorktreeListKeyboardNavigation(args: {
   // Held arrows move only the sidebar highlight; the workspace under it switches once the repeat stops.
   // fromWorktreeId: another input switching workspaces mid-hold invalidates the preview, so it never pulls the user back.
   const previewRef = useRef<SidebarWorkspacePreview | null>(null)
-  const [keyboardPreview, setKeyboardPreview] = useState<
-    (LastActiveCycleWorkspace & { fromWorktreeId: string | null }) | null
-  >(null)
+  const [keyboardPreview, setKeyboardPreview] = useState<KeyboardPreview | null>(null)
   const previewCommitTimerRef = useRef<number | null>(null)
   const lastRepeatAtRef = useRef<number | null>(null)
   const clearPreviewCommitTimer = useCallback(() => {
@@ -186,6 +186,8 @@ export function useWorktreeListKeyboardNavigation(args: {
       dropPreview
     ]
   )
+
+  useForwardedWorktreeNavigation(activeModal, markDirectScrollInput, navigateWorktree)
 
   useEffect(() => {
     const endListNavigation = () => {

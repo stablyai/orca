@@ -4,6 +4,7 @@ import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { NAVIGATE_WORKTREE_EVENT } from '@/components/sidebar/worktree-list/navigation/worktree-navigation-event'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
@@ -115,6 +116,11 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
 
   unsubs.push(
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
+      if (direction === 'up' || direction === 'down') {
+        // Why the event: the sidebar owns the rendered rows, pinning and folder grouping.
+        window.dispatchEvent(new CustomEvent(NAVIGATE_WORKTREE_EVENT, { detail: { direction } }))
+        return
+      }
       const store = useAppStore.getState()
       // Why: on macOS, mirror the title-bar arrows, in-renderer shortcut, and swipe availability; preserve non-macOS shortcut gating.
       if (

@@ -159,9 +159,13 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:jumpToTabIndex', listener)
     return () => ipcRenderer.removeListener('ui:jumpToTabIndex', listener)
   },
-  onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, direction: 'back' | 'forward') =>
-      callback(direction)
+  onWorktreeHistoryNavigate: (
+    callback: (direction: 'back' | 'forward' | 'up' | 'down') => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      direction: 'back' | 'forward' | 'up' | 'down'
+    ) => callback(direction)
     ipcRenderer.on('ui:worktreeHistoryNavigate', listener)
     return () => ipcRenderer.removeListener('ui:worktreeHistoryNavigate', listener)
   },

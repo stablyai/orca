@@ -125,6 +125,19 @@ export function forwardGuestShortcutInput(
     return true
   }
 
+  const worktreeDirection = !textInputOwnsComposition(input)
+    ? keybindingMatchesAction('worktree.navigateUp', input, process.platform, keybindings)
+      ? 'up'
+      : keybindingMatchesAction('worktree.navigateDown', input, process.platform, keybindings)
+        ? 'down'
+        : null
+    : null
+  if (worktreeDirection) {
+    event.preventDefault()
+    resolveRenderer(browserTabId)?.send('ui:worktreeHistoryNavigate', worktreeDirection)
+    return true
+  }
+
   if (keybindingMatchesAction('tab.previousRecent', input, process.platform, keybindings)) {
     event.preventDefault()
     const renderer = resolveRenderer(browserTabId)

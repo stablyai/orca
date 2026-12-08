@@ -240,3 +240,6 @@ export type FindKeybindingConflictOptions = {
   /** Include native interception for Settings writes, diagnostics and inherited defaults; saved overrides use scope-only checks. */
   includeMainProcessInterception?: boolean
 }
+
+/** Directions the renderer accepts for worktree navigation, including browser-guest forwarding. */
+export type WorktreeDirection = 'back' | 'forward' | 'up' | 'down'
