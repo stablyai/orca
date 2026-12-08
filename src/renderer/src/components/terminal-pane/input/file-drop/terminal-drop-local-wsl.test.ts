@@ -11,13 +11,20 @@ describe('toLocalWslDropPath', () => {
     ['\\\\wsl.localhost\\Ubuntu\\home\\me\\a.txt', '/home/me/a.txt'],
     ['/home/me/a.txt', '/home/me/a.txt']
   ])('maps %s to %s', (input, expected) => {
-    expect(toLocalWslDropPath(input)).toBe(expected)
+    expect(toLocalWslDropPath(input, { distro: 'Ubuntu' })).toBe(expected)
+  })
+
+  it.each([
+    ['\\\\wsl.localhost\\Debian\\home\\me\\a.txt', 'Ubuntu'],
+    ['\\\\wsl$\\Ubuntu\\home\\me\\a.txt', null]
+  ])('leaves %s unchanged for target distro %s', (input, distro) => {
+    expect(toLocalWslDropPath(input, { distro })).toBe(input)
   })
 
   it.each(['\\\\fileserver\\share\\doc.txt', '//fileserver/share/doc.txt', '\\\\?\\C:\\x\\y.txt'])(
     'leaves the non-WSL UNC path %s unchanged',
     (input) => {
-      expect(toLocalWslDropPath(input)).toBe(input)
+      expect(toLocalWslDropPath(input, { distro: 'Ubuntu' })).toBe(input)
     }
   )
 })
