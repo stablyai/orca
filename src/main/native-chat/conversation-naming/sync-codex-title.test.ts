@@ -2,7 +2,8 @@ import { createStructuredAgentSessionProviderNaming } from '../agent-session-wir
 import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as titleIndex from '../../ai-vault/scanners/codex/session-scanner-codex-title-index'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import { seedTestAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
@@ -58,7 +59,8 @@ it('commits each observed title pair on its own chat, including a choice that le
       join(directory, 'another-account', 'session_index.jsonl'),
       JSON.stringify({ id: thread, thread_name: 'Other account title' })
     )
-    await syncCodexTitle({ store }, legacy.sessionId)
+    expect(await syncCodexTitle({ store }, legacy.sessionId)).toBeNull()
+    expect(store.getRecord(legacy.sessionId)?.conversationName).toBe('My existing name')
     expect(store.getRecord(legacy.sessionId)?.codexTitleBaseline).toMatchObject({
       local: 'My existing name',
       external: 'Other account title'
@@ -72,6 +74,20 @@ it('commits each observed title pair on its own chat, including a choice that le
     await local('Only Orca changed')
     expect(await sync()).toBeNull()
     expect(name()).toBe('Only Orca changed')
+    await external('Competing desktop title')
+    const changed = await sync()
+    expect(changed).toMatchObject({
+      local: 'Only Orca changed',
+      external: 'Competing desktop title'
+    })
+    await external('orca-use')
+    await expect(
+      syncCodexTitle({ store }, sid, { token: changed!.token, keep: 'external' })
+    ).rejects.toThrow('conflict has changed')
+    expect(store.getRecord(sid)?.codexTitleBaseline).toMatchObject({
+      local: 'orca-use',
+      external: 'orca-use'
+    })
     await local('Same title')
     await external('Same title')
     expect(await sync()).toBeNull()
@@ -208,3 +224,75 @@ it.each([true, false])(
     }
   }
 )
+
+it('publishes the latest coalesced rename after a transient read and a lost provider reply', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-codex-coalesce-'))
+  const thread = 'provider-thread'
+  const external = (name: string) =>
+    appendFile(
+      join(directory, 'session_index.jsonl'),
+      `${JSON.stringify({ id: thread, thread_name: name })}\n`
+    )
+  const record = agentSessionRecordFixture({
+    sessionId: 'coalesced-chat',
+    provider: 'codex',
+    accountHome: { variable: 'CODEX_HOME', path: directory },
+    providerHandleChain: [
+      {
+        linkId: 'original',
+        origin: 'adopted',
+        mintedAtFence: 1,
+        observedAt: 1,
+        handle: codexProviderHandle(thread)
+      }
+    ],
+    conversationName: 'A',
+    conversationNameSource: 'user'
+  })
+  try {
+    await external('A')
+    await seedTestAgentSessionRecordStore(directory, { records: [record] })
+    const store = await openTestAgentSessionRecordStore(directory)
+    await syncCodexTitle({ store }, record.sessionId)
+    const applied = Promise.withResolvers<void>()
+    const reply = Promise.withResolvers<void>()
+    const naming = createStructuredAgentSessionProviderNaming({
+      store,
+      logger: { warn() {}, error() {} },
+      adapter: {
+        async renameProviderSession({ name }) {
+          await external(name)
+          if (name === 'B') {
+            applied.resolve()
+            await reply.promise
+            throw new Error('request timed out')
+          }
+          return true
+        }
+      }
+    })
+    const rename = async (name: string) =>
+      (await store.setUserConversationName(record.sessionId, name, 'rename')).record
+    vi.spyOn(titleIndex, 'readCodexChatName').mockResolvedValueOnce(null)
+    const done = naming.push(await rename('B'), false, 'A')
+    await Promise.race([
+      applied.promise,
+      done.then(() => {
+        throw new Error('B was never published')
+      })
+    ])
+    void naming.push(await rename('C'), false, 'B')
+    void naming.push(await rename('D'), false, 'C')
+    reply.resolve()
+    await done
+    expect(await titleIndex.readCodexChatName(directory, thread)).toBe('D')
+    expect(store.getRecord(record.sessionId)?.codexTitleBaseline).toMatchObject({
+      local: 'D',
+      external: 'D'
+    })
+  } finally {
+    vi.restoreAllMocks()
+    await closeTestAgentSessionDatabase(directory)
+    await rm(directory, { recursive: true, force: true })
+  }
+})

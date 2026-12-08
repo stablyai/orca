@@ -53,7 +53,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
     return done
   }
   const drain = async (key: string, entry: Pending): Promise<void> => {
-    let justPublished: string | undefined
+    const attemptedNames = new Set<string>()
     try {
       for (;;) {
         const occurrence = entry.latest
@@ -65,16 +65,23 @@ export function createStructuredAgentSessionProviderNaming(deps: {
               occurrence.record,
               occurrence.name,
               occurrence.previousName,
-              justPublished,
-              () =>
-                deps.adapter.renameProviderSession?.({
+              attemptedNames,
+              () => {
+                if (!deps.adapter.renameProviderSession) {
+                  return
+                }
+                // Codex can apply a write even when its reply times out.
+                attemptedNames.add(occurrence.name)
+                return deps.adapter.renameProviderSession({
                   record: occurrence.record,
                   providerSessionId: head.handle.nativeId,
                   name: occurrence.name
                 })
+              }
             )
             if (published) {
-              justPublished = occurrence.name
+              attemptedNames.clear()
+              attemptedNames.add(occurrence.name)
             }
           } catch (error) {
             warn(occurrence.record, error)

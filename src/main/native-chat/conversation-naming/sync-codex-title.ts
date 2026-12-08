@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import type {
   CodexTitleChoice,
   CodexTitleConflict
@@ -19,7 +20,7 @@ export async function publishCodexTitle(
   record: AgentSessionRecord,
   name: string,
   previousName: string | undefined,
-  justPublished: string | undefined,
+  attemptedNames: ReadonlySet<string>,
   publish: () => Promise<true | void> | undefined
 ): Promise<true | void> {
   const source = codexTitleSource(record)
@@ -38,8 +39,12 @@ export async function publishCodexTitle(
     if (
       !current ||
       !matchesCodexTitlePublication(current, publication) ||
-      !(await canPublishCodexTitle(current, previousName, justPublished))
+      !(await canPublishCodexTitle(current, previousName, attemptedNames))
     ) {
+      return
+    }
+    const latest = store.getRecord(record.sessionId)
+    if (!latest || !matchesCodexTitlePublication(latest, publication)) {
       return
     }
     if ((await publish()) !== true) {
@@ -57,17 +62,23 @@ export async function publishCodexTitle(
 export async function canPublishCodexTitle(
   record: AgentSessionRecord,
   previousName?: string,
-  justPublished?: string
+  attemptedNames?: ReadonlySet<string>
 ): Promise<boolean> {
   const base = record.codexTitleBaseline
   const source = base && codexTitleSource(record)
   if (!source || base.source !== source.key) {
     return true
   }
-  const external = await readCodexChatName(source.home, source.thread)
+  let external = await readCodexChatName(source.home, source.thread)
+  if (external === null) {
+    await delay(100)
+    external = await readCodexChatName(source.home, source.thread)
+  }
   return (
     !!external &&
-    (external === base.external || external === previousName || external === justPublished)
+    (external === base.external ||
+      external === previousName ||
+      attemptedNames?.has(external) === true)
   )
 }
 
@@ -113,6 +124,6 @@ export function syncCodexTitle(
     ) {
       deps.conversationNaming?.publishName(saved.location.workspaceId, sessionId)
     }
-    return reconcileCodexTitle(saved, observation).conflict
+    return reconcileCodexTitle(saved, { source: source.key, external }).conflict
   })
 }

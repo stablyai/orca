@@ -88,6 +88,9 @@ export function reconcileCodexTitle(
 ): { record: AgentSessionRecord; conflict: CodexTitleConflict | null } {
   const { source, external, choice } = observation
   if (codexTitleSource(record)?.key !== source) {
+    if (choice) {
+      throw new Error('The Codex title conflict has changed.')
+    }
     return { record, conflict: null }
   }
   const saved = record.codexTitleBaseline
@@ -103,11 +106,24 @@ export function reconcileCodexTitle(
   const externalChanged = !!base && external !== base.external
   let name = localChanged || (userNamed && !externalChanged) ? local : external
   if (localChanged && externalChanged && local !== external) {
-    const token = digest([record.sessionId, source, base.local, base.external, local, external])
+    const token = digest([
+      record.sessionId,
+      source,
+      String(record.codexTitleRevision ?? 0),
+      base.local,
+      base.external,
+      local,
+      external
+    ])
     if (choice?.token !== token) {
       return { record, conflict: { local, external, token } }
     }
     name = choice.keep === 'local' ? local : external
+  } else if (choice) {
+    throw new Error('The Codex title conflict has changed.')
+  } else if (base && localChanged && !externalChanged && local !== external) {
+    // Keep the last agreed pair until this local edit reaches Codex.
+    return { record, conflict: null }
   }
   if (base?.local === name && base.external === external && userNamed && local === name) {
     return { record, conflict: null }

@@ -10,7 +10,9 @@ import { CODEX_TITLE_SYNC_CAPABILITY } from '../../../../../shared/agent-session
 import { structuredAgentSessionHostSupports } from '../host-capabilities/structured-agent-session-host-support'
 import { structuredAgentSessionTargetForTab } from '../session-ownership/structured-agent-session-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
 
+const queues = new Map<string, Promise<void>>()
 const pending = new Map<string, Promise<CodexTitleConflict | null>>()
 
 export function refreshCodexTitle(
@@ -18,16 +20,20 @@ export function refreshCodexTitle(
   sessionId: string,
   choice?: CodexTitleChoice
 ): Promise<CodexTitleConflict | null> {
-  const key = JSON.stringify([
+  const sessionKey = JSON.stringify([
     target.kind === 'environment' ? target.environmentId : null,
-    sessionId,
-    choice
+    sessionId
   ])
+  const key = JSON.stringify([sessionKey, choice])
   const existing = pending.get(key)
   if (existing) {
     return existing
   }
-  const read = (async () => {
+  const read = runKeyedSerializedOperation(queues, sessionKey, async () => {
+    // A later focus can join a queued observation, but needs a fresh one once it starts.
+    if (!choice) {
+      pending.delete(key)
+    }
     if (!(await structuredAgentSessionHostSupports(target, CODEX_TITLE_SYNC_CAPABILITY))) {
       if (choice) {
         throw new Error('The chat host is unavailable for title sync.')
@@ -41,7 +47,11 @@ export function refreshCodexTitle(
       { background: true }
     )
     return result.conflict
-  })().finally(() => pending.delete(key))
+  }).finally(() => {
+    if (choice) {
+      pending.delete(key)
+    }
+  })
   pending.set(key, read)
   return read
 }

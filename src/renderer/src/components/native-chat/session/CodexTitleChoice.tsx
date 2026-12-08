@@ -64,6 +64,14 @@ function CodexTitleChoice({
       } catch {
         if (choice && ticket === latest.current) {
           setFailed(true)
+          try {
+            const current = await refreshCodexTitle(host, sessionId)
+            if (ticket === latest.current) {
+              setConflict(current)
+            }
+          } catch {
+            // Keep the displayed choice available if the host is still unreachable.
+          }
         }
       }
       if (ticket === latest.current) {
