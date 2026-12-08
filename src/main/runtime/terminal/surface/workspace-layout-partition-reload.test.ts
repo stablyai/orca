@@ -95,7 +95,7 @@ it('leaves the previous load’s partition order as it was when a reload falls b
   const load = loadWholePartition(LOCAL_EXECUTION_HOST_ID, session, nameBasedLoadContext())
   const rank = load.refs!.rank
   const order = [...rank]
-  // A new workspace listed first reorders the partition; a key the slice cannot load makes the reload bail.
+  // A new workspace listed first reorders the partition; an empty held chooser key makes the reload bail.
   const next = {
     ...session,
     openFilesByWorktree: { [key(50)]: [], ...session.openFilesByWorktree }
@@ -104,8 +104,8 @@ it('leaves the previous load’s partition order as it was when a reload falls b
     LOCAL_EXECUTION_HOST_ID,
     load,
     next,
-    new Set([key(50), 'no-such-workspace']),
-    nameBasedLoadContext()
+    new Set([key(50), 'held-chooser-workspace']),
+    { ...nameBasedLoadContext(), emptyGroupKeys: () => ['held-chooser-workspace'] }
   )
   expect(reloaded).toBeNull()
   expect(load.refs!.rank).toBe(rank)
@@ -184,13 +184,14 @@ it('matches a whole load across a multi-command sequence and preserves subsumed-
   }
 })
 
-it('keeps partial reload and session patch delta chains bounded after 40 writes', () => {
+it('keeps partial reload and session patch delta chains bounded after writes past the cap', () => {
   let session = fleet()
   let current = whole(session)
   const sessions: WorkspaceSessionState[] = [session]
   const loads = [current.loaded]
+  const totalSteps = MAX_PARTIAL_RELOAD_DELTA_CHAIN + 16
 
-  for (let step = 1; step <= 40; step++) {
+  for (let step = 1; step <= totalSteps; step++) {
     const idx = step % 12
     const change = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, session, {
       type: 'renameTab',
@@ -214,26 +215,28 @@ it('keeps partial reload and session patch delta chains bounded after 40 writes'
     loads.push(current.loaded)
   }
 
-  const latestLoad = loads[40]!
+  const latestLoad = loads[totalSteps]!
   expect(partialReloadDeltaLogSize(latestLoad)).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
   expect(partialReloadKeysBetween(loads[0]!, latestLoad)).toBeNull()
   expect(
-    partialReloadKeysBetween(loads[40 - MAX_PARTIAL_RELOAD_DELTA_CHAIN - 1]!, latestLoad)
+    partialReloadKeysBetween(loads[totalSteps - MAX_PARTIAL_RELOAD_DELTA_CHAIN - 1]!, latestLoad)
   ).toBeNull()
   const recentKeys = partialReloadKeysBetween(
-    loads[40 - MAX_PARTIAL_RELOAD_DELTA_CHAIN]!,
+    loads[totalSteps - MAX_PARTIAL_RELOAD_DELTA_CHAIN]!,
     latestLoad
   )
   expect(recentKeys).not.toBeNull()
-  expect(recentKeys!.size).toBe(MAX_PARTIAL_RELOAD_DELTA_CHAIN)
+  expect(recentKeys!.size).toBe(Math.min(12, MAX_PARTIAL_RELOAD_DELTA_CHAIN))
 
   // Single-slot pending session patch delta never retains earlier sessions, and clears once consumed.
-  const latestSession = sessions[40]!
-  for (let i = 0; i < 40; i++) {
+  const latestSession = sessions[totalSteps]!
+  for (let i = 0; i < totalSteps; i++) {
     expect(hasPendingSessionPatchDeltaFor(sessions[i]!)).toBe(false)
   }
   expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(true)
-  expect(tieWorkspaces([latestSession], [key(40 % 12)], [], LOCAL_EXECUTION_HOST_ID)).not.toBeNull()
+  expect(
+    tieWorkspaces([latestSession], [key(totalSteps % 12)], [], LOCAL_EXECUTION_HOST_ID)
+  ).not.toBeNull()
   expect(hasPendingSessionPatchDeltaFor(latestSession)).toBe(false)
   // Two consecutive commands overwrite the single slot without chaining.
   const step41 = applyCommandToSession(LOCAL_EXECUTION_HOST_ID, latestSession, {

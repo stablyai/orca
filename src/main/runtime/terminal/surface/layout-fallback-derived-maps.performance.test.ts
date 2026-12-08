@@ -394,9 +394,8 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale derived-map fallback co
       expect(readLayoutFallbackCounter('surface_index.whole_projection_fallback')).toBe(0)
       expect(readLayoutFallbackCounter('session_rows.full_refresh')).toBe(0)
 
-      // Finding (R2 req 4): closing the last tab of a workspace removes the workspace from the partition,
-      // causing applyIncrementalSurfaceUpdate to decline (!workspace) -> 1 surface_index.full_shares_rebuild
-      // and 1 session_rows.full_refresh (rebuilt worktreeIds Set).
+      // Closing the last tab of a workspace removes the workspace incrementally without
+      // triggering a full shares rebuild or full session-rows refresh.
       h.commitCommand(LOCAL_EXECUTION_HOST_ID, {
         type: 'closeTabs',
         workspace: ws,
@@ -404,8 +403,8 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale derived-map fallback co
       })
       h.surfaceIndex.surfaces()
       h.sessionRows.refresh(undefined, true)
-      expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(1)
-      expect(readLayoutFallbackCounter('session_rows.full_refresh')).toBe(1)
+      expect(readLayoutFallbackCounter('surface_index.full_shares_rebuild')).toBe(0)
+      expect(readLayoutFallbackCounter('session_rows.full_refresh')).toBe(0)
     } finally {
       h.cleanup()
     }

@@ -38,7 +38,7 @@ export class WorkspaceViewReports {
   /** Paired desktop connection id → workspace key → its report. */
   private readonly fromClients = new Map<string, Map<string, ClientReport>>()
   private order = 0
-  private readonly changes = new KeyedChangeJournal()
+  private readonly changes = new KeyedChangeJournal(ORCA_LAYOUT_OWNER_IS_MAIN ? 64 : 16)
 
   get changeCursor(): number {
     return this.changes.cursor()

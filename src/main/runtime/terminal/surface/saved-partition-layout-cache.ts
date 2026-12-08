@@ -227,18 +227,22 @@ export function readSavedPartition(
   if (previous && previous.load.refs) {
     let written: ReadonlySet<string> | null = null
     let viewOnlyKeys: readonly string[] | undefined
-    if (
+    const scopedWritten =
       options?.written &&
       options.written !== 'whole' &&
-      options.expectedPreviousSession === previous.session &&
-      options.written.size <= MAX_RELOADED_WORKSPACES
-    ) {
-      written = options.written
+      options.expectedPreviousSession === previous.session
+        ? options.written
+        : null
+    if (scopedWritten && scopedWritten.size <= MAX_RELOADED_WORKSPACES) {
+      written = scopedWritten
     } else {
       const diff = diffChangedPartitionWorkspaces(previous.session, session, previous.load.refs)
       if (diff) {
         written = diff.written
         viewOnlyKeys = diff.viewOnlyKeys
+      } else if (scopedWritten) {
+        // Large pure-deletion batches (e.g. repo removal > MAX_RELOADED_WORKSPACES) still reload incrementally in reloadWorkspaces.
+        written = scopedWritten
       }
     }
     if (written !== null) {

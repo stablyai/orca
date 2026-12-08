@@ -122,7 +122,10 @@ function subtractCloseIntents(
     })
     next[destinationEnvironmentId] = destinationEntries
   }
-  state.workspaceSession.clientHostedBrowserCloseIntentsByEnvironment = next
+  state.workspaceSession = {
+    ...state.workspaceSession,
+    clientHostedBrowserCloseIntentsByEnvironment: next
+  }
 }
 
 function rewriteDesktopUiForDestination(
