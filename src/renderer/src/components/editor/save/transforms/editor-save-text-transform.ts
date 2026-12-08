@@ -4,7 +4,10 @@ import type { AppStoreApi } from '../queue/editor-save-queue-contract'
 import { editorBufferViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { editorTabModelUri } from '../queue/editor-save-disk-precondition'
-import { flushEditorViewsForSave } from '../flush/editor-pending-flush'
+import {
+  flushEditorViewsForSave,
+  hasPendingEditorBufferChange
+} from '../flush/editor-pending-flush'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
 import {
   beginProgrammaticContentSync,
@@ -115,8 +118,19 @@ export async function adoptEditorSaveText(
     // Flush view-held typing before deciding whether the formatter's input is still current.
     await flushEditorViewsForSave(store.getState, survivor)
     beforeAdopt?.()
-    if (store.getState().editorDrafts[survivor] === before) {
-      store.getState().setEditorDraft(survivor, after)
+    const state = store.getState()
+    const draft = state.editorDrafts[survivor]
+    if (draft === before) {
+      state.setEditorDraft(survivor, after)
+    } else if (draft === undefined) {
+      // A clean tab has no draft; typing since the flush would have created one.
+      const file = state.openFiles.find((tab) => tab.id === survivor)
+      const { model } = file ? openSaveModel(state, file) : { model: undefined }
+      const modelCurrent =
+        !model || normalizeToModelEol(before, model, model.getValue()) === model.getValue()
+      if (file && !file.isDirty && modelCurrent && !hasPendingEditorBufferChange(state, survivor)) {
+        writeSaveTextToBuffer(state, file, after, finalLineEnding(after, model?.getEOL()))
+      }
     }
   }
   return after
