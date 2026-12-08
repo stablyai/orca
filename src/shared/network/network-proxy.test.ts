@@ -55,9 +55,9 @@ describe('chromiumBypassRulesToNoProxyEntries', () => {
   it('keeps only the rules NO_PROXY matches without widening', () => {
     expect(
       chromiumBypassRulesToNoProxyEntries(
-        '*.internal;10.0.0.0/8,corp.example:80,https://direct.example,http://*;[::1];<local>;<-loopback>'
+        '*.internal;10.0.0.0/8,corp.example,corp.example:80,https://direct.example,http://*;[::1];<local>;<-loopback>'
       )
-    ).toEqual(['.internal', '10.0.0.0/8', '::1'])
+    ).toEqual(['.internal', '10.0.0.0/8', 'corp.example', '::1'])
   })
 
   it('returns no entries for an empty list', () => {
@@ -73,7 +73,6 @@ describe('chromiumBypassRulesToExactTargets', () => {
         'corp.example;corp.example:80;https://api.example;http://10.1.2.3;[::1]:8443;*.internal'
       )
     ).toEqual([
-      { scheme: null, host: 'corp.example', port: null },
       { scheme: null, host: 'corp.example', port: '80' },
       { scheme: 'https', host: 'api.example', port: null },
       { scheme: 'http', host: '10.1.2.3', port: null },

@@ -14,10 +14,6 @@ it('emits exact per-URL proxies for rules NO_PROXY cannot match', () => {
 
   expect(gitProxyBypassConfigArgs()).toEqual([
     '-c',
-    'http.http://corp.example.proxy=',
-    '-c',
-    'http.https://corp.example.proxy=',
-    '-c',
     'http.http://corp.example:80.proxy=',
     '-c',
     'http.https://corp.example:80.proxy=',

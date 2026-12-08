@@ -125,8 +125,8 @@ describe('withSettingsProxyEnv', () => {
       PATH: '/usr/bin',
       HTTPS_PROXY: SETTINGS_PROXY,
       https_proxy: SETTINGS_PROXY,
-      NO_PROXY: 'corp.internal,10.0.0.0/8,localhost,127.0.0.1,127.0.0.0/8,::1',
-      no_proxy: 'corp.internal,10.0.0.0/8,localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1',
+      no_proxy: 'corp.internal,localhost,10.0.0.0/8,127.0.0.1,127.0.0.0/8,::1'
     })
   })
 
@@ -196,14 +196,14 @@ describe('withSettingsProxyEnv', () => {
     })
   })
 
-  it('leaves exact-host rules to the git per-URL proxy', () => {
+  it('keeps a bare host in NO_PROXY for child processes', () => {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: SETTINGS_PROXY,
       httpProxyBypassRules: 'corp.example'
     }))
 
     expect(withSettingsProxyEnv({ PATH: '/usr/bin' })).toMatchObject({
-      NO_PROXY: 'localhost,127.0.0.1,127.0.0.0/8,::1'
+      NO_PROXY: 'corp.example,localhost,127.0.0.1,127.0.0.0/8,::1'
     })
   })
 
