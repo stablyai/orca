@@ -180,7 +180,7 @@ export function registerSessionHandlers(store: Store, runtime: OrcaRuntimeServic
     if (!own) {
       return { status: 'skipped' }
     }
-    const args = windowSaveKeepingRelayOwnership(stored, patch, 'patch')
+    const args = windowSaveKeepingRelayOwnership(stored, own, 'patch')
     const { save, written, unkept } = ORCA_LAYOUT_OWNER_IS_MAIN
       ? patchForMain(args, hostId, entries, withoutTeammateWindowView(view))
       : {
