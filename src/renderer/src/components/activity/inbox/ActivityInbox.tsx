@@ -58,6 +58,7 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
+import { useKeepFocusInActivity } from './use-keep-focus-in-activity'
 import {
   NO_ACTIVITY_INBOX_RANKS,
   orderActivityInboxEntries,
@@ -364,18 +365,9 @@ export default function ActivityInbox({
     ]
   )
 
-  const bulk = useCallback(
-    (action: Parameters<typeof actions.bulk>[0]) => {
-      actions.bulk(action)
-      // Clearing every row takes the toolbar with it: keep focus in Activity.
-      requestAnimationFrame(() => {
-        if (!document.activeElement || document.activeElement === document.body) {
-          scrollRef.current?.focus({ preventScroll: true })
-        }
-      })
-    },
-    [actions]
-  )
+  // Clearing every row, or the saved filter with no rows, unmounts the toolbar.
+  const bulk = useKeepFocusInActivity(scrollRef, actions.bulk)
+  const changeStatusFilter = useKeepFocusInActivity(scrollRef, setStatusFilter)
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
@@ -398,7 +390,7 @@ export default function ActivityInbox({
           unreadsOnly={unreadsOnly}
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
-          onStatusFilterChange={setStatusFilter}
+          onStatusFilterChange={changeStatusFilter}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
