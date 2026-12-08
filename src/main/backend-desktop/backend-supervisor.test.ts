@@ -373,7 +373,7 @@ describe('BackendSupervisor runtime role state machine', () => {
     await stopSupervisorWithFakeTimers(supervisor)
   })
 
-  it('restarts with exponential backoff without open views, gives up after 3 failures, and recovers on explicit restart', async () => {
+  it('restarts with exponential backoff without open views, gives up after 3 failures in 5 minutes, and recovers on explicit restart', async () => {
     const win = createFakeTrustedWindow(202)
     const supervisor = new BackendSupervisor(emptyStore, {
       role: 'runtime',
@@ -382,8 +382,15 @@ describe('BackendSupervisor runtime role state machine', () => {
       listTrustedWindows: () => [win.contents]
     })
 
-    emitRuntimeReady(state.children[0], 'inc-0')
-    state.children[0].emit('exit', 137)
+    // A crash older than 5 minutes expires and does not count toward the 3-in-5m give-up window.
+    emitRuntimeReady(state.children[0], 'inc-old')
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(state.children).toHaveLength(2)
+    emitRuntimeReady(state.children[1], 'inc-0')
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1)
+
+    state.children[1].emit('exit', 137)
     expect(supervisor.getConnectionState().phase).toBe('reconnecting')
     expect(state.breadcrumbs).toContainEqual(
       expect.objectContaining({
@@ -393,15 +400,15 @@ describe('BackendSupervisor runtime role state machine', () => {
     )
 
     await vi.advanceTimersByTimeAsync(499)
-    expect(state.children).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(1)
     expect(state.children).toHaveLength(2)
-
-    state.children[1].emit('exit', 1)
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(1)
     expect(state.children).toHaveLength(3)
 
     state.children[2].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(state.children).toHaveLength(4)
+
+    state.children[3].emit('exit', 1)
     expect(supervisor.getConnectionState()).toEqual({
       connected: false,
       unavailable: true,
@@ -413,11 +420,11 @@ describe('BackendSupervisor runtime role state machine', () => {
       data: { connected: false, unavailable: true }
     })
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(state.children).toHaveLength(3)
+    expect(state.children).toHaveLength(4)
 
     const restartPromise = supervisor.restart()
-    expect(state.children).toHaveLength(4)
-    emitRuntimeReady(state.children[3], 'inc-recovered')
+    expect(state.children).toHaveLength(5)
+    emitRuntimeReady(state.children[4], 'inc-recovered')
     await expect(restartPromise).resolves.toBeUndefined()
     expect(supervisor.getConnectionState().incarnation).toBe('inc-recovered')
     await stopSupervisorWithFakeTimers(supervisor)

@@ -42,7 +42,7 @@ export class BackendSupervisor {
   private desiredRunning = true
   private exited: Promise<void> = Promise.resolve()
   private restartTimer: ReturnType<typeof setTimeout> | undefined
-  private readonly failures = new ManagedOrcadEventWindow(10 * 60_000, Date.now)
+  private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
   private readonly documents: BackendDocumentPortBroker
   private readonly connectionTracker: ReturnType<typeof createConnectionStateTracker>
