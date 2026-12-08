@@ -31,7 +31,7 @@ import {
   oracleNow
 } from './sliced-command-load-oracle'
 
-function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
+export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | null {
   const { workspace } = command
   switch (command.type) {
     case 'renameTab':

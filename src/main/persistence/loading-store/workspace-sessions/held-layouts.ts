@@ -62,6 +62,10 @@ export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLay
   return held
 }
 
+/** Only a lone chooser can outlive every saved record of its workspace. */
+export const isLoneChooser = (entry: WorkspaceHeldLayout | undefined): boolean =>
+  Boolean(entry?.emptyGroups?.[0] && !entry.emptyGroups[0].split)
+
 /** A load context reading the partition's held views and empty groups. */
 export function heldLayoutLoadContext(
   held: PartitionHeldLayout | undefined
@@ -76,11 +80,8 @@ export function heldLayoutLoadContext(
   return {
     editorViewsOf: (key) => held?.[key]?.views,
     emptyGroupsOf: (key) => held?.[key]?.emptyGroups,
-    // Only a lone chooser can outlive every saved record of its workspace.
     emptyGroupKeys: () =>
-      Object.entries(held ?? {}).flatMap(([key, entry]) =>
-        entry.emptyGroups?.[0] && !entry.emptyGroups[0].split ? [key] : []
-      )
+      Object.entries(held ?? {}).flatMap(([key, entry]) => (isLoneChooser(entry) ? [key] : []))
   }
 }
 
