@@ -505,6 +505,56 @@ describe('fenced code after prose in a list item', () => {
   })
 
   it.each([
+    ['1.', '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
+    [
+      '10.',
+      '10. a\n    - [ ] step\n    ```python\n    x = 1\n\n    y = 2\n    ```',
+      'x = 1\n\ny = 2'
+    ],
+    ['2)', '2) a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```', 'x = 1\n\ny = 2'],
+    [
+      'a fence with the blank line as its first line',
+      '1. a\n   - [ ] step\n   ```\n\n   y = 2\n   ```',
+      '\ny = 2'
+    ],
+    [
+      'a second task after the fence',
+      '1. a\n   - [ ] step\n   ```python\n   x = 1\n\n   y = 2\n   ```\n   - [ ] two',
+      'x = 1\n\ny = 2'
+    ],
+    [
+      'a task-like line inside the fence',
+      '1. a\n   - [ ] step\n   ```\n   - [ ] x\n\n   y\n   ```',
+      '- [ ] x\n\ny'
+    ],
+    [
+      'indented code',
+      '1. a\n   - [ ] step\n   ```py\n   if x:\n       y = 1\n\n   z\n   ```',
+      'if x:\n    y = 1\n\nz'
+    ],
+    [
+      'a fence after a blank line',
+      '1. a\n   - [ ] step\n\n   ```python\n   x = 1\n   ```',
+      'x = 1'
+    ],
+    [
+      'a fence with a blank line inside after a blank line',
+      '1. a\n   - [ ] step\n\n   ```python\n   x = 1\n\n   y = 2\n   ```',
+      'x = 1\n\ny = 2'
+    ],
+    [
+      'a tilde fence',
+      '1. a\n   - [ ] step\n   ~~~python\n   x = 1\n\n   y = 2\n   ~~~',
+      'x = 1\n\ny = 2'
+    ]
+  ])('keeps one code block after a task for %s over two saves', (_name, markdown, code) => {
+    expect(codeText(markdown)).toEqual([code])
+    const once = roundTripMarkdown(markdown)
+    expect(codeText(once)).toEqual([code])
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it.each([
     ['1. lazy line', '1. a\n   - [ ] one\n   continuation', true],
     ['10. lazy line', '10. a\n    - [ ] one\n    continuation', true],
     ['2) lazy line', '2) a\n   - [ ] one\n   continuation', true],
