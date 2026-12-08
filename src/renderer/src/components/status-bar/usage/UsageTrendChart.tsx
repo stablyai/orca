@@ -198,15 +198,25 @@ export function UsageTrendChart({
         />
         {areaPath ? <path d={areaPath} fill={`url(#${gradId})`} /> : null}
         {showRecordingSince ? (
-          <line
-            x1={recordStartX}
-            y1={PAD_T}
-            x2={recordStartX}
-            y2={PAD_T + PLOT_H}
-            strokeWidth={1}
-            strokeDasharray="2 2"
-            className="stroke-border/80"
-          />
+          <>
+            <line
+              x1={recordStartX}
+              y1={PAD_T}
+              x2={recordStartX}
+              y2={PAD_T + PLOT_H}
+              strokeWidth={1}
+              strokeDasharray="2 2"
+              className="stroke-border/80"
+            />
+            <foreignObject x={PAD_L + 4} y={PAD_T} width={plotW - 6} height={14}>
+              <div
+                className="w-full truncate text-[9px] leading-[12px] text-muted-foreground"
+                style={{ textAlign: recordStartX > PAD_L + plotW * 0.5 ? 'right' : 'left' }}
+              >
+                {recordingLabel}
+              </div>
+            </foreignObject>
+          </>
         ) : null}
         {accountLines.map((line) => {
           if (highlightedLine && line.id === highlightedLine.id) {
@@ -333,19 +343,6 @@ export function UsageTrendChart({
           {fmtUsageAxisTime(trend.endMs, trend.windowMinutes)}
         </text>
       </svg>
-
-      {showRecordingSince ? (
-        <span
-          className="pointer-events-none absolute top-[10px] truncate text-[9px] leading-none text-muted-foreground"
-          style={{
-            left: `${((PAD_L + 4) / vbW) * 100}%`,
-            right: `${((PAD_R + 2) / vbW) * 100}%`,
-            textAlign: recordStartX > PAD_L + plotW * 0.5 ? 'right' : 'left'
-          }}
-        >
-          {recordingLabel}
-        </span>
-      ) : null}
 
       {hovered ? (
         <div
