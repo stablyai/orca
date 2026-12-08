@@ -96,7 +96,7 @@ describe('Home WSL host agents', () => {
       [[busy, sleeping, archived, bot]]
     )
     expect(info.desk).toMatchObject({ totalWorktrees: 3, activeCount: 2 })
-    // An offline desktop's card keeps what it last counted.
+    // An offline desktop's card adds nothing: it keeps the desktop-only counts.
     const offline = { desk: { ...desktop([]), agents: undefined } }
     expect(withWslHostAgents(offline, [{ desktopHostId: 'desk', host: wsl }], [[busy]])).toBe(
       offline
