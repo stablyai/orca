@@ -147,11 +147,8 @@ export class StructuredAgentSessionClientDelivery {
     Promise.resolve(this.journalProjection(id)).then(
       (p) => p?.usageLimitCut ?? (sweep ? p?.signedOutContinue : null) ?? null
     )
-  reobserveTurnEnd = async (id: string): Promise<void> => {
-    const p = await this.journalProjection(id)
-    if (p) {
-      this.turnCompletionFeed.observeProjection(id, p)
-    }
+  reobserveTurnEnd = (id: string): void => {
+    this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
   }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()

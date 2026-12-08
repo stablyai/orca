@@ -97,7 +97,7 @@ const turnKey = (sessionId: string, turnItemId: string) => `${sessionId}\0${turn
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
 export function createAccountSwitchVerdicts(
   deps: StructuredAgentSessionMutationContext['deps'],
-  reobserveTurnEnd: (id: string) => Promise<void>,
+  reobserveTurnEnd: (id: string) => void | Promise<void>,
   warn: (error: unknown) => void,
   defaultReadCut: (id: string) => Promise<HostUsageLimitCut | null>
 ) {
@@ -191,7 +191,7 @@ export function createAccountSwitchVerdicts(
   }
 
   const notifyReleased = async (released: ReadonlySet<string>) => {
-    await Promise.all([...released].map((id) => reobserveTurnEnd(id).catch(warn)))
+    await Promise.all([...released].map((id) => Promise.resolve(reobserveTurnEnd(id)).catch(warn)))
   }
 
   const wait = (entry: SwitchVerdictEntry): Promise<AccountSwitchVerdict> =>

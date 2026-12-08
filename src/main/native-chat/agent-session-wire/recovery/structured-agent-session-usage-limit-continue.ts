@@ -64,7 +64,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     deps.accountSwitch?.bind({
       running: () => !this.disposed,
       cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
-      readCut: (id) => this.cold.read(id, true),
+      readCut: (id) => this.cold.readForSweep(id).then((c) => (c === 'unreadable' ? null : c)),
       onHold: () => void this.tick()
     })
   }
@@ -87,7 +87,7 @@ export class StructuredAgentSessionUsageLimitContinue {
         }
         prev = next
         if (!enabled || !switching) {
-          void this.deps.accountSwitch?.releasePending()
+          void this.tick()
         }
         void this.publishScheduled().catch((error: unknown) =>
           this.deps.host.logger.warn('publishing usage-limit schedules failed', {
@@ -214,7 +214,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.cold,
       this.holds,
       this.attempts,
-      this.enabled()
+      this.enabled
     )
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>

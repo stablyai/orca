@@ -275,3 +275,37 @@ it('does not prematurely release a cut held mid-tick before rerun can switch it'
     await ctx.rig.dispose()
   }
 })
+
+it('resolves an in-flight committed switch to moved even if switching turns off mid-pass', async () => {
+  const ctx = await setupQuietSwitchRig('claude')
+  try {
+    let switchEntered!: () => void
+    const entered = new Promise<void>((resolve) => {
+      switchEntered = resolve
+    })
+    let releaseSwitch!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseSwitch = resolve
+    })
+    ctx.setSwitch(async ({ cuts }) => {
+      switchEntered()
+      await gate
+      return { ...cuts[0], movedTo: 'next@example.test', handled: cuts }
+    })
+
+    await ctx.startTurn('turn-commit-race')
+    const turnId = await ctx.failWithUsageLimit('turn-commit-race', NOW + 10)
+    await entered
+    const verdictPromise = ctx.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turnId)
+
+    // Turn switching off while adapter.switch is in flight; the committed move still wins.
+    ctx.setAfter(Number.POSITIVE_INFINITY)
+    void ctx.rig.host.usageLimitContinue.tick()
+    releaseSwitch()
+
+    expect(await verdictPromise).toBe('moved')
+    expect(ctx.completions).toEqual([])
+  } finally {
+    await ctx.rig.dispose()
+  }
+})

@@ -50,7 +50,7 @@ function createAccountSwitchController(
   context: StructuredAgentSessionMutationContext,
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   readLoadedCut: (id: string) => Promise<HostUsageLimitCut | null>,
-  reobserveTurnEnd: (id: string) => Promise<void>
+  reobserveTurnEnd: (id: string) => void | Promise<void>
 ) {
   const { store, usageLimitAutoContinue: auto, logger, journalDatabase } = context.deps
   const warn = (error: unknown) =>
@@ -149,15 +149,11 @@ function createAccountSwitchController(
               c.onward ? `${candidateKeys[i]}:onward:${c.onward.accountId}` : candidateKeys[i]
             )
             .join(',')}`
+          const record = (m?: Extract<typeof result, AutomaticAccountSwitchCut>) =>
+            verdicts.recordCandidates(candidates, m, isMovedBySwitch, processedKeys, released)
           const prior = skipped.get(provider)
           if (prior && prior.stamp === stamp && now < prior.until) {
-            verdicts.recordCandidates(
-              candidates,
-              undefined,
-              isMovedBySwitch,
-              processedKeys,
-              released
-            )
+            record()
             continue
           }
           const commitAtCut = <T>(trigger: AutomaticAccountSwitchCut, run: () => Promise<T>) =>
@@ -210,20 +206,19 @@ function createAccountSwitchController(
               : true
           if (moved) {
             skipped.delete(provider)
+            record(moved)
             if (active()) {
               await notes.writeResult(moved, adapter.label, canNote)
             }
-          } else if (
-            wroteReasons &&
-            adapter.idle() &&
-            (failed || adapter.after() === currentAfter)
-          ) {
-            skipped.set(provider, {
-              stamp,
-              until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
-            })
+          } else {
+            if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
+              skipped.set(provider, {
+                stamp,
+                until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
+              })
+            }
+            record()
           }
-          verdicts.recordCandidates(candidates, moved, isMovedBySwitch, processedKeys, released)
         }
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released)
       }

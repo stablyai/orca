@@ -149,7 +149,7 @@ export function readUsageLimitCutDispositionForController(
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  enabled: boolean
+  isEnabled: () => boolean
 ): Promise<UsageLimitCutDisposition> {
   return cold
     .read(id, true)
@@ -162,7 +162,7 @@ export function readUsageLimitCutDispositionForController(
         turnItemId,
         continuable:
           cut !== null &&
-          enabled &&
+          isEnabled() &&
           holds.schedulable(id, cut, deps.now()) &&
           record?.location.executionHostId === deps.host.store.hostId &&
           isUsageLimitChatOpen(deps.host.store, id),
