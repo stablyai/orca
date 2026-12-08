@@ -37,7 +37,11 @@ describe('worker-composed Git env recipe', () => {
         GIT_CONFIG_COUNT: '1',
         GIT_CONFIG_KEY_0: 'safe.directory',
         GIT_CONFIG_VALUE_0: '*'
-      }
+      },
+      { PATH: '/usr/bin', GIT_CONFIG_COUNT: undefined },
+      Object.assign(Object.create({ GIT_ASKPASS: '/proto/askpass', SSH_ASKPASS: '/proto/ssh' }), {
+        PATH: '/usr/bin'
+      })
     ]
     for (const baseEnv of baseEnvs) {
       for (const platform of ['linux', 'darwin', 'win32'] as const) {
@@ -134,6 +138,16 @@ describe('worker-composed Git env recipe', () => {
     await gitStreamStdout(['status'], {
       cwd: process.cwd(),
       wslDistro: 'Ubuntu',
+      optionalLocksDisabled: true,
+      onStdout: () => {}
+    })
+    expect(resolveSpy).toHaveBeenCalled()
+    expect(resolveSpy.mock.calls[0]?.[1]?.env?.GIT_OPTIONAL_LOCKS).toBe('0')
+
+    // UNC-routed WSL cwd with wslDistro omitted must also forward GIT_OPTIONAL_LOCKS=0.
+    resolveSpy.mockClear()
+    await gitStreamStdout(['status'], {
+      cwd: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo',
       optionalLocksDisabled: true,
       onStdout: () => {}
     })

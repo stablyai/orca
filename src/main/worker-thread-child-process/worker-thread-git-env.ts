@@ -24,7 +24,9 @@ function validGitConfigEnvKeys(env: NodeJS.ProcessEnv): string[] {
   const rawCount = env.GIT_CONFIG_COUNT
   const indexedKeys = Object.keys(env).filter((key) => GIT_CONFIG_INDEXED_KEY_RE.test(key))
   if (rawCount === undefined) {
-    return []
+    return indexedKeys.length === 0
+      ? Object.keys(env).filter((key) => GIT_CONFIG_WSLENV_KEY_RE.test(key))
+      : []
   }
   if (!/^(?:0|[1-9]\d*)$/.test(rawCount)) {
     return []
@@ -64,8 +66,8 @@ export function applyWorkerGitEnvRecipe(
   }
   if (recipe.nonInteractive) {
     next.GIT_TERMINAL_PROMPT = '0'
-    next.GIT_ASKPASS = baseEnv.GIT_ASKPASS ?? ''
-    next.SSH_ASKPASS = baseEnv.SSH_ASKPASS ?? ''
+    next.GIT_ASKPASS = next.GIT_ASKPASS ?? ''
+    next.SSH_ASKPASS = next.SSH_ASKPASS ?? ''
     next.GCM_INTERACTIVE = 'never'
     if (platform === 'win32') {
       addWslEnvKeys(next, [

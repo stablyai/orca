@@ -1,5 +1,6 @@
 import type { SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
@@ -61,7 +62,7 @@ function streamInSpan(
     }
     // WSL command resolution forwards GIT_OPTIONAL_LOCKS from gitOptions.env into the guest command.
     const initialEnv =
-      options.wslDistro && options.optionalLocksDisabled
+      options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
         ? gitOptionalLocksDisabledEnv(options.env)
         : options.env
     const gitOptions: GitExecOptions = {

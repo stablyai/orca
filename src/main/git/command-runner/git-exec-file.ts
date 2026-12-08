@@ -1,3 +1,4 @@
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import {
   resolveGitFetchHeadCommand,
@@ -70,7 +71,7 @@ async function gitExecFileAsyncUnlocked(
       // Buffered reads always fence login rc output; only streaming (gitStreamStdout) must stay unfenced.
       // WSL command resolution forwards GIT_OPTIONAL_LOCKS from options.env into the guest command.
       let effectiveOptions =
-        options.wslDistro && options.optionalLocksDisabled
+        options.optionalLocksDisabled && (options.wslDistro || isWslUncPath(options.cwd))
           ? { ...options, env: gitOptionalLocksDisabledEnv(options.env) }
           : options
       const hostPathBeforeEnvReady =
