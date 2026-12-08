@@ -1,5 +1,9 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
+import { runLegacySessionMigration } from './legacy-session-copy'
+import { runLegacySessionMigrationInWorker } from './codex-legacy-sessions-worker-client'
 import {
   existsSync,
   mkdirSync,
@@ -12,6 +16,7 @@ import {
 import { join } from 'node:path'
 import { createSettings } from '../runtime-home-settings-test-fixtures'
 import {
+  createCodexAccountRecord,
   createManagedAuth,
   createStore,
   getRuntimeCodexHomePath,
@@ -77,19 +82,33 @@ async function waitForImportOutcomes(outcomes: string[]): Promise<void> {
   await vi.waitFor(() => expect(trackedImportOutcomes()).toEqual(outcomes), { timeout: WAIT_MS })
 }
 
-async function constructService(): Promise<void> {
+const activeServices: { prepareForCodexLaunchAsync: () => Promise<string | null> }[] = []
+
+async function constructService(store = createStore(createSettings())) {
   const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture store implements what the service reads.
-  new CodexRuntimeHomeService(createStore(createSettings()) as never)
+  const service = new CodexRuntimeHomeService(store as never)
+  activeServices.push(service)
+  return service
+}
+
+async function drainActiveServices(): Promise<void> {
+  for (const service of activeServices.splice(0)) {
+    await service.prepareForCodexLaunchAsync()
+  }
+  await Promise.all(historyImports.splice(0))
 }
 
 // A later launch starts after the previous process ended. Overlapping them on Windows lets the
 // earlier launch's history read hold the state file open while the next launch's blocking rename
 // retries park the event loop that would close it, so the rename fails with EPERM.
-async function relaunchService(): Promise<void> {
-  await Promise.all(historyImports.splice(0))
+async function relaunchService() {
+  await drainActiveServices()
   vi.resetModules()
-  await constructService()
+  const service = await constructService()
+  await service.prepareForCodexLaunchAsync()
+  await Promise.all(historyImports.splice(0))
+  return service
 }
 
 async function startService(): Promise<void> {
@@ -175,7 +194,7 @@ describe('CodexRuntimeHomeService', () => {
   })
 
   afterEach(async () => {
-    await Promise.all(historyImports.splice(0))
+    await drainActiveServices()
     fsHooks.afterRead.clear()
     fsHooks.linkError = null
     fsHooks.failedCopies.clear()
@@ -263,7 +282,7 @@ describe('CodexRuntimeHomeService', () => {
     expect(existsSync(migrationMarkerPath())).toBe(true)
   })
 
-  it('leaves no conflict copy behind when keeping another conflict fails', async () => {
+  it('leaves no conflict copy behind when keeping another conflict fails', () => {
     const runtimeSessionsDir = join(getRuntimeCodexHomePath(), 'sessions')
     mkdirSync(runtimeSessionsDir, { recursive: true })
     writeFileSync(join(runtimeSessionsDir, 'a.json'), '{"runtime":"a"}', 'utf-8')
@@ -274,8 +293,18 @@ describe('CodexRuntimeHomeService', () => {
     writeFileSync(join(managedHomePath, 'sessions', 'b.json'), '{"legacy":"b"}', 'utf-8')
     fsHooks.failedCopies.add(join(runtimeSessionsDir, 'b.orca-legacy-account-1.json'))
 
-    await constructService()
-    await waitForImportOutcomes(['imported'])
+    expect(() =>
+      runLegacySessionMigration({
+        managedAccountsRoot: join(testState.userDataDir, 'codex-accounts'),
+        managedHomes: [managedHomePath],
+        runtimeHomePath: getRuntimeCodexHomePath(),
+        diagnosticsPath: join(
+          testState.userDataDir,
+          'codex-runtime-home',
+          'migration-diagnostics.jsonl'
+        )
+      })
+    ).toThrow('copy failed')
 
     expect(readdirSync(runtimeSessionsDir).sort()).toEqual(['a.json', 'b.json'])
     expect(existsSync(migrationMarkerPath())).toBe(false)
@@ -321,13 +350,180 @@ describe('CodexRuntimeHomeService', () => {
     mkdirSync(join(managedHomePath, 'sessions'), { recursive: true })
     writeFileSync(join(managedHomePath, 'sessions', 'session.json'), '{"turns":[1,2]}', 'utf-8')
 
-    // Session copies finish during construction; check them before the history import settles.
-    await constructService()
+    // Session copies run off main; launch awaits them before Codex opens.
+    const service = await constructService()
+    await service.prepareForCodexLaunchAsync()
 
     expect(readFileSync(occupiedPreservedPath, 'utf-8')).toBe('{"turns":["kept"]}')
     expect(
       readFileSync(join(runtimeSessionsDir, 'session.orca-legacy-account-1-1.json'), 'utf-8')
     ).toBe('{"turns":[1,2]}')
     await waitForHistorySettled()
+  })
+
+  it('makes prepareForCodexLaunchAsync wait while legacy session copy runs, and honors selection changes during the wait', async () => {
+    const managedHomePath = createManagedAuth(
+      testState.userDataDir,
+      'account-1',
+      '{"account":"managed"}\n'
+    )
+    mkdirSync(join(managedHomePath, 'sessions'), { recursive: true })
+    writeFileSync(join(managedHomePath, 'sessions', 'old.jsonl'), '{"id":"old-1"}\n', 'utf-8')
+
+    const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
+    const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
+    const workerControl: { release: (() => void) | null } = { release: null }
+    let markSpawned!: () => void
+    const workerSpawned = new Promise<void>((resolve) => {
+      markSpawned = resolve
+    })
+    let workerDataSeen: unknown = null
+    setHeavyWorkerHost({
+      spawn: (_filename, options) => {
+        workerDataSeen = options.workerData
+        const emitter = new EventEmitter()
+        const fakeWorker = Object.assign(emitter, {
+          postMessage: () => undefined,
+          terminate: async () => 0
+        })
+        workerControl.release = () => {
+          runLegacySessionMigration(
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes the exact workerData shape.
+            workerDataSeen as Parameters<typeof runLegacySessionMigration>[0]
+          )
+          emitter.emit('message', { ok: true })
+        }
+        markSpawned()
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+        return fakeWorker as unknown as HostedWorkerThread
+      },
+      retry: () => undefined,
+      pauseMessage: () => null
+    })
+
+    try {
+      const store = createStore(
+        createSettings({
+          realHomeRoutable: true,
+          codexManagedAccounts: [
+            createCodexAccountRecord('account-1', 'a@example.com', 'provider-1', managedHomePath)
+          ],
+          activeCodexManagedAccountId: 'account-1'
+        })
+      )
+      const service = await constructService(store)
+      let launchResolved = false
+      const launchPromise = service.prepareForCodexLaunchAsync().then((path) => {
+        launchResolved = true
+        return path
+      })
+
+      await workerSpawned
+      await Promise.resolve()
+      expect(launchResolved).toBe(false)
+
+      // Change selection while launch is waiting on the legacy copy (rule 11).
+      store.updateSettings({ activeCodexManagedAccountId: null })
+      workerControl.release?.()
+
+      const launchPath = await launchPromise
+      expect(launchResolved).toBe(true)
+      expect(launchPath).toBeNull()
+      expect(readFileSync(join(getRuntimeCodexHomePath(), 'sessions', 'old.jsonl'), 'utf-8')).toBe(
+        '{"id":"old-1"}\n'
+      )
+      expect(existsSync(migrationMarkerPath())).toBe(true)
+    } finally {
+      workerControl.release?.()
+      setHeavyWorkerHost({
+        spawn: (filename, options) => spawnWorkerThread(filename, options),
+        retry: () => undefined,
+        pauseMessage: () => null
+      })
+    }
+  })
+
+  it('recovers when the legacy session worker dies mid-operation and retries on the next launch', async () => {
+    const managedHomePath = createManagedAuth(
+      testState.userDataDir,
+      'account-1',
+      '{"account":"managed"}\n'
+    )
+    mkdirSync(join(managedHomePath, 'sessions'), { recursive: true })
+    writeFileSync(join(managedHomePath, 'sessions', 'old.jsonl'), '{"id":"old-1"}\n', 'utf-8')
+
+    const { setHeavyWorkerHost } = await import('../../../utility-worker-host/heavy-worker-spawn')
+    const { spawnWorkerThread } = await import('../../../worker-threads/worker-thread-spawn')
+    let terminateCalls = 0
+    setHeavyWorkerHost({
+      spawn: () => {
+        const emitter = new EventEmitter()
+        const fakeWorker = Object.assign(emitter, {
+          postMessage: () => undefined,
+          terminate: async () => {
+            terminateCalls += 1
+            return 0
+          }
+        })
+        queueMicrotask(() => emitter.emit('exit', 137))
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+        return fakeWorker as unknown as HostedWorkerThread
+      },
+      retry: () => undefined,
+      pauseMessage: () => null
+    })
+
+    try {
+      const service = await constructService()
+      // Launch still succeeds instead of hanging when the helper dies.
+      await service.prepareForCodexLaunchAsync()
+      expect(terminateCalls).toBe(1)
+      expect(existsSync(migrationMarkerPath())).toBe(false)
+      expect(readFileSync(historyStatePath(), 'utf-8')).toContain('"sessionPassAttempts":1')
+    } finally {
+      setHeavyWorkerHost({
+        spawn: (filename, options) => spawnWorkerThread(filename, options),
+        retry: () => undefined,
+        pauseMessage: () => null
+      })
+    }
+
+    // Next launch retries on the real worker and succeeds.
+    await relaunchService()
+    expect(existsSync(migrationMarkerPath())).toBe(true)
+    expect(readFileSync(join(getRuntimeCodexHomePath(), 'sessions', 'old.jsonl'), 'utf-8')).toBe(
+      '{"id":"old-1"}\n'
+    )
+  })
+
+  it('times out and terminates the worker if it never replies or exits', async () => {
+    let terminated = false
+    const fakeWorker = Object.assign(new EventEmitter(), {
+      postMessage: () => undefined,
+      terminate: async () => {
+        terminated = true
+        return 0
+      }
+    })
+    await expect(
+      runLegacySessionMigrationInWorker(
+        {
+          managedAccountsRoot: join(testState.userDataDir, 'codex-accounts'),
+          managedHomes: [],
+          runtimeHomePath: getRuntimeCodexHomePath(),
+          diagnosticsPath: join(
+            testState.userDataDir,
+            'codex-runtime-home',
+            'migration-diagnostics.jsonl'
+          )
+        },
+        {
+          timeoutMs: 25,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal HostedWorkerThread stub.
+          spawnWorker: () => fakeWorker as unknown as HostedWorkerThread
+        }
+      )
+    ).rejects.toThrow('timed out')
+    expect(terminated).toBe(true)
   })
 })

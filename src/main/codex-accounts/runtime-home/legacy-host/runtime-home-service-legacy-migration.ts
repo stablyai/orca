@@ -1,18 +1,6 @@
-import {
-  appendFileSync,
-  constants,
-  copyFileSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync
-} from 'node:fs'
-import { dirname, extname, join, parse, relative } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { migrateLegacySharedAuthToPerAccountHome } from './legacy-shared-auth-migration'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
@@ -24,8 +12,8 @@ import {
   settleLegacyHistoryImport,
   type LegacyHistoryState
 } from './legacy-history-migration'
-
-type LegacySessionConflict = { legacyFilePath: string; runtimeFilePath: string; accountId: string }
+import { runLegacySessionMigrationInWorker } from './codex-legacy-sessions-worker-client'
+import type { LegacySessionMigrationInput } from './legacy-session-copy'
 
 type LegacyMigrationMarker = { completedAt: number; migratedHomeCount: number }
 
@@ -71,7 +59,8 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
 
   protected migrateLegacyManagedStateIfNeeded(): void {
     const historyStatePath = join(this.getRuntimeMetadataDir(), 'migration-v1-history.json')
-    const migrated = existsSync(this.getMigrationMarkerPath())
+    const migrationMarkerPath = this.getMigrationMarkerPath()
+    const migrated = existsSync(migrationMarkerPath)
     // Migrated by an older build, which merged the account histories itself.
     if (migrated && !existsSync(historyStatePath)) {
       return
@@ -82,52 +71,128 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     } catch {
       // Absent or unreadable: nothing recorded yet.
     }
-    try {
-      if (!migrated && legacySessionPassDue(state)) {
-        this.migrateLegacySessionsAndMarkDone(historyStatePath, state)
-      }
-    } finally {
+    const accountsRoot = this.getManagedAccountsRoot()
+    const runtimeHomePath = this.getRuntimeHomePath()
+    const runtimeHistoryPath = join(runtimeHomePath, 'history.jsonl')
+    const startHistoryImport = (): void => {
       // Independent of the session copies, so one that fails can't hold the import back.
       void settleLegacyHistoryImport({
-        accountsRoot: this.getManagedAccountsRoot(),
-        runtimeHistoryPath: join(this.getRuntimeHomePath(), 'history.jsonl'),
+        accountsRoot,
+        runtimeHistoryPath,
         statePath: historyStatePath
       })
     }
+    if (!migrated && legacySessionPassDue(state)) {
+      this.startLegacySessionMigration(
+        {
+          accountsRoot,
+          runtimeHomePath,
+          historyStatePath,
+          migrationMarkerPath,
+          diagnosticsPath: this.getMigrationDiagnosticsPath()
+        },
+        state,
+        startHistoryImport
+      )
+      return
+    }
+    startHistoryImport()
   }
 
   /**
-   * Copies the sessions, then keeps each one that conflicts with a runtime file beside it, then
-   * marks the migration done. The conflict copies wait until every account's sessions copied: a
-   * pass that fails adds none, so disk stays flat while a failure persists, and the pass that
-   * succeeds keeps each conflict's latest bytes.
+   * Runs the legacy session copy off main in a heavy worker, then writes the marker. Launches
+   * await `pendingLegacySessionMigration` only while it runs so no pane opens missing old sessions.
    */
-  protected migrateLegacySessionsAndMarkDone(
-    historyStatePath: string,
-    state: LegacyHistoryState
+  protected startLegacySessionMigration(
+    paths: {
+      accountsRoot: string
+      runtimeHomePath: string
+      historyStatePath: string
+      migrationMarkerPath: string
+      diagnosticsPath: string
+    },
+    state: LegacyHistoryState,
+    onSettled: () => void
   ): void {
-    const managedHomes = this.getLegacyManagedHomes()
+    let managedHomes: string[]
     try {
-      const conflicts: LegacySessionConflict[] = []
-      for (const managedHomePath of managedHomes) {
-        const accountId = parse(relative(this.getManagedAccountsRoot(), managedHomePath)).dir.split(
-          /[\\/]/
-        )[0]
-        if (accountId) {
-          this.migrateLegacySessions(managedHomePath, accountId, conflicts)
-        }
-      }
-      this.preserveLegacySessionConflicts(conflicts)
+      managedHomes = this.getLegacyManagedHomes()
     } catch (error) {
-      this.writeMigrationRecord(historyStatePath, recordLegacySessionPassFailure(state))
-      throw error
+      this.recordLegacySessionMigrationFailure(paths.historyStatePath, state, error)
+      onSettled()
+      return
     }
+    const homesWithSessions = managedHomes.filter((home) => existsSync(join(home, 'sessions')))
+    if (homesWithSessions.length === 0) {
+      try {
+        this.markLegacySessionMigrationDone(
+          paths.historyStatePath,
+          paths.migrationMarkerPath,
+          state,
+          managedHomes.length
+        )
+      } catch (error) {
+        this.recordLegacySessionMigrationFailure(paths.historyStatePath, state, error)
+      }
+      onSettled()
+      return
+    }
+    const input: LegacySessionMigrationInput = {
+      managedAccountsRoot: paths.accountsRoot,
+      managedHomes: homesWithSessions,
+      runtimeHomePath: paths.runtimeHomePath,
+      diagnosticsPath: paths.diagnosticsPath
+    }
+    let migration: Promise<void> | null = null
+    migration = (async () => {
+      try {
+        await runLegacySessionMigrationInWorker(input)
+        this.markLegacySessionMigrationDone(
+          paths.historyStatePath,
+          paths.migrationMarkerPath,
+          state,
+          managedHomes.length
+        )
+      } catch (error) {
+        this.recordLegacySessionMigrationFailure(paths.historyStatePath, state, error)
+      } finally {
+        if (this.pendingLegacySessionMigration === migration) {
+          this.pendingLegacySessionMigration = null
+        }
+        onSettled()
+      }
+    })()
+    this.pendingLegacySessionMigration = migration
+  }
+
+  protected markLegacySessionMigrationDone(
+    historyStatePath: string,
+    migrationMarkerPath: string,
+    state: LegacyHistoryState,
+    migratedHomeCount: number
+  ): void {
     // Present from here on: later launches owe the import until it settles.
     this.writeMigrationRecord(historyStatePath, state)
-    this.writeMigrationRecord(this.getMigrationMarkerPath(), {
+    this.writeMigrationRecord(migrationMarkerPath, {
       completedAt: Date.now(),
-      migratedHomeCount: managedHomes.length
+      migratedHomeCount
     })
+  }
+
+  protected recordLegacySessionMigrationFailure(
+    historyStatePath: string,
+    state: LegacyHistoryState,
+    error: unknown
+  ): void {
+    console.warn('[codex-runtime-home] Failed to migrate legacy managed Codex state:', error)
+    try {
+      this.writeMigrationRecord(historyStatePath, recordLegacySessionPassFailure(state))
+    } catch (writeError) {
+      console.warn(
+        '[codex-runtime-home] Failed to record legacy Codex migration failure:',
+        writeError
+      )
+    }
   }
 
   protected writeMigrationRecord(
@@ -155,152 +220,5 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
       }
     }
     return managedHomes.sort()
-  }
-
-  // Copies each session into a free runtime name; one whose name holds other bytes is collected.
-  protected migrateLegacySessions(
-    managedHomePath: string,
-    accountId: string,
-    conflicts: LegacySessionConflict[] = []
-  ): void {
-    const legacySessionsRoot = join(managedHomePath, 'sessions')
-    if (!existsSync(legacySessionsRoot)) {
-      return
-    }
-
-    const runtimeSessionsRoot = join(this.getRuntimeHomePath(), 'sessions')
-    mkdirSync(runtimeSessionsRoot, { recursive: true })
-    for (const legacyFilePath of this.listFilesRecursively(legacySessionsRoot)) {
-      const relativePath = relative(legacySessionsRoot, legacyFilePath)
-      const runtimeFilePath = join(runtimeSessionsRoot, relativePath)
-      mkdirSync(dirname(runtimeFilePath), { recursive: true })
-      let legacyContents: Buffer | null = null
-      const readLegacy = (): Buffer => (legacyContents ??= readFileSync(legacyFilePath))
-      if (
-        this.copyLegacyFileWithoutOverwrite(legacyFilePath, runtimeFilePath, readLegacy) ===
-        'conflict'
-      ) {
-        conflicts.push({ legacyFilePath, runtimeFilePath, accountId })
-      }
-    }
-  }
-
-  // All or none: a failure removes the copies this pass made, so failing passes never pile copies
-  // up. Codex never writes these names, and each was created exclusively by this pass.
-  protected preserveLegacySessionConflicts(conflicts: readonly LegacySessionConflict[]): void {
-    const created: { conflict: LegacySessionConflict; path: string }[] = []
-    try {
-      for (const conflict of conflicts) {
-        const preserved = this.preserveLegacySessionConflict(conflict)
-        if (preserved.copied) {
-          created.push({ conflict, path: preserved.path })
-        }
-      }
-    } catch (error) {
-      for (const { path } of created) {
-        rmSync(path, { force: true })
-      }
-      throw error
-    }
-    for (const { conflict, path } of created) {
-      this.appendMigrationDiagnostic({
-        type: 'session-conflict',
-        accountId: conflict.accountId,
-        runtimeFilePath: conflict.runtimeFilePath,
-        preservedPath: path
-      })
-    }
-  }
-
-  // Copies beside the runtime file under the next free preserved name, or stops at one already
-  // holding these bytes. Never replaces or writes through a name.
-  protected preserveLegacySessionConflict(conflict: LegacySessionConflict): {
-    path: string
-    copied: boolean
-  } {
-    const { legacyFilePath, runtimeFilePath, accountId } = conflict
-    let legacyContents: Buffer | null = null
-    const readLegacy = (): Buffer => (legacyContents ??= readFileSync(legacyFilePath))
-    for (let attempt = 0; ; attempt++) {
-      const path = this.getPreservedLegacySessionPath(runtimeFilePath, accountId, attempt)
-      const result = this.copyLegacyFileWithoutOverwrite(legacyFilePath, path, readLegacy)
-      if (result !== 'conflict') {
-        return { path, copied: result === 'copied' }
-      }
-    }
-  }
-
-  /** Exclusive create never replaces or writes through a name, even one that appears after a check. */
-  protected copyLegacyFileWithoutOverwrite(
-    legacyFilePath: string,
-    targetPath: string,
-    readLegacy: () => Buffer
-  ): 'copied' | 'identical' | 'conflict' {
-    try {
-      copyFileSync(legacyFilePath, targetPath, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE)
-      return 'copied'
-    } catch (error) {
-      if (errnoCodeOrUnknown(error) !== 'EEXIST') {
-        throw error
-      }
-    }
-    const legacyContents = readLegacy()
-    try {
-      // A link there is not a copy of its own, whatever it reaches.
-      return lstatSync(targetPath).isFile() && readFileSync(targetPath).equals(legacyContents)
-        ? 'identical'
-        : 'conflict'
-    } catch {
-      // A dangling link or directory at this name still occupies it.
-      return 'conflict'
-    }
-  }
-
-  protected listFilesRecursively(rootPath: string): string[] {
-    const stat = statSync(rootPath)
-    if (!stat.isDirectory()) {
-      return [rootPath]
-    }
-
-    const files: string[] = []
-    for (const entry of readdirSync(rootPath, { withFileTypes: true })) {
-      const childPath = join(rootPath, entry.name)
-      if (entry.isDirectory()) {
-        this.appendListedFiles(files, this.listFilesRecursively(childPath))
-        continue
-      }
-      if (entry.isFile()) {
-        files.push(childPath)
-      }
-    }
-    return files.sort()
-  }
-
-  protected appendListedFiles(target: string[], source: readonly string[]): void {
-    // Avoid V8's argument limit for directories too large to append with spread.
-    for (const filePath of source) {
-      target.push(filePath)
-    }
-  }
-
-  protected getPreservedLegacySessionPath(
-    runtimeFilePath: string,
-    accountId: string,
-    attempt: number
-  ): string {
-    const extension = extname(runtimeFilePath)
-    const basename = runtimeFilePath.slice(0, runtimeFilePath.length - extension.length)
-    const suffix = attempt === 0 ? '' : `-${attempt}`
-    return `${basename}.orca-legacy-${accountId}${suffix}${extension}`
-  }
-
-  protected appendMigrationDiagnostic(record: Record<string, string>): void {
-    const diagnosticsPath = this.getMigrationDiagnosticsPath()
-    try {
-      appendFileSync(diagnosticsPath, `${JSON.stringify(record)}\n`, { encoding: 'utf-8' })
-    } catch (error) {
-      // Diagnostic failures must not abort migration after the session has been preserved.
-      console.warn('[codex-runtime-home] Failed to append migration diagnostic:', error)
-    }
   }
 }

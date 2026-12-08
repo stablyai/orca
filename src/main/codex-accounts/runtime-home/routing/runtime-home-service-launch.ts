@@ -121,6 +121,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
     if (target?.runtime !== 'wsl') {
+      if (this.pendingLegacySessionMigration) {
+        await this.pendingLegacySessionMigration
+      }
       // Codex must start on linked history, so the launched home's pass finishes first; the
       // selection or the setting may change while it runs, so prepare until both held still.
       let prepared: string | null = null

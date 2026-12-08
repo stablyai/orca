@@ -31,6 +31,7 @@ export abstract class CodexRuntimeHomeState {
   protected hostSystemDefaultSessionMigrationPending = false
   protected pendingHostSystemDefaultSessionMigrationNeedsFullScan = false
   protected pendingHostSystemDefaultSessionMigrationTarget: string | null = null
+  protected pendingLegacySessionMigration: Promise<void> | null = null
 
   protected constructor(protected readonly store: Store) {}
 
@@ -195,20 +196,6 @@ export abstract class CodexRuntimeHomeState {
   protected abstract isWindowsReadableLink(targetPath: string): boolean
   protected abstract migrateLegacyManagedStateIfNeeded(): void
   protected abstract getLegacyManagedHomes(): string[]
-  protected abstract migrateLegacySessions(managedHomePath: string, accountId: string): void
-  protected abstract listFilesRecursively(rootPath: string): string[]
-  protected abstract appendListedFiles(target: string[], source: readonly string[]): void
-  protected abstract getPreservedLegacySessionPath(
-    runtimeFilePath: string,
-    accountId: string,
-    attempt: number
-  ): string
-  protected abstract copyLegacyFileWithoutOverwrite(
-    legacyFilePath: string,
-    targetPath: string,
-    readLegacy: () => Buffer
-  ): 'copied' | 'identical' | 'conflict'
-  protected abstract appendMigrationDiagnostic(record: Record<string, string>): void
 
   protected abstract captureSystemDefaultSnapshot(options: { force: boolean }): void
   protected abstract syncRuntimeAuthWithSystemDefault(): void
