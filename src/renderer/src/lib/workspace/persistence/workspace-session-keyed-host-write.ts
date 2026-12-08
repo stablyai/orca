@@ -38,10 +38,7 @@ import {
 } from './main-owned-session-saves'
 import { routingTeammateViews } from './workspace-session-view-routing'
 import { isTeammateViewHostId } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import {
-  completeSecondarySelectionFields,
-  withoutSecondarySelectionFields
-} from './secondary-window-session-patch'
+import { completeSecondarySelectionFields } from './secondary-window-session-patch'
 import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 function isContestedWorkspace(
@@ -149,12 +146,12 @@ export function patchWorkspaceSessionEntriesByHost(
     touchedHosts.add(LOCAL_EXECUTION_HOST_ID)
   }
 
-  const nonLocalGlobals: WorkspaceSessionPatch | undefined = hasGlobals
-    ? (() => {
-        const template = withoutRedundantGlobalFields(globalFields!, globalFields!)
-        return ORCA_LAYOUT_OWNER_IS_MAIN ? withoutSecondarySelectionFields(template) : template
-      })()
-    : undefined
+  // Under main-owned layout, `local` carries global focus/history/close-intent fields once (matching
+  // `withoutNonLocalMainOwnedGlobals` in the whole path). Switch-off never enters keyed globals.
+  const nonLocalGlobals: WorkspaceSessionPatch | undefined =
+    hasGlobals && !ORCA_LAYOUT_OWNER_IS_MAIN
+      ? withoutRedundantGlobalFields(globalFields!, globalFields!)
+      : undefined
 
   // Switch-on skips untouched partitions entirely; switch-off preserves empty saves for unchanged-save handling.
   const targetHosts: ExecutionHostId[] = ORCA_LAYOUT_OWNER_IS_MAIN

@@ -426,6 +426,20 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('Jinjing-scale renderer fallback count
         await vi.advanceTimersByTimeAsync(200)
         await flushNow()
 
+        // 2b. Switch back to local (exemption-free oracle proves SSH partition receives zero focus drift).
+        store.setState({
+          activeRepoId: 'repo-local',
+          activeWorktreeId: localWt0.id,
+          activeWorkspaceKey: worktreeWorkspaceKey(localWt0.id),
+          activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
+          activeTabId: 't0'
+        })
+        store
+          .getState()
+          .markWorktreeVisited(localWt0.id, 1_700_000_000_300, LOCAL_EXECUTION_HOST_ID)
+        await vi.advanceTimersByTimeAsync(200)
+        await flushNow()
+
         // 3. Keyed activeTabIdByWorktree + activeTabTypeByWorktree update
         const cur = store.getState()
         store.setState({

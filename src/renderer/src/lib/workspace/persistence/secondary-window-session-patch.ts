@@ -11,6 +11,7 @@ import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspa
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { HostPersistenceState } from './workspace-session-host-entries-write'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
+import { GLOBAL_KEYED_SESSION_FIELDS } from './workspace-session-keyed-scopes'
 
 /** Layout fields main ignores on main-owned partitions and WindowViewRecord never reads. */
 const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
@@ -100,6 +101,24 @@ export function withoutSecondaryDiscardedPatchFields(
   const source: Readonly<Record<string, unknown>> = patch
   for (const key of keys) {
     if (!SECONDARY_DISCARDED_PATCH_FIELDS.has(key)) {
+      Reflect.set(kept, key, source[key])
+    }
+  }
+  return kept
+}
+
+/** Strip redundant global focus/history/close-intent fields from non-local slices under main-owned layout (`local` carries them once and wins on merge). */
+export function withoutNonLocalMainOwnedGlobals(
+  slice: WorkspaceSessionPatch
+): WorkspaceSessionPatch {
+  const keys = Object.keys(slice)
+  if (!keys.some((key) => GLOBAL_KEYED_SESSION_FIELDS.has(key))) {
+    return slice
+  }
+  const kept: WorkspaceSessionPatch = {}
+  const source: Readonly<Record<string, unknown>> = slice
+  for (const key of keys) {
+    if (!GLOBAL_KEYED_SESSION_FIELDS.has(key)) {
       Reflect.set(kept, key, source[key])
     }
   }

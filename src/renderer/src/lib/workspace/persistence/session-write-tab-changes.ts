@@ -1,5 +1,6 @@
 import type { AppState } from '../../../store/types'
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type { Keyed } from '../../../store/record-transitions/keyed-record-transitions'
@@ -166,19 +167,6 @@ export function resolveSessionFieldChangeScope(args: {
   if (!args.persistKeyed) {
     return 'whole'
   }
-  if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
-    return args.prevFields ? 'global' : 'whole'
-  }
-  if (
-    DIRECT_WORKTREE_KEYED_FIELDS.has(args.field) ||
-    args.field === ACTIVE_TAB_TYPE_KEYED_FIELD ||
-    args.field === ACTIVE_FILE_ID_KEYED_FIELD
-  ) {
-    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
-  }
-  if (args.field === ACTIVE_GROUP_KEYED_FIELD) {
-    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], false)
-  }
   if (args.field === TERMINAL_TITLE_SCOPE) {
     return changedTitleBuckets(
       'terminal',
@@ -196,6 +184,22 @@ export function resolveSessionFieldChangeScope(args: {
       args.prevUnifiedTabsSource,
       args.unifiedTabsSource
     )
+  }
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return 'whole'
+  }
+  if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
+    return args.prevFields ? 'global' : 'whole'
+  }
+  if (
+    DIRECT_WORKTREE_KEYED_FIELDS.has(args.field) ||
+    args.field === ACTIVE_TAB_TYPE_KEYED_FIELD ||
+    args.field === ACTIVE_FILE_ID_KEYED_FIELD
+  ) {
+    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
+  }
+  if (args.field === ACTIVE_GROUP_KEYED_FIELD) {
+    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], false)
   }
   return 'whole'
 }

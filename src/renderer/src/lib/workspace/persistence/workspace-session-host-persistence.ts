@@ -63,8 +63,8 @@ import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-sessio
 import {
   completeSecondarySelectionFields,
   isNoopMainOwnedWholePatch,
-  withoutSecondaryDiscardedPatchFields,
-  withoutSecondarySelectionFields
+  withoutNonLocalMainOwnedGlobals,
+  withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
 
 export type { SessionApi, HostPersistenceState }
@@ -188,7 +188,7 @@ export function patchWorkspaceSessionByHost(
   const hostWrites = nonLocalHostSessionEntries(slices).map(([hostId, slice]) =>
     patchHostSlice(
       api,
-      ORCA_LAYOUT_OWNER_IS_MAIN ? withoutSecondarySelectionFields(slice) : slice,
+      ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice,
       hostId,
       acknowledged,
       relayPlan?.carried.get(hostId)

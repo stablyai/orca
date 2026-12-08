@@ -37,10 +37,9 @@ import {
 } from './workspace-session-host-split'
 import {
   completeSecondarySelectionFields,
-  withoutSecondaryDiscardedPatchFields,
-  withoutSecondarySelectionFields
+  withoutNonLocalMainOwnedGlobals,
+  withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
-import { GLOBAL_KEYED_SESSION_FIELDS } from './workspace-session-keyed-scopes'
 
 type OracleSnapshotCandidate = {
   readonly openFiles?: unknown
@@ -99,7 +98,7 @@ export function verifyKeyedSessionWriteOracle(
     expectedByHost[LOCAL_EXECUTION_HOST_ID] = localDiff.patch
   }
   for (const [hostId, slice] of nonLocalHostSessionEntries(slices)) {
-    const adjusted = ORCA_LAYOUT_OWNER_IS_MAIN ? withoutSecondarySelectionFields(slice) : slice
+    const adjusted = ORCA_LAYOUT_OWNER_IS_MAIN ? withoutNonLocalMainOwnedGlobals(slice) : slice
     const hostDiff = acknowledged.diff(hostId, adjusted)
     if (!isEmptyEntriesPatch(hostDiff.patch)) {
       expectedByHost[hostId] = hostDiff.patch
@@ -111,20 +110,7 @@ export function verifyKeyedSessionWriteOracle(
       actualByHost[hostId] = diff.patch
     }
   }
-  // Keyed writes intentionally skip non-local partitions that have zero changed entries (avoiding
-  // redundant global selection broadcasts when another partition's map happened to share the flush).
-  const comparableExpected: Record<string, WorkspaceSessionEntriesPatch> = {}
-  for (const [hostId, expected] of Object.entries(expectedByHost)) {
-    const skippedUnchangedRemote =
-      hostId !== LOCAL_EXECUTION_HOST_ID &&
-      !Object.hasOwn(actualByHost, hostId) &&
-      Object.keys(expected.entries).length === 0 &&
-      Object.keys(expected.fields).every((field) => GLOBAL_KEYED_SESSION_FIELDS.has(field))
-    if (!skippedUnchangedRemote) {
-      comparableExpected[hostId] = expected
-    }
-  }
-  const diffs = diffJsonValues('keyedSessionWrite', actualByHost, comparableExpected)
+  const diffs = diffJsonValues('keyedSessionWrite', actualByHost, expectedByHost)
   if (diffs.length > 0) {
     failRendererLayoutCacheOracle(
       'renderer-keyed-session-write-parity',
