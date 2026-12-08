@@ -84,7 +84,15 @@ export const pluginCapabilitySchema = z
     path: ['handler'],
     message: 'handler is required for cli:request and only allowed for that grant'
   })
-  .meta({ id: 'Capability', description: 'A host API the plugin may call once the user consents.' })
+  .meta({
+    id: 'Capability',
+    description: 'A host API the plugin may call once the user consents.',
+    // Why: the refine above has no JSON Schema form, so editors learn the same rule from this.
+    anyOf: [
+      { properties: { kind: { const: 'cli:request' } }, required: ['handler'] },
+      { properties: { kind: { not: { const: 'cli:request' } } }, not: { required: ['handler'] } }
+    ]
+  })
 
 export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 

@@ -43,8 +43,12 @@ export function pluginUpdateAdditions(
       // Why unfiltered: main asks again for every new grant, even one this plugin type can't use yet.
       ...new Set(
         capabilities.flatMap((kind) => {
-          const grants = added.filter((grant) => grant.kind === kind).map(describePluginCapability)
-          // Why the kind alone: a grant main reports keeps its line even if these manifests lack it.
+          const ofKind = (list: typeof added) =>
+            list.filter((grant) => grant.kind === kind).map(describePluginCapability)
+          // Why the fallbacks: a refreshed installed manifest can hide what main compared, so name
+          // every grant of the kind, or the kind alone when these manifests lack it.
+          const named = ofKind(added)
+          const grants = named.length > 0 ? named : ofKind(preview.manifest.capabilities)
           return (grants.length > 0 ? grants : [kind]).map((line) =>
             pluginCapabilityDescription(kind, line, t)
           )

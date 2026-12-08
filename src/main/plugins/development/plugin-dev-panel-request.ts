@@ -74,6 +74,7 @@ function assertCliRequestGrant(
 ): void {
   const key = plugin.pluginKey
   if (
+    plugin.isDev ||
     !plugin.manifest.capabilities.some(
       (grant) => grant.kind === 'cli:request' && grant.handler === name
     )
@@ -124,9 +125,6 @@ export async function requestPluginPanelHandler(input: {
           { nextSteps: [] }
         )
   }
-  if (!dev) {
-    assertCliRequestGrant(plugin, name, input.input)
-  }
   if (!plugin.manifest.main) {
     throw new PluginCliError('invalid_argument', `${key} has no worker to answer ${name}.`, {
       nextSteps: [
@@ -148,6 +146,8 @@ export async function requestPluginPanelHandler(input: {
       // Why null: a panel's plugin.request(name) with no input reaches the handler as null.
       input: input.input ?? null,
       timeoutMs: input.timeoutMs ?? PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
+      // Why at dispatch: an update approved meanwhile must not run a handler this version never granted.
+      authorize: dev ? undefined : (reached) => assertCliRequestGrant(reached, name, input.input),
       // Why own signal: the bridge would otherwise keep a lifetime for a panel that never closes.
       signal: input.signal ?? new AbortController().signal
     })

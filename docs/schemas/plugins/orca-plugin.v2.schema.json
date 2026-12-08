@@ -1747,7 +1747,33 @@
         "kind"
       ],
       "additionalProperties": false,
-      "description": "A host API the plugin may call once the user consents."
+      "description": "A host API the plugin may call once the user consents.",
+      "anyOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "cli:request"
+            }
+          },
+          "required": [
+            "handler"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "not": {
+                "const": "cli:request"
+              }
+            }
+          },
+          "not": {
+            "required": [
+              "handler"
+            ]
+          }
+        }
+      ]
     },
     "Screenshot": {
       "type": "object",
