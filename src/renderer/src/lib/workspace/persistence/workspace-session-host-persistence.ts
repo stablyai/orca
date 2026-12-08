@@ -64,6 +64,7 @@ import {
   completeSecondarySelectionFields,
   isNoopMainOwnedWholePatch,
   withoutNonLocalMainOwnedGlobals,
+  withoutNonLocalMainOwnedSnapshotGlobals,
   withoutSecondaryDiscardedPatchFields
 } from './secondary-window-session-patch'
 
@@ -234,7 +235,9 @@ export function buildWorkspaceSessionHostSnapshots(
   const snapshots: WorkspaceSessionHostSnapshot[] = [
     { state: slices[LOCAL_EXECUTION_HOST_ID] ?? payload },
     ...nonLocalHostSessionEntries(slices).map(([hostId, hostState]) => ({
-      state: hostState,
+      state: ORCA_LAYOUT_OWNER_IS_MAIN
+        ? withoutNonLocalMainOwnedSnapshotGlobals(hostState)
+        : hostState,
       hostId
     }))
   ]
