@@ -56,8 +56,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { row, fold } = props
-  // Folded, a group carries its members' Needs you, which their rows would show.
-  const needsYou = fold && !fold.open ? fold.needsYou : row.needsYou
+  const closedFold = fold?.open === false ? fold : undefined
+  const needsYou = closedFold?.needsYou ?? row.needsYou
   const surface = props.grouped ? colors.sheetGroup : undefined
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
@@ -93,12 +93,15 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
         ) : (
           <>
             <MobileBotFaceStack faces={row.faces} ringColor={surface} />
-            <MobileBotRowStatus dot={row.dot} surface={surface} />
+            <MobileBotRowStatus
+              dot={row.dot === 'permission' ? row.dot : (closedFold?.dot ?? row.dot)}
+              surface={surface}
+            />
           </>
         )
       }
       title={row.title}
-      unread={row.unread}
+      unread={row.unread || closedFold?.unread === true}
       preview={
         // A shared agent's row names no computer: it runs on its owner's.
         props.nameComputer && row.kind !== 'shared'

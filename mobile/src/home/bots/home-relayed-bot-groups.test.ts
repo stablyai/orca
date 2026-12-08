@@ -24,6 +24,7 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { homeBotRows } from './home-bot-rows'
+import { foldHomeBotRows } from './home-bot-group-fold'
 import {
   HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS,
   homeBotsQuery,
@@ -112,6 +113,18 @@ describe('relayed bot groups across Home and Host lists', () => {
     const localBot = makeBot('b-local', 'LocalBot', 'fw-b-local')
     const serverBot = makeBot('b-srv', 'ServerBot', 'fw-b-srv')
     const localGroup = makeGroup('g-local', 'Local Room', 'fw-g-local', ['b-local'])
+    localGroup.remoteMembers = [
+      {
+        environmentId: 'studio-mac',
+        botId: 'b-srv',
+        chatSessionId: 'server-session',
+        computer: 'Studio Mac',
+        joinedAfter: 0,
+        name: 'ServerBot',
+        avatar: null,
+        agent: 'claude'
+      }
+    ]
     const serverGroup = makeGroup('g-srv', 'Studio Room', 'fw-g-srv', ['b-srv'])
     const localKey = hostBotsKey('mac-1', LOCAL_EXECUTION_HOST_ID)
     const serverKey = hostBotsKey('mac-1', SERVER)
@@ -183,7 +196,7 @@ describe('relayed bot groups across Home and Host lists', () => {
           pairedHostId: 'studio-direct',
           executionHost: LOCAL_EXECUTION_HOST_ID,
           installationId: 'inst-studio',
-          answer: botsAnswer([serverBot])
+          answer: { ...botsAnswer([serverBot]), needsYou: { 'b-srv': 1 } }
         }
       ],
       groupsByKey: { [directKey]: [serverGroup] },
@@ -214,6 +227,14 @@ describe('relayed bot groups across Home and Host lists', () => {
       pairedHostId: 'studio-direct',
       executionHost: LOCAL_EXECUTION_HOST_ID
     })
+    const localBlock = foldHomeBotRows(deduped.rows, `${localKey}\ngroup:g-local`).find(
+      (block) => block.row.kind === 'group' && block.row.group.id === 'g-local'
+    )
+    expect(localBlock?.members.map((member) => [member.title, member.pairedHostId])).toEqual([
+      ['LocalBot', 'mac-1'],
+      ['ServerBot', 'studio-direct']
+    ])
+    expect(localBlock?.fold).toMatchObject({ count: 2, needsYou: 1 })
   })
 
   it('preserves kept relayed groups across offline/failed reads and drops removed servers', () => {
@@ -345,7 +366,10 @@ describe('relayed bot groups across Home and Host lists', () => {
   it('lists a relayed server group in the Host screen Bots section with server pill and hides its folder home', () => {
     const serverBot = makeBot('b-srv', 'ServerBot', 'fw-b-srv')
     const serverGroup = makeGroup('g-srv', 'Studio Room', 'fw-g-srv', ['b-srv'])
-    const botHomeRow = makeFolderRow(folderWorkspaceKey('fw-b-srv'), SERVER)
+    const botHomeRow: Worktree = {
+      ...makeFolderRow(folderWorkspaceKey('fw-b-srv'), SERVER),
+      status: 'working'
+    }
     const groupHomeRow = makeFolderRow(folderWorkspaceKey('fw-g-srv'), SERVER)
 
     const result = buildHostBotSections({
@@ -377,6 +401,10 @@ describe('relayed bot groups across Home and Host lists', () => {
     const groupItem = result.sections[0]?.data.find((item) => item.view.botGroupFacts)
     expect(groupItem?.row.displayName).toBe('Studio Room')
     expect(groupItem?.view.botGroupFacts?.host).toEqual({ id: SERVER, label: 'Studio Mac' })
+    expect(result.sections[0]?.data.some((item) => item.view.botFacts)).toBe(false)
+    expect(
+      result.statusRows?.map(({ view }) => [view.botFacts?.botId, view.botFacts?.status])
+    ).toEqual([['b-srv', 'working']])
     expect(
       result.listedIdentities.has(composeWorktreeHostIdentity(SERVER, groupHomeRow.worktreeId))
     ).toBe(true)

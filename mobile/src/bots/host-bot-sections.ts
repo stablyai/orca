@@ -13,7 +13,8 @@ import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-q
 import type {
   BotsListEndLine,
   Section,
-  Worktree
+  Worktree,
+  WorkspaceListItem
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import type { HostBotListing, ListedHostBots } from './host-bot-listing'
@@ -39,6 +40,8 @@ export type HostBotSections = {
   pausedMatches?: number
   /** The section's rows as a phone first draws a long list; the full rows stay in `sections`. */
   capped?: HostBotsCap
+  /** Listed bot rows before groups fold, for status consumers outside the list. */
+  statusRows?: readonly WorkspaceListItem[]
 }
 
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
@@ -220,6 +223,9 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       })
     ],
     listedIdentities,
+    statusRows: arranged.flatMap(({ entry, items }) =>
+      entry.kind === 'bot' ? (items[0] ?? []) : []
+    ),
     ...(capped ? { capped } : {})
   }
 }

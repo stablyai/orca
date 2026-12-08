@@ -11,6 +11,7 @@ import type { HomeBotOwnWork } from './home-bot-own-work-query'
 import {
   bestHomeRoutes,
   foldComputerRead,
+  homeRoutesByInstall,
   keptComputerEntries,
   type HomeComputerEntry
 } from './home-computer-record'
@@ -23,11 +24,10 @@ import {
   botRow,
   workersByHome,
   groupRow,
+  homeBotPlace,
   keptRows,
   NO_AGENTS,
-  placeKey,
-  type HomeBotRow,
-  type Place
+  type HomeBotRow
 } from './home-bot-row-views'
 
 export type { HomeBotRow } from './home-bot-row-views'
@@ -170,6 +170,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     string,
     { groups: readonly BotGroup[]; bots: readonly PhoneBot[]; readAt: number }
   >()
+  const routesByInstall = homeRoutesByInstall(eligible)
   for (const entry of eligible) {
     const fresh = entry.mode === 'live' ? freshGroupsOf.get(entry.key) : undefined
     if (entry.installationId && fresh !== undefined) {
@@ -229,13 +230,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       continue
     }
     listable = true
-    const place: Place = {
-      placeKey: placeKey(entry),
-      computerKey: entry.key,
-      pairedHostId,
-      executionHost: entry.executionHost,
-      hostLabel
-    }
+    const place = homeBotPlace(entry, hostLabel, routesByInstall.get(entry.installationId ?? ''))
     const ownFreshGroups = freshGroupsOf.get(entry.key)
     const newestInstallGroups =
       entry.mode === 'live' && entry.installationId

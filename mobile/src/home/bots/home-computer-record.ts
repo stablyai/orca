@@ -98,6 +98,19 @@ export function keptComputerEntries(
 
 const MODE_RANK: Record<HomeComputerMode, number> = { live: 2, pending: 1, offline: 0 }
 
+/** Group members may still name routes that Home deduplicates by installation. */
+export function homeRoutesByInstall(entries: readonly HomeComputerEntry[]): Map<string, string[]> {
+  const routes = new Map<string, string[]>()
+  for (const { installationId, key } of entries) {
+    if (installationId) {
+      const known = routes.get(installationId) ?? []
+      known.push(key)
+      routes.set(installationId, known)
+    }
+  }
+  return routes
+}
+
 /** One route per server install, among routes already eligible: a good answer over a failed one, then a
  *  live one over a kept one, a direct pairing over a relay, one that passes New bot on (a relay only while
  *  its paired computer is live and takes one, as Runs on accepts), and the newest read. */

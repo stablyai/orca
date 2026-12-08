@@ -109,6 +109,6 @@ export function useHostBotSections(args: {
       t
     ]
   )
-  usePublishedBotStatuses(args.hostId, listings, sections.sections)
+  usePublishedBotStatuses(args.hostId, listings, sections.statusRows)
   return sections
 }

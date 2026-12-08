@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
-import type { Section } from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import type { HostBotListing } from './host-bot-sections'
 import { publishHostBotOthersWork, publishHostBotStatuses } from './host-bot-store'
 import { hostBotsKey } from './host-bots-read'
@@ -10,7 +10,7 @@ import { hostBotsKey } from './host-bots-read'
 export function usePublishedBotStatuses(
   pairedHostId: string | undefined,
   bots: readonly HostBotListing[],
-  sections: readonly Section[]
+  rows: readonly WorkspaceListItem[] | undefined
 ): void {
   useEffect(() => {
     if (!pairedHostId) {
@@ -22,7 +22,7 @@ export function usePublishedBotStatuses(
         new Map<string, BotRowStatus>()
       ])
     )
-    for (const { row, view } of sections.flatMap((section) => section.data)) {
+    for (const { row, view } of rows ?? []) {
       if (view.botFacts) {
         byKey
           .get(hostBotsKey(pairedHostId, row.hostId))
@@ -38,5 +38,5 @@ export function usePublishedBotStatuses(
     }
     // A row the list no longer draws leaves its header to read the home's own chats.
     return () => byKey.forEach((_, key) => publishHostBotStatuses(key, new Map()))
-  }, [pairedHostId, bots, sections])
+  }, [pairedHostId, bots, rows])
 }

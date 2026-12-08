@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  readMirroredKeyOrStore,
+  retainMirroredStorage,
+  writeMirroredStorage
+} from '../storage/mirrored-storage-keys'
 import {
   applyPendingClosedThreadChanges,
   closedBotGroupThreadsScope,
@@ -7,8 +12,13 @@ import {
 } from './closed-bot-group-threads-codec'
 import {
   createClosedBotGroupThreadsStore,
+  defaultClosedBotGroupThreadsStore,
   type ClosedBotGroupThreadsStorage
 } from './closed-bot-group-threads-store'
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: memoryStorage().storage
+}))
 
 function memoryStorage(initial: Record<string, string> = {}, deferReads = false) {
   const data = new Map(Object.entries(initial))
@@ -104,6 +114,46 @@ describe('closed bot group threads codec', () => {
 })
 
 describe('closed bot group threads shared store', () => {
+  it('keeps a reopen newer than the page snapshot when the original read finishes', async () => {
+    const key = 'orca:closedBotGroupThreads:host-1:group-4'
+    const backing = memoryStorage({}, true)
+    const store = createClosedBotGroupThreadsStore(backing.storage)
+    const unsubscribe = store.subscribe(key, () => {})
+    await Promise.resolve()
+
+    store.setClosed(key, 'local', 'reopened', true)
+    store.setClosed(key, 'local', 'still-closed', true)
+    store.receiveStorage(key, JSON.stringify({ local: ['reopened', 'closed-on-page'] }))
+    store.setClosed(key, 'local', 'reopened', false)
+    backing.reads.shift()!.resolve(null)
+    await store.whenIdle(key)
+
+    const expected = { local: ['closed-on-page', 'still-closed'] }
+    expect(store.getSnapshot(key).record).toEqual(expected)
+    expect(parseClosedBotGroupThreads(backing.data.get(key) ?? null)).toEqual(expected)
+    unsubscribe()
+  })
+
+  it('reloads a native close and reopen while the page still retains the storage key', async () => {
+    const key = 'orca:closedBotGroupThreads:host-1:retained'
+    const release = retainMirroredStorage([key])
+    const store = defaultClosedBotGroupThreadsStore
+    try {
+      writeMirroredStorage(key, null)
+      store.setClosed(key, 'local', 'thread', true)
+      await store.whenIdle(key)
+      expect(parseClosedBotGroupThreads(await readMirroredKeyOrStore(key))).toEqual({
+        local: ['thread']
+      })
+
+      store.setClosed(key, 'local', 'thread', false)
+      await store.whenIdle(key)
+      expect(await readMirroredKeyOrStore(key)).toBeNull()
+    } finally {
+      release()
+    }
+  })
+
   it('persists pre-load closes after unmount on a successful read and skips writes on rejected reads', async () => {
     const key = 'orca:closedBotGroupThreads:host-1:group-1'
     const backing = memoryStorage({ [key]: JSON.stringify({ local: ['t-0'] }) }, true)

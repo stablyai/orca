@@ -1,10 +1,9 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
-import { readMirroredKeyOrStore } from '../storage/mirrored-storage-keys'
+import { persistMirrored, readMirroredKeyOrStore } from '../storage/mirrored-storage-keys'
 import {
   applyClosedThreadChange,
   applyPendingClosedThreadChanges,
@@ -38,7 +37,6 @@ type ClosedThreadsKeyEntry = {
   snapshot: ClosedThreadsSnapshot
   pending: PendingClosedThreadChange[]
   loadPromise: Promise<void> | null
-  storageRevision: number
   writeChain: Promise<void>
   inFlightOps: number
   listeners: Set<() => void>
@@ -64,7 +62,6 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
         snapshot: INITIAL_SNAPSHOT,
         pending: [],
         loadPromise: null,
-        storageRevision: 0,
         writeChain: Promise.resolve(),
         inFlightOps: 0,
         listeners: new Set()
@@ -126,7 +123,9 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
     }
     const load = runQueued(entry, async () => {
       try {
-        const revision = entry.storageRevision
+        if (entry.snapshot.loaded) {
+          return
+        }
         let loadedRecord: ClosedBotGroupThreadsRecord = {}
         let memoryOnly = false
         try {
@@ -135,9 +134,8 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
           // Any rejected read falls back to an empty memory-only set so saves never overwrite storage.
           memoryOnly = true
         }
-        if (entry.storageRevision !== revision) {
-          loadedRecord = entry.snapshot.record
-          memoryOnly = false
+        if (entry.snapshot.loaded) {
+          return
         }
         const pending = entry.pending
         entry.pending = []
@@ -162,8 +160,16 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
   function receiveStorage(key: string, raw: string | null): void {
     const entry = entries.get(key)
     if (entry) {
-      entry.storageRevision += 1
-      entry.snapshot = { loaded: true, memoryOnly: false, record: parseClosedBotGroupThreads(raw) }
+      const received = parseClosedBotGroupThreads(raw)
+      const pending = entry.pending
+      entry.pending = []
+      const merged = applyPendingClosedThreadChanges(received, pending)
+      entry.snapshot = { loaded: true, memoryOnly: false, record: merged }
+      if (merged !== received) {
+        void runQueued(entry, () =>
+          writeRecord(key, entry.snapshot.record, pendingActiveScope(pending))
+        )
+      }
       notify(entry)
     }
   }
@@ -238,8 +244,8 @@ export function createClosedBotGroupThreadsStore(storage: ClosedBotGroupThreadsS
 
 export const defaultClosedBotGroupThreadsStore = createClosedBotGroupThreadsStore({
   getItem: readMirroredKeyOrStore,
-  setItem: (key, value) => AsyncStorage.setItem(key, value),
-  removeItem: (key) => AsyncStorage.removeItem(key)
+  setItem: persistMirrored,
+  removeItem: (key) => persistMirrored(key, null)
 })
 
 export async function clearClosedBotGroupThreads(

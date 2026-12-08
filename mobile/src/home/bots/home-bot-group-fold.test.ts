@@ -12,7 +12,9 @@ const bot = (key: string, id: string, needsYou = 0, place: Place = mac) => ({
   ...place,
   kind: 'bot' as const,
   bot: { id },
-  needsYou
+  needsYou,
+  dot: 'active' as const,
+  unread: false
 })
 const clients = {
   key: 'mac\ngroup:clients',
@@ -54,7 +56,22 @@ describe('foldHomeBotRows', () => {
   it('lists members, a relayed server’s too, only under their group, in its first member’s place', () => {
     const folded = foldHomeBotRows(rows, null)
     expect(keys(folded)).toEqual([['mac\ngroup:clients'], ['mac\nbot:personal']])
-    expect(folded[0].fold).toEqual({ open: false, count: 3, needsYou: 2 })
+    expect(folded[0].fold?.needsYou).toBe(2)
+  })
+
+  it('ranks a group by its first member and carries that member’s activity signals', () => {
+    const solo = bot('mac\nbot:personal', 'personal')
+    const working = { ...bot('mac\nbot:acme', 'acme'), dot: 'working' as const, unread: true }
+    const folded = foldHomeBotRows([clients, solo, working], null)
+
+    expect(keys(folded)).toEqual([['mac\nbot:personal'], ['mac\ngroup:clients']])
+    expect(folded[1].fold).toEqual({
+      open: false,
+      count: 1,
+      needsYou: 0,
+      dot: 'working',
+      unread: true
+    })
   })
 
   it('unfolds the open group to its members in the room order', () => {

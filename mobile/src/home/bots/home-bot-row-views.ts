@@ -67,6 +67,8 @@ export type HomeBotRow =
       kind: 'bot'
       bot: PhoneBot
       dot: BotRowStatus | null
+      /** Alternate routes to the same install, which groups can still name after Home picks one. */
+      routeAliases?: readonly string[]
       /** What `preview` says, which a usage-limit stop takes the place of while it is quiet. */
       line: BotRowLine | null
       /** `preview` lists what waits on the owner. */
@@ -143,7 +145,22 @@ export function placeKey(computer: BotComputerAnswer): string {
 export type Place = Pick<
   HomeRowBase,
   'placeKey' | 'computerKey' | 'pairedHostId' | 'executionHost' | 'hostLabel'
->
+> & { routeAliases?: readonly string[] }
+
+export function homeBotPlace(
+  entry: BotComputerAnswer,
+  hostLabel: string,
+  routeAliases: readonly string[] | undefined
+): Place {
+  return {
+    placeKey: placeKey(entry),
+    computerKey: entry.key,
+    pairedHostId: entry.pairedHostId,
+    executionHost: entry.executionHost,
+    hostLabel,
+    routeAliases
+  }
+}
 
 export function botRow(
   place: Place,
@@ -193,6 +210,7 @@ export function botRow(
     hostLabel: place.hostLabel,
     title: bot.name,
     bot,
+    routeAliases: place.routeAliases,
     dot: botDot(
       agents.filter(({ agent }) => readersRows([agent], othersWork).length > 0),
       bot.paused,
@@ -295,6 +313,7 @@ export function keptRows(
       ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
       kind: 'bot',
       bot,
+      routeAliases: place.routeAliases,
       dot: null,
       line: null,
       asking: false
