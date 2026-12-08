@@ -79,6 +79,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityUsageAbortController.abort()
     this.antigravityUsageAbortController = new AbortController()
     this.antigravityFetchQueued = null
+    this.inactiveAntigravityQueue.forceQueued = false
     this.antigravityFetchStartedAt = 0
     if (this.isAntigravityFetching) {
       this.antigravityInFlightAborted = true
@@ -158,7 +159,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       finishCycle: (c) => this.finishFetchCycle(c),
       isEnabled,
       isStopped: () => this.publicationStopped,
-      isActiveLaneFetching: () => this.isAntigravityFetching,
+      isActiveLaneFetching: () => this.isAntigravityCycleRunning,
       waitForActiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
       antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),

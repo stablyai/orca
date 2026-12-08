@@ -92,6 +92,9 @@ function pruneMapKeys(map: Map<string, unknown>, keep: ReadonlySet<string>): voi
   }
 }
 
+const INACTIVE_FLUSH_BATCH_SIZE = 5
+const INACTIVE_FLUSH_INTERVAL_MS = 10_000
+
 async function runInactiveAntigravityPass(
   host: InactiveAntigravityQueueHost,
   recorder: AntigravityAccountUsageRecorder,
@@ -120,7 +123,24 @@ async function runInactiveAntigravityPass(
     localAccountRuntimeTargetKey(host.target()) !== targetKey
 
   const pendingUpdates: InactiveAntigravityUsageRecordInput[] = []
+  let lastFlushAt = Date.now()
+  const flushPending = async (): Promise<void> => {
+    if (pendingUpdates.length === 0) {
+      return
+    }
+    const batch = pendingUpdates.splice(0)
+    lastFlushAt = Date.now()
+    try {
+      const updated = await recorder.recordInactiveReadings!(target, batch)
+      if (updated && !isCancelled()) {
+        host.publishAccounts(updated, targetKey)
+      }
+    } catch {
+      // Best-effort flush; next open retries if vault write failed.
+    }
+  }
   try {
+    await sweepStaleInactiveAntigravityHomes()
     while (host.isActiveLaneFetching() && !isCancelled()) {
       await host.waitForActiveLaneIdle()
     }
@@ -184,7 +204,6 @@ async function runInactiveAntigravityPass(
     ) {
       return
     }
-    await sweepStaleInactiveAntigravityHomes()
 
     for (const account of eligible) {
       if (isCancelled()) {
@@ -220,22 +239,19 @@ async function runInactiveAntigravityPass(
             refreshedCredentials: outcome.refreshedCredentials,
             limits: outcome.kind === 'ok' ? outcome.limits : null
           })
+          if (
+            pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||
+            Date.now() - lastFlushAt >= INACTIVE_FLUSH_INTERVAL_MS
+          ) {
+            await flushPending()
+          }
         }
       } catch {
         // Isolate each account's failure so sibling accounts continue.
       }
     }
   } finally {
-    if (pendingUpdates.length > 0) {
-      try {
-        const updated = await recorder.recordInactiveReadings(target, pendingUpdates)
-        if (updated && !isCancelled()) {
-          host.publishAccounts(updated, targetKey)
-        }
-      } catch {
-        // Best-effort flush; next open retries if vault write failed.
-      }
-    }
+    await flushPending()
     host.finishCycle(controller)
   }
 }

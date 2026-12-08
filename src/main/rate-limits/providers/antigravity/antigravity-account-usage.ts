@@ -22,6 +22,7 @@ import {
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
 } from '../../../antigravity/native-account-inactive-usage'
+import { sweepStaleInactiveAntigravityHomes } from './antigravity-inactive-account-usage'
 import type { AntigravityAccountService } from '../../../antigravity/native-account-service'
 import {
   resolveWslDefaultDistro,
@@ -120,6 +121,9 @@ export function createAntigravityAccountUsageRecorderForService(
 
 /** Prompt-free recorder backed by the target's encrypted Antigravity vault; skips I/O when no vault exists. */
 export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsageRecorder {
+  if (process.platform !== 'win32') {
+    void sweepStaleInactiveAntigravityHomes().catch(() => {})
+  }
   return {
     async readSnapshot(target, signal) {
       if (signal?.aborted) {

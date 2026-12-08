@@ -106,6 +106,7 @@ export abstract class RateLimitServiceState {
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
   protected isAntigravityFetching = false
+  protected isAntigravityCycleRunning = false
   protected antigravityFetchQueued: { force: boolean; allowDisabled?: boolean } | null = null
   protected antigravityFetchStartedAt = 0
   protected antigravityFetchIdleResolvers: (() => void)[] = []

@@ -363,4 +363,35 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
     expect(probeAborted).toBe(true)
     expect(probed).toEqual(['bob'])
   })
+
+  it('does not deadlock when a non-aborting active refresh starts mid-inactive-pass', async () => {
+    const active = makeAccount('active')
+    const harness = createHarness(
+      [active, makeAccount('bob'), makeAccount('carol')],
+      active.credentials
+    )
+    const events: string[] = []
+    let releaseBob!: () => void
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async (account) => {
+      events.push(`inactive:${account.id}`)
+      if (account.id === 'bob') {
+        await new Promise<void>((resolve) => {
+          releaseBob = resolve
+        })
+      }
+      return { kind: 'ok', limits: antigravityOk(20), refreshedCredentials: null }
+    })
+    vi.mocked(fetchAntigravityRateLimits).mockImplementation(async () => {
+      events.push('active')
+      return antigravityOk(10)
+    })
+
+    const inactiveRun = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    await vi.waitFor(() => expect(events).toEqual(['inactive:bob']))
+    const activeRun = harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    releaseBob()
+    await Promise.all([inactiveRun, activeRun])
+
+    expect(events).toEqual(['inactive:bob', 'inactive:carol', 'active'])
+  })
 })

@@ -194,7 +194,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
         }
         this.antigravityInFlightAborted = false
         const signal = this.antigravityUsageAbortController.signal
-        await this.runFetchAntigravityOnlyCycle(signal, next)
+        this.isAntigravityCycleRunning = true
+        try {
+          await this.runFetchAntigravityOnlyCycle(signal, next)
+        } finally {
+          this.isAntigravityCycleRunning = false
+        }
         if (this.publicationStopped) {
           break
         }
