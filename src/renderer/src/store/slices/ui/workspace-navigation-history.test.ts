@@ -9,6 +9,7 @@ import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.te
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { registerSettingsLeaveGuard } from '../../../components/settings/page/settings-leave-guard'
+import { applyWorktreeNavViewEntry } from '../../../lib/workspace/activation/worktree-nav-view-history-replay'
 import { useSettingsHistory } from '../../../components/settings/page/use-settings-history'
 import {
   appendHistoryEntry,
@@ -98,6 +99,38 @@ describe('app navigation history', () => {
     ])
     const { store } = historyStore(s.worktreeNavHistory)
     expect(rewindHistoryIndexPastView(store.getState(), 'settings')).toBe(0)
+  })
+
+  it('closes a replayed Settings with the cursor on the view it left', () => {
+    const prev = useAppStore.getState()
+    const pane: WorktreeNavHistoryEntry = { kind: 'settings', sectionId: 'general' }
+    try {
+      setWorktreeNavViewActivator(applyWorktreeNavViewEntry)
+      useAppStore.setState({
+        activeView: 'tasks',
+        worktreeNavHistory: [WT, pane, 'tasks', 'skills'],
+        worktreeNavHistoryIndex: 2
+      })
+      useAppStore.getState().goBackWorktree()
+      useAppStore.getState().closeSettingsPage()
+      expect(useAppStore.getState().activeView).toBe('tasks')
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([WT, pane, 'tasks', 'skills'])
+      expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(2)
+
+      // Opening Settings directly still closes back onto the entry behind it.
+      useAppStore.setState({
+        activeView: 'skills',
+        worktreeNavHistory: ['skills'],
+        worktreeNavHistoryIndex: 0
+      })
+      useAppStore.getState().openSettingsPage()
+      useAppStore.getState().recordViewVisit(pane)
+      useAppStore.getState().closeSettingsPage()
+      expect(useAppStore.getState().worktreeNavHistory).toEqual(['skills', pane])
+      expect(useAppStore.getState().worktreeNavHistoryIndex).toBe(0)
+    } finally {
+      useAppStore.setState(prev, true)
+    }
   })
 
   it('replays workspace-tab entries across regular and folder workspaces, skipping removed ones', () => {
