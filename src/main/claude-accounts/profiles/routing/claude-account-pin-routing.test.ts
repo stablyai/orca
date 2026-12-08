@@ -16,6 +16,8 @@ import {
   pinnedLaunchEnvToDelete,
   prepareClaudeLaunchAccount
 } from '../../../claude/structured/launch/claude-launch-account'
+import { claudeAccountPinFor, installClaudeAccountPins } from './claude-account-pins'
+import { assertClaudeLaunchAccountUsable } from '../../../agent-launch/agent-launch-claude-account'
 
 const NOW = 1_800_000_000_000
 let root: string
@@ -75,8 +77,24 @@ beforeEach(async () => {
 
 afterEach(async () => {
   installClaudeProfileRouter(undefined)
+  installClaudeAccountPins(undefined)
   await rm(root, { recursive: true, force: true })
 })
+
+const BOT_HOME = { workspaceId: 'bot-home', wslDistro: null }
+const OTHER_HOME = { workspaceId: 'other', wslDistro: null }
+
+/** The account a launch runs on: its pin when there is one, else the host selection. */
+async function launchAccount(
+  location: { workspaceId: string; wslDistro: string | null },
+  sessionId: string
+): Promise<string> {
+  const pin = claudeAccountPinFor(location, sessionId)
+  const prepared = pin
+    ? await preparePinnedClaudeLaunch(router, pin, 1)
+    : await router.prepareLaunch()
+  return prepared.provenance
+}
 
 it("runs a pinned launch on the bot's account, not the host selection, and drops the selection pointer", async () => {
   await setUp(['work', 'personal'])
@@ -226,4 +244,44 @@ it.each(['checked', 'identity'] as const)(
 it("deletes the inherited selection pointer from a pinned launch's child only", () => {
   expect(pinnedLaunchEnvToDelete('work')).toEqual([CLAUDE_PROFILE_POINTER_ENV])
   expect(pinnedLaunchEnvToDelete(null)).toEqual([])
+})
+
+it('runs a launch on its --account, ahead of the bot pin, ahead of the host selection', async () => {
+  await setUp(['work', 'personal'])
+  // `--account` names work, the bot is pinned to personal and the host selects personal.
+  installClaudeAccountPins({
+    bot: (workspaceId) => (workspaceId === 'bot-home' ? 'personal' : null),
+    launch: (sessionId) => (sessionId === 'flagged' ? 'work' : null)
+  })
+  expect(claudeAccountPinFor(BOT_HOME, 'flagged')).toBe('work')
+  await expect(launchAccount(BOT_HOME, 'flagged')).resolves.toBe('profile:work')
+  // With the host now selecting work, the bot's pin still wins for its unflagged chat.
+  settings.activeClaudeManagedAccountId = 'work'
+  expect(claudeAccountPinFor(BOT_HOME, 'plain')).toBe('personal')
+  await expect(launchAccount(BOT_HOME, 'plain')).resolves.toBe('profile:personal')
+  // Outside any bot, a flagged chat keeps its account and a plain one follows the selection.
+  settings.activeClaudeManagedAccountId = 'personal'
+  await expect(launchAccount(OTHER_HOME, 'flagged')).resolves.toBe('profile:work')
+  expect(claudeAccountPinFor(OTHER_HOME, 'plain')).toBeNull()
+  await expect(launchAccount(OTHER_HOME, 'plain')).resolves.toBe('profile:personal')
+})
+
+it('leaves every launch on the host selection when nothing was chosen', async () => {
+  await setUp(['work', 'personal'])
+  installClaudeAccountPins({ bot: () => null, launch: () => null })
+  expect(claudeAccountPinFor(OTHER_HOME, 'plain')).toBeNull()
+  await expect(launchAccount(OTHER_HOME, 'plain')).resolves.toBe('profile:personal')
+})
+
+it('refuses --account for an unknown or signed-out account, never another one', async () => {
+  await setUp(['personal'])
+  await expect(assertClaudeLaunchAccountUsable('personal', router)).resolves.toBeUndefined()
+  await expect(assertClaudeLaunchAccountUsable('work', router)).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: expect.stringContaining('signed out')
+  })
+  await expect(assertClaudeLaunchAccountUsable('missing-account', router)).rejects.toMatchObject({
+    code: 'invalid_argument',
+    message: expect.stringContaining('No saved Claude account')
+  })
 })

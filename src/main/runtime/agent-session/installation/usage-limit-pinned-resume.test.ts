@@ -17,7 +17,7 @@ it("resuming a pinned chat never lowers the host's switch floor", () => {
     provider: 'claude',
     location: { workspaceId, wslDistro: null }
   })
-  installClaudeAccountPins((ws) => (ws === 'bot-home' ? 'bot-account' : null))
+  installClaudeAccountPins({ bot: (ws) => (ws === 'bot-home' ? 'bot-account' : null) })
   deps.allowSwitchForCut(chat('bot-home'), NOW - 5_000)
   expect(patches).toEqual([])
   // An unpinned chat's resume reopens switching for its cut as before.

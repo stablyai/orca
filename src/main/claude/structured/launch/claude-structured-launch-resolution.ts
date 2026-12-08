@@ -128,7 +128,7 @@ export function claudeStructuredLaunchPart(
     const keptAccountHome = keptAgentHome(kept)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
-    const pin = claudeAccountPinFor(record.location)
+    const pin = claudeAccountPinFor(record.location, record.sessionId)
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
     if (

@@ -66,6 +66,8 @@ type WorkerAgentPlacementArgs = {
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
+    /** `--account`: the saved Claude account the worker's chat runs on. */
+    claudeAccountId?: string
   }
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
@@ -159,6 +161,7 @@ async function launchWorkerAgent(
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
         ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
+        ...(args.launch.claudeAccountId ? { claudeAccountId: args.launch.claudeAccountId } : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,
