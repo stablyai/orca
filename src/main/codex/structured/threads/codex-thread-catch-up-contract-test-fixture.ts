@@ -110,11 +110,15 @@ export async function chat(clock: { now: number }) {
       turns: Record<string, unknown>[],
       options: Partial<Parameters<typeof catchUpCodexThread>[0]> = {}
     ) => {
-      const unchanged = await catchUpCodexThread({
+      let unchanged = false
+      await catchUpCodexThread({
         connection: codexWith(turns),
         threadId: THREAD,
         sessionId: SESSION,
         sink: deferred.sink,
+        onHistoryUnchanged: () => {
+          unchanged = true
+        },
         ...options
       })
       await deferred.drained()

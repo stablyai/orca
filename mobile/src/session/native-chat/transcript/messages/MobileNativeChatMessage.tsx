@@ -292,17 +292,9 @@ function MobileNativeChatMessageImpl({
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
         <Content
           notice={unsentNotice}
-          noticeActionLabel={
-            retainedSendId
-              ? t('chat.messageActionsSheet.messageActions', 'Message actions')
-              : undefined
-          }
+          noticeOpensActions={Boolean(retainedSendId)}
           onLongPress={onLongPress}
-          style={[
-            styles.content,
-            isUser && styles.userBubble,
-            unsentNotice && styles.deliveryBubble
-          ]}
+          style={[styles.content, isUser && styles.userBubble]}
         >
           {agentFrom ? (
             <MobileNativeChatAgentMessageCard

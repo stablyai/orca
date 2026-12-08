@@ -95,3 +95,21 @@ export function codexProviderHandleLink(
       : {})
   }
 }
+
+/** The opened thread's link, minted at open so bot instructions anchor on the link the start reports. */
+export function codexOpenedThreadLink(
+  opened: { threadId: string; supersededThreadId?: string },
+  resumeThreadId: string | null,
+  fence: number,
+  deps: { mintLinkId?: () => string; now?: () => number }
+): AgentSessionProviderHandleLink {
+  return codexProviderHandleLink({
+    threadId: opened.threadId,
+    ...(opened.supersededThreadId
+      ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
+      : { resumed: resumeThreadId !== null }),
+    fence,
+    linkId: deps.mintLinkId?.(),
+    observedAt: deps.now?.() ?? Date.now()
+  })
+}

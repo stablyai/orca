@@ -412,7 +412,9 @@ describe('a new chat while the shared agent’s host is away', () => {
         text: 'Also check it on Android.',
         attachments: [],
         clientMessageId: 'm1',
-        onError: (message) => errors.push(message)
+        onError: (message) => {
+          errors.push(message)
+        }
       })
       expect({ outcome, errors }).toEqual({ outcome: 'accepted', errors: [] })
       expect(desktop.desktopCalls).toEqual([])

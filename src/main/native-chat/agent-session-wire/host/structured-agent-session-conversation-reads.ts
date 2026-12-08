@@ -21,11 +21,8 @@ import {
   readAgentJournalPage,
   type AgentReadJournalPage
 } from '../publication/history/agent-read-journal-page'
-import {
-  queuedSendAnswer,
-  structuredSendAnswer,
-  type StructuredSendAnswer
-} from '../delivery/structured-agent-session-queued-send-answer'
+import { queuedSendAnswer } from '../delivery/structured-agent-session-queued-send-answer'
+import { structuredSendDeliveryAnswer } from '../delivery/structured-agent-session-send-answer-delivery'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
 import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
@@ -35,7 +32,6 @@ import {
 } from '../termination/structured-agent-session-quit-keeps-agent'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
-import type { AgentSessionDeliveryFact } from '../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
@@ -199,50 +195,14 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       queuedSendAnswer(await journalOf(id), messageId),
     mailObservation: async (attempt: JournalMailAttempt) =>
       (await journalOf(attempt.session_id)).reads.mailObservation(attempt),
-    sendAnswer: async (
-      id: string,
-      messageId: string,
-      includeSubmission = false
-    ): Promise<
-      StructuredSendAnswer & {
-        submission?: AgentSessionDeliveryFact
-        ownedByQueue?: true
-      }
-    > => {
-      const journal = await journalOf(id)
-      return journal.readInOrder(async () => {
-        const answer = await structuredSendAnswer(
-          journal,
-          (operationId) => context().deps.store.readCommandReceipt({ kind: 'global' }, operationId),
-          id,
-          messageId
-        )
-        if (!includeSubmission) {
-          return answer
-        }
-        const submission = await journal.reads.submission(messageId)
-        const card = await journal.queuedMessages.get(
-          submission?.keptAsQueuedMessageId ?? submission?.queuedMessageId ?? messageId
-        )
-        const queued = card?.state === 'waiting' || card?.state === 'returned'
-        return {
-          ...answer,
-          ...(submission
-            ? {
-                submission: {
-                  clientMessageId: submission.clientMessageId,
-                  dispatchState: submission.dispatchState,
-                  reason: submission.reason,
-                  rejection: submission.rejection,
-                  queuedMessageId: submission.queuedMessageId,
-                  keptAsQueuedMessageId: submission.keptAsQueuedMessageId
-                }
-              }
-            : {}),
-          ...(queued ? { ownedByQueue: true as const } : {})
-        }
-      })
-    },
+    sendAnswer: async (id: string, messageId: string, includeSubmission = false) =>
+      structuredSendDeliveryAnswer(
+        await journalOf(id),
+        (operationId) => context().deps.store.readCommandReceipt({ kind: 'global' }, operationId),
+        id,
+        messageId,
+        includeSubmission
+      ),
     readCommands: (id: string, commandsOnRequest = false) =>
       context().clientDelivery.readCommandsSettled(id, commandsOnRequest),
     supportsCreate: (location: AgentSessionExecutionLocation, agent: string) =>

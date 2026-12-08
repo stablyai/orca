@@ -21,7 +21,7 @@ import {
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
-import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
+import { codexOpenedThreadLink } from '../acquisition/codex-structured-owner-identity'
 import { openCodexThread } from '../threads/codex-structured-thread-open'
 import { openBotInstructions, botThreadLaunch } from '../threads/codex-bot-instruction-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
@@ -130,15 +130,7 @@ export async function openCodexStructuredSession(
   current()
   start.setPrimaryThreadId(opened.threadId)
   const installInstructions = openBotInstructions(start, openInput, opened, initialized)
-  const link = codexProviderHandleLink({
-    threadId: opened.threadId,
-    ...(opened.supersededThreadId
-      ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-      : { resumed: launch.resumeThreadId !== null }),
-    fence: input.fence,
-    linkId: deps.mintLinkId?.(),
-    observedAt: deps.now?.() ?? Date.now()
-  })
+  const link = codexOpenedThreadLink(opened, launch.resumeThreadId, input.fence, deps)
   current()
   attempt.window.appliedSettings.observe(opened)
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []

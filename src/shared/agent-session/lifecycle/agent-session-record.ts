@@ -10,7 +10,7 @@ import {
   hasValidOptionalConversationNamingFields,
   type AgentSessionProviderConversationTitle
 } from '../conversation-naming/agent-session-conversation-name'
-import type { AgentSessionInstructionPolicyField } from '../agent-session-instruction-policy'
+import type { AgentSessionRecordFieldGroups } from './records/agent-session-record-field-groups'
 import {
   isPersistedAgentSessionHandoffStage,
   isPersistedAgentSessionRuntimeKind,
@@ -49,8 +49,7 @@ import {
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
 import {
   hasValidOptionalProviderSwitchFields,
-  isAgentSessionOptions,
-  type AgentSessionProviderSwitchFields
+  isAgentSessionOptions
 } from './provider-switch/agent-session-provider-switch'
 export { isAgentSessionOptions }
 export type { AgentSessionProviderConversationTitle }
@@ -123,8 +122,7 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
-export type AgentSessionRecord = AgentSessionProviderSwitchFields &
-  AgentSessionInstructionPolicyField & {
+export type AgentSessionRecord = AgentSessionRecordFieldGroups & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation

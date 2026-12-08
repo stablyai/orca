@@ -1,4 +1,3 @@
-import { botCodexStandingFingerprint } from './bot-codex-instruction-policy'
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
 import type { Bot } from '../../shared/bot-types'
 import { BoundedMap } from '../../shared/collections/bounded-map'
@@ -23,7 +22,7 @@ import type { BotChatJournal } from './bot-turn-rows'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import { BOT_FIRST_RUN_RULES, botSessionAgent } from './bot-preamble'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
-import { botSessionInstructions } from './bot-session-instructions'
+import { botInstructionsCurrent, botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -307,14 +306,7 @@ export function botStructuredSessionWiring(deps: {
     },
     turnContext: {
       ...turnContext,
-      instructionsCurrent: (record) => {
-        const bot = botOfRecord(record)
-        return (
-          bot !== null &&
-          record.instructionPolicy?.botId === bot.id &&
-          record.instructionPolicy.standing === botCodexStandingFingerprint(bot)
-        )
-      },
+      instructionsCurrent: botInstructionsCurrent(botOfRecord),
       mentions,
       handedOver: (sessionId, message) => {
         deps.work.handedOver(sessionId, message)

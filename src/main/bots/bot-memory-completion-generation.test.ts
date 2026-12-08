@@ -18,6 +18,7 @@ import { HELD_BOT_RULES } from './bot-turn-rules.test-fixture'
 import { localBotHomeFilesystem } from './bot-home'
 import { runLocalEditorWrite } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { FILE_WRITE_OK } from '../../shared/file-write/file-write-disk-precondition'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 
 const SESSION = HOST_TEST_SESSION
 const BOT = 'scout'
@@ -75,10 +76,16 @@ function memory() {
   }
 }
 
+const LAUNCH_MESSAGE: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'Attached.' }]
+}
+
 it('leaves a replacement launch’s topic change pending when an older turn ends', async () => {
   const bot = memory()
   bot.launched()
-  await bot.context.launchUpdate?.(SESSION)
+  await bot.context.launchUpdate?.(SESSION, LAUNCH_MESSAGE)
   const notes: string[] = []
   bot.holdTopicListing()
   bot.context.turnEnded?.(
@@ -95,7 +102,7 @@ it('leaves a replacement launch’s topic change pending when an older turn ends
   try {
     await bot.readStarted
     bot.launched()
-    await bot.context.launchUpdate?.(SESSION)
+    await bot.context.launchUpdate?.(SESSION, LAUNCH_MESSAGE)
     bot.replaceTopic()
   } finally {
     bot.resumeRead()

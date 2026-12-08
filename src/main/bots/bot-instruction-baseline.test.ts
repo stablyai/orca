@@ -421,7 +421,7 @@ it.each([
 ] as const)(
   'a delivered bot chat keeps idle-item ownership for %s',
   async (_case, id, idle, shown) => {
-    const lookNote: BotTurnNoteRead = async (_sessionId, _botId, clientMessageId) =>
+    const lookNote: BotTurnNoteRead = async (_sessionId, _botId, _message, clientMessageId) =>
       idle
         ? {
             get text() {

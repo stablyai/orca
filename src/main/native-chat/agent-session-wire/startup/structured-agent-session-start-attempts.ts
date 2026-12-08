@@ -1,8 +1,7 @@
 import {
   beginInstructionRecoveryDeadline,
   BotInstructionRecoveryDeadline,
-  instructionRecoveryOutcomeUnknown,
-  settleInstructionRecoveryFailure
+  instructionRecoveryFailure
 } from './structured-agent-session-instruction-recovery'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 import { randomUUID } from 'node:crypto'
@@ -34,12 +33,7 @@ import {
 import type { AgentSessionStartFailure } from './structured-agent-session-start-failure'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refusedStructuredAgentSessionStart } from './structured-agent-session-start-eligibility'
-import {
-  refusedStructuredAgentSessionStart as failedStart,
-  recordStructuredAgentSessionStartFailure
-} from './structured-agent-session-start-failure-row'
-import { structuredAgentSessionStartFailure } from './structured-agent-session-failure-text'
-import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
+import { recordFailedStructuredAgentSessionStart } from './structured-agent-session-start-failure-recording'
 import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
 import { fallBackFromRefusedAuto } from './structured-agent-session-refused-auto-fallback'
 import { hasUnsettledStart } from '../delivery/structured-agent-session-input-selection'
@@ -188,31 +182,14 @@ export function registerStructuredAgentSessionStart(
           : stoppedStructuredAgentSessionStart(acquire.signal.reason)
       if (!settled.ok && !settled.aborted && (startedFor !== undefined || children.length > 0)) {
         const key = { generation: children.at(-1)?.generation, startedFor, attemptId }
-        const write = () =>
-          recordStructuredAgentSessionFlightFailure(context, sessionId, settled, key)
-        if (settled.failure?.instructionRecovery) {
-          const settling = settleInstructionRecoveryFailure(
-            context,
-            sessionId,
-            startedFor,
-            children,
-            write,
-            settled.failure
-          )
-          recorded = settling.then(() => {})
-          return (
-            (await waitForPromiseWithSignal(settling, acquire.signal).catch(
-              instructionRecoveryOutcomeUnknown
-            )) ?? settled
-          )
+        const failed = recordFailedStructuredAgentSessionStart(context, sessionId, settled, key, {
+          children,
+          signal: acquire.signal
+        })
+        recorded = failed.recorded
+        if (failed.held) {
+          return await failed.held
         }
-        recorded = context.serialize(sessionId, write).catch((error: unknown) =>
-          context.deps.logger.warn('recording a failed start did not finish', {
-            scope: 'agent-start',
-            sessionId,
-            error
-          })
-        )
       }
       return settled
     })
@@ -239,31 +216,6 @@ function stoppedStructuredAgentSessionStartSignal(
     }
     signal.addEventListener('abort', stopped, { once: true })
   })
-}
-
-async function recordStructuredAgentSessionFlightFailure(
-  context: StructuredAgentSessionAttachContext,
-  sessionId: string,
-  settled: Extract<StructuredAgentSessionResumeOutcome, { ok: false }>,
-  key: { generation: string | null | undefined; startedFor: string | undefined; attemptId: string }
-): Promise<void> {
-  const session = context.sessions.get(sessionId)
-  if (!session) {
-    return
-  }
-  const record = context.deps.store.getRecord(sessionId)
-  const failure = failedStart(record, settled)
-  await recordStructuredAgentSessionStartFailure(
-    { journal: session.journal, fence: record?.lease.runtimeFence ?? 0 },
-    {
-      startKey: key.generation ?? failure.startKey ?? key.startedFor ?? key.attemptId,
-      ...structuredAgentSessionStartFailure(
-        failure.cause,
-        structuredAgentSessionFailureWordsContext(record)
-      )
-    },
-    key.startedFor ?? null
-  )
 }
 
 export function failedStructuredAgentSessionStart(): Extract<
@@ -340,13 +292,7 @@ function stoppedStructuredAgentSessionStart(
 ): Extract<StructuredAgentSessionResumeOutcome, { ok: false }> {
   const base = failedStructuredAgentSessionStart()
   return reason instanceof BotInstructionRecoveryDeadline
-    ? {
-        ...base,
-        failure: agentSessionFailureFact('startFailed', {
-          instructionRecovery: 'timeout',
-          neverReachedAgent: true
-        })
-      }
+    ? { ...base, failure: instructionRecoveryFailure('timeout') }
     : isStructuredAgentSessionStartupExpired(reason)
       ? { ...base, expired: true }
       : isStructuredAgentSessionStartupContractBreach(reason)

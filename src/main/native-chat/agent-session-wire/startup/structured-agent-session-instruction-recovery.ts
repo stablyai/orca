@@ -13,6 +13,7 @@ import type { AgentSessionInstructionRecovery } from '../../../../shared/agent-s
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionWriteNoticeEnglish } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
+import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { stopStructuredAgentSessionAgentUnderSerialize } from '../termination/structured-agent-session-host-lifetime'
 import { holdUnsettledStart } from '../delivery/structured-agent-session-input-selection'
@@ -25,10 +26,10 @@ export function instructionRecoveryFailure(instructionRecovery: AgentSessionInst
 
 /** A ready child still owing its instructions refuses a send: first as timed out, then as pending. */
 export function refuseUnboundInstructions(
-  child: Pick<StructuredAgentSessionProviderChild, 'generation' | 'instructionRecoveryRefused'>
+  child: Pick<StructuredAgentSessionProviderChild, 'generation' | 'instructionBinding'>
 ) {
-  const repeat = child.instructionRecoveryRefused
-  child.instructionRecoveryRefused = true
+  const repeat = child.instructionBinding?.refused
+  child.instructionBinding = { ...child.instructionBinding, refused: true }
   return {
     startKey: child.generation,
     cause: { failure: instructionRecoveryFailure(repeat ? 'pending' : 'timeout') }
@@ -193,8 +194,35 @@ export function instructionBindingNeedsAcquisition(
     policy.fence !== child.fence ||
     policy.generation !== child.generation ||
     policy.anchor !== record.providerHandleChain.at(-1)?.linkId ||
-    child.instructionAccount === undefined ||
-    policy.scope !== agentSessionInstructionScope(record, child.instructionAccount) ||
+    child.instructionBinding?.account === undefined ||
+    policy.scope !== agentSessionInstructionScope(record, child.instructionBinding.account) ||
     deps.turnContext?.instructionsCurrent?.(record) !== true
   )
+}
+
+/** Under the start's lock: a ready child bound to stale instructions closes so this start replaces it. */
+export async function retireStaleInstructionBinding(
+  context: StructuredAgentSessionAttachContext,
+  sessionId: string,
+  lock: StructuredAgentSessionAttachLock
+): Promise<void> {
+  await lock.commit(async () => {
+    const session = context.sessions.get(sessionId)
+    if (instructionBindingNeedsAcquisition(context.deps, sessionId, session?.child)) {
+      deferBotInstructionRetirement(context.deps, sessionId, session)
+    }
+  })
+}
+
+/** A bot chat whose old child is not proven closed still owes its instructions: the refusal says so. */
+export function closingChildRefusal<T extends { ok: false }>(
+  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'isBotHome'>,
+  sessionId: string,
+  closed: T
+): T | (T & { failure: SubmissionRejectionFact }) {
+  const record = deps.store.getRecord(sessionId)
+  const pending =
+    record?.instructionPolicy?.state === 'pending' ||
+    (record?.provider === 'codex' && deps.isBotHome?.(record.location.workspaceId) === true)
+  return pending ? { ...closed, failure: instructionRecoveryFailure('pending') } : closed
 }

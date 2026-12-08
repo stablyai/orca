@@ -84,3 +84,28 @@ export function structuredAgentSessionRetryRow(
   }
   return retryItem
 }
+
+/** Whether a client echo still shows: a retry's echo yields to the journal's row for its lineage. */
+export function structuredAgentSessionRetryEchoShown(
+  entry: { retryOfClientMessageId?: string; phase?: string; queuedAt: number | null },
+  lineages: ReadonlyMap<string, AgentJournalRetryLineage>,
+  journalled: ReadonlySet<string>,
+  hasItem: (id: string) => boolean
+): boolean {
+  const root = entry.retryOfClientMessageId
+  if (!root) {
+    return true
+  }
+  const retry = lineages.get(root)
+  if (retry?.dispatchState === 'accepted') {
+    return false
+  }
+  const rootItem = agentJournalSubmissionKey(root)
+  const retryIsVisible =
+    retry !== undefined && journalled.has(agentJournalSubmissionKey(retry.clientMessageId))
+  return entry.phase === 'unconfirmed'
+    ? retry?.dispatchState !== 'pending' &&
+        (!(retryIsVisible || journalled.has(rootItem)) ||
+          !structuredAgentSessionNewerRejection(retry, entry.queuedAt))
+    : !hasItem(rootItem) && !retryIsVisible
+}

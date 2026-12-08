@@ -13,6 +13,24 @@ const OWNER: AgentJournalMessageItem = {
   role: 'user',
   blocks: [{ type: 'text', text: 'Check the release.' }]
 }
+const AUTOMATION: AgentJournalMessageItem = {
+  ...OWNER,
+  automationRun: {
+    runId: 'run-1',
+    automation: {
+      id: 'auto-1',
+      name: 'Release check',
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: 'FREQ=DAILY',
+      workspaceId: 'release'
+    },
+    trigger: 'scheduled',
+    instructionsLength: 5
+  }
+}
 
 function home(provider: 'codex' | 'claude') {
   const bot = makeTestBot({ name: 'Release Manager', agent: provider })
@@ -56,7 +74,7 @@ describe('bot instructions for a provider thread opened without them', () => {
       const plan =
         source === 'owner'
           ? await context.plan('release-chat', OWNER)
-          : await context.launchUpdate?.('release-chat')
+          : await context.launchUpdate?.('release-chat', AUTOMATION)
 
       expect
         .soft(plan?.providerInstructions?.text ?? '')
@@ -82,7 +100,7 @@ describe('bot instructions for a provider thread opened without them', () => {
     )
 
     expect(await context.plan('release-chat', OWNER)).toBeNull()
-    expect(await context.launchUpdate?.('release-chat')).toBeNull()
+    expect(await context.launchUpdate?.('release-chat', AUTOMATION)).toBeNull()
   })
 
   it('keeps the Claude resume preamble and receipt-backed turn updates without Codex recovery', async () => {
@@ -92,7 +110,7 @@ describe('bot instructions for a provider thread opened without them', () => {
     expect(instructions).toContain('## Tools')
     expect(instructions).toContain('## Rules')
     const owner = await context.plan('release-chat', OWNER)
-    const automation = await context.launchUpdate?.('release-chat')
+    const automation = await context.launchUpdate?.('release-chat', AUTOMATION)
     expect(owner?.text ?? '').toContain('[Orca rules update:')
     expect(automation?.text ?? '').toContain('[Orca rules update:')
     expect(owner?.providerInstructions).toBeUndefined()

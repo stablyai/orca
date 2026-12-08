@@ -36,7 +36,7 @@ import { structuredAgentSessionUnreadSteers } from './structured-agent-session-u
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import { isAgentSessionContextClear } from '../conversation-context/agent-session-context-clear'
 import {
-  structuredAgentSessionNewerRejection,
+  structuredAgentSessionRetryEchoShown,
   structuredAgentSessionRetryLineages,
   structuredAgentSessionRetryRow
 } from './structured-agent-session-retry-lineage'
@@ -255,24 +255,9 @@ export function projectStructuredAgentSessionMessageRows(
       : conversation
   const uncertainRoots = new Set<string>()
   const echoes = structuredAgentSessionEchoRows(
-    optimistic.filter((entry) => {
-      const root = entry.retryOfClientMessageId
-      if (!root) {
-        return true
-      }
-      const retry = lineages.get(root)
-      if (retry?.dispatchState === 'accepted') {
-        return false
-      }
-      const rootItem = agentJournalSubmissionKey(root)
-      const retryIsVisible =
-        retry !== undefined && journalled.has(agentJournalSubmissionKey(retry.clientMessageId))
-      return entry.phase === 'unconfirmed'
-        ? retry?.dispatchState !== 'pending' &&
-            (!(retryIsVisible || journalled.has(rootItem)) ||
-              !structuredAgentSessionNewerRejection(retry, entry.queuedAt))
-        : !hasItem(rootItem) && !retryIsVisible
-    }),
+    optimistic.filter((entry) =>
+      structuredAgentSessionRetryEchoShown(entry, lineages, journalled, hasItem)
+    ),
     journalled,
     submissionsByItemId,
     uncertainRoots

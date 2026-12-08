@@ -154,7 +154,10 @@ function settleReady(
         })
       )
       if (event.instructionContext) {
-        current.child.instructionAccount = event.instructionContext.account
+        current.child.instructionBinding = {
+          ...current.child.instructionBinding,
+          account: event.instructionContext.account
+        }
       }
       const sourceChild = current.child
       context.runtimeState.startupAttempts.ready(event.sessionId, child)

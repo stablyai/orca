@@ -96,3 +96,17 @@ export async function botSessionInstructions(
   )
   return text
 }
+
+/** Whether a chat's delivered Codex instructions were written for its bot as the bot stands now. */
+export function botInstructionsCurrent(
+  botOfRecord: (record: AgentSessionRecord) => Pick<Bot, 'id' | 'name'> | null
+): (record: AgentSessionRecord) => boolean {
+  return (record) => {
+    const bot = botOfRecord(record)
+    return (
+      bot !== null &&
+      record.instructionPolicy?.botId === bot.id &&
+      record.instructionPolicy.standing === botCodexStandingFingerprint(bot)
+    )
+  }
+}

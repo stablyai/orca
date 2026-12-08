@@ -2,17 +2,11 @@ import type {
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionInstructionBaseline,
-  AgentSessionInstructionPolicy
-} from '../../../../shared/agent-session/agent-session-instruction-policy'
-import { sameInstructionBaseline } from '../../../../shared/agent-session/agent-session-instruction-policy'
-import { agentSessionInstructionScope } from './agent-session-instruction-scope'
 import {
-  recordOpenedInstructionPolicy,
-  priorInstructionComparison,
-  type OpenedInstructionPolicy
-} from './agent-session-opened-instruction-policy'
+  applyAgentSessionInstructionRecordCommand,
+  type AgentSessionInstructionRecordCommand
+} from './agent-session-instruction-record-commands'
+import type { OpenedInstructionPolicy } from './agent-session-opened-instruction-policy'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import { withAcquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
@@ -36,7 +30,7 @@ import {
   releaseUnprovenAgentSessionOwner
 } from '../ownership/agent-session-lease-transitions'
 import {
-  recordAgentSessionProviderHandle,
+  type recordAgentSessionProviderHandle,
   reviseAgentSessionProviderResumePoint
 } from '../ownership/agent-session-provider-handle-transition'
 import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-session-surface-release-transition'
@@ -109,17 +103,7 @@ export type AgentSessionRecordCommand =
       launched?: { key: string; rebuilt: boolean } | null
       instruction?: OpenedInstructionPolicy
     }
-  | {
-      kind: 'instruction-pending'
-      account: string
-      policy: AgentSessionInstructionPolicy
-      priorOperationId?: string
-    }
-  | {
-      kind: 'instruction-baseline'
-      expected: AgentSessionInstructionPolicy
-      baseline: AgentSessionInstructionBaseline
-    }
+  | AgentSessionInstructionRecordCommand
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
@@ -231,51 +215,17 @@ export function applyAgentSessionRecordCommand(
     case 'release-unproven':
       next = releaseUnprovenAgentSessionOwner({ ...command.args, record })
       break
-    case 'provider-handle': {
-      const started = recordAgentSessionProviderHandle({ ...command.args, record })
+    case 'provider-handle':
       next = withOpenedAgentSessionInstructionsKey(
-        command.instruction
-          ? recordOpenedInstructionPolicy(record, started, command.args.link, command.instruction)
-          : started,
+        applyAgentSessionInstructionRecordCommand(record, command),
         command.launched,
         command.args.link
       )
       break
-    }
-    case 'instruction-pending': {
-      const { account, policy, priorOperationId } = command
-      const comparison = policy.comparisonAnchor
-        ? priorInstructionComparison(record, policy)
-        : undefined
-      if (
-        record.lease.runtimeFence !== policy.fence ||
-        agentSessionInstructionScope(record, account) !== policy.scope ||
-        record.instructionPolicy?.operationId !== priorOperationId ||
-        (policy.comparisonAnchor !== undefined &&
-          (comparison?.anchor !== policy.comparisonAnchor ||
-            !sameInstructionBaseline(comparison.baseline, policy.baseline)))
-      ) {
-        throw new Error('agent_session_checkpoint_stale')
-      }
-      next = { ...record, instructionPolicy: { ...policy, state: 'pending' } }
+    case 'instruction-pending':
+    case 'instruction-baseline':
+      next = applyAgentSessionInstructionRecordCommand(record, command)
       break
-    }
-    case 'instruction-baseline': {
-      const { expected, baseline } = command
-      const current = record.instructionPolicy
-      next =
-        current?.state === 'delivered' &&
-        record.lease.runtimeFence === expected.fence &&
-        current.operationId === expected.operationId &&
-        current.generation === expected.generation &&
-        current.scope === expected.scope &&
-        current.fence === expected.fence &&
-        current.anchor === expected.anchor &&
-        !sameInstructionBaseline(current.baseline, baseline)
-          ? { ...record, instructionPolicy: { ...current, baseline } }
-          : record
-      break
-    }
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)
       break

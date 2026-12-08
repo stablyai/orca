@@ -81,9 +81,11 @@ export function withInstructionBaselinePersistence(
     },
     ...(context.launchUpdate
       ? {
-          launchUpdate: async (sessionId: string, held?: string | null) => {
-            const expected = store.getRecord(sessionId)?.instructionPolicy
-            return accepted(sessionId, await context.launchUpdate!(sessionId, held), expected)
+          launchUpdate: async (
+            ...args: Parameters<NonNullable<StructuredAgentSessionTurnContext['launchUpdate']>>
+          ) => {
+            const expected = store.getRecord(args[0])?.instructionPolicy
+            return accepted(args[0], await context.launchUpdate!(...args), expected)
           }
         }
       : {}),
