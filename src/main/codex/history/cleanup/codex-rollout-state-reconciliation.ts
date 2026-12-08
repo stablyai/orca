@@ -69,6 +69,7 @@ export type ReconcileBeforeUnlinkArgs = {
   protectedRoots: readonly ProtectedRoot[]
   isPendingTargetThread?: (threadId: string) => boolean
   shouldDeletePath?: (filePath: string) => Promise<boolean>
+  prepareChildren?: (threadIds: readonly string[]) => Promise<void>
   isChildOpen?: (threadId: string) => Promise<boolean>
   isChildReferenced?: (threadId: string) => Promise<boolean>
   isOpen: () => Promise<boolean>

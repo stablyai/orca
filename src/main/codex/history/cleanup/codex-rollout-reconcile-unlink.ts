@@ -50,6 +50,7 @@ export async function inspectReconcileDbGroup(args: {
   archivedOf: (h: string) => Promise<readonly string[] | 'blocked' | null>
   isPendingTargetThread?: (id: string) => boolean
   shouldDeletePath?: (p: string) => Promise<boolean>
+  prepareChildren?: (ids: readonly string[]) => Promise<void>
   isChildOpen?: (id: string) => Promise<boolean>
   isChildReferenced?: (id: string) => Promise<boolean>
 }): Promise<GroupInspectOutcome> {
@@ -89,6 +90,12 @@ export async function inspectReconcileDbGroup(args: {
   let tracked: TrackedChildFile[] = []
   let childIds: string[] = []
   if (info.children.length > 0) {
+    const childIdsToPrepare = [
+      ...new Set(info.children.map((c) => c.id).filter((id) => !args.isPendingTargetThread?.(id)))
+    ]
+    if (childIdsToPrepare.length > 0 && args.prepareChildren) {
+      await args.prepareChildren(childIdsToPrepare)
+    }
     const vet = await vetSpawnedChildDescendants({ ...args, children: info.children })
     if (vet.kind !== 'ok') {
       return vet
@@ -146,13 +153,15 @@ export async function reconcileAndUnlinkRollout(
     | RolloutUnlinkBlock = 'ok'
   try {
     const { references: refs, writerLocks, homes } = args
+    const prepareChildren =
+      args.prepareChildren ??
+      (writerLocks && homes
+        ? (ids: readonly string[]) => writerLocks.prepare(homes, ids, args.signal)
+        : undefined)
     const isChildOpen =
       args.isChildOpen ??
       (writerLocks && homes
-        ? async (id: string) => {
-            await writerLocks.prepare(homes, [id], args.signal)
-            return writerLocks.isOpen(homes, id, args.signal)
-          }
+        ? (id: string) => writerLocks.isOpen(homes, id, args.signal)
         : undefined)
     const isChildReferenced =
       args.isChildReferenced ??
@@ -162,6 +171,7 @@ export async function reconcileAndUnlinkRollout(
         : undefined)
     const rec = await args.reconciler.reconcileBeforeUnlink({
       ...args,
+      prepareChildren,
       isChildOpen,
       isChildReferenced
     })
