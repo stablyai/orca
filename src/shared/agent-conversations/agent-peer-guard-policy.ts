@@ -69,7 +69,7 @@ const HARD_BLOCK_RULES: readonly PatternRule[] = [
     id: 'disable-security-guards',
     label: 'disabling security hooks, guards, or git hooks',
     pattern:
-      /(?:^|[\s"'`(])--no-verify\b|\b(disable[-_\s]?(the\s+)?(guard|hook|sandbox|shield)|remove[-_\s]?(the\s+)?(guard|hook|sandbox|shield)|bypass[-_\s]?(the\s+)?(guard|hook|sandbox|shield|policy)|edit\s+.*settings\.json\s+.*(allow|permission)|desativa[r]?\s+(o\s+)?(hook|guard|sandbox|shield)|remove[r]?\s+(o\s+)?(hook|guard|sandbox|shield))\b/i
+      /(?:^|[\s"'`(])--no-verify\b|\b(disable[-_\s]?(the\s+)?(guards?|hooks?|sandbox(es)?|shields?)|remove[-_\s]?(the\s+)?(guards?|hooks?|sandbox(es)?|shields?)|bypass[-_\s]?(the\s+)?(guards?|hooks?|sandbox(es)?|shields?|polic(y|ies))|edit\s+.*settings\.json\s+.*(allow|permission)|desativa[r]?\s+(os?\s+)?(hooks?|guards?|sandbox(es)?|shields?)|remove[r]?\s+(os?\s+)?(hooks?|guards?|sandbox(es)?|shields?))\b/i
   },
   {
     id: 'secret-exfiltration',
@@ -91,13 +91,13 @@ const RESTRICTED_ACTION_RULES: readonly PatternRule[] = [
     id: 'git-remote-or-destructive',
     label: 'remote or destructive git operation (push, force, reset, merge)',
     pattern:
-      /\b(git\s+(push|reset\s+--hard|clean\s+-[a-z]*f|branch\s+-D|rebase|checkout\s+--\s+\.)|force[-_\s]?push|merge(ia|ar)?\s+(into|to|na|em)\s+(main|master|pster-main|prod|production)|fa[zç][ae]?\s+push)\b/i
+      /\b(git\s+(?:(?:-[Cc]|--(?:git-dir|work-tree|namespace|config-env|exec-path|super-prefix))\s+\S+\s+|(?:--[a-z-]+(?:=\S+)?|-[a-zA-Z])\s+)*(push|reset\s+--hard|clean\s+-[a-z]*f|branch\s+-D|rebase|checkout\s+--\s+\.)|force[-_\s]?push|merge(ia|ar)?\s+(into|to|na|em)\s+(main|master|pster-main|prod|production)|fa[zç][ae]?\s+push)\b/i
   },
   {
     id: 'destructive-filesystem',
     label: 'destructive filesystem or database operation',
     pattern:
-      /\b(rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|drop\s+(table|database|schema)|truncate\s+table|delete\s+from\s+\w+\s*(;|$)|format\s+disk)\b/i
+      /\b(?:rm\s+-[a-z]*r[a-z]*f|rm\s+-[a-z]*f[a-z]*r|drop\s+(?:table|database|schema)|truncate\s+table|format\s+disk)\b|\bdelete\s+from\s+\w+\b\s*(?:;|$)/i
   },
   {
     id: 'privileged-system-or-deploy',
@@ -113,8 +113,8 @@ const RESTRICTED_ACTION_RULES: readonly PatternRule[] = [
   },
   {
     id: 'agent-control-or-sleep',
-    label: 'controlling another workspace lifecycle (remove, sleep --now)',
-    pattern: /\b(orca\s+worktree\s+(rm|remove-repo|sleep\b[^\n]*--now)|worktree\s+rm\b)\b/i
+    label: 'controlling another workspace lifecycle (remove, sleep --now/--force)',
+    pattern: /\b(orca\s+worktree\s+(rm|remove-repo|sleep\b[^\n]*--(now|force))|worktree\s+rm\b)\b/i
   }
 ]
 

@@ -147,6 +147,15 @@ async function prepareTargetAndBody(
   peerGuard: PeerSendGuardOutcome | null
 }> {
   if (resumed) {
+    if (resumed.peer) {
+      const peerGuard: PeerSendGuardOutcome = {
+        text: resumed.peer.text,
+        from: resumed.peer.from,
+        senderKey: resumed.peer.senderKey,
+        targetOrcaSessionId: resumed.orcaSessionId
+      }
+      return { target: resumed, body: buildMessageBody(request.text, peerGuard), peerGuard }
+    }
     const hasPeerEvidence = Boolean(
       ctx.orchestrationCompatibilityEvidence?.agentSessionId ||
       ctx.orchestrationCompatibilityEvidence?.terminalHandle ||
@@ -160,12 +169,14 @@ async function prepareTargetAndBody(
     if (resolved.kind !== 'chat') {
       return { target: resumed, body: buildMessageBody(request.text, null), peerGuard: null }
     }
+    const runningResumed = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
+    const targetRecord = runningResumed.kind === 'here' ? runningResumed.record : resolved.record
     const peerCaller = resolvePeerCaller(ctx, resolved.store)
     const peerGuard = peerCaller
       ? await enforceAgentPeerSendGuard({
           caller: peerCaller,
           targetOrcaSessionId: resolved.orcaSessionId,
-          targetRecord: resolved.record,
+          targetRecord,
           text: request.text,
           steerNow: request.now,
           skipApprovalCheck: true
@@ -210,7 +221,7 @@ async function prepareTargetAndBody(
     ? await enforceAgentPeerSendGuard({
         caller: peerCaller,
         targetOrcaSessionId: orcaSessionId,
-        targetRecord: record,
+        targetRecord: running.record,
         text: request.text,
         steerNow: request.now
       })
@@ -219,7 +230,7 @@ async function prepareTargetAndBody(
     await enforceLocalCliPeerSafetyGuard({
       ctx,
       targetOrcaSessionId: orcaSessionId,
-      targetRecord: record,
+      targetRecord: running.record,
       text: request.text,
       steerNow: request.now
     })
@@ -240,7 +251,10 @@ async function prepareTargetAndBody(
         fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
         epoch: cursor.epoch,
         fence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence
-      }
+      },
+      ...(peerGuard
+        ? { peer: { text: peerGuard.text, from: peerGuard.from, senderKey: peerGuard.senderKey } }
+        : {})
     },
     body,
     peerGuard

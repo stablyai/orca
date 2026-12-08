@@ -45,9 +45,10 @@ function projectKeyOf(workspaceId: string | null | undefined): string | null {
   return separator > 0 ? workspaceId.slice(0, separator) : workspaceId
 }
 
-/** Detects whether an RPC call originated from another AI agent (chat, terminal, or paired agent).
- *  Unidentified `local-cli` calls (human terminal or env-stripped process) are checked separately
- *  by `enforceLocalCliPeerSafetyGuard` so human CLI usage keeps working while escalation stays blocked. */
+/** Detects whether an RPC call originated from an Orca agent chat, terminal pane, or paired agent.
+ *  An Orca terminal pane cannot reliably separate a person from an agent running in that pane, so
+ *  pane-scoped callers stay on the peer guard path; external `local-cli` calls without Orca pane
+ *  or session identity go to `enforceLocalCliPeerSafetyGuard`. */
 export function resolvePeerCaller(
   ctx: RpcContext,
   store: AgentSessionRecordReader
@@ -104,8 +105,8 @@ export function resolvePeerCaller(
   }
 
   if (terminalHandle || paneKey) {
-    const address = terminalHandle ?? paneKey ?? 'terminal-agent'
-    const senderLabel = 'Terminal agent'
+    const address = terminalHandle ?? paneKey ?? 'terminal-pane'
+    const senderLabel = terminalHandle ? 'Terminal agent' : 'Terminal pane'
     let terminalWorktreeId: string | null = null
     try {
       terminalWorktreeId =

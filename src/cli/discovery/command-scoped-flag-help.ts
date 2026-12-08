@@ -194,7 +194,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     unpin: '--unpin                Unpin the workspace from the top of the sidebar'
   },
   'worktree sleep': {
-    now: '--now                  Sleep immediately without waiting for the current agent turn to finish'
+    now: '--now                  Sleep immediately without waiting for the current agent turn to finish',
+    force:
+      '--force                Sleep even if another agent in the workspace is currently working'
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',

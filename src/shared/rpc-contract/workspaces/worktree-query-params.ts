@@ -159,7 +159,8 @@ export const WorktreeSleepAfterCallerTurn = lazyZodSchema(() =>
 export const WorktreeSleepParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
     markChatsAsleep: z.boolean().optional(),
-    afterCallerTurn: WorktreeSleepAfterCallerTurn.optional()
+    afterCallerTurn: WorktreeSleepAfterCallerTurn.optional(),
+    force: z.boolean().optional()
   })
 )
 

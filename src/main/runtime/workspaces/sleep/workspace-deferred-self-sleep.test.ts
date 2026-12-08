@@ -110,22 +110,88 @@ describe('WorkspaceDeferredSelfSleep', () => {
       deferred.cancel('repo::/wt')
       expect(listeners.size).toBe(0)
 
-      // Reschedule and transition to done -> sleeps after settle.
+      // Reschedule: an unproven rest transition (transition: null) must NOT trigger sleep.
       deferred.schedule(
         'repo::/wt',
         { kind: 'terminal', paneKey: 'pane-1' },
         { markChatsAsleep: true }
       )
+      phase = 'rest'
+      for (const listener of Array.from(listeners)) {
+        listener({
+          kind: 'moved',
+          paneKey: 'pane-1',
+          from: 'working',
+          to: 'rest',
+          transition: null
+        } as AgentPaneChange)
+      }
+      await vi.advanceTimersByTimeAsync(200)
+      expect(sleepWorktree).not.toHaveBeenCalled()
+
+      // Actual turn-finished transition sleeps after settle.
       phase = 'done'
       for (const listener of Array.from(listeners)) {
         listener({
           kind: 'moved',
           paneKey: 'pane-1',
           from: 'working',
-          to: 'done'
+          to: 'done',
+          transition: 'turn-finished'
         } as AgentPaneChange)
       }
       await vi.advanceTimersByTimeAsync(100)
+      expect(sleepWorktree).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('cancels grace-period sleep when a new turn starts in a resting terminal or idle chat', async () => {
+    vi.useFakeTimers()
+    try {
+      let phase: AgentPhase = 'rest'
+      const listeners = new Set<(change: AgentPaneChange) => void>()
+      const sleepWorktree = vi.fn(async () => undefined)
+      const deferred = new WorkspaceDeferredSelfSleep({
+        getStructuredHost: () => null,
+        agentTransitions: {
+          phaseOf: () => phase,
+          subscribe: (listener) => {
+            listeners.add(listener)
+            return () => listeners.delete(listener)
+          }
+        },
+        sleepWorktree,
+        shellGraceMs: 200
+      })
+
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'terminal', paneKey: 'pane-1' },
+        { markChatsAsleep: true }
+      )
+      phase = 'working'
+      for (const listener of Array.from(listeners)) {
+        listener({
+          kind: 'moved',
+          paneKey: 'pane-1',
+          from: 'rest',
+          to: 'working',
+          transition: 'prompt-submitted'
+        } as AgentPaneChange)
+      }
+      await vi.advanceTimersByTimeAsync(300)
+      expect(sleepWorktree).not.toHaveBeenCalled()
+
+      // No new turn during grace -> sleeps normally.
+      phase = 'rest'
+      deferred.schedule(
+        'repo::/wt',
+        { kind: 'terminal', paneKey: 'pane-1' },
+        { markChatsAsleep: true }
+      )
+      await vi.advanceTimersByTimeAsync(200)
       expect(sleepWorktree).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()

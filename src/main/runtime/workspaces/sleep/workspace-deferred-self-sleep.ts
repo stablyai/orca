@@ -21,7 +21,10 @@ export type DeferredSelfSleepDeps = {
   getStructuredHost: () => DeferredSelfSleepChatHost | null | undefined
   agentTransitions?: Pick<AgentTransitionDetector, 'subscribe'> &
     Partial<Pick<AgentTransitionDetector, 'phaseOf'>>
-  sleepWorktree: (worktreeId: string, opts: { markChatsAsleep: boolean }) => Promise<unknown>
+  sleepWorktree: (
+    worktreeId: string,
+    opts: { markChatsAsleep: boolean; force?: boolean }
+  ) => Promise<unknown>
   chatSettleMs?: number
   terminalSettleMs?: number
   shellGraceMs?: number
@@ -57,7 +60,7 @@ export class WorkspaceDeferredSelfSleep {
   schedule(
     worktreeId: string,
     caller: DeferredSelfSleepCaller,
-    opts: { markChatsAsleep: boolean }
+    opts: { markChatsAsleep: boolean; force?: boolean }
   ): 'after_turn' | 'immediate' {
     this.cancel(worktreeId)
     let active = true
@@ -128,7 +131,26 @@ export class WorkspaceDeferredSelfSleep {
     const settleMs = this.deps.chatSettleMs ?? DEFAULT_CHAT_SETTLE_MS
     const host = this.deps.getStructuredHost()
     if (!host || !isChatInTurn(host.readStatusSummary(sessionId)?.status)) {
-      addTimer(settleMs, fire)
+      if (host) {
+        const subId = `workspace-self-sleep-grace:${++this.nextSubSeq}`
+        const unsubscribe = host.subscribeTurnCompletions({
+          id: subId,
+          emit: (event) => {
+            if (event.type === 'completion' && event.completion.sessionId === sessionId) {
+              cleanup()
+            }
+          }
+        })
+        cleanups.push(unsubscribe)
+      }
+      addTimer(settleMs, () => {
+        const currentHost = this.deps.getStructuredHost()
+        if (currentHost && isChatInTurn(currentHost.readStatusSummary(sessionId)?.status)) {
+          cleanup()
+          return
+        }
+        fire()
+      })
       return
     }
     const subId = `workspace-self-sleep:${++this.nextSubSeq}`
@@ -170,18 +192,36 @@ export class WorkspaceDeferredSelfSleep {
     const transitions = this.deps.agentTransitions
     const phaseOf = transitions?.phaseOf?.bind(transitions)
     if (!paneKey || !transitions || !phaseOf || !isTerminalInTurn(phaseOf(paneKey))) {
-      addTimer(this.deps.shellGraceMs ?? DEFAULT_SHELL_GRACE_MS, fire)
+      if (paneKey && transitions) {
+        const unsubscribe = transitions.subscribe((change: AgentPaneChange) => {
+          if (change.paneKey !== paneKey) {
+            return
+          }
+          if (
+            (change.kind === 'moved' && isTerminalInTurn(change.to)) ||
+            (change.kind === 'observed' && isTerminalInTurn(change.phase))
+          ) {
+            cleanup()
+          }
+        })
+        cleanups.push(unsubscribe)
+      }
+      addTimer(this.deps.shellGraceMs ?? DEFAULT_SHELL_GRACE_MS, () => {
+        if (paneKey && phaseOf && isTerminalInTurn(phaseOf(paneKey))) {
+          cleanup()
+          return
+        }
+        fire()
+      })
       return
     }
     const settleMs = this.deps.terminalSettleMs ?? DEFAULT_TERMINAL_SETTLE_MS
     let turnCompleted = false
     const unsubscribe = transitions.subscribe((change: AgentPaneChange) => {
-      if (
-        turnCompleted ||
-        change.paneKey !== paneKey ||
-        change.kind !== 'moved' ||
-        isTerminalInTurn(change.to)
-      ) {
+      if (turnCompleted || change.paneKey !== paneKey || change.kind !== 'moved') {
+        return
+      }
+      if (change.transition !== 'turn-finished' && change.transition !== 'errored') {
         return
       }
       turnCompleted = true

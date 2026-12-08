@@ -11,6 +11,7 @@ export const WORKTREE_SLEEP_METHOD = defineLayoutWriteMethod({
     runtime.sleepManagedWorktree(params.worktree, {
       replyOnAcceptance: clientKind === 'mobile',
       markChatsAsleep: params.markChatsAsleep !== false,
-      ...(params.afterCallerTurn ? { afterCallerTurn: params.afterCallerTurn } : {})
+      ...(params.afterCallerTurn ? { afterCallerTurn: params.afterCallerTurn } : {}),
+      ...(params.force ? { force: true } : {})
     })
 })

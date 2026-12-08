@@ -71,12 +71,13 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['worktree', 'sleep'],
     summary: 'Put a workspace (its terminals, chats and recipe VM) to sleep',
-    usage: 'orca worktree sleep [--worktree <selector>] [--now] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'now'],
-    booleanFlags: ['now'],
+    usage: 'orca worktree sleep [--worktree <selector>] [--now] [--force] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'now', 'force'],
+    booleanFlags: ['now', 'force'],
     notes: [
       'Omit --worktree locally to sleep the current workspace; with --environment it is required.',
-      'When run from inside the target workspace (chat or terminal), Orca waits for your current turn to finish before putting the workspace to sleep so your final reply reaches the user. Pass --now to sleep right away instead.'
+      'When run from inside the target workspace (chat or terminal), Orca waits for your current turn to finish before putting the workspace to sleep so your final reply reaches the user. Pass --now to sleep right away instead.',
+      'Refuses by default if another agent chat in the workspace is currently working; pass --force to sleep anyway.'
     ],
     examples: [
       'orca worktree sleep --json',

@@ -60,7 +60,6 @@ export type WorkspaceSleepRuntime = {
   wakeWindowHibernatedAgents: (worktreeId: string) => void
 }
 
-/** The paired server's answer, as a call that throws its refusal with the code kept. */
 function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId: string) {
   const call: RemoteWorkspaceCall = async (method, params, timeoutMs) => {
     if (!platform) {
@@ -72,15 +71,12 @@ function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId:
     if (response.ok) {
       return response.result
     }
-    // The code survives, so an older server's method_not_found takes the legacy sleep.
     throw Object.assign(new Error(response.error.message), { code: response.error.code })
   }
   return call
 }
 
-/** A sleep that kept the workspace open, left a chat unconfirmed, or left its VM running. */
 function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
-  // A delete that cancelled the sleep removed the workspace; nothing was kept open.
   return (
     (outcome.failure !== undefined && outcome.failure !== WORKSPACE_DELETED_ERROR) ||
     outcome.chatFailed ||
@@ -99,23 +95,25 @@ export class WorkspaceSleepCoordinator {
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
   sleep(request: WorkspaceSleepRequest, admit?: WorkspaceChatStopAdmission) {
-    for (const { worktreeId } of request.targets) {
-      this.sleepRequests.noteRequested(worktreeId)
-    }
+    request.targets.forEach(({ worktreeId }) => this.sleepRequests.noteRequested(worktreeId))
     return sleepWorkspaces(this.deps(), this.queue(), request, admit)
   }
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean }
+    opts: {
+      replyOnAcceptance?: boolean
+      markChatsAsleep?: boolean
+      admit?: WorkspaceChatStopAdmission
+    }
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const self = { kind: 'self' } as const
-    const sleeping = this.sleep({
-      targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
-      markChatsAsleep: opts.markChatsAsleep !== false
-    }).then((outcomes) => {
-      // The phone cannot report sleep failures, so notify the desktop.
+    const targets = [{ worktreeId, terminalHost: self, chatHosts: [self] }]
+    const sleeping = this.sleep(
+      { targets, markChatsAsleep: opts.markChatsAsleep !== false },
+      opts.admit
+    ).then((outcomes) => {
       for (const outcome of outcomes.filter(needsWindowToast)) {
         this.runtime.notifyWorkspaceSleep({ worktreeId, phase: 'failed', outcome })
       }
@@ -128,7 +126,6 @@ export class WorkspaceSleepCoordinator {
       return { worktreeId }
     }
     const [slept] = await sleeping
-    // An unproven stop is never reported as asleep.
     if (slept?.failure) {
       throw new Error(slept.failure)
     }
@@ -164,7 +161,12 @@ export class WorkspaceSleepCoordinator {
     this.noteReopened(worktreeId)
     const request = platform.acceptWake(worktreeId)
     const run = this.afterVmOperations(worktreeId, () => platform.resumeVm(worktreeId, request))
-    return this.trackVmOperation(worktreeId, { kind: 'wake', settled: run }, run)
+    return trackPendingVmOperation(
+      this.pendingVmOperations,
+      worktreeId,
+      { kind: 'wake', settled: run },
+      run
+    )
   }
 
   /** Runs a VM-destroying operation behind this workspace's running wake or suspend, and ahead of
@@ -212,13 +214,8 @@ export class WorkspaceSleepCoordinator {
    *  opened before its turn. */
   suspendVm(worktreeId: string): Promise<void> {
     const platform = this.runtime.workspaceSleepPlatform
-    if (!platform?.ownsVm(worktreeId)) {
-      return Promise.resolve()
-    }
-    // A second Suspend VM while one is queued or running would rerun the recipe's suspend on a
-    // VM already going to sleep.
     const pending = (this.pendingVmOperations.get(worktreeId) ?? []).at(-1)
-    if (pending?.kind === 'suspend') {
+    if (!platform?.ownsVm(worktreeId) || pending?.kind === 'suspend') {
       return Promise.resolve()
     }
     // Opening the workspace while this waits its turn keeps the VM up, as it does for a Sleep.
@@ -236,7 +233,8 @@ export class WorkspaceSleepCoordinator {
     wanted: () => boolean
   ): Promise<void> {
     const operation: VmOperation = { kind: 'suspend', suspending: false }
-    return this.trackVmOperation(
+    return trackPendingVmOperation(
+      this.pendingVmOperations,
       worktreeId,
       operation,
       this.afterVmOperations(worktreeId, async () => {
@@ -248,17 +246,11 @@ export class WorkspaceSleepCoordinator {
     )
   }
 
-  private trackVmOperation<T>(worktreeId: string, operation: VmOperation, run: Promise<T>) {
-    return trackPendingVmOperation(this.pendingVmOperations, worktreeId, operation, run)
-  }
-
   /** One VM operation at a time per workspace, whether or not lifecycle queueing is on. */
   private afterVmOperations<T>(worktreeId: string, operation: () => Promise<T>): Promise<T> {
     const run = (this.vmOperations.get(worktreeId) ?? Promise.resolve()).then(operation)
-    const settled = run.then(
-      () => {},
-      () => {}
-    )
+    const noop = () => {}
+    const settled = run.then(noop, noop)
     this.vmOperations.set(worktreeId, settled)
     void settled.then(() => {
       if (this.vmOperations.get(worktreeId) === settled) {

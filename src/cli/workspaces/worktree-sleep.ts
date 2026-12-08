@@ -191,6 +191,7 @@ export const WORKTREE_SLEEP_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const immediate = flags.get('now') === true
+    const force = flags.get('force') === true
     const caller = !client.isRemote ? await resolveCallerWorkspace(client, immediate) : undefined
     // Fast-path: when an agent sleeps its own workspace without --worktree, use its session/terminal
     // identity directly so duplicate-cwd workspaces never hit selector_ambiguous or extra RPCs.
@@ -212,7 +213,8 @@ export const WORKTREE_SLEEP_HANDLERS: Record<string, CommandHandler> = {
     }
     const result = await client.call<WorktreeSleepResult>('worktree.sleep', {
       worktree,
-      ...(afterCallerTurn ? { afterCallerTurn } : {})
+      ...(afterCallerTurn ? { afterCallerTurn } : {}),
+      ...(force ? { force: true } : {})
     })
     printResult(result, json, formatWorktreeSleep)
   }
