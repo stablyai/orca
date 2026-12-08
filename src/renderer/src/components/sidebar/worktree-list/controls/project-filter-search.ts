@@ -19,6 +19,6 @@ export function searchProjectEntries(
   return entries.filter(
     (entry) =>
       indexOfRepoSearchText(entry.label, query) !== -1 ||
-      indexOfRepoSearchText(entry.repo.path, query) !== -1
+      entry.paths.some((path) => indexOfRepoSearchText(path, query) !== -1)
   )
 }
