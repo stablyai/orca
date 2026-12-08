@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
@@ -10,6 +11,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { UsageDetailsView } from '../../../../../shared/agent-usage/display/usage-details-view'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UsageDetailsSubContentView } from './UsageDetailsSubContent'
 import { buildAccountRowFromLimits, buildUsageDetailsSection } from './usage-details-model'
@@ -42,6 +44,23 @@ const sampleSection = buildUsageDetailsSection(
       sub: 'Pro',
       active: true,
       limits: codexProvider,
+      isFetching: false,
+      now: NOW
+    }),
+    buildAccountRowFromLimits({
+      id: 'ada',
+      label: 'ada@example.test',
+      sub: 'Pro Max',
+      active: false,
+      limits: {
+        ...codexProvider,
+        weekly: {
+          usedPercent: 42,
+          windowMinutes: 10_080,
+          resetsAt: NOW + 3600 * MIN,
+          resetDescription: null
+        }
+      },
       isFetching: false,
       now: NOW
     })
@@ -109,4 +128,36 @@ export const usageDetailsFooterAtRest = defineFixture({
 export const usageDetailsFooterOpen = defineFixture({
   width: 840,
   render: () => <FooterRowsFixture subOpen={true} />
+})
+
+function ViewSwitchFixture() {
+  const [view, setView] = useState<UsageDetailsView>('ring')
+  return (
+    <TooltipProvider>
+      <div className="p-4">
+        <div
+          data-usage-details-popover
+          className="flex max-h-[min(640px,calc(100vh-4rem))] w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] flex-col overflow-hidden rounded-[10px] border border-border bg-popover shadow-xl"
+        >
+          <UsageDetailsSubContentView
+            sections={[sampleSection]}
+            display="remaining"
+            view={view}
+            onViewChange={setView}
+            readings={{ version: 1, series: {} }}
+            now={NOW}
+            oldestUpdatedAt={NOW - 2 * MIN}
+            canSignIn={() => true}
+            onSignIn={noop}
+            onManageAccounts={noop}
+          />
+        </div>
+      </div>
+    </TooltipProvider>
+  )
+}
+
+export const usageDetailsViewSwitch = defineFixture({
+  width: 600,
+  render: () => <ViewSwitchFixture />
 })

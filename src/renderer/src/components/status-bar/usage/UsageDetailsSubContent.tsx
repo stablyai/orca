@@ -96,12 +96,7 @@ function AgentRingsRow({
   }
 
   return (
-    <div
-      className={cn(
-        'flex flex-wrap justify-center gap-x-6 gap-y-3 pb-2 pt-2.5',
-        view !== 'ring' && 'w-full'
-      )}
-    >
+    <div className="flex w-full flex-wrap justify-center gap-x-6 gap-y-3 pb-2 pt-2.5">
       {section.pools.map((wp) => (
         <UsageDetailsWindowCell
           key={wp.key}
@@ -264,7 +259,7 @@ export function UsageDetailsSubContentView({
                               <TooltipTrigger asChild>
                                 <div
                                   data-usage-details-row={rowKey}
-                                  className="ml-[22px] flex min-h-[34px] items-center gap-2 rounded-md py-1 pl-1 pr-1.5 hover:bg-accent/60"
+                                  className="ml-[14px] flex min-h-[34px] items-center gap-2 rounded-md py-1 pl-1 pr-1.5 hover:bg-accent/60"
                                   onMouseEnter={() =>
                                     setHovered({
                                       provider: section.provider,
@@ -293,13 +288,14 @@ export function UsageDetailsSubContentView({
                                   <span className="flex w-3.5 shrink-0 justify-center">
                                     {account.active ? <Check className="size-3.5" /> : null}
                                   </span>
-                                  {view === 'trend' ? (
-                                    <span
-                                      aria-hidden
-                                      data-usage-account-dot={account.id}
-                                      className={cn('size-2 shrink-0 rounded-full', dotClass)}
-                                    />
-                                  ) : null}
+                                  <span
+                                    aria-hidden
+                                    data-usage-account-dot={account.id}
+                                    className={cn(
+                                      'size-2 shrink-0 rounded-full',
+                                      view === 'trend' ? dotClass : 'invisible'
+                                    )}
+                                  />
                                   <span className="flex min-w-0 flex-1 flex-col">
                                     <span className="truncate">{account.label}</span>
                                     {account.sub ? (
