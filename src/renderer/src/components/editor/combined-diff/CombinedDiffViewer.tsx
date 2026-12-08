@@ -41,6 +41,7 @@ import {
 } from './review-controls/combined-diff-skipped-conflicts'
 import { useCombinedDiffSectionActions } from './review-controls/use-combined-diff-section-actions'
 import { useCombinedDiffViewPreferences } from './review-controls/use-combined-diff-view-preferences'
+import { useCollapseTestSections } from './review-controls/use-collapse-test-sections'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { appStoreActions } from '@/store/actions'
 
@@ -60,6 +61,11 @@ export default function CombinedDiffViewer({
     (settings) => settings?.combinedDiffFileTreeVisibleByDefault
   )
   const diffDefaultView = useAppStoreKey('settings', (settings) => settings?.diffDefaultView)
+  const sidebarHidesTests = useAppStoreKey(
+    'settings',
+    (settings) => settings?.sourceControlHideTestFiles === true
+  )
+  const [treeHidesTests, setTreeHidesTests] = useState(false)
   const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
   const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
   const gitStatusEntries = useAppStoreEntry(
@@ -208,6 +214,7 @@ export default function CombinedDiffViewer({
     },
     [registry.loadSchedulerRef, registry.sectionsRef, restore.scrollAnchorRef]
   )
+  useCollapseTestSections(sidebarHidesTests || treeHidesTests, sections, toggleSection)
 
   const treeNavigation = useCombinedDiffTreeNavigation({
     ensureSectionLoaded,
@@ -381,6 +388,7 @@ export default function CombinedDiffViewer({
           collapsed={preferences.fileTreeCollapsed}
           onCollapsedChange={preferences.setFileTreeCollapsed}
           onNavigate={treeNavigation.handleTreeNavigate}
+          onHideTestFilesChange={setTreeHidesTests}
         />
         <CombinedDiffSectionList
           activeGroupId={activeGroupId}
