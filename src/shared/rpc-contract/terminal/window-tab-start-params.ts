@@ -14,6 +14,7 @@ import type { RuntimeTerminalCreate } from '../../terminal/runtime/runtime-termi
 export const windowTabStartInputParams = () => {
   const tuiAgent = z.string().refine(isTuiAgent)
   return {
+    launchSource: z.string().max(64).optional().catch(undefined),
     /** `agent_started` for this start; main records it once the spawn commits. */
     telemetry: z
       .object({

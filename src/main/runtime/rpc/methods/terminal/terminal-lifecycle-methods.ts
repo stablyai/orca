@@ -6,6 +6,7 @@ import {
 import { bindTerminalToCallingWorker } from '../../../orchestration/workers/lifecycle/worker-created-terminal-owner'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
+import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { notShared, defineMethod } from '../../core'
@@ -64,20 +65,20 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         ) {
           throw new Error('host_not_owned')
         }
+        const source = params.launchSource ?? params.telemetry?.launch_source
         const started = runtime.startWindowTabTerminal(
           params.worktree.slice('id:'.length),
           { tabId: params.tabId, leafId: params.leafId },
           {
             command: params.command,
+            launchSource: callerLaunchSource(context, source),
             ...(params.cwd ? { cwd: params.cwd } : {}),
             ...(params.shell ? { shellOverride: params.shell } : {}),
             startupCommandDelivery: params.startupCommandDelivery,
             env: params.env,
             envToDelete: params.envToDelete,
             ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
+            resumeProviderSession: params.resumeProviderSession,
             ...(params.launchToken ? { launchToken: params.launchToken } : {}),
             ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
             ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
@@ -100,15 +101,14 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             // A CLI command (typed or an agent's) or a window's create is the user's act.
             wslUserAct: true,
             command: params.command,
+            launchSource: callerLaunchSource(context),
             terminalImageViewerSupported: terminalImageViewerSupported(context),
             ...(params.shell ? { shellOverride: params.shell } : {}),
             startupCommandDelivery: params.startupCommandDelivery,
             env: params.env,
             envToDelete: params.envToDelete,
             ...(params.launchConfig ? { launchConfig: params.launchConfig } : {}),
-            ...(params.resumeProviderSession
-              ? { resumeProviderSession: params.resumeProviderSession }
-              : {}),
+            resumeProviderSession: params.resumeProviderSession,
             ...(params.resumeOrigin ? { resumeOrigin: params.resumeOrigin } : {}),
             ...(params.launchToken ? { launchToken: params.launchToken } : {}),
             ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),

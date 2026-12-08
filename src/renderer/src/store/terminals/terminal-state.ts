@@ -93,6 +93,7 @@ export type TerminalState = {
         prompt: string
       }
       showSessionRestoredBanner?: boolean
+      launchSource?: string
       telemetry?: AgentStartedTelemetry
     }
   >

@@ -24,6 +24,8 @@ const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
 /** A paired client's terminal create request. */
 export type MobileTerminalCreateOptions = {
+  launchSource?: string
+  resumeProviderSession?: AgentProviderSessionMetadata
   terminalImageViewerSupported?: boolean
   afterTabId?: string
   sourceChatFork?: { sessionId: string }
@@ -51,6 +53,7 @@ export type MobileTerminalCreateOptions = {
 }
 
 export type OwnedMobileTerminalCreateOptions = {
+  launchSource?: string
   /** A paired client's own create or tab open; without it a stopped WSL distro holds the start. */
   wslUserAct?: true
   command?: string
@@ -114,6 +117,7 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       env?: Record<string, string>
       envToDelete?: string[]
       startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
+      launchSource?: string
       agent?: TuiAgent
       agentPrompt?: string
       launchConfig?: SleepingAgentLaunchConfig

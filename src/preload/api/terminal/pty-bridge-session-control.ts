@@ -78,6 +78,7 @@ export const ptySessionControlApi = {
     spawnIntent?: SpawnIntent
     wslPassiveRestore?: true
     agentLaunch?: AgentPaneLaunchRequest
+    launchSource?: string
     telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
   }): Promise<{
     id: string

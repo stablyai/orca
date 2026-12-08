@@ -254,6 +254,7 @@ export type TerminalActions = {
         prompt: string
       }
       showSessionRestoredBanner?: boolean
+      launchSource?: string
       telemetry?: AgentStartedTelemetry
     }
   ) => void
@@ -282,6 +283,7 @@ export type TerminalActions = {
       prompt: string
     }
     showSessionRestoredBanner?: boolean
+    launchSource?: string
     telemetry?: AgentStartedTelemetry
   } | null
   queueTabIssueCommandSplit: (

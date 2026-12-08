@@ -108,6 +108,10 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
       await this.resolveMobileSessionTerminalCommand(workspace, opts),
       opts.terminalImageViewerSupported
     )
+    const attribution = {
+      launchSource: opts.launchSource,
+      ...(opts.resumeProviderSession ? { resumeProviderSession: opts.resumeProviderSession } : {})
+    }
     this.assertStableReadyGraph(graphEpoch)
     if (opts.signal?.aborted) {
       throw new Error('client_disconnected')
@@ -124,6 +128,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           // The paired client's own create: its user's act.
           wslUserAct: true,
           ...startupCommand,
+          ...attribution,
           ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
           cwd,
           identity: {
@@ -146,6 +151,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         afterTabId,
         {
           wslUserAct: true,
+          ...attribution,
           command: startupCommand.command,
           ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
           cwd,
@@ -202,6 +208,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
           ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
           startupCommandDelivery: startupCommand.startupCommandDelivery,
+          ...attribution,
           source: 'runtime-session',
           activate: opts.activate
         }
@@ -262,6 +269,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           afterTabId,
           {
             wslUserAct: true,
+            ...attribution,
             command: startupCommand.command,
             ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
             cwd,

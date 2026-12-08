@@ -18,7 +18,12 @@ export type WorktreeSetupLaunch = {
   waitForAgentStartup?: boolean
 }
 
-export type WorktreeStartupLaunch = {
+export type AgentLaunchAttribution = {
+  launchSource?: string
+  workerDispatch?: { dispatchId: string; taskId: string }
+}
+
+export type WorktreeStartupLaunch = AgentLaunchAttribution & {
   command: string
   env?: Record<string, string>
   launchConfig?: SleepingAgentLaunchConfig

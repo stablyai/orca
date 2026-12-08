@@ -33,6 +33,7 @@ export type PtyPaneStartup = {
   agentArgsOverride?: string | null
   draftPrompt?: string
   sessionOptions?: Record<string, SessionOptionValue>
+  launchSource?: string
   /** Main emits agent_started only after successful spawn. */
   telemetry?: EventProps<'agent_started'>
   /** Initial prompt-start status for agents that lack native prompt hooks. */

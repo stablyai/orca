@@ -121,6 +121,7 @@ export async function launchFederatedWorkerAgent(args: {
           createdWithAgent: agent,
           startupAgent: agent,
           startupLaunchSource: 'orchestration',
+          startupWorkerDispatch: { dispatchId: params.dispatchId, taskId: params.taskId },
           startupSuppressUpdatePrompt: true,
           ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
           activate: false,
@@ -195,6 +196,7 @@ export async function launchFederatedWorkerAgent(args: {
           // Resolve agent ids through TUI config: cursor is the desktop app, its CLI is cursor-agent.
           startupAgent: agent,
           launchSource: 'orchestration',
+          workerDispatch: { dispatchId: params.dispatchId, taskId: params.taskId },
           suppressStartupUpdatePrompt: true,
           ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
           title: `worker-${params.taskId}`,

@@ -86,6 +86,7 @@ export async function startTerminalWorker(
     worktreeId,
     agent: 'codex',
     taskId: dispatch.task_id,
+    dispatchId: dispatch.id,
     effects: [],
     person: workerTabPerson(r.runtime.bots.list(), dispatch, worktreeId)
   })

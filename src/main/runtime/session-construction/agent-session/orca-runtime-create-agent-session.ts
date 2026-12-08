@@ -45,7 +45,7 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
 
   async createAgentSession(
     request: RuntimeCreateAgentSessionRequest,
-    caller: RuntimeAgentSessionRpcCaller = {}
+    caller: RuntimeAgentSessionRpcCaller & { launchSource?: string } = {}
   ): Promise<RuntimeCreateAgentSessionResult> {
     if (!this.store) {
       throw new Error('runtime_unavailable')
@@ -185,8 +185,8 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
           ...(caller.holder ? { holder: caller.holder } : {}),
           // Only the agent-session RPC reaches here: the caller's own act.
           wslUserAct: true,
-          // No requested surface: the host-planned launch uses unknown.
           startupAgent: request.agent,
+          launchSource: caller.launchSource,
           ...(request.prompt ? { startupPrompt: request.prompt } : {}),
           startupPromptDelivery: request.promptDelivery,
           suppressStartupUpdatePrompt: request.promptDelivery === 'auto-submit',

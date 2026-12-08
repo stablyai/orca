@@ -77,13 +77,15 @@ export function windowTabStartupParams(startup: TabStartup | undefined): Record<
   const viewFacts = startup.initialAgentStatus
     ? { initialAgentStatus: startup.initialAgentStatus }
     : {}
+  const launchSource = startup.launchSource ? { launchSource: startup.launchSource } : {}
   const openCode = openCodeModelStart(startup)
   if (openCode) {
-    return { ...openCode, ...viewFacts }
+    return { ...openCode, ...viewFacts, ...launchSource }
   }
   const draftPaste = startupDraftPaste(startup)
   return {
     ...viewFacts,
+    ...launchSource,
     ...(startup.command ? { command: startup.command } : {}),
     ...(startup.startupCommandDelivery
       ? { startupCommandDelivery: startup.startupCommandDelivery }

@@ -88,6 +88,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   taskId: string
+  dispatchId: string
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
@@ -106,6 +107,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
     launchSource: 'orchestration',
+    workerDispatch: { dispatchId: args.dispatchId, taskId: args.taskId },
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
