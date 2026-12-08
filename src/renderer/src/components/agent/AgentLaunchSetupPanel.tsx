@@ -125,7 +125,7 @@ export function AgentLaunchSetupPanel({
     setModelQuery(query)
     onSearchQueryChange?.(query)
   }
-  const state = useAgentLaunchSetupState(entry, draft, disabled)
+  const state = useAgentLaunchSetupState(entry, draft, disabled, !isSwitcher)
   const { models, currentModel, hasModels, catalogPending, catalogMessage, modelInArguments } =
     state
   const installed = entry.surfaces.length > 0
