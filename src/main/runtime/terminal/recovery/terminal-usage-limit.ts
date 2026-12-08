@@ -270,7 +270,7 @@ export class TerminalUsageLimit {
         return reasonText ? { outcome: 'unmoved', reasonText } : UNMOVED
       }
       await mover.whenIdle(adapter.provider)
-      return moveIfSpent(true)
+      return await moveIfSpent(true)
     } finally {
       mover.unnoteLimitedPane(adapter.provider, paneKey)
     }
