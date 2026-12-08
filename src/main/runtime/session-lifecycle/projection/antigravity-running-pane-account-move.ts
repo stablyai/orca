@@ -149,7 +149,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
         ptyId: pty.ptyId,
         accountId: AGY_HOST_SELECTION.terminalAccountIdForMove(account, change.from)
       })),
-      accountEmails: AGY_HOST_SELECTION.emailsFor([from, change.to, ...off.map((t) => t.account)]),
+      accountEmails: AGY_HOST_SELECTION.labelsFor([from, change.to, ...off.map((t) => t.account)]),
       ...(change.keepRunning ? { keepRunning: true } : {})
     }
     if (change.movesRunningSessions) {

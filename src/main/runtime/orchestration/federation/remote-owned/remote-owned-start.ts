@@ -39,7 +39,7 @@ import {
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
-import { resolveCrossMachineChildParent } from '../cross-machine-child-parent'
+import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
@@ -115,6 +115,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     parent: _parent,
     chatLineage: _chatLineage,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
+    inheritedWorktree: _inheritedWorktree,
     ...options
   } = params
   return options
@@ -161,11 +162,13 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
-  // This caller's workspace is here, so a server's new-child nests under it across machines.
-  const crossStoreParent =
-    params.worktree === 'new-child'
-      ? await resolveCrossMachineChildParent(runtime, params.from, ctx.orchestrationCaller)
-      : undefined
+  // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
+  const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
+    runtime,
+    params.worktree,
+    params.from,
+    ctx.orchestrationCaller
+  )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
@@ -218,7 +221,7 @@ export async function startRemoteOwnedWorker(
       ? { retryOf: params.retryOf, task: task.id }
       : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
     adoptTaskId: task.id,
-    ...(crossStoreParent ? { crossStoreParent } : {}),
+    ...remoteLinkage,
     ...lineage
   }
   let retryWarning = launch.warning
@@ -226,6 +229,7 @@ export async function startRemoteOwnedWorker(
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
       inherited: params.inheritedLaunchPreferences,
+      retryWorktree: params,
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) =>

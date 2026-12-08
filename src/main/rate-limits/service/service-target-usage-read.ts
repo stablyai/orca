@@ -9,10 +9,12 @@ import {
 } from '../../claude-accounts/selection/runtime-selection'
 import type {
   AntigravityTargetUsageRead,
+  ClaudeRateLimitResetResult,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RuntimeTargetUsageProvider,
-  RuntimeTargetUsageRead
+  RuntimeTargetUsageRead,
+  UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   antigravityTargetUsageReadError,
@@ -20,7 +22,8 @@ import {
   raceDeadline,
   resolveNormalizedAntigravityTargetKey
 } from './antigravity-target-usage-read'
-import { RateLimitServiceSwitchUsage } from './service-switch-usage'
+import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { RateLimitServiceAccountRefresh } from './service-account-refresh'
 
 // Why: a hung WSL probe must not pin the renderer's owner usage read forever.
 const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
@@ -30,7 +33,65 @@ const PROVIDERS: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']
 
 type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
-export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceSwitchUsage {
+export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
+  private claudeResetInFlight = false
+  private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
+
+  setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
+    this.selectedHostClaudeAccountIdResolver = resolver
+  }
+
+  async useClaudeResetGrant(
+    options: UseClaudeResetGrantRequest
+  ): Promise<ClaudeRateLimitResetResult> {
+    if (this.publicationStopped || this.claudeResetInFlight) {
+      return { outcome: this.publicationStopped ? 'staleOffer' : 'failed' }
+    }
+    const readSelected = this.selectedHostClaudeAccountIdResolver
+    if (!readSelected) {
+      return { outcome: 'staleOffer' }
+    }
+    const generation = this.claudeFetchGeneration
+    const controller = this.beginFetchCycle()
+    this.claudeResetInFlight = true
+    try {
+      const { executeClaudeResetGrant } =
+        await import('../providers/claude/claude-reset-grant-client')
+      const isStopped = (): boolean => this.publicationStopped || controller.signal.aborted
+      const isChargedAccountActive = (): boolean =>
+        !isStopped() &&
+        this.claudeFetchTarget.runtime === 'host' &&
+        options.accountId === readSelected()
+      const host = { runtime: 'host' as const, wslDistro: null }
+      return await executeClaudeResetGrant({
+        grantId: options.grantId,
+        requestId: options.requestId,
+        signal: controller.signal,
+        isStale: () => !isChargedAccountActive() || this.claudeFetchGeneration !== generation,
+        isStopped,
+        isChargedAccountActive,
+        resolveAuthPreparation: () => this.claudeAuthPreparationResolver?.(host),
+        getCurrentReading: () => this.usageReading('claude'),
+        getNetworkProxySettings: () => this.networkProxySettingsResolver?.(),
+        refreshClaude: () =>
+          isStopped()
+            ? Promise.resolve()
+            : this.fetchClaudeOnly({ force: true, allowDisabled: true }),
+        invalidateChargedAccountCache: () => {
+          this.inactiveClaudeAccountsGeneration += 1
+          const key = options.accountId ?? hostSystemDefaultUsageId('claude', { runtime: 'host' })
+          if (key) {
+            this.inactiveClaudeCache.delete(key)
+          }
+        },
+        getState: () => this.getState()
+      })
+    } finally {
+      this.finishFetchCycle(controller)
+      this.claudeResetInFlight = false
+    }
+  }
+
   /** A WSL distro's selected-account readings; never switches this desktop's fetch target or publishes state (#42644). */
   async readUsageForRuntimeTarget(
     target: RateLimitRuntimeTarget,
@@ -230,7 +291,6 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceSw
             accounts: this.antigravityAccounts
           }),
           recorder: this.antigravityAccountUsageRecorder,
-          accountSwitchingEnabled: this.accountSwitchingEnabled,
           networkProxySettings: this.networkProxySettingsResolver?.()
         },
         flightSignal

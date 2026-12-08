@@ -1,4 +1,5 @@
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
 import {
   hasKnownProvenanceChange,
@@ -104,23 +105,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     this.providerUsageGate.abort(provider)
   }
 
-  protected inactiveReadingApplied(
-    provider: 'claude' | 'codex',
-    accountId: string,
-    reading: ProviderRateLimits,
-    forSwitch: boolean
-  ): void {
-    if (reading.usageMetadata?.readingAccount?.runtime === 'host') {
-      this.notifySwitchUsage(provider)
-    }
-    if (forSwitch) {
-      this.publishAccountUsage(
-        { provider, accountId, rateLimits: reading, isFetching: false },
-        true
-      )
-    }
-  }
-
   protected isCurrentInactiveClaudeAccount(accountId: string): boolean {
     return (this.inactiveClaudeAccountsResolver?.() ?? []).some(
       (account) => account.id === accountId
@@ -133,11 +117,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     )
   }
 
-  protected claudeUsageFetchSignal(signal: AbortSignal, allowDisabled = false): AbortSignal {
-    const signals = [signal, this.claudeUsageAbortController.signal]
-    return AbortSignal.any(
-      allowDisabled ? signals : [...signals, this.providerUsageAbortSignal('claude')]
-    )
+  protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
+    return AbortSignal.any([
+      signal,
+      this.claudeUsageAbortController.signal,
+      this.providerUsageAbortSignal('claude')
+    ])
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {
@@ -195,12 +180,14 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     return this.applyFetchAlongsideLive(fresh, previous, current)
   }
 
+  /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */
   protected hasOutgoingAccountUsage(provider: LiveUsageProvider, accountId: string): boolean {
     const reading = this.state[provider]
-    const source = reading?.usageMetadata?.readingAccount
+    const source =
+      reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      hasUsageWindows(reading) &&
+      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
     )
   }

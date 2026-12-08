@@ -1,7 +1,10 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import {
+  keptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../../shared/worktree/create-types'
 import {
   StructuredSessionTeardownRefusedError,
   type WorktreeRemovalRefusedReply
@@ -62,6 +65,9 @@ export function registerWorktreeRemovalHandlers(
     assertWslMoveRepoWritable(store, repo)
     // Legacy callers omit hostId; the resolved repo supplies removal ownership.
     const removalHostId = getRepoExecutionHostId(repo)
+    if (!args.approvedNestedWorktrees) {
+      context.runtime.assertNoLiveChildWorker(args.worktreeId, removalHostId)
+    }
     const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
     if (pending) {
       return { ...(await pending), catalogVersion: getLocalWorktreeCatalogVersion(repoId) }
@@ -90,7 +96,7 @@ export function registerWorktreeRemovalHandlers(
         : { preserved: [] }
       if (nested.replacementCheckoutAtPath) {
         return {
-          replacementCheckoutAtPath: true as const,
+          ...keptForCheckoutAtPath(nested),
           ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
           catalogVersion: getLocalWorktreeCatalogVersion(repoId)
         }

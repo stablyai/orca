@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { hostAgents } from '../agents/agent-list-rows'
+import { pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
+
+const wsl: MobileRelayHost = {
+  hostId: 'runtime:wsl',
+  label: 'Ubuntu',
+  health: 'available',
+  relay: 'ready',
+  rowChanges: true,
+  installationId: 'install-wsl',
+  wsl: { distro: 'Ubuntu' }
+}
+const agent: RuntimeWorktreeAgentRow = {
+  paneKey: 'pane-1',
+  parentPaneKey: null,
+  state: 'working',
+  agentType: 'claude',
+  prompt: 'p',
+  taskTitle: null,
+  displayName: null,
+  lastAssistantMessage: null,
+  toolName: null,
+  toolInput: null,
+  interrupted: false,
+  stateStartedAt: 1,
+  updatedAt: 1,
+  activity: {
+    listed: true,
+    status: 'working',
+    unread: true,
+    clearable: true,
+    sortAt: 1,
+    title: 'p'
+  }
+}
+const row = (hostId: string, worktreeId: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields Home's projection reads.
+  ({
+    hostId,
+    worktreeId,
+    repoId: 'r',
+    displayName: worktreeId,
+    repo: 'r',
+    branch: 'b',
+    agents: [agent]
+  }) as unknown as Worktree
+const desktop = (agents: HostWorktreeInfo['agents']): HostWorktreeInfo => ({
+  hostId: 'desk',
+  totalWorktrees: 1,
+  activeCount: 1,
+  agents
+})
+
+describe('Home WSL host agents', () => {
+  it('reads a WSL host two desktops relay through the first one only', () => {
+    const picks = pickHomeWslHosts(['desk-a', 'desk-b'], { 'desk-a': [wsl], 'desk-b': [wsl] })
+    expect(picks).toEqual([{ desktopHostId: 'desk-a', host: wsl }])
+  })
+
+  it('lists a WSL host’s agent beside the desktop’s own same-pane agent, labelled, with no read or clear', () => {
+    const own = withWslHostAgents({ desk: desktop([]) }, [], [])
+    const info = withWslHostAgents(
+      {
+        desk: desktop([
+          { worktreeId: 'mine', workspaceName: 'mine', repo: 'r', branch: 'b', agent }
+        ])
+      },
+      [{ desktopHostId: 'desk', host: wsl }],
+      [[row('runtime:wsl', 'theirs')]]
+    )
+    expect(withWslHostAgents(own, [], [])).toBe(own)
+    const rows = hostAgents(
+      { hosts: [{ id: 'desk' }], hostStates: { desk: 'connected' }, worktreeInfo: info, now: 0 },
+      'desk'
+    ).roots
+    expect(rows.map((r) => [r.key, r.entry.executionHost?.label])).toEqual([
+      ['desk:pane-1', undefined],
+      ['desk:runtime:wsl:pane-1', 'Ubuntu']
+    ])
+    expect(rows[1]).toMatchObject({ clearable: false, unread: undefined })
+  })
+
+  it('counts a WSL host’s listed workspaces and active ones on its desktop’s card', () => {
+    const sleeping = { ...row('runtime:wsl', 'idle'), agents: [], status: 'inactive' as const }
+    const archived = { ...row('runtime:wsl', 'old'), isArchived: true }
+    const busy = { ...row('runtime:wsl', 'busy'), status: 'working' as const }
+    const bot = { ...busy, worktreeId: 'bot', botHome: true as const }
+    const info = withWslHostAgents(
+      { desk: desktop([]) },
+      [{ desktopHostId: 'desk', host: wsl }],
+      [[busy, sleeping, archived, bot]]
+    )
+    expect(info.desk).toMatchObject({ totalWorktrees: 3, activeCount: 2 })
+    // An offline desktop's card adds nothing: it keeps the desktop-only counts.
+    const offline = { desk: { ...desktop([]), agents: undefined } }
+    expect(withWslHostAgents(offline, [{ desktopHostId: 'desk', host: wsl }], [[busy]])).toBe(
+      offline
+    )
+  })
+})

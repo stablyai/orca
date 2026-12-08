@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it } from 'vitest'
 import { BotShareDeviceStore } from './bot-share-device-store'
-import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../../../shared/bots/bot-home-of'
 import { withBotShareResolved, type BotShare } from '../../../../../shared/bots/bot-team-shares'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
 
@@ -59,7 +59,7 @@ describe('the share device file', () => {
     const store = new BotShareDeviceStore(
       dir,
       () => true,
-      (grant) => botSharePersonName({ shares: [...shares] }, grant.accountId)
+      (grant) => botShareGivenName({ shares: [...shares] }, grant.accountId)
     )
     await store.add({
       botId: 'bot-1',
@@ -67,7 +67,7 @@ describe('the share device file', () => {
       scope: 'runtime',
       devicePublicKeyB64: key()
     })
-    // An older build requires a string name on every row.
+    // An older build requires a string name on every row; never writes an email to disk.
     const written = () => JSON.parse(readFileSync(path, 'utf-8')).devices[0].name
     expect(written()).toBe('Teammate')
     shares =

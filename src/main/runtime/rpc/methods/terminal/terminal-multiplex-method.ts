@@ -28,6 +28,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
       {
         runtime,
         connectionId,
+        pairedDeviceId,
         sendBinary,
         registerBinaryStreamHandler,
         signal,
@@ -48,6 +49,7 @@ export const TERMINAL_MULTIPLEX_METHODS = [
       const state = {
         runtime,
         connectionId,
+        pairedDeviceId,
         viewer: remoteTerminalViewer(clientId, clientCapabilities),
         sendBinary,
         registerBinaryStreamHandler,

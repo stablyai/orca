@@ -1,6 +1,7 @@
 import { hasBinaryFileExtension } from '../../file-preview/binary-file-extensions'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
+import { indexBacktickRuns } from '../transcript/images/native-chat-sent-image-prompt-markers'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
   return !hasBinaryFileExtension(path) && isChatAttachmentStorePath(path)
@@ -67,25 +68,94 @@ export function chatTextAttachmentName(path: string, pastedText = 'Pasted text')
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
 }
 
-/** Every file a message attaches, of any type: an `@` reference to an absolute file path, outside code. */
-export function nativeChatAttachmentPaths(text: string): string[] {
+const EDGE_BLANK_LINES = /^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$/g
+
+function isAttachmentCardPath(path: string): boolean {
+  return (
+    isChatAttachmentStorePath(path) || (isAbsoluteChatPath(path) && /\.[a-z0-9]{1,10}$/i.test(path))
+  )
+}
+
+function scanAttachmentParts(text: string): ChatAttachmentPart[] | null {
   if (!text.includes('@')) {
-    return []
+    return null
   }
-  // Code quotes `@/alias` imports; blank it so those aren't taken for files.
-  let prose = text.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+  // Code quotes `@/alias` imports; blank fences then code spans so those aren't taken for files.
+  let prose = text
   for (const [start, end] of getMarkdownFenceRanges(text)) {
     prose = prose.slice(0, start) + ' '.repeat(end - start) + prose.slice(end)
   }
-  return [
-    ...new Set(
-      nativeChatTextAttachmentParts(
-        prose,
-        true,
-        (path) =>
-          isChatAttachmentStorePath(path) ||
-          (isAbsoluteChatPath(path) && /\.[a-z0-9]{1,10}$/i.test(path))
-      ).flatMap((part) => (part.path ? [part.path] : []))
-    )
-  ]
+  if (prose.includes('`')) {
+    const runs = indexBacktickRuns(prose)
+    let out = ''
+    let pos = 0
+    for (const { 0: ticks, index } of prose.matchAll(/`+/g)) {
+      const closeEnd = index >= pos ? runs.findClosing(index, ticks.length) : -1
+      if (closeEnd !== -1) {
+        out += prose.slice(pos, index) + ' '.repeat(closeEnd - index)
+        pos = closeEnd
+      }
+    }
+    prose = pos === 0 ? prose : out + prose.slice(pos)
+  }
+  return nativeChatTextAttachmentParts(prose, true, isAttachmentCardPath)
+}
+
+/** Carded attachment paths and the display text with their `@` tokens dropped (single scan). */
+export function nativeChatAttachmentDisplay(text: string): { text: string; paths: string[] } {
+  const parts = scanAttachmentParts(text)
+  if (!parts) {
+    return { text, paths: [] }
+  }
+  const seen = new Set<string>()
+  const touchedLines = new Set<number>()
+  let stripped = ''
+  let offset = 0
+  let line = 0
+  let justDropped = false
+  for (const part of parts) {
+    const nextOffset = offset + part.text.length
+    if (part.path) {
+      seen.add(part.path)
+      touchedLines.add(line)
+      justDropped = true
+    } else {
+      const chunk = text.slice(offset, nextOffset)
+      stripped +=
+        justDropped && (stripped === '' || /[ \t\n]$/.test(stripped))
+          ? chunk.replace(/^[ \t]+/, '')
+          : chunk
+      justDropped = false
+      for (let i = chunk.indexOf('\n'); i !== -1; i = chunk.indexOf('\n', i + 1)) {
+        line += 1
+      }
+    }
+    offset = nextOffset
+  }
+  if (seen.size === 0) {
+    return { text, paths: [] }
+  }
+  const display = stripped
+    .split('\n')
+    .flatMap((entry, index) => {
+      if (!touchedLines.has(index)) {
+        return [entry]
+      }
+      const tidied = entry.replace(/\r$/, '').trim()
+      return tidied ? [tidied] : []
+    })
+    .join('\n')
+    .replace(EDGE_BLANK_LINES, '')
+  return { text: display, paths: [...seen] }
+}
+
+/** Display text with every carded `@` attachment token dropped and surrounding whitespace tidied. */
+export function stripNativeChatAttachmentTokens(text: string): string {
+  return nativeChatAttachmentDisplay(text).text
+}
+
+/** Every file a message attaches, of any type: an `@` reference to an absolute file path, outside code. */
+export function nativeChatAttachmentPaths(text: string): string[] {
+  const parts = scanAttachmentParts(text)
+  return parts ? [...new Set(parts.flatMap((part) => (part.path ? [part.path] : [])))] : []
 }

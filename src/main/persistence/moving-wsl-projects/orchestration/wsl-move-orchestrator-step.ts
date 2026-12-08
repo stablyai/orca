@@ -94,13 +94,21 @@ export async function runWslMoveOrchestratorStep(
     // An unreadable host record proves nothing either way; touch nothing this time.
     return
   }
+  // A choice the user made during the await (a decline, Not now) wins over this stale view.
+  if (changedUnder(record)) {
+    return
+  }
   if (removalPending) {
     commit(applyWslMoveHostRemovalPending(record, now()))
     return
   }
   // The Remove settled: a kept host (the user pressed Connect) resumes; a gone one was declined.
   if (record.state.kind === 'parked' && record.state.reason === 'removal-pending') {
-    record = commit(applyWslMoveHostRemovalSettled(record, await ports.hasHost(distro), now()))
+    const hostKept = await ports.hasHost(distro)
+    if (changedUnder(record)) {
+      return
+    }
+    record = commit(applyWslMoveHostRemovalSettled(record, hostKept, now()))
   }
   // A timer re-check leaves R38 to the triggers, so a deferred move never polls the registry.
   const finished = trigger === 'timer' ? null : readWslMoveFinishedMove(ports, distro)
@@ -116,7 +124,7 @@ export async function runWslMoveOrchestratorStep(
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
   }
-  // Stage 1: only the user starts a move; the checks above (Remove, R38) still run for every wake.
+  // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
   if (trigger !== 'user' && !ports.autoMovesBridgeProjects()) {
     return
   }
@@ -149,7 +157,11 @@ export async function runWslMoveOrchestratorStep(
   const started = record
   // The port re-checks this once it has the window's panes, just before the driver claims the run.
   const fromPreview = wslMoveStartFieldsOf(preview.outcome === 'ready' ? preview : null)
-  const result = await settle(() => ports.start(distro, () => !changedUnder(started), fromPreview))
+  // A wake resuming the user's deferred Retry still starts their move.
+  const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
+  const result = await settle(() =>
+    ports.start(distro, () => !changedUnder(started), fromPreview, initiator)
+  )
   if (!changedUnder(record)) {
     commit(apply(record, result), result)
   }

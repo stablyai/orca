@@ -32,10 +32,35 @@ import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
 
-/** A repeatable flag whose values may also be comma-separated: --to a@x.com,b@x.com --to c@x.com.
- *  Commas inside a quoted name ("Lee, Sam" <s@x.com>) stay. */
-function list(flags: Flags, name: string): string[] {
-  return getRepeatedStringFlag(flags, name).flatMap((value) => splitAddresses(value))
+/** A repeatable flag whose values may also be comma-separated, split by `split`. */
+function splitFlag(flags: Flags, name: string, split: (value: string) => string[]): string[] {
+  return getRepeatedStringFlag(flags, name).flatMap((value) => {
+    const entries = split(value)
+    // An empty list reads as "flag not given", so a draft revision would keep the old recipients.
+    if (entries.length === 0) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--${name} "${value}" doesn't list anything.`
+      )
+    }
+    return entries
+  })
+}
+
+/** Address flags only: --to a@x.com,b@x.com --to c@x.com. Commas inside a quoted name
+ *  ("Lee, Sam" <s@x.com>) stay, and a group (`Team: a@x.com, b@x.com;`) gives its mailboxes. */
+function addressList(flags: Flags, name: string): string[] {
+  return splitFlag(flags, name, splitAddresses)
+}
+
+/** Label names aren't addresses, so a colon (`Work: Urgent`) stays part of the name. */
+function labelList(flags: Flags, name: string): string[] {
+  return splitFlag(flags, name, (value) =>
+    value
+      .split(',')
+      .map((label) => label.trim())
+      .filter(Boolean)
+  )
 }
 
 function optional(flags: Flags, names: string[]): Record<string, string> {
@@ -56,7 +81,7 @@ async function eventFields(flags: Flags, cwd: string) {
     ...googleCallParams(flags),
     ...optional(flags, ['calendar', 'title', 'start', 'end', 'duration', 'tz']),
     ...(body === undefined ? {} : { body }),
-    with: list(flags, 'with'),
+    with: addressList(flags, 'with'),
     ...(on(flags, 'meet') ? { meet: true } : {}),
     notify: !on(flags, 'no-notify')
   }
@@ -95,9 +120,9 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     }
     const params = {
       ...googleCallParams(flags),
-      to: list(flags, 'to'),
-      cc: list(flags, 'cc'),
-      bcc: list(flags, 'bcc'),
+      to: addressList(flags, 'to'),
+      cc: addressList(flags, 'cc'),
+      bcc: addressList(flags, 'bcc'),
       ...optional(flags, ['subject', 'forward', 'draft']),
       ...(getOptionalStringFlag(flags, 'reply-to')
         ? { replyTo: getOptionalStringFlag(flags, 'reply-to') }
@@ -128,7 +153,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'gmail label': (context) =>
     modify(
       context,
-      { add: list(context.flags, 'add'), remove: list(context.flags, 'remove') },
+      { add: labelList(context.flags, 'add'), remove: labelList(context.flags, 'remove') },
       'labelled'
     ),
   'calendar create': async ({ flags, client, json, cwd }) => {
@@ -144,7 +169,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ...(await eventFields(flags, cwd)),
       where: getOptionalStringFlagAllowingEmpty(flags, 'where'),
       ref: getRequiredStringFlag(flags, 'ref'),
-      without: list(flags, 'without'),
+      without: addressList(flags, 'without'),
       ...(on(flags, 'series') ? { series: true } : {})
     })
     printResult(result, json, formatCalendarWrite)
@@ -172,7 +197,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
   'calendar suggest-time': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarSuggestView>(client, 'google.calendar.suggestTime', {
       ...googleCallParams(flags),
-      with: list(flags, 'with'),
+      with: addressList(flags, 'with'),
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })
