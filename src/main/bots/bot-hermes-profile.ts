@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -13,11 +13,13 @@ export function hermesProfileForBotWorkspace(
   if (agent !== 'hermes' || typeof worktree !== 'string') {
     return undefined
   }
+  const folderId = folderIdOfSelector(worktree)
+  if (!folderId) {
+    return undefined
+  }
   return runtime.bots
     .list()
-    .find(
-      (bot) => bot.agent === agent && `id:${folderWorkspaceKey(bot.folderWorkspaceId)}` === worktree
-    )?.hermesProfile
+    .find((bot) => bot.agent === agent && bot.folderWorkspaceId === folderId)?.hermesProfile
 }
 
 export function botChatMatchesAgentAndProfile(
