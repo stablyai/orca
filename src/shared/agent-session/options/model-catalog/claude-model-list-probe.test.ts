@@ -64,4 +64,20 @@ describe('parseClaudeModelList labels', () => {
       ['opus', 'Opus']
     ])
   })
+
+  it('disambiguates further when the alias fallback label is also taken by another listed row', () => {
+    const rows = parseClaudeModelList(
+      listing([
+        { value: 'custom-opus', displayName: 'Opus' },
+        { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
+        { value: 'opus', displayName: 'Opus 5.5', resolvedModel: 'claude-opus-5' }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      ['custom-opus', 'Opus'],
+      ['claude-opus-5-5', 'Opus 5.5'],
+      ['claude-opus-5', 'Opus 5'],
+      ['opus', 'Opus (opus)']
+    ])
+  })
 })

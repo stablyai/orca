@@ -26,9 +26,23 @@ import {
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   createStructuredSessionReachContext,
-  structuredSessionMailReach,
   type StructuredSessionReachContext
 } from '../../orchestration/mailbox/routing/structured-session-mail-address'
+import {
+  botChatForOpen,
+  botChatMailReach,
+  botChatMailReachNow,
+  botChatTakingMail,
+  botChatTakingMailNow,
+  type BotChatMailReach
+} from './bots-chat-reach'
+export {
+  botChatMailReach,
+  botChatMailReachNow,
+  botChatTakingMail,
+  botChatTakingMailNow,
+  type BotChatMailReach
+}
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
@@ -92,7 +106,7 @@ function botNamed(runtime: OrcaRuntimeService, selector: string): Bot {
   return bot
 }
 
-/** Gives a chat that lost its tab (a restart can drop one) its tab back, so its owner can open it. */
+/** Gives a chat that lost its tab (a restart can drop one) or was closed its tab back. */
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
@@ -110,10 +124,10 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     const raw = params.chatId.trim()
     const chatId = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length) : raw
-    const chat = await botChatTakingMail(runtime, bot, chatId)
+    const chat = await botChatForOpen(runtime, bot, chatId)
     if (!chat) {
       throw new InvalidArgumentError(
-        `${bot.name} has no open chat ${chatId}. \`orca bot chats --bot ${bot.name}\` lists them.`
+        `${bot.name} has no chat ${chatId}. \`orca bot chats --bot ${bot.name} --all\` lists them.`
       )
     }
     const provider = readAgentSessionRecordStore()?.getRecord(chat.sessionId)?.provider
@@ -160,20 +174,6 @@ export async function readBotChats(
   return all ? rows : rows.filter((row) => !row.closed)
 }
 
-/** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
- *  it now (a /clear moves it on); null when the bot has no such chat or it was closed. */
-export async function botChatTakingMail(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
-  id: string
-): Promise<{ title: string | null; sessionId: string } | null> {
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  return botChatTakingMailNow(runtime, bot, id)
-}
-
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
 export async function callerBotChat(
   runtime: Pick<
@@ -199,34 +199,6 @@ export async function callerBotChat(
   }
   const live = botChatTakingMailNow(runtime, bot, id)
   return live ? { id, sessionId: live.sessionId } : null
-}
-
-/** Recheck the named chat after an awaited attachment claim, before committing its mail. */
-export function botChatTakingMailNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
-  bot: Pick<Bot, 'folderWorkspaceId'>,
-  id: string
-): { title: string | null; sessionId: string } | null {
-  const store = readAgentSessionRecordStore()
-  const record = store?.getRecord(id)
-  if (!store || !record || !isOrcaSessionId(id)) {
-    return null
-  }
-  const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
-  if (reach.kind !== 'reachable') {
-    return null
-  }
-  const live = reach.session
-  const root = createCanonicalOrcaSessionResolver(store)
-  if (
-    !isOrcaSessionId(live.sessionId) ||
-    root(live.sessionId) !== id ||
-    !botOfHomeWorkspace([bot], live.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, live)
-  ) {
-    return null
-  }
-  return { title: live.conversationName ?? null, sessionId: live.sessionId }
 }
 
 /** `bot list`'s count of a bot's chats, naming the asking one when it is among them. */

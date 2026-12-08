@@ -1,4 +1,3 @@
-import type { WebSessionTabsSyncState } from '../state'
 import {
   hostSessionGroupIdByLocalKey,
   hostSessionTabIdByLocalKey,
@@ -87,10 +86,11 @@ export function recordHostSessionTabIdMapping(
   markHostSessionTabMappingsChanged(args.worktreeId)
 }
 
-export function resolveHostSessionTabIdForWebSessionTab(
-  _state: WebSessionTabsSyncState,
-  args: { environmentId: string; worktreeId: string; tabId: string }
-): string | null {
+export function resolveHostSessionTabIdForWebSessionTab(args: {
+  environmentId: string
+  worktreeId: string
+  tabId: string
+}): string | null {
   return (
     hostSessionTabIdByLocalKey.get(hostSessionTabMappingKey(args)) ??
     // Why: structured create returns canonical identity before its confirming snapshot; an immediate user close must already target that host tab.

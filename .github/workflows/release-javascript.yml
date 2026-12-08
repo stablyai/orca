@@ -102,6 +102,10 @@ jobs:
           fi
           node "$RELEASE_JAVASCRIPT_ARTIFACT" pack
 
+      # Every release package waits for this job; older release refs lack the check.
+      - uses: ./.github/actions/check-mobile-web-session
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('.github/actions/check-mobile-web-session/action.yml') != ''
+
       - uses: actions/upload-artifact@v7
         if: steps.source.outputs.supported == 'true'
         with:

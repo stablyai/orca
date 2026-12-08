@@ -48,3 +48,11 @@ export type RuntimeUploadFileStreamRequest = {
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
 } & SshMutationExpectation
+
+/** Bytes of one file that have reached the runtime, sent to the renderer that started the upload. */
+export type RuntimeUploadProgressEvent = {
+  uploadId: string
+  sentBytes: number
+  totalBytes: number
+  fileSequence?: number
+}

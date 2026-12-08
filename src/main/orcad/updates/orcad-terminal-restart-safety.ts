@@ -4,17 +4,23 @@ import {
   describeDaemonProtocols,
   type OrcadDaemonProtocolFacts
 } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
+import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
+import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { collectOrcadTerminalCensus } from '../diagnostics/orcad-terminal-census'
+import { getOrcadStopTerminalAdmission } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 
 /** Refuse an update that would end a terminal: one running in-process, or one whose daemon the candidate cannot attach. */
 export async function assertOrcadTerminalRestartSafe(options: {
   targetVersion: string
   candidateDaemonProtocol: OrcadDaemonProtocolFacts | null
   hostDaemonProtocols?: readonly number[] | null
-  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+  collectTerminalCensus?: (signal?: AbortSignal) => Promise<OrcadTerminalCensus>
+  /** A wedged daemon answers after its own timeout, which is longer than a host stop may take. */
+  signal?: AbortSignal
 }): Promise<void> {
-  const collectCensus = options.collectTerminalCensus ?? (() => collectOrcadTerminalCensus(0))
-  const census = await collectCensus()
+  const collectCensus =
+    options.collectTerminalCensus ?? ((signal) => collectOrcadTerminalCensus(0, signal))
+  const census = await untilAborted(() => collectCensus(options.signal), options.signal)
   const inProcess = census.inProcessSessions ?? 0
   if (inProcess > 0) {
     throw new Error(
@@ -48,4 +54,77 @@ export async function assertOrcadTerminalRestartSafe(options: {
   if (crossing.state === 'unverifiable') {
     throw new Error(unverifiable)
   }
+}
+
+/** Starts nothing once the host is stopping, and stops waiting when it stops; the wait itself may have no way to be cancelled. */
+export async function untilAborted<T>(
+  start: () => Promise<T>,
+  signal: AbortSignal | undefined
+): Promise<T> {
+  if (!signal) {
+    return start()
+  }
+  signal.throwIfAborted()
+  const aborted = Promise.withResolvers<never>()
+  // The loser of the race must not surface as an unhandled rejection.
+  aborted.promise.catch(() => {})
+  const onAbort = (): void => aborted.reject(signal.reason)
+  // Listening before the work starts: the work itself may be what stops the host.
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    const work = start()
+    work.catch(() => {})
+    return await Promise.race([work, aborted.promise])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+/**
+ * An install's last look before it stops the server: closes terminal admission first, waits for
+ * spawns admitted earlier, then counts against the daemon generations alive now. Returns the
+ * close for the caller to keep until exit; a refusal reopens admission. A host stop ends every
+ * wait and starts no further probe.
+ */
+export async function closeOrcadTerminalAdmissionForRestart(options: {
+  targetVersion: string
+  candidateDaemonProtocol: OrcadDaemonProtocolFacts | null
+  userDataPath: string
+  signal?: AbortSignal
+  collectTerminalCensus?: () => Promise<OrcadTerminalCensus>
+  listDaemonGenerations?: typeof listLiveDaemonGenerations
+}): Promise<{ release: () => void }> {
+  const { signal } = options
+  // Closed before the count: a terminal admitted after it would die with the stop, uncounted.
+  const admission = getOrcadStopTerminalAdmission()
+  if (!admission) {
+    throw new Error('This server is still starting. Try again in a moment.')
+  }
+  const drained = await admission.closeAndCount({ lease: true, signal }, async () => {
+    // Staging's answer is old by now: a daemon generation may have been replaced since.
+    const generations = await untilAborted(
+      () =>
+        (options.listDaemonGenerations ?? listLiveDaemonGenerations)(
+          daemonRuntimeDirFor(options.userDataPath),
+          signal
+        ),
+      signal
+    )
+    if (!generations) {
+      throw new Error(
+        `Cannot verify whether active terminal sessions would survive updating to ${options.targetVersion}. Retry once the terminal daemon is healthy or after closing active terminals.`
+      )
+    }
+    await assertOrcadTerminalRestartSafe({
+      targetVersion: options.targetVersion,
+      candidateDaemonProtocol: options.candidateDaemonProtocol,
+      hostDaemonProtocols: generations.map((generation) => generation.protocolVersion),
+      collectTerminalCensus: options.collectTerminalCensus,
+      signal
+    })
+  })
+  if (!drained.settled) {
+    throw new Error('A terminal is still starting on this server. Try again in a moment.')
+  }
+  return { release: drained.release }
 }

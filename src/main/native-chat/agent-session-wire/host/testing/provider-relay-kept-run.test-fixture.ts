@@ -1,4 +1,3 @@
-import type { TestDaemon } from '../../../../provider-relay/daemon-ownership-journal.test-fixture'
 import { spawn, spawnSync } from 'node:child_process'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../../../../daemon/transport/client/daemon-client-listener-registry'
@@ -34,17 +33,12 @@ export const relay = (
 export function daemon(
   instance: string,
   relays: () => ProviderRelayInfo[] | null | 'busy',
-  requests: string[] = [],
-  /** The daemon process the client reaches, and the socket and token it reaches it by. */
-  at?: TestDaemon
+  requests: string[] = []
 ) {
   const client = {
-    socketPath: at?.socketPath,
-    tokenPath: at?.tokenPath,
-    protocolVersion: at?.protocolVersion,
     getDaemonIdentity: () => ({
       providerRelay: true,
-      pid: at?.pid ?? 1,
+      pid: 1,
       startedAtMs: 1,
       launchNonce: instance
     }),
