@@ -1,6 +1,9 @@
 // A conversation's native chat (structured session): its deliveries, prompts, turns and Stop.
 import { randomUUID } from 'node:crypto'
-import { opensConversationReport } from './external-conversation-turn-opener'
+import {
+  opensConversationOrigin,
+  opensConversationReport
+} from './external-conversation-turn-opener'
 import {
   endedTurn,
   endedTurnAttribution,
@@ -139,8 +142,13 @@ export function runningTurnOpenedByConversationReport(
   sessionId: string,
   link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'> | undefined
 ): boolean {
-  const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
-  return Boolean(opener && link && opensConversationReport(opener.body, link))
+  const work = currentChat(chats)?.publishedWork(sessionId)
+  return Boolean(
+    link &&
+    ((work?.activeTurnOpener && opensConversationReport(work.activeTurnOpener.body, link)) ||
+      (work?.activeTurnOriginOpener &&
+        opensConversationOrigin(work.activeTurnOriginOpener.body, link)))
+  )
 }
 
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took

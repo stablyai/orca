@@ -28,7 +28,8 @@ import {
 } from './claude-background-task-memory'
 import {
   ClaudeBackgroundTaskRowWriter,
-  createClaudeBackgroundTaskTurnOpener
+  createClaudeBackgroundTaskTurnOpener,
+  wakeClaudeTaskNotification
 } from './claude-background-task-row-writer'
 import { observeClaudeBackgroundTaskStart } from './claude-background-task-start'
 import { observeOwnedClaudeBackgroundTaskRoster } from './claude-background-task-roster'
@@ -46,6 +47,8 @@ export type ClaudeBackgroundTaskRowsDeps = {
   rosteredByEarlierRun?: (taskId: string) => boolean
   /** Reopen provider-resumed turns before journaling output so the session reports working. */
   openOutputTurn?: (frame: Record<string, unknown>, observedAt: number) => void
+  resolveTaskNotificationOrigin?: (taskId: string, toolUseId?: string) => string | undefined
+  onTaskNotificationOrigin?: (originTurnItemId: string) => void
   /** The turn a row written now belongs to: the open one, else the conversation. */
   turnScope: () => AgentJournalTurnScope
   onPersistenceFailure?: (error: Error) => void
@@ -96,21 +99,16 @@ export class ClaudeBackgroundTaskRows {
     this.taskInvocations.observe(message)
     this.journaling = { frame: message, observedAt }
     // Claude wakes the lead for any task the lead launched, rowless subagents included; open that turn at the notification, once per frame.
-    const toolUseId =
-      message.subtype === 'task_notification' ? taskAliasId(message.tool_use_id) : undefined
-    const frameId = typeof message.uuid === 'string' ? message.uuid : undefined
-    if (
-      message.type === 'system' &&
-      toolUseId &&
-      this.deps.isForwardedParentTool(toolUseId) &&
-      !(frameId && this.wakeFrames.has(frameId))
-    ) {
-      if (frameId) {
-        this.wakeFrames.set(frameId, true)
-      }
-      const id = canonicalClaudeBackgroundTaskId(message, this.ids)
-      this.openTurn(this.journaling, true, id)()
-    }
+    wakeClaudeTaskNotification(
+      message,
+      this.ids,
+      this.taskInvocations,
+      this.wakeFrames,
+      this.deps.isForwardedParentTool,
+      (id) => this.openTurn(this.journaling, true, id)(),
+      this.deps.resolveTaskNotificationOrigin,
+      this.deps.onTaskNotificationOrigin
+    )
     try {
       return this.observeFrame(message)
     } finally {

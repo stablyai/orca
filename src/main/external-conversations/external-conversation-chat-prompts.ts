@@ -208,8 +208,10 @@ export async function answerChatPrompt(
 export function chatPromptFacts(chats: ConversationChatHost | undefined) {
   return {
     pendingPrompt: (link: ExternalConversationLink) => pendingChatPrompt(currentChat(chats), link),
-    turnOpener: (sessionId: string) =>
-      currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    turnOpener: (sessionId: string) => {
+      const work = currentChat(chats)?.publishedWork(sessionId)
+      return work?.activeTurnOriginOpener ?? work?.activeTurnOpener ?? null
+    },
     turnStartedAt: (sessionId: string) => {
       const item = currentChat(chats)?.publishedWork(sessionId)?.activeTurn?.item
       return item ? (readAgentJournalTurn(item.body)?.startedAt ?? item.observedAt) : null

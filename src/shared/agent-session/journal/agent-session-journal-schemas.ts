@@ -159,17 +159,20 @@ const MessageBody = z.object({
 })
 const MessageMetadata = MessageBody.omit({ blocks: true })
 
+const OptionalNonEmptyString = z.string().min(1).optional()
+
 /** A turn's lifecycle, as the turn item and the legacy status row both carry it. */
 const TurnLifecycleFields = {
   turnId: z.string(),
   state: z.string().min(1),
   // Keep newer verdicts readable; readAgentJournalTurnOutcome maps unplaceable ones to unknown.
   outcome: z.string().min(1).optional(),
-  userItemId: z.string().min(1).optional(),
+  userItemId: OptionalNonEmptyString,
   startedAt: z.number().finite().positive().optional(),
   requestedAt: z.number().finite().positive().optional(),
   completedAt: z.number().finite().positive().optional(),
-  durationMs: z.number().finite().nonnegative().optional()
+  durationMs: z.number().finite().nonnegative().optional(),
+  originTurnItemId: OptionalNonEmptyString
 }
 
 const KnownItemBody = z.discriminatedUnion('kind', [

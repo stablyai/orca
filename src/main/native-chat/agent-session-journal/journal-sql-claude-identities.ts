@@ -43,19 +43,36 @@ export function readJournalDomainClaudeIdentities(
     .all(...prefix)
     .map((row) => String(row.subagent_id))
   // Only items that already name a subagent, each payload read once, so this never walks the journal.
-  const backgroundSubagents = db
-    .prepare(`SELECT DISTINCT json_extract(block.value,'$.id') AS subagent_id
+  const backgroundSubagents: string[] = []
+  const launchTurnByKey = new Map<string, string>()
+  const noteLaunch = (turnItemId: unknown, ...keys: (string | undefined)[]) => {
+    for (const key of turnItemId != null ? keys : []) {
+      if (key) {
+        launchTurnByKey.set(key, String(turnItemId))
+      }
+    }
+  }
+  for (const row of db
+    .prepare(`SELECT json_extract(block.value,'$.id') AS subagent_id,
+      json_extract(block.value,'$.background') AS background,
+      json_extract(block.value,'$.run') AS run_id,
+      item.turn_item_id AS turn_item_id
     FROM (SELECT DISTINCT item_id FROM journal_item_subagent_names
       WHERE session_id=? AND epoch=?) named
     JOIN journal_items item ON item.session_id=? AND item.epoch=? AND item.item_id=named.item_id,
       json_each(item.payload_json,'$.body.blocks') block
     WHERE item.hidden=0 AND json_extract(block.value,'$.type')='subagent'
-      AND json_extract(block.value,'$.background')=1
       AND EXISTS (SELECT 1 FROM journal_item_subagent_names name
         WHERE name.session_id=item.session_id AND name.epoch=item.epoch
           AND name.item_id=item.item_id AND name.subagent_id=json_extract(block.value,'$.id'))`)
-    .all(...prefix, ...prefix)
-    .map((row) => String(row.subagent_id))
+    .all(...prefix, ...prefix)) {
+    const subagentId = String(row.subagent_id)
+    if (Number(row.background) === 1 && !backgroundSubagents.includes(subagentId)) {
+      backgroundSubagents.push(subagentId)
+    }
+    const runId = row.run_id === null ? undefined : String(row.run_id)
+    noteLaunch(row.turn_item_id, subagentId, runId !== subagentId ? runId : undefined)
+  }
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
     .prepare(`SELECT placement_json FROM journal_items
@@ -75,7 +92,7 @@ export function readJournalDomainClaudeIdentities(
   const backgrounds = new Map<string, ClaudeBackgroundTaskIndex>()
   const keyPrefix = agentJournalItemKey(claudeBackgroundTaskIdentity(''))
   for (const row of db
-    .prepare(`SELECT item.item_id, item.placement_json,
+    .prepare(`SELECT item.item_id, item.placement_json, item.turn_item_id,
     json_extract(block.value,'$.taskId') AS task_id,
     json_extract(block.value,'$.parentToolUseId') AS tool_use_id
     FROM journal_items item, json_each(item.payload_json,'$.body.blocks') block
@@ -89,21 +106,39 @@ export function readJournalDomainClaudeIdentities(
       keyPrefix.slice(0, -1) + String.fromCharCode(keyPrefix.charCodeAt(keyPrefix.length - 1) + 1)
     )) {
     const taskId = String(row.task_id)
+    const toolUseId = row.tool_use_id === null ? undefined : String(row.tool_use_id)
     const index = backgrounds.get(taskId) ?? { aliases: new Map() }
     indexClaudeBackgroundTask(
       index,
       String(row.item_id),
       taskId,
-      row.tool_use_id === null ? undefined : String(row.tool_use_id),
+      toolUseId,
       JSON.parse(String(row.placement_json))
     )
     backgrounds.set(taskId, index)
+    noteLaunch(row.turn_item_id, taskId, toolUseId)
   }
+  const readOrigin = launchTurnByKey.size
+    ? db.prepare(
+        `SELECT json_extract(payload_json,'$.body.originTurnItemId') AS origin FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
+      )
+    : null
+  const rootByTurn = new Map<string, string>()
+  const launchOriginByKey: [string, string][] = [...launchTurnByKey].map(([key, turnId]) => {
+    let root = rootByTurn.get(turnId)
+    if (!root) {
+      const origin = readOrigin?.get(...prefix, turnId)?.origin
+      root = typeof origin === 'string' && origin.length > 0 ? origin : turnId
+      rootByTurn.set(turnId, root)
+    }
+    return [key, root]
+  })
   return {
     canonicalByToolUse,
     attemptByAgent,
     subagents,
     backgroundSubagents,
+    launchOriginByKey,
     parents: [...parents].map(([id, runs]) => [id, [...runs]]),
     backgrounds: [...backgrounds].map(([id, index]) => [
       id,

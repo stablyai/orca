@@ -12,6 +12,7 @@ import { journalSqlFailure } from './journal-sql-failure'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { latestStructuredAgentSessionTurn } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionWorkPolicy } from '../agent-session-wire/observations/structured-agent-session-work-policy'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -79,6 +80,7 @@ export function readJournalSqlWorkState(
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
     activeTurn: work.activeTurn(),
     activeTurnOpener: work.activeTurn() ? newestTurnOpener(context) : null,
+    activeTurnOriginOpener: originTurnOpener(context, work.activeTurn()?.item),
     latestTurn: work.publishedLatestTurn(
       latestStructuredAgentSessionTurn(boundary ? [boundary] : [])
     ),
@@ -240,4 +242,23 @@ function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderI
     }
   }
   return null
+}
+
+function originTurnOpener(
+  context: JournalSqlStatusContext,
+  activeTurn: AgentJournalRenderItem | undefined
+): AgentJournalRenderItem | null {
+  const originTurnId = readAgentJournalTurn(activeTurn?.body)?.originTurnItemId
+  const userItemId =
+    originTurnId && readAgentJournalTurn(context.displayed(originTurnId)?.body)?.userItemId
+  if (!userItemId) {
+    return null
+  }
+  const alias = context.scope.db
+    .prepare(
+      `SELECT item_id FROM journal_item_aliases WHERE session_id=? AND epoch=? AND provider_item_id=?`
+    )
+    .get(...context.scope.prefix, userItemId)
+  const opener = context.displayed(alias ? String(alias.item_id) : userItemId)
+  return opener?.body.kind === 'message' && opener.body.role === 'user' ? opener : null
 }

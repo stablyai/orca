@@ -53,7 +53,7 @@ export type ClaudeOpenTurnDeps = {
   turnSuperseded: () => void
   /** Ends what the ending turn left open, at the instant it ended; no later frame will. */
   endOpenWork: (sessionId: string | null, completedAt: number, settles?: boolean) => void
-  onOpen?: () => void
+  onOpen?: (turn: ClaudeCurrentTurn) => void
   /** Fold any throttled mid-turn context reading into this turn's terminal revision. */
   takePendingContextUsage?: (
     identity: AgentJournalItemIdentity
@@ -74,11 +74,7 @@ export class ClaudeOpenTurn {
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
   private steerHandoffEnd: ClaudeTurnEnd | null = null
   private startedSend: ClaudeStartedSend | null = null
-  private readonly opener: (
-    frame: Record<string, unknown>,
-    source: ClaudeTurnSource | null,
-    observedAt: number
-  ) => void
+  private readonly opener: ReturnType<typeof createClaudeTurnOpener>
 
   constructor(private readonly deps: ClaudeOpenTurnDeps) {
     this.opener = createClaudeTurnOpener({
@@ -122,6 +118,9 @@ export class ClaudeOpenTurn {
     return this.current?.userItemId ?? null
   }
 
+  noteTaskNotificationOrigin = (originTurnItemId: string | undefined): void =>
+    this.opener.noteOrigin(originTurnItemId)
+
   get isOpen(): boolean {
     return this.current !== null
   }
@@ -142,6 +141,9 @@ export class ClaudeOpenTurn {
   /** Reset per frame so send ownership cannot leak into later frames. */
   observeStartedSend(send: ClaudeStartedSend | null): void {
     this.startedSend = send
+    if (send) {
+      this.opener.clearOrigin()
+    }
   }
 
   /** Stop or idle before the steer runs ends the turn as that step ended, not as completed. */
@@ -186,9 +188,10 @@ export class ClaudeOpenTurn {
   }
 
   private startTurn(turn: ClaudeCurrentTurn, observedAt: number): void {
+    this.opener.clearOrigin()
     this.steerHandoffEnd = null
     this.usageLimitEvidence = null
-    this.deps.onOpen?.()
+    this.deps.onOpen?.(turn)
     if (this.current) {
       this.deps.turnSuperseded()
       this.deps.endOpenWork(this.current.sessionId, observedAt)
@@ -224,7 +227,7 @@ export class ClaudeOpenTurn {
     source: ClaudeTurnSource | null,
     observedAt: number
   ): void {
-    this.opener(frame, source, observedAt)
+    this.opener.ensureOpen(frame, source, observedAt)
   }
 
   /** Settle activity and context facts in the same turn revision. */
@@ -239,6 +242,7 @@ export class ClaudeOpenTurn {
       held && settled.outcome === undefined && settled.state === 'completed'
         ? { state: held.state, outcome: held.outcome, completedAt: settled.completedAt }
         : settled
+    this.opener.clearOrigin()
     this.steerHandoffEnd = null
     const quotaEnd = (ending: ClaudeTurnEnd) =>
       this.current !== null &&

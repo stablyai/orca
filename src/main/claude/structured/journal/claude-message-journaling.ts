@@ -204,7 +204,10 @@ export function journalClaudeMessage(
     if (envelope.parentToolUseId) {
       ctx.toolOrigins.recordChildOwned(tool.id, envelope.parentToolUseId)
     } else {
-      ctx.toolOrigins.recordTopLevel(tool.id)
+      ctx.toolOrigins.recordTopLevel(
+        tool.id,
+        ctx.turn.identity ? agentJournalItemKey(ctx.turn.identity) : undefined
+      )
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
     const toolBody = claudeToolBody({ tool })

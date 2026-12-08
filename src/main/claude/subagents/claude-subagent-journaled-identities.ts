@@ -10,6 +10,7 @@ import { namedSubagents } from '../../../shared/native-chat/transcript/subagents
 import type { JournalItemLinkageVisitor } from '../../native-chat/agent-session-journal/journal-store-contracts'
 import { isBoundedClaudeTaskId } from '../background-tasks/claude-background-task-frames'
 import type { JournalThreadGoalSource } from '../../native-chat/agent-session-journal/projection/journal-thread-goal-source'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 
 type Reading = {
   canonicalByToolUse: Map<string, string>
@@ -20,6 +21,8 @@ type Reading = {
   subagents: Set<string>
   /** Subagents told to outlive their turn; the rest ran in the foreground. */
   backgroundSubagents: Set<string>
+  /** Task/tool id -> launching turn item id (or root origin turn item id). */
+  launchOriginByKey: Map<string, string>
 }
 
 /** The saved facts a Claude acquisition reads in one observation, before translating. */
@@ -40,6 +43,7 @@ export type ClaudeJournalSnapshot = {
   ][]
   subagents: string[]
   backgroundSubagents?: string[]
+  launchOriginByKey?: [key: string, originTurnItemId: string][]
   threadGoal: JournalThreadGoalSource
 }
 
@@ -88,6 +92,7 @@ export function readClaudeJournalSnapshot(journal: ClaudeLinkageJournal): Claude
     ]),
     subagents: [...reading.subagents],
     backgroundSubagents: [...reading.backgroundSubagents],
+    launchOriginByKey: [...reading.launchOriginByKey],
     threadGoal: journal.threadGoalSource()
   }
 }
@@ -135,6 +140,11 @@ export class ClaudeJournaledSubagents {
   isBackgroundSubagent = (taskId: string): boolean =>
     this.read()?.backgroundSubagents.has(taskId) === true
 
+  launchOrigin = (taskId?: string, toolUseId?: string): string | undefined => {
+    const map = this.read()?.launchOriginByKey
+    return (toolUseId ? map?.get(toolUseId) : undefined) ?? (taskId ? map?.get(taskId) : undefined)
+  }
+
   /** Dereference the acquisition's current snapshot; a replacement swaps it whole. */
   private read(): Reading | null {
     const snapshot = this.current()
@@ -157,7 +167,8 @@ export class ClaudeJournaledSubagents {
           ])
         ),
         subagents: new Set(snapshot.subagents),
-        backgroundSubagents: new Set(snapshot.backgroundSubagents ?? [])
+        backgroundSubagents: new Set(snapshot.backgroundSubagents ?? []),
+        launchOriginByKey: new Map(snapshot.launchOriginByKey ?? [])
       }
     }
     return this.reading
@@ -172,9 +183,32 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
     latestParent: new Map(),
     backgrounds: new Map(),
     subagents: new Set(),
-    backgroundSubagents: new Set()
+    backgroundSubagents: new Set(),
+    launchOriginByKey: new Map()
+  }
+  const turnOrigins = new Map<string, string>()
+  const recordLaunch = (turnItemId: string | undefined, ...keys: (string | undefined)[]) => {
+    const root = turnItemId ? (turnOrigins.get(turnItemId) ?? turnItemId) : undefined
+    for (const key of root ? keys : []) {
+      if (root && key) {
+        reading.launchOriginByKey.set(key, root)
+      }
+    }
   }
   journal.visitItemsWithLinkage((itemId, _sequence, body, linkage) => {
+    const turnItemId =
+      linkage.agentId === undefined && linkage.turnScope?.kind === 'turn'
+        ? linkage.turnScope.turnItemId
+        : undefined
+    if (linkage.agentId === undefined) {
+      const origin = readAgentJournalTurn(body)?.originTurnItemId
+      if (origin) {
+        turnOrigins.set(itemId, turnOrigins.get(origin) ?? origin)
+      }
+      if (body.kind === 'tool-call' && body.callId) {
+        recordLaunch(turnItemId, body.callId)
+      }
+    }
     if (linkage.agentId !== undefined && linkage.producerKind === 'agent') {
       const parents = reading.parents.get(linkage.agentId) ?? new Map()
       parents.delete(linkage.providerParentRef)
@@ -187,6 +221,7 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
         const index = reading.backgrounds.get(block.taskId) ?? { aliases: new Map() }
         indexClaudeBackgroundTask(index, itemId, block.taskId, block.parentToolUseId, linkage)
         reading.backgrounds.set(block.taskId, index)
+        recordLaunch(turnItemId, block.taskId, block.parentToolUseId)
       }
     }
     readAgentRow(reading, linkage)
@@ -207,6 +242,9 @@ function read(journal: Pick<ClaudeLinkageJournal, 'visitItemsWithLinkage'>): Rea
           !reading.canonicalByToolUse.has(block.run)
         ) {
           reading.canonicalByToolUse.set(block.run, block.id)
+        }
+        if (block.type === 'subagent') {
+          recordLaunch(turnItemId, block.id, block.run !== block.id ? block.run : undefined)
         }
       }
     }

@@ -5,7 +5,7 @@ import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
 import { conversationPane } from './external-conversation-types'
-import { opensConversationReport, reportClaimMatches } from './external-conversation-turn-opener'
+import { resolveOriginTurnEnd } from './external-conversation-turn-opener'
 import { turnLeave } from './external-conversation-thread-leaves'
 import { ToldWorkLinks } from './external-conversation-told-work-links'
 import { ConversationWorkers } from './external-conversation-workers'
@@ -15,10 +15,8 @@ import {
   endAdoptedTurn,
   endMirroredTurn,
   endRepliedTurn,
-  legacyTurnWords,
   readOnce,
   turnFailure,
-  turnReply,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
 
@@ -298,9 +296,8 @@ export class ChatTurns {
       const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
       // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
       // request) woke the chat, so the answer goes back there; other mail is answered in Orca.
-      const opener = turn.opener ?? turn.latestOpener
-      const reported =
-        origin === 'local' && !shared && opensConversationReport(opener?.body, linked.link)
+      const originEnd = resolveOriginTurnEnd(turn, linked.link, origin, paneKey, ended, news.at)
+      const { reported } = originEnd
       const fill = this.deps.replyFill?.()
       const liveLink = () => this.deps.linkedFor(paneKey)?.link
       const reportLink = reported ? liveLink : undefined
@@ -308,7 +305,7 @@ export class ChatTurns {
       if (replied === 'told') {
         return
       }
-      const words = legacyTurnWords(turn, linked.link, replied, turnReply(linked.link, turn))
+      const words = originEnd.words(replied)
       if (!heard && !reported) {
         // Only a turn adopted for a prompt before a restart or watch gap ends here.
         if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
@@ -319,7 +316,7 @@ export class ChatTurns {
       }
       const [workLinks] = await Promise.all([links(), this.workers.check(paneKey, 'turn-ended')])
       // Check both captured destination and live link synchronously right before emitting.
-      if (!live() || !reportClaimMatches(opener, linked.link, liveLink())) {
+      if (!live() || !originEnd.matches(liveLink())) {
         return live() ? end.leave.settle() : undefined
       }
       // Owner words steered in and posted to the thread go before the answer.

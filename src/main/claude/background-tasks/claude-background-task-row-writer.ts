@@ -1,6 +1,14 @@
-import { CLAUDE_BACKGROUND_TASK_SILENT_REFRESH_SUBTYPES } from './claude-background-task-frames'
+import {
+  CLAUDE_BACKGROUND_TASK_SILENT_REFRESH_SUBTYPES,
+  taskAliasId
+} from './claude-background-task-frames'
 import type { ClaudeTaskInvocations } from './claude-task-invocations'
-import { claudeBackgroundTaskToolUseId } from './claude-background-task-row-lifecycle'
+import {
+  canonicalClaudeBackgroundTaskId,
+  claudeBackgroundTaskToolUseId
+} from './claude-background-task-row-lifecycle'
+import type { BoundedMap } from '../../../shared/collections/bounded-map'
+import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   StructuredAgentSessionEventSink,
@@ -121,5 +129,42 @@ export function createClaudeBackgroundTaskTurnOpener(
         openOutputTurn?.(journaling.frame, journaling.observedAt)
       }
     }
+  }
+}
+
+export function wakeClaudeTaskNotification(
+  message: Record<string, unknown>,
+  ids: ClaudeSubagentIds,
+  invocations: ClaudeTaskInvocations,
+  wakeFrames: BoundedMap<string, true>,
+  isForwardedParentTool: (toolUseId: string) => boolean,
+  open: (id: string | null) => void,
+  resolveOrigin?: (taskId: string, toolUseId?: string) => string | undefined,
+  onOrigin?: (originTurnItemId: string) => void
+): void {
+  const frameId = typeof message.uuid === 'string' ? message.uuid : undefined
+  if (
+    message.type !== 'system' ||
+    message.subtype !== 'task_notification' ||
+    (frameId && wakeFrames.has(frameId))
+  ) {
+    return
+  }
+  const id = canonicalClaudeBackgroundTaskId(message, ids)
+  const toolUseId =
+    taskAliasId(message.tool_use_id) ??
+    (id !== null ? (invocations.get(id)?.toolUseId ?? invocations.savedLaunch(id)) : undefined)
+  const originTurn =
+    id !== null && invocations.parentOf(id, toolUseId) === undefined
+      ? resolveOrigin?.(id, toolUseId)
+      : undefined
+  if ((toolUseId !== undefined && isForwardedParentTool(toolUseId)) || originTurn) {
+    if (frameId) {
+      wakeFrames.set(frameId, true)
+    }
+    if (originTurn) {
+      onOrigin?.(originTurn)
+    }
+    open(id)
   }
 }

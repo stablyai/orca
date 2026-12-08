@@ -10,6 +10,10 @@ import type { AgentSessionJournalReads } from '../native-chat/agent-session-jour
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { connectorPostAttempts } from './connector-post-attempts'
+import type { EndedChatTurn } from './external-conversation-ended-turn'
+import { legacyTurnWords, turnReply, type RepliedTurnEnd } from './external-conversation-turn-ends'
 
 /** Resolve the completed request's persisted opener, never a newer turn or a joined delivery. */
 /** The ended turn's own row: its lifecycle record, or the item the turn id names. */
@@ -118,12 +122,90 @@ export function reportClaimMatches(
 /** Whether a message opens a report turn (or a continuation of one) for this non-home thread link. */
 export function opensConversationReport(
   body: AgentJournalRenderItem['body'] | undefined,
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'>
+  link: { source: string; externalId: string; bot?: ExternalConversationLink['bot'] }
 ): boolean {
   if (link.bot?.kind === 'bot-chat' || !body) {
     return false
   }
   return isConversationReport(body) || claimsConversationReport(body, link)
+}
+
+/** Whether a background task's launching-turn opener belonged to this non-home connector thread. */
+export function opensConversationOrigin(
+  body: AgentJournalRenderItem['body'] | undefined,
+  link: { source: string; externalId: string; bot?: ExternalConversationLink['bot'] }
+): boolean {
+  if (link.bot?.kind === 'bot-chat' || body?.kind !== 'message') {
+    return false
+  }
+  const same = (c: { source: string; externalId: string } | undefined) =>
+    c?.source === link.source && c.externalId === link.externalId
+  const named = Boolean(
+    body.connectorConversation ||
+    body.connectorDelivery?.conversation ||
+    body.connectorClaim?.origin.length
+  )
+  return (
+    same(body.connectorConversation) ||
+    same(body.connectorDelivery?.conversation) ||
+    Boolean(body.connectorClaim?.origin.some((s) => same(s.conversation))) ||
+    (!link.bot && !named && body.origin === 'connector') ||
+    opensConversationReport(body, link)
+  )
+}
+
+/** Background-origin follow-up status, reply words, and live-link claim check for an ended turn. */
+export function resolveOriginTurnEnd(
+  turn: EndedChatTurn,
+  link: ExternalConversationLink,
+  origin: 'delivery' | 'local',
+  paneKey: string,
+  ended: { turnId: number | null; at: number },
+  at: number
+): {
+  reported: boolean
+  words: (replied: Exclude<RepliedTurnEnd, 'told'>) => string | null
+  matches: (current?: ExternalConversationLink) => boolean
+} {
+  const opener = turn.opener ?? turn.latestOpener
+  const matched =
+    origin === 'local' &&
+    link.bot?.kind !== 'bot-chat' &&
+    opensConversationOrigin(turn.originOpener?.body, link)
+  const originReported = matched && !turn.turnHasLocalSteer
+  if (originReported && ended.turnId === null) {
+    ended.turnId = turn.turnStartedAt ?? at
+  }
+  const reported =
+    originReported ||
+    (origin === 'local' &&
+      link.bot?.kind !== 'bot-chat' &&
+      opensConversationReport(opener?.body, link))
+  return {
+    reported,
+    words: (replied) => {
+      if (!matched) {
+        return legacyTurnWords(turn, link, replied, turnReply(link, turn))
+      }
+      if (!originReported) {
+        return null
+      }
+      const start = Math.min(ended.turnId ?? Infinity, turn.turnStartedAt ?? Infinity)
+      if (
+        Number.isFinite(start) &&
+        connectorPostAttempts.since(paneKey, start, ended.at, link.externalId)
+      ) {
+        return null
+      }
+      return connectorReplyWords((link.bot ? turn.turnBotProse : turn.turnProse) ?? '', {
+        bot: Boolean(link.bot)
+      })
+    },
+    matches: (current) =>
+      reportClaimMatches(opener, link, current) &&
+      (!matched ||
+        (current !== undefined && opensConversationOrigin(turn.originOpener?.body, current)))
+  }
 }
 
 /** The latest turn's opening message, by position: the fallback when its id can't be resolved. */
