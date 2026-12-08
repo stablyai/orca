@@ -65,8 +65,8 @@ function isTableDelimiter(trimmed: string): boolean {
     return false
   }
   const cells = notificationReplyTableCells(trimmed).filter(Boolean)
-  // A lone `-` is a cell value. A separator cell is at least three hyphens.
-  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+  // A separator row is only hyphens, so a dash next to a word stays a cell.
+  return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell))
 }
 
 function notificationReplyPlainLine(trimmed: string): string {
@@ -94,7 +94,7 @@ function notificationReplyMarks(text: string): string {
     text
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/`+/g, '')
-      // A glob's `**` sits against `/`. A bold path such as `**/tmp/x**` does not.
-      .replace(/(?<![/*])\*\*([^*]+)\*\*(?![/*])/g, '$1')
+      // A glob's `**` sits against `/` or another star. One `*` inside bold is a glob.
+      .replace(/(?<![/*])\*\*((?:[^*]|\*(?!\*))+)\*\*(?![/*])/g, '$1')
   )
 }

@@ -142,6 +142,20 @@ describe('buildNotificationOptions', () => {
         agentLastAssistantMessage: 'Use src/**/file.ts and lib/**/file.js'
       }).body
     ).toBe('Use src/**/file.ts and lib/**/file.js')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'State | Value\n- | -\nAPI | Down'
+      }).body
+    ).toBe('State Value API Down')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: '**Run *.ts**'
+      }).body
+    ).toBe('Run *.ts')
   })
 
   it('keeps a tool line when the reply is absent', () => {
