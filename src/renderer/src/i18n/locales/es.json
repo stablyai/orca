@@ -25195,7 +25195,8 @@
       "entryUnverifiable": "No se pudo acceder a este elemento: {{error}}",
       "unavailable": "La exploración del host no está disponible para este espacio de trabajo",
       "loadMore": "Cargar más",
-      "loadedOfTotal": "{{loaded}} de {{total}}"
+      "loadedOfTotal": "{{loaded}} de {{total}}",
+      "entriesLoadFailed": "No se pudieron cargar las entradas de esta carpeta: {{error}}"
     },
     "trashFailed": {
       "titleRecycleBin": "No se pudo mover '{{name}}' a la Papelera de reciclaje. ¿Eliminarlo permanentemente?",

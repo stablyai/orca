@@ -471,3 +471,103 @@ describe('useFileExplorerHostBrowser', () => {
     })
   })
 })
+
+describe('useFileExplorerHostBrowser filter refetch and page loads', () => {
+  const remote: HostBrowseSource = {
+    kind: 'runtime',
+    environmentId: 'env-1',
+    executionHostId: 'ssh:box'
+  }
+  const at = (path: string, names: string[], hasMore: boolean): HostDirectoryListing => ({
+    resolvedPath: path,
+    entries: names.map((name) => ({ name, isDirectory: name.startsWith('d'), isSymlink: false })),
+    pathFlavor: 'posix',
+    total: 5,
+    hasMore
+  })
+  const debounce = () =>
+    act(async () => {
+      vi.advanceTimersByTime(300)
+      await flush()
+    })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('keeps a folder opened before the filter debounce fires', async () => {
+    await render({ active: true, source: remote })
+    fetchListingMock.mockResolvedValueOnce(at('/big', ['dsrc', 'b'], true))
+    await run(() => latest.navigate('/big'))
+    await render({ active: true, source: remote, query: 'd' })
+    const slow = Promise.withResolvers<HostDirectoryListing>()
+    fetchListingMock.mockImplementationOnce(() => slow.promise)
+    resolveEntryMock.mockResolvedValueOnce({
+      kind: 'directory',
+      realPath: '/big/dsrc',
+      workspaceRelativePath: null
+    })
+
+    await run(() => latest.activateEntry({ name: 'dsrc', isDirectory: true, isSymlink: false }))
+    await debounce()
+    await run(() => slow.resolve(at('/big/dsrc', ['inner'], false)))
+
+    expect(fetchListingMock.mock.calls.map((call) => call[1])).toEqual([
+      '/home/allen/codes',
+      '/big',
+      '/big/dsrc'
+    ])
+    expect(latest.listing?.resolvedPath).toBe('/big/dsrc')
+  })
+
+  it('keeps the parent opened right after clearing a host-side filter', async () => {
+    await render({ active: true, source: remote, query: 'x' })
+    fetchListingMock.mockResolvedValueOnce(at('/a/b', ['x1'], false))
+    await run(() => latest.navigate('/a/b'))
+    await render({ active: true, source: remote, query: '' })
+    const slow = Promise.withResolvers<HostDirectoryListing>()
+    fetchListingMock.mockImplementationOnce(() => slow.promise)
+
+    await run(() => latest.navigateUp())
+    await debounce()
+    await run(() => slow.resolve(at('/a', ['db'], false)))
+
+    expect(latest.listing?.resolvedPath).toBe('/a')
+  })
+
+  it('still opens a file whose click resolves across a filter refetch', async () => {
+    await render({ active: true, source: remote })
+    fetchListingMock.mockResolvedValueOnce(at('/big', ['readme', 'b'], true))
+    await run(() => latest.navigate('/big'))
+    const click = Promise.withResolvers<unknown>()
+    resolveEntryMock.mockImplementationOnce(() => click.promise)
+
+    await run(() => latest.activateEntry({ name: 'readme', isDirectory: false, isSymlink: false }))
+    await render({ active: true, source: remote, query: 'read' })
+    await debounce()
+    await run(() =>
+      click.resolve({ kind: 'file', realPath: '/big/readme', workspaceRelativePath: null })
+    )
+
+    expect(openHostFileMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the Parent row while a page loads and names a failed page as such', async () => {
+    await render({ active: true, source: remote })
+    fetchListingMock.mockResolvedValueOnce(at('/big', ['a', 'b'], true))
+    await run(() => latest.navigate('/big'))
+    const more = Promise.withResolvers<HostDirectoryListing>()
+    fetchListingMock.mockImplementationOnce(() => more.promise)
+
+    await run(() => latest.loadMore())
+    expect(latest.loading).toBe(true)
+    expect(latest.canNavigateUp).toBe(true)
+    await run(() => more.reject(new Error('link lost')))
+
+    expect(latest.listing?.entries.map((e) => e.name)).toEqual(['a', 'b'])
+    expect(toastErrorMock).toHaveBeenCalledWith('Could not load entries of this folder: link lost')
+  })
+})

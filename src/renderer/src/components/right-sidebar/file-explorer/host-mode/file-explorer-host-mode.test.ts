@@ -1,4 +1,8 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { browseServerDirectory } from '../../../../../../main/runtime/files/server-browse/runtime-server-environment-commands'
 import type * as DirectoryBrowserModule from '@/runtime/files/reads/runtime-server-directory-browser'
 import {
   fetchHostDirectoryListing,
@@ -149,6 +153,40 @@ describe('Host paging over files.browseServerDir', () => {
       hostListingAnswers(complete, { query: '', showDotfiles: false }, all),
       'dotfiles the host left out'
     ).toBe(false)
+    expect(
+      hostListingAnswers(partial, typed, { query: 'x'.repeat(3000), showDotfiles: true }),
+      'an oversized filter matches nothing, so nothing is fetched'
+    ).toBe(true)
+  })
+
+  it('keeps one row per name when an entry changes type between pages', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-host-pages-')))
+    try {
+      await mkdir(join(dir, 'target'))
+      for (const name of ['a', 'm', 'z']) {
+        await writeFile(join(dir, name), '')
+      }
+      // Why: a host answering in pages of 1, then 10, puts `target/` alone on the first page.
+      callRuntimeRpc.mockImplementation(
+        (_target: unknown, _method: string, params: { path: string; after?: unknown }) =>
+          browseServerDirectory(params.path, { ...params, limit: params.after ? 10 : 1 })
+      )
+      const first = await fetchHostDirectoryListing(runtime, dir, all)
+      expect(first.entries.map((e) => `${e.name}${e.isDirectory ? '/' : ''}`)).toEqual(['target/'])
+      await rm(join(dir, 'target'), { recursive: true })
+      await writeFile(join(dir, 'target'), '')
+
+      const both = await fetchHostDirectoryListing(runtime, dir, all, first)
+
+      expect(both.entries.map((e) => `${e.name}${e.isDirectory ? '/' : ''}`)).toEqual([
+        'a',
+        'm',
+        'target',
+        'z'
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

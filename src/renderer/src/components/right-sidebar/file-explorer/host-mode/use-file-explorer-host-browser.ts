@@ -12,7 +12,7 @@ import {
 } from '../../../../../../shared/file-access/host-browse-paths'
 import {
   fetchHostDirectoryListing,
-  hostListingAnswers,
+  hostFilterRefetchPath,
   planHostFileOpen,
   resolveHostEntry,
   type HostBrowseFilter,
@@ -107,13 +107,17 @@ export function useFileExplorerHostBrowser({
             // Why: like Finder/MobaXterm, an unopenable folder leaves you where you were.
             setSession({ ...previous, pendingPath: null })
             toast.error(
-              translate(
-                'fileExplorer.host.folderOpenFailed',
-                'Could not open this folder: {{error}}',
-                {
-                  error: message
-                }
-              )
+              previous.listing.resolvedPath === dirPath
+                ? translate(
+                    'fileExplorer.host.entriesLoadFailed',
+                    'Could not load entries of this folder: {{error}}',
+                    { error: message }
+                  )
+                : translate(
+                    'fileExplorer.host.folderOpenFailed',
+                    'Could not open this folder: {{error}}',
+                    { error: message }
+                  )
             )
             return
           }
@@ -132,14 +136,14 @@ export function useFileExplorerHostBrowser({
     }
   }, [sessionKey, startListing, worktreePath])
 
-  const navigate = useCallback(
-    (dirPath: string) => {
-      if (!sessionKey) {
+  const filterTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Lists `dirPath` with the current filter; unlike navigate, leaves a pending click resolution alone.
+  const relist = useCallback(
+    (dirPath: string | null) => {
+      if (!sessionKey || !dirPath) {
         return
       }
       const generation = ++listingGenerationRef.current
-      // Why: a slow click resolution must not pull the user back after they navigated away.
-      activationGenerationRef.current++
       const listedFor = filterRef.current
       setSession((prev) =>
         prev?.key === sessionKey
@@ -149,6 +153,17 @@ export function useFileExplorerHostBrowser({
       startListing(sessionKey, dirPath, generation, listedFor)
     },
     [sessionKey, startListing]
+  )
+
+  const navigate = useCallback(
+    (dirPath: string) => {
+      // Why: this listing carries the current filter; a due filter refetch would pull the user back.
+      clearTimeout(filterTimerRef.current)
+      // Why: a slow click resolution must not pull the user back after they navigated away.
+      activationGenerationRef.current++
+      relist(dirPath)
+    },
+    [relist]
   )
 
   const loadMore = useCallback(() => {
@@ -162,25 +177,18 @@ export function useFileExplorerHostBrowser({
     startListing(previous.key, listing.resolvedPath, generation, previous.listedFor, listing)
   }, [sessionKey, startListing])
 
-  // Why: a partial listing cannot be filtered locally, so the host filters it once typing pauses;
-  // a request still in flight was sent with an older filter and is superseded.
+  // Why: a partial listing cannot be filtered locally, so the host filters it once typing pauses.
+  // The folder is read again when the timer fires, so it never relists a folder the user left.
   const { query, showDotfiles } = filter
   const settledListing = current?.listing
   useEffect(() => {
-    const previous = sessionRef.current
-    const path = previous?.pendingPath ?? previous?.listing?.resolvedPath
-    if (
-      previous?.key !== sessionKey ||
-      !path ||
-      (previous.pendingPath === null &&
-        previous.listing &&
-        hostListingAnswers(previous.listing, previous.listedFor, { query, showDotfiles }))
-    ) {
+    const due = () => hostFilterRefetchPath(sessionRef.current, sessionKey, filterRef.current)
+    if (!due()) {
       return
     }
-    const timer = setTimeout(() => navigate(path), HOST_FILTER_REFETCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [navigate, query, sessionKey, settledListing, showDotfiles])
+    filterTimerRef.current = setTimeout(() => relist(due()), HOST_FILTER_REFETCH_DEBOUNCE_MS)
+    return () => clearTimeout(filterTimerRef.current)
+  }, [query, relist, sessionKey, settledListing, showDotfiles])
 
   const listing = current?.listing ?? null
   const loading = sessionKey !== null && (current === null || current.pendingPath !== null)
@@ -217,7 +225,11 @@ export function useFileExplorerHostBrowser({
   const parent = currentPath
     ? parentHostBrowsePath(currentPath, listing?.pathFlavor ?? 'posix')
     : null
-  const canNavigateUp = !loading && currentPath !== null && parent !== currentPath
+  // Why: a page load or refetch of this folder keeps its Parent row; only leaving it hides the row.
+  const canNavigateUp =
+    currentPath !== null &&
+    (current?.pendingPath ?? currentPath) === currentPath &&
+    parent !== currentPath
 
   const navigateUp = useCallback(() => {
     if (canNavigateUp && parent) {

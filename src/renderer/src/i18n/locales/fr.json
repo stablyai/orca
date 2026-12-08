@@ -25993,7 +25993,8 @@
       "entryUnverifiable": "Impossible d’accéder à cet élément : {{error}}",
       "unavailable": "La navigation sur l’hôte n’est pas disponible pour cet espace de travail",
       "loadMore": "Charger plus",
-      "loadedOfTotal": "{{loaded}} sur {{total}}"
+      "loadedOfTotal": "{{loaded}} sur {{total}}",
+      "entriesLoadFailed": "Impossible de charger les entrées de ce dossier : {{error}}"
     },
     "trashFailed": {
       "titleRecycleBin": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",

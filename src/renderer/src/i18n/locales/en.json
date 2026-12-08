@@ -27008,7 +27008,8 @@
       "entryUnverifiable": "Could not reach this item: {{error}}",
       "unavailable": "Host browsing is not available for this workspace",
       "loadMore": "Load more",
-      "loadedOfTotal": "{{loaded}} of {{total}}"
+      "loadedOfTotal": "{{loaded}} of {{total}}",
+      "entriesLoadFailed": "Could not load entries of this folder: {{error}}"
     },
     "trashFailed": {
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",

@@ -78,6 +78,14 @@ describe('FileExplorerHostList', () => {
     expect(mode.browser.loadMore).toHaveBeenCalledTimes(1)
   })
 
+  it('offers no Load more for a filter too long to match anything', async () => {
+    const partial = { resolvedPath: '/big', pathFlavor: 'posix' as const, total: 5, hasMore: true }
+    const mode = hostMode([], { listing: { ...partial, entries: [codes, documents] } })
+    await render({ ...mode, filterQuery: 'x'.repeat(3000) })
+
+    expect(rowLabels()).toEqual(['Parent directory'])
+  })
+
   it('omits the Parent row at a filesystem root and hides dotfiles when asked', async () => {
     await render(hostMode([codes, bashrc], { canNavigateUp: false }), false)
 

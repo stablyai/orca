@@ -25290,7 +25290,8 @@
       "entryUnverifiable": "无法访问此项目：{{error}}",
       "unavailable": "此工作区不支持浏览主机",
       "loadMore": "加载更多",
-      "loadedOfTotal": "{{loaded}} / {{total}}"
+      "loadedOfTotal": "{{loaded}} / {{total}}",
+      "entriesLoadFailed": "无法加载此文件夹的条目：{{error}}"
     },
     "trashFailed": {
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",

@@ -7,6 +7,7 @@ import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import { FileExplorerTreeStatus } from '../tree/FileExplorerTreeStatus'
+import { isRemoteFileBrowserFilterQueryTooLarge } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
 import { filterHostEntries } from './file-explorer-host-mode'
 import type { FileExplorerHostMode } from './use-file-explorer-host-mode'
 
@@ -44,9 +45,12 @@ export function FileExplorerHostList({
   // Why: state, not a ref, so the virtualizer observes the scroller once it attaches.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const resolvedPath = browser.listing?.resolvedPath ?? null
-  const hasMore = browser.listing?.hasMore === true
+  // Why: an oversized filter matches nothing, so no page could add a row.
+  const hasMore =
+    browser.listing?.hasMore === true && !isRemoteFileBrowserFilterQueryTooLarge(deferredQuery)
   // Why: a new folder or filter starts at the top; reloading the same folder (refresh, a failed
-  // navigation) keeps the user's place.
+  // navigation) keeps the user's place. Refresh reloads only the first page of a paged folder, so
+  // a place past it ends at that page's last row.
   useLayoutEffect(() => {
     if (scrollElement) {
       scrollElement.scrollTo({ top: 0 })

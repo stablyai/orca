@@ -82,14 +82,18 @@ export async function fetchHostDirectoryListing(
     ...(filter.showDotfiles ? {} : { hideDotfiles: true })
   })
   // Why: a host swapped for an older build between pages answers with the whole folder.
-  return more && next.hasMore !== undefined
-    ? {
-        ...more,
-        entries: [...more.entries, ...next.entries],
-        total: next.total,
-        hasMore: next.hasMore
-      }
-    : next
+  if (!more || next.hasMore === undefined) {
+    return next
+  }
+  // Why: an entry that changed type between pages sorts again on a later page; the newer row
+  // wins so names stay unique and the row opens as what it is now.
+  const relisted = new Set(next.entries.map((entry) => entry.name))
+  return {
+    ...more,
+    entries: [...more.entries.filter((entry) => !relisted.has(entry.name)), ...next.entries],
+    total: next.total,
+    hasMore: next.hasMore
+  }
 }
 
 /** False when `filter` needs a new first page: `listing`, fetched for `listedFor`, may lack its entries. */
@@ -98,8 +102,9 @@ export function hostListingAnswers(
   listedFor: HostBrowseFilter,
   filter: HostBrowseFilter
 ): boolean {
-  // Why: an unpaged reply (local, or a host that predates paging) is the whole folder.
-  if (listing.hasMore === undefined) {
+  // Why: an unpaged reply (local, or a host that predates paging) is the whole folder, and an
+  // oversized filter matches nothing, so neither needs the host.
+  if (listing.hasMore === undefined || isRemoteFileBrowserFilterQueryTooLarge(filter.query)) {
     return true
   }
   const listedNeedle = listedFor.query.trim().toLowerCase()
@@ -113,6 +118,31 @@ export function hostListingAnswers(
     needle.includes(listedNeedle) &&
     (listedFor.showDotfiles || !filter.showDotfiles)
   )
+}
+
+/**
+ * The folder a filter change must relist, or null: none is shown, it belongs to another visit, or
+ * its settled listing already answers `filter`. A request in flight was sent with an older filter.
+ */
+export function hostFilterRefetchPath(
+  session: {
+    key: string
+    listing: HostDirectoryListing | null
+    listedFor: HostBrowseFilter
+    pendingPath: string | null
+  } | null,
+  visitKey: string | null,
+  filter: HostBrowseFilter
+): string | null {
+  const path = session?.pendingPath ?? session?.listing?.resolvedPath
+  if (session?.key !== visitKey || !path) {
+    return null
+  }
+  const answered =
+    session.pendingPath === null &&
+    session.listing !== null &&
+    hostListingAnswers(session.listing, session.listedFor, filter)
+  return answered ? null : path
 }
 
 async function listsAsDirectory(environmentId: string, path: string): Promise<boolean> {
