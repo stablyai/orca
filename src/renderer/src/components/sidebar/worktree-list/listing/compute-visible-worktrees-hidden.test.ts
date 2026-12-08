@@ -1,9 +1,11 @@
 // A hidden workspace leaves the sidebar list, and nothing that lists other rows brings it back.
 import { describe, expect, it } from 'vitest'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
+import { indexPendingVmCheckouts } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { computeVisibleWorktreeIds, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import { advanceIncrementalVisibleWorktrees } from './incremental-visible-worktrees'
 
 const hidden = makeWorktree({
   id: 'repo::/work/hidden',
@@ -65,6 +67,36 @@ describe('hidden workspaces in the sidebar list', () => {
 
   it('lists it for callers that ask, such as the notification mute', () => {
     expect(visible([hidden, listed], { listHiddenWorktrees: true })).toEqual(
+      expect.arrayContaining([hidden.id, listed.id])
+    )
+  })
+
+  it('drops a row the moment it is hidden and lists it again when unhidden, on the incremental path', () => {
+    // One sortedIds array, so each step after the first takes the in-place replacement path.
+    const sortedIds: string[] = []
+    const noVms = indexPendingVmCheckouts([])
+    const shown = { ...hidden, hiddenAt: null }
+    type State = ReturnType<typeof advanceIncrementalVisibleWorktrees>
+    const step = (
+      prev: State | null,
+      rows: Worktree[],
+      extra: Partial<VisibleWorktreeOptions> = {}
+    ) =>
+      advanceIncrementalVisibleWorktrees(
+        prev,
+        { repo: rows },
+        sortedIds,
+        { ...options, ...extra },
+        noVms
+      )
+    const ids = (state: State): string[] => state.visibleWorktrees.map((worktree) => worktree.id)
+
+    const before = step(null, [shown, listed])
+    expect(ids(before)).toEqual([shown.id, listed.id])
+    const afterHide = step(before, [hidden, listed])
+    expect(ids(afterHide)).toEqual([listed.id])
+    expect(ids(step(afterHide, [shown, listed]))).toEqual([shown.id, listed.id])
+    expect(ids(step(afterHide, [hidden, listed], { listHiddenWorktrees: true }))).toEqual(
       expect.arrayContaining([hidden.id, listed.id])
     )
   })
