@@ -85,24 +85,25 @@ export function AgentLaunchSetupButton({
             }
             const options = { ...draft, surface: setup.draft.surface }
             delete options.prompt
-            if (!setup.accept(options)) {
+            const accepted = setup.accept(options)
+            if (!accepted) {
               return false
             }
-            const accepted = onUse(draft)
-            if (accepted === false) {
+            const launched = onUse(draft)
+            if (launched === false) {
               return false
             }
-            if (accepted instanceof Promise) {
-              void accepted.then((launched) => {
-                if (launched !== false) {
-                  setup.consume()
+            if (launched instanceof Promise) {
+              void launched.then((result) => {
+                if (result !== false) {
+                  setup.consume(accepted)
                 }
               })
             } else {
-              setup.consume()
+              setup.consume(accepted)
             }
             changeOpen(false)
-            return accepted
+            return launched
           }}
         />
       ) : null}

@@ -38,10 +38,12 @@ it('consumes the authored setup after a launch, as it consumes the prompt', () =
   act(() => result.current.change(CHOSEN))
   expect(result.current.draft.choices).toEqual(CHOSEN.choices)
 
+  let accepted: AgentPickerDraft | false = false
   act(() => {
-    expect(result.current.accept(CHOSEN)).toBe(true)
-    result.current.consume()
+    accepted = result.current.accept(CHOSEN)
+    result.current.consume(accepted || undefined)
   })
+  expect(accepted).not.toBe(false)
 
   rerender({ open: false })
   rerender({ open: true })
@@ -49,4 +51,29 @@ it('consumes the authored setup after a launch, as it consumes the prompt', () =
   expect(readLaunchSetupOptions(nativeChatLaunchPromptDraftScopeKey('', ENTRY.agent))).toBe(
     undefined
   )
+})
+
+it('keeps an edit authored while an accepted launch is still pending', () => {
+  const { result } = renderHook(() => useAgentPickerSetup({ entry: ENTRY, open: true }))
+  act(() => result.current.change(CHOSEN))
+  let accepted: AgentPickerDraft | false = false
+  act(() => {
+    accepted = result.current.accept(CHOSEN)
+  })
+  const acceptedDraft = accepted === false ? undefined : accepted
+  if (!acceptedDraft) {
+    throw new Error('the setup refused the drafted launch')
+  }
+  const edited: AgentPickerDraft = {
+    ...CHOSEN,
+    choices: { ...CHOSEN.choices, options: { effort: 'low' } }
+  }
+
+  act(() => result.current.change(edited))
+  act(() => result.current.consume(acceptedDraft))
+
+  const scope = nativeChatLaunchPromptDraftScopeKey('', ENTRY.agent)
+  expect(readLaunchSetupOptions(scope)?.choices).toEqual(edited.choices)
+  act(() => result.current.consume(edited))
+  expect(readLaunchSetupOptions(scope)).toBe(undefined)
 })

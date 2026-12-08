@@ -273,7 +273,7 @@ export function useAgentPickerSetup({
     draft: currentDraft(record?.draft ?? seed ?? agentPickerDraft(entry)),
     getDraft,
     change,
-    consume: () => mode === 'launch' && consumeLaunchSetupOptions(launchKey, slot),
+    consume: (accepted?: AgentPickerDraft) => consumeLaunchSetupOptions(launchKey, slot, accepted),
     activate: () => {
       setPicked(undefined)
       if (
@@ -293,7 +293,7 @@ export function useAgentPickerSetup({
         return false
       }
       if (mode === 'launch' && !record) {
-        return true
+        return draft
       }
       record!.source = draft.recipeEdits ? draft : initial
       const accepted = draft.recipeEdits
@@ -307,7 +307,7 @@ export function useAgentPickerSetup({
         pickedSetups.add(record!)
         setPicked(accepted)
       }
-      return true
+      return accepted
     }
   }
 }
