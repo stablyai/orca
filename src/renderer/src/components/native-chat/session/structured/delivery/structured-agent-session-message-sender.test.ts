@@ -171,6 +171,12 @@ describe('structured agent session message sender', () => {
 
   it('renders chained pending sends after newly recorded host rows even with a +6s host timestamp and stale cursor', async () => {
     const stop = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    const owner = getStructuredAgentSessionReadOwner(SESSION, target)
+    const baseSnapshot = owner.getSnapshot()
+    const snapshotSpy = vi.spyOn(owner, 'getSnapshot').mockReturnValue({
+      ...baseSnapshot,
+      state: { ...baseSnapshot.state, cursor: { epoch: 'e', sequence: 10 } }
+    })
     try {
       const calls = deferredCalls()
       const a = send('A', { now: 1000 })
@@ -219,6 +225,11 @@ describe('structured agent session message sender', () => {
 
       // Even if B later times out as unconfirmed, its captured afterSequence reflects A's recorded cursor (11),
       // so B stays anchored after A (never jumping above A).
+      expect(
+        getStructuredAgentSessionPendingSends(SESSION).find(
+          (entry) => entry.clientMessageId === b.clientMessageId
+        )?.afterSequence
+      ).toBe(11)
       await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
       expect(await b.outcome).toBe('unconfirmed')
       const afterTimeout = orderNativeChatDisplayMessages(
@@ -233,6 +244,7 @@ describe('structured agent session message sender', () => {
         idsAfterTimeout.indexOf(agentJournalSubmissionKey(a.clientMessageId))
       )
     } finally {
+      snapshotSpy.mockRestore()
       stop()
     }
   })
