@@ -5,7 +5,9 @@ import type { RuntimeTerminalPromptSubmitHold } from '../../../../../shared/term
 import { continueResumedWorker } from './resumed-worker-continue'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
+  claimWorkerRestartResume,
   isWorkerRestartResumeOpen,
+  WORKER_RESTART_WAITING_MEMORY_STAGE,
   rebindRestartedWorkerTerminal,
   type WorkerRestartResumeClaim
 } from '../../db/worker-dispatch/worker-restart-resume'
@@ -19,6 +21,7 @@ const RESTART_RESUME_REOPEN_CONCURRENCY = 3
 export type TerminalWorkerRestartResumeDeps = {
   getDb: () => OrchestrationDb | null
   resumeWorkOnRestart: () => boolean
+  waitForMemory?: (assertWanted: () => void) => Promise<void>
   /** Resumes the conversation in a new terminal of the workspace; null when it cannot. */
   reopen: (
     worktreeId: string,
@@ -92,12 +95,40 @@ export abstract class RestartResumeHolds {
 
   protected async reopen(dispatchId: string): Promise<boolean> {
     const worker = this.held.get(dispatchId)
-    if (!worker || this.reopening.has(dispatchId)) {
+    if (!worker || worker.offered || worker.inPlace || this.reopening.has(dispatchId)) {
       return false
     }
     this.reopening.add(dispatchId)
     await this.reopenSlot()
     try {
+      const assertWanted = () => {
+        const db = this.deps.getDb()
+        if (
+          this.held.get(dispatchId) !== worker ||
+          !db ||
+          !isWorkerRestartResumeOpen(db, dispatchId)
+        ) {
+          throw new Error('restart_resume_superseded')
+        }
+      }
+      try {
+        if (this.deps.waitForMemory) {
+          await this.deps.waitForMemory(assertWanted)
+          const db = this.deps.getDb()
+          if (db?.getWorkerDispatch(dispatchId)?.stage === WORKER_RESTART_WAITING_MEMORY_STAGE) {
+            claimWorkerRestartResume(db, dispatchId)
+          }
+        }
+      } catch {
+        try {
+          assertWanted()
+        } catch {
+          this.forget(dispatchId)
+          return false
+        }
+        this.giveUp(dispatchId)
+        return false
+      }
       return await this.reopenNow(dispatchId, worker)
     } finally {
       this.reopening.delete(dispatchId)

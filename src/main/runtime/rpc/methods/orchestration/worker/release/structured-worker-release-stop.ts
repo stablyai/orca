@@ -1,3 +1,4 @@
+import { localWorkerPolicyEnabled } from '../../../../../orchestration/local-worker-policy'
 import { requireRunningStructuredWorker } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -28,7 +29,10 @@ export async function stopStructuredWorkerForRelease(args: {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
   const admitClose = resource.auto_release_at ? automaticReleaseAdmission(args) : undefined
-  const slept = await sleepChatWorkerForRelease({ ...args, admitClose })
+  const slept =
+    admitClose && localWorkerPolicyEnabled()
+      ? 'not_applicable'
+      : await sleepChatWorkerForRelease({ ...args, admitClose })
   if (slept === 'slept') {
     // Sleep's receipt proves the stop; the chat stays, so only the binding and parked mail go.
     releaseStructuredWorkerSession(structured.sessionId, runtime)

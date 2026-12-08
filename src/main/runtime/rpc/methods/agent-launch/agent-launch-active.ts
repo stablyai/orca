@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 type ActiveAgentLaunch = {
   fingerprint: string
   promise: Promise<AgentLaunchResult>
+  join: (signal?: AbortSignal) => Promise<AgentLaunchResult>
 }
 
 const activeAgentLaunchesByRuntime = new WeakMap<
@@ -21,4 +22,35 @@ export function activeAgentLaunchesFor(
     activeAgentLaunchesByRuntime.set(runtime, active)
   }
   return active
+}
+
+/** Cancel memory admission only when the last caller leaves a replay-safe launch. */
+export function trackAgentLaunchCallers(
+  fingerprint: string,
+  execute: (signal: AbortSignal) => Promise<AgentLaunchResult>
+): ActiveAgentLaunch {
+  const controller = new AbortController()
+  let callers = 0
+  const promise = Promise.resolve().then(() => execute(controller.signal))
+  return {
+    fingerprint,
+    promise,
+    join(signal) {
+      if (signal?.aborted) {
+        if (callers === 0) {
+          controller.abort(signal.reason)
+        }
+        return promise
+      }
+      callers += 1
+      const leave = () => {
+        callers -= 1
+        if (callers === 0) {
+          controller.abort(signal?.reason)
+        }
+      }
+      signal?.addEventListener('abort', leave, { once: true })
+      return promise.finally(() => signal?.removeEventListener('abort', leave))
+    }
+  }
 }

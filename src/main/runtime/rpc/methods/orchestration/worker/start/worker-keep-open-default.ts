@@ -1,3 +1,4 @@
+import { localWorkerPolicyEnabled } from '../../../../../orchestration/local-worker-policy'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { botOfSession } from '../../../../../../bots/bot-session-tabs'
@@ -73,11 +74,13 @@ export function withKeepOpenDefault<T>(
   if (typeof dispatchId !== 'string') {
     return receipt
   }
-  const keepOpenByDefault = workerKeepOpenByDefault(
-    runtime.getOrchestrationDb(),
-    worktree,
-    dispatchId,
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
-  )
+  const keepOpenByDefault =
+    !localWorkerPolicyEnabled() &&
+    workerKeepOpenByDefault(
+      runtime.getOrchestrationDb(),
+      worktree,
+      dispatchId,
+      (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    )
   return { ...receipt, keepOpenByDefault }
 }

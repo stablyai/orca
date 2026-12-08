@@ -1,3 +1,4 @@
+import { admitLocalWorkerStart } from '../../../../orchestration/local-worker-policy'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -35,7 +36,7 @@ import { snapshotCoordinatorChatPermission } from './start/worker-chat-permissio
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
-  Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
+  Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller' | 'signal'>
 
 export const ORCHESTRATION_WORKER_START_METHODS = [
   defineOrchestrationMethod({
@@ -80,6 +81,7 @@ export async function startWorker(
     startParams.on || startParams.terminal
       ? undefined
       : snapshotCoordinatorChatPermission(orchestrationCaller)
+  await admitLocalWorkerStart(startParams, ctx.signal)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)

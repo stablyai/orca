@@ -1,3 +1,4 @@
+import { admitAgentLaunchMemory } from './agent-launch-memory'
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
@@ -53,7 +54,7 @@ import {
   type AgentLaunchView
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
-import { activeAgentLaunchesFor } from './agent-launch-active'
+import { activeAgentLaunchesFor, trackAgentLaunchCallers } from './agent-launch-active'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -98,17 +99,13 @@ function runLegacyAgentLaunch(
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(
-      await resolveUnlaunchedIntent(params, context.runtime, null, {
-        callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-      }),
-      context,
-      {
-        early: null,
-        presentation: params.presentation
-      }
-    )
+  const execute = async () => {
+    const resolved = await resolveUnlaunchedIntent(params, context.runtime, null, {
+      callerRendersStructured: callerRendersLaunchedChat(context, params.agent),
+      beforeHostProbe: (intent) => admitAgentLaunchMemory(params.target, intent, context, null)
+    })
+    return runAgentLaunch(resolved, context, { early: null, presentation: params.presentation })
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
@@ -170,11 +167,16 @@ async function executeAdmittedAgentLaunch(
   let resolved: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>
   try {
     resolved = await resolveUnlaunchedIntent(params, context.runtime, view.early, {
-      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+      callerRendersStructured: callerRendersLaunchedChat(context, params.agent),
+      beforeHostProbe: (intent) =>
+        admitAgentLaunchMemory(params.target, intent, context, view.early)
     })
   } catch (error) {
-    await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
-    throw error
+    const code = agentLaunchFailureCode(error)
+    await settleQuietly(admission.fail(code, error))
+    throw error instanceof AgentLaunchTabClosedError
+      ? new AgentLaunchExecutionError(error, code)
+      : error
   }
   const terminalSpawn = trackTerminalSpawnDispatch()
   const handedOff = prepareAgentHandoffCard(params, context)
@@ -222,17 +224,16 @@ function runReplaySafeAgentLaunch(
     if (active.fingerprint !== fingerprint) {
       return Promise.reject(new Error('agent_session_operation_conflict'))
     }
-    return active.promise
+    return active.join(context.signal)
   }
 
-  let promise: Promise<AgentLaunchResult>
-  promise = executeReplaySafeAgentLaunch(params, context, fingerprint).finally(() => {
-    if (activeAgentLaunches.get(key)?.promise === promise) {
+  const launch = trackAgentLaunchCallers(fingerprint, (signal) =>
+    executeReplaySafeAgentLaunch(params, { ...context, signal }, fingerprint).finally(() => {
       activeAgentLaunches.delete(key)
-    }
-  })
-  activeAgentLaunches.set(key, { fingerprint, promise })
-  return promise
+    })
+  )
+  activeAgentLaunches.set(key, launch)
+  return launch.join(context.signal)
 }
 
 export const AGENT_LAUNCH_METHODS = [

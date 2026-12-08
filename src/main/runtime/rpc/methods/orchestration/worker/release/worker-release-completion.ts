@@ -1,3 +1,4 @@
+import { deferUnverifiedLocalAutoRelease } from '../../../../../orchestration/terminal-authority/release/local-worker-release-policy'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {
   WorkerTerminalArchiveKind,
@@ -110,6 +111,9 @@ async function completeWorkerTerminalReleaseOnce(
   const terminalHandle = observation.terminalHandle ?? resource.terminal_handle
   if (observation.status === 'identity_changed') {
     return retainUnproven(db, dispatchId, resource.id)
+  }
+  if (resource.auto_release_at && (await deferUnverifiedLocalAutoRelease(runtime, db, resource))) {
+    return receiptForUnchangedRelease(dispatchId, db.getWorkerTerminalResource(resource.id))
   }
   const chatForgotten = await structuredWorkerSessionForgotten(resource.process_incarnation)
   if (observation.status === 'missing' || observation.status === 'unattached' || chatForgotten) {

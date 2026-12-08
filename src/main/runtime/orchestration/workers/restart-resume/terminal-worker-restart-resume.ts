@@ -9,6 +9,8 @@ import {
   isWorkerRestartOffered,
   openWorkerRestartStage,
   WORKER_RESTART_OFFERED_STAGE,
+  WORKER_RESTART_WAITING_MEMORY_STAGE,
+  type WorkerRestartStage,
   WORKER_RESTART_RESUMED_STAGE
 } from '../../db/worker-dispatch/worker-restart-resume'
 import { RestartResumeHolds, type HeldWorker } from './restart-resume-holds'
@@ -48,7 +50,13 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (!this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)) {
       return this.offer(dispatchId)
     }
-    if (!this.hold(dispatchId, fail)) {
+    if (
+      !this.hold(
+        dispatchId,
+        fail,
+        this.deps.waitForMemory ? WORKER_RESTART_WAITING_MEMORY_STAGE : WORKER_RESTART_RESUMED_STAGE
+      )
+    ) {
       return false
     }
     if (this.startupSettled) {
@@ -75,7 +83,13 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       return true
     }
     const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
-    if (!this.hold(dispatchId, fail, offered)) {
+    if (
+      !this.hold(
+        dispatchId,
+        fail,
+        offered ? WORKER_RESTART_OFFERED_STAGE : WORKER_RESTART_RESUMED_STAGE
+      )
+    ) {
       return false
     }
     const worker = this.held.get(dispatchId)!
@@ -208,11 +222,11 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     return claim !== null
   }
 
-  private hold(dispatchId: string, fail: () => void, offered = false): boolean {
+  private hold(dispatchId: string, fail: () => void, stage: WorkerRestartStage): boolean {
     if (this.held.has(dispatchId)) {
       return true
     }
-    const stage = offered ? WORKER_RESTART_OFFERED_STAGE : WORKER_RESTART_RESUMED_STAGE
+    const offered = stage === WORKER_RESTART_OFFERED_STAGE
     // Offered before: held again without news that would bring a closed toast back.
     const raise = offered && !this.isOffered(dispatchId)
     const claim = claimLostWorkerRestart(this.deps.getDb(), dispatchId, stage)

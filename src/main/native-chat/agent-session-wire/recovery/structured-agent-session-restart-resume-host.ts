@@ -3,9 +3,9 @@
 import { randomUUID } from 'node:crypto'
 import { createRestartResumeProgress } from './structured-agent-session-restart-resume-progress'
 import {
-  AgentSessionRefusalError,
-  agentSessionRefusalFromReference
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+  waitForAutomaticChatResume,
+  throwRestartContinuationRefusal
+} from './structured-agent-session-restart-memory'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   createNewerOrcaChats,
@@ -241,6 +241,9 @@ export function createStructuredAgentSessionRestartResume(
         owner,
         audience,
         async (marker, continuationId) => {
+          await waitForAutomaticChatResume(options?.automatic, () =>
+            continuationHost.stillResumable(marker)
+          )
           const started = await startStructuredAgentSessionContinuation(
             continuationDeps(
               continuationHost,
@@ -253,15 +256,7 @@ export function createStructuredAgentSessionRestartResume(
           )
           if ('done' in started) {
             recordOutcome(started.done)
-            const { outcome, reason, refusal } = started.done
-            if (outcome === 'refused') {
-              // Preserve refusal details beside the filed code.
-              throw refusal
-                ? new AgentSessionRefusalError(
-                    agentSessionRefusalFromReference(refusal, refusal.code)
-                  )
-                : new Error(reason ?? 'agent_session_continuation_refused')
-            }
+            throwRestartContinuationRefusal(started.done)
             return
           }
           verdictTracker.track(marker.sessionId, started)

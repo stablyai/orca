@@ -12,6 +12,7 @@ import {
 import { checkAgentLaunchModelPreferences } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_MEMORY_QUEUE_CAPABILITY,
   AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
@@ -181,7 +182,13 @@ export async function callAgentLaunch(
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
+    client.call<AgentLaunchResult>(
+      operationId ? 'agent.launchReplay' : 'agent.launch',
+      params,
+      !client.isRemote && capabilities.includes(AGENT_LAUNCH_MEMORY_QUEUE_CAPABILITY)
+        ? { timeoutMs: 24 * 60 * 60 * 1000 }
+        : undefined
+    ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )
   return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }
