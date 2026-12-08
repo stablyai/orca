@@ -207,6 +207,8 @@ async function main(): Promise<void> {
             }
             publishDaemonPidFile(effectivePidPath, {
               ...readyIdentity,
+              launchSocketPath: socketPath,
+              launchTokenPath: tokenPath,
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),

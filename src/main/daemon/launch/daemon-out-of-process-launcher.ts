@@ -204,7 +204,7 @@ export function createOutOfProcessLauncher(
                 const staged = await spawnDaemonProcess({
                   socketPath: stagingSocket,
                   tokenPath: stagingToken,
-                  pidPath: '',
+                  pidPath: `${stagingToken}.pid`,
                   launchNonce: randomUUID(),
                   macLabelSuffix: `${policy.macLaunchdLabelSuffix ?? 'primary'}-ho`,
                   macDeadlineMs: Date.now() + 10_000,

@@ -38,6 +38,8 @@ type DaemonClientConnectionOptions = {
     entryPath: string | null
     appVersion: string | null
     spawnerExecPath: string | null
+    launchSocketPath?: string
+    launchTokenPath?: string
     providerSpawn?: true
     providerRelay?: true
     providerRelayKeep?: true
@@ -198,7 +200,11 @@ export class DaemonClientConnections {
                 launchNonce: identity.launchNonce,
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
-                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})
+                ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {}),
+                ...(identity.launchSocketPath
+                  ? { launchSocketPath: identity.launchSocketPath }
+                  : {}),
+                ...(identity.launchTokenPath ? { launchTokenPath: identity.launchTokenPath } : {})
               }
             }
           : {})

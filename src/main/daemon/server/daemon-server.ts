@@ -144,6 +144,8 @@ export class DaemonServer {
         entryPath: options.entryPath ?? null,
         appVersion: options.appVersion ?? null,
         spawnerExecPath: options.spawnerExecPath ?? null,
+        launchSocketPath: options.socketPath,
+        launchTokenPath: options.tokenPath,
         ...(this.providerWork.providerSpawn ? { providerSpawn: true as const } : {}),
         ...relays.identity
       },
