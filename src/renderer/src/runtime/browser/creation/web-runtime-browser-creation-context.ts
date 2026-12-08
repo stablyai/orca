@@ -26,6 +26,7 @@ import {
   restageWebRuntimeBrowserTabHostingIntent,
   stageWebRuntimeBrowserTab
 } from './web-runtime-browser-tab-staging'
+import { markDesktopPlacedClientPage } from './web-runtime-browser-materialization'
 import type { StagedWebRuntimeBrowserTab } from './web-runtime-browser-tab-staging'
 import { throwIfE2eWebRuntimeBrowserCapabilityUnavailable } from './testing/web-runtime-browser-creation-e2e-fault'
 import { expectsBrowserClientHosting } from '../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
@@ -42,19 +43,10 @@ export type WebRuntimeBrowserCreationFailureInfo = {
   code: string | null
 }
 
-export function finishMaterialized(
-  args: CreateWebRuntimeSessionBrowserTabArgs,
-  pageId?: string
-): true {
-  if (pageId) {
-    args.onMaterialized?.(pageId)
-  }
-  return true
-}
-
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
+  canContinue?: () => boolean
   onMaterialized?: (remotePageId: string) => void
   environmentId?: string | null
   url?: string
@@ -200,6 +192,11 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
       context.expectedCurrentLocalTabId
     )
     context.unsubscribeFocusGuard = useAppStore.subscribe((state, previousState) => {
+      if (args.canContinue?.() === false) {
+        clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, context.guardedPageId)
+        context.unsubscribeFocusGuard()
+        return
+      }
       if (
         state.activeBrowserTabIdByWorktree === previousState.activeBrowserTabIdByWorktree &&
         state.activeFileIdByWorktree === previousState.activeFileIdByWorktree &&
@@ -289,8 +286,14 @@ export function rehomeWebRuntimeBrowserCreation(
   context.guardedPageId = remotePageId
 }
 
-export function completeWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): true {
+export function completeWebRuntimeBrowserCreation(
+  context: WebRuntimeBrowserCreationContext,
+  clientHostedPageId?: string
+): true {
   const { args, environmentId, intentOwner, guardedPageId } = context
+  if (clientHostedPageId) {
+    markDesktopPlacedClientPage(useAppStore.getState(), environmentId, clientHostedPageId)
+  }
   context.staged = null
   const remainingFocusIntent = context.shouldFocusOnCreate
     ? peekWebSessionFocusIntent(intentOwner, args.worktreeId)

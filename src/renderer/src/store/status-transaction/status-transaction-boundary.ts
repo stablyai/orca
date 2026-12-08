@@ -1,5 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
+import { recordWorktreeCreationOwnership } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import type { AcceptedAgentStatuses } from '../slices/agent-status/status-ownership/accepted-agent-statuses'
 import { createAgentStatusTransactionOwner } from '../slices/agent-status/status-ownership/agent-status-transaction-owner'
 import { stageHostStatusDraft } from '../slices/runtime-status/host-status-transaction-draft'
@@ -71,6 +72,7 @@ export function withStatusTransaction(
           transaction.hostStatuses = outerHostStatuses
         }
         agentStatuses.commit()
+        recordWorktreeCreationOwnership(get(), next)
         write(next, true)
         // Host status listeners wake from the root write itself.
         agentStatuses.notify(agentDraft)

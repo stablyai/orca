@@ -25,7 +25,8 @@ export function createOpenFileAction(
     options: OpenFileOptions | undefined,
     linkIntent: EditorOpenLinkIntent | null,
     /** The view once it is drawn; null when none was. */
-    onShown?: (result: EditorOpenResult | null) => void
+    onShown?: (result: EditorOpenResult | null) => void,
+    isCurrentRequest?: () => boolean
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
     const intent = editorPlacementIntent(get, editorItemWorktreeId)
@@ -75,7 +76,7 @@ export function createOpenFileAction(
     // Why after: a layout-owner build draws a new tab only with main's frame; today's is drawn already.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
-      if (shownId === null) {
+      if (shownId === null || isCurrentRequest?.() === false) {
         onShown?.(null)
         return
       }
@@ -118,13 +119,19 @@ export function createOpenFileAction(
 
   return {
     openFile: (file, options) => open(file, options, null).fileId,
-    openFileForLink: (file, options, intent, onShown) =>
-      open(file, { ...options, focusEditor: true }, intent, (result) => {
-        // Why: created and reused views must land identically; creating in another group leaves focus behind.
-        if (result) {
-          get().focusGroup?.(file.worktreeId, result.groupId)
-        }
-        onShown?.(result)
-      }).result
+    openFileForLink: (file, options, intent, onShown, isCurrentRequest) =>
+      open(
+        file,
+        { ...options, focusEditor: true },
+        intent,
+        (result) => {
+          // Why: created and reused views must land identically; creating in another group leaves focus behind.
+          if (result) {
+            get().focusGroup?.(file.worktreeId, result.groupId)
+          }
+          onShown?.(result)
+        },
+        isCurrentRequest
+      ).result
   }
 }

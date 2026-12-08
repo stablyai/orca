@@ -95,6 +95,20 @@ export async function openLabeledLocalhostLink(
   }
 }
 
+export async function resolveLocalhostLabelUrl(
+  route: LocalhostWorktreeLabelRoute | null
+): Promise<string | null> {
+  if (!route) {
+    return null
+  }
+  try {
+    const result = await window.api.localhostWorktreeLabels.register(route)
+    return result.url
+  } catch {
+    return null
+  }
+}
+
 function localhostLabelRouteForTerminalLink(
   rawUrl: string,
   state: HttpLinkStoreState,

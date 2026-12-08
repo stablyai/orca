@@ -53,6 +53,8 @@ export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null
   isCurrentRequest?: () => boolean
   canReveal?: () => boolean
+  /** Some callers must drop superseded work, including provisional tabs, instead of keeping it in the background. */
+  canContinue?: () => boolean
   onBeforeReveal?: () => void
   /** An explicit browser choice presents the tab even when ordinary links open in background. */
   foreground?: boolean
@@ -145,9 +147,7 @@ export function browserOpenResultForPage(
       tab.entityId === workspaceId &&
       matchesHost(tab.executionHostId)
   )
-  const workspace = (state.browserTabsByWorktree[destination.worktreeId] ?? []).find(
-    (tab) => tab.id === workspaceId
-  )
+  const workspace = state.browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === workspaceId)
   const page = (state.browserPagesByWorkspace[workspaceId] ?? []).find((item) => item.id === pageId)
   if (
     !workspace ||

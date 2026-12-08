@@ -8,7 +8,7 @@ import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { getTerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
-import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
+import { beginTerminalFileOpenRequest } from './terminal-file-open-request'
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
@@ -19,6 +19,7 @@ import { createTerminalPathExistenceBatch } from './terminal-path-existence-batc
 import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { worktreeCreationOwnershipGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { IBufferLine } from '@xterm/xterm'
 
@@ -45,16 +46,13 @@ type ClickedFileLink = FileLinkTarget & {
   guess: boolean
 }
 
-// Why: a slow probe from an earlier click must not open its file after a later click.
-let latestClickGesture = 0
-
 export function openFilePathLinkAtBufferPosition(
   buffer: { getLine(y: number): IBufferLine | undefined },
   position: { x: number; y: number },
   terminalColumns: number,
   deps: FileLinkHitTestDeps
 ): boolean {
-  const gesture = ++latestClickGesture
+  const creationAtClick = worktreeCreationOwnershipGeneration()
   const host: FileLinkHost = {
     ...deps,
     cwd: deps.startupCwd,
@@ -111,7 +109,11 @@ export function openFilePathLinkAtBufferPosition(
   }
   // Why: a failure names the path the user sees, never a guess.
   const shown = shortestPath(links.filter((link) => !link.guess))
-  const open = (link: ClickedFileLink, verified = link.cachedExists === true): void => {
+  const open = (
+    link: ClickedFileLink,
+    isCurrentRequest: () => boolean,
+    verified = link.cachedExists === true
+  ): void => {
     const { onOpenFailure } = deps
     // Why: a bare dotted word (`console.log`, `example.com`) is not a claim that a file exists.
     const reportsFailure =
@@ -120,6 +122,7 @@ export function openFilePathLinkAtBufferPosition(
       verified || link.isKnownWorktreeRoot || !shown ? link.absolutePath : shown.absolutePath
     openDetectedFilePath(link.absolutePath, link.line, link.column, {
       ...deps,
+      isCurrentRequest,
       openWithSystemDefault: deps.openWithSystemDefault === true,
       onOpenFailure: reportsFailure ? (failure) => onOpenFailure(reportedPath, failure) : undefined
     })
@@ -144,28 +147,32 @@ export function openFilePathLinkAtBufferPosition(
   const visible = shown && !shown.hasOscLink && /[\\/]/.test(shown.pathText) ? shown : undefined
   if (toProbe.length === 0 || (!best && toProbe.length === 1 && !toProbe[0].guess)) {
     const link = best ?? toProbe[0] ?? visible
-    if (link) {
-      open(link)
+    if (!link) {
+      return false
     }
-    return link !== undefined
+    open(link, beginTerminalFileOpenRequest(creationAtClick))
+    return true
   }
 
   // Probe before choosing a longer hard-wrap or spaced reading; otherwise a bad join can hide the real path.
-  const isLatestOpen = reserveDetectedFilePathOpenTurn()
   const clickedHost = fileHostFingerprint(toProbe[0].fileContext)
+  const isCurrentRequest = beginTerminalFileOpenRequest(creationAtClick)
   void probeClickedFileLinks(toProbe, deps).then((existing) => {
+    if (!isCurrentRequest()) {
+      return
+    }
     // A changed host/pairing cannot authorize opening a same-named file on the new host.
     const currentHost = fileHostFingerprint(
       getTerminalFileContext(deps.worktreeId, deps.worktreePath, deps.runtimeEnvironmentId)
     )
-    if (gesture !== latestClickGesture || !isLatestOpen() || currentHost !== clickedHost) {
+    if (currentHost !== clickedHost) {
       return
     }
     const found = longestPath(existing)
     // Without a verified reading, opening the shortest unchecked path reports the real failure.
     const link = found ?? best ?? shortestPath(toProbe.filter((link) => !link.guess)) ?? visible
     if (link) {
-      open(link, link === found || link.cachedExists === true)
+      open(link, isCurrentRequest, link === found || link.cachedExists === true)
     }
   })
   return true

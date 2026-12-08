@@ -1,5 +1,10 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  nextRightSidebarRoute,
+  requestRightSidebarOpen
+} from '../../right-sidebar/right-sidebar-state'
 import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 
 export type PendingExplorerReveal = {
@@ -70,22 +75,28 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
       }),
     pendingExplorerReveal: null,
     revealInExplorer: (worktreeId, filePath, inlineAction) =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        rightSidebarExplorerViewByWorktree: {
-          ...s.rightSidebarExplorerViewByWorktree,
-          [worktreeId]: 'files'
-        },
-        pendingExplorerReveal: {
-          worktreeId,
-          filePath,
-          requestId: Date.now(),
-          ...(inlineAction ? { inlineAction } : {})
+      set((s) => {
+        // The creation sidebar has no workspace, even if an awaited reveal still has a target.
+        if (selectWorktreeCreationSurfaceShown(s)) {
+          return s
         }
-      })),
+        return {
+          ...requestRightSidebarOpen(s, true),
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          ...nextRightSidebarRoute(s),
+          rightSidebarExplorerViewByWorktree: {
+            ...s.rightSidebarExplorerViewByWorktree,
+            [worktreeId]: 'files'
+          },
+          pendingExplorerReveal: {
+            worktreeId,
+            filePath,
+            requestId: Date.now(),
+            ...(inlineAction ? { inlineAction } : {})
+          }
+        }
+      }),
     clearPendingExplorerReveal: (expected) =>
       set((state) =>
         expected && state.pendingExplorerReveal !== expected

@@ -4,15 +4,20 @@ import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
-import {
-  pendingWorktreeCreationIsVisible,
-  type WorktreeCreationRequest,
-  type PendingWorktreeCreation
+import type {
+  WorktreeCreationRequest,
+  PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import {
   getWorkspaceCreateErrorToastMessage,
   type WorkspaceCreateErrorDisplay
 } from '@/lib/workspace/creation/workspace-create-error-format'
+
+export {
+  selectWorktreeCreationSurfaceShown,
+  shouldShowWorktreeCreationSurface,
+  type WorktreeCreationSurfaceInput
+} from './worktree-creation-surface-state'
 
 export function isInstantFolderWorktreeCreation(
   state: Pick<AppState, 'repos'>,
@@ -33,12 +38,6 @@ export function isInstantFolderWorktreeCreation(
   )
 }
 
-export type WorktreeCreationSurfaceInput = {
-  activeView: UISlice['activeView']
-  activePendingCreationId: string | null
-  hasActivePendingCreation: boolean
-}
-
 export function isWorktreeCreationSelected(
   state: Pick<UISlice, 'activeView'> & {
     activePendingCreationId: string | null
@@ -53,27 +52,6 @@ export function isWorktreeCreationSelected(
       (state.activeView === 'terminal' &&
         state.pendingWorktreeCreations[creationId]?.loaderVisible === true))
   )
-}
-
-export function shouldShowWorktreeCreationSurface({
-  activeView,
-  activePendingCreationId,
-  hasActivePendingCreation
-}: WorktreeCreationSurfaceInput): boolean {
-  return activeView === 'terminal' && activePendingCreationId !== null && hasActivePendingCreation
-}
-
-export function selectWorktreeCreationSurfaceShown(
-  state: Pick<AppState, 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'>
-): boolean {
-  const { activeView, activePendingCreationId } = state
-  return shouldShowWorktreeCreationSurface({
-    activeView,
-    activePendingCreationId,
-    hasActivePendingCreation:
-      activePendingCreationId !== null &&
-      pendingWorktreeCreationIsVisible(state.pendingWorktreeCreations[activePendingCreationId])
-  })
 }
 
 // Why: the created row is listed before completion, so a user may already have opened it.

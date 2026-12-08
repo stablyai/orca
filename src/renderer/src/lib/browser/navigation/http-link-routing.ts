@@ -2,7 +2,8 @@ import {
   isRemoteLoopbackHttpLink,
   openOwnedSystemHttpLink,
   localhostLabelRouteForHttpLink,
-  openLabeledLocalhostLink
+  openLabeledLocalhostLink,
+  resolveLocalhostLabelUrl
 } from './http-link-localhost-route'
 import type {
   LocalhostLinkRepo,
@@ -14,7 +15,6 @@ import {
   canOpenLinkInSourceGroup
 } from '../../links/placement/link-open-intent'
 import type { LinkOpenIntent, LinkSourceState } from '../../links/placement/link-open-intent'
-import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { reselectWorkspaceKeepingHost } from '../../workspace/ownership/active-workspace-host'
 import { captureBrowserLinkReveal } from './browser-link-reveal'
@@ -28,6 +28,7 @@ import {
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
+import { showBrowserOpenFailure } from '../workspace/workspace-browser-open-failure-toast'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -130,8 +131,7 @@ export async function openSystemHttpLink(url: string): Promise<void> {
   await openSystemHttpLinkReportingOutcome(url)
 }
 
-/** openSystemHttpLink for a caller that reports success: false when the launch failed, which it
- *  has already reported. */
+/** Reports a failed launch and returns false for callers that need the outcome. */
 export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
   try {
     await window.api.shell.openUrl(url)
@@ -192,6 +192,15 @@ function executeHttpLink(
     !modifier.wantsSystemBrowser &&
     Boolean(worktreeId) &&
     (forceInApp || prefersOrca || modifier.wantsOrca)
+  // Creation owns the in-app surface. System-browser routing keeps its own request lifetime.
+  const linkContext = opts.linkContext
+  const canContinue = wantsOrca ? linkContext?.canContinue : undefined
+  if (canContinue?.() === false) {
+    return 'none'
+  }
+  const isCurrentInOrca = canContinue
+    ? () => canContinue() && linkContext?.isCurrentRequest?.() !== false
+    : linkContext?.isCurrentRequest
 
   if (
     wantsOrca &&
@@ -219,7 +228,12 @@ function executeHttpLink(
         url,
         intent: { kind: 'url' },
         ...fields,
-        linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
+        linkContext: {
+          linkIntent: null,
+          ...linkContext,
+          isCurrentRequest: isCurrentInOrca,
+          canReveal: reveal.canReveal
+        },
         ...(opts.allowClientBrowserFallback ? { allowClientBrowserFallback: true } : {}),
         // Why: only links that already open in Orca may use a "This device" SSH host's desktop tab.
         ...(openLinksInApp ? { allowSshDeviceBrowser: true } : {}),
@@ -233,7 +247,8 @@ function executeHttpLink(
         opening,
         reveal,
         !foreground && isHttpLinkBackgroundOpen(state),
-        opts.onBrowserOpenComplete
+        opts.onBrowserOpenComplete,
+        canContinue
       )
       return 'orca-browser'
     }
@@ -244,7 +259,7 @@ function executeHttpLink(
     const getState = () => storeAccessor?.() ?? state
     const reveal = captureBrowserLinkReveal(getState, storeSubscriber, opts.linkContext?.canReveal)
     const openLocal = (chosenUrl: string): void => {
-      if (opts.linkContext?.isCurrentRequest?.() === false) {
+      if (isCurrentInOrca?.() === false) {
         reveal.dispose()
         return
       }
@@ -253,7 +268,12 @@ function executeHttpLink(
           workspaceId: worktreeId,
           url: chosenUrl,
           intent: { kind: 'url' },
-          linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
+          linkContext: {
+            linkIntent: null,
+            ...linkContext,
+            isCurrentRequest: isCurrentInOrca,
+            canReveal: reveal.canReveal
+          },
           ...(isHttpLinkBackgroundOpen(state)
             ? { focusOnCreate: false, selectWorktree: false }
             : {})
@@ -262,7 +282,8 @@ function executeHttpLink(
           opening,
           reveal,
           opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
-          opts.onBrowserOpenComplete
+          opts.onBrowserOpenComplete,
+          canContinue
         )
         return
       }
@@ -300,18 +321,7 @@ export async function resolveLocalhostHttpLinkDisplayUrl(
   sourceOwner?: HttpLinkSourceOwner
 ): Promise<string | null> {
   const state = storeAccessor?.()
-  if (!state) {
-    return null
-  }
   // Resolve hover and click through the same route so remote loopback cannot borrow a local workspace label.
-  const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
-  if (!localhostRoute) {
-    return null
-  }
-  try {
-    const result = await window.api.localhostWorktreeLabels.register(localhostRoute)
-    return result.url
-  } catch {
-    return null
-  }
+  const route = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
+  return resolveLocalhostLabelUrl(route)
 }

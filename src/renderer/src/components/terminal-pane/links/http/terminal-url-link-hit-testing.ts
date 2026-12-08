@@ -17,8 +17,10 @@ import {
   openRoutedHttpLink,
   type HttpLinkActionDestinations,
   type HttpLinkDestination,
-  type HttpLinkRoutingPreferenceRequester
+  type HttpLinkRoutingPreferenceRequester,
+  type RoutedHttpLinkOptions
 } from '@/lib/browser/navigation/http-link-destinations'
+import { worktreeCreationOwnershipGeneration } from '@/lib/workspace/creation/worktree-creation-ownership-generation'
 import {
   requestTerminalLinkAction,
   type TerminalLinkActionContext
@@ -58,6 +60,14 @@ function isDesktopHttpLinkFallbackActivation(event: MouseEvent): boolean {
   return isTerminalOwnedLinkGesture(event)
 }
 
+function openTerminalHttpLink(url: string, options: RoutedHttpLinkOptions): void {
+  const creationAtClick = worktreeCreationOwnershipGeneration()
+  openRoutedHttpLink(url, {
+    ...options,
+    canContinueInOrca: () => worktreeCreationOwnershipGeneration() === creationAtClick
+  })
+}
+
 export function handleTerminalHttpLink(
   url: string,
   event: MouseEvent | undefined,
@@ -67,7 +77,7 @@ export function handleTerminalHttpLink(
     const forceDestination =
       deps.actionDestinations &&
       httpLinkDirectClickDestination(deps.actionDestinations, Boolean(event?.shiftKey))
-    openRoutedHttpLink(url, {
+    openTerminalHttpLink(url, {
       ...deps,
       modifierHeld: forceDestination ? false : Boolean(event?.shiftKey),
       forceDestination
@@ -81,12 +91,12 @@ export function handleTerminalHttpLink(
     ...buildHttpLinkActions(
       deps.actionDestinations,
       (destination) =>
-        openRoutedHttpLink(url, { ...deps, modifierHeld: false, forceDestination: destination }),
+        openTerminalHttpLink(url, { ...deps, modifierHeld: false, forceDestination: destination }),
       {
         ...deps,
         url,
         openInSourceGroup: () =>
-          openRoutedHttpLink(url, { ...deps, forceDestination: 'orca', openInSourceGroup: true })
+          openTerminalHttpLink(url, { ...deps, forceDestination: 'orca', openInSourceGroup: true })
       }
     )
   })
@@ -191,6 +201,6 @@ export function openHttpLinkAtBufferPosition(
   if (!url) {
     return false
   }
-  openRoutedHttpLink(url, deps)
+  openTerminalHttpLink(url, deps)
   return true
 }

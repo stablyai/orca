@@ -212,15 +212,15 @@ function RightSidebarInner(): React.JSX.Element {
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
   const panelContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
-      {pendingBot ? (
-        <RightSidebarPendingBotChats bot={pendingBot} />
-      ) : creatingWorktree ? (
+      {creatingWorktree ? (
         <div className="flex flex-1 items-center justify-center px-4 text-center text-[11px] text-muted-foreground">
           {t(
             'auto.components.right.sidebar.index.creatingWorkspace',
             'Available when the workspace is ready'
           )}
         </div>
+      ) : pendingBot ? (
+        <RightSidebarPendingBotChats bot={pendingBot} />
       ) : (
         // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
         <RightSidebarGutterResizeProvider value={gutterResize}>

@@ -48,12 +48,11 @@ export function openLinkedFileInEditor(
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a layout-owner build draws a new view only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
-    if (!shown) {
+    if (!shown || !isCurrentRequest()) {
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.
     if (
-      isCurrentRequest() &&
       existingViews.some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)
     ) {
       flashRevealedEditorView(shown.viewStateId)
@@ -84,7 +83,8 @@ export function openLinkedFileInEditor(
       { ...file, language, mode: 'edit' },
       { forceContentReload: true },
       intent,
-      reveal
+      reveal,
+      isCurrentRequest
     )
 }
 

@@ -8,7 +8,16 @@ import type {
   WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 
+export function assertCurrentBrowserLinkCreation(
+  args: CreateWebRuntimeSessionBrowserTabArgs
+): void {
+  if (args.canContinue?.() === false) {
+    throw new StagedWebRuntimeBrowserTabCancelledError()
+  }
+}
+
 export function assertCurrentNavigationRequest(args: CreateWebRuntimeSessionBrowserTabArgs): void {
+  assertCurrentBrowserLinkCreation(args)
   if (args.initialNavigationSignal?.aborted || args.isCurrentRequest?.() === false) {
     throw new StagedWebRuntimeBrowserTabCancelledError()
   }

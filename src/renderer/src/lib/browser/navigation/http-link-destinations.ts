@@ -172,10 +172,12 @@ export type RoutedHttpLinkOptions = {
   modifierHeld?: boolean
   forceDestination?: HttpLinkDestination
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
+  canContinueInOrca?: () => boolean
 }
 
 export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): void {
   const isCurrentRequest = beginLinkOpenRequest()
+  const { canContinueInOrca: canContinue } = deps
   const linkIntent = captureHttpLinkIntent(
     deps.worktreeId,
     deps.sourceTabId,
@@ -185,7 +187,11 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
     showLinkOpenInGroupRefusedToast()
     return
   }
-  const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
+  const linkContext = deps.sourceTabId
+    ? { linkIntent, isCurrentRequest, canContinue }
+    : canContinue
+      ? { linkIntent, canContinue }
+      : undefined
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
   if (deps.forceDestination) {

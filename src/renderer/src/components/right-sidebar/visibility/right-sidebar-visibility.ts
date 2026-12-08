@@ -3,6 +3,7 @@ import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface-state'
 
 type ActiveView = AppState['activeView']
 
@@ -45,10 +46,14 @@ export function rightSidebarShowsPullRequestData(
     | 'rightSidebarOpen'
     | 'rightSidebarTab'
     | 'worktreesByRepo'
+    | 'activePendingCreationId'
+    | 'pendingWorktreeCreations'
   >
 ): boolean {
   if (
     !canShowRightSidebarForView(state.activeView) ||
+    // Creation's placeholder shows no workspace's checks; the prior one's are not on screen.
+    selectWorktreeCreationSurfaceShown(state) ||
     !state.rightSidebarOpen ||
     (state.rightSidebarTab !== 'checks' && state.rightSidebarTab !== 'source-control')
   ) {

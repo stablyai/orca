@@ -1,5 +1,6 @@
 import { buildHttpLinkActions } from '@/lib/browser/navigation/http-link-destinations'
 import { openDetectedFilePath } from './terminal-file-open-routing'
+import { openTerminalFilePath } from './terminal-file-open-request'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
@@ -61,13 +62,23 @@ export function handleTerminalFileLink(
 ): boolean {
   if (isTerminalLinkDirectActivation(event)) {
     event?.preventDefault?.()
-    openDetectedFilePath(filePath, line, column, {
+    openTerminalFilePath(filePath, line, column, {
       ...deps,
       openWithSystemDefault: Boolean(event?.shiftKey)
     })
     return true
   }
-  const actions = buildFileLinkActions(filePath, line, column, deps, actionContext?.sourceOwner)
+  const actions = buildFileLinkActions(
+    filePath,
+    line,
+    column,
+    deps,
+    actionContext?.sourceOwner,
+    translate,
+    {
+      openFile: openTerminalFilePath
+    }
+  )
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,
@@ -83,8 +94,9 @@ export function buildFileLinkActions(
   deps: TerminalFileLinkActionDeps,
   sourceOwner: HttpLinkSourceOwner | undefined,
   t: Translate = translate,
-  options?: { directoryHint?: boolean }
+  options?: { directoryHint?: boolean; openFile?: typeof openDetectedFilePath }
 ): FileLinkActions {
+  const openFile = options?.openFile ?? openDetectedFilePath
   const mappedPath = mapTerminalFilePath(
     filePath,
     deps.worktreePath,
@@ -120,8 +132,7 @@ export function buildFileLinkActions(
                   'auto.components.terminal.pane.TerminalLinkActionPopover.openFolder',
                   'Open folder'
                 ),
-            run: () =>
-              openDetectedFilePath(filePath, line, column, { ...deps, openWithSystemDefault: true })
+            run: () => openFile(filePath, line, column, { ...deps, openWithSystemDefault: true })
           }
         : null
       : // Why: "Open folder" already opens it with the OS here, or reveals it remotely.
@@ -134,7 +145,7 @@ export function buildFileLinkActions(
                 'Open with default app'
               ),
               run: () =>
-                openDetectedFilePath(filePath, line, column, {
+                openFile(filePath, line, column, {
                   ...deps,
                   openWithSystemDefault: true
                 })
@@ -146,7 +157,7 @@ export function buildFileLinkActions(
               ),
               // Why the open flow, not a direct download: a path the host disowns may be on this computer.
               run: () =>
-                openDetectedFilePath(filePath, line, column, {
+                openFile(filePath, line, column, {
                   ...deps,
                   openWithSystemDefault: true
                 })
@@ -156,7 +167,7 @@ export function buildFileLinkActions(
     systemDefaultRow && !canOpenWithSystemDefault && !isPairedWebClientWindow()
       ? {
           label: t('auto.components.terminal.pane.TerminalLinkActionPopover.download', 'Download…'),
-          run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
+          run: () => openFile(filePath, line, column, { ...deps, downloadOnly: true })
         }
       : null
   // Omit remote reveal: rows have no disabled state and the file manager only shows local files.
@@ -188,7 +199,7 @@ export function buildFileLinkActions(
             'Open in new tab'
           ),
           run: () =>
-            openDetectedFilePath(filePath, line, column, {
+            openFile(filePath, line, column, {
               ...deps,
               openInSourceGroupSurface: 'internal'
             })
@@ -199,8 +210,7 @@ export function buildFileLinkActions(
     !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
       ? buildHttpLinkActions(
           localHtmlFileDestinations(),
-          (browserDestination) =>
-            openDetectedFilePath(filePath, line, column, { ...deps, browserDestination }),
+          (browserDestination) => openFile(filePath, line, column, { ...deps, browserDestination }),
           undefined,
           t
         )
@@ -220,7 +230,7 @@ export function buildFileLinkActions(
                     'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
                     'Open file'
                   ),
-            run: () => openDetectedFilePath(filePath, line, column, deps)
+            run: () => openFile(filePath, line, column, deps)
           },
           ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})
         }

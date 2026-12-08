@@ -5,14 +5,24 @@ export function settleHttpLinkBrowserOpen(
   opening: Promise<string | null | void>,
   reveal: { dispose: () => void },
   background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
+  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete'],
+  canContinue?: () => boolean
 ): void {
+  const reportFailure = (error: unknown): void => {
+    if (canContinue?.() !== false) {
+      showBrowserOpenFailure(error)
+    }
+  }
   void opening
     .catch((error) => {
-      showBrowserOpenFailure(error)
+      reportFailure(error)
       return null
     })
-    .then((pageId) => onComplete?.({ pageId: pageId ?? null, background }))
-    .catch(showBrowserOpenFailure)
+    .then((pageId) => {
+      if (canContinue?.() !== false) {
+        onComplete?.({ pageId: pageId ?? null, background })
+      }
+    })
+    .catch(reportFailure)
     .finally(reveal.dispose)
 }

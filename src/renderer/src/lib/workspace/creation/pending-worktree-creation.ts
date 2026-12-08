@@ -194,12 +194,6 @@ export type PendingWorktreeCreation = {
   request: WorktreeCreationRequest
 }
 
-export function pendingWorktreeCreationIsVisible(
-  entry: PendingWorktreeCreation | undefined
-): boolean {
-  return entry !== undefined && (entry.loaderVisible || entry.status === 'error')
-}
-
 /** Draft scope of the chat composer shown while this creation has no workspace yet. */
 export function pendingCreationChatDraftScopeKey(creationId: string): string {
   return `pending-worktree-creation:${creationId}`
