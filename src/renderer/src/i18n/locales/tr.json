@@ -5625,7 +5625,8 @@
             "ptyAllocationLimit": "Sisteminiz daha fazla pty aygıtı ayıramıyor. Orca'da veya başka bir programda kullanmadığınız terminalleri kapatıp tekrar deneyin.",
             "terminalProcessLimit": "Sisteminiz başka bir terminal süreci başlatamıyor. Kullanmadığınız terminalleri kapatın veya kullanılmayan süreçlerden çıkıp tekrar deneyin.",
             "hostTerminalCap": "Bu ana makine zaten Orca'nın izin verdiği en yüksek sayıda terminali çalıştırıyor. Artık ihtiyacınız olmayan bir terminali kapatıp tekrar deneyin.",
-            "copyErrorDetails": "Hata ayrıntılarını kopyala"
+            "copyErrorDetails": "Hata ayrıntılarını kopyala",
+            "wslBridgeDistroMissing": "Bu projenin dosyaları o dağıtımda. Dağıtımı kaldırdıysanız yeniden yükleyin veya içe aktarın ya da projeyi Orca'dan kaldırın."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Git Bash konsol sınırına ulaşıldı",
@@ -13274,7 +13275,9 @@
           "runtimeSessionWarning": "{{value0}} mevcut çalışma zamanında çalışmaya devam edecek. Devam etmeden önce görevlerin bitmesini bekleyin veya terminalleri yeniden başlatın.",
           "pendingRuntimeChange": "Çalışma zamanı değişikliği bekliyor. Uygula demenizin ardından yeni proje çalışmaları seçilen çalışma zamanını kullanacak.",
           "cancel": "İptal",
-          "applyRuntimeChange": "Çalışma zamanı değişikliğini uygula"
+          "applyRuntimeChange": "Çalışma zamanı değişikliğini uygula",
+          "distroMissingUnnamed": "Bu projenin WSL dağıtımı yüklü değil. Yüklü bir dağıtım seçin veya bu projeyi Windows'a geçirin.",
+          "followsGlobalDefault": "Bu proje Ayarlar > Proje çalışma zamanı'ndaki varsayılanı izler."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 ayarlı; tanılama dosyaları oluşturma ve gönderme devre dışı.",
