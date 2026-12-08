@@ -23,6 +23,7 @@ const PANE_KEY = 'tab-1:leaf-1'
 const PTY_ID = 'pty-1'
 
 const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal PTY record fixture for unit tests
   ({
     ptyId,
     worktreeId: 'wt-1',
@@ -32,6 +33,7 @@ const makePty = (ptyId = PTY_ID): RuntimePtyWorktreeRecord =>
   }) as unknown as RuntimePtyWorktreeRecord
 
 const makeRow = (overrides: Partial<AgentStatusIpcPayload> = {}) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal hook status payload fixture for unit tests
   ({
     agentType: 'claude',
     state: 'done',
@@ -70,6 +72,7 @@ const makeMockRuntime = (
   pty: RuntimePtyWorktreeRecord,
   overrides: Partial<AutomaticTerminalRuntime> = {}
 ): AutomaticTerminalRuntime =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticTerminalRuntime test double
   ({
     ptysById: new Map([[pty.ptyId, pty]]),
     ptyController: () => null,
@@ -127,6 +130,7 @@ function makeClaudeHarness(options?: {
   let currentPane = pane
   let currentPaneAccount = paneAccount
   const snapshotReads = vi.fn(() => ({
+    accounts: [],
     activeAccountId: hostAccount,
     systemDefaultDir: '/tmp/sys',
     accountDirs: { 'acc-a': '/tmp/a', 'acc-b': '/tmp/b' }
@@ -134,8 +138,7 @@ function makeClaudeHarness(options?: {
   const realClaude = createClaudeAutomaticTerminalAdapter(
     makeMockRuntime(pty, {
       accounts: {
-        getClaudeAccountsSnapshot:
-          snapshotReads as unknown as AutomaticTerminalRuntime['accounts']['getClaudeAccountsSnapshot']
+        getClaudeAccountsSnapshot: () => snapshotReads()
       },
       store: () => ({ getSettings: () => ({ activeClaudeAccountId: hostAccount }) }),
       listClaudePanes: () => [{ pty, session: pane.session }],

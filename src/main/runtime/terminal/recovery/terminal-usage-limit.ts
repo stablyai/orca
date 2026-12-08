@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -138,7 +137,7 @@ export class TerminalUsageLimit {
 
   private adapterForAgent(agentType: string): AutomaticSwitchAdapter | undefined {
     for (const adapter of this.deps.adapters().values()) {
-      if (adapter.terminal?.agents.includes(agentType as TuiAgent)) {
+      if (adapter.terminal?.agents.some((agent) => agent === agentType)) {
         return adapter
       }
     }
