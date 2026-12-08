@@ -146,9 +146,9 @@ export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bo
 }
 
 /** A pasted URL, or the command line that starts a server; its name from the URL or package. */
-export function botToolServerOf(source: string, name?: string): BotToolServer {
+export function botToolServerOf(source: string, name?: string, icon?: string): BotToolServer {
   const parsed = parseBotToolPaste(source, process.platform)
-  return { ...parsed, name: name ?? parsed.name }
+  return { ...parsed, name: name ?? parsed.name, ...(icon ? { icon } : {}) }
 }
 
 export const BOT_TOOLS_METHODS = [
@@ -207,19 +207,19 @@ export const BOT_TOOLS_METHODS = [
       const given =
         'config' in params
           ? resolveBotToolInput(params.config)
-          : botToolServerOf(params.source, params.name)
+          : botToolServerOf(params.source, params.name, params.icon)
       const cli = await botToolsHome(context.runtime, bot)
       const tool = await addSortedBotTool(cli, given, context.signal)
       // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
-        const { name, detail, remote } = tool
+        const { name, detail, remote, icon } = tool
         appendOrcaChatCard(
           caller,
           {
             kind: 'tool-added',
             botId: bot.id,
-            tool: { name, detail, remote },
+            tool: { name, detail, remote, ...(icon ? { icon } : {}) },
             addedAt: Date.now()
           },
           'showing an added tool in its chat'

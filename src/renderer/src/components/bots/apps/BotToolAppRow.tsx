@@ -20,37 +20,56 @@ import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo } from './BotAppRow'
 import type { BotToolApp } from './bot-tool-apps'
 import { botAppLogoSource } from './bot-app-logo-source'
+import { botToolIconGlyph } from './bot-tool-icon-glyphs'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
 import { botToolAppSignsIn } from '../../../../../shared/bots/bot-connector-entries'
 import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
 
-/** A tool's or app's tile: its brand or Composio logo when one is known, else the generic tool icon. */
+/** A tool's or app's tile: its custom icon, brand, or Composio logo when known, else the generic tool icon. */
 export function BotToolLogo({
   name,
   detail,
+  icon,
   size = 'md'
 }: {
   /** The tool's name on the bot, or an app's name or slug. */
   name: string
   /** The tool's server URL, whose host can name the app. */
   detail?: string
+  /** Optional custom icon name (brand/glyph) or HTTPS URL. */
+  icon?: string
   /** lg: a server page's header. */
   size?: 'sm' | 'md' | 'lg'
 }): React.JSX.Element {
-  const source = botAppLogoSource(name, detail)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const rawSource = botAppLogoSource(name, detail, icon)
+  const source =
+    rawSource?.kind === 'url' && failedUrl === rawSource.url
+      ? botAppLogoSource(name, detail)
+      : rawSource
+  const glyphClass = size === 'sm' ? 'size-3' : size === 'lg' ? 'size-5' : 'size-4'
+  if (source?.kind === 'url') {
+    return (
+      <BotAppLogo
+        logo={source.url}
+        size={size}
+        referrerPolicy="no-referrer"
+        onImageError={() => setFailedUrl(source.url)}
+      />
+    )
+  }
   if (source?.kind === 'brand') {
     return <BotAppBrandLogo app={{ id: source.id }} size={size} />
   }
   if (source?.kind === 'composio') {
     return <BotAppLogo slug={source.slug} size={size} />
   }
-  return (
-    <BotAppLogo
-      plain
-      size={size}
-      icon={<Wrench className={size === 'sm' ? 'size-3' : size === 'lg' ? 'size-5' : 'size-4'} />}
-    />
-  )
+  if (source?.kind === 'glyph') {
+    const Glyph = botToolIconGlyph(source.name) ?? Wrench
+    const glyphIcon = React.createElement(Glyph, { className: glyphClass })
+    return <BotAppLogo plain size={size} icon={glyphIcon} />
+  }
+  return <BotAppLogo plain size={size} icon={<Wrench className={glyphClass} />} />
 }
 
 export function BotToolAppRow({
@@ -148,7 +167,7 @@ export function BotToolAppRow({
   return (
     <BotConnectorRowFrame
       icon={null}
-      logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
+      logo={<BotToolLogo name={tool.name} detail={tool.detail} icon={tool.icon} />}
       name={title ?? name}
       description={face.line}
       status={null}

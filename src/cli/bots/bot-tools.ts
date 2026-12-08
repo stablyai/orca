@@ -205,10 +205,12 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
   },
   'bot tools add': async ({ flags, client, json }) => {
     const name = getOptionalStringFlag(flags, 'name')
+    const icon = getOptionalStringFlag(flags, 'icon')
     const result = await callBots<{ tool: BotOwnTool }>(client, 'bots.tools.add', {
       ...(await target({ flags, client })),
       source: getRequiredStringFlag(flags, 'source'),
-      ...(name ? { name } : {})
+      ...(name ? { name } : {}),
+      ...(icon ? { icon } : {})
     })
     printResult(result, json, ({ tool }) =>
       tool.remote

@@ -3,7 +3,12 @@
 // field the cloud or host adds later never reaches a teammate unread. No secret, app id, install or
 // sign-in link, or other agent's id is on any list.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../shared/bot-tools'
+import {
+  isBotToolIconName,
+  type BotOwnTool,
+  type BotToolProblem,
+  type BotTools
+} from '../../../shared/bot-tools'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
 import type {
@@ -154,6 +159,7 @@ function ownTool(tool: BotOwnTool): BotOwnTool {
     name: tool.name,
     detail: '',
     remote: tool.remote,
+    ...(tool.icon && isBotToolIconName(tool.icon) ? { icon: tool.icon } : {}),
     signIn: tool.signIn ? toolSignIn(tool.signIn) : undefined
   }
 }

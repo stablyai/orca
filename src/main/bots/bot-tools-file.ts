@@ -327,6 +327,7 @@ function ownTool(
     detail: botToolDetail(server),
     // A tool with saved values or Orca's own sign-in goes through Orca's relay; its CLI never signs in.
     remote: 'url' in server && !server.credential,
+    ...(server.icon ? { icon: server.icon } : {}),
     ...(signIn ? { signIn } : {}),
     ...(fix === 'key' ? { keyMissing: true as const } : {})
   }

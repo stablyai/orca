@@ -145,13 +145,27 @@ describe('a teammate’s view of the shared bot’s connectors', () => {
           remote: false,
           signIn: { state: 'signed-in', limited: false, ...FUTURE },
           ...FUTURE
+        },
+        {
+          name: 'cal',
+          detail: 'https://mcp.example.com/cal',
+          remote: true,
+          icon: 'calendar'
+        },
+        {
+          name: 'private-app',
+          detail: 'https://mcp.example.com/private',
+          remote: true,
+          icon: 'https://private.example.com/icon.png?token=SECRET'
         }
       ],
       inherited: [{ name: 'fs', ...FUTURE }]
     } as BotTools
     expect(leaks(botShareTools(tools))).toBe(false)
     expect(botShareTools(tools).own).toEqual([
-      { name: 'db', detail: '', remote: false, signIn: { state: 'signed-in', limited: false } }
+      { name: 'db', detail: '', remote: false, signIn: { state: 'signed-in', limited: false } },
+      { name: 'cal', detail: '', remote: true, icon: 'calendar', signIn: undefined },
+      { name: 'private-app', detail: '', remote: true, signIn: undefined }
     ])
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: carries an unknown field on purpose.

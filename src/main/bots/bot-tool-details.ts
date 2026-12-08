@@ -31,12 +31,14 @@ export function botToolDetailsOf(
 ): BotToolDetails {
   const masked = (values: Record<string, string> | undefined) =>
     Object.keys(values ?? {}).map((key) => ({ key, configured: true }))
+  const icon = server.icon ? { icon: server.icon } : {}
   return {
     version,
     server:
       'url' in server
         ? {
             name: server.name,
+            ...icon,
             url: server.url,
             transport: 'http',
             headers: server.credential
@@ -46,7 +48,13 @@ export function botToolDetailsOf(
                 }))
               : masked(server.headers)
           }
-        : { name: server.name, command: server.command, args: server.args, env: masked(server.env) }
+        : {
+            name: server.name,
+            ...icon,
+            command: server.command,
+            args: server.args,
+            env: masked(server.env)
+          }
   }
 }
 
@@ -100,15 +108,23 @@ export function resolveBotToolInput(
   // The editor never sees a sign-in: with no headers it stays, and a new address starts a new one.
   const signIn =
     previous && 'url' in previous && entries.length === 0 ? previous.credential : undefined
+  const icon = draft.icon ?? previous?.icon
   return remote
     ? {
         name: draft.name,
         url: draft.url,
         transport: 'http',
         headers: secrets,
-        ...(signIn ? { credential: signIn } : {})
+        ...(signIn ? { credential: signIn } : {}),
+        ...(icon ? { icon } : {})
       }
-    : { name: draft.name, command: draft.command, args: draft.args, env: secrets }
+    : {
+        name: draft.name,
+        command: draft.command,
+        args: draft.args,
+        env: secrets,
+        ...(icon ? { icon } : {})
+      }
 }
 
 /**

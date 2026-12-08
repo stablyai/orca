@@ -202,11 +202,13 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'tools', 'add'],
     summary: 'Give a bot a tool of its own: an MCP server by its URL or the command that starts it',
-    usage: 'orca bot tools add <url|command> [--name <name>] [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'source', 'name', 'bot'],
+    usage:
+      'orca bot tools add <url|command> [--name <name>] [--icon <url|name>] [--bot <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'source', 'name', 'icon', 'bot'],
     positionalArgs: ['source'],
     notes: [
       'Quote a command: orca bot tools add "npx -y @notionhq/notion-mcp-server". Only this bot gets it; it keeps every tool from your own setup too.',
+      '--icon <name|https-url> sets a custom icon: a brand/glyph name (e.g. notion, calendar, mail) or an HTTPS image URL.',
       'A server that signs in in a browser needs `orca bot tools connect <name>` once.'
     ]
   },
