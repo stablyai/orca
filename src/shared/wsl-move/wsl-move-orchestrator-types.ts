@@ -13,14 +13,14 @@ export type WslMoveOrchestratorTrigger =
   | 'project-opened'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
-  /** Retry or Restore from the distro's status line. */
+  /** Retry or Move from the distro's status line. */
   | 'user'
   /** A backoff retry or deferred re-check; runs only while the host stays ready. */
   | 'timer'
 
 /**
- * "Use on this computer again" (`released-here`), a Remove of the distro's host (`removed`), or
- * "Don't ask again" on the distro's move prompt (`not-asked`).
+ * A Remove of the distro's host (`removed`), or "Don't ask again" on the distro's move prompt
+ * (`not-asked`). `released-here` is only read: "Use on this computer again" is retired.
  */
 export type WslMoveOrchestratorDeclineCause = 'released-here' | 'removed' | 'not-asked'
 
@@ -32,7 +32,7 @@ export type WslMoveOrchestratorParkReason =
   | 'attempts-exhausted'
   /** The user cancelled a move or chose "Not now"; it lapses after a week. */
   | 'not-now'
-  /** The user brought the projects back with "Use on this computer again"; only Retry undoes it. */
+  /** The user declined the move (an earlier release here, a Remove, Don't ask again); only Retry undoes it. */
   | 'declined'
   /** The user's Remove of the host could not prove its server stopped (E11); nothing touches it. */
   | 'removal-pending'
@@ -70,8 +70,11 @@ export type WslMoveOrchestratorState =
   | { kind: 'done'; migrationId: string; nextCheckAt?: number; waits?: number }
   /** R38: a finished move's distro is registered under neither its name nor its recorded GUID. */
   | { kind: 'distro-gone' }
-  /** R38: the distro was replaced (new GUID) or its host lost the moved projects. */
-  | { kind: 'restore-offered' }
+  /**
+   * R38: a distro was registered again under the gone one's name. The user moves to its new host
+   * or removes the host; nothing is restored. Older builds' `restore-offered` is read as this.
+   */
+  | { kind: 'distro-replaced' }
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 
@@ -100,7 +103,7 @@ export type WslMoveOrchestratorAnswer =
   | { choice: 'not-asked' }
 
 /** What the user asked of a distro's move from its status line or its move prompt. */
-export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'restore' | 'decline'
+export type WslMoveOrchestratorUserAction = 'retry' | 'not-now' | 'decline'
 
 export const WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL = 'wslMoveOrchestrator:status'
 /** Main asks the window for its slept-pane bindings before an automatic start. */

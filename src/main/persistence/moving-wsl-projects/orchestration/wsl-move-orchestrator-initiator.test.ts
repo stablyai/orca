@@ -61,41 +61,19 @@ describe("the orchestrator's move initiator", () => {
       updatedAt: 0,
       ...extra
     }
-    // A finished move stands until the Restore releases it, so the offer is adopted as is.
-    let finished = true
     const ports = fakePorts({
       load: () => ({
         kind: 'readable',
         records: new Map([[wslMoveJournalKey('Ubuntu'), record]]),
         unknownKeys: new Set()
       }),
-      finishedMove: () => (finished ? { migrationId: 'm0' } : null),
-      releaseFinishedMove: vi.fn(async () => {
-        finished = false
-        return {
-          released: true as const,
-          distro: 'Ubuntu',
-          repoIds: ['r1'],
-          folderWorkspaceIds: []
-        }
-      })
+      // A finished move stands, so an R38 offer is adopted as is.
+      finishedMove: () => ({ migrationId: 'm0' })
     })
     const orchestrator = new WslMoveOrchestrator(ports)
     running.push(orchestrator)
     return { ports, orchestrator }
   }
-
-  it("starts the move after an R38 Restore as the orchestrator's own", async () => {
-    const { ports, orchestrator } = adopting({ kind: 'restore-offered' })
-    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('restore-offered')
-    const { release } = await orchestrator.userAction('Ubuntu', 'restore')
-    await orchestrator.whenIdle()
-    expect(release?.released).toBe(true)
-    expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('pending')
-    await orchestrator.trigger('Ubuntu', 'connect')
-    await orchestrator.whenIdle()
-    expect(vi.mocked(ports.start).mock.calls.map((call) => call[3])).toEqual(['auto'])
-  })
 
   it('keeps a Retry on an already pending record as the user ask', async () => {
     const { ports, orchestrator } = adopting({ kind: 'pending' })
@@ -108,13 +86,11 @@ describe("the orchestrator's move initiator", () => {
     expect(vi.mocked(ports.start).mock.calls.map((call) => call[3])).toEqual(['user'])
   })
   // #60251 follow-up: the comparison must see the answer, or a Retry that clears it is dropped.
-  it('lets a Retry after Restore clear the answer while busy, so the next wake resumes the move', async () => {
+  it('lets a Retry on the new host clear the answer while busy, so the next wake resumes the move', async () => {
     const { ports, orchestrator } = adopting(
-      { kind: 'restore-offered' },
+      { kind: 'distro-replaced' },
       { answer: { choice: 'not-asked' } }
     )
-    await orchestrator.userAction('Ubuntu', 'restore')
-    await orchestrator.whenIdle()
     expect(orchestrator.list()[0]?.answer).toEqual({ choice: 'not-asked' })
 
     vi.mocked(ports.preview).mockResolvedValueOnce(ready('Ubuntu', [blocker]))

@@ -1,9 +1,7 @@
 /**
  * The orchestrator's transitions for what happens outside a move step: the user's choices
- * (Retry, Not now, a release, a host Add or Remove), R38 distro verdicts, and startup settling.
+ * (Retry, Not now, Don't ask again, a host Add or Remove), R38 distro verdicts, and startup settling.
  */
-import type { WslMoveUseLocallyResult } from '../../../../shared/wsl-move/wsl-moved-project'
-import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import type {
   WslMoveOrchestratorDeclineCause,
   WslMoveOrchestratorRecord,
@@ -40,7 +38,7 @@ export type WslMovedDistroVerdict =
   | 'present'
   /** Neither its name nor its recorded GUID is registered. */
   | 'gone'
-  /** The host lists none of the moved projects (needs the host-catalog check). */
+  /** Only its name is registered, under a new GUID: a reinstall, or a re-import of the same files. */
   | 'replaced'
   /** The registry or host could not be read, or only the GUID differs; nothing is concluded. */
   | 'unknown'
@@ -54,18 +52,21 @@ export function applyWslMovedDistroVerdict(
     case 'gone':
       return keepingAnswer(record, { kind: 'distro-gone' }, now)
     case 'replaced':
-      return keepingAnswer(record, { kind: 'restore-offered' }, now)
+      // Only after it was gone: a re-import of a distro that never went keeps working as it was.
+      return wasGone(record) ? keepingAnswer(record, { kind: 'distro-replaced' }, now) : record
     case 'present':
-      // A distro registered again, or whose host still has the projects, is back.
-      return record.state.kind === 'distro-gone' || record.state.kind === 'restore-offered'
-        ? freed(record, now)
-        : record
+      // The very distro the projects moved into is back.
+      return wasGone(record) ? freed(record, now) : record
     case 'unknown':
       return record
   }
 }
 
-/** The record after a user action; `restore` applies only once the release succeeded. */
+function wasGone(record: WslMoveOrchestratorRecord): boolean {
+  return record.state.kind === 'distro-gone' || record.state.kind === 'distro-replaced'
+}
+
+/** The record after a user action. */
 export function applyWslMoveUserAction(
   record: WslMoveOrchestratorRecord,
   action: WslMoveOrchestratorUserAction,
@@ -87,13 +88,12 @@ export function applyWslMoveUserAction(
   if (action === 'decline') {
     return applyWslMoveReleasedByUser(record, now, 'not-asked')
   }
-  // Restore keeps the answer; Retry is the user's own Move, which takes it back. Only Retry asks
-  // for a move: after a Restore, the next move is the orchestrator's own.
+  // Retry is the user's own Move: it takes the answer back and asks for this move.
   return withWslMoveOrchestratorState(record, { kind: 'pending' }, now, {
     attempts: 0,
     appVersion,
-    answer: action === 'retry' ? null : (wslMoveOrchestratorAnswerOf(record) ?? null),
-    ...(action === 'retry' ? { userAsked: true as const } : {})
+    answer: null,
+    userAsked: true
   })
 }
 
@@ -102,7 +102,7 @@ function notAsked(record: WslMoveOrchestratorRecord): boolean {
   return wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked'
 }
 
-/** "Use on this computer again" is the user saying no: nothing moves the distro until Retry. */
+/** A Remove or Don't ask again (or an older build's release here): nothing moves the distro until Retry. */
 export function applyWslMoveReleasedByUser(
   record: WslMoveOrchestratorRecord,
   now: number,
@@ -128,21 +128,7 @@ export function recordsUserChoice(record: WslMoveOrchestratorRecord): boolean {
   )
 }
 
-/** R38 Restore, step one; a throwing port reads as a failed release, never an unhandled one. */
-export async function releaseWslMoveForRestore(
-  ports: Pick<WslMoveOrchestratorPorts, 'releaseFinishedMove'>,
-  distro: string,
-  unsavedWorkspaceIds: readonly string[]
-): Promise<WslMoveUseLocallyResult> {
-  try {
-    return await ports.releaseFinishedMove(distro, unsavedWorkspaceIds)
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'restore_failed'
-    return { released: false, reason: 'failed', detail }
-  }
-}
-
-/** The user added the host themselves: a Remove or release decline is taken back, not "Don't ask again". */
+/** The user added the host themselves: a Remove (or older release) decline is taken back, not "Don't ask again". */
 export function applyWslMoveHostAddedByUser(
   record: WslMoveOrchestratorRecord,
   now: number
@@ -192,8 +178,8 @@ export function settleWslMoveOrchestratorRecord(
   ) {
     return withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
   }
-  // A Restore that released the move before the app quit has nothing left to restore.
-  return record.state.kind === 'restore-offered' && !hasFinishedMove
-    ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
+  // An older build's Restore released the move before the app quit: the user brought it back.
+  return record.state.kind === 'distro-replaced' && !hasFinishedMove
+    ? applyWslMoveReleasedByUser(record, now, 'released-here')
     : record
 }

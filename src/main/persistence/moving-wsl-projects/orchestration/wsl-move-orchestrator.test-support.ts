@@ -67,12 +67,6 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     start: vi.fn(async () => moved),
     finishedMove: () => null,
     checkMovedDistro: vi.fn(async () => 'present' as const),
-    releaseFinishedMove: vi.fn(async () => ({
-      released: true as const,
-      distro: 'Ubuntu',
-      repoIds: ['r1'],
-      folderWorkspaceIds: []
-    })),
     load: () => ({ kind: 'missing' }),
     listKnownDistros: async () => [],
     save: (records) => {

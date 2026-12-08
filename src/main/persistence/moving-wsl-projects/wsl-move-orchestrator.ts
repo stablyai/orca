@@ -6,7 +6,6 @@
  * anything itself; the driver and its journal own every move.
  */
 import type { WslMovePreview, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveUseLocallyResult } from '../../../shared/wsl-move/wsl-moved-project'
 import type { WslMoveOrchestratorPorts } from './orchestration/wsl-move-orchestrator-ports'
 import {
   readWslMoveFinishedMove,
@@ -28,7 +27,6 @@ import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,
   applyWslMoveUserAction,
-  releaseWslMoveForRestore,
   settleWslMoveOrchestratorRecord
 } from './orchestration/wsl-move-orchestrator-external-transitions'
 import { WslMoveOrchestratorSidecar } from './orchestration/wsl-move-orchestrator-sidecar'
@@ -205,10 +203,7 @@ export class WslMoveOrchestrator {
     }
   }
 
-  /**
-   * "Use on this computer again" ran for the distro, or the user removed its host: park it until
-   * the user adds the host or presses Retry.
-   */
+  /** The user removed the distro's host: park it until the user adds the host or presses Retry. */
   async releasedByUser(distro: string, cause: WslMoveOrchestratorDeclineCause): Promise<void> {
     this.retryLoad()
     const key = wslMoveJournalKey(distro)
@@ -241,9 +236,8 @@ export class WslMoveOrchestrator {
 
   async userAction(
     distro: string,
-    action: WslMoveOrchestratorUserAction,
-    options: { unsavedWorkspaceIds?: readonly string[] } = {}
-  ): Promise<{ record: WslMoveOrchestratorRecord; release?: WslMoveUseLocallyResult }> {
+    action: WslMoveOrchestratorUserAction
+  ): Promise<{ record: WslMoveOrchestratorRecord }> {
     this.retryLoad()
     const key = wslMoveJournalKey(distro)
     const current = this.recordFor(key, distro)
@@ -251,37 +245,14 @@ export class WslMoveOrchestrator {
     if (this.busy.has(key) && action !== 'not-now' && action !== 'decline') {
       return { record: current }
     }
-    if (action !== 'restore') {
-      const act = (record: WslMoveOrchestratorRecord) => this.userActionRecord(record, action)
-      this.commit(key, 'user', act(current), undefined, act)
-      if (action === 'retry') {
-        // The reply carries the new state; the move itself reports through status events.
-        void this.trigger(distro, 'user')
-      }
-      return { record: this.recordFor(key, distro) }
+    const act = (record: WslMoveOrchestratorRecord) =>
+      applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion)
+    this.commit(key, 'user', act(current), undefined, act)
+    if (action === 'retry') {
+      // The reply carries the new state; the move itself reports through status events.
+      void this.trigger(distro, 'user')
     }
-    if (current.state.kind !== 'restore-offered') {
-      return { record: current }
-    }
-    this.busy.add(key)
-    const release = await releaseWslMoveForRestore(
-      this.ports,
-      distro,
-      options.unsavedWorkspaceIds ?? []
-    ).finally(() => this.busy.delete(key))
-    if (release.released) {
-      this.commit(key, 'user', this.userActionRecord(current, action))
-    }
-    // A wake that came in during the release runs now, as after any step, without holding the reply.
-    void this.replayQueued(key)
-    return { record: this.recordFor(key, distro), release }
-  }
-
-  private userActionRecord(
-    record: WslMoveOrchestratorRecord,
-    action: WslMoveOrchestratorUserAction
-  ): WslMoveOrchestratorRecord {
-    return applyWslMoveUserAction(record, action, this.ports.now(), this.ports.appVersion)
+    return { record: this.recordFor(key, distro) }
   }
 
   dispose(): void {
@@ -301,7 +272,7 @@ export class WslMoveOrchestrator {
   }
 
   /**
-   * True when the record changed under an await (the user released the move, or chose Not now):
+   * True when the record changed under an await (the user removed the host, or chose Not now):
    * the step's view is stale and must not overwrite the user's choice.
    */
   private changedUnder(key: string, seen: WslMoveOrchestratorRecord): boolean {

@@ -2,14 +2,15 @@ import React from 'react'
 import { toast } from 'sonner'
 import { CircleAlert, Info } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WslMoveBlocker } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { wslMoveBlockerHint, wslMoveBlockerTitle } from './wsl-move-copy'
-import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
+import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorLine, type WslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
@@ -54,11 +55,30 @@ function retry(distro: string): void {
   void window.api.wslMove.orchestratorUserAction({ distro, action: 'retry' })
 }
 
+function retryLabel(
+  record: WslMoveOrchestratorRecord,
+  kind: WslMoveOrchestratorLine['kind'],
+  t: Translate
+): string {
+  if (record.state.kind === 'parked' && record.state.stateLost) {
+    return t('wslMove.orchestrator.move', 'Move')
+  }
+  if (kind === 'distro-replaced') {
+    return t('wslMove.orchestrator.moveToNewHost', 'Move to new host')
+  }
+  return kind === 'declined'
+    ? t('wslMove.orchestrator.moveAgain', 'Move again')
+    : t('wslMove.orchestrator.checkAgain', 'Check again')
+}
+
 /** One line per distro on its host row: why its move waits, and what the user can do. */
 export function WslMoveOrchestratorStatusLine({
-  distro
+  distro,
+  onRemoveHost
 }: {
   distro: string
+  /** The host row's own Remove; R38 offers it in place of the retired Restore. */
+  onRemoveHost: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const record = useWslMoveOrchestratorStatus((s) =>
@@ -98,13 +118,16 @@ export function WslMoveOrchestratorStatusLine({
               {t('wslMove.orchestrator.showTerminal', 'Show terminal')}
             </Button>
           ) : null}
-          <Button type="button" size="xs" variant="outline" onClick={() => retry(record.distro)}>
-            {record.state.kind === 'parked' && record.state.stateLost
-              ? t('wslMove.orchestrator.move', 'Move')
-              : line.kind === 'declined'
-                ? t('wslMove.orchestrator.moveAgain', 'Move again')
-                : t('wslMove.orchestrator.checkAgain', 'Check again')}
-          </Button>
+          {line.kind === 'distro-gone' ? null : (
+            <Button type="button" size="xs" variant="outline" onClick={() => retry(record.distro)}>
+              {retryLabel(record, line.kind, t)}
+            </Button>
+          )}
+          {line.kind === 'distro-gone' || line.kind === 'distro-replaced' ? (
+            <Button type="button" size="xs" variant="outline" onClick={onRemoveHost}>
+              {t('wslMove.orchestrator.removeHost', 'Remove host…')}
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

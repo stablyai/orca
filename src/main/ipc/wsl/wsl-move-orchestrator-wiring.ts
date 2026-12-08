@@ -35,7 +35,6 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
-import { runTrackedWslMoveUndo } from '../../telemetry/wsl-move-undo-telemetry'
 import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
@@ -48,8 +47,6 @@ import { runAsWslUserAct } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { onWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
 import { getTrustedUIRendererWebContents, getTrustedUIRendererWindow } from '../ui'
-import { onWslMoveReleasedByUser, releaseWslMoveChainHere } from './wsl-move-release-here'
-import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import { isDistroInUse } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-distro-in-use'
 import { answerWslMoveSleptPanes, requestSleptPanes } from './wsl-move-orchestrator-slept-panes'
 import { wslHostRemovalPending } from './wsl-move-host-connect'
@@ -70,7 +67,8 @@ export const WSL_MOVE_ORCHESTRATOR_HANDLER_CHANNELS = [
 ] as const
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
-const USER_ACTIONS: WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'restore', 'decline']
+// The R38 Restore is retired: an older window's `restore` is refused like any unknown action.
+const USER_ACTIONS: WslMoveOrchestratorUserAction[] = ['retry', 'not-now', 'decline']
 
 function finishedWslMove(userDataPath: string, distro: string): WslMoveFinishedMove | null {
   const move = listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).findLast(
@@ -134,7 +132,6 @@ function createOrchestrator(
 ): WslMoveOrchestrator {
   const userDataPath = app.getPath('userData')
   const sidecar = createWslMoveOrchestratorStore(userDataPath)
-  const undoPorts = () => createWslMoveUndoPorts(store, userDataPath)
   return new WslMoveOrchestrator({
     now: () => Date.now(),
     appVersion: app.getVersion(),
@@ -172,12 +169,6 @@ function createOrchestrator(
     finishedMove: (distro) => finishedWslMove(userDataPath, distro),
     checkMovedDistro: async (distro, move) =>
       wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, move.distroGuid),
-    releaseFinishedMove: (distro, unsaved) =>
-      runTrackedWslMoveUndo(
-        () => performance.now(),
-        (note) => releaseWslMoveChainHere(userDataPath, distro, unsaved, undoPorts, note),
-        { kind: 'restore' }
-      ),
     load: sidecar.load,
     listKnownDistros: async () =>
       (await readWslDistroRegistrations())?.map((registration) => registration.distro) ?? null,
@@ -241,15 +232,11 @@ export function registerWslMoveOrchestrator(
         return null
       }
       const action = USER_ACTIONS.find((candidate) => candidate === request.action)
-      // Retry starts a move; Restore and Not now stay available after a block or with the setting off.
+      // Retry starts a move; Not now stays available after a block or with the setting off.
       if (!action || (action === 'retry' && !wslHostsOptedIn(store.getSettings()))) {
         return null
       }
-      const unsaved =
-        'unsavedWorkspaceIds' in request && Array.isArray(request.unsavedWorkspaceIds)
-          ? request.unsavedWorkspaceIds.filter((id): id is string => typeof id === 'string')
-          : []
-      return orchestrator.userAction(request.distro, action, { unsavedWorkspaceIds: unsaved })
+      return orchestrator.userAction(request.distro, action)
     }
   )
   ipcMain.handle(
@@ -278,9 +265,6 @@ export function registerWslMoveOrchestrator(
       // The constructor adopts the sidecar without publishing; parked or failed records show now.
       publish(created.list(), created.choicesLoaded)
       followWslMovedHostHealth(app.getPath('userData'))
-      onWslMoveReleasedByUser(
-        async (distro) => await created.releasedByUser(distro, 'released-here')
-      )
       // A Remove is the user declining the host; only their own Add (or Retry) takes it back.
       onWslHostUserAction(async ({ kind, distro }) =>
         kind === 'removed'

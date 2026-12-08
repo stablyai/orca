@@ -8,6 +8,9 @@ export type WslMoveOrchestratorLine =
   | { kind: 'stuck'; text: string }
   | { kind: 'declined'; text: string }
   | { kind: 'paused'; text: string }
+  /** R38: the distro is gone (Remove) or registered again (Move to the new host, or Remove). */
+  | { kind: 'distro-gone'; text: string }
+  | { kind: 'distro-replaced'; text: string }
 
 export function wslMoveOrchestratorLine(
   record: WslMoveOrchestratorRecord | undefined,
@@ -23,6 +26,26 @@ export function wslMoveOrchestratorLine(
       text: t(
         'wslMove.orchestrator.deferred',
         'Finishing your move to the {{distro}} host: some terminals are still busy.',
+        { distro: record.distro }
+      )
+    }
+  }
+  if (state.kind === 'distro-gone') {
+    return {
+      kind: 'distro-gone',
+      text: t(
+        'wslMove.orchestrator.distroGone',
+        "{{distro}} isn't installed any more, so projects moved to its host can't open. Remove the host to remove them from Orca, or install {{distro}} again to move to its new host.",
+        { distro: record.distro }
+      )
+    }
+  }
+  if (state.kind === 'distro-replaced') {
+    return {
+      kind: 'distro-replaced',
+      text: t(
+        'wslMove.orchestrator.distroReplaced',
+        '{{distro}} was installed again after your projects moved to it. Move to its new host, or remove the host to remove its projects from Orca. Nothing in the distro is deleted.',
         { distro: record.distro }
       )
     }

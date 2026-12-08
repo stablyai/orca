@@ -44,7 +44,7 @@ export type WslMoveApi = {
   recordStoreRewritten: (
     request: WslMoveRecordStoreRewrittenRequest
   ) => Promise<WslMoveRecordStoreRewrittenResult>
-  /** Drops the move that took this project, so its pre-move rows show here again. */
+  /** Retired ("Use on this computer again"): main always refuses with `retired`. */
   useProjectHereAgain: (project: {
     kind: WslMovedProjectKind
     id: string
@@ -61,8 +61,7 @@ export type WslMoveApi = {
   orchestratorUserAction: (request: {
     distro: string
     action: WslMoveOrchestratorUserAction
-    unsavedWorkspaceIds?: string[]
-  }) => Promise<{ record: WslMoveOrchestratorRecord; release?: WslMoveUseLocallyResult } | null>
+  }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
   /** T2: the window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
