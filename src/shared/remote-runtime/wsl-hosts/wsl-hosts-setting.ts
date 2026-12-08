@@ -9,7 +9,7 @@ export type WslHostsSetting = {
 
 /** Pre-rollout WSL-drive repos kept on stable's Git split (wsl-drive-legacy-git-projects.ts). */
 export type WslDriveLegacyGitSetting = {
-  wslDriveLegacyGitRepoIds?: string[]
+  wslDriveLegacyGitRepoIds?: readonly string[]
 }
 
 export function isWslDriveLegacyGitRepo(

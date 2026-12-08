@@ -432,6 +432,8 @@
       "moreActions": "更多操作"
     },
     "messageActionsSheet": {
+      "editAndResend": "編輯並重新傳送",
+      "copyAndStartNewChat": "複製並開啟新聊天",
       "clipboardRejected": "無法將文字複製到剪貼簿。",
       "copyFailed": "複製失敗",
       "copyMessage": "複製訊息",
@@ -897,6 +899,15 @@
         "handedOff": "已交接",
         "task": "任務"
       }
+    },
+    "newChat": {
+      "busy": "另一個聊天或終端機正在開啟。請稍候，再試著開啟 {{agent}} 聊天。",
+      "fullMessageUnavailable": "無法載入完整訊息。",
+      "imageCopyFailed": "無法複製這則訊息中的圖片。",
+      "imagesNotCopied": "有些圖片無法複製到新聊天。",
+      "terminalImagesNotCopied": "無法將圖片複製到終端機。",
+      "draftAdded": "訊息已加入新聊天。",
+      "draftNotAdded": "新聊天已有輸入內容，因此未加入這則訊息。"
     },
     "hostOutage": {
       "offlineAsOf": "{{host}} 已離線 · 截至 {{time}}",
@@ -4901,6 +4912,7 @@
       "planModelWithoutThinking": "模型「{{model}}」不支援設定思考強度。",
       "planThinkingLevelInvalid": "思考強度「{{level}}」不適用於 {{model}}。",
       "commandTemplateEmptyDictationCleanup": "聽寫整理的命令範本為空。",
+      "claudeCliCannotRunToolFree": "Claude Code 需要更新。",
       "dictationCleanupAgentUnsupported": "請在「設定 -> 語音 -> 整理」中為 AI 整理選擇支援的代理程式。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
       "agentCannotGenerateDictationCleanup": "代理程式「{{agent}}」不支援聽寫整理。支援的代理程式：{{agents}}，也可選擇「自訂命令」。",
       "promptTooLargeForArgument": "{{label}} 的提示詞過大，無法作為單一命令列引數傳遞。請減少暫存的變更後再試一次。",
@@ -6480,6 +6492,8 @@
         "needsYouCount": "{{count}} 個需要你",
         "workingCount": "{{count}} 個執行中"
       },
+      "closeThread": "關閉討論串",
+      "closedThreads": "已關閉的討論串",
       "newThreadTab": "建立討論串",
       "newThreadHint": "重新開始",
       "newThread": "在 {{name}} 中建立討論串",
