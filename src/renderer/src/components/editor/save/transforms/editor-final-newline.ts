@@ -1,28 +1,11 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
-import { editorTabModelUri } from '../queue/editor-save-disk-precondition'
 import { hasPendingEditorBufferChange } from '../flush/editor-pending-flush'
 import { normalizeToModelEol } from '../../model-lifetime/buffer-text/monaco-content-sync'
-import {
-  beginProgrammaticContentSync,
-  endProgrammaticContentSync
-} from '../../model-lifetime/buffer-text/monaco-programmatic-sync'
+import { finalLineEnding, openSaveModel, writeSaveTextToBuffer } from './editor-save-text-transform'
 
 export function needsFinalNewline(text: string): boolean {
   return text !== '' && !text.endsWith('\n') && !text.endsWith('\r')
-}
-
-function finalLineEnding(text: string, modelEol: string | undefined): '\n' | '\r\n' {
-  const lastLf = text.lastIndexOf('\n')
-  if (lastLf !== -1) {
-    return text[lastLf - 1] === '\r' ? '\r\n' : '\n'
-  }
-  return modelEol === '\r\n' ? '\r\n' : '\n'
-}
-
-function isUniformLineEnding(text: string, eol: '\n' | '\r\n'): boolean {
-  return eol === '\n' ? !text.includes('\r') : !/\r(?!\n)|(?<!\r)\n/.test(text)
 }
 
 export function insertFinalNewlineBeforeSave(
@@ -41,11 +24,9 @@ export function insertFinalNewlineBeforeSave(
     return content
   }
 
-  const registry = editorModelRegistry.get()
-  const modelUri = editorTabModelUri(state, file)
-  const model = registry?.editor.getModel(registry.Uri.parse(modelUri))
-  const currentModel = model && !model.isDisposed() ? model.getValue() : undefined
-  const eol = finalLineEnding(content, model?.isDisposed() ? undefined : model?.getEOL())
+  const { model } = openSaveModel(state, file)
+  const currentModel = model?.getValue()
+  const eol = finalLineEnding(content, model?.getEOL())
   const next = needsNewline ? `${content}${eol}` : content
   const divergedModel =
     model &&
@@ -60,60 +41,6 @@ export function insertFinalNewlineBeforeSave(
     return next
   }
 
-  if (registry && model && currentModel !== undefined) {
-    const uniformEol = isUniformLineEnding(next, eol)
-    const modelText = uniformEol ? next : normalizeToModelEol(next, model, currentModel)
-    const modelEol = uniformEol ? eol : model.getEOL()
-    const editors = registry.editor.getEditors().filter((editor) => editor.getModel() === model)
-    const views = editors.map((editor) => ({
-      editor,
-      viewState: editor.saveViewState(),
-      selections: editor.getSelections()
-    }))
-    const range = model.getFullModelRange()
-    const append = modelText.startsWith(currentModel)
-    const end = range.getEndPosition()
-    beginProgrammaticContentSync(modelUri)
-    try {
-      model.pushStackElement()
-      if (model.getEOL() !== modelEol) {
-        model.pushEOL(
-          modelEol === '\r\n'
-            ? registry.editor.EndOfLineSequence.CRLF
-            : registry.editor.EndOfLineSequence.LF
-        )
-      }
-      model.pushEditOperations(
-        [],
-        [
-          {
-            range: append
-              ? {
-                  startLineNumber: end.lineNumber,
-                  startColumn: end.column,
-                  endLineNumber: end.lineNumber,
-                  endColumn: end.column
-                }
-              : range,
-            text: append ? modelText.slice(currentModel.length) : modelText
-          }
-        ],
-        () => null
-      )
-      model.pushStackElement()
-    } finally {
-      endProgrammaticContentSync(modelUri)
-    }
-    for (const { editor, viewState, selections } of views) {
-      if (viewState) {
-        editor.restoreViewState(viewState)
-      } else if (selections) {
-        editor.setSelections(selections)
-      }
-    }
-  }
-
-  state.setEditorDraft(file.id, next)
-  state.markFileDirty(file.id, true)
+  writeSaveTextToBuffer(state, file, next, eol)
   return next
 }
