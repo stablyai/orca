@@ -21852,6 +21852,7 @@
         "replyRunning": "此回复完成后可用",
         "noReply": "收到第一条回复后可用",
         "textOnly": "支线聊天只接受文本，请移除附件，然后重新发送",
+        "unsupportedReferences": "请先移除文件、粘贴文本或智能体引用，再发送支线问题。",
         "questionNotSent": "{{agent}} 未收到你的问题",
         "questionNotSentDetail": "你的问题仍在此聊天中，请再次发送 /btw 重试",
         "questionUnconfirmed": "{{agent}} 无法确认支线聊天是否已收到你的问题",

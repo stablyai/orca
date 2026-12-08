@@ -22292,6 +22292,7 @@
         "replyRunning": "Disponible cuando termine esta respuesta.",
         "noReply": "Disponible después de la primera respuesta.",
         "textOnly": "Los chats laterales solo admiten texto. Quita los archivos adjuntos y vuelve a enviarlo.",
+        "unsupportedReferences": "Quita las referencias a archivos, texto pegado o agentes antes de enviar una pregunta en un chat lateral.",
         "questionNotSent": "{{agent}} no recibió tu pregunta",
         "questionNotSentDetail": "Tu pregunta sigue en este chat. Vuelve a enviar /btw para reintentarlo.",
         "questionUnconfirmed": "{{agent}} no pudo confirmar que el chat lateral recibiera tu pregunta",

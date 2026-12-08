@@ -22697,6 +22697,7 @@
         "replyRunning": "Disponible quand cette réponse sera terminée.",
         "noReply": "Disponible après la première réponse.",
         "textOnly": "Les chats annexes n’acceptent que du texte. Retirez les pièces jointes, puis renvoyez le message.",
+        "unsupportedReferences": "Retirez les références aux fichiers, au texte collé ou aux agents avant d’envoyer une question dans une discussion parallèle.",
         "questionNotSent": "{{agent}} n’a pas reçu votre question",
         "questionNotSentDetail": "Votre question est toujours dans ce chat. Renvoyez /btw pour réessayer.",
         "questionUnconfirmed": "{{agent}} n’a pas pu confirmer que le chat annexe a reçu votre question",

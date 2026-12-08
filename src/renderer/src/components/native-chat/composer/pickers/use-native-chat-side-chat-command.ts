@@ -18,7 +18,11 @@ import {
   readNativeChatComposerDraft
 } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
-import { promptHasAttachmentReferences } from '../editor/native-chat-prompt-document'
+import {
+  nativeChatSideQuestion,
+  sideQuestionAttachmentError
+} from './native-chat-side-question-input'
+import { promptHasFileReferences } from '../editor/native-chat-prompt-document'
 
 export function withNativeChatSideChatRows(
   commands: readonly SlashCommandSuggestion[],
@@ -56,7 +60,12 @@ export function useNativeChatSideChatCommand(args: {
   structuredTransport:
     | Pick<
         NativeChatStructuredComposerTransport,
-        'sessionId' | 'onError' | 'capturePresentation' | 'sideChat'
+        | 'sessionId'
+        | 'onError'
+        | 'capturePresentation'
+        | 'sideChat'
+        | 'acceptsImages'
+        | 'worktreeId'
       >
     | undefined
   picker: Pick<NativeChatPickerState, 'isPickedSkill' | 'completeItem'> & {
@@ -98,17 +107,25 @@ export function useNativeChatSideChatCommand(args: {
       const { onError, sessionId } = structuredTransport
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
+      const attachmentError = sideQuestionAttachmentError(
+        command.question,
+        submitted.images,
+        nativeChatPendingAttachmentSnapshot(draftScopeKey),
+        structuredTransport.acceptsImages
+      )
+      if (attachmentError) {
+        onError(attachmentError)
+        return true
+      }
       if (
-        submitted.images.length > 0 ||
-        nativeChatPendingAttachmentSnapshot(draftScopeKey).length > 0 ||
-        promptHasAttachmentReferences(submitted.document) ||
+        promptHasFileReferences(submitted.document) ||
         NATIVE_CHAT_PASTED_TEXT_TOKEN.test(draft) ||
         mayHoldAgentReferences(draft)
       ) {
         onError(
           translate(
-            'components.native-chat.sideChat.textOnly',
-            'Side chats take text only. Remove attachments, then send it again.'
+            'components.native-chat.sideChat.unsupportedReferences',
+            'Remove file, pasted-text, or agent references before sending a side question.'
           )
         )
         return true
@@ -119,7 +136,13 @@ export function useNativeChatSideChatCommand(args: {
       if (own) {
         setSentDraft(own)
       }
-      void sideChat.open(command.question).then((result) => {
+      void nativeChatSideQuestion(
+        sideChat,
+        command.question,
+        submitted.images,
+        draftScopeKey,
+        structuredTransport.worktreeId
+      ).then((result) => {
         if (own) {
           setSentDraft((current) => (current === own ? null : current))
         }

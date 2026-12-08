@@ -7,7 +7,10 @@ import type { NativeChatForkSurface } from './use-native-chat-fork'
 import type { NativeChatForkOutcome } from './native-chat-fork-launch'
 import { useNativeChatSideChatCommand } from '../../composer/pickers/use-native-chat-side-chat-command'
 import { nativeChatComposerSendState } from '../../composer/submit/native-chat-composer-send-state'
-import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import {
   NativeChatViewTabContext,
@@ -45,7 +48,9 @@ it('says a fork is opening when the question is sent again while its side chat o
   const { result } = renderSideChat(opening)
 
   expect(result.current!.notReadyReason).toBe('Forking this chat…')
-  await expect(result.current!.open('how to trigger the collapsing?')).resolves.toEqual({
+  await expect(
+    result.current!.open({ question: 'how to trigger the collapsing?' })
+  ).resolves.toEqual({
     refused: 'Forking this chat…'
   })
   expect(opening.request).not.toHaveBeenCalled()
@@ -55,7 +60,7 @@ it('says side chats are not ready only while fork support is still unknown', asy
   const unknown = forkSurface({ support: { kind: 'unknown' } })
   const { result } = renderSideChat(unknown)
 
-  await expect(result.current!.open('question')).resolves.toEqual({
+  await expect(result.current!.open({ question: 'question' })).resolves.toEqual({
     refused: 'Side chats are not ready yet. Try again in a moment.'
   })
 })
@@ -65,7 +70,7 @@ it('opens a side chat through the newest finished reply', async () => {
   const { result } = renderSideChat(ready)
 
   expect(result.current!.notReadyReason).toBeNull()
-  await expect(result.current!.open('question')).resolves.toEqual({ started: true })
+  await expect(result.current!.open({ question: 'question' })).resolves.toEqual({ started: true })
   expect(ready.request).toHaveBeenCalledWith('reply-1', { question: 'question' })
 })
 
@@ -74,11 +79,15 @@ function writeDraft(text: string): void {
 }
 
 /** A chat whose fork stays pending from its request until the test settles it, as the pane's does. */
-function useOpeningChat(settled: Promise<NativeChatForkOutcome>) {
+function useOpeningChat(
+  settled: Promise<NativeChatForkOutcome>,
+  onRequest?: NativeChatForkSurface['request']
+) {
   const [pendingItemId, setPendingItemId] = useState<string | null>(null)
   const fork = forkSurface({
     pendingItemId,
-    request: async (throughItemId) => {
+    request: async (throughItemId, side) => {
+      onRequest?.(throughItemId, side)
       setPendingItemId(throughItemId)
       try {
         return await settled
@@ -90,7 +99,13 @@ function useOpeningChat(settled: Promise<NativeChatForkOutcome>) {
   const sideChat = useNativeChatSideChat(fork)
   const command = useNativeChatSideChatCommand({
     structuredTransport: sideChat
-      ? { sessionId: 's', onError: () => {}, capturePresentation: () => () => true, sideChat }
+      ? {
+          sessionId: 's',
+          acceptsImages: true,
+          onError: () => {},
+          capturePresentation: () => () => true,
+          sideChat
+        }
       : undefined,
     picker: {
       isPickedSkill: () => false,
@@ -133,7 +148,7 @@ it('shows the side chat opening on Send from its first press until its fork sett
 
   let opened: Promise<unknown> = Promise.resolve()
   act(() => {
-    opened = result.current.sideChat!.open('how to trigger the collapsing?')
+    opened = result.current.sideChat!.open({ question: 'how to trigger the collapsing?' })
   })
 
   // The first Send is taken: Send shows the fork opening and waits, while the question stays put.
@@ -160,7 +175,7 @@ it('clears the opening state when the fork fails, so the question can be sent ag
   act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
   let opened: Promise<unknown> = Promise.resolve()
   act(() => {
-    opened = result.current.sideChat!.open('question')
+    opened = result.current.sideChat!.open({ question: 'question' })
   })
   expect(result.current.sideChat!.opening).toBe(true)
 
@@ -264,4 +279,32 @@ it('keeps the sent side question going out when the chat view is released and re
   } finally {
     releaseNativeChatViewTabs([tab.tabId])
   }
+})
+
+it('keeps images in the source draft until delivery and preserves an edit made while the fork opens', async () => {
+  const delivery = Promise.withResolvers<NativeChatForkOutcome>()
+  const request = vi.fn()
+  const { result } = renderHook(() => useOpeningChat(delivery.promise, request))
+  const scope = structuredAgentSessionDraftScopeKey('s')
+  act(() => result.current.sideChat!.reportForkPoint({ kind: 'ready', throughItemId: 'reply-1' }))
+  const text = '/side Compare [Image](orca-image:a)'
+  const image = { id: 'a', path: '/images/first.png' }
+  updateNativeChatComposerDraft(scope, { text, images: [image] }, 'immediate')
+  act(() => {
+    result.current.command.consume(text)
+  })
+  expect(result.current.sideChat?.opening).toBe(true)
+  expect(request).toHaveBeenCalledWith('reply-1', {
+    question: 'Compare [Image #1]',
+    promptAttachments: [{ path: image.path, previewUri: image.path, connectionId: undefined }]
+  })
+  expect(readNativeChatComposerDraft(scope).images).toEqual([image])
+  const newer = { id: 'b', path: '/images/second.png' }
+  updateNativeChatComposerDraft(scope, { images: [newer] }, 'immediate')
+  await act(async () => {
+    delivery.resolve({ question: 'sent' })
+    await delivery.promise
+  })
+  expect(readNativeChatComposerDraft(scope)).toMatchObject({ text, images: [newer] })
+  updateNativeChatComposerDraft(scope, { text: '', images: [] }, 'immediate')
 })

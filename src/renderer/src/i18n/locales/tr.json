@@ -22810,6 +22810,7 @@
         "replyRunning": "Bu yanıt tamamlandığında kullanılabilir.",
         "noReply": "İlk yanıttan sonra kullanılabilir.",
         "textOnly": "Yan sohbetler yalnızca metin kabul eder. Ekleri kaldırın, ardından yeniden gönderin.",
+        "unsupportedReferences": "Yan sohbete soru göndermeden önce dosya, yapıştırılmış metin veya ajan referanslarını kaldırın.",
         "questionNotSent": "{{agent}} sorunuzu almadı",
         "questionNotSentDetail": "Sorunuz hâlâ bu sohbette. Yeniden denemek için /btw komutunu tekrar gönderin.",
         "questionUnconfirmed": "{{agent}}, yan sohbetin sorunuzu aldığını doğrulayamadı",

@@ -22788,6 +22788,7 @@
         "replyRunning": "Verfügbar, sobald diese Antwort abgeschlossen ist.",
         "noReply": "Verfügbar nach der ersten Antwort.",
         "textOnly": "Nebenchats akzeptieren nur Text. Anhänge entfernen und erneut senden.",
+        "unsupportedReferences": "Entferne Datei-, eingefügte Text- oder Agentenverweise, bevor du eine Nebenfrage sendest.",
         "questionNotSent": "{{agent}} hat deine Frage nicht erhalten",
         "questionNotSentDetail": "Deine Frage ist noch in diesem Chat. /btw erneut senden, um es noch einmal zu versuchen.",
         "questionUnconfirmed": "{{agent}} konnte nicht bestätigen, dass der Nebenchat deine Frage erhalten hat",

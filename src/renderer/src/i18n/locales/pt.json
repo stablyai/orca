@@ -23861,6 +23861,7 @@
         "replyRunning": "Disponível quando esta resposta terminar.",
         "noReply": "Disponível após a primeira resposta.",
         "textOnly": "Chats paralelos aceitam apenas texto. Remova os anexos e envie novamente.",
+        "unsupportedReferences": "Remova as referências a arquivos, texto colado ou agentes antes de enviar uma pergunta em uma conversa paralela.",
         "questionNotSent": "{{agent}} não recebeu sua pergunta",
         "questionNotSentDetail": "Sua pergunta continua neste chat. Envie /btw novamente para tentar outra vez.",
         "questionUnconfirmed": "{{agent}} não conseguiu confirmar se o chat paralelo recebeu sua pergunta",
