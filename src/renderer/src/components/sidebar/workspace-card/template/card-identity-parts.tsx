@@ -39,11 +39,8 @@ import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
-import {
-  getReviewStatusLabel,
-  ReviewIcon,
-  STALE_REVIEW_SHIMMER
-} from '../review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
 import { workspaceReferenceReview } from '../review/workspace-reference-details'

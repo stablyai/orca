@@ -15,9 +15,16 @@ import { captureAgentTokenUsageDaily } from '../telemetry/agent-token-usage-capt
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import { desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { isRendererDocumentNavigation } from '../window/security/renderer-document-navigation'
+import {
+  DESKTOP_SECRETS_SEAL_METHOD,
+  DESKTOP_SECRETS_STATUS_METHOD,
+  DESKTOP_SECRETS_UNSEAL_METHOD
+} from '../../shared/backend/desktop-secrets-contract'
+import { createDesktopSecretsHost, type DesktopSecretsHost } from '../host/desktop-secrets-host'
 import type {
   BackendConnectionPurpose,
-  BackendDocumentRole
+  BackendDocumentRole,
+  BackendStartupProgressMessage
 } from '../../shared/backend/backend-service-contract'
 
 /** The trusted renderer page this document is, or null when it may not hold a backend port. */
@@ -42,8 +49,21 @@ export function backendDocumentRole(contents: WebContents): BackendDocumentRole 
   return page === 'space.html' ? 'space' : page === 'popout.html' ? 'popout' : 'main'
 }
 
+export function listBackendWindows(trustedOnly: boolean): WebContents[] {
+  if (typeof BrowserWindow.getAllWindows !== 'function') {
+    return []
+  }
+  return BrowserWindow.getAllWindows()
+    .map((win) => (win.isDestroyed() ? null : win.webContents))
+    .filter(
+      (c): c is WebContents =>
+        c !== null && !c.isDestroyed() && (!trustedOnly || backendDocumentRole(c) !== null)
+    )
+}
+
 export function createBackendDesktopCapabilities(
-  store: UsageWorktreeSource
+  store: UsageWorktreeSource,
+  secretsHost: DesktopSecretsHost = createDesktopSecretsHost()
 ): (method: string, params: unknown) => Promise<unknown> {
   return async (method, params) => {
     if (method === 'usage.catalog') {
@@ -60,6 +80,15 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
+    }
+    if (method === DESKTOP_SECRETS_STATUS_METHOD) {
+      return secretsHost.status()
+    }
+    if (method === DESKTOP_SECRETS_SEAL_METHOD) {
+      return secretsHost.seal(params)
+    }
+    if (method === DESKTOP_SECRETS_UNSEAL_METHOD) {
+      return secretsHost.unseal(params)
     }
     throw new Error('This desktop capability is not supported.')
   }
@@ -131,12 +160,34 @@ export async function stopBackendUtilityChild(args: {
   const child = args.child
   const deadline = setTimeout(() => {
     if (args.isCurrentChild(child)) {
-      child.kill()
+      try {
+        child.kill()
+      } catch {}
+      if (child.pid !== undefined) {
+        forceKillBackendPid(child.pid)
+      }
     }
   }, args.deadlineMs)
   args.control?.close()
   await args.exited
   clearTimeout(deadline)
+}
+
+export function isBackendProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
+export function forceKillBackendPid(pid: number): void {
+  if (process.platform !== 'win32') {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
 }
 
 export function terminateBackendChild(
@@ -154,15 +205,25 @@ export type BackendChildMessage = {
   protocol?: number
   capabilities?: string[]
   incarnation?: string
+  stage?: string
 }
 
 export function isBackendReadyMessage(
-  message: BackendChildMessage
+  message: BackendChildMessage,
+  requiredCapabilities: readonly string[] = ['usage']
 ): message is BackendChildMessage & { incarnation: string } {
   return (
     message.type === 'ready' &&
     message.protocol === 1 &&
-    Boolean(message.capabilities?.includes('usage')) &&
+    requiredCapabilities.every((capability) =>
+      Boolean(message.capabilities?.includes(capability))
+    ) &&
     typeof message.incarnation === 'string'
   )
+}
+
+export function isBackendStartupProgressMessage(
+  m: BackendChildMessage
+): m is BackendStartupProgressMessage {
+  return m.type === 'startup-progress' && Boolean(m.incarnation) && Boolean(m.stage)
 }

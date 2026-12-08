@@ -120,7 +120,8 @@ export function journalSqlReads(
       read({ kind: 'projected-stop-notes', afterOrdinal, limit }),
     generation: async (input = {}) => (await read({ kind: 'generation', input })).generation,
     work: async (input, options) => (await read({ kind: 'work', input }, options)).answer,
-    observer: async (input) => (await read({ kind: 'observer', input })).observation,
+    observer: async (input, options) =>
+      (await read({ kind: 'observer', input }, options)).observation,
     latestStop: async () => (await read({ kind: 'latest-stop' })).stop,
     latestAcceptedSendUnopened: async () =>
       (await read({ kind: 'accepted-send-unopened' })).unopened,
