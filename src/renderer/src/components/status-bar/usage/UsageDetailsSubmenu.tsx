@@ -368,7 +368,7 @@ export function UsageDetailsSubmenu({
         collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
         variant="picker"
         style={submenuLayout ? { maxWidth: submenuLayout.maxWidth } : undefined}
-        className="flex w-max min-w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
+        className="flex w-[min(520px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[min(640px,calc(100vh-4rem))] flex-col overflow-hidden"
         onInteractOutside={(event) => {
           if (isUsageDialogTarget(event.target) || isUsageViewPickerTarget(event.target)) {
             event.preventDefault()

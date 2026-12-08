@@ -212,9 +212,10 @@ export function UsageDetailsWindowCell({
 
   return (
     <div
+      data-usage-window-cell={wp.key}
       className={cn(
         'flex flex-col items-center gap-1.5 text-xs',
-        view !== 'ring' && (isSingleWindow ? 'w-full' : 'min-w-[230px] flex-1 basis-[230px]')
+        isSingleWindow ? 'w-full' : 'min-w-[220px] flex-1 basis-[220px]'
       )}
     >
       <span className="whitespace-nowrap font-medium text-foreground">
@@ -230,36 +231,41 @@ export function UsageDetailsWindowCell({
           </span>
         ) : null}
       </span>
-      {view === 'ring' ? (
-        ringTip === null ? (
-          ringSvg
+      <div
+        data-usage-chart-slot={wp.key}
+        className="flex h-[120px] w-full items-center justify-center"
+      >
+        {view === 'ring' ? (
+          ringTip === null ? (
+            ringSvg
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="cursor-default">{ringSvg}</div>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>
+                {ringTip}
+              </TooltipContent>
+            </Tooltip>
+          )
+        ) : view === 'trend' ? (
+          <UsageTrendChart
+            trend={trend}
+            display={display}
+            wide={isSingleWindow}
+            accountRowIds={section.accounts.map((a) => a.id)}
+            highlightedAccountId={highlightedAccountId}
+            ariaLabel={`${section.name} ${wp.label}`}
+          />
         ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <div className="cursor-default">{ringSvg}</div>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {ringTip}
-            </TooltipContent>
-          </Tooltip>
-        )
-      ) : view === 'trend' ? (
-        <UsageTrendChart
-          trend={trend}
-          display={display}
-          wide={isSingleWindow}
-          accountRowIds={section.accounts.map((a) => a.id)}
-          highlightedAccountId={highlightedAccountId}
-          ariaLabel={`${section.name} ${wp.label}`}
-        />
-      ) : (
-        <UsagePaceChart
-          trend={trend}
-          wide={isSingleWindow}
-          highlightedAccountId={highlightedAccountId}
-          ariaLabel={`${section.name} ${wp.label}`}
-        />
-      )}
+          <UsagePaceChart
+            trend={trend}
+            wide={isSingleWindow}
+            highlightedAccountId={highlightedAccountId}
+            ariaLabel={`${section.name} ${wp.label}`}
+          />
+        )}
+      </div>
       <div className="flex flex-col items-center gap-0.5 text-center">
         <RunOutCaption wp={wp} anyLoading={section.anyLoading} now={now} />
         {trend.nextRefill ? (

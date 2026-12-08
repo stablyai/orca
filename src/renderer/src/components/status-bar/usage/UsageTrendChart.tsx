@@ -142,7 +142,7 @@ export function UsageTrendChart({
         viewBox={`0 0 ${vbW} ${VB_H}`}
         role="img"
         aria-label={ariaLabel}
-        className="h-[120px] w-full select-none overflow-visible"
+        className="block h-[120px] w-full select-none overflow-visible"
         onMouseMove={(e) => {
           if (allPoints.length === 0) {
             return
