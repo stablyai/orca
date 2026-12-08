@@ -214,6 +214,64 @@ it('removes only elapsed usage windows while keeping a still-current window', ()
   expect(row.snapshotState).toBe('reset')
 })
 
+it.each(['claude', 'codex'] as const)(
+  'keeps a host section on native %s accounts while the live reading is for a WSL distro',
+  (provider) => {
+    const now = 1_800_000_000_000
+    const host = { runtime: 'host' as const, wslDistro: null }
+    const ubuntu = { runtime: 'wsl' as const, wslDistro: 'Ubuntu' }
+    const accounts = [
+      { ...account('host', 'host@example.com'), managedAuthRuntime: 'host', wslDistro: null },
+      { ...account('saved', 'saved@example.com'), managedAuthRuntime: 'host', wslDistro: null },
+      { ...account('ubuntu', 'ubuntu@example.com'), managedAuthRuntime: 'wsl', wslDistro: 'Ubuntu' }
+    ].map((entry) => ({ ...entry, managedHomeRuntime: entry.managedAuthRuntime }))
+    const stamped = (accountId: string, runtime: typeof host | typeof ubuntu) => ({
+      ...reading(provider),
+      updatedAt: now,
+      session: {
+        usedPercent: 40,
+        windowMinutes: 300,
+        resetsAt: now + 60_000,
+        resetDescription: null
+      },
+      usageMetadata: { readingAccount: { accountId, ...runtime } }
+    })
+    const rowsFor = (hostSelection: string | null) =>
+      hostUsageRows(
+        [stamped('ubuntu', ubuntu)],
+        {
+          [provider]: {
+            roster: {
+              accounts,
+              activeAccountId: hostSelection,
+              activeAccountIdsByRuntime: { host: hostSelection, wsl: { Ubuntu: 'ubuntu' } }
+            },
+            inactiveAccounts: [
+              {
+                accountId: 'saved',
+                rateLimits: stamped('saved', host),
+                updatedAt: now,
+                isFetching: false
+              }
+            ],
+            usageTarget: host,
+            liveTarget: ubuntu
+          }
+        },
+        now
+      ).map((row) => [row.accountId, row.inactive, row.limits.session?.usedPercent ?? null])
+    expect(rowsFor('host')).toEqual([
+      ['host', false, null],
+      ['saved', true, 40]
+    ])
+    expect(rowsFor(null)).toEqual([
+      ['host', true, null],
+      ['saved', true, 40],
+      [null, false, null]
+    ])
+  }
+)
+
 it('does not use a cached reading stamped for another runtime or account', () => {
   const now = 1_800_000_000_000
   const foreign = {

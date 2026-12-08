@@ -12,7 +12,10 @@ import {
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { useAppStore } from '../../../store'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -43,6 +46,7 @@ import { useResetCountdownClock } from './useResetCountdownClock'
 import { useAllHostsLocalRoster } from './use-all-hosts-local-roster'
 
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+const HOST_RUNTIME: RateLimitRuntimeTarget = { runtime: 'host', wslDistro: null }
 const EMPTY_ROSTERS: ProviderAccountsSnapshot = {
   claude: emptyClaudeAccountsState(),
   codex: emptyCodexAccountsState(),
@@ -149,6 +153,8 @@ function HostUsageSection({
     )
     return {
       ...rows,
+      // Why: This computer lists native accounts; a reading for a picked WSL runtime belongs to that distro.
+      ...(remote ? {} : { usageTarget: HOST_RUNTIME, liveTarget: rows.usageTarget }),
       rosterKnown:
         rows.rosterKnown &&
         (remote && !distro
@@ -163,6 +169,7 @@ function HostUsageSection({
       : null
   const claude = accountRows('claude')
   const codex = accountRows('codex')
+  const liveTargets = { claude: claude.liveTarget, codex: codex.liveTarget }
   const cached = [...claude.inactiveAccounts, ...codex.inactiveAccounts]
   const clockReadings = [
     ...providers,
@@ -197,9 +204,12 @@ function HostUsageSection({
         {status ? <span className="truncate text-2xs text-muted-foreground">{status}</span> : null}
       </div>
       {rows.map((row) => {
-        // Why: refresh and reset act on the host's selected account, so only its own reading offers them.
-        const ownReading = !row.inactive && !isOwnerNotSetUpPlaceholder(row.limits)
         const provider = row.limits.provider
+        const liveTarget =
+          provider === 'claude' || provider === 'codex' ? liveTargets[provider] : undefined
+        // Why: refresh and reset act on the live reading's account, so only a row it backs offers them.
+        const ownReading =
+          !row.inactive && !isOwnerNotSetUpPlaceholder(row.limits) && liveTarget?.runtime !== 'wsl'
         const buildRow = (action?: React.ReactNode): React.ReactNode => (
           <UsageRow
             p={row.limits}
@@ -243,7 +253,7 @@ function HostUsageSection({
             )}
           />
         )
-        if (row.inactive) {
+        if (!ownReading) {
           return <React.Fragment key={row.key}>{details}</React.Fragment>
         }
         return (
@@ -286,6 +296,8 @@ export function AllHostsUsagePanel({
     )
   )
   const refreshLocal = useAppStore((s) => s.refreshRateLimits)
+  const fetchInactiveClaude = useAppStore((s) => s.fetchInactiveClaudeAccountUsage)
+  const fetchInactiveCodex = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
   const { localAccounts, localRosterPending, refreshRoster } = useAllHostsLocalRoster()
   const [refreshing, setRefreshing] = useState(false)
   const refreshPending = useRef(false)
@@ -296,6 +308,11 @@ export function AllHostsUsagePanel({
       mounted.current = false
     }
   }, [])
+  // Why: this computer's saved accounts have no reading until asked; each provider publishes on its own.
+  useEffect(() => {
+    void fetchInactiveClaude(false)
+    void fetchInactiveCodex()
+  }, [fetchInactiveClaude, fetchInactiveCodex])
   const [refreshers] = useState(() => new Map<string, () => Promise<void>>())
   const refreshAll = () => {
     if (refreshPending.current) {
@@ -306,6 +323,8 @@ export function AllHostsUsagePanel({
     setRefreshing(true)
     void Promise.allSettled([
       refreshLocal(),
+      fetchInactiveClaude(false, true),
+      fetchInactiveCodex(true),
       ...[...refreshers.values()].map((refresh) => refresh())
     ]).then(() => {
       refreshPending.current = false
