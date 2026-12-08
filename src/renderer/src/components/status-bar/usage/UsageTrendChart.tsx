@@ -200,8 +200,8 @@ export function UsageTrendChart({
           if (highlightedLine && line.id === highlightedLine.id) {
             return null
           }
-          const opacity = hasHighlight ? 0.2 : 0.75
-          const dottedOpacity = hasHighlight ? 0.15 : 0.45
+          const opacity = hasHighlight ? 0.2 : 1
+          const dottedOpacity = hasHighlight ? 0.15 : 0.85
           return (
             <g key={line.id} data-usage-trend-account={line.id}>
               {line.dottedPoints.length > 1 ? (
@@ -233,7 +233,7 @@ export function UsageTrendChart({
             strokeWidth={1.75}
             strokeDasharray="2 3"
             className={mainStrokeClass}
-            style={{ opacity: hasHighlight ? 0.4 : 0.65 }}
+            style={{ opacity: hasHighlight ? 0.4 : 0.85 }}
           />
         ) : null}
         {solidPath ? (
@@ -252,7 +252,7 @@ export function UsageTrendChart({
             strokeWidth={1.75}
             strokeDasharray="4 3"
             className={mainStrokeClass}
-            style={{ opacity: hasHighlight ? 0.4 : 0.65 }}
+            style={{ opacity: hasHighlight ? 0.4 : 0.85 }}
           />
         ) : null}
         {highlightedLine ? (
