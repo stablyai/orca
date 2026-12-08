@@ -170,6 +170,7 @@ it('opens a local loopback page without replacing the view that owns setup', asy
     activeView: 'settings',
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
+  drawn = await drawTabsFromMain(useAppStore)
 
   await expect(
     openConnectorPageIn(

@@ -29,7 +29,7 @@ function safeSend(
   channel: string,
   args: unknown[]
 ): boolean {
-  if (!contents || contents.isDestroyed()) {
+  if (!contents || (typeof contents.isDestroyed === 'function' && contents.isDestroyed())) {
     return false
   }
   try {
@@ -153,7 +153,7 @@ export function sendToAllFullWindowsOrFallback(
   if (
     fallbackWindow &&
     !fallbackWindow.isDestroyed() &&
-    !sentIds.has(fallbackWindow.webContents.id) &&
+    (fallbackWindow.webContents.id === undefined || !sentIds.has(fallbackWindow.webContents.id)) &&
     safeSend(fallbackWindow.webContents, channel, args)
   ) {
     sent += 1
