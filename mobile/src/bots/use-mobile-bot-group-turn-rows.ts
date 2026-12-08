@@ -41,7 +41,7 @@ export function useMobileBotGroupTurnRows({
   expanded: boolean
   toggleExpanded: () => void
 } {
-  const [expanded, setExpanded] = useState(false)
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
   const [fetched, setFetched] = useState<{
     key: string
     items: AgentJournalRenderItem[]
@@ -49,41 +49,32 @@ export function useMobileBotGroupTurnRows({
   const abortRef = useRef<AbortController | null>(null)
   const inFlightRef = useRef<string | null>(null)
   const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
+  const expanded = expandedKey === fetchKey
   const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
-
-  useEffect(() => {
-    setExpanded(false)
-    return () => {
-      abortRef.current?.abort()
-      abortRef.current = null
-      inFlightRef.current = null
-    }
-  }, [fetchKey])
-
-  useEffect(() => {
-    return () => {
-      if (abortRef.current) {
-        abortRef.current.abort()
-        abortRef.current = null
-        inFlightRef.current = null
-        setExpanded(false)
-      }
-    }
-  }, [client])
 
   useEffect(() => {
     if (!visible && abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
       inFlightRef.current = null
-      setExpanded(false)
     }
   }, [visible])
+
+  useEffect(
+    () => () => {
+      if (abortRef.current) {
+        abortRef.current.abort()
+        abortRef.current = null
+        inFlightRef.current = null
+      }
+    },
+    [client, fetchKey]
+  )
 
   const toggleExpanded = useCallback(() => {
     const nextExpanded = !expanded
     if (!nextExpanded) {
-      setExpanded(false)
+      setExpandedKey(null)
       abortRef.current?.abort()
       abortRef.current = null
       inFlightRef.current = null
@@ -94,12 +85,17 @@ export function useMobileBotGroupTurnRows({
     if (needsFetch && !visible) {
       return
     }
-    setExpanded(true)
+    setExpandedKey(fetchKey)
     if (!needsFetch || !groupId || inFlightRef.current === fetchKey) {
       return
     }
     abortRef.current?.abort()
     const controller = new AbortController()
+    controller.signal.addEventListener(
+      'abort',
+      () => setExpandedKey((current) => (current === fetchKey ? null : current)),
+      { once: true }
+    )
     abortRef.current = controller
     inFlightRef.current = fetchKey
     void groupTurnRows

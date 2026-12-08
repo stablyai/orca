@@ -172,7 +172,10 @@ export function MobileBotGroupTurn({
   client: RpcClient
   visible?: boolean
   folderId?: string
-  session?: MobileBotGroupSession
+  session?: {
+    groupTurnItems: MobileBotGroupSession['groupTurnItems']
+    queued: Pick<MobileBotGroupSession['queued'], 'holds'>
+  }
   fontScale: number
   onStop: () => void
   onReply: () => void
