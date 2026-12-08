@@ -1,0 +1,48 @@
+{
+  "name": "@orca/knowledge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Knowledge engine and durable storage, separated from Orca session authority",
+  "files": [
+    "dist",
+    "src",
+    "NOTICE.md",
+    "README.md"
+  ],
+  "type": "commonjs",
+  "exports": {
+    "./engine": {
+      "orca-source": "./src/knowledge-worker-service.ts",
+      "types": "./src/knowledge-worker-service.ts",
+      "default": "./dist/engine.cjs"
+    },
+    "./codec": {
+      "orca-source": "./src/knowledge-record-codec.ts",
+      "types": "./src/knowledge-record-codec.ts",
+      "default": "./dist/codec.cjs"
+    },
+    "./publication-request": {
+      "orca-source": "./src/knowledge-publication-request.ts",
+      "types": "./src/knowledge-publication-request.ts",
+      "default": "./dist/publication-request.cjs"
+    },
+    "./source": {
+      "orca-source": "./src/knowledge-source-file-stream.ts",
+      "types": "./src/knowledge-source-file-stream.ts",
+      "default": "./dist/source.cjs"
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@orca/process-host": "workspace:*",
+    "marked": "^17.0.1",
+    "proper-lockfile": "4.1.2",
+    "yaml": "^2.9.1",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

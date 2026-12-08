@@ -1,3 +1,4 @@
+import type { StructuredMemoryFlushBridge } from '../../native-chat/agent-session-wire/structured-memory-flush-bridge'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { withStructuredHistoryInvocation } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
@@ -20,7 +21,7 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { PiHistoryCapture } from './history/rpc-history-capture'
-import { closeFailedPiSession } from './rpc-failure-cleanup'
+import { reportPiSessionFailure } from './rpc-failure-cleanup'
 import { trackPiProbeFolder } from './background-work/rpc-background-work-bridge'
 import type { PiRelayedProcess } from './relay/pi-relay-launch'
 import { piSessionKeptForQuit } from './relay/pi-relay-reattach'
@@ -72,7 +73,8 @@ export class PiRpcSession {
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     readonly resolvesConfig = false,
     readonly relayed?: PiRelayedProcess,
-    private readonly isCurrentSession: () => boolean = () => true
+    private readonly isCurrentSession: () => boolean = () => true,
+    readonly memoryFlush?: StructuredMemoryFlushBridge
   ) {
     void this.startupFailure.promise.catch(() => {})
     const sink = input.events && providerTimelineSink(input.events)
@@ -189,6 +191,9 @@ export class PiRpcSession {
     const result = await withStructuredHistoryInvocation(this, signal, (current) =>
       this.startup.run(this.resolvedLaunch, current)
     )
+    if (!this.relayed?.reattached) {
+      await this.memoryFlush?.waitUntilReady(signal)
+    }
     this.startup.assertLive(signal, this.endedBeforeAcquire)
     // Startup replies stay readable; journal pressure paces only later output.
     if (!this.publishedExit) {
@@ -213,6 +218,7 @@ export class PiRpcSession {
     if (!piSessionKeptForQuit(this)) {
       this.dialogs.cancelAll()
     }
+    await this.memoryFlush?.close()
     const result = await this.connection.close()
     if (result.killDelivered && result.root !== 'exited') {
       await this.exit(new Error('Pi writer killed'))
@@ -224,15 +230,7 @@ export class PiRpcSession {
     this.historyCatchUp?.abort(error)
     this.failure ??= error
     this.startupFailure.reject(this.failure)
-    this.deps.logger.error('Pi RPC session failed', {
-      scope: 'pi-rpc',
-      sessionId: this.input.identity.sessionId,
-      error
-    })
-    if (!this.openedLink) {
-      return
-    }
-    closeFailedPiSession(this, this.deps.logger)
+    reportPiSessionFailure(this, error, this.deps.logger)
   }
 
   drainObservedExit(): Promise<void> {
@@ -265,6 +263,7 @@ export class PiRpcSession {
     const cause = (this.failure ??= error)
     this.dialogs.close()
     trackPiProbeFolder(this.probeDirectory, false)
+    await this.memoryFlush?.close()
     this.turns.end()
     // The lane is sealed once finalized, so the end event travels with the final transfer.
     this.lane.finalize({

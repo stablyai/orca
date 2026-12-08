@@ -79,6 +79,7 @@ export function journalSqlReads(
     turnAttribution: async (turnId, through) =>
       (await read({ kind: 'turn-attribution', turnId, through })).attribution,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
+    promptContext: async (options) => (await read({ kind: 'prompt-context' }, options)).context,
     latestTaskList: async () => (await read({ kind: 'latest-task-list' })).list,
     runMentions: async (runId) => {
       const { items, sent } = await read({ kind: 'run-mentions', runId })

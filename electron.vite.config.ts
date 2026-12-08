@@ -1,3 +1,4 @@
+import { createWorkspaceSourceResolver } from './config/scripts/workspace/source-exports/workspace-source-exports.mjs'
 import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
 import { resolve } from 'node:path'
 import { defineConfig, type UserConfig } from 'electron-vite'
@@ -236,6 +237,11 @@ export const electronViteConfig: UserConfig = {
     // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
     resolve: {
       alias: {
+        ...Object.fromEntries(
+          Object.entries(createWorkspaceSourceResolver().esbuildAliases).filter(([specifier]) =>
+            specifier.startsWith('@orca/knowledge/')
+          )
+        ),
         '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
         '@xterm/addon-serialize': resolve(
           'node_modules/@xterm/addon-serialize/lib/addon-serialize.js'

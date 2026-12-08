@@ -14,6 +14,8 @@ import {
   acquireSessionRoute,
   releaseSessionRoute,
   routeInterruptTurn,
+  routeCompact,
+  routeMemoryFlush,
   routeSupportsTurnInterrupt,
   stopSessionRoute,
   type SessionRoute
@@ -130,13 +132,11 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).recoverRewind?.(input) ??
     Promise.resolve({ ok: false, reason: 'unsupported' })
 
-  compact: NonNullable<Adapter['compact']> = (input) => {
-    const compact = this.owner(input.sessionId).compact
-    if (!compact) {
-      throw new Error('Compaction is unavailable for this provider.')
-    }
-    return compact(input)
-  }
+  compact: NonNullable<Adapter['compact']> = (input) =>
+    routeCompact(this.owner(input.sessionId), input)
+
+  memoryFlush: NonNullable<Adapter['memoryFlush']> = (input) =>
+    routeMemoryFlush(this.owner(input.sessionId), input)
 
   cancelTurn: Adapter['cancelTurn'] = (input) => this.owner(input.sessionId).cancelTurn(input)
   supportsTurnInterrupt: NonNullable<Adapter['supportsTurnInterrupt']> = (id, agent) =>

@@ -1,3 +1,4 @@
+import { CodexAutomaticMemoryFlushes } from '../codex-automatic-memory-flush'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
 import { manageCodexSessionMcp } from './codex-session-mcp'
@@ -46,6 +47,12 @@ import { prepareCodexSessionDelete } from './codex-structured-session-close'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
+  private readonly memoryFlushes = new CodexAutomaticMemoryFlushes(
+    () => this.deps.automaticMemoryFlush,
+    (id) => this.deps.automaticMemoryFlushEnabled?.(id) ?? true
+  )
+  memoryFlush: NonNullable<SessionAdapter['memoryFlush']> = (input) =>
+    this.memoryFlushes.request(input.sessionId, input.fence, input.signal)
   private readonly acquisitions = new CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
@@ -108,7 +115,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   acquire = (input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> =>
     acquireCodexStructuredSession({
       input,
-      deps: this.deps,
+      deps: { ...this.deps, memoryFlushes: this.memoryFlushes },
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
@@ -249,14 +256,14 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   }
 
   cancelTurn: SessionAdapter['cancelTurn'] = (request) =>
-    prompts.cancelCodexStructuredTurn({
-      request,
-      sessions: this.sessions,
-      requestTimeoutMs: this.deps.requestTimeoutMs
-    })
+    this.memoryFlushes.cancel(request.sessionId, () =>
+      prompts.cancelCodexAdapterTurn(request, this.sessions, this.deps.requestTimeoutMs)
+    )
 
   interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (request) =>
-    prompts.interruptCodexStructuredTurn(request, this.sessions, this.deps.requestTimeoutMs)
+    this.memoryFlushes.cancel(request.sessionId, () =>
+      prompts.interruptCodexStructuredTurn(request, this.sessions, this.deps.requestTimeoutMs)
+    )
 
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 
@@ -326,12 +333,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     prepareCodexSessionDelete(this.sessions.get(id), roots, this.deps.requestTimeoutMs)
 
   closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
-    this.teardown.close(sessionId, observeClose)
-  forceCloseSession = (sessionId: string): Promise<boolean> => this.teardown.forceClose(sessionId)
+    this.memoryFlushes.cancel(sessionId, () => this.teardown.close(sessionId, observeClose))
+  forceCloseSession = (sessionId: string): Promise<boolean> =>
+    this.memoryFlushes.cancel(sessionId, () => this.teardown.forceClose(sessionId))
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession
-  closeAll = (): Promise<void> => this.teardown.closeAll()
+  closeAll = (): Promise<void> => this.memoryFlushes.closeAll(() => this.teardown.closeAll())
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
-    this.teardown.close(input.sessionId)
+    this.memoryFlushes.cancel(input.sessionId, () => this.teardown.close(input.sessionId))
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined || this.sessions.has(sessionId)
 

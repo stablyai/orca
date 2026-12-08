@@ -1,3 +1,4 @@
+import { setAgentSessionKnowledgeFlush } from './agent-session-record-knowledge-flush'
 import type {
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
@@ -58,6 +59,7 @@ import {
 type WithoutRecord<F extends (...args: never[]) => unknown> = Omit<Parameters<F>[0], 'record'>
 
 export type AgentSessionRecordCommand =
+  | ({ kind: 'knowledge-flush' } & Parameters<typeof setAgentSessionKnowledgeFlush>[1])
   | { kind: 'name'; name: string | null; now: number }
   | {
       kind: 'provider-title'
@@ -138,6 +140,9 @@ export function applyAgentSessionRecordCommand(
 } {
   let next: AgentSessionRecord
   switch (command.kind) {
+    case 'knowledge-flush':
+      next = setAgentSessionKnowledgeFlush(record, command)
+      break
     case 'name':
       next = setAgentSessionRecordConversationName(record, command.name, command.now)
       break

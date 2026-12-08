@@ -64,12 +64,12 @@ export function writeFileAtomically(
  * `credential`: an earlier copy that conflicts with a recreated file is dropped as before, never
  * kept beside it. A login can be signed in again; a token left behind can outlive a logout.
  */
-export type GuardedFileOptions = { mode?: number; credential?: boolean }
+export type GuardedFileOptions = { mode?: number; credential?: boolean; durable?: boolean }
 
 export function writeFileAtomicallyIfUnchanged(
   targetPath: string,
-  expectedContents: string | null,
-  contents: string,
+  expectedContents: string | Buffer | null,
+  contents: string | Buffer,
   options?: GuardedFileOptions
 ): boolean {
   // Guarded recovery moves files through a held name; keep those passes eligible for retry.
@@ -228,8 +228,8 @@ export function getGuardedOperationHeldPath(targetPath: string): string {
 
 function attemptGuardedAtomicWrite(
   targetPath: string,
-  expectedContents: string | null,
-  contents: string,
+  expectedContents: string | Buffer | null,
+  contents: string | Buffer,
   options?: GuardedFileOptions
 ): boolean {
   const keep = !options?.credential
@@ -240,7 +240,7 @@ function attemptGuardedAtomicWrite(
   // How the held file goes back once this attempt ends; null when nothing was held.
   let restoreHeld: boolean | null = null
   try {
-    writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
+    writeFileSync(tmpPath, contents, { mode: options?.mode, flush: options?.durable ?? false })
     if (expectedContents === null) {
       return publishHeldFile(tmpPath, targetPath)
     }

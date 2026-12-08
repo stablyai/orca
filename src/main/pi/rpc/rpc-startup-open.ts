@@ -8,7 +8,14 @@ import type { AgentSessionStartEndings } from '../../native-chat/agent-session-w
 import type { StructuredAgentSessionProviderOpenInput } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
-import type { PiRpcSession } from './rpc-session'
+import { PiRpcSession } from './rpc-session'
+import { openPiMemoryFlushBridge, withPiMemoryFlushBridge } from './rpc-memory-flush'
+import { createHash, randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
+import { writePiExtensionFile } from './launch/pi-extension-file'
+import * as piRelay from './relay/pi-relay-launch'
+import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { piStartFailure } from './rpc-startup-outcome'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
@@ -104,37 +111,68 @@ export async function capturePiProcessIdentity(
   return spawned.read(pid)
 }
 
-export async function awaitPiStoppedRequestEnd(
-  session: PiRpcSession | undefined,
-  id: string,
-  at: number,
-  logger: PiRpcSessionAdapterDeps['logger']
-): Promise<void> {
-  const turn = session?.lane.openTurnId
-  if (!session) {
-    return
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    if (turn) {
-      await Promise.race([
-        session.lane.whenTurnLeaves(turn),
-        new Promise<void>((resolve) => {
-          timer = setTimeout(resolve, Math.max(0, at + 2_000 - Date.now()))
-          timer.unref()
-        })
-      ])
+export async function createPiRpcSession(
+  input: StructuredAgentSessionAcquireInput,
+  deps: PiRpcSessionAdapterDeps,
+  launch: PiRpcResolvedLaunch,
+  spec: ProviderProcessLaunch,
+  fresh: boolean,
+  isCurrent: (session: PiRpcSession) => boolean,
+  signal: AbortSignal
+): Promise<{
+  session: PiRpcSession
+  relayed: piRelay.PiRelayedProcess | null
+  releaseAdmission?: () => void
+}> {
+  let session: PiRpcSession | undefined
+  const bridge = await openPiMemoryFlushBridge(deps, input, launch, () => {
+    if (
+      !session ||
+      !isCurrent(session) ||
+      session.requestedClose ||
+      session.failure ||
+      session.connection.closed
+    ) {
+      throw new Error('Pi memory preservation provider changed')
     }
-  } finally {
-    clearTimeout(timer)
-  }
+  })
+  let relayed: piRelay.PiRelayedProcess | null = null
+  let releaseAdmission: (() => void) | undefined
   try {
-    await session.connection.request('get_state', {}, { timeoutMs: 1_000 })
+    const configurationFile =
+      bridge && launch.memoryFlushExtension
+        ? await writePiExtensionFile(
+            dirname(launch.memoryFlushExtension),
+            `memory-flush-${createHash('sha256').update(input.identity.sessionId).digest('hex')}.json`,
+            bridge.configuration,
+            { mode: 0o600 }
+          )
+        : undefined
+    const processLaunch = withPiMemoryFlushBridge(spec, bridge, configurationFile)
+    ;({ relayed, releaseAdmission } = await piRelay.preparePiRelayOrAdmit(
+      deps,
+      input,
+      launch,
+      processLaunch,
+      signal
+    ))
+    signal.throwIfAborted()
+    session = new PiRpcSession(
+      input,
+      randomUUID(),
+      processLaunch,
+      deps,
+      launch,
+      fresh,
+      relayed ?? undefined,
+      () => session !== undefined && isCurrent(session),
+      bridge
+    )
+    return { session, relayed, releaseAdmission }
   } catch (error) {
-    logger.warn('Pi checkpoint could not be read before stopping', {
-      scope: 'pi-stop-checkpoint',
-      sessionId: id,
-      error
-    })
+    releaseAdmission?.()
+    await piRelay.releaseUnusedPiRelay(relayed)
+    await bridge?.close()
+    throw error
   }
 }

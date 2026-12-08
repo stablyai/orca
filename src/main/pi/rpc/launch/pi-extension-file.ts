@@ -6,7 +6,8 @@ import { join } from 'node:path'
 export async function writePiExtensionFile(
   directory: string,
   file: string,
-  source: string
+  source: string,
+  options?: { mode?: number }
 ): Promise<string> {
   const path = join(directory, file)
   if ((await readFile(path, 'utf8').catch(() => null)) === source) {
@@ -16,7 +17,7 @@ export async function writePiExtensionFile(
   await mkdir(directory, { recursive: true })
   const staged = `${path}.${randomUUID()}.tmp`
   try {
-    await writeFile(staged, source)
+    await writeFile(staged, source, options)
     await rename(staged, path)
   } catch (error) {
     await rm(staged, { force: true }).catch(() => {})

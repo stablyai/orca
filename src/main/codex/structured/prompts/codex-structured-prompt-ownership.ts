@@ -121,6 +121,14 @@ export async function interruptCodexStructuredTurn(
   )
 }
 
+export function cancelCodexAdapterTurn(
+  request: CancelInput,
+  sessions: Map<string, CodexSession>,
+  requestTimeoutMs?: number
+): Promise<AgentSessionCancelOutcome> {
+  return cancelCodexStructuredTurn({ request, sessions, requestTimeoutMs })
+}
+
 export async function cancelCodexStructuredTurn(input: {
   request: CancelInput
   sessions: Map<string, CodexSession>

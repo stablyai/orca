@@ -50,11 +50,22 @@ export function admitOrchestrationPeerCall(
       NO_EFFECTS
     )
   }
-  const caller = peerCoordinatorCaller(
+  const captured = peerCoordinatorCaller(
     runtime
       .getOrchestrationDb()
       .admitPeerRun({ peerFingerprint: fingerprint, peerRun: peerRun.data })
   )
+  const caller: OrchestrationPeerCaller = {
+    ...captured,
+    ...(request.method === 'orchestration.workerStart' && peerRun.data.knowledgeContext
+      ? {
+          knowledgeContext: {
+            text: peerRun.data.knowledgeContext,
+            writesEnabled: peerRun.data.knowledgeWritesEnabled === true
+          }
+        }
+      : {})
+  }
   // Terminal attestation and pane keys name callers on the host that has them, never this one.
   const peerRequest = { ...request, orchestrationCompatibilityEvidence: undefined }
   const params: unknown = request.params

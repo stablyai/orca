@@ -1,3 +1,4 @@
+import { syncRemoteKnowledgeCalls } from '../../../knowledge/knowledge-remote-home-sync'
 import { federationRelayPrefix } from '../federation/relay/federation-relay-prefix'
 import { federationRelayWireItem } from '../legacy-remote/federation-relay-wire'
 import type { FederationRuntime } from '../federation/federation-runtime'
@@ -177,6 +178,7 @@ async function syncFederatedDispatchPages(
     imported += stored.duplicate ? 0 : 1
   }
 
+  await syncRemoteKnowledgeCalls(runtime, currentServer, pulledResponse, isCurrent)
   const ackIdentity = {
     environmentId: federated.environment_id,
     peerFingerprint: federated.peer_fingerprint,

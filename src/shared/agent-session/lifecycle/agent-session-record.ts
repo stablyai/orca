@@ -21,7 +21,6 @@ import {
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-export type { AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
@@ -52,7 +51,7 @@ import {
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
 export { isAgentSessionOptions }
-export type { AgentSessionProviderConversationTitle }
+export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -150,6 +149,7 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   asyncQuestionsSkippedThrough?: string
   rewind?: AgentSessionRewindRecord
   conversationCommand?: AgentSessionConversationCommandRecord
+  knowledgeFlush?: unknown
   /** The conversation's one name: Orca's automatic name or the user's rename. Session History,
    *  tabs, sidebars and phones all read this field. */
   conversationName?: string

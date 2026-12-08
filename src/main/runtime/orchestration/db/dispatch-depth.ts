@@ -1,3 +1,10 @@
+import { dispatchKnowledgeStamp } from './dispatch-knowledge-delegation'
+import {
+  dispatchKnowledgeParent,
+  type DispatchKnowledgeSnapshot
+} from './dispatch-knowledge-snapshot'
+import type { KnowledgeMemoryFlush } from '../../../../shared/knowledge/knowledge-memory-flush'
+import type { KnowledgeDelegation } from '../../../../shared/knowledge/knowledge-delegation'
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
@@ -34,6 +41,8 @@ export type DispatchCreator = (
 ) & {
   /** Whose work a Dispatch it creates is (`DispatchStarter`), stamped on the row once. */
   starter?: string
+  knowledgeAudience?: KnowledgeDelegation
+  knowledgeMemoryFlush?: KnowledgeMemoryFlush
 }
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
@@ -188,6 +197,32 @@ export function liveDispatchCreatorEvaluation(db: OrchestrationDb, creator: Disp
     remote: () =>
       creator.kind === 'terminal' ? findPotentiallyLiveAttachmentsForCreator.call(db, creator) : []
   })
+}
+
+export function prepareDispatchCreation(
+  db: OrchestrationDb,
+  params: {
+    creator: DispatchCreator
+    maxDepth: number
+    retryOf?: string
+    followUpOf?: string
+  }
+) {
+  const evaluation = liveDispatchCreatorEvaluation(db, params.creator)
+  const depth = requireOrchestrationAdmission(evaluation.childDepth(params.maxDepth))
+  const creatorDispatchId = requireOrchestrationAdmission(evaluation.creatorId())
+  const parent = dispatchKnowledgeParent(requireOrchestrationAdmission(evaluation.parent()))
+  return {
+    depth,
+    creatorDispatchId,
+    knowledge: (previous?: DispatchKnowledgeSnapshot) =>
+      dispatchKnowledgeStamp({
+        creator: params.creator,
+        parent,
+        previous,
+        continues: Boolean(params.retryOf ?? params.followUpOf)
+      })
+  }
 }
 
 export type DispatchDepthMethods = {

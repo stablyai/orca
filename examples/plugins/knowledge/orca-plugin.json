@@ -1,0 +1,55 @@
+{
+  "manifestVersion": 2,
+  "execution": "sandboxed-ui",
+  "id": "knowledge",
+  "name": "Knowledge",
+  "version": "0.1.0",
+  "description": "Connect an Orca bot to a Git-backed knowledge folder on its computer and browse its evidence-backed records.",
+  "engines": {
+    "orca": ">=1.4.292"
+  },
+  "pluginApi": 1,
+  "contributes": {
+    "panels": [
+      {
+        "id": "knowledge",
+        "title": "Knowledge",
+        "icon": "book",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "settings": [
+      {
+        "key": "maintenance.cron",
+        "title": "Maintenance schedule",
+        "description": "Zero-model relinking when writes are enabled. Five-field cron in the maintenance time zone. Invalid schedules pause maintenance without disabling Knowledge.",
+        "type": "string",
+        "default": "30 3 * * *",
+        "maxLength": 200
+      },
+      {
+        "key": "maintenance.timezone",
+        "title": "Maintenance time zone",
+        "description": "IANA time zone, such as America/Los_Angeles. Leave empty to use this storage host’s current time zone.",
+        "type": "string",
+        "default": "",
+        "maxLength": 100
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "knowledge:read"
+    },
+    {
+      "kind": "knowledge:configure"
+    },
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { syncRemoteKnowledgeCalls } from '../../../../knowledge/knowledge-remote-home-sync'
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { PeerMailItem } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -240,9 +241,6 @@ export class PeerMailRelay {
     }
     asksLoop.notePairedServerAnswer(loop.db, loop.asks, response)
     const { items } = PulledPeerMail.parse(response)
-    if (items.length === 0) {
-      return
-    }
     const through = new Map<string, number>()
     const stuck = new Map<string, unknown>()
     // One clock for the batch, and a held conversation stays skipped to its end: none of its later
@@ -295,6 +293,9 @@ export class PeerMailRelay {
         15_000
       )
     }
+    await syncRemoteKnowledgeCalls(this.runtime, server, response, () =>
+      this.isCurrent(environmentId, loop)
+    )
     const [failure] = stuck.values()
     if (failure !== undefined) {
       console.warn(
@@ -302,7 +303,7 @@ export class PeerMailRelay {
         failure instanceof Error ? failure.message : failure
       )
     }
-    if (onlyHeldBack) {
+    if (onlyHeldBack && items.length > 0) {
       // Only conversations still waiting came back (an older server, or past the cap): no hot re-pull.
       await loop.held.untilFirstDue(heldBack, now, PULL_WAIT_MS)
     }

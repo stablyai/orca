@@ -42,12 +42,12 @@ export type RemoteCreatorRole = Pick<
 >
 
 /** Completed caller derivations live for one command or one snapshot action pass. */
-export function createDispatchCreatorEvaluation(
+export function createDispatchCreatorEvaluation<L extends CreatorRole, R extends RemoteCreatorRole>(
   creator: DispatchCreator,
-  readers: { local: () => CreatorRole | undefined; remote: () => RemoteCreatorRole[] }
+  readers: { local: () => L | undefined; remote: () => R[] }
 ) {
-  let local: CreatorRole | null | undefined
-  let remote: OrchestrationAdmission<RemoteCreatorRole[]> | undefined
+  let local: L | null | undefined
+  let remote: OrchestrationAdmission<R[]> | undefined
   const roles = () => {
     if (local === undefined) {
       local = creator.kind === 'system' ? null : (readers.local() ?? null)
@@ -77,19 +77,36 @@ export function createDispatchCreatorEvaluation(
     }
     return remote
   }
+  const parent = (): OrchestrationAdmission<
+    { kind: 'local'; row: L } | { kind: 'remote'; row: R } | null
+  > => {
+    const result = roles()
+    if (result.kind === 'refused') {
+      return result
+    }
+    const own = local && !isSelfCreatedDispatch(local) ? local : undefined
+    const value =
+      (own ? 1 : 0) + result.value.length === 1
+        ? own
+          ? { kind: 'local' as const, row: own }
+          : { kind: 'remote' as const, row: result.value[0]! }
+        : null
+    return { kind: 'admitted', value }
+  }
   return {
+    parent,
     creatorId(): OrchestrationAdmission<string | null> {
-      const result = roles()
+      const result = parent()
       if (result.kind === 'refused') {
         return result
       }
-      const own = local && !isSelfCreatedDispatch(local) ? local : undefined
       return {
         kind: 'admitted',
-        value:
-          (own ? 1 : 0) + result.value.length === 1
-            ? (own?.id ?? result.value[0]?.dispatch_id ?? null)
-            : null
+        value: result.value
+          ? result.value.kind === 'local'
+            ? result.value.row.id
+            : result.value.row.dispatch_id
+          : null
       }
     },
     childDepth(maxDepth: number): OrchestrationAdmission<number> {

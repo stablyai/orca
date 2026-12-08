@@ -1,3 +1,4 @@
+import type { KnowledgeContextText } from '../../../../../../../../shared/knowledge/knowledge-memory-context'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
@@ -42,6 +43,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   db: OrchestrationDb
   run: RunRow
   task: TaskRow
+  knowledgeContext?: KnowledgeContextText
   dispatchId: string
   dispatchDepth: number
   structuredSession: StructuredSession
@@ -88,6 +90,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         runId: run.id,
         taskId: task.id,
         taskSpec: task.spec,
+        knowledgeContext: args.knowledgeContext,
         coordinatorHandle: args.coordinatorHandle,
         devMode: args.devMode,
         requestId: args.requestId,

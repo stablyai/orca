@@ -4,6 +4,39 @@ import type { Bot } from '../../shared/bot-types'
 import { botRulesBlock, botSessionPreamble } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
+import type { Repo } from '../../shared/repository/repo-types'
+import {
+  getBotProjectDisabledSkills,
+  type BotProjectRuntimeEnvStore
+} from './bot-project-runtime-env'
+import {
+  botLinkedSkillsFolder,
+  linkedSkillListing,
+  linkedSkillProjects
+} from './bot-skill-projects'
+import { linkedSkillsSection } from '../native-chat/native-chat-skill-roots'
+
+export async function botSessionLinkedSkills(
+  botId: string,
+  bot: Bot | undefined,
+  projects: readonly string[],
+  store: BotProjectRuntimeEnvStore & { getRepos: () => readonly Repo[] },
+  live: boolean
+): Promise<string | null> {
+  const repos = store.getRepos()
+  const disabled = bot ? getBotProjectDisabledSkills(bot, store) : undefined
+  if (!live) {
+    const linked = await linkedSkillListing(projects, repos, disabled)
+    return linkedSkillsSection(linked, linked)
+  }
+  const linked = await linkedSkillProjects(
+    { skillProjects: [...projects] },
+    repos,
+    botLinkedSkillsFolder(botId),
+    disabled
+  )
+  return linkedSkillsSection(linked.projects, [], true)
+}
 
 function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0

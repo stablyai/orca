@@ -1,3 +1,5 @@
+import { closeFailedSetupOnceRetryReady } from '../release/retried-worker-terminal-release'
+import { recordWorkerStartOutcome } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { formatTerminalStartFailure } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   describeTerminalHostCapRefusal,
@@ -155,4 +157,16 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
         ? { nextCommands: ['orca orchestration worker-list --terminal-state reclaimable --json'] }
         : {})
   }
+}
+
+export function recordLocalWorkerStartOutcome(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  retryOf: string | undefined,
+  record: Parameters<typeof recordWorkerStartOutcome>[0],
+  outcome: unknown,
+  options: Parameters<typeof recordWorkerStartOutcome>[2]
+): void {
+  closeFailedSetupOnceRetryReady(runtime, db, retryOf, outcome)
+  recordWorkerStartOutcome(record, outcome, options)
 }

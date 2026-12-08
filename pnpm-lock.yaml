@@ -241,6 +241,9 @@ importers:
       '@linear/sdk':
         specifier: ^97.0.0
         version: 97.0.0(graphql@16.14.2)
+      '@orca/knowledge':
+        specifier: workspace:*
+        version: link:src/packages/knowledge
       '@orca/process-host':
         specifier: workspace:*
         version: link:src/packages/process-host
@@ -789,6 +792,28 @@ importers:
       node-addon-api:
         specifier: ^8.9.2
         version: 8.9.2
+
+  src/packages/knowledge:
+    dependencies:
+      '@orca/process-host':
+        specifier: workspace:*
+        version: link:../process-host
+      marked:
+        specifier: ^17.0.1
+        version: 17.0.6
+      proper-lockfile:
+        specifier: 4.1.2
+        version: 4.1.2
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
 
   src/packages/process-host:
     devDependencies:

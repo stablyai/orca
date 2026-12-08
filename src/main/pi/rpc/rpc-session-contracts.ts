@@ -1,3 +1,4 @@
+import type { PrepareAutomaticMemoryFlush } from '../../native-chat/agent-session-wire/structured-agent-session-memory-flush'
 import type {
   StructuredAgentSessionLifecycleEvent,
   AgentSessionDispatchOutcome
@@ -60,6 +61,7 @@ export type PiRpcConnection = Pick<
 > &
   Partial<Pick<JsonlRpcAgentConnection, 'spawned' | 'outcomeLost' | 'requestIdPrefix'>>
 export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
+  automaticMemoryFlush?: PrepareAutomaticMemoryFlush
   openConnection?: (
     launch: ProviderProcessLaunch,
     handlers: JsonlRpcAgentConnectionOptions

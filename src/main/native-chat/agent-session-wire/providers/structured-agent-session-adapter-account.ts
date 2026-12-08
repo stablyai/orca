@@ -1,3 +1,4 @@
+import type { StructuredMemoryFlushAdapter } from '../structured-agent-session-memory-flush'
 // Which saved account a child launched on, for an agent whose saved accounts swap one login inside
 // one home, so the home alone can't tell them apart.
 
@@ -16,4 +17,5 @@ export type StructuredAgentSessionAdapterAccount = {
 /** How a provider stops, changes the permission mode of, and names the account of its children. */
 export type StructuredAgentSessionAdapterControls = StructuredAgentSessionAdapterStop &
   StructuredAgentSessionAdapterPermission &
-  StructuredAgentSessionAdapterAccount
+  StructuredAgentSessionAdapterAccount &
+  StructuredMemoryFlushAdapter

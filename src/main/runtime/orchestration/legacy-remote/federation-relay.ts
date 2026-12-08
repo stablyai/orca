@@ -1,3 +1,4 @@
+import { knowledgeRemoteCalls } from '../../../knowledge/knowledge-remote-runtime'
 import { federationRelayWireItem } from './federation-relay-wire'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { deliverQuestionAnswer } from '../mailbox/questions/question-answer-delivery'
@@ -24,10 +25,18 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     share: 'not-shared',
     params: FederationPullParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
-      requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
+      const attachment = requireHomeAttachment(
+        runtime,
+        params.dispatchId,
+        authenticatedCallerFingerprint
+      )
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
+        knowledgeCalls: knowledgeRemoteCalls(runtime).list(attachment.home_peer_fingerprint, {
+          route: 'federated',
+          rootDispatchId: params.dispatchId
+        }),
         items: (params.replayUnacknowledged
           ? runtime
               .getOrchestrationDb()

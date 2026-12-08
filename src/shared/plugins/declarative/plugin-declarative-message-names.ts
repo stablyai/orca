@@ -137,6 +137,7 @@ export const PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
     'onLoadMore'
   ],
   Tree: [
+    'appearance',
     'label',
     'items',
     'selected',

@@ -168,3 +168,23 @@ export function acknowledgeSessionRouteRelease(
     routes.delete(sessionId)
   }
 }
+
+export function routeCompact(
+  adapter: StructuredAgentSessionAdapter,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['compact']>>[0]
+): ReturnType<NonNullable<StructuredAgentSessionAdapter['compact']>> {
+  if (!adapter.compact) {
+    throw new Error('Compaction is unavailable for this provider.')
+  }
+  return adapter.compact(input)
+}
+
+export async function routeMemoryFlush(
+  adapter: StructuredAgentSessionAdapter,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['memoryFlush']>>[0]
+): Promise<void> {
+  if (!adapter.memoryFlush) {
+    throw new Error('This provider has no automatic memory preservation hook')
+  }
+  await adapter.memoryFlush(input)
+}

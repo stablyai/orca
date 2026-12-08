@@ -1,3 +1,7 @@
+import {
+  continueKnowledgeDelegation,
+  parseKnowledgeDelegation
+} from '../../../../../shared/knowledge/knowledge-delegation'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
@@ -113,17 +117,23 @@ export function markRemoteAskerProven(
   dispatchId: string,
   placement: RemoteCreatorColumns
 ): void {
+  const prior = getRemoteDispatch(db, dispatchId)
+  const incoming = parseKnowledgeDelegation(placement.knowledge_audience)
+  const knowledge = prior?.asker_proven
+    ? continueKnowledgeDelegation(parseKnowledgeDelegation(prior.knowledge_audience), incoming)
+    : incoming
   db.db
     .prepare(
-      `UPDATE remote_dispatches SET asker_proven = 1
-       WHERE dispatch_id = ? AND creator_orca_session_id IS ? AND creator_handle IS ?
-         AND creator_turn_source IS ?`
+      `UPDATE remote_dispatches SET asker_proven = 1, knowledge_audience = ?5
+       WHERE dispatch_id = ?1 AND creator_orca_session_id IS ?2 AND creator_handle IS ?3
+         AND creator_turn_source IS ?4`
     )
     .run(
       dispatchId,
       placement.creator_orca_session_id,
       placement.creator_handle,
-      placement.creator_turn_source
+      placement.creator_turn_source,
+      knowledge ? JSON.stringify(knowledge) : null
     )
 }
 

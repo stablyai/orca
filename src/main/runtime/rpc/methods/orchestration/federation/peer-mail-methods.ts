@@ -1,3 +1,4 @@
+import { knowledgeRemoteCalls } from '../../../../../knowledge/knowledge-remote-runtime'
 import type { RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -218,11 +219,19 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         const db = ctx.runtime.getOrchestrationDb()
         const holdBack = new Set(params.holdBack)
         let items = pendingReplies(db, peerFingerprint, holdBack, clientEnvironment)
+        const knowledge = knowledgeRemoteCalls(ctx.runtime)
+        let knowledgeCalls = knowledge.list(peerFingerprint, { route: 'remote-owned' })
         const waitMs = Math.min(Math.max(params.waitMs ?? 0, 0), MAX_PULL_WAIT_MS)
         const deadline = Date.now() + waitMs
         // A wake is any queued change on this Orca, so one that queued nothing for this peer waits on.
-        while (items.length === 0 && Date.now() < deadline && !ctx.signal?.aborted) {
+        while (
+          items.length === 0 &&
+          knowledgeCalls.length === 0 &&
+          Date.now() < deadline &&
+          !ctx.signal?.aborted
+        ) {
           await waitForPeerMail(db.db, deadline - Date.now(), ctx.signal)
+          knowledgeCalls = knowledge.list(peerFingerprint, { route: 'remote-owned' })
           items = pendingReplies(
             ctx.runtime.getOrchestrationDb(),
             peerFingerprint,
@@ -231,6 +240,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           )
         }
         return {
+          ...(knowledgeCalls.length ? { knowledgeCalls } : {}),
           items: items.map((item) => ({
             conversationId: item.dispatch_id,
             sequence: item.sequence,

@@ -8,13 +8,30 @@ import { answerClaudePrompt, cancelClaudeTurn } from '../turns/claude-structured
 import { leaveClaudePlanModeOnApproval } from '../permissions/claude-plan-approval-mode'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import { buildClaudePromptReply, claudePromptDismissal } from './claude-structured-prompt-replies'
-import type { ClaudeSession } from '../claude-structured-session-state'
+import type {
+  ClaudeSession,
+  ClaudeStructuredSessionAdapterDeps
+} from '../claude-structured-session-state'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
 import type { PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { askKeptBypassLeavingPlan } from '../../relay/claude-kept-permission'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
+export function cancelClaudeAdapterTurn(
+  request: CancelInput,
+  sessions: Map<string, ClaudeSession>,
+  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'onDispatchSettledLate' | 'requestTimeoutMs'>
+) {
+  return cancelClaudeStructuredTurn({
+    request,
+    sessions,
+    onDispatchSettledLate: (settlement) =>
+      deps.onDispatchSettledLate?.({ sessionId: request.sessionId, ...settlement }),
+    ...(deps.requestTimeoutMs === undefined ? {} : { timeoutMs: deps.requestTimeoutMs })
+  })
+}
+
 type AnswerInput = Parameters<StructuredAgentSessionAdapter['answerPrompt']>[0]
 
 function requireSession(sessions: Map<string, ClaudeSession>, sessionId: string): ClaudeSession {

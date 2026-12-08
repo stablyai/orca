@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   creator_handle     TEXT,
   -- 'connector' when a connector conversation woke the turn that placed it.
   creator_turn_source TEXT,
+  knowledge_audience TEXT,
   -- 1 after a same-key resend once the server had answered: its next answer proves no asker.
   asker_unproven     INTEGER NOT NULL DEFAULT 0
 );
@@ -90,6 +91,7 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   creator_pane_key   TEXT,
   creator_handle     TEXT,
   creator_turn_source TEXT,
+  knowledge_audience TEXT,
   -- 1 when this Orca's own receipt of the start named that creator as its asker; a creator copied
   -- by adoption alone is 0, so only the start's answer lets its outcome report where it was asked.
   asker_proven       INTEGER NOT NULL DEFAULT 0,

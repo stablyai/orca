@@ -1,8 +1,8 @@
 import React from 'react'
-import { ChevronRight, CircleAlert, CircleSlash, Link, Loader2 } from 'lucide-react'
+import { CircleSlash } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
-import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
+import { FILE_EXPLORER_ROW_CLASS, FileExplorerEntry } from './FileExplorerEntry'
 import {
   writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved,
@@ -141,7 +141,7 @@ export function FileExplorerRow({
           data-file-explorer-row=""
           data-selected={isSelected ? 'true' : undefined}
           className={cn(
-            'flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
+            FILE_EXPLORER_ROW_CLASS,
             !isSelected && 'hover:bg-accent hover:text-foreground',
             isSelected && 'text-accent-foreground',
             isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
@@ -187,56 +187,26 @@ export function FileExplorerRow({
           onClick={(e) => onClick(e)}
           onDoubleClick={onDoubleClick}
         >
-          {node.isDirectory ? (
-            <>
-              <ChevronRight
-                className={cn(
-                  'size-3 shrink-0 text-muted-foreground transition-transform',
-                  isExpanded && 'rotate-90'
-                )}
-              />
-              {isLoading ? (
-                <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
-              ) : showLoadError ? (
-                <CircleAlert className="size-3 shrink-0 text-destructive" />
-              ) : (
-                <FolderIcon
-                  folderPath={node.name}
-                  open={isExpanded}
-                  className="size-3 shrink-0 text-muted-foreground"
-                />
-              )}
-            </>
-          ) : (
-            <>
-              <span className="size-3 shrink-0" />
-              {node.isSymlink ? (
-                <Link className="size-3 shrink-0 text-muted-foreground" />
-              ) : (
-                React.createElement(FileTypeIcon, {
-                  filePath: node.relativePath || node.name,
-                  className: 'size-3 shrink-0 text-muted-foreground'
-                })
-              )}
-            </>
-          )}
-          <span
-            className={cn(
-              'truncate',
+          <FileExplorerEntry
+            name={node.name}
+            filePath={node.relativePath || node.name}
+            directory={node.isDirectory}
+            expanded={isExpanded}
+            loading={isLoading}
+            failed={showLoadError}
+            symlink={node.isSymlink}
+            labelClassName={cn(
               isSelected && !nodeStatus && !isIgnored && 'text-accent-foreground',
-              // Reserve space for italic overhang so truncation does not clip the final letter.
               isIgnored && 'italic pr-0.5'
             )}
-            style={
+            labelStyle={
               nodeStatus
                 ? { color: statusColor ?? undefined }
                 : isIgnored
                   ? { color: 'var(--git-decoration-ignored)' }
                   : undefined
             }
-          >
-            {node.name}
-          </span>
+          />
           {showLoadError ? (
             <span className="w-0 flex-1 truncate text-destructive" title={loadError}>
               {loadError}

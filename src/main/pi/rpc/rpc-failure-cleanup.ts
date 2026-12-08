@@ -1,6 +1,21 @@
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { PiRpcSession } from './rpc-session'
 
+export function reportPiSessionFailure(
+  session: Pick<PiRpcSession, 'input' | 'openedLink' | 'close'>,
+  error: Error,
+  logger: StructuredAgentSessionLogger
+): void {
+  logger.error('Pi RPC session failed', {
+    scope: 'pi-rpc',
+    sessionId: session.input.identity.sessionId,
+    error
+  })
+  if (session.openedLink) {
+    closeFailedPiSession(session, logger)
+  }
+}
+
 export function closeFailedPiSession(
   session: Pick<PiRpcSession, 'close' | 'input'>,
   logger: StructuredAgentSessionLogger
