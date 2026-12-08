@@ -256,7 +256,7 @@ try {
     )
   }
   authority = new ProfileStateSqliteAuthority(initialization.databasePath, initialization.profileId)
-  authority.initializeFromRevision(initialization.revision)
+  authority.initializeFromRevision(initialization.revision, initialization.skipLegacyCatchUp)
   reply({ id: 0, ok: true, revision: authority.revision })
   scheduleIdleTrim()
   port.on('message', (value: unknown) => {

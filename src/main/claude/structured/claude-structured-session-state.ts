@@ -204,6 +204,8 @@ export type ClaudeSession = {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
+    /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
+    launchSendsCustomAuthHeader: boolean
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean
     /** The account home the child writes its transcript in, pinned at launch. */

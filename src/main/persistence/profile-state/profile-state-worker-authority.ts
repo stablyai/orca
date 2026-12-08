@@ -15,10 +15,7 @@ import {
   closeIndeterminateProfileStateWriter,
   createProfileStateWriter
 } from './writer/profile-state-writer-failure-recovery'
-import {
-  closeIdleProfileStateWriter,
-  ProfileStateIdleWriterStop
-} from './writer/profile-state-idle-writer-stop'
+import { ProfileStateIdleWriterStop } from './writer/profile-state-idle-writer-stop'
 import {
   ProfileStateWriterReopenPolicy,
   reportTerminalReopenFailure
@@ -70,7 +67,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   assertWritable(): void {
-    if (this.writer) {
+    if (this.writer && !this.stopping) {
       this.writer.assertWritable()
     } else if (this.stoppedFailure) {
       throw this.stoppedFailure
@@ -247,7 +244,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     }
     this.reopenPolicy.admit()
     const writer = this.createWriter(
-      { ...this.initialization, revision: this.requireStoppedRevision() },
+      { ...this.initialization, revision: this.requireStoppedRevision(), skipLegacyCatchUp: true },
       false
     )
     this.writer = writer
@@ -290,6 +287,10 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     writer: ProfileStateWriteWorkerClient,
     error: Error
   ): void {
+    // An idle close has no write in flight; closeIdleProfileStateWriter will clear writer for reopen.
+    if (this.stopping) {
+      return
+    }
     const stopping = closeIndeterminateProfileStateWriter(
       writer,
       () => this.writer === writer && !this.stopping && !this.closing && !this.stoppedFailure,
@@ -310,7 +311,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   private stopIdleWriter(writer: ProfileStateWriteWorkerClient): void {
-    const stopping = closeIdleProfileStateWriter(
+    const stopping = this.idleStop.close(
       writer,
       () => this.writer === writer && !this.closing && this.inFlight === 0 && !this.stopping,
       (revision) => {
