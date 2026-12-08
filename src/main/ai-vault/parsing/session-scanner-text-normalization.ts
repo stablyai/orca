@@ -1,5 +1,6 @@
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 
 const SESSION_TITLE_TEXT_LIMIT = 96
 const SESSION_PREVIEW_TEXT_LIMIT = 220
@@ -97,7 +98,8 @@ function contentItemText(item: unknown): string | null {
   }
 
   const record = objectRecord(item)
-  if (!record) {
+  // Tool output rides in user turns but is not the user's words, so it never titles a session.
+  if (!record || isClaudeToolResultContent(record)) {
     return null
   }
 

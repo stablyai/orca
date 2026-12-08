@@ -109,8 +109,9 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
       found &&
       (await settleEndedProviderRelayTree(
         found,
-        { pid: spawn.pid, processStartTimeMs: spawn.startedAtMs },
-        SETTLE_TREE_WAIT_MS
+        localProcess(spawn.pid, spawn.startedAtMs),
+        SETTLE_TREE_WAIT_MS,
+        { client, instance }
       ))
     if (
       !info &&

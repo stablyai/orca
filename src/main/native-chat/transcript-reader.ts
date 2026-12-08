@@ -13,6 +13,11 @@ import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
+import {
+  isZstdTranscriptPath,
+  MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES,
+  zstdTranscriptStream
+} from './transcript-streaming/transcript-zstd-decompression'
 
 export type ReadTranscriptResult =
   | {
@@ -27,6 +32,7 @@ export type ReadTranscriptResult =
 export type ReadTranscriptOptions = ResolveSessionFileOptions & {
   filePath?: string
   sourceOrder?: boolean
+  onDecodedBytes?: (bytes: number) => void
 }
 
 /** Read the full transcript with no message cap; skip malformed/unknown records using the tailer’s decoders. */
@@ -50,7 +56,8 @@ export async function readNativeChatTranscript(
   }
   let filePath: string | null
   try {
-    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, options))
+    const opts = { ...options, includeCompressedCodex: options.includeCompressedCodex ?? true }
+    filePath = options.filePath ?? (await resolveSessionFilePath(agent, sessionId, opts))
   } catch (err) {
     // Gate refusal is unavailable, never evidence that the transcript is missing.
     return { error: wslTranscriptFsRefusal(err).message }
@@ -62,7 +69,7 @@ export async function readNativeChatTranscript(
     const decode = nativeChatLineDecoderForAgent(agent)
     if (decode) {
       return {
-        messages: await readTranscript(filePath, decode, options.sourceOrder)
+        messages: await readTranscript(filePath, decode, options)
       }
     }
     return { error: `Unsupported agent for Chat UI transcript: ${agent}` }
@@ -78,17 +85,27 @@ export async function readNativeChatTranscript(
 async function readTranscript(
   filePath: string,
   decode: (line: string, fallbackId: string) => NativeChatMessage | null,
-  sourceOrder = false
+  options: Pick<ReadTranscriptOptions, 'sourceOrder' | 'onDecodedBytes'> = {}
 ): Promise<NativeChatMessage[]> {
-  const stream = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'exact')
-  const { messages } = await decodeTranscriptStream(
-    stream,
-    filePath,
-    0,
-    decode,
-    true,
-    Infinity,
-    sourceOrder
-  )
-  return messages
+  const compressed = isZstdTranscriptPath(filePath)
+  const raw = openTranscriptReadStream(filePath, compressed ? {} : { encoding: 'utf-8' }, 'exact')
+  const stream = compressed
+    ? zstdTranscriptStream(raw, MAX_ZSTD_TRANSCRIPT_DECOMPRESSED_BYTES)
+    : raw
+  try {
+    const decoded = await decodeTranscriptStream(
+      stream,
+      filePath,
+      0,
+      decode,
+      true,
+      Infinity,
+      options.sourceOrder ?? false
+    )
+    options.onDecodedBytes?.(decoded.consumedBytes)
+    return decoded.messages
+  } finally {
+    stream.destroy()
+    raw.destroy()
+  }
 }
