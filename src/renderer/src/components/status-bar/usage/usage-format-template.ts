@@ -2,16 +2,15 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  formatResetDuration,
-  validResetAt
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import type { Translate } from '@/i18n/use-translate'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { formatCompactResetDuration } from './rate-limit-window-localized-label'
 import { formatPlanLabel } from './usage-roster-formatting'
 
 export type UsageFormatValues = Record<string, string>
@@ -44,6 +43,7 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
 export type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
   now: number
+  t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
   locale?: string
@@ -90,7 +90,8 @@ export function buildUsageFormatValues(
     values[key] = window ? percent(window, options.display) : ''
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
-    values[`${key}.reset`] = resetsAt != null ? formatResetDuration(resetsAt - options.now) : ''
+    values[`${key}.reset`] =
+      resetsAt != null ? formatCompactResetDuration(resetsAt - options.now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])

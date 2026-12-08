@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import {
   formatResetDuration,
   validResetAt
@@ -20,13 +21,31 @@ export function formatWindowLabel(windowMinutes: number): string {
   return formatSharedWindowLabel(windowMinutes)
 }
 
+export function formatCompactResetDuration(ms: number, t: Translate): string {
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return formatResetDuration(ms)
+  }
+  // Why: keep unit suffixes compact; future fills (especially de/tr/ru) need language review under #49650.
+  return formatResetDuration(ms, (value, unit) => {
+    switch (unit) {
+      case 'minute':
+        return `${value}${t('auto.components.status.bar.StatusBar.resetMinuteSuffix', 'm')}`
+      case 'hour':
+        return `${value}${t('auto.components.status.bar.StatusBar.resetHourSuffix', 'h')}`
+      case 'day':
+        return `${value}${t('auto.components.status.bar.StatusBar.resetDaySuffix', 'd')}`
+    }
+  })
+}
+
 export function formatRateLimitWindowChipLabel(
   window: { windowMinutes: number; resetsAt: number | null },
-  now: number = Date.now()
+  now: number = Date.now(),
+  t: Translate = translate
 ): string {
   const resetsAt = validResetAt(window.resetsAt)
   if (resetsAt != null) {
-    return formatResetDuration(resetsAt - now)
+    return formatCompactResetDuration(resetsAt - now, t)
   }
   return formatWindowLabel(window.windowMinutes)
 }

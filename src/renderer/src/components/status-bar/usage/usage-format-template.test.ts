@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { translate } from '@/i18n/i18n'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { buildUsageFormatValues, renderUsageFormatTemplate } from './usage-format-template'
 
 const NOW = Date.UTC(2026, 0, 2, 10, 0)
-const OPTIONS = { display: 'used' as const, now: NOW, timeZone: 'UTC', locale: 'en-US' }
+const OPTIONS = {
+  display: 'used' as const,
+  now: NOW,
+  timeZone: 'UTC',
+  locale: 'en-US',
+  t: translate
+}
 
 function limits(resetsAt: number | null): ProviderRateLimits {
   return {
