@@ -41,6 +41,8 @@ export type ClaudeStructuredLaunch = {
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
+  /** The account a kept agent runs on: published instead when that agent is reattached. */
+  keptAccountRecipe?: ClaudeAccountRecipe
   providerSessionId: string
   /** The previous head leaf, carried into the publication link; never a resume argument. */
   resumeLeafUuid: string | null

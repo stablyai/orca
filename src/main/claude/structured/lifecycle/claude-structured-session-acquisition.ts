@@ -199,7 +199,7 @@ export async function acquireClaudeSession({
         },
         {
           onMessage,
-          ...withoutKeptClaudeUsage(permissions.handlers, launched),
+          ...withoutKeptClaudeUsage(permissions.handlers, launched, launch),
           onFault: childFailed,
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {

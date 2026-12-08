@@ -3,6 +3,7 @@ import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifec
 import { keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
+import { publishKeptClaudeAccount } from '../lifecycle/claude-structured-acquisition-message'
 
 // The agent kept running on `work` while Orca was closed; the bot was pinned to `personal` since.
 const KEPT: ClaudeAccountRecipe = { route: 'managed', accountId: 'work', home: '/fixture/work' }
@@ -100,12 +101,17 @@ beforeEach(() => {
   vi.mocked(prepareClaudeLaunchAccount).mockClear()
 })
 
-it('publishes the account a kept agent runs on when it is reattached, not the new pin', async () => {
+it('spawns fresh on the pinned account beside a kept agent, and keeps its account to publish', async () => {
   vi.mocked(keptClaudeAgentAccountRecipe).mockReturnValue(KEPT)
   const launched = await launch()
+  // The reattach can still find the kept agent gone, and then this launch spawns a new one.
+  expect(launched.accountRecipe).toEqual(PINNED)
+  expect(launched.claudeConfigDir).toBe(PINNED.home)
+  expect(launched.keptAccountRecipe).toEqual(KEPT)
+  // Only a reattached kept agent publishes the account it runs on.
+  publishKeptClaudeAccount(launched)
   expect(launched.accountRecipe).toEqual(KEPT)
   expect(launched.claudeConfigDir).toBe(KEPT.home)
-  expect(prepareClaudeLaunchAccount).not.toHaveBeenCalled()
 })
 
 it('prepares the pinned account when no agent was kept', async () => {
@@ -113,4 +119,7 @@ it('prepares the pinned account when no agent was kept', async () => {
   const launched = await launch()
   expect(launched.accountRecipe).toEqual(PINNED)
   expect(launched.claudeConfigDir).toBe(PINNED.home)
+  expect(launched.keptAccountRecipe).toBeUndefined()
+  publishKeptClaudeAccount(launched)
+  expect(launched.accountRecipe).toEqual(PINNED)
 })

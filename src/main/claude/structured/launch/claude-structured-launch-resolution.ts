@@ -235,16 +235,15 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    // A kept agent is reattached on its own account, never this launch's, so it publishes that one.
-    const accountRecipe =
-      kept ??
-      (await prepareClaudeLaunchAccount(
-        router,
-        baseEnv,
-        accountHome.path,
-        followDesktopSelection,
-        pin
-      ))
+    // A fresh spawn runs on the prepared account even when a kept agent exists: the reattach can
+    // still find it gone. The kept agent's own account is published only if it is reattached.
+    const accountRecipe = await prepareClaudeLaunchAccount(
+      router,
+      baseEnv,
+      accountHome.path,
+      followDesktopSelection,
+      pin
+    )
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
@@ -272,6 +271,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(kept ? { keptAccountRecipe: kept } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
