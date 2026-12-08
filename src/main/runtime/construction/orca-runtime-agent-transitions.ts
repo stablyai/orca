@@ -40,6 +40,8 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
 import { isOwnerFiled } from '../terminal/records/pty-audience'
+import { AgentStatusSubscriptions } from '../agent-status-events/agent-status-subscriptions'
+import { forwardCliAgentStatus } from '../agent-status-events/cli-agent-status-projection'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
@@ -274,6 +276,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     )
   }
 
+  readonly agentStatusEvents = new AgentStatusSubscriptions()
+
   /** Attach after higher layers subscribe; also drive generated tab titles. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
     // Attach connector watches at hook-store startup, before any connector call.
@@ -293,7 +297,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     const detachTitles = subscribe
       ? subscribeHookStatusTitles({ subscribeEnrichedStatus: subscribe }, this)
       : () => {}
+    const detachEvents = subscribe?.((event) => forwardCliAgentStatus(this, event))
     return () => {
+      detachEvents?.()
+      this.agentStatusEvents.clear()
       detachCrew()
       detachRows()
       this.crewChanges.notify(new Set(['status', 'names']))

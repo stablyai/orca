@@ -6,6 +6,7 @@ import { RUNTIME_CLIENT_CAPABILITY_METHODS } from './client-events/runtime-clien
 import { SIDEBAR_REPO_ICON_METHODS } from './sidebar-inputs/sidebar-repo-icons'
 import { REPO_METHODS } from './projects/repo'
 import { WORKTREE_METHODS } from './workspaces/worktree'
+import { AGENT_STATUS_EVENT_METHODS } from './events/agent-status-events'
 import { SESSION_TAB_METHODS } from './session-tabs/session-tabs'
 import { BOT_RPC_METHODS } from './bot-rpc-methods'
 import { CONNECTOR_METHODS } from './connectors/connector'
@@ -100,6 +101,7 @@ const CORE_RPC_METHODS = [
   ...AGENT_HOOK_METHODS,
   ...REPO_METHODS,
   ...WORKTREE_METHODS,
+  ...AGENT_STATUS_EVENT_METHODS,
   ...ARTIFACT_METHODS,
   ...AUTOMATION_METHODS,
   ...CONNECTOR_METHODS,

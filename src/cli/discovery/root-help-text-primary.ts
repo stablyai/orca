@@ -21,6 +21,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  reference find            Find workspaces and agents by URL or issue key',
   '',
   'Agent Sessions:',
+  '  events subscribe          Stream live terminal agent status as NDJSON',
   '  search                    Search the full text of agent sessions on one Orca host',
   '',
   'Accounts:',

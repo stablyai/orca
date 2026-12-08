@@ -180,6 +180,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
   ),
   group(['worktree.'], async () => (await import('./workspaces/worktree')).WORKTREE_METHODS),
   group(
+    ['events.'],
+    async () => (await import('./events/agent-status-events')).AGENT_STATUS_EVENT_METHODS
+  ),
+  group(
     ['workspaceCleanup.'],
     async () =>
       (await import('./workspaces/workspace-cleanup-runner-methods'))
