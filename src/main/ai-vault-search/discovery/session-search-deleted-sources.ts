@@ -1,4 +1,5 @@
 import { basename, dirname, join } from 'node:path'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { SessionSearchDegradedRoot } from './session-search-degraded-roots'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 import { isUnderScanRoot } from './session-search-scan-roots'
@@ -19,6 +20,8 @@ export type SessionSearchRetirement = {
   unchecked: string[]
   /** Roots owning at least one unverifiable verdict, with the reason. */
   degradedRoots: SessionSearchDegradedRoot[]
+  /** A planned limited journal scan couldn't settle these retained rows. */
+  limitedOrcaJournalOmission?: SessionSearchDegradedRoot
 }
 
 export type SessionSearchRetirementArgs = {
@@ -33,6 +36,8 @@ export type SessionSearchRetirementArgs = {
   discovered: ReadonlySet<string>
   /** Complete successful container enumerations; see session-search-synthetic-sources.ts. */
   enumeratedContainers?: ReadonlyMap<string, ReadonlySet<string>>
+  /** The exact Orca journal observed without errors in a deliberately limited pass. */
+  limitedOrcaJournal?: string
   listings: SessionSearchDirectoryReader
   /** Roots whose plain files retire even while on disk: Hermes' old session_*.json snapshots (its
    *  sessions are `<store>#<id>` references) and roots that alias another root, which owns the rows. */
@@ -45,7 +50,7 @@ export type SessionSearchRetirementArgs = {
 type SessionSearchSourceVerdict =
   | { verdict: 'gone' }
   | { verdict: 'present' }
-  | { verdict: 'unverifiable'; reason: string }
+  | { verdict: 'unverifiable'; reason: string; limitedOrcaJournal?: true }
 
 /** Retire only proven absence within configured roots; missing or unreadable roots retain their rows. */
 export async function retireDeletedSessionSearchSources(
@@ -105,7 +110,13 @@ export async function retireDeletedSessionSearchSources(
       signal
     })
     const proof = synthetic
-      ? proveSyntheticSource(synthetic, containerProof, args.enumeratedContainers)
+      ? proveSyntheticSource(
+          synthetic,
+          containerProof,
+          args.enumeratedContainers,
+          args.limitedOrcaJournal === synthetic.container &&
+            splitOrcaJournalSessionPath(path) !== null
+        )
       : containerProof
     if (proof.verdict === 'gone') {
       await retire(path)
@@ -115,8 +126,12 @@ export async function retireDeletedSessionSearchSources(
       continue
     }
     retirement.unverifiable.push(path)
-    if (root !== null && !degraded.has(root)) {
-      degraded.set(root, proof.reason)
+    if (root !== null) {
+      if (proof.limitedOrcaJournal) {
+        retirement.limitedOrcaJournalOmission ??= { root, reason: proof.reason }
+      } else if (!degraded.has(root)) {
+        degraded.set(root, proof.reason)
+      }
     }
   }
   retirement.degradedRoots = [...degraded].map(([root, reason]) => ({ root, reason }))
@@ -192,7 +207,8 @@ async function proveSource(
 function proveSyntheticSource(
   synthetic: SessionSearchSyntheticSource,
   containerProof: SessionSearchSourceVerdict,
-  enumerated?: ReadonlyMap<string, ReadonlySet<string>>
+  enumerated?: ReadonlyMap<string, ReadonlySet<string>>,
+  limitedOrcaJournal = false
 ): SessionSearchSourceVerdict {
   if (containerProof.verdict !== 'present') {
     return containerProof
@@ -202,7 +218,8 @@ function proveSyntheticSource(
   if (!ids || (ids.size === 0 && !synthetic.allowsEmptyEnumeration)) {
     return {
       verdict: 'unverifiable',
-      reason: `${synthetic.container} was not enumerated in full this pass.`
+      reason: `${synthetic.container} was not enumerated in full this pass.`,
+      ...(!ids && limitedOrcaJournal ? { limitedOrcaJournal: true as const } : {})
     }
   }
   return ids.has(synthetic.id) ? { verdict: 'present' } : { verdict: 'gone' }

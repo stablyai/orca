@@ -74,6 +74,7 @@ export type SessionSearchPassResult = {
   /** Roots with discovered transcripts, retained to detect newly emptied roots. */
   rootsWithFiles: Set<string>
   degradedRoots: SessionSearchDegradedRoot[]
+  orcaJournal: { path: string; enumerated: boolean; limitedOmissionRoot?: string } | null
   /** Ignore health findings from an incomplete pass. */
   completed: boolean
   /** Deferred reads require another sweep to reach backlog outside the recent window. */
@@ -185,6 +186,26 @@ export async function runSessionSearchPass(
     const previousRootsWithFiles = args.previousRootsWithFiles
     const physical = swept.candidates.flatMap(physicalSessionCandidates)
     const discovered = new Set(physical.map((candidate) => candidate.file.path))
+    const journalPath = args.roots.orcaJournalDbPath
+    const journal = journalPath
+      ? swept.discoveries.find(
+          (discovery) => discovery.orcaJournal && discovery.sqliteContainer?.path === journalPath
+        )
+      : undefined
+    const observedJournal =
+      journalPath &&
+      journal &&
+      !issues.some(
+        (issue) =>
+          issue.kind !== 'notice' && (issue.path === journalPath || issue.path === journal.rootDir)
+      )
+        ? { path: journalPath, root: journal.rootDir }
+        : null
+    // Only unlimited discovery can prove a synthetic session is absent from its container.
+    const enumeratedContainers =
+      completed && args.full
+        ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
+        : undefined
     // An incomplete read pass cannot prove deletions or clear degraded-root findings.
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
@@ -192,10 +213,8 @@ export async function runSessionSearchPass(
           paths: retirementCandidates(rows, discovered, roots, args.full),
           roots,
           discovered,
-          // Only unlimited discovery can prove a synthetic session is absent from its container.
-          enumeratedContainers: args.full
-            ? sessionSearchEnumeratedContainers(physical, issues, swept.discoveries)
-            : undefined,
+          enumeratedContainers,
+          limitedOrcaJournal: args.full ? undefined : observedJournal?.path,
           emptiedRoots: previousRootsWithFiles
             ? sessionSearchEmptiedRoots(previousRootsWithFiles, rootsWithFiles)
             : new Set(),
@@ -206,7 +225,7 @@ export async function runSessionSearchPass(
           directoryLimit: RETIREMENT_DIRECTORIES_PER_PASS,
           signal
         })
-      : { retired: [], unverifiable: [], unchecked: [], degradedRoots: [] }
+      : null
 
     for (const refusal of cursorChatMetaRefusals()) {
       recordSessionScanIssue(issues, {
@@ -225,13 +244,27 @@ export async function runSessionSearchPass(
       : []
 
     await store.flush?.()
+    const degradedRoots = mergeDegradedRoots(
+      scanIssueDegradedRoots(roots, issues, swept.discoveries),
+      retirement?.degradedRoots ?? [],
+      unlistable
+    )
+    const limitedOmission = retirement?.limitedOrcaJournalOmission
     return {
       rootsWithFiles,
-      degradedRoots: mergeDegradedRoots(
-        scanIssueDegradedRoots(roots, issues, swept.discoveries),
-        retirement.degradedRoots,
-        unlistable
-      ),
+      degradedRoots: limitedOmission
+        ? mergeDegradedRoots(degradedRoots, [limitedOmission])
+        : degradedRoots,
+      orcaJournal:
+        observedJournal && !degradedRoots.some(({ root }) => root === observedJournal.root)
+          ? {
+              path: observedJournal.path,
+              enumerated: enumeratedContainers?.has(observedJournal.path) === true,
+              ...(limitedOmission?.root === observedJournal.root
+                ? { limitedOmissionRoot: limitedOmission.root }
+                : {})
+            }
+          : null,
       completed,
       outOfTime,
       left

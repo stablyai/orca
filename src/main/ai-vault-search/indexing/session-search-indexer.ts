@@ -12,6 +12,7 @@ import {
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
 import { runSessionSearchPass } from './session-search-pass'
+import { SessionSearchPassHealth } from './session-search-pass-health'
 import { sessionSearchHistoryCutoffMs } from '../session-search-retention-policy'
 import type { SessionSearchStateCounts } from '../storage/session-search-store-types'
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
@@ -37,7 +38,7 @@ export class SessionSearchIndexer {
   private readonly passDeadlineMs: number
   private readonly recentPerAgent: number
   private readonly fullSweepEveryCycles: number
-  private readonly onError: (error: unknown) => void
+  private readonly health: SessionSearchPassHealth
 
   private readonly loop: SessionSearchWorkLoop
   private readonly store: SessionSearchManagedStore
@@ -49,7 +50,6 @@ export class SessionSearchIndexer {
   private lastSweepCompletedAt: number | null = null
   /** Deferred candidates outside the database’s due-row count. */
   private left = 0
-  private lastCounts: SessionSearchStateCounts | null = null
   private cyclesSinceSweep = 0
   private sweepNext = false
   /** Deferred reads repeat full discovery with reused stats until a pass finishes its reads. */
@@ -80,7 +80,7 @@ export class SessionSearchIndexer {
       options.fullSweepEveryCycles ?? DEFAULT_SESSION_SEARCH_FULL_SWEEP_EVERY_CYCLES
     )
     const onError = options.onError ?? ((error) => console.warn('[ai-vault-search]', error))
-    this.onError = onError
+    this.health = new SessionSearchPassHealth(() => this.store.stateCounts(), onError)
     this.loop = new SessionSearchWorkLoop({
       clock: this.clock,
       intervalMs: this.intervalMs,
@@ -97,6 +97,7 @@ export class SessionSearchIndexer {
     // Claim ownership before async initialization so another indexer cannot race the writer open.
     const onInvalidated = (): void => {
       this.sweepNext = true
+      this.health.invalidateStore()
       this.antigravityWorkspaceCache.clear()
     }
     this.store =
@@ -117,7 +118,7 @@ export class SessionSearchIndexer {
     }
     this.started = true
     this.initialRecentPass =
-      this.options.recentBeforeInitialSweep === true && (this.readCounts()?.current ?? 0) > 0
+      this.options.recentBeforeInitialSweep === true && (this.health.readCounts()?.current ?? 0) > 0
     this.sweepNext = !this.initialRecentPass
     return this.tick()
   }
@@ -152,7 +153,7 @@ export class SessionSearchIndexer {
 
   status(): SessionSearchIndexStatus {
     // Use cached counts after close to avoid reading a shut database.
-    const settled = (this.closed ? this.lastCounts : this.readCounts()) ?? {
+    const settled = (this.closed ? this.health.cachedCounts : this.health.readCounts()) ?? {
       current: 0,
       due: 0,
       failed: 0,
@@ -177,7 +178,7 @@ export class SessionSearchIndexer {
       return this.store.retired()
     }
     // Preserve final counts for status calls after the store closes.
-    this.lastCounts = this.readCounts() ?? this.lastCounts
+    this.health.readCounts()
     this.closed = true
     this.resolveInitialCatchup()
     // Cancel queued and in-flight passes before closing their store.
@@ -204,17 +205,6 @@ export class SessionSearchIndexer {
 
   settled(): Promise<void> {
     return this.loop.settled.then(() => this.store.flush())
-  }
-
-  private readCounts(): SessionSearchStateCounts | null {
-    try {
-      const counts = this.store.stateCounts()
-      this.lastCounts = counts
-      return counts
-    } catch (error) {
-      this.onError(error)
-      return this.lastCounts
-    }
   }
 
   private phase(counts: SessionSearchStateCounts): SessionSearchIndexPhase {
@@ -244,6 +234,7 @@ export class SessionSearchIndexer {
     this.store.setRetentionCutoffMs(this.cutoffMs())
     const scheduled = this.sweepNext
     const full = scheduled || this.drainNext
+    const storeEpoch = this.health.begin(full)
     // Consume the flags before awaiting so requests arriving during this pass survive.
     this.sweepNext = false
     this.drainNext = false
@@ -279,11 +270,12 @@ export class SessionSearchIndexer {
       })
       if (!result.completed) {
         // Preserve previous health findings and retry the sweep after an incomplete pass.
+        this.health.clearCoverage()
         this.retry(scheduled, full)
         return
       }
       this.statCache.endPass()
-      this.degradedRoots = result.degradedRoots
+      this.degradedRoots = this.health.finish(result, full, signal, storeEpoch)
       this.previousRootsWithFiles = result.rootsWithFiles
       this.lastReconcileAt = this.clock.now()
       this.left = result.left
@@ -312,6 +304,7 @@ export class SessionSearchIndexer {
       this.resolveInitialCatchup()
     } catch (error) {
       // Retry a failed sweep rather than waiting for the periodic cadence.
+      this.health.clearCoverage()
       this.retry(scheduled, full)
       throw error
     } finally {
