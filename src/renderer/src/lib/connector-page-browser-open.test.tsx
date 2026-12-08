@@ -78,9 +78,16 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
     }
   })
 
+  const previousWorkspaceId = useAppStore.getState().activeWorktreeId
+  const handoffWorkspaces: (string | null)[] = []
   await expect(
-    openConnectorPageIn('local', { id: bot.id, hostId }, url, new AbortController().signal)
+    openConnectorPageIn('local', { id: bot.id, hostId }, url, new AbortController().signal, {
+      onBeforeWorkspaceReveal: () => {
+        handoffWorkspaces.push(useAppStore.getState().activeWorktreeId)
+      }
+    })
   ).resolves.toBe(true)
+  expect(handoffWorkspaces).toEqual([previousWorkspaceId])
   const state = useAppStore.getState()
   const tab = state.browserTabsByWorktree[workspaceId]?.[0]
   assert(tab)
@@ -111,4 +118,52 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
     expect.objectContaining({ worktreeId: workspaceId, environmentId: 'paired', url })
   )
   expect(useAppStore.getState().browserTabsByWorktree[workspaceId]).toHaveLength(1)
+})
+
+it('keeps the invoking view in place when falling back to the floating browser', async () => {
+  useAppStore.setState({
+    activeView: 'settings',
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+  const controller = new AbortController()
+  const result = await openConnectorPageIn(
+    'local',
+    { id: 'unlisted-bot', hostId: 'runtime:paired' },
+    'https://example.com/connect',
+    controller.signal,
+    { onBeforeWorkspaceReveal: () => controller.abort() }
+  )
+
+  expect(result).toBe(true)
+  expect(useAppStore.getState()).toMatchObject({
+    activeView: 'settings',
+    floatingWorkspacePanelOpen: true
+  })
+})
+
+it('opens a local loopback page without replacing the view that owns setup', async () => {
+  const url = 'http://127.0.0.1:34123/authorize'
+  useAppStore.setState({
+    activeView: 'settings',
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+
+  await expect(
+    openConnectorPageIn(
+      'local',
+      { id: 'bot', hostId: 'local' },
+      url,
+      new AbortController().signal,
+      {
+        keepView: true
+      }
+    )
+  ).resolves.toBe(true)
+
+  const state = useAppStore.getState()
+  expect(state.activeView).toBe('settings')
+  expect(state.floatingWorkspacePanelOpen).toBe(true)
+  const tab = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]
+  assert(tab)
+  expect(state.browserPagesByWorkspace[tab.id]).toMatchObject([{ url }])
 })

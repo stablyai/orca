@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { translate } from '@/i18n/i18n'
 import type {
   ProviderRateLimits,
   RateLimitBucket
@@ -73,7 +74,11 @@ describe('Antigravity usage pool summaries', () => {
     expect(getUsageHeadlineSection(limits, undefined, 'all')?.window.usedPercent).toBe(74)
     expect(getUrgentScopedSection(limits)?.window.usedPercent).toBe(100)
 
-    const remaining = buildUsageFormatValues(limits, { display: 'remaining', now: NOW })
+    const remaining = buildUsageFormatValues(limits, {
+      display: 'remaining',
+      now: NOW,
+      t: translate
+    })
     expect(remaining['5h']).toBe('76%')
     expect(remaining['7d']).toBe('26%')
     expect(getUsageFormatResetTimestamps(limits)).toEqual([

@@ -6,6 +6,7 @@ import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import {
   compareDiscoveredSkills,
   comparePickerSkills,
+  compareRankedPickerEntries,
   limitSkillsAcrossScopes
 } from './native-chat-picker-skill-selection'
 
@@ -38,6 +39,8 @@ export type NativeChatPickerItem =
       path?: string
       /** Distinguishes same-named reported files independently of description or scanner scope. */
       location?: string
+      /** Shown with this reason instead of its description; picking it does nothing. */
+      unavailableReason?: string
     }
 
 export type NativeChatSkillDiscoverySnapshot = {
@@ -250,7 +253,7 @@ function rankItems<T extends NativeChatPickerItem>(
   return entries
     .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, query, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
-    .sort((a, b) => a.rank! - b.rank! || a.stableOrder - b.stableOrder)
+    .sort(compareRankedPickerEntries)
     .map((entry) => entry.item)
 }
 
@@ -263,7 +266,9 @@ export function preferredNativeChatPickerIndex(
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {
-    const rank = getMatchRank(items[index], query, true)
+    const item = items[index]
+    const rank =
+      item.kind === 'skill' && item.unavailableReason ? null : getMatchRank(item, query, true)
     if (rank !== null && rank < bestRank) {
       bestRank = rank
       bestIndex = index

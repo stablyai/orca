@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
 import type { NativeChatBotAskedItem } from '../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 
@@ -21,13 +22,16 @@ export function NativeChatBotNeedsYouCards({
         <div
           key={item.questionId ?? item.uid}
           data-bot-needs-you=""
-          className="flex items-start gap-2 py-1"
+          className="flex items-center gap-2 py-1"
         >
-          <span className="mt-0.5 shrink-0 rounded-full bg-agent-question/[0.12] px-1.5 py-px text-xs font-medium text-agent-question-text dark:text-agent-question">
+          <span className="shrink-0 rounded-full bg-agent-question/[0.12] px-1.5 py-px text-xs font-medium text-agent-question-text dark:text-agent-question">
             {t('components.native-chat.needsYou.tag', 'Needs you')}
           </span>
-          <p className="line-clamp-2 min-w-0 grow whitespace-pre-line text-sm text-chat-foreground-strong">
-            {item.question}
+          <p
+            title={item.question}
+            className="min-w-0 grow truncate text-sm text-chat-foreground-strong"
+          >
+            {botItemQuestionLine(item.question) || item.question}
           </p>
           <Button
             type="button"

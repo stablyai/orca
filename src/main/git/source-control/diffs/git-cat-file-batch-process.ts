@@ -2,7 +2,10 @@ import type { ChildProcess } from 'node:child_process'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
 import type { ResolvedCommand } from '../../command-runner/host-routing/wsl-command-resolution'
-import { nonInteractiveGitEnv } from '../../command-runner/git-environment/git-process-env'
+import {
+  nonInteractiveGitEnv,
+  offlineGitEnv
+} from '../../command-runner/git-environment/git-process-env'
 import { killSpawnedCommandTree } from '../../command-runner/process-capture/spawned-command-tree-kill'
 import {
   canSignalNumericPid,
@@ -20,8 +23,8 @@ export function spawnBatchChild(
   command: ResolvedCommand,
   env: NodeJS.ProcessEnv | undefined
 ): { child: BatchChildProcess; ownedPosixGroup: boolean } {
-  // Never trigger lazy promisor fetches inside a shared batch worker (prevents serialized hangs and untrusted uploadpack runs).
-  const childEnv = { ...nonInteractiveGitEnv(env), GIT_NO_LAZY_FETCH: '1' }
+  // Never trigger remote/promisor fetches inside a shared batch worker (covers Git 2.25+ and WSL via WSLENV).
+  const childEnv = offlineGitEnv(nonInteractiveGitEnv(env))
   const spawnStartedAt = performance.now()
   if (process.platform !== 'win32' && !command.wsl) {
     const child = spawnNativeProcess(

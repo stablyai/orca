@@ -19,6 +19,9 @@ import {
 import { getUsageHealthTone } from '../usage/usage-health-tone'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
+import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
+import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 
 export function useNotCheckedDescription(): string {
   const t = useTranslate()
@@ -131,4 +134,23 @@ export function AccountUsageGauge({
       ) : null}
     </div>
   )
+}
+
+export function renderClaudeRowUsage(
+  target: ClaudeStatusSwitchTarget,
+  inactive: { isFetching: boolean; rateLimits: ProviderRateLimits | null } | undefined,
+  liveActive: ProviderRateLimits | null,
+  hasRemote: boolean
+): React.ReactNode {
+  const active = target.active && !target.needsSignIn && liveActive
+  const limits = active ? liveActive : inactive?.rateLimits
+  if (limits) {
+    const fetching = active ? liveActive.status === 'fetching' : Boolean(inactive?.isFetching)
+    return <AccountUsageGauge limits={limits} isFetching={fetching} />
+  }
+  if (inactive?.isFetching) {
+    return <InlineUsageSkeleton />
+  }
+  // Why local only: an older host publishes no per-account readings, so "not checked" could be false.
+  return claudeInactiveUsageId(target) && !hasRemote ? <AccountUsageNotChecked /> : null
 }

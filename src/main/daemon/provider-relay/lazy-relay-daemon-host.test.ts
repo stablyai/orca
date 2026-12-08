@@ -46,6 +46,7 @@ async function startFakeRelayServer(
     omitLiveRelaysField?: boolean
     failListSessionsOnce?: boolean
     onShutdownIfIdle?: () => boolean
+    onShutdown?: () => void
   } = {}
 ): Promise<{
   close: () => Promise<void>
@@ -115,6 +116,9 @@ async function startFakeRelayServer(
               ? options.onShutdownIfIdle()
               : (options.liveRelays?.() ?? 0) === 0
             socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { retiring } })}\n`)
+          } else if (msg?.type === 'shutdown' && msg.id !== undefined) {
+            options.onShutdown?.()
+            socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
           } else if (msg?.id !== undefined) {
             socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
           }
@@ -421,5 +425,60 @@ describeUnix('lazy-relay-daemon-host', () => {
 
     await expect(inFlight).resolves.toBeNull()
     expect(shutdownCalled).toBe(true)
+  })
+
+  it('releases the temporary adoption lease once ensureLazyRelayClient connects', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-lease-'))
+    tempDirs.push(primaryDir)
+    const releaseAdoptionLease = vi.fn()
+
+    const client = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
+      const srv = await startFakeRelayServer(socketPath, tokenPath)
+      closers.push(srv.close)
+      return {
+        releaseAdoptionLease,
+        shutdown: srv.close
+      }
+    })
+
+    expect(client?.isConnected()).toBe(true)
+    expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)
+  })
+
+  it('still shuts down a launched relay daemon whose client never connected', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-noconn-'))
+    tempDirs.push(primaryDir)
+    const releaseAdoptionLease = vi.fn()
+    const shutdown = vi.fn(async () => {})
+
+    // No server listens at the endpoint, so the connect fails after the launcher returns.
+    const client = await ensureLazyRelayClient(primaryDir, () => async () => ({
+      releaseAdoptionLease,
+      shutdown
+    }))
+    expect(client).toBeNull()
+    expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)
+
+    await shutdownLazyRelayClient({ killDaemon: true })
+    expect(shutdown).toHaveBeenCalledTimes(1)
+  })
+
+  it('kills an unadopted relay daemon on cold shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-cold-'))
+    tempDirs.push(primaryDir)
+    const relayDir = relayRuntimeDirFor(primaryDir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+    const socketPath = getDaemonSocketPath(relayDir, PROTOCOL_VERSION)
+    const tokenPath = getDaemonTokenPath(relayDir, PROTOCOL_VERSION)
+    let shutdownReceived = false
+    const srv = await startFakeRelayServer(socketPath, tokenPath, {
+      onShutdown: () => {
+        shutdownReceived = true
+      }
+    })
+    closers.push(srv.close)
+
+    await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir: primaryDir })
+    expect(shutdownReceived).toBe(true)
   })
 })
