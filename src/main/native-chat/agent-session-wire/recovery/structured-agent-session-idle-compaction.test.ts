@@ -18,6 +18,7 @@ function createHarness(options: {
   turnId?: string
   queuedCount?: number
   pendingCount?: number
+  childWorkOpen?: () => boolean
   promptCacheClock?: { requestedAt: number; ttlMs: number; contextTokens: number } | null
 }) {
   let listener: TurnCompletionListener | null = null
@@ -51,7 +52,7 @@ function createHarness(options: {
       list: async () => Array.from({ length: options.queuedCount ?? 0 }, () => ({}))
     }
   }
-  const now = () => 1_760_000_000_000
+  const now = () => Date.now()
   const warn = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test double supplying only the context fields read by startStructuredAgentSessionIdleCompaction.
   const context = {
@@ -59,7 +60,7 @@ function createHarness(options: {
     sessions: new Map([['session-1', { child: {}, journal }]]),
     conversation: async () => ({ journal }),
     readChildWork: () => [],
-    childWorkOpen: () => false,
+    childWorkOpen: () => options.childWorkOpen?.() ?? false,
     deps: {
       store: {
         getRecord: () => record,
@@ -292,5 +293,43 @@ describe('threshold auto-compaction invariants', () => {
     await vi.advanceTimersByTimeAsync(100)
     expect(cancelled.conversationCommand).not.toHaveBeenCalled()
     cancelled.handle.dispose()
+  })
+
+  it('preserves idle cache compaction when temporary open work blocks the threshold check', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_760_000_000_000)
+    let openWork = true
+    const harness = createHarness({
+      provider: 'claude',
+      idleEnabled: true,
+      thresholdTokens: () => 300_000,
+      childWorkOpen: () => openWork,
+      promptCacheClock: {
+        requestedAt: Date.now(),
+        ttlMs: 60 * 60_000,
+        contextTokens: 210_000
+      },
+      contextUsage: {
+        used: {
+          kind: 'estimate',
+          capturedAt: 1,
+          usage: {
+            inputTokens: 210_000,
+            cacheCreationInputTokens: 0,
+            cacheReadInputTokens: 0,
+            outputTokens: 0
+          }
+        }
+      }
+    })
+
+    harness.emitCompletion('turn-1')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(harness.conversationCommand).not.toHaveBeenCalled()
+
+    openWork = false
+    await vi.advanceTimersByTimeAsync(54 * 60_000)
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    harness.handle.dispose()
   })
 })

@@ -1,25 +1,37 @@
 import type React from 'react'
-import { useId } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
   NATIVE_CHAT_AUTO_COMPACT_OFF,
   NATIVE_CHAT_AUTO_COMPACT_TOKEN_CHOICES,
   nativeChatAutoCompactThresholdTokens,
-  updateNativeChatAutoCompactThreshold
+  updateNativeChatAutoCompactThreshold,
+  type NativeChatAutoCompactThresholds
 } from '../../../../../shared/native-chat/settings/native-chat-auto-compact'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import {
+  ensureLocalRuntimeCapabilities,
+  subscribeLocalRuntimeCapabilitiesKnown
+} from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
-import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  loadHostStructuredAgents,
+  readHostStructuredAgents
+} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
@@ -101,10 +113,40 @@ export function NativeChatAutoCompactSetting({
   const headingId = useId()
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostAgentsVersion = useHostStructuredAgentsVersion()
-  const executionHostId =
-    hostScope.target.kind === 'local'
-      ? LOCAL_EXECUTION_HOST_ID
-      : toRuntimeExecutionHostId(hostScope.target.environmentId)
+  const environmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  const executionHostId = environmentId
+    ? toRuntimeExecutionHostId(environmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const verifiedRemoteStatus = useRuntimeHostStatusSelector(environmentId, (entry) =>
+    environmentId ? lastVerifiedRuntimeStatus(entry) : undefined
+  )
+  const remoteRuntimeId = verifiedRemoteStatus?.runtimeId ?? null
+  const remoteCapabilities = verifiedRemoteStatus?.capabilities
+
+  useEffect(() => {
+    if (!hostScope.available) {
+      return undefined
+    }
+    if (environmentId === null) {
+      let active = true
+      const loadLocal = (capabilities: readonly string[] | null): void => {
+        if (active) {
+          void loadHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, capabilities, null)
+        }
+      }
+      const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(loadLocal)
+      void ensureLocalRuntimeCapabilities().then(loadLocal)
+      return () => {
+        active = false
+        stopLocal()
+      }
+    }
+    if (remoteRuntimeId !== null) {
+      void loadHostStructuredAgents(executionHostId, remoteCapabilities, remoteRuntimeId)
+    }
+    return undefined
+  }, [environmentId, executionHostId, hostScope.available, remoteCapabilities, remoteRuntimeId])
 
   const compactAgentIdsKey = useAppStoreWithHostStatuses((_appState, statuses) =>
     recomputeOn([hostAgentsVersion], () => {
@@ -116,16 +158,29 @@ export function NativeChatAutoCompactSetting({
     })
   )
 
-  const { setting, update } = useHostSetting({
+  const { setting, readOnly, update } = useHostSetting({
     owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'nativeChatAutoCompactThresholds',
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   })
 
-  const thresholds = setting.state === 'ready' ? setting.value : null
-  const disabled = thresholds === null || !hostScope.available
+  const [pending, setPending] = useState<{
+    hostId: string
+    thresholds: NativeChatAutoCompactThresholds
+    inFlight: number
+  } | null>(null)
+  const pendingRef = useRef<{
+    hostId: string
+    thresholds: NativeChatAutoCompactThresholds
+    inFlight: number
+  } | null>(null)
+
+  const confirmedThresholds = setting.state === 'ready' ? setting.value : null
+  const thresholds = pending?.hostId === executionHostId ? pending.thresholds : confirmedThresholds
+  const disabled = confirmedThresholds === null || readOnly || !hostScope.available
   const catalog = getAgentCatalog()
   const catalogLabels = new Map<string, string>(catalog.map((agent) => [agent.id, agent.label]))
   const catalogOrder = new Map<string, number>(catalog.map((agent, index) => [agent.id, index]))
@@ -141,7 +196,7 @@ export function NativeChatAutoCompactSetting({
           {title}
         </div>
         <div className="text-xs text-muted-foreground">
-          {setting.state === 'unsupported'
+          {setting.state === 'unsupported' || readOnly
             ? getHostSettingUnsupportedNote(hostLabel, t)
             : description}
         </div>
@@ -180,15 +235,31 @@ export function NativeChatAutoCompactSetting({
                 value={current === null ? '' : String(current)}
                 disabled={disabled}
                 onValueChange={(value) => {
-                  if (thresholds === null) {
+                  if (confirmedThresholds === null || readOnly || !hostScope.available) {
                     return
                   }
-                  const next = updateNativeChatAutoCompactThreshold(
-                    thresholds,
-                    agentId,
-                    Number(value)
-                  )
-                  void update(next)
+                  const targetHostId = executionHostId
+                  const currentPending =
+                    pendingRef.current?.hostId === targetHostId ? pendingRef.current : null
+                  const base = currentPending?.thresholds ?? confirmedThresholds
+                  const next = updateNativeChatAutoCompactThreshold(base, agentId, Number(value))
+                  const nextPending = {
+                    hostId: targetHostId,
+                    thresholds: next,
+                    inFlight: (currentPending?.inFlight ?? 0) + 1
+                  }
+                  pendingRef.current = nextPending
+                  setPending(nextPending)
+                  void update(next).finally(() => {
+                    const active = pendingRef.current
+                    if (!active || active.hostId !== targetHostId) {
+                      return
+                    }
+                    const remaining = active.inFlight - 1
+                    const settled = remaining > 0 ? { ...active, inFlight: remaining } : null
+                    pendingRef.current = settled
+                    setPending(settled)
+                  })
                 }}
               >
                 <SelectTrigger

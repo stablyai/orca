@@ -236,6 +236,9 @@ export function startStructuredAgentSessionIdleCompaction(
         }
         const idle = await readIdleState(sessionId, turnId)
         if (!idle) {
+          if (!timers.has(sessionId) && conversation(sessionId) === armed) {
+            armIdleCacheCompaction(sessionId, turnId)
+          }
           return
         }
         const latestThreshold = wantedThreshold()
