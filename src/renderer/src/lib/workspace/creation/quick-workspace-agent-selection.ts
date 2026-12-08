@@ -4,8 +4,40 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  isUnresolvedOwnerHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+
+/** Whether Create worktree can honor full agent setup options (model, effort, permissions, args) on the target host. */
+export function composerAgentSetupAvailable(args: {
+  executionHostId: string | null | undefined
+  hostCapabilities: readonly string[] | null | undefined
+  folderTarget: boolean
+  hostOnline?: boolean
+}): boolean {
+  const host = parseExecutionHostId(args.executionHostId)
+  if (!host) {
+    return false
+  }
+  if (host.kind === 'local') {
+    return true
+  }
+  if (args.folderTarget) {
+    return false
+  }
+  if (host.kind === 'ssh') {
+    return true
+  }
+  return (
+    args.hostOnline !== false &&
+    !isUnresolvedOwnerHostId(host.id) &&
+    args.hostCapabilities?.includes(WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY) === true
+  )
+}
 
 /** The workspace a composer's create would launch its agent in, before it exists. */
 export function composerLaunchWorkspace(props: {

@@ -316,7 +316,7 @@ export function NewBotDialog({
               <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
             ) : null}
             <div className="space-y-3 pt-1">
-              <NewBotPictureButton {...pictureButton}>
+              <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
                 <ImeInput
                   ref={nameRef}
                   className={cn(
