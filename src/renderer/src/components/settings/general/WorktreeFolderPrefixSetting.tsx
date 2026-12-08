@@ -16,6 +16,7 @@ import {
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
 import { useTranslate } from '@/i18n/use-translate'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 /** The host that creates a workspace names its folder, so the prefix is read and written on that host. */
 export function WorktreeFolderPrefixSetting({
@@ -89,6 +90,8 @@ export function WorktreeFolderPrefixSetting({
       />
       {value === 'custom' ? (
         <DebouncedSettingsTextInput
+          // Remount per host so unmount flushes a pending draft to the host it was typed for.
+          key={runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}
           aria-labelledby={labelId}
           value={custom.setting.state === 'ready' ? custom.setting.value : ''}
           commit={(next) => void custom.update(next)}

@@ -90,6 +90,22 @@ describe('computeWorktreePath folder prefix', () => {
       })
     ).toBe('C:\\src\\ws\\orca\\orca-otter')
   })
+
+  it('escapes a prefixed leaf that Windows reads as a device name', () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    try {
+      expect(
+        computeWorktreePath('otter', 'C:\\src\\orca', {
+          workspaceDir: 'C:\\src',
+          nestWorkspaces: false,
+          worktreeFolderPrefix: 'custom',
+          worktreeFolderPrefixCustom: 'con.txt'
+        })
+      ).toBe('C:\\src\\_con.txt-otter')
+    } finally {
+      platform.mockRestore()
+    }
+  })
 })
 
 describe('sanitizeWorktreeDisplayName', () => {

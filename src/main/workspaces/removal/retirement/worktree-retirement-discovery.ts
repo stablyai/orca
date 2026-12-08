@@ -23,15 +23,16 @@ import type { RetirementScanResult } from './worktree-retirement-backfill-scan'
 import { normalizeRetirableGeneratedName } from './retirable-generated-name'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 
-/** Folders made before a prefix was set keep their bare name, so unprefixed leaves still count. */
-function stripLeafPrefix(leafName: string, leafPrefix: string): string {
+/** A leaf may predate the prefix or arrive already unprefixed, so its whole name counts too. */
+function leafNameReadings(leafName: string, leafPrefix: string): string[] {
   const leaf = leafName.normalize('NFC')
-  const prefix = leafPrefix.normalize('NFC').toLowerCase()
-  return prefix &&
+  const prefix = leafPrefix.normalize('NFC')
+  // Slice by the unfolded prefix: lowercasing can change length (`İ`).
+  const prefixed =
+    prefix.length > 0 &&
     leaf.length > prefix.length &&
-    leaf.slice(0, prefix.length).toLowerCase() === prefix
-    ? leaf.slice(prefix.length)
-    : leafName
+    leaf.slice(0, prefix.length).toLowerCase() === prefix.toLowerCase()
+  return prefixed ? [leafName, leaf.slice(prefix.length)] : [leafName]
 }
 
 /** Prefer spending an extra name to reissuing a path whose agent history survives. */
@@ -44,9 +45,11 @@ export function collectRetiredNamesFromLeafNames(
     if (typeof leafName !== 'string' || leafName.length === 0) {
       continue
     }
-    const normalized = normalizeRetirableGeneratedName(stripLeafPrefix(leafName, leafPrefix))
-    if (normalized) {
-      retired.add(normalized)
+    for (const reading of leafNameReadings(leafName, leafPrefix)) {
+      const normalized = normalizeRetirableGeneratedName(reading)
+      if (normalized) {
+        retired.add(normalized)
+      }
     }
   }
   return retired

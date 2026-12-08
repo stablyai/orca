@@ -1,6 +1,7 @@
 import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
-import { resolveWorktreeFolderLeafPrefix } from './worktree-folder-prefix'
+import { resolveWorktreeFolderLeaf } from './worktree-folder-prefix'
+import { getWorktreeNameGitPlatform } from './worktree-name-sanitization'
 import type { OrcaWorkspaceLayout } from '../../../../shared/worktree/paths/orca-workspace-layout'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
@@ -58,7 +59,12 @@ function computeWorktreePathFromWorkspaceRoot(
 ): string {
   const pathOps = getRuntimePathOps(repoPath, workspaceRoot)
   const repoName = pathOps.basename(repoPath).replace(/\.git$/, '')
-  const leaf = `${resolveWorktreeFolderLeafPrefix(settings, repoName)}${sanitizedName}`
+  const leaf = resolveWorktreeFolderLeaf(
+    sanitizedName,
+    repoName,
+    settings,
+    getWorktreeNameGitPlatform(repoPath, { wslDistro: settings.wslMirrorDistro })
+  )
   return settings.nestWorkspaces
     ? pathOps.join(workspaceRoot, repoName, leaf)
     : pathOps.join(workspaceRoot, leaf)

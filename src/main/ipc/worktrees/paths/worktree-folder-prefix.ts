@@ -1,3 +1,4 @@
+import { escapeWindowsDeviceName } from '../../../../shared/browser/downloads/browser-download-filename'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { sanitizeWorktreeFolderPrefix } from './worktree-name-sanitization'
 
@@ -5,10 +6,12 @@ export type WorktreeFolderPrefixSettings = Partial<
   Pick<GlobalSettings, 'worktreeFolderPrefix' | 'worktreeFolderPrefixCustom'>
 >
 
-/** The `<prefix>-` new folder names start with, or '' when no prefix applies. */
-export function resolveWorktreeFolderLeafPrefix(
+/** The folder leaf for a sanitized workspace name: `<prefix>-<name>`, or the name alone. */
+export function resolveWorktreeFolderLeaf(
+  sanitizedName: string,
+  repoName: string,
   settings: WorktreeFolderPrefixSettings,
-  repoName: string
+  gitPlatform: NodeJS.Platform
 ): string {
   const raw =
     settings.worktreeFolderPrefix === 'project-name'
@@ -17,5 +20,6 @@ export function resolveWorktreeFolderLeafPrefix(
         ? (settings.worktreeFolderPrefixCustom ?? '')
         : ''
   const prefix = sanitizeWorktreeFolderPrefix(raw)
-  return prefix ? `${prefix}-` : ''
+  // Why: a dotted prefix like `con.txt` makes the joined leaf a Windows device name.
+  return prefix ? escapeWindowsDeviceName(`${prefix}-${sanitizedName}`, gitPlatform) : sanitizedName
 }

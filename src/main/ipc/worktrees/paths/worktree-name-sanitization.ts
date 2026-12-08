@@ -27,7 +27,7 @@ function sanitizeNameSegment(input: string): string {
     .replace(/^[.-]+|[.-]+$/g, '')
 }
 
-/** Empty when nothing usable remains; the joined `<prefix>-<name>` leaf can never be a Windows device name. */
+/** Empty when nothing usable remains; the caller escapes Windows device names on the joined leaf. */
 export function sanitizeWorktreeFolderPrefix(input: string): string {
   return sanitizeNameSegment(input)
 }
