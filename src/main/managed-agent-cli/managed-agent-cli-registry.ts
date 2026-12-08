@@ -17,6 +17,7 @@ import { COPILOT_MANAGED_CLI } from '../copilot/copilot-managed-runtime'
 import { GROK_MANAGED_CLI } from '../grok/grok-managed-runtime'
 import { KIMI_MANAGED_CLI } from '../kimi/kimi-managed-runtime'
 import { OMP_MANAGED_CLI } from '../omp/omp-managed-runtime'
+import { PI_MANAGED_CLI } from '../pi/managed-runtime/pi-managed-runtime'
 import {
   cursorMinimumVersion,
   OPENCODE2_MINIMUM_VERSIONS,
@@ -36,7 +37,8 @@ export const MANAGED_AGENT_CLI_IDS = [
   'copilot',
   'grok',
   'kimi',
-  'omp'
+  'omp',
+  'pi'
 ] as const
 export type ManagedAgentCliId = (typeof MANAGED_AGENT_CLI_IDS)[number]
 
@@ -81,7 +83,8 @@ const MANAGED_AGENT_CLIS: Record<ManagedAgentCliId, ManagedAgentCli> = {
   copilot: COPILOT_MANAGED_CLI,
   grok: GROK_MANAGED_CLI,
   kimi: KIMI_MANAGED_CLI,
-  omp: OMP_MANAGED_CLI
+  omp: OMP_MANAGED_CLI,
+  pi: PI_MANAGED_CLI
 }
 
 export function isManagedAgentCli(agent: string): agent is ManagedAgentCliId {
