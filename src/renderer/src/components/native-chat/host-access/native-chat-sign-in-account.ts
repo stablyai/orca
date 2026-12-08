@@ -139,7 +139,7 @@ export function activeSignInAccountLabel(
       return undefined
     }
     const accounts = state.rateLimits.antigravityAccounts ?? []
-    const active = accounts.find((a) => a.active) ?? accounts.find((a) => a.selected)
+    const active = accounts.find((a) => a.selected) ?? accounts.find((a) => a.active)
     return active ? getOptionalEmailAccountInlineLabel(active, '') || undefined : undefined
   }
   const { settings } = state
