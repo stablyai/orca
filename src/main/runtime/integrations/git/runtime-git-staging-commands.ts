@@ -50,7 +50,7 @@ export class RuntimeGitStagingCommands {
     repoPath?: string
   ): Promise<{ ok: true } & Partial<GitStageWorktreeScopeReceipt>> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const root = gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
     // Why: every provider throws when its host did not run the scoped stage, so success is a receipt.
     await requireRuntimeGitProvider(target).bulkStageFiles(root, relativePaths, scope)
@@ -63,7 +63,7 @@ export class RuntimeGitStagingCommands {
     repoPath?: string
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const root = gitRepoRootFor(target.worktree.path, repoPath)
+    const root = await gitRepoRootFor(target.worktree.path, repoPath)
     const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path))
     await requireRuntimeGitProvider(target).bulkUnstageFiles(root, relativePaths)
     return { ok: true }

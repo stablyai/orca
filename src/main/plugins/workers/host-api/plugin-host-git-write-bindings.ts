@@ -77,6 +77,8 @@ async function runGitFileWrite(
     repo: params.repo,
     method,
     params: { filePaths: params.paths },
+    // Every file write must land in the repository it names, never the root one by accident.
+    requireRepoPathSupport: true,
     ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
   })
 }

@@ -7,10 +7,16 @@ import {
   type PluginGitHostDeps
 } from './plugin-git-host-router'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import { GIT_BULK_WRITE_REPO_PATH_RUNTIME_CAPABILITY } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 /** A deps set that records where each call went, so a test can prove nothing else was called. */
 function fakeDeps(
-  options: { pairedWorktreeId?: string | null; shownWorktreeId?: string | null } = {}
+  options: {
+    pairedWorktreeId?: string | null
+    shownWorktreeId?: string | null
+    /** Capabilities a paired server reports from `status.get`; absent advertises none. */
+    pairedCapabilities?: readonly string[]
+  } = {}
 ): PluginGitHostDeps & {
   local: ReturnType<typeof vi.fn>
   forwarded: ReturnType<typeof vi.fn>
@@ -20,7 +26,12 @@ function fakeDeps(
       ? { worktree: { id: options.shownWorktreeId ?? 'repo-local::/Users/dev/app' } }
       : { ok: 'local' }
   )
-  const forwarded = vi.fn(async () => ({ ok: 'forwarded' }))
+  // The capability probe is a status read; every other forwarded method is the call under test.
+  const forwarded = vi.fn(async (_environmentId: string, method: string) =>
+    method === 'status.get'
+      ? { capabilities: options.pairedCapabilities ?? [] }
+      : { ok: 'forwarded' }
+  )
   return {
     local,
     forwarded,
@@ -206,6 +217,74 @@ describe('callGitOnWorkspace', () => {
       { worktree: 'id:repo::/home/dev/app' },
       undefined,
       undefined,
+      undefined
+    )
+  })
+
+  it('TC-001-20 正常：配对服务器声明 repo 级批量写后，带 repo 的写被转发', async () => {
+    const deps = fakeDeps({
+      pairedWorktreeId: 'repo::/home/dev/app',
+      pairedCapabilities: [GIT_BULK_WRITE_REPO_PATH_RUNTIME_CAPABILITY]
+    })
+    await callGitOnWorkspace(deps, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: 'sub',
+      method: 'git.bulkStage',
+      params: { filePaths: ['a.txt'] },
+      requireRepoPathSupport: true
+    })
+    expect(deps.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.bulkStage',
+      { worktree: 'id:repo::/home/dev/app', repoPath: 'sub', filePaths: ['a.txt'] },
+      undefined,
+      3,
+      undefined
+    )
+  })
+
+  it('TC-001-21 异常：配对服务器未声明该能力时，带 repo 的写被拒绝且不转发', async () => {
+    const deps = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await expect(
+      callGitOnWorkspace(deps, {
+        workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+        repo: 'sub',
+        method: 'git.bulkStage',
+        params: { filePaths: ['a.txt'] },
+        requireRepoPathSupport: true
+      })
+    ).rejects.toBeInstanceOf(PluginHostCallError)
+    // Only the capability probe ran; the write itself never reached the server.
+    expect(deps.forwarded).toHaveBeenCalledTimes(1)
+    expect(deps.forwarded).toHaveBeenCalledWith('env-1', 'status.get', {}, undefined)
+  })
+
+  it('TC-001-22 正常：本机工作区与根仓写都不做能力探测', async () => {
+    const local = fakeDeps()
+    await callGitOnWorkspace(local, {
+      workspaceId: 'repo::/Users/dev/app',
+      repo: 'packages/cli',
+      method: 'git.bulkStage',
+      params: { filePaths: ['a.txt'] },
+      requireRepoPathSupport: true
+    })
+    // A local workspace proves nothing to a server: neither probe nor forward ran.
+    expect(local.forwarded).not.toHaveBeenCalled()
+    const paired = fakeDeps({ pairedWorktreeId: 'repo::/home/dev/app' })
+    await callGitOnWorkspace(paired, {
+      workspaceId: 'identity:wt2:runtime%3Aenv-1:inst-9',
+      repo: '',
+      method: 'git.bulkStage',
+      params: { filePaths: ['a.txt'] },
+      requireRepoPathSupport: true
+    })
+    expect(paired.forwarded).toHaveBeenCalledTimes(1)
+    expect(paired.forwarded).toHaveBeenCalledWith(
+      'env-1',
+      'git.bulkStage',
+      { worktree: 'id:repo::/home/dev/app', filePaths: ['a.txt'] },
+      undefined,
+      3,
       undefined
     )
   })
