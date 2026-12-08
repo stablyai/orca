@@ -8,7 +8,9 @@ import {
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
   UNPACKED_MAIN_ENTRY_NAMES,
-  ZOD_FREE_WORKER_ENTRY_NAMES
+  ZOD_FREE_WORKER_ENTRY_NAMES,
+  ZOD_ISOLATED_WORKER_ENTRY_NAMES,
+  ZOD_LIGHT_WORKER_ENTRY_NAMES
 } from './main-chunk-groups'
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
@@ -65,7 +67,9 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
     ...UNPACKED_MAIN_ENTRY_NAMES,
     ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
     ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
-    ...ZOD_FREE_WORKER_ENTRY_NAMES
+    ...ZOD_FREE_WORKER_ENTRY_NAMES,
+    ...ZOD_LIGHT_WORKER_ENTRY_NAMES,
+    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES
   ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
@@ -106,7 +110,27 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'main-thread-hang-watchdog-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   'profile-state-writer-worker-entry': 1024 * 1024,
-  'codex-project-trust-worker-entry': 1024 * 1024
+  'codex-project-trust-worker-entry': 1024 * 1024,
+  'codex-history-disk-usage-worker-entry': 1024 * 1024,
+  'parcel-watcher-process-entry': 1024 * 1024,
+  'wsl-transcript-fs-process-entry': 1024 * 1024,
+  'stt-worker': 1024 * 1024
+}
+
+const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
+  Record<
+    | (typeof ZOD_LIGHT_WORKER_ENTRY_NAMES)[number]
+    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number]
+    | 'orca-profiles/profile-index-store',
+    number
+  >
+> = {
+  'runtime-environment-store-worker-entry': 1650 * 1024,
+  'bots-db-worker-entry': 1700 * 1024,
+  'foreign-sqlite-reader-entry': 1800 * 1024,
+  'journal-sql-worker-entry': 2850 * 1024,
+  'journal-sql-reader-entry': 2850 * 1024,
+  'orca-profiles/profile-index-store': 3000 * 1024
 }
 
 /**
@@ -235,7 +259,8 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       if (options.minify !== 'dce-only') {
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
-          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS)
+          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
+          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS)
         ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {

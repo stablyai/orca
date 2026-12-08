@@ -6,6 +6,7 @@ import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/wind
 import { runSerializedForClaudeConfig, underClaudeConfigLock } from './claude-global-config-lock'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 
 export type ClaudeTrustPathStyle = 'posix' | 'win32'
@@ -115,7 +116,7 @@ async function readConfigAt(
 
 async function readConfigObject(target: string): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(target, 'utf-8'))
+    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(target, 'utf-8'))
     return isPlainObject(parsed) ? parsed : null
   } catch {
     return null

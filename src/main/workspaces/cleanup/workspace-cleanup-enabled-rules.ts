@@ -3,9 +3,13 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { readWorkspaceSpaceAnalysisSnapshot } from '../space-analysis/workspace-space-analysis-snapshot'
 import {
+  getDefaultWorkspaceCleanupRules,
   hasEnabledGeneralWorkspaceCleanupRule,
+  mergeWorkspaceCleanupRulesInput,
+  normalizeRepoWorkspaceCleanupPolicy,
   resolveWorkspaceCleanupPolicy,
   WORKSPACE_CLEANUP_RULE_KEYS,
+  type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
@@ -63,6 +67,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
   runtime: OrcaRuntimeService
   historyDirectory: string
   globalRules: WorkspaceCleanupRules
+  repoOverride?: WorkspaceCleanupRepoOverride
   now: number
   reviewNow?: () => number
   readAutomationIndex?: () => BotAutomationIndex
@@ -75,6 +80,7 @@ export async function evaluateWorkspaceCleanupPass(args: {
       store: args.store,
       runtime: args.runtime,
       globalRules: args.globalRules,
+      repoOverride: args.repoOverride,
       now: args.now,
       reviewNow: args.reviewNow,
       readAutomationIndex: args.readAutomationIndex,
@@ -190,4 +196,24 @@ export function hasNewCleanupEntry(
     }
   }
   return false
+}
+
+export function resolveWorkspaceCleanupPreviewInput(
+  store: RuntimeStore,
+  rules?: unknown,
+  override?: { repoId: string; policy: unknown }
+): { rules: WorkspaceCleanupRules; repoOverride?: WorkspaceCleanupRepoOverride } {
+  const base = store.getSettings().workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules()
+  const effective = rules !== undefined ? mergeWorkspaceCleanupRulesInput(base, rules) : base
+  if (!override) {
+    return { rules: effective }
+  }
+  const existing = listWorkspaceCleanupOwnedRepos(store).get(
+    override.repoId
+  )?.workspaceCleanupPolicy
+  const policy =
+    override.policy === null
+      ? null
+      : (normalizeRepoWorkspaceCleanupPolicy(override.policy, existing, effective) ?? null)
+  return { rules: effective, repoOverride: { repoId: override.repoId, policy } }
 }

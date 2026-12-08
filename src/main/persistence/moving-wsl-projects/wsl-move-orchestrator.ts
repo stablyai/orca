@@ -21,9 +21,9 @@ import type {
 } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   newWslMoveOrchestratorRecord,
-  sameWslMoveOrchestratorRecord,
   wslMoveOrchestratorTimerDelay
 } from './orchestration/wsl-move-orchestrator-transitions'
+import { sameWslMoveOrchestratorRecord } from './orchestration/wsl-move-orchestrator-record-compare'
 import {
   applyWslMoveHostAddedByUser,
   applyWslMoveReleasedByUser,

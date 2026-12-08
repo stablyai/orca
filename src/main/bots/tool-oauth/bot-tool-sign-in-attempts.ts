@@ -98,7 +98,8 @@ function settle(pending: Pending, outcome: { code: BotToolSignInFailure } | null
 export async function startBotToolSignInAttempt(
   owner: string,
   key: BotToolOAuthKey,
-  mode: BotToolSignInMode
+  mode: BotToolSignInMode,
+  options?: { callerLoopbackPort?: number }
 ): Promise<BotToolSignInAttemptView> {
   const entry = readBotToolOAuth(key.folder, key.credentialId)
   if (!entry) {
@@ -107,13 +108,22 @@ export async function startBotToolSignInAttempt(
   const flow = claimBotToolSignIn(key)
   let pending: Pending | null = null
   let attempt: BotToolSignInAttempt
+  const pasteUri =
+    options?.callerLoopbackPort !== undefined
+      ? botToolRedirectUri(options.callerLoopbackPort)
+      : pasteRedirect(entry.record.redirectUri)
   try {
     attempt =
       mode === 'routed'
         ? await serveFlowSignIn(key, flow, entry, (_attempt, query) =>
             pending ? finishPending(pending, query) : Promise.resolve('refused' as const)
           )
-        : await beginFlowSignIn(key, flow, entry, pasteRedirect(entry.record.redirectUri))
+        : await beginFlowSignIn(key, flow, entry, pasteUri)
+    // An end that lands while the start answers fires before the listener below exists.
+    if (flow.controller.signal.aborted) {
+      attempt.cancel()
+      throw new BotToolSignInError(endedBy(flow.controller.signal))
+    }
   } catch (error) {
     const flowId = randomUUID()
     const view = {
