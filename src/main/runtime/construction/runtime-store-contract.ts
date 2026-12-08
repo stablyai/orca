@@ -70,6 +70,7 @@ export type RuntimeStore = {
   onWorkspaceSessionWritten?: Store['onWorkspaceSessionWritten']
   onWorkspaceSessionOperationEnded?: Store['onWorkspaceSessionOperationEnded']
   onStateWritten?: Store['onStateWritten']
+  onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
   setWorkspaceSession?: Store['setWorkspaceSession']
   patchWorkspaceSession?: Store['patchWorkspaceSession']
   retireSleepingAgentSession?: Store['retireSleepingAgentSession']

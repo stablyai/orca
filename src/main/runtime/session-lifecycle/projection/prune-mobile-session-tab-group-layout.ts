@@ -27,7 +27,10 @@ import type {
 } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { buildRuntimeMobileAgentStatus } from './runtime-mobile-agent-status-builder'
-import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
+import {
+  createMobileTerminalPtyLookup,
+  type MobileTerminalPtyLookup
+} from './mobile-terminal-pty-lookup'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerHandleAgentStatus } from '../../orchestration/addressing/groups/structured-worker-group-addressing'
@@ -87,11 +90,13 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
 
   /** Transforms an internal mobile session tab snapshot into a sanitized client payload, resolving launch-agent ownership and normalizing titles. */
   protected toMobileSessionTabsResult(
-    snapshot: RuntimeMobileSessionTabsSnapshot
+    snapshot: RuntimeMobileSessionTabsSnapshot,
+    projectionHost?: RuntimeMobileSessionProjectionHost
   ): RuntimeMobileSessionTabsResult {
     return this.titledSessionTabsResult(
       inlineRuntimeBrowserTabFavicons(this, this.settleOwedMobileSessionSnapshotVersion(snapshot)),
-      this.savedWorkspaceTabs(snapshot.worktree)
+      this.savedWorkspaceTabs(snapshot.worktree),
+      projectionHost
     )
   }
 
@@ -141,7 +146,21 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     this.hostMobileTerminalTheme.followSystemAppearance(prefersDark, onUpdated)
   }
 
-  protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {
+  private createPtyLookup(): MobileTerminalPtyLookup {
+    return createMobileTerminalPtyLookup(
+      {
+        getById: (ptyId) => this.ptysById.get(ptyId),
+        listAll: () => this.ptysById.values()
+      },
+      () => this.captureTerminalPaneReader(),
+      (tab) => this.getMobileTerminalPaneKey(tab)
+    )
+  }
+
+  protected getMobileSessionProjectionHost(
+    ptyLookup?: MobileTerminalPtyLookup
+  ): RuntimeMobileSessionProjectionHost {
+    const resolvedPtyLookup = ptyLookup ?? this.createPtyLookup()
     return {
       getRendererStatus: (paneKey) =>
         this.authoritativeWindowId ? windowStatusReplicaPool(this).get(paneKey) : undefined,
@@ -158,14 +177,17 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
       getStatusRows: (paneKey, terminalHandle) =>
         this.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
-      findPty: (worktreeId, tab, options) =>
-        this.findPtyForMobileTerminalTab(worktreeId, tab, options),
+      findPty: (worktreeId, tab, options) => resolvedPtyLookup.findPty(worktreeId, tab, options),
       getRetainedStatus: (paneKey, pty, tab, getRows) =>
         this.getFreshRetainedAgentStatusForMobileTab(paneKey, pty, tab, getRows),
       getTrackedTitle: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
       getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
-      recordPty: (ptyId, worktreeId, state) => this.recordPtyWorktree(ptyId, worktreeId, state),
+      recordPty: (ptyId, worktreeId, state) => {
+        const recorded = this.recordPtyWorktree(ptyId, worktreeId, state)
+        resolvedPtyLookup.invalidate()
+        return recorded
+      },
       buildPtyStatus: (pty, tab, terminalHandle, retained, getRows) =>
         this.buildPtyMobileAgentStatus(pty, tab, terminalHandle, retained, getRows),
       sanitizeGroups: sanitizeMobileSessionTabGroups,
@@ -238,40 +260,7 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     tab: RuntimeMobileSessionTerminalTab,
     options: { allowWorktreeOnlyMatch?: boolean } = {}
   ): RuntimePtyWorktreeRecord | null {
-    const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null
-    const paneKey = this.getMobileTerminalPaneKey(tab)
-    if (snapshotPtyId) {
-      const pty = this.ptysById.get(snapshotPtyId)
-      if (!pty) {
-        return null
-      }
-      // Persisted PTY ids can collide after restart; require matching spawn-time pane identity before exposing them.
-      if (this.mobileTerminalTabMatchesPty(worktreeId, tab, pty, paneKey)) {
-        return pty
-      }
-      if (options.allowWorktreeOnlyMatch === true && pty.worktreeId === worktreeId) {
-        const recorded = this.paneOfPty(pty)
-        if (recorded.tabId === null && recorded.paneKey === null) {
-          return pty
-        }
-      }
-      return null
-    }
-    const paneKeys = new Set([`${tab.parentTabId}:${tab.leafId}`])
-    if (tab.leafId === `pane:${FIRST_PANE_ID}`) {
-      paneKeys.add(`${tab.parentTabId}:${FIRST_PANE_ID}`)
-    }
-    for (const pty of this.ptysById.values()) {
-      const recorded = this.paneOfPty(pty)
-      if (
-        recorded.tabId === tab.parentTabId &&
-        recorded.paneKey &&
-        paneKeys.has(recorded.paneKey)
-      ) {
-        return pty
-      }
-    }
-    return null
+    return this.createPtyLookup().findPty(worktreeId, tab, options)
   }
 
   protected getMobileTerminalLeafPtyIds(tab: RuntimeMobileSessionTerminalTab): string[] {
@@ -284,16 +273,6 @@ export abstract class OrcaRuntimeWithPruneMobileSessionTabGroupLayout extends Or
     return isTerminalLeafId(tab.leafId)
       ? makePaneKey(tab.parentTabId, tab.leafId)
       : `${tab.parentTabId}:${/^pane:(\d+)$/.exec(tab.leafId)?.[1] ?? tab.leafId}`
-  }
-
-  protected mobileTerminalTabMatchesPty(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab,
-    pty: RuntimePtyWorktreeRecord,
-    paneKey = this.getMobileTerminalPaneKey(tab)
-  ): boolean {
-    const r = this.paneOfPty(pty)
-    return pty.worktreeId === worktreeId && r.tabId === tab.parentTabId && r.paneKey === paneKey
   }
 
   // Group resolution probes status; stale handles must return null instead of throwing.
