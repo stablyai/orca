@@ -281,12 +281,18 @@ export class GoogleTriggerChecker {
     }
     const dueAt = calendarDueAt(target.rule, event)
     const runEvent = calendarRunEvent(target, event)
+    if (this.fired.has(`${target.automationId} ${runEvent.key}`)) {
+      return
+    }
+    const immediate = dueAt <= now
     const expected = timerTarget(target)
     const run = () =>
       runCurrentCalendarTimer(this.deps, expected, () =>
-        this.stopped ? undefined : this.fire(target, runEvent)
+        this.stopped || (immediate && this.deps.now() >= event.startMs)
+          ? undefined
+          : this.fire(target, runEvent)
       )
-    if (dueAt <= now) {
+    if (immediate) {
       await run()
       return
     }

@@ -83,6 +83,58 @@ it('keeps the actual reminder deadline after a slow Calendar read', async () => 
 })
 
 describe('Calendar timers follow their rule', () => {
+  it('drops immediate reminders that expire during revalidation but preserves scheduled delivery', async () => {
+    for (const scheduled of [false, true]) {
+      vi.useFakeTimers()
+      vi.setSystemTime(NOW + 649_000)
+      let revalidating = false
+      const delivered: number[] = []
+      const api = calendarApi('a@x.com')
+      const readPage = api.get
+      api.get = async (service, url, read) => {
+        const result = await readPage(service, url, read)
+        revalidating = true
+        return result
+      }
+      const checker = new GoogleTriggerChecker({
+        automations: () => [
+          {
+            id: 'reminder',
+            enabled: true,
+            bot: { botId: 'b1', runsIn: 'new', resultsTo: 'chat' },
+            on: [rule('meeting', 'a@x.com', scheduled ? 0 : 10)]
+          }
+        ],
+        bots: () => [{ id: 'b1', google: true }],
+        accounts: () => ['a@x.com'],
+        defaultAccount: async () => {
+          if (revalidating) {
+            vi.setSystemTime(NOW + 651_000)
+          }
+          return { email: 'a@x.com' }
+        },
+        api: () => api,
+        runForEvent: async (_automationId, event) => {
+          delivered.push(event.occurredAt)
+        },
+        readState: () => ({ accounts: {}, listeners: {} }),
+        writeState: () => {},
+        now: () => Date.now(),
+        tickMs: 60_000
+      })
+      try {
+        await checker.tick()
+        if (scheduled) {
+          await vi.advanceTimersByTimeAsync(1_000)
+        }
+        expect(delivered).toEqual(scheduled ? [NOW + 650_000] : [])
+      } finally {
+        checker.stop()
+        vi.useRealTimers()
+      }
+    }
+  })
+
   it('revalidates reminders that become due during their read without losing current reminders', async () => {
     for (const change of ['delay changed', 'checker stopped', 'unchanged']) {
       vi.useFakeTimers()
