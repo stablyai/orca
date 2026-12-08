@@ -1,5 +1,9 @@
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
+import {
+  getHostedReviewLocalGitOptions,
+  type HostedReviewExecutionOptions
+} from '../source-control/hosted-review-git-options'
 import { Buffer } from 'node:buffer'
 import type {
   CreateHostedReviewInput,
@@ -165,16 +169,24 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
 async function findExistingPullRequest(
   repoPath: string,
   head: string,
-  connectionId?: string | null
+  connectionId?: string | null,
+  options: HostedReviewExecutionOptions = {}
 ): Promise<{ number: number; url: string } | null> {
-  const existing = await getAzureDevOpsPullRequestForBranch(repoPath, head, null, connectionId)
+  const existing = await getAzureDevOpsPullRequestForBranch(
+    repoPath,
+    head,
+    null,
+    connectionId,
+    options
+  )
   return existing ? { number: existing.number, url: existing.url } : null
 }
 
 export async function createAzureDevOpsPullRequest(
   repoPath: string,
   input: CreateHostedReviewInput,
-  executionHostId: ExecutionHostId
+  executionHostId: ExecutionHostId,
+  options: HostedReviewExecutionOptions = {}
 ): Promise<CreateHostedReviewResult> {
   if (input.provider !== 'azure-devops') {
     return {
@@ -188,7 +200,11 @@ export async function createAzureDevOpsPullRequest(
   // The Azure DevOps REST calls run on this client; only the git reads under them are routed.
   const connectionId = hostedReviewSshConnectionId(executionHostId)
 
-  const repo = await getAzureDevOpsRepoRef(repoPath, connectionId)
+  const repo = await getAzureDevOpsRepoRef(
+    repoPath,
+    connectionId,
+    getHostedReviewLocalGitOptions(options)
+  )
   if (!repo) {
     return {
       ok: false,
@@ -248,7 +264,9 @@ export async function createAzureDevOpsPullRequest(
     if (created) {
       return { ok: true, number: created.number, url: created.url }
     }
-    const found = await findExistingPullRequest(repoPath, head, connectionId).catch(() => null)
+    const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
+      () => null
+    )
     return found
       ? { ok: true, ...found }
       : {
@@ -263,7 +281,9 @@ export async function createAzureDevOpsPullRequest(
       !classified.ok &&
       (classified.code === 'already_exists' || classified.code === 'unknown_completion')
     ) {
-      const existing = await findExistingPullRequest(repoPath, head, connectionId).catch(() => null)
+      const existing = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
+        () => null
+      )
       if (existing) {
         return {
           ok: false,

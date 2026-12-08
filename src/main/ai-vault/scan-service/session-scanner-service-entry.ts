@@ -127,6 +127,7 @@ async function executeRequest(request: AiVaultServiceRequest): Promise<AiVaultSe
         })
       }
     }
+    // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
     if (request.operation === 'subagents') {
       return {
         operation: 'subagents',

@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
+import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  AccountUsageGauge,
+  AccountUsageNotChecked
+} from '../../status-bar/accounts/AccountUsageGauge'
+import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
+import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
+import { AccountRowActionButton } from './provider-account-list'
+
+const MAX_TIMEOUT_MS = 2_147_483_647
+const RESET_WAKE_SLACK_MS = 50
+
+export type AccountCardResetAction = {
+  canRedeem: boolean
+  creditCount: number
+  isRedeeming: boolean
+  failed: boolean
+  tooltip?: string
+  onReset: () => void
+}
+
+/** True when a free re-read could change what a Claude or Codex card displays. */
+export function needsAccountUsageRefresh(
+  reading: ProviderRateLimits | null,
+  now = Date.now()
+): boolean {
+  return Boolean(
+    reading &&
+    (reading.provider === 'claude' || reading.provider === 'codex') &&
+    needsUsageRefresh(reading, now)
+  )
+}
+
+/** Earliest future reset time across used windows so Refresh appears once a window expires. */
+export function getNextAccountUsageResetAt(
+  reading: ProviderRateLimits | null,
+  now: number
+): number | null {
+  if (!reading || (reading.provider !== 'claude' && reading.provider !== 'codex')) {
+    return null
+  }
+  let earliest: number | null = null
+  for (const { window } of getUsageWindowSections(reading)) {
+    if (!window || window.resetsAt === null || !Number.isFinite(window.resetsAt)) {
+      continue
+    }
+    if (!Number.isFinite(window.usedPercent) || window.usedPercent <= 0) {
+      continue
+    }
+    if (window.resetsAt > now && (earliest === null || window.resetsAt < earliest)) {
+      earliest = window.resetsAt
+    }
+  }
+  return earliest
+}
+
+/** True when an account card can offer the confirmed Use reset action. */
+export function canOfferAccountReset({
+  reading,
+  isActive,
+  isWsl,
+  canRedeemReset
+}: {
+  reading: ProviderRateLimits | null
+  isActive: boolean
+  isWsl: boolean
+  canRedeemReset: boolean
+}): boolean {
+  return Boolean(
+    reading &&
+    !isWsl &&
+    reading.status !== 'error' &&
+    (reading.rateLimitResetCredits?.availableCount ?? 0) > 0 &&
+    canOfferReset(reading, { canRedeemReset, isSelectedAccount: isActive })
+  )
+}
+
+export function AccountCardUsage({
+  provider,
+  reading,
+  isRefreshing,
+  onRefresh,
+  refreshDisabled = false,
+  showNotChecked = false,
+  reset,
+  t = translate
+}: {
+  provider: 'claude' | 'codex'
+  reading: ProviderRateLimits | null
+  isRefreshing: boolean
+  onRefresh?: () => void
+  refreshDisabled?: boolean
+  showNotChecked?: boolean
+  reset?: AccountCardResetAction | null
+  t?: Translate
+}): React.JSX.Element | null {
+  const [now, setNow] = useState(() => Date.now())
+  const showReset = Boolean(reset && (reset.canRedeem || reset.isRedeeming || reset.failed))
+  const showRefresh = Boolean(onRefresh && needsAccountUsageRefresh(reading, now))
+  const nextResetAt = onRefresh && !showRefresh ? getNextAccountUsageResetAt(reading, now) : null
+
+  useEffect(() => {
+    if (nextResetAt === null) {
+      return
+    }
+    const remaining = nextResetAt - Date.now()
+    const delay = remaining <= 0 ? 0 : Math.min(remaining + RESET_WAKE_SLACK_MS, MAX_TIMEOUT_MS)
+    const timer = setTimeout(() => {
+      setNow(Date.now())
+    }, delay)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [nextResetAt])
+
+  const gauge = reading ? (
+    <AccountUsageGauge
+      limits={reading}
+      isFetching={isRefreshing || reading.status === 'fetching'}
+    />
+  ) : showNotChecked ? (
+    <AccountUsageNotChecked />
+  ) : null
+
+  if (!showReset && !showRefresh && !gauge) {
+    return null
+  }
+
+  const refreshLabel = t(
+    'auto.components.status.bar.UsageRosterPanel.refreshProvider',
+    'Refresh {{provider}} usage',
+    { provider: provider === 'claude' ? 'Claude' : 'Codex' }
+  )
+
+  return (
+    <>
+      {showReset && reset ? (
+        <CodexResetActionButton
+          resetCreditCount={reset.creditCount}
+          isRedeemingReset={reset.isRedeeming}
+          resetFailed={reset.failed}
+          tooltip={reset.tooltip}
+          onReset={reset.onReset}
+          stopRowEvents
+        />
+      ) : null}
+      {showRefresh && onRefresh ? (
+        <AccountRowActionButton
+          icon={<RefreshCw className="size-3.5" />}
+          label={refreshLabel}
+          pending={isRefreshing}
+          disabled={refreshDisabled}
+          onClick={(event) => {
+            event.stopPropagation()
+            onRefresh()
+          }}
+        />
+      ) : null}
+      {gauge}
+    </>
+  )
+}

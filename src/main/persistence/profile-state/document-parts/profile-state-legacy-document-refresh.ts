@@ -54,13 +54,17 @@ export class ProfileStateLegacyDocumentRefresh {
 
   afterWrite(source: DatabaseSource): void {
     const remaining = this.refreshedAt + LEGACY_DOCUMENT_REFRESH_INTERVAL_MS - Date.now()
-    if (remaining <= 0) {
+    if (remaining <= 0 && !this.scheduled) {
       this.refresh(source())
     } else if (this.scheduled && this.timer === undefined) {
-      this.timer = setTimeout(() => {
-        this.timer = undefined
-        this.refresh(source())
-      }, remaining)
+      // Reply to the live write first; refresh runs asynchronously between writer requests.
+      this.timer = setTimeout(
+        () => {
+          this.timer = undefined
+          this.refresh(source())
+        },
+        Math.max(0, remaining)
+      )
       this.timer.unref?.()
     }
   }

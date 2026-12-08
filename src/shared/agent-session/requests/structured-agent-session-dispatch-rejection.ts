@@ -94,7 +94,7 @@ const KIND_CATEGORY = {
   restartFailed: 'startFailed',
   providerRejected: 'content',
   contextFull: 'content',
-  modelUnavailable: 'content',
+  modelUnavailable: 'startFailed',
   modelNotSelected: 'content',
   claudeEffortInvalid: 'content',
   attachmentInvalid: 'content',

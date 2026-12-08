@@ -142,7 +142,8 @@ export async function removeWorkspaceCleanupCandidates(
           : {}),
         ...(options?.snapshotPruneBatchId
           ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
-          : {})
+          : {}),
+        ...(candidate.git.missingCheckout ? { requireMissingCheckout: true } : {})
       }
     )
     if (result.ok && !result.replacementCheckoutAtPath) {
@@ -207,7 +208,7 @@ export async function removeWorkspaceCleanupCandidates(
         ),
         workspaceCleanupViewedCandidates: pruneWorkspaceCleanupRecord(
           state.workspaceCleanupViewedCandidates,
-          prunableWorktreeIds
+          removedIdentities
         )
       }
     })
