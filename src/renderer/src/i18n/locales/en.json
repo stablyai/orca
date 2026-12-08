@@ -816,6 +816,9 @@
         "blockedFromOrigin": "{{origin}} tried to open a popup Orca does not support here.",
         "blockedFromSite": "A site tried to open a popup Orca does not support here."
       }
+    },
+    "import": {
+      "unavailableInWeb": "Browser data import is unavailable in the web client."
     }
   },
   "editor": {
