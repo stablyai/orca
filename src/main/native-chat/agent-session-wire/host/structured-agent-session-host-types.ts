@@ -215,7 +215,7 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
-  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs'>
+  idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: UsageLimitAccountSwitching & {

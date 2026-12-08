@@ -227,10 +227,11 @@ function buildWindowMenuState(): AppWindowMenuState {
 
 export async function initializeMainProcessI18nAndMenu(): Promise<void> {
   const store = state.store
-  if (!store) {
+  const settingsSource = store ?? state.nativeSettings
+  if (!settingsSource) {
     throw new Error('Store must be initialized before menu')
   }
-  await setMainUiLanguage(store.getSettings().uiLanguage)
+  await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
   logStartupMilestone('i18n-ready')
   wireWindowMenuRegistrySync()
   registerAppMenu({
@@ -285,6 +286,9 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         sendToFocusedFullWindow('ui:toggleStatusBar')
         return
       }
+      if (!store) {
+        return
+      }
       const current = store.getSettings()
       // Missing default-on values must toggle from visible to hidden; the Mobile item is default-off.
       const next =
@@ -295,13 +299,14 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       rebuildAppMenu()
     },
     getAppearanceState: () => {
-      const settings = store.getSettings()
+      const settings = settingsSource.getSettings()
+      const ui = settingsSource.getUI()
       return {
         showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,
         showMobileButton: settings.showMobileButton === true,
         showTitlebarAppName: settings.showTitlebarAppName !== false,
-        statusBarVisible: isFocusedWindowStatusBarVisible(store.getUI().statusBarVisible !== false)
+        statusBarVisible: isFocusedWindowStatusBarVisible(ui.statusBarVisible !== false)
       }
     },
     getWindowMenuState: buildWindowMenuState,

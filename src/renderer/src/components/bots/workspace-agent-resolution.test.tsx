@@ -3,7 +3,7 @@
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import type React from 'react'
 import { act, fireEvent, render, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -344,6 +344,12 @@ function requestMethodOf(request: unknown): string {
     ? request.method
     : ''
 }
+
+// The TabBar + menu's body is a lazy chunk; load it once up front so a cold transform (slow CI
+// workers) is not charged to the first menu open's findByText wait.
+beforeAll(async () => {
+  await import('../tab-bar/create-menu/TabBarNewTabMenuContent')
+})
 
 let stopSharing = (): void => {}
 // This account has sharing on, as main says it.

@@ -37,7 +37,12 @@
       "usageSignInLabel": "Déconnecté"
     },
     "usage": {
-      "percentLeft": "{{value}} % restant"
+      "percentLeft": "{{value}} % restant",
+      "balance": "Solde",
+      "balanceBreakdown": "Recharge : {{toppedUp}} · Crédit accordé : {{granted}}",
+      "currencyBalance": "Solde ({{currency}})",
+      "insufficientBalance": "Solde insuffisant pour les appels à l’API",
+      "noBalanceReported": "Solde non communiqué"
     },
     "hostSignIn": {
       "errors": {

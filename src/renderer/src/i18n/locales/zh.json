@@ -1180,7 +1180,6 @@
       "description": "你的 AI 队友，拥有名字、记忆和自动化",
       "slackConnected": "已连接",
       "permissionSameAsChats": "与聊天相同",
-      "permissionSameAsChatsDescription": "像任何新聊天一样，按你的聊天权限设置开始",
       "enable": "启用 bots",
       "enableDescription": "在此电脑上显示 bots（包括你服务器上的 bots），并允许此电脑上的 bots 接收消息和运行自动化。关闭后会隐藏它们；它们的文件夹、记忆和聊天仍保留在原处",
       "slackStatus": {
@@ -4782,7 +4781,8 @@
             "terminalProcessLimit": "系统无法再启动终端进程，请关闭不用的终端或退出不用的进程，然后重试",
             "hostTerminalCap": "主机上运行的终端数量已达到 Orca 允许的上限，请关闭一个不再需要的终端，然后重试",
             "ownerHostMismatch": "此终端保存的会话属于另一个主机连接，因此 Orca 无法在此重新附加它，请打开新终端以继续",
-            "copyErrorDetails": "复制错误详情"
+            "copyErrorDetails": "复制错误详情",
+            "wslBridgeDistroMissing": "此项目的文件位于该发行版中，若已移除该发行版，请重新安装或导入，或从 Orca 中移除此项目"
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "已达到 Git Bash 控制台上限",
@@ -8496,12 +8496,6 @@
           "8e636cae25": "已删除配置文件“{{value0}}”",
           "796d846483": "没有导入cookie",
           "c29648fe5b": "当前",
-          "b4c167764d": "已从文件将 {{value0}} 个 Cookie 导入到 {{value1}}",
-          "a3f8c2d1e0b4": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie 到 {{value3}}",
-          "b4e9d3f2a1c5": "已从 {{value1}} 导入 {{value0}} 个 Cookie 到 {{value2}}",
-          "c5a273a809": "从 {{value0}}",
-          "80bffd32bf": "导入 Cookie",
-          "bd7d68f138": "从文件...",
           "removeProfile": "删除配置文件",
           "removeFailed": "无法删除配置文件“{{value0}}”"
         },
@@ -8530,15 +8524,11 @@
           "af8c83ed61": "从 Chrome、Edge 或其他浏览器导入 cookie，以便代理可以重复使用你的登录信息",
           "68ea76eb71": "安装浏览器使用技能，以便代理可以操作 Orca 的浏览器",
           "96b91c6349": "让编码代理通过你的登录来驱动此浏览器",
-          "2ea4617e3a": "从 {{value1}}{{value2}} 导入 {{value0}} cookie",
           "2ccfc9cff8": "导入",
           "0462565413": "重新导入",
-          "8f2675c2f3": "已从文件导入 {{value0}} 个 Cookie",
-          "5301857d88": "从 {{value0}}",
           "finishSteps": "让编程智能体使用你的登录状态操作此浏览器，请完成以下步骤",
           "b3e79d1c51": "导入浏览器 Cookie",
           "507fdae102": "智能体浏览器使用",
-          "4ab048c0b8": "从文件...",
           "4451b3c0a6": "安装浏览器使用技能"
         },
         "BrowserUseSkillStep": {
@@ -12379,7 +12369,9 @@
           "runtimeSessionWarning": "{{value0}}会继续在当前运行时中运行，继续前请等待任务完成或重启终端",
           "pendingRuntimeChange": "运行时更改待处理，应用后，新项目工作将使用所选运行时",
           "cancel": "取消",
-          "applyRuntimeChange": "应用运行时更改"
+          "applyRuntimeChange": "应用运行时更改",
+          "distroMissingUnnamed": "此项目的 WSL 发行版未安装，请选择已安装的发行版，或将此项目切换到 Windows",
+          "followsGlobalDefault": "此项目遵循“设置 > 项目运行时”中的默认值"
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "已设置 DO_NOT_TRACK=1，创建和发送诊断文件已停用",
@@ -18311,14 +18303,7 @@
           },
           "BrowserImportHintButton": {
             "05e675fe96": "隐藏提示",
-            "77351d22f5": "浏览器设置",
-            "e0e125e074": "从文件...",
-            "0c6d254eca": "从 {{value0}}",
-            "244266c122": "导入…",
-            "e52a955e6f": "你始终可以在“设置”>“浏览器”中找到它",
-            "4f5ffaa6a1": "导入浏览器数据",
-            "02e89014c5": "从 {{value1}}{{value2}} 导入 {{value0}} cookie",
-            "d40d584769": "已从文件导入 {{value0}} 个 Cookie"
+            "4f5ffaa6a1": "导入浏览器数据"
           },
           "BrowserMobileDriverOverlay": {
             "a6914ee43f": "收回",
@@ -20098,7 +20083,10 @@
         "resumedOne": "已恢复 {{name}}",
         "resumedMany_other": "已恢复 {{count}} 个智能体",
         "needYou_other": "{{count}} 个需要你",
-        "resumedCount_other": "已恢复 {{count}} 个"
+        "resumedCount_other": "已恢复 {{count}} 个",
+        "groupNeedsYou_other": "需要你 · {{count}}",
+        "groupResuming_other": "正在恢复 · {{count}}",
+        "groupStopped_other": "已停止 · {{count}}"
       },
       "NativeChatResumeFailureGuidance": {
         "fallbackShort": "无法恢复",
@@ -22478,11 +22466,11 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "relativeTime": {
-          "never": "从未",
           "justNow": "刚刚",
           "minutesAgo": "{{value0}} 分钟前",
           "hoursAgo": "{{value0}} 小时前",
-          "daysAgo": "{{value0}} 天前"
+          "daysAgo": "{{value0}} 天前",
+          "unknown": "活动未知"
         },
         "host": {
           "label": "主机：{{value0}}",
@@ -22519,7 +22507,6 @@
           "updatesAvailable": "有更新。刷新"
         },
         "row": {
-          "sizeLabel": "大小",
           "reviewLabel": "评审",
           "statusLabel": "状态",
           "signalsLabel": "信号",
@@ -23144,9 +23131,6 @@
           "deleteDescription": "删除会移除工作区及其文件夹",
           "archive": "归档",
           "delete": "删除",
-          "matchesCount": "当前匹配 {{count}} 个工作区",
-          "hideMatches": "隐藏",
-          "showMatches": "显示",
           "merged": "删除已合并的工作区",
           "mergedDescription": "拉取请求已合并，且工作区中的所有内容都已包含在其中",
           "unchanged": "删除无改动的工作区",
@@ -23158,7 +23142,6 @@
           "orchestrationWorkers": "删除已释放的编排工作者工作区",
           "orchestrationWorkersDescription": "编排工作者使用过的工作区，在协调者释放它之后删除",
           "inactiveDescription_other": "{{count}} 天没有活动",
-          "matchesCount_other": "当前匹配 {{count}} 个工作区",
           "checking": "正在检查匹配的工作区…",
           "checkFailed": "无法检查匹配的工作区"
         },
@@ -23296,8 +23279,7 @@
         },
         "pinAndKeep": {
           "description": "确认后会固定所选工作区，已固定的工作区在取消固定前不会被自动清理",
-          "named": "固定并保留 {{name}}",
-          "label": "固定并保留"
+          "named": "固定并保留 {{name}}"
         },
         "chatHistory": {
           "title": "聊天记录"
@@ -23322,8 +23304,6 @@
         "workspaceCleanup": {
           "title": "工作区清理",
           "description": "仅适用于 {{name}} 的规则，选择“使用全局设置”则跟随“设置 / 工作区清理”",
-          "usingGlobal": "正在使用全局设置：{{rules}}",
-          "globalDefault": "全局默认：{{rules}}",
           "useGlobal": "使用全局设置",
           "off": "关闭",
           "custom": "自定义",
@@ -24139,7 +24119,6 @@
     "googleCookieClear": {
       "signInKeyword": "登录",
       "unavailable": "所选主机上的此配置文件不可用",
-      "explanation": "Google 的登录状态绑定在登录时所用的浏览器上，因此 Orca 不会从其他浏览器导入 Google Cookie。如果 Google 停留在错误的账户，或反复让你退出登录，请清除当前配置文件中的 Google Cookie，然后在 Orca 中重新登录 Google。其他网站仍保持登录状态",
       "action": "清除 Google Cookie…",
       "confirmTitle": "清除 {{profile}} 中的 Google Cookie？",
       "confirmDescription": "此配置文件在 Orca 浏览器中将退出 Google 登录，其他网站仍保持登录状态",

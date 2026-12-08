@@ -37,7 +37,12 @@
       "usageSignInLabel": "已退出登录"
     },
     "usage": {
-      "percentLeft": "剩余 {{value}}%"
+      "percentLeft": "剩余 {{value}}%",
+      "balance": "余额",
+      "balanceBreakdown": "充值 {{toppedUp}} · 发放 {{granted}}",
+      "currencyBalance": "余额（{{currency}}）",
+      "insufficientBalance": "余额不足，无法调用 API",
+      "noBalanceReported": "未报告余额"
     },
     "hostSignIn": {
       "errors": {
