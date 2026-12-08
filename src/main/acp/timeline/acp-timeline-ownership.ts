@@ -21,7 +21,7 @@ export class AcpTimelineOwnership {
   constructor(dialect: AcpDialect) {
     this.dialect = dialect
     this.tools = new AcpToolTimeline(this.items)
-    this.messages = new AcpTurnMessages(this.items)
+    this.messages = new AcpTurnMessages(this.items, dialect.structuredPlanTasks === true)
     this.stepBoundaries = new AcpTurnStepBoundaries(dialect.usageEndsModelStep === true)
   }
 

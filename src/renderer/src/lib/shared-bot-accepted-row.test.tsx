@@ -15,6 +15,13 @@ import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-ent
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 import { openBotHomeTab } from './bot-catalog'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '@/components/native-chat/drafts/native-chat-draft-views'
 import { useAppStore } from '@/store'
 import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { useRightSidebarTabRouting } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
@@ -409,6 +416,52 @@ describe('the hand-off once the host lists it', () => {
 
   it('never pulls the user back once they went elsewhere', async () => {
     expect(await clickThenList(true)).toBe('folder:fw-mine-b')
+  })
+
+  it('preserves a draft when a still-connecting shared agent opens its Home chat', async () => {
+    const sharedSessionId = 'shared-home-chat'
+    const draftScope = structuredAgentSessionDraftScopeKey(sharedSessionId)
+    clearRuntimeCompatibilityCache()
+    writeNativeChatDraftCache(draftScope, '')
+    useAppStore.setState({ folderWorkspaces: [...ownHomes, hostHome] })
+    useAppStore.getState().createUnifiedTab('folder:fw-host-ivy', 'agent-session', {
+      entityId: sharedSessionId,
+      label: 'Home',
+      activate: false
+    })
+    Reflect.set(window.api, 'runtimeEnvironments', {
+      call: async ({ method }: { method: string }) => {
+        if (method === 'status.get') {
+          return { id: 's', ok: true, result: { protocolVersion: RUNTIME_PROTOCOL_VERSION } }
+        }
+        if (method === 'bots.chat.open') {
+          return { id: 'r', ok: true, result: { sessionId: sharedSessionId } }
+        }
+        if (method === 'bots.list') {
+          return { id: 'r', ok: true, result: { bots: [hostIvy] } }
+        }
+        return { id: 'r', ok: true, result: {} }
+      }
+    })
+    await mainPublishes({ hosts: [accepted], sharing: true, requests: [] })
+    await act(
+      async () => void (await openBotHomeTab(readHostBots(HOST)[0], { draft: 'Follow up on PR' }))
+    )
+    await mainPublishes({
+      hosts: [{ ...accepted, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    await act(async () => publishBots([hostIvy], ANSWER, HOST))
+    try {
+      await vi.waitFor(() => {
+        expect(readNativeChatDraftCache(draftScope)).toBe('Follow up on PR')
+      })
+      expect(useAppStore.getState().activeWorktreeId).toBe('folder:fw-host-ivy')
+    } finally {
+      writeNativeChatDraftCache(draftScope, '')
+      clearRuntimeCompatibilityCache()
+    }
   })
 })
 
