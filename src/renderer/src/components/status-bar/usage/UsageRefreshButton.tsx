@@ -24,17 +24,7 @@ export function handleUsageRosterTab(event: React.KeyboardEvent<HTMLDivElement>)
   ) {
     return
   }
-  const items = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>(
-      ':is(button:not([tabindex="-1"]), [role="menuitem"]):not(:disabled):not([data-disabled])'
-    )
-  )
-  const index = items.indexOf(event.target)
-  if (index === -1) {
-    return
-  }
-  event.preventDefault()
-  items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length].focus()
+  event.stopPropagation()
 }
 
 export function stopRowKeyDown(enabled: boolean): React.KeyboardEventHandler | undefined {

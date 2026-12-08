@@ -9,6 +9,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { CodexResetActionButton, CodexResetConfirmation } from '../accounts/CodexResetCredits'
 import { isUsageDialogTarget, ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { UsageRosterPanel } from './UsageRosterPanel'
+import { handleUsageRosterTab } from './UsageRefreshButton'
 
 const noop = (): void => {}
 const providers: ProviderRateLimits[] = [
@@ -41,6 +42,7 @@ function KeyboardRoster(): React.JSX.Element {
         <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
         <DropdownMenuContent
           variant="picker"
+          onKeyDownCapture={handleUsageRosterTab}
           style={{ width: 282, animation: 'none' }}
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {

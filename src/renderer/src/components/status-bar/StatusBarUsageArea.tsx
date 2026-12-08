@@ -9,6 +9,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { UsageRosterPanel } from './usage/UsageRosterPanel'
+import { handleUsageRosterTab } from './usage/UsageRefreshButton'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -166,6 +167,7 @@ export function StatusBarUsageArea({
                 // Reserve footer height so the popover and drill-in submenus stay above the status bar.
                 collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
                 variant="picker"
+                onKeyDownCapture={handleUsageRosterTab}
                 className="w-[440px] max-w-[calc(100vw-1rem)]"
                 onInteractOutside={(event) => {
                   if (isUsageDialogTarget(event.target)) {
