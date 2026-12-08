@@ -11,13 +11,22 @@ import {
 
 const NO_SHARES: DriveShares = {}
 
-/** Now, read at mount and again on every window focus, so a lapsed "Not now" returns without polling. */
+/** Now, read at mount, on every window focus (so a lapsed "Not now" returns without polling), and on each saved answer. */
 export function useFocusClock(): number {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const refresh = (): void => setNow(Date.now())
     window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
+    // A snooze is stamped with the click's time; read with the mount's older clock it looks further out than 7 days and lapsed.
+    const unsubscribe = useAppStore.subscribe((state, previous) => {
+      if (state.settings?.wslDriveRuntimeAsk !== previous.settings?.wslDriveRuntimeAsk) {
+        refresh()
+      }
+    })
+    return () => {
+      window.removeEventListener('focus', refresh)
+      unsubscribe()
+    }
   }, [])
   return now
 }
