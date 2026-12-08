@@ -5,6 +5,7 @@ import {
   agentSessionFailureFact,
   type AgentSessionAgentSwitchFailureCause
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -31,9 +32,22 @@ import {
 } from './structured-agent-session-provider-handoff'
 
 class QueuedSwitchFailure extends Error {
-  constructor(readonly causeCode: AgentSessionAgentSwitchFailureCause) {
-    super(causeCode)
+  constructor(readonly causeCode?: AgentSessionAgentSwitchFailureCause) {
+    super(causeCode ?? 'failed')
   }
+}
+
+function switchLookupFailureCause(error: unknown): AgentSessionAgentSwitchFailureCause | undefined {
+  if (error instanceof QueuedSwitchFailure) {
+    return error.causeCode
+  }
+  const r = isAgentSessionRefusalError(error) ? error.refusal : undefined
+  if (r?.code === 'structured_agent_session_unsupported') {
+    return 'unavailable'
+  }
+  return r?.code === 'agent_session_operation_invalid' && r.details?.reason === 'notSignedIn'
+    ? 'noAccount'
+    : undefined
 }
 
 export async function resolveQueuedStructuredAgentSessionTarget(
@@ -59,8 +73,8 @@ export async function resolveQueuedStructuredAgentSessionTarget(
       record.permissionMode
     )
     return await resolveHome(target.agent, record, mode)
-  } catch {
-    throw new QueuedSwitchFailure('noAccount')
+  } catch (error) {
+    throw new QueuedSwitchFailure(switchLookupFailureCause(error))
   }
 }
 
@@ -69,13 +83,13 @@ async function failSwitch(
   record: AgentSessionRecord,
   submission: AgentJournalSubmission,
   toAgent: StructuredAgentId,
-  cause: AgentSessionAgentSwitchFailureCause
+  cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
   const fence = record.lease.runtimeFence
   const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
   const words = agentSessionFailureWords(
     agentSessionFailureFact('agentSwitchFailed', {
-      agentSwitch: { toAgent, cause },
+      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
       neverReachedAgent: true
     }),
     { agentName, surface: 'rejection' }
@@ -105,7 +119,7 @@ async function failSwitch(
 
 type SettledLookup =
   | { state: 'resolved'; accountHome: AgentSessionAccountHome | null }
-  | { state: 'failed'; cause: AgentSessionAgentSwitchFailureCause }
+  | { state: 'failed'; cause?: AgentSessionAgentSwitchFailureCause }
 
 type SwitchLookup = {
   flightKey: string
@@ -178,11 +192,7 @@ export function createHostSwitchHandoverHooks(
       const flight = resolveQueuedStructuredAgentSessionTarget(ctx, sessionId, target)
         .then(
           (accountHome) => settle({ state: 'resolved', accountHome }),
-          (err: unknown) =>
-            settle({
-              state: 'failed',
-              cause: err instanceof QueuedSwitchFailure ? err.causeCode : 'noAccount'
-            })
+          (err: unknown) => settle({ state: 'failed', cause: switchLookupFailureCause(err) })
         )
         .finally(() => {
           if (flights.get(flightKey) === flight) {
@@ -248,8 +258,7 @@ export function createHostSwitchHandoverHooks(
       }
       if (existing.state === 'failed' || !existing.accountHome) {
         lookups.delete(sessionId)
-        const cause: AgentSessionAgentSwitchFailureCause =
-          existing.state === 'failed' ? existing.cause : 'noAccount'
+        const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
         return failSwitch(session, record, submission, target.agent, cause)
       }
       if (session.child) {
@@ -289,9 +298,7 @@ export function createHostSwitchHandoverHooks(
       })
       return 'ready'
     },
-    clearSession: (sessionId: string) => {
-      lookups.delete(sessionId)
-    },
+    clearSession: (sessionId: string) => void lookups.delete(sessionId),
     dispose: () => {
       disposed = true
       lookups.clear()

@@ -24,6 +24,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -133,12 +134,18 @@ export async function admitStructuredAgentSessionSend(
     targetSelection &&
     !hostSupportsTargetAgent(context.deps, record, targetSelection.agent)
   ) {
+    const agent = isTuiAgent(record.provider) ? record.provider : undefined
+    const targetAgent = isTuiAgent(targetSelection.agent) ? targetSelection.agent : undefined
     const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
     return {
       ok: false as const,
       refusal: refuse(
         'agent_session_operation_invalid',
-        { reason: 'pickUnavailable' },
+        {
+          reason: 'pickUnavailable',
+          ...(agent ? { agent } : {}),
+          ...(targetAgent ? { targetAgent } : {})
+        },
         agentSessionFailureSentence(
           agentSessionFailureFact('agentSwitchFailed', {
             agentSwitch: { toAgent: targetSelection.agent, cause: 'unavailable' }

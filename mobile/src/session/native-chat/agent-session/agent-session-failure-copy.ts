@@ -192,7 +192,7 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
       agentSwitchUnavailable: (values) =>
         t(
           'session.failure.agentSwitchUnavailable',
-          AGENT_SESSION_FAILURE_COPY.agentSwitchUnavailable,
+          "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
           values
         ),
       agentSwitchNoAccount: (values) =>
