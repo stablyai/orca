@@ -117,7 +117,10 @@ export async function settledWslRunningReadAnchor(
 ): Promise<number | undefined> {
   ensureStopSubscription()
   const floor = settledRunningFloor(distro)
-  const anchor = floor === -Infinity ? startedAfter : Math.max(startedAfter ?? -Infinity, floor)
+  // A future anchor (say, a Date.now() stamp on this performance.now() clock) would never be reached.
+  const requested =
+    startedAfter === undefined ? undefined : Math.min(startedAfter, performance.now())
+  const anchor = floor === -Infinity ? requested : Math.max(requested ?? -Infinity, floor)
   // Timers truncate to whole ms on a ms clock and can wake ~2ms short; sleep until the anchor has passed.
   const settled = anchor ?? -Infinity
   while (performance.now() < settled) {
