@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { readClaudeLaunchAccountFlag, withClaudeAccountIdArgs } from './claude-launch-account-flag'
+import { withClaudeAccountIdArgs } from './claude-account-id-args'
+import { readClaudeLaunchAccountFlag } from './claude-launch-account-flag'
 
 // No Claude account is saved any more: the one the launch used was removed after it started.
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveClaudeAccountId calls only accounts.list, which this stub answers.
