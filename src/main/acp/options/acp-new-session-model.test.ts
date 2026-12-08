@@ -1,0 +1,181 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
+import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { completeAcpHandshakeLink } from './acp-resume-cursor-sync'
+import { AcpStructuredOptions } from './acp-structured-options'
+
+// `agy acp` 1.5.25's own shape: `session/new` opens on its built-in default whatever host
+// settings.json names, and a model switch keeps the level when the new model offers it.
+const LEVELS: Record<string, string[]> = {
+  'gemini-3.1-pro': ['low', 'high'],
+  'gemini-4-carbon': ['low', 'medium', 'high']
+}
+const AVAILABLE = Object.entries(LEVELS).flatMap(([family, levels]) =>
+  levels.map((level) => ({
+    modelId: `${family}-${level}`,
+    name: `${family === 'gemini-4-carbon' ? 'Gemini 4 Carbon' : 'Gemini 3.1 Pro'} (${level[0].toUpperCase()}${level.slice(1)})`
+  }))
+)
+
+function agyConfig(model: string, level: string): SessionConfigOption[] {
+  return [
+    {
+      id: 'model',
+      category: 'model',
+      name: 'Model',
+      type: 'select',
+      currentValue: model,
+      options: Object.keys(LEVELS).map((value) => ({ value, name: value }))
+    },
+    {
+      id: 'thought_level',
+      category: 'thought_level',
+      name: 'Thinking Level',
+      type: 'select',
+      currentValue: level,
+      options: LEVELS[model].map((value) => ({ value, name: value }))
+    }
+  ]
+}
+
+async function startNewAgyChat(input: {
+  configured?: string
+  host?: { spec: AcpLaunchSpec; home: string }
+  intendedOptions?: { model?: string; effort?: string }
+  replacing?: string
+}) {
+  const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
+  const response = {
+    sessionId: 'native-1',
+    models: { currentModelId: 'gemini-3.1-pro-low', availableModels: AVAILABLE },
+    configOptions: agyConfig('gemini-3.1-pro', 'low')
+  }
+  options.adoptSession(response, 'new')
+  const state = { model: 'gemini-3.1-pro', level: 'low' }
+  const writes: string[] = []
+  const connection = {
+    exited: false,
+    closed: false,
+    setModel: async () => ({}),
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push(`${configId}=${value}`)
+      if (configId === 'model') {
+        state.model = value
+        state.level = LEVELS[value].includes(state.level) ? state.level : LEVELS[value][0]
+      } else {
+        state.level = value
+      }
+      return { configOptions: agyConfig(state.model, state.level) }
+    }
+  }
+  const { resumeCursor } = await completeAcpHandshakeLink(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the link reads only these launch members.
+      launch: {
+        spec: input.host?.spec ?? {
+          ...ANTIGRAVITY_LAUNCH_SPEC,
+          configuredModel: async () => input.configured
+        },
+        env: input.host ? { HOME: input.host.home, USERPROFILE: input.host.home } : {},
+        cwd: '/tmp',
+        ...(input.intendedOptions ? { intendedOptions: input.intendedOptions } : {}),
+        ...(input.replacing
+          ? { resume: { key: 'old', sessionId: 'native-0', cursor: '{"v":1,"auth":"agy"}' } }
+          : {})
+      } as unknown as Parameters<typeof completeAcpHandshakeLink>[0]['launch'],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option writes use only these members.
+      connection: connection as unknown as Parameters<
+        typeof completeAcpHandshakeLink
+      >[0]['connection'],
+      options,
+      acquire: { fence: 1 },
+      deps: {},
+      signal: new AbortController().signal
+    },
+    { kind: 'new', sessionId: 'native-1', response },
+    input.replacing ? { replaces: { key: 'old', reason: input.replacing, replacedAt: 0 } } : null
+  )
+  return { writes, options, resumeCursor }
+}
+
+describe('a new Antigravity chat and the model in agy settings.json', () => {
+  it('runs an unpicked chat on the configured model and level, learned as the default and recorded for resume', async () => {
+    const { writes, options, resumeCursor } = await startNewAgyChat({
+      configured: 'Gemini 4 Carbon (High)'
+    })
+
+    expect(writes).toEqual(['model=gemini-4-carbon', 'thought_level=high'])
+    expect(options.configuredDefault()).toMatchObject({
+      modelId: 'gemini-4-carbon',
+      effort: 'high'
+    })
+    expect(JSON.parse(resumeCursor ?? '{}').model).toBe('gemini-4-carbon-high')
+  })
+
+  it("leaves a chat's own model pick alone", async () => {
+    const { writes } = await startNewAgyChat({
+      configured: 'Gemini 4 Carbon (High)',
+      intendedOptions: { model: 'gemini-3.1-pro' }
+    })
+
+    expect(writes).toEqual([])
+  })
+
+  it('moves an effort-only chat to the configured model and level, so the learned default is the configured one', async () => {
+    const { writes, options } = await startNewAgyChat({
+      configured: 'gemini-4-carbon-high',
+      intendedOptions: { effort: 'medium' }
+    })
+
+    expect(writes).toEqual(['model=gemini-4-carbon', 'thought_level=high'])
+    expect(options.configuredDefault()).toMatchObject({
+      modelId: 'gemini-4-carbon',
+      effort: 'high'
+    })
+  })
+
+  it('keeps an unpicked chat on the configured model when an MCP change replaces its session', async () => {
+    const { writes, resumeCursor } = await startNewAgyChat({
+      configured: 'Gemini 4 Carbon (High)',
+      replacing: 'mcp-servers-changed'
+    })
+
+    expect(writes).toEqual(['model=gemini-4-carbon', 'thought_level=high'])
+    expect(JSON.parse(resumeCursor ?? '{}').model).toBe('gemini-4-carbon-high')
+  })
+
+  it("reads the host settings.json only for chats on agy's own home, not on a home Orca owns", async () => {
+    const home = mkdtempSync(join(tmpdir(), 'orca-agy-configured-model-'))
+    try {
+      mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+      writeFileSync(
+        join(home, '.gemini', 'antigravity-cli', 'settings.json'),
+        '{"model":"Gemini 4 Carbon (High)"}'
+      )
+      const orcaHome = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.specFor({
+        variable: 'GEMINI_HOME',
+        path: join(home, 'antigravity-agy-chat')
+      })!
+
+      const host = await startNewAgyChat({ host: { spec: ANTIGRAVITY_LAUNCH_SPEC, home } })
+      const keyed = await startNewAgyChat({ host: { spec: orcaHome, home } })
+
+      expect(host.writes).toEqual(['model=gemini-4-carbon', 'thought_level=high'])
+      expect(keyed.writes).toEqual([])
+      expect(JSON.parse(keyed.resumeCursor ?? '{}').model).toBe('gemini-3.1-pro-low')
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  })
+
+  it('writes nothing for a model the session does not list', async () => {
+    const { writes, resumeCursor } = await startNewAgyChat({ configured: 'Gemini 9 Unknown' })
+
+    expect(writes).toEqual([])
+    expect(JSON.parse(resumeCursor ?? '{}').model).toBe('gemini-3.1-pro-low')
+  })
+})
