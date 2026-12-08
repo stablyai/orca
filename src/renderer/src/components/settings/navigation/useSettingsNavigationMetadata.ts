@@ -56,6 +56,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 
 export function buildSettingsNavigationMetadata(
   {
@@ -77,6 +78,7 @@ export function buildSettingsNavigationMetadata(
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
     isLinearConnected = false,
+    taskIntegrationVisibility,
     accountSelfDeleteAvailable = false,
     mcpServersAvailable = false,
     repos,
@@ -122,7 +124,9 @@ export function buildSettingsNavigationMetadata(
     optInOnlyExperiments: {
       agentDashboard: showAgentDashboardExperiment
     },
-    isLinearConnected,
+    isLinearConnected:
+      isLinearConnected && isTaskIntegrationVisible(taskIntegrationVisibility, 'linear'),
+    taskIntegrationVisibility,
     accountSelfDeleteAvailable,
     mcpServersAvailable,
     repos,
@@ -162,6 +166,8 @@ export function useSettingsNavigationMetadata(
   const bots = useBots(botsEnabled)
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const settings = useAppStore((state) => state.settings)
+  const jiraIntegrationVisible = isTaskIntegrationVisible(settings, 'jira')
+  const linearIntegrationVisible = isTaskIntegrationVisible(settings, 'linear')
   const optInOnlyExperiments = optInOnlyExperimentRows ?? getOptInOnlyExperimentVisibility(settings)
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
@@ -224,6 +230,7 @@ export function useSettingsNavigationMetadata(
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               isLinearConnected,
+              taskIntegrationVisibility: { jiraIntegrationVisible, linearIntegrationVisible },
               accountSelfDeleteAvailable,
               mcpServersAvailable,
               repos,
@@ -257,6 +264,8 @@ export function useSettingsNavigationMetadata(
       workspaceBoardAvailable,
       optInOnlyExperiments.agentDashboard,
       isLinearConnected,
+      jiraIntegrationVisible,
+      linearIntegrationVisible,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
       repos,

@@ -2399,7 +2399,18 @@
         "unvetted": "Ungeprüfte Versionen funktionieren möglicherweise nicht; Downgrades sind erlaubt."
       }
     },
+    "tasks": {
+      "providerCardsDescription": "Jede Karte zeigt die Einrichtungsschritte und ob der Anbieter im Bereich Aufgaben angezeigt wird.",
+      "providersDescription": "Wähle, welche Issue-Tracker im Bereich Aufgaben angezeigt werden.",
+      "setupDescription": "Richte die Anbieter ein und wähle, welche im Bereich Aufgaben angezeigt werden."
+    },
     "integrations": {
+      "description": "Verbinde Code-Hosting-Dienste und wähle, welche Aufgabenintegrationen in Orca angezeigt werden.",
+      "showJira": "Jira in Orca anzeigen",
+      "showLinear": "Linear in Orca anzeigen",
+      "taskProviderVisibility": "Zeige diese Integration in Orca an. Beim Ausblenden bleiben die Verbindung und die Einstellungen erhalten.",
+      "taskProviderVisibilityDisabled": "Zeige diese Integration wieder an.",
+      "taskProviderVisibilityFailed": "Die Sichtbarkeit der Integration konnte nicht gespeichert werden.",
       "gitea": {
         "tokenNeedsServerUrlMessage": "<tokenEnv>{{tokenEnv}}</tokenEnv> ist gesetzt. Gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>), damit Orca deinen Token nur an deinen Gitea-Host sendet.",
         "configureServerUrlMessage": "Öffentliche Repositorys werden anhand ihres Git-Remotes erkannt. Setze für private Repositorys <tokenEnv>{{tokenEnv}}</tokenEnv> und gib unten die URL deines Gitea-Servers ein (oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>).",
@@ -3644,7 +3655,6 @@
         "85f4fd7710": "Aufgabenquellen",
         "ab4b21b58e": "Branch-Benennung, Basisreferenzen und Git AI Author.",
         "09607cb0fe": "Git & Quellcodeverwaltung",
-        "33a5e1d597": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
         "2b043783ef": "Integrationen",
         "2cd4ea75da": "Standardeinstellungen für Arbeitsbereiche, App-Einrichtung und Wartung.",
         "13241992bd": "Allgemein",
@@ -3679,7 +3689,6 @@
         "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
         "pluginsTitle": "Plugins",
         "pluginsDescription": "Experimentelle Orca-Plugins installieren und verwalten.",
-        "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
         "artifactsTitle": "Artefakte",
         "artifactsDescription": "HTML- und Markdown-Dateien mit dem Team teilen und ihre öffentlichen Links verwalten.",
         "automationsTitle": "Automatisierungen",
@@ -10583,7 +10592,6 @@
           "b79b5b31e9": "Shells, Renderer, Sitzungen und Terminalverhalten.",
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch-Benennung, Basisreferenzen und Git AI Author.",
-          "b07041697f": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
           "c9ca101a3b": "Integrationen",
           "f9b77539fd": "Standardeinstellungen für Arbeitsbereiche, App-Einrichtung und Wartung.",
           "7807c11c4d": "Allgemein",
@@ -10610,7 +10618,6 @@
           "devDescription": "Werkzeuge nur für die Entwicklung zum Testen von UI-Zuständen.",
           "linearTitle": "Linear",
           "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
-          "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
           "remoteServersDescription": "Orca auf einem anderen Rechner ausführen und von hier aus damit arbeiten.",
           "noSettingsFoundForQuery": "Keine Einstellungen für „{{value0}}“ gefunden",
           "045db77e21": "SSH-Hosts",
@@ -10856,10 +10863,8 @@
           "linearDescription": "Linear verbinden, den Agenten-Skill installieren und Linear unter „Aufgaben“ anzeigen.",
           "jiraDescription": "Jira Cloud oder selbst gehostetes Jira verbinden und unter „Aufgaben“ anzeigen.",
           "setupTitle": "Aufgabenverwaltung einrichten",
-          "setupDescription": "Verbindung und Sichtbarkeit für jeden Anbieter an einem Ort vollständig einrichten. Linear benötigt außerdem den Agenten-Skill, damit Coding-Agenten Tickets lesen und aktualisieren können. Mindestens ein Anbieter muss sichtbar bleiben.",
           "incompleteBannerTitle": "Einige sichtbare Anbieter müssen noch eingerichtet werden",
           "incompleteBannerBody": "Nicht verwendete Anbieter ausblenden oder eine Karte aufklappen und die Einrichtungsschritte abschließen.",
-          "providersDescription": "Jede Karte führt durch die Einrichtung der Verbindung und bei Linear auch des Skills. Dort lässt sich außerdem festlegen, ob der Anbieter unter „Aufgaben“ erscheint.",
           "integrationsHint": "Zugangsdaten für alle Anbieter befinden sich auch unter",
           "integrationsLink": "Integrationen",
           "skillHint": ". Nach dem Verbinden von Linear bleiben Nutzungsbeispiele unter Einstellungen → Linear verfügbar.",
@@ -12657,7 +12662,6 @@
             "3d81c26d78": "Quelle",
             "cf0e3e0c2f": "Anbieter",
             "2ec54bee51": "Aufgaben",
-            "providersDescription": "Aufgabenanbieter verbinden, den Linear-Agenten-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
             "setup": "Einrichtung",
             "apiKey": "API-Schlüssel",
             "skill": "Skill",
@@ -17786,8 +17790,7 @@
             "review_step_description": "Einen Review-Anbieter verbinden, damit Orca den PR- oder MR-Status, Checks und Reviews anzeigen kann.",
             "task_step_title": "Agenten für Aufgaben direkt in Orca starten",
             "reviewConnectedSummary": "<provider>{{provider}}</provider> für den Review-Status verbunden",
-            "tasksConnectedSummary": "<sources/> für Aufgaben verbunden",
-            "codeHostTasksSummary": "Issues von <provider>{{provider}}</provider> als Aufgaben verfügbar · Linear oder Jira hinzufügen, falls das Team dort seine Arbeit plant"
+            "tasksConnectedSummary": "<sources/> für Aufgaben verbunden"
           },
           "connect": {
             "integration": {
@@ -27810,6 +27813,9 @@
     }
   },
   "featureWall": {
+    "integrations": {
+      "codeHostTasksSummary": "Issues von <provider>{{provider}}</provider> als Aufgaben verfügbar"
+    },
     "workflows": {
       "workspaces": {
         "title": "Arbeitsbereiche",

@@ -2,13 +2,13 @@ import React, { useCallback } from 'react'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
-  getWorkspaceAttachments,
-  hasWorkspaceAttachments
+  getWorkspaceAttachments
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { toast } from 'sonner'
 
@@ -61,8 +61,8 @@ export function useWorktreeCardSecondaryDetails({
   // Why: unread lives in the left status lane, so the Status toggle owns both the dot/PR slot and unread emphasis.
   const showUnreadEmphasis = showStatus && worktree.isUnread
   const hoverIssue = issueDisplay
-  const hoverLinearIssue = linearIssueDisplay
-  const hoverJiraIssue = jiraIssueDisplay
+  const hoverLinearIssue = isTaskIntegrationVisible(settings, 'linear') ? linearIssueDisplay : null
+  const hoverJiraIssue = isTaskIntegrationVisible(settings, 'jira') ? jiraIssueDisplay : null
   const hoverReview = prDisplay
   const statusLaneReview = statusPrDisplay ?? hoverReview
   const hoverComment = worktree.comment
@@ -227,9 +227,11 @@ export function useWorktreeCardSecondaryDetails({
   )
   // PR focused (v1) draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
   const reviewInStatusLane = newCardStyle && !newCardStyleV2
-  const hasDetailAttachments = newCardStyleV2
-    ? getReadonlyWorkspaceAttachments(worktree).some((item) => item.type === 'issue')
-    : hasWorkspaceAttachments(worktree)
+  const hasDetailAttachments = getReadonlyWorkspaceAttachments(worktree).some(
+    (item) =>
+      (!newCardStyleV2 || item.type === 'issue') &&
+      isTaskIntegrationVisible(settings, item.provider)
+  )
   const hasDetails =
     hasDetailAttachments ||
     hasWorktreeCardDetails({

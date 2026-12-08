@@ -10,6 +10,7 @@ import {
 } from '@/components/settings/plugins/plugins-search'
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
 import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
 import { groupSettingsCheckoutsByHost } from './settings-checkout-list'
@@ -174,7 +175,8 @@ export function buildProjectSettingsSections(
     isWindowsTerminalHost,
     repos,
     projectGroups = [],
-    projectGrouping
+    projectGrouping,
+    taskIntegrationVisibility
   }: SettingsNavigationBuildOptions,
   reposById: ReadonlyMap<string, Repo>,
   t: Translate = translate
@@ -228,7 +230,10 @@ export function buildProjectSettingsSections(
           : (setups[0]?.path ?? representativeRepo.path)
       const searchEntries = getRepositoryPaneSearchEntries(
         representativeRepo,
-        { windowsRuntimeSupported: isWindowsTerminalHost },
+        {
+          windowsRuntimeSupported: isWindowsTerminalHost,
+          jiraVisible: isTaskIntegrationVisible(taskIntegrationVisibility, 'jira')
+        },
         t
       )
       return {

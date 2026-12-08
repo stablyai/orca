@@ -76,6 +76,8 @@ export function useWorktreeJumpPaletteTaskSearch({
     effectiveFilter,
     defaultHostId,
     settings?.visibleTaskProviders,
+    settings?.jiraIntegrationVisible,
+    settings?.linearIntegrationVisible,
     repos.map((repo) => [
       repo.id,
       repo.path,

@@ -145,7 +145,7 @@ export function buildCapabilitySettingsSections(
 }
 
 export function buildSetupSettingsSections(
-  { isLocalWindowsHost, isWebClient }: SettingsNavigationBuildOptions,
+  { isLocalWindowsHost, isWebClient, taskIntegrationVisibility }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
@@ -219,11 +219,11 @@ export function buildSetupSettingsSections(
       id: 'integrations',
       title: t('auto.hooks.useSettingsNavigationMetadata.2b043783ef', 'Integrations'),
       description: t(
-        'auto.hooks.useSettingsNavigationMetadata.33a5e1d597',
-        'Connect GitHub, GitLab, Linear, and source-hosting services.'
+        'settings.integrations.description',
+        'Connect code hosts and choose which task integrations appear in Orca.'
       ),
       icon: Blocks,
-      searchEntries: getIntegrationsPaneSearchEntries(),
+      searchEntries: getIntegrationsPaneSearchEntries(taskIntegrationVisibility),
       group: 'setup'
     },
     ...(showDesktopOnlySettings

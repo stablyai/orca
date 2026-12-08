@@ -23,6 +23,8 @@ import {
 } from './use-integration-connection-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 
 function TaskSourceNameList(props: { names: readonly string[] }): React.JSX.Element {
   const t = useTranslate()
@@ -47,6 +49,8 @@ function TaskSourceNameList(props: { names: readonly string[] }): React.JSX.Elem
 // Recommend review before tasks without gating either; completion follows real provider status.
 export function ConnectIntegrationsList(): React.JSX.Element {
   const t = useTranslate()
+  const linearVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'linear'))
+  const jiraVisible = useAppStore((s) => isTaskIntegrationVisible(s.settings, 'jira'))
   useIntegrationProviderStatusRefresh()
   const status = useIntegrationConnectionStatus()
   const [reviewReopened, setReviewReopened] = useState(false)
@@ -72,7 +76,9 @@ export function ConnectIntegrationsList(): React.JSX.Element {
     taskToggle.whenTrackerDone === trackerDone &&
     taskToggle.whenReviewDone === reviewDone
   // Keep dedicated trackers discoverable until one connects, even when code-host issues already satisfy tasks.
-  const taskExpanded = taskToggleCurrent ? taskToggle.expanded : reviewDone && !trackerDone
+  const taskExpanded = taskToggleCurrent
+    ? taskToggle.expanded
+    : reviewDone && !trackerDone && (linearVisible || jiraVisible)
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -138,8 +144,8 @@ export function ConnectIntegrationsList(): React.JSX.Element {
               <Trans
                 i18n={i18n}
                 defaults={t(
-                  'auto.components.feature.wall.ConnectIntegrationsList.codeHostTasksSummary',
-                  '<provider>{{provider}}</provider> issues available as tasks · add Linear or Jira if your team plans work there',
+                  'featureWall.integrations.codeHostTasksSummary',
+                  '<provider>{{provider}}</provider> issues available as tasks',
                   { provider: status.codeHostTaskProviderName }
                 )}
                 components={{ provider: <span className="font-semibold text-foreground" /> }}
@@ -154,10 +160,12 @@ export function ConnectIntegrationsList(): React.JSX.Element {
             })
           }
         >
-          <IntegrationCardGroup>
-            <LinearIntegrationCard />
-            <JiraIntegrationCard />
-          </IntegrationCardGroup>
+          {linearVisible || jiraVisible ? (
+            <IntegrationCardGroup>
+              {linearVisible ? <LinearIntegrationCard /> : null}
+              {jiraVisible ? <JiraIntegrationCard /> : null}
+            </IntegrationCardGroup>
+          ) : null}
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(
               'auto.components.feature.wall.ConnectIntegrationsList.code_host_tasks_caption',

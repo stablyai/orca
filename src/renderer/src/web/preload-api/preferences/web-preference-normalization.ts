@@ -77,6 +77,8 @@ export function stripBrowserLocalRuntimeSettings(
     'nativeChatProviders',
     'voice',
     'hostNotifications',
+    'jiraIntegrationVisible',
+    'linearIntegrationVisible',
     'newTabMenuLayout',
     'floatingTerminalNewTabMenuLayout',
     'terminalThemeDark',

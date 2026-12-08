@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import {
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
@@ -70,9 +71,19 @@ export function useWorktreeCardFoundation({
   const newCardStyle = drawsNewCards && !compactLine
   const newCardStyleV2 = drawsCardV2 && !compactLine
   const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
+  const jiraVisible = isTaskIntegrationVisible(settings, 'jira')
+  const linearVisible = isTaskIntegrationVisible(settings, 'linear')
   const cardDetails = useMemo(
-    () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
-    [cardProps, compactWorktreeCards, newCardStyle]
+    () =>
+      getWorktreeCardDetails(
+        cardProps.filter(
+          (property) =>
+            (property !== 'jira-issue' || jiraVisible) &&
+            (property !== 'linear-issue' || linearVisible)
+        ),
+        { compactWorktreeCards, newCardStyle }
+      ),
+    [cardProps, compactWorktreeCards, newCardStyle, jiraVisible, linearVisible]
   )
   const { compactCards } = cardDetails
   const handleEditIssue = useCallback(

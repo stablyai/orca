@@ -1,3 +1,4 @@
+import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import React from 'react'
 import { Pencil, StickyNote } from 'lucide-react'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -41,6 +42,7 @@ export type WorktreeCardHoverContentProps = Omit<
   'children' | 'openDelay' | 'closeDelay' | 'onWorkspaceTitleEditingChange' | 'hoverControl'
 > & {
   detailsHoverControl: WorktreeCardDetailsHoverControl
+  attachments: readonly WorkspaceAttachment[]
   showIdentityHeader: boolean
   showAttachmentCollection: boolean
   linkedItemsFilter?: 'reviews' | 'tasks'
@@ -49,6 +51,7 @@ export type WorktreeCardHoverContentProps = Omit<
 
 export function WorktreeCardHoverContent({
   workspace,
+  attachments,
   referenceDetails,
   onManageLinks,
   issue,
@@ -162,6 +165,7 @@ export function WorktreeCardHoverContent({
           ) : null}
           <WorktreeCardLinkedItemsSection
             workspace={workspace}
+            attachments={attachments}
             referenceDetails={referenceDetails}
             review={review}
             issue={issue}

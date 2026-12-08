@@ -228,6 +228,7 @@ export function WorktreeCardReferenceDetailsHover({
     Boolean(card.hoverIssue && 'url' in card.hoverIssue && card.hoverIssue.url)
   return (
     <WorktreeCardDetailsHover
+      integrationVisibility={card.settings}
       workspace={worktree}
       linkedItems={linkedItems}
       referenceDetails={card.referenceDetails}
@@ -272,6 +273,7 @@ export function WorktreeCardMetaDetailsHover({
   const { worktree, repo, affiliateListMode, metaIssue, metaReview, workspacePorts } = card
   return (
     <WorktreeCardDetailsHover
+      integrationVisibility={card.settings}
       workspace={worktree}
       referenceDetails={card.referenceDetails}
       onManageLinks={affiliateListMode ? undefined : card.handleManageLinks}
@@ -329,6 +331,7 @@ export function WorktreeCardIdentityHover({
   const hoverControl = card.detailsHoverControl
   return (
     <WorktreeCardDetailsHover
+      integrationVisibility={card.settings}
       workspace={worktree}
       referenceDetails={card.referenceDetails}
       onManageLinks={affiliateListMode ? undefined : card.handleManageLinks}

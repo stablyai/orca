@@ -38,7 +38,6 @@ import {
   type IntegrationCardConnection
 } from './integration-card-connection'
 import { usePickedHostJiraConnection } from './task-tracker-host-adapters'
-import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 
 type VerificationResult = { state: 'ok' | 'error'; error?: string }
@@ -183,7 +182,6 @@ function JiraIntegrationCardView({
 
   return (
     <IntegrationCardShell
-      settingsSectionId={JIRA_INTEGRATION_SECTION_ID}
       icon={<JiraIcon className="size-5" />}
       name="Jira"
       description={
