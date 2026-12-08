@@ -14,9 +14,20 @@ import {
 } from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-invariants'
 import { clearPartitionOwnerIndexCache } from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-index'
 import { WorkspaceSessionSaveBaseline } from '../../loading-store/profile-writing/workspace-session-save-baseline'
+import { captureSelectiveDomainSave } from '../../loading-store/profile-writing/worktree-meta-entry-serialization-cache'
+import {
+  invalidateWorktreeIdentityAliasesIndex,
+  trackIndexedWorktreeIdentityAliasesRecord
+} from '../../loading-store/worktree-metadata/worktree-meta-structure-index'
+import { projectWorktreeMetaByIdentityOntoLocators } from '../../loading-store/worktree-metadata/worktree-meta-alias-projection'
+import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { reusedTerminalIdUnbinding } from '../../loading-store/terminal-bindings/reused-terminal-id-unbind'
 import { resolveTerminalSessionWorktreeId } from '../../../runtime/workspaces/catalog/runtime-worktree-path-identity'
-import { RuntimeOwnedPtyCandidateCache } from '../../../runtime/session-lifecycle/projection/runtime-owned-pty-candidate-cache'
+import {
+  PartitionRuntimeOwnedPtyCandidateCache,
+  RuntimeOwnedPtyCandidateCache
+} from '../../../runtime/session-lifecycle/projection/runtime-owned-pty-candidate-cache'
 import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatchOperation
@@ -374,6 +385,183 @@ describe('PR 3 perf contracts and full-recompute oracles', () => {
       }
       noteSlicedSessionPatch(localWithSsh, localCleared, ['repo-local::/wt-1'])
       expect(cache.hasCandidate(localCleared, isServeOrSsh, noExpired)).toBe(false)
+
+      // PartitionRuntimeOwnedPtyCandidateCache matches full scan including expired SSH leases
+      const partCache = new PartitionRuntimeOwnedPtyCandidateCache()
+      const hasWorktreeCandidate = (
+        session: WorkspaceSessionState,
+        wtId: string,
+        tabs: WorkspaceSessionState['tabsByWorktree'][string],
+        expired?: ReadonlyMap<string, ReadonlySet<string | undefined>>
+      ) =>
+        tabs.some(
+          (tab) =>
+            isServeOrSsh(tab.ptyId) ||
+            Object.values(session.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}).some(
+              isServeOrSsh
+            ) ||
+            (expired?.get(wtId)?.has(tab.id) ?? false)
+        )
+      expect([
+        ...partCache.getWorktreeIdsForPartition('local', local, false, hasWorktreeCandidate)
+      ]).toEqual([])
+      expect([
+        ...partCache.getWorktreeIdsForPartition('local', localWithSsh, false, hasWorktreeCandidate)
+      ]).toEqual(['repo-local::/wt-1'])
+      const expired = new Map<string, ReadonlySet<string | undefined>>([
+        ['repo-local::/wt-0', new Set([tab0])]
+      ])
+      expect(
+        new Set(
+          partCache.getWorktreeIdsForPartition(
+            'local',
+            localWithSsh,
+            false,
+            hasWorktreeCandidate,
+            expired
+          )
+        )
+      ).toEqual(new Set(['repo-local::/wt-1', 'repo-local::/wt-0']))
+    }
+  )
+
+  it.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
+    'depth-1 flat domain chunked hashing and tracked worktree alias caches match full-recompute oracles',
+    () => {
+      // Depth-1 flat root domain (worktreeMeta-shaped): cached UTF-8 chunks at root must match hashPartsTree
+      const parts: { path: string[]; leaf: ReturnType<typeof partsLeaf> }[] = []
+      for (let i = 0; i < 600; i++) {
+        parts.push({
+          path: [`wt-${i}`],
+          leaf: partsLeaf(JSON.stringify({ idx: i, hostId: 'local' }))
+        })
+      }
+      const root = partsTreeFromStoredParts(parts)
+      const rows = new Map<string, StoredPartRow>()
+      let ordinal = 0
+      for (const part of partsTreeParts(root)) {
+        rows.set(part.key, { ordinal, hash: part.hash })
+        ordinal += PROFILE_STATE_PART_ORDINAL_GAP
+      }
+      let checkpoints = hashPartsTreeIncremental(root, rows).checkpoints
+      expect(root.chunkBuffers?.length).toBeGreaterThan(3)
+      const untouchedChunk3 = root.chunkBuffers![3]
+      const applyDepth1 = (operations: ProfileStateDomainPatchOperation[]) => {
+        const [prepared] = prepareProfileStateDomainPatches([
+          { domain: 'worktreeMeta', operations }
+        ])
+        const applied = applyPatchToPartsTree(root, prepared!, 1)
+        for (const [key, leaf] of applied.leafDelta!.updated) {
+          rows.set(key, { ordinal: rows.get(key)!.ordinal, hash: leaf.hash })
+        }
+        for (const [key, leaf] of applied.leafDelta!.appended) {
+          rows.set(key, { ordinal, hash: leaf.hash })
+          ordinal += PROFILE_STATE_PART_ORDINAL_GAP
+        }
+        for (const key of applied.leafDelta!.removed) {
+          rows.delete(key)
+        }
+        const minOrdinal = computeMinMutatedOrdinal(rows, applied.leafDelta)
+        const hashed = hashPartsTreeIncremental(root, rows, checkpoints, minOrdinal)
+        expect(hashed.contentHash).toBe(hashPartsTree(root))
+        checkpoints = hashed.checkpoints
+      }
+      applyDepth1([{ kind: 'set', path: ['wt-0'], payload: JSON.stringify({ idx: 999 }) }])
+      expect(root.chunkBuffers![3]).toBe(untouchedChunk3)
+      applyDepth1([{ kind: 'set', path: ['wt-new'], payload: JSON.stringify({ idx: 600 }) }])
+      applyDepth1([{ kind: 'remove', path: ['wt-new'] }])
+      expect(root.chunkBuffers![3]).toBe(untouchedChunk3)
+
+      // Tracked worktreeIdentityAliases: O(1) unchanged reuse + invalidation + alias projection oracle
+      const worktreeMeta: Record<string, WorktreeMeta> = {}
+      const worktreeMetaByIdentity: Record<string, WorktreeMeta> = {}
+      const trackedAliases: Record<string, string[]> = {}
+      const untrackedAliases: Record<string, string[]> = {}
+      const makeMeta = (overrides: Partial<WorktreeMeta>): WorktreeMeta => ({
+        displayName: '',
+        comment: '',
+        linkedIssue: null,
+        linkedPR: null,
+        linkedLinearIssue: null,
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 0,
+        ...overrides
+      })
+      for (let i = 0; i < 100; i++) {
+        const wtId = `repo::/wt-${i}`
+        const meta = makeMeta({
+          displayName: `wt-${i}`,
+          hostId: 'local',
+          instanceId: `inst-${i}`
+        })
+        const idKey = canonicalWorktreeIdentity({
+          worktreeId: wtId,
+          executionHostId: 'local',
+          instanceId: `inst-${i}`
+        })
+        worktreeMeta[wtId] = meta
+        worktreeMetaByIdentity[idKey] = meta
+        trackedAliases[`local|${wtId}`] = [idKey]
+        untrackedAliases[`local|${wtId}`] = [idKey]
+      }
+      worktreeMetaByIdentity['v1|local|extra'] = makeMeta({ displayName: 'extra' })
+      trackIndexedWorktreeIdentityAliasesRecord(trackedAliases)
+      expect(
+        projectWorktreeMetaByIdentityOntoLocators(worktreeMetaByIdentity, {
+          worktreeMeta,
+          worktreeIdentityAliases: trackedAliases
+        })
+      ).toEqual(
+        projectWorktreeMetaByIdentityOntoLocators(worktreeMetaByIdentity, {
+          worktreeMeta,
+          worktreeIdentityAliases: untrackedAliases
+        })
+      )
+
+      const baseline = new WorkspaceSessionSaveBaseline({ reuseUnchangedSubtrees: true })
+      const state = {
+        worktreeMeta,
+        worktreeMetaByIdentity,
+        worktreeIdentityAliases: trackedAliases
+      }
+      const first = captureSelectiveDomainSave({
+        baseline,
+        domain: 'worktreeIdentityAliases',
+        sessionSaves: 'whole',
+        state,
+        projectDomain: () => trackedAliases
+      })
+      baseline.acknowledge([first.candidate!])
+      const unchanged = captureSelectiveDomainSave({
+        baseline,
+        domain: 'worktreeIdentityAliases',
+        sessionSaves: 'patch',
+        state,
+        projectDomain: () => trackedAliases
+      })
+      expect(unchanged.patch?.operations).toEqual([])
+      expect(unchanged.candidate?.node).toBe(first.candidate?.node)
+
+      // In-place mutation + invalidation produces exact patch
+      trackedAliases['local|repo::/wt-added'] = ['v1|local|added']
+      invalidateWorktreeIdentityAliasesIndex(trackedAliases)
+      const afterEdit = captureSelectiveDomainSave({
+        baseline,
+        domain: 'worktreeIdentityAliases',
+        sessionSaves: 'patch',
+        state,
+        projectDomain: () => trackedAliases
+      })
+      expect(afterEdit.patch?.operations).toEqual([
+        {
+          kind: 'set',
+          path: ['local|repo::/wt-added'],
+          payload: JSON.stringify(['v1|local|added'])
+        }
+      ])
     }
   )
 })

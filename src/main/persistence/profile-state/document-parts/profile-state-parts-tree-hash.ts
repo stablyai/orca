@@ -174,8 +174,6 @@ export function hashPartsTreeIncremental(
       node,
       keys,
       startIndex,
-      path,
-      stride,
       append,
       emitBuffer: (buf) => {
         flush()

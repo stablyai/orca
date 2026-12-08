@@ -6,8 +6,8 @@ import { patchDeltaWorktreeKeysBetween } from '../../../../shared/workspace-layo
 
 type CandidateCacheSlot = {
   session: WorkspaceSessionState
-  tabsByWorktree: WorkspaceSessionState['tabsByWorktree']
-  terminalLayoutsByTabId: WorkspaceSessionState['terminalLayoutsByTabId']
+  cachedTabs: WorkspaceSessionState['tabsByWorktree']
+  cachedLayouts: WorkspaceSessionState['terminalLayoutsByTabId']
   matchingWorktrees: Set<string>
 }
 
@@ -40,6 +40,67 @@ function worktreeHasServeOrSshPty(
 export class RuntimeOwnedPtyCandidateCache {
   private slot: CandidateCacheSlot | null = null
 
+  getMatchingWorktrees(
+    session: WorkspaceSessionState,
+    matchesWorktree: (
+      worktreeId: string,
+      tabs: WorkspaceSessionState['tabsByWorktree'][string]
+    ) => boolean
+  ): ReadonlySet<string> {
+    const tabsByWorktree = session.tabsByWorktree ?? {}
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      const matching = new Set<string>()
+      for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+        if (matchesWorktree(worktreeId, tabs)) {
+          matching.add(worktreeId)
+        }
+      }
+      return matching
+    }
+    const existing = this.slot
+    if (existing) {
+      if (
+        existing.session === session ||
+        (existing.cachedTabs === session.tabsByWorktree &&
+          existing.cachedLayouts === session.terminalLayoutsByTabId)
+      ) {
+        existing.session = session
+        return existing.matchingWorktrees
+      }
+      const deltaKeys = patchDeltaWorktreeKeysBetween(existing.session, session)
+      if (deltaKeys !== null) {
+        for (const worktreeId of deltaKeys) {
+          const tabs = tabsByWorktree[worktreeId]
+          if (tabs && matchesWorktree(worktreeId, tabs)) {
+            existing.matchingWorktrees.add(worktreeId)
+          } else {
+            existing.matchingWorktrees.delete(worktreeId)
+          }
+        }
+        this.slot = {
+          session,
+          cachedTabs: session.tabsByWorktree,
+          cachedLayouts: session.terminalLayoutsByTabId,
+          matchingWorktrees: existing.matchingWorktrees
+        }
+        return existing.matchingWorktrees
+      }
+    }
+    const matchingWorktrees = new Set<string>()
+    for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+      if (matchesWorktree(worktreeId, tabs)) {
+        matchingWorktrees.add(worktreeId)
+      }
+    }
+    this.slot = {
+      session,
+      cachedTabs: session.tabsByWorktree,
+      cachedLayouts: session.terminalLayoutsByTabId,
+      matchingWorktrees
+    }
+    return matchingWorktrees
+  }
+
   hasServeOrSshPty(
     session: WorkspaceSessionState,
     isServeOrSsh: (ptyId: string | null | undefined) => boolean
@@ -49,44 +110,43 @@ export class RuntimeOwnedPtyCandidateCache {
         worktreeHasServeOrSshPty(session, worktreeId, isServeOrSsh)
       )
     }
-    const existing = this.slot
-    if (existing) {
-      if (
-        existing.session === session ||
-        (existing.tabsByWorktree === session.tabsByWorktree &&
-          existing.terminalLayoutsByTabId === session.terminalLayoutsByTabId)
-      ) {
-        existing.session = session
-        return existing.matchingWorktrees.size > 0
+    return (
+      this.getMatchingWorktrees(session, (worktreeId) =>
+        worktreeHasServeOrSshPty(session, worktreeId, isServeOrSsh)
+      ).size > 0
+    )
+  }
+
+  /** Returns worktreeIds matching runtime-owned PTYs or recent expired SSH leases without scanning all worktrees. */
+  getCandidateWorktreeIds(
+    session: WorkspaceSessionState,
+    matchesWithoutExpired: (
+      worktreeId: string,
+      tabs: WorkspaceSessionState['tabsByWorktree'][string]
+    ) => boolean,
+    matchesWithExpired: (
+      worktreeId: string,
+      tabs: WorkspaceSessionState['tabsByWorktree'][string]
+    ) => boolean,
+    expiredLeaseTabIdsByWorktree?: ReadonlyMap<string, ReadonlySet<string | undefined>>
+  ): Iterable<string> {
+    const matching = this.getMatchingWorktrees(session, matchesWithoutExpired)
+    if (!expiredLeaseTabIdsByWorktree || expiredLeaseTabIdsByWorktree.size === 0) {
+      return matching
+    }
+    const tabsByWorktree = session.tabsByWorktree ?? {}
+    let combined: Set<string> | null = null
+    for (const worktreeId of expiredLeaseTabIdsByWorktree.keys()) {
+      if (matching.has(worktreeId)) {
+        continue
       }
-      const deltaKeys = patchDeltaWorktreeKeysBetween(existing.session, session)
-      if (deltaKeys !== null) {
-        for (const worktreeId of deltaKeys) {
-          if (worktreeHasServeOrSshPty(session, worktreeId, isServeOrSsh)) {
-            existing.matchingWorktrees.add(worktreeId)
-          } else {
-            existing.matchingWorktrees.delete(worktreeId)
-          }
-        }
-        existing.session = session
-        existing.tabsByWorktree = session.tabsByWorktree
-        existing.terminalLayoutsByTabId = session.terminalLayoutsByTabId
-        return existing.matchingWorktrees.size > 0
+      const tabs = tabsByWorktree[worktreeId]
+      if (tabs && matchesWithExpired(worktreeId, tabs)) {
+        combined ??= new Set(matching)
+        combined.add(worktreeId)
       }
     }
-    const matchingWorktrees = new Set<string>()
-    for (const worktreeId of Object.keys(session.tabsByWorktree ?? {})) {
-      if (worktreeHasServeOrSshPty(session, worktreeId, isServeOrSsh)) {
-        matchingWorktrees.add(worktreeId)
-      }
-    }
-    this.slot = {
-      session,
-      tabsByWorktree: session.tabsByWorktree,
-      terminalLayoutsByTabId: session.terminalLayoutsByTabId,
-      matchingWorktrees
-    }
-    return matchingWorktrees.size > 0
+    return combined ?? matching
   }
 
   hasCandidate(
@@ -108,5 +168,49 @@ export class RuntimeOwnedPtyCandidateCache {
       }
     }
     return false
+  }
+}
+
+const EMPTY_EXPIRED_SSH_LEASES: ReadonlyMap<string, ReadonlySet<string | undefined>> = new Map()
+
+/** Per-partition cache wrapper for RuntimeWorkspaceSessionController.getHydrationTargets. */
+export class PartitionRuntimeOwnedPtyCandidateCache {
+  private readonly byHostId = new Map<string, RuntimeOwnedPtyCandidateCache>()
+
+  getWorktreeIdsForPartition(
+    hostId: string,
+    session: WorkspaceSessionState,
+    includeAll: boolean,
+    hasCandidate: (
+      session: WorkspaceSessionState,
+      worktreeId: string,
+      tabs: WorkspaceSessionState['tabsByWorktree'][string],
+      expiredLeaseTabIdsByWorktree?: ReadonlyMap<string, ReadonlySet<string | undefined>>
+    ) => boolean,
+    expiredLeaseTabIdsByWorktree?: ReadonlyMap<string, ReadonlySet<string | undefined>>
+  ): Iterable<string> {
+    if (includeAll) {
+      return Object.keys(session.tabsByWorktree ?? {})
+    }
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+      const matched: string[] = []
+      for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
+        if (hasCandidate(session, worktreeId, tabs, expiredLeaseTabIdsByWorktree)) {
+          matched.push(worktreeId)
+        }
+      }
+      return matched
+    }
+    let cache = this.byHostId.get(hostId)
+    if (!cache) {
+      cache = new RuntimeOwnedPtyCandidateCache()
+      this.byHostId.set(hostId, cache)
+    }
+    return cache.getCandidateWorktreeIds(
+      session,
+      (worktreeId, tabs) => hasCandidate(session, worktreeId, tabs, EMPTY_EXPIRED_SSH_LEASES),
+      (worktreeId, tabs) => hasCandidate(session, worktreeId, tabs, expiredLeaseTabIdsByWorktree),
+      expiredLeaseTabIdsByWorktree
+    )
   }
 }

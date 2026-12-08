@@ -136,14 +136,12 @@ export function emitFlatLeafNodeTail(args: {
   node: PartsNode
   keys: readonly string[]
   startIndex: number
-  path: string[]
-  stride: number
   append: (text: string) => void
   emitBuffer: (buf: Buffer) => void
   onLeaves: (count: number, lastKey: string, lastIndex: number) => void
 }): boolean {
-  const { node, keys, startIndex, path, append, emitBuffer, onLeaves } = args
-  if (path.length === 0 || keys.length === 0 || !isFlatLeafPartsNode(node, keys)) {
+  const { node, keys, startIndex, append, emitBuffer, onLeaves } = args
+  if (keys.length === 0 || !isFlatLeafPartsNode(node, keys)) {
     return false
   }
   let cursor = startIndex

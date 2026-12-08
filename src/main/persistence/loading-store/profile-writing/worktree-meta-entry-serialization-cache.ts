@@ -2,9 +2,11 @@ import { types } from 'node:util'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { omitDefaultWorktreeMetaFields } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { isPatchedSaveDomain } from '../../profile-save-domains'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
+import { getTrackedWorktreeIdentityAliasesVersion } from '../worktree-metadata/worktree-meta-structure-index'
 import { serializeProfileStateDomainEntry } from './profile-state-authority-writes'
 import {
   isPlainContainer,
@@ -79,7 +81,22 @@ export function captureSelectiveDomainSave(args: {
   }
   const value = projectDomain()
   if (sessionSaves && isPatchedSaveDomain(domain)) {
-    const { patch, candidate } = baseline.capture(domain, value, sessionSaves)
+    const aliases =
+      ORCA_LAYOUT_OWNER_IS_MAIN && domain === 'worktreeIdentityAliases'
+        ? state.worktreeIdentityAliases
+        : undefined
+    const aliasVersion = aliases ? getTrackedWorktreeIdentityAliasesVersion(aliases) : null
+    const unchangedToken =
+      aliases && aliasVersion !== null && value === aliases
+        ? { ref: aliases, version: aliasVersion }
+        : undefined
+    const { patch, candidate } = baseline.capture(
+      domain,
+      value,
+      sessionSaves,
+      undefined,
+      unchangedToken
+    )
     return patch ? { patch, candidate } : { candidate, wholeValue: value }
   }
   return { wholeValue: value }

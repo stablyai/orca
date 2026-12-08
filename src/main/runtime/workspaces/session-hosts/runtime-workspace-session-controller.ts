@@ -16,6 +16,7 @@ import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-se
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
 import {
   isExecutionHostPartition,
@@ -46,6 +47,8 @@ type RuntimeWorkspaceSessionDependencies = {
 }
 
 export class RuntimeWorkspaceSessionController {
+  private readonly candidateCache = new PartitionRuntimeOwnedPtyCandidateCache()
+
   constructor(private readonly deps: RuntimeWorkspaceSessionDependencies) {}
 
   private getPreferredHostId(
@@ -279,18 +282,14 @@ export class RuntimeWorkspaceSessionController {
       ? this.deps.collectRecentExpiredSshLeaseTabIdsByWorktree?.()
       : undefined
     for (const [hostId, session] of sessionsByHostId) {
-      for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
-        if (
-          !includeAllPersistedWorktrees &&
-          !this.deps.hasRuntimeOwnedPtyCandidate(
-            session,
-            worktreeId,
-            tabs,
-            expiredLeaseTabIdsByWorktree
-          )
-        ) {
-          continue
-        }
+      const worktreeIds = this.candidateCache.getWorktreeIdsForPartition(
+        hostId,
+        session,
+        includeAllPersistedWorktrees,
+        this.deps.hasRuntimeOwnedPtyCandidate,
+        expiredLeaseTabIdsByWorktree
+      )
+      for (const worktreeId of worktreeIds) {
         const scope = parseWorkspaceKey(worktreeId)
         const rawWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
         const repoId = getRepoIdFromWorktreeId(rawWorktreeId)
