@@ -23,8 +23,15 @@ let userDataPath: string
 const recordFile = (): string => join(userDataPath, WSL_MOVED_CHAT_RECORD_FILE)
 const recorded = (): unknown => JSON.parse(readFileSync(recordFile(), 'utf8')).projects
 
-const list = (repos: Repo[]) =>
-  listAndRecordWslMovedProjects(userDataPath, () => ({ repos, folderWorkspaces: [] }))
+type FolderRow = Parameters<typeof listAndRecordWslMovedProjects>[1] extends () => infer R
+  ? R extends { folderWorkspaces: readonly (infer F)[] }
+    ? F
+    : never
+  : never
+const list = (repos: Repo[], folderWorkspaces: FolderRow[] = []) =>
+  listAndRecordWslMovedProjects(userDataPath, () => ({ repos, folderWorkspaces }))
+const FOLDER_PATH = `\\\\wsl.localhost\\${WSL_MOVER_DISTRO}\\srv\\folder-1`
+const folder: FolderRow = { id: 'folder-1', name: 'Folder one', folderPath: FOLDER_PATH }
 
 function seedRetainedMove(): void {
   seedWslMoveCutover(userDataPath, wslMoveCutoverFixture('move-1', 'retained'))
@@ -97,5 +104,54 @@ describe('listAndRecordWslMovedProjects', () => {
 
     await expect(list([repo('repo-1', REPO_PATH)])).resolves.toEqual([MOVED])
     expect(readFileSync(recordFile(), 'utf8')).toBe('{not json')
+  })
+
+  it('drops a project undone and then removed before it listed again', async () => {
+    seedRetainedMove()
+    await list([repo('repo-1', REPO_PATH)])
+    // The undo lifts the journal, then the now-normal row is removed, all before the next listing.
+    loadWslMoveFence(mkdtempSync(join(tmpdir(), 'wsl-moved-chat-record-undone-')))
+
+    await expect(list([])).resolves.toEqual([])
+    expect(recorded()).toEqual([])
+  })
+
+  it('records a moved folder and keeps listing it without its row', async () => {
+    seedWslMoveCutover(
+      userDataPath,
+      wslMoveCutoverFixture(
+        'move-1',
+        'retained',
+        {},
+        { repoIds: [], folderWorkspaceIds: ['folder-1'] }
+      )
+    )
+    loadWslMoveFence(userDataPath)
+    const moved = {
+      kind: 'folder',
+      id: 'folder-1',
+      displayName: 'Folder one',
+      path: FOLDER_PATH,
+      distro: WSL_MOVER_DISTRO
+    }
+
+    await expect(list([], [folder])).resolves.toEqual([moved])
+    await expect(list([], [])).resolves.toEqual([moved])
+    expect(recorded()).toEqual([moved])
+  })
+
+  it('before the journal loads, lists rows as they say and keeps the record', async () => {
+    writeFileSync(recordFile(), JSON.stringify({ version: 1, projects: [MOVED] }))
+    vi.resetModules()
+    // A fresh module graph: the move journal has not been loaded in it yet.
+    const fresh = await import('./wsl-moved-projects')
+    const listFresh = (repos: Repo[]) =>
+      fresh.listAndRecordWslMovedProjects(userDataPath, () => ({ repos, folderWorkspaces: [] }))
+
+    await expect(listFresh([repo('repo-1', REPO_PATH)])).resolves.toEqual([])
+    expect(recorded()).toEqual([MOVED])
+    // Row gone: nothing proves an undo, so the record still lists it.
+    await expect(listFresh([])).resolves.toEqual([MOVED])
+    expect(recorded()).toEqual([MOVED])
   })
 })

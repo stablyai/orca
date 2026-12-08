@@ -90,6 +90,10 @@ async function listAndRecord(
     derived,
     localRowKeys,
     fenceReadable: isWslMoveFenceReadable(),
+    journalHostOwns: (project) =>
+      wslMoveHostDistro(
+        project.kind === 'repo' ? { repoId: project.id } : { folderWorkspaceId: project.id }
+      ) !== null,
     recorded
   })
   if (!sameWslMovedProjects(recorded, persisted)) {

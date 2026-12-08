@@ -114,13 +114,16 @@ export type WslMovedChatRecordInputs = {
   localRowKeys: ReadonlySet<string>
   /** False when the move journal cannot be read, so `derived` proves nothing about release. */
   fenceReadable: boolean
+  /** Whether the readable journal still names the project host-owned, row or not. */
+  journalHostOwns: (project: WslMovedProject) => boolean
   recorded: readonly WslMovedProject[]
 }
 
 /**
  * `listed`: a project with a local row lists exactly as its row says (released or unreadable
  * journal: not at all); only one whose row is gone lists from the record. `persisted`: the record
- * keeps every moved project, and drops one only when its row proves it released.
+ * keeps every moved project, and drops one only when a readable journal proves it released: its
+ * row says so, or, row gone, the journal no longer names it (an undo, then the row's removal).
  */
 export function reconcileWslMovedChatRecord(inputs: WslMovedChatRecordInputs): {
   listed: WslMovedProject[]
@@ -128,7 +131,11 @@ export function reconcileWslMovedChatRecord(inputs: WslMovedChatRecordInputs): {
 } {
   const derivedKeys = new Set(inputs.derived.map(wslMovedRecordKey))
   const rest = inputs.recorded.filter((project) => !derivedKeys.has(wslMovedRecordKey(project)))
-  const rowless = rest.filter((project) => !inputs.localRowKeys.has(wslMovedRecordKey(project)))
+  const rowless = rest.filter(
+    (project) =>
+      !inputs.localRowKeys.has(wslMovedRecordKey(project)) &&
+      (!inputs.fenceReadable || inputs.journalHostOwns(project))
+  )
   return {
     listed: [...inputs.derived, ...rowless],
     persisted: [...inputs.derived, ...(inputs.fenceReadable ? rowless : rest)]
