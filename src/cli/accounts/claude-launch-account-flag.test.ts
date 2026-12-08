@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
 import { withClaudeAccountIdArgs } from './claude-account-id-args'
 import { parseArgs } from '../arguments/args'
+
+const COMMANDS = [['worktree', 'create']]
 import { readClaudeLaunchAccountFlag } from './claude-launch-account-flag'
 
 // No Claude account is saved any more: the one the launch used was removed after it started.
@@ -21,27 +23,25 @@ it('replays a launch by the account id it sent, even after that account is remov
 })
 
 it('prints the recovery command with the resolved id, not the label typed', () => {
-  expect(
-    withClaudeAccountIdArgs(
-      ['worktree', 'create', '--account', 'Work', '--agent', 'claude'],
-      'id-1'
-    )
-  ).toEqual(['worktree', 'create', '--account', 'id-1', '--agent', 'claude'])
+  const typed = ['worktree', 'create', '--account', 'Work', '--agent', 'claude']
+  const recovery = withClaudeAccountIdArgs(typed, 'id-1')
+  expect(recovery).toEqual([...typed, '--account=id-1'])
+  expect(parseArgs(recovery, COMMANDS).flags.get('account')).toBe('id-1')
   expect(withClaudeAccountIdArgs(['--account=Work'], 'id-1')).toEqual(['--account=id-1'])
 })
 
-it('keeps the option after a --account that took no value, as the parser does', () => {
-  const typed = ['worktree', 'create', '--account', '--agent', 'claude', '--account', 'Work']
-  expect(parseArgs(typed).flags.get('agent')).toBe('claude')
-  expect(withClaudeAccountIdArgs(typed, 'id-1')).toEqual([
-    'worktree',
-    'create',
-    '--account',
-    '--agent',
-    'claude',
-    '--account',
-    'id-1'
-  ])
+it('replays the command and its options however the typed --account was placed', () => {
+  for (const typed of [
+    // A --account followed by another option takes no value.
+    ['worktree', 'create', '--account', '--agent', 'claude', '--account', 'Work'],
+    // A --account right before the command path takes no value either.
+    ['--account', 'worktree', 'create', '--agent', 'claude', '--account', 'Work']
+  ]) {
+    const parsed = parseArgs(withClaudeAccountIdArgs(typed, 'id-1'), COMMANDS)
+    expect(parsed.commandPath).toEqual(['worktree', 'create'])
+    expect(parsed.flags.get('agent')).toBe('claude')
+    expect(parsed.flags.get('account')).toBe('id-1')
+  }
 })
 
 it('replays by the id it sent even when another account now has that id as its label', async () => {

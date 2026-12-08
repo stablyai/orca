@@ -1,13 +1,7 @@
-/** `args` with `--account` naming the resolved id, so a printed recovery command replays by it. */
+/** `args` with `--account=<id>` last, so a printed recovery command replays by the resolved id. The
+ *  parser keeps an option's last value and an `=` value takes no other token, so this holds
+ *  wherever the typed `--account` stood and whether it took a value; typed `--account=` forms are
+ *  dropped, and a spaced one is left as typed for the parser to read the same way again. */
 export function withClaudeAccountIdArgs(args: readonly string[], accountId: string): string[] {
-  return args.flatMap((arg, index) => {
-    if (arg.startsWith('--account=')) {
-      return [`--account=${accountId}`]
-    }
-    // As the parser reads it: a `--account` followed by another option takes no value, so that
-    // option stays, and the account the launch sent comes from a later `--account`.
-    return index > 0 && args[index - 1] === '--account' && !arg.startsWith('--')
-      ? [accountId]
-      : [arg]
-  })
+  return [...args.filter((arg) => !arg.startsWith('--account=')), `--account=${accountId}`]
 }
