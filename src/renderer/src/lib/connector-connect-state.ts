@@ -1,9 +1,7 @@
 // One "Connect Linear" / "Connect GitHub" / Sign in with Slack trip per host and source, as every setup surface sees it.
 // The host runs the trip as its own Orca account; this window opens its page where the host's
 // return reaches (a server's own page in Orca's browser) and waits on the host for its end.
-import { refreshBotGitHub } from './bot-github-state'
-import { refreshBotLinear } from './bot-linear-state'
-import { refreshConnectorLinks } from './connector-links-state'
+import { refreshAfterConnectorConnect } from './connector-connect-refresh'
 import {
   CONNECTOR_TRIP_CANCELLED as CANCELLED,
   CONNECTOR_TRIP_EXPIRED as EXPIRED,
@@ -62,13 +60,6 @@ export {
 
 const FAILED = { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } as const
 
-// What a trip's link changes on the host: its linked accounts, and Linear's or GitHub's own state.
-const REFRESH: Record<ConnectorConnectSource, (hostId: ExecutionHostId) => Promise<unknown>> = {
-  linear: (hostId) => Promise.all([refreshBotLinear(hostId), refreshConnectorLinks(hostId)]),
-  github: (hostId) => Promise.all([refreshBotGitHub(hostId), refreshConnectorLinks(hostId)]),
-  slack: refreshConnectorLinks
-}
-
 async function settle(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
@@ -83,7 +74,7 @@ async function settle(
     }
     return
   }
-  await REFRESH[source](hostId)
+  await refreshAfterConnectorConnect(source, hostId)
   if (request === trip.latest) {
     setConnectorTrip(trip, { status: 'linked', link: result.value })
   }
@@ -265,7 +256,7 @@ export async function connectAnotherAccount(
   trip.owner = options.owner ?? null
   setConnectorTrip(trip, { status: 'waiting' })
   const unlinked = await unlink().catch(() => FAILED)
-  await REFRESH[source](hostId)
+  await refreshAfterConnectorConnect(source, hostId)
   if (request !== trip.latest) {
     return
   }
