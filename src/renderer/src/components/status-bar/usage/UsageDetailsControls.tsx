@@ -70,6 +70,8 @@ export function UsageDetailsAgentViewToggle({
     <ToggleGroup
       type="single"
       variant="segmented-pill"
+      size="xs"
+      density="compact"
       value={view}
       data-usage-agent-view-toggle={provider}
       aria-label={t(
@@ -91,7 +93,7 @@ export function UsageDetailsAgentViewToggle({
                 value={option}
                 data-usage-agent-view={`${provider}:${option}`}
                 aria-label={`${agentName} ${labels[option]}`}
-                className="h-5 w-6 px-0"
+                className="w-6"
               >
                 <ViewIcon view={option} />
               </ToggleGroupItem>
@@ -146,9 +148,9 @@ export function UsageDetailsWindowSegmentedControl({
             value={wp.key}
             data-usage-window-segment={wp.key}
             title={wp.label}
-            className="min-w-0 shrink px-2 text-[11px]"
+            className="min-w-0 shrink"
           >
-            <span className="truncate">{shortLabel}</span>
+            <span className="truncate text-[11px]">{shortLabel}</span>
           </ToggleGroupItem>
         )
       })}

@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import { createUsageDetailsViewActions } from '../../../store/slices/ui/ui-slice-usage-details-actions'
-import type { UISlice, UISliceSet } from '../../../store/slices/ui/ui-slice-contract'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '../../../store/index'
 import { formatWindowSegmentLabel, pickTightestWindowPool } from './UsageDetailsControls'
 import type { UsageDetailsWindowPool } from './usage-details-model'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function makePool(key: string, label: string, remaining: number | null): UsageDetailsWindowPool {
   return {
@@ -32,25 +35,16 @@ function makePool(key: string, label: string, remaining: number | null): UsageDe
 describe('per-agent usage details view memory and tightest window selection', () => {
   it('persists independent per-agent views without overwriting sibling agents', () => {
     const uiSet = vi.fn().mockResolvedValue(undefined)
-    ;(globalThis as { window?: unknown }).window = { api: { ui: { set: uiSet } } }
+    vi.stubGlobal('window', { api: { ui: { set: uiSet } } })
+    useAppStore.setState({ usageDetailsViewByAgent: {} })
 
-    let state = {} as Pick<
-      UISlice,
-      | 'usageDetailsView'
-      | 'setUsageDetailsView'
-      | 'usageDetailsViewByAgent'
-      | 'setUsageDetailsViewForAgent'
-    >
-    const set: UISliceSet = (partial) => {
-      const patch = typeof partial === 'function' ? partial(state as UISlice) : partial
-      state = { ...state, ...patch }
-    }
-    state = createUsageDetailsViewActions(set)
+    useAppStore.getState().setUsageDetailsViewForAgent('codex', 'trend')
+    useAppStore.getState().setUsageDetailsViewForAgent('claude', 'pace')
 
-    state.setUsageDetailsViewForAgent('codex', 'trend')
-    state.setUsageDetailsViewForAgent('claude', 'pace')
-
-    expect(state.usageDetailsViewByAgent).toEqual({ codex: 'trend', claude: 'pace' })
+    expect(useAppStore.getState().usageDetailsViewByAgent).toEqual({
+      codex: 'trend',
+      claude: 'pace'
+    })
     expect(uiSet).toHaveBeenNthCalledWith(1, { usageDetailsViewByAgent: { codex: 'trend' } })
     expect(uiSet).toHaveBeenNthCalledWith(2, { usageDetailsViewByAgent: { claude: 'pace' } })
   })
