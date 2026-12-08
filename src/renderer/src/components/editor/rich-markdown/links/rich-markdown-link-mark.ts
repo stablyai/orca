@@ -4,6 +4,7 @@ import {
   findProseUrlEnd,
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
+import { formatMarkdownDestination } from './rich-markdown-link-destination'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -55,6 +56,13 @@ export const RichMarkdownLink = Link.extend({
       },
       ...(this.parent?.() ?? [])
     ]
+  },
+  renderMarkdown(node, helpers) {
+    const href = typeof node.attrs?.href === 'string' ? node.attrs.href : ''
+    const title = typeof node.attrs?.title === 'string' ? node.attrs.title : ''
+    const destination = formatMarkdownDestination(href)
+    const text = helpers.renderChildren(node)
+    return title ? `[${text}](${destination} "${title}")` : `[${text}](${destination})`
   },
   renderHTML({ HTMLAttributes, mark }) {
     if (isFileUri(HTMLAttributes.href)) {
