@@ -297,7 +297,7 @@ export function UsageDetailsAccountTable({
                 ) : (
                   <>
                     {identity}
-                    {statusNode ? (
+                    {account.status !== 'ok' ? (
                       <div
                         style={{ gridColumn: '2 / -1' }}
                         className="flex items-center justify-end"

@@ -1,29 +1,29 @@
 import type { UsageWindowTrend } from '../../../../../shared/agent-usage/display/usage-trend'
 
 // Single-hue shades of Orca's theme chart blue, ordered with index 0 strongest (active account)
-// and alternating light/deep steps so up to 5 accounts stay clearly distinct in light and dark.
+// and >=3:1 graphical contrast in both light and dark themes.
 export const USAGE_ACCOUNT_CHART_STROKE = [
   'stroke-blue-600 dark:stroke-blue-500',
-  'stroke-blue-300 dark:stroke-blue-200',
-  'stroke-blue-900 dark:stroke-blue-700',
-  'stroke-blue-400 dark:stroke-blue-300',
-  'stroke-blue-700 dark:stroke-blue-900'
+  'stroke-blue-500 dark:stroke-blue-200',
+  'stroke-blue-900 dark:stroke-blue-600',
+  'stroke-blue-700 dark:stroke-blue-300',
+  'stroke-blue-950 dark:stroke-blue-400'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_DOT = [
   'bg-blue-600 dark:bg-blue-500',
-  'bg-blue-300 dark:bg-blue-200',
-  'bg-blue-900 dark:bg-blue-700',
-  'bg-blue-400 dark:bg-blue-300',
-  'bg-blue-700 dark:bg-blue-900'
+  'bg-blue-500 dark:bg-blue-200',
+  'bg-blue-900 dark:bg-blue-600',
+  'bg-blue-700 dark:bg-blue-300',
+  'bg-blue-950 dark:bg-blue-400'
 ] as const
 
 export const USAGE_ACCOUNT_CHART_FILL = [
   'fill-blue-600 dark:fill-blue-500',
-  'fill-blue-300 dark:fill-blue-200',
-  'fill-blue-900 dark:fill-blue-700',
-  'fill-blue-400 dark:fill-blue-300',
-  'fill-blue-700 dark:fill-blue-900'
+  'fill-blue-500 dark:fill-blue-200',
+  'fill-blue-900 dark:fill-blue-600',
+  'fill-blue-700 dark:fill-blue-300',
+  'fill-blue-950 dark:fill-blue-400'
 ] as const
 
 /** Put the active/selected account first so it always receives shade 0 (strongest). */
