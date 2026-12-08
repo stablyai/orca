@@ -25,6 +25,8 @@ type TabGroupHeaderStripProps = {
   isFocused: boolean
   hasSplitGroups: boolean
   isTopEdge?: boolean
+  /** Overrides the right titlebar reserve for hosts that draw their own window chrome. */
+  reservedRightWidth?: number
   reserveClosedExplorerToggleSpace: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
   leading?: React.ReactNode
@@ -44,6 +46,7 @@ export function TabGroupHeaderStrip({
   isFocused,
   hasSplitGroups,
   isTopEdge = true,
+  reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   leading,
@@ -230,8 +233,13 @@ export function TabGroupHeaderStrip({
             onCloseGroup={commands.closeGroup}
           />
         </div>
-        {/* Why: this no-drag spacer keeps right-sidebar controls clickable. */}
-        {reserveRightTitlebarSpace ? (
+        {/* Why: this no-drag spacer keeps right-sidebar or host window controls clickable. */}
+        {reservedRightWidth !== undefined ? (
+          <div
+            className="shrink-0"
+            style={{ ...RIGHT_TITLEBAR_SPACER_STYLE, width: reservedRightWidth }}
+          />
+        ) : reserveRightTitlebarSpace ? (
           <div className="shrink-0" style={RIGHT_TITLEBAR_SPACER_STYLE} />
         ) : null}
       </div>

@@ -12,6 +12,8 @@ import type { Worktree } from '../../../shared/worktree/types'
 import { savedWorkspaceMembershipState } from '../../persistence/profile-save-domains'
 import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
+import { structuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { FocusEditorTabOptions } from '../client/events/runtime-notifier-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import type { WorkspaceRowsProducer } from '../sidebar-inputs/workspace-rows/workspace-rows-producer'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
@@ -19,6 +21,7 @@ import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-str
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
   prunePendingWorktreesForItemGone,
+  prunePendingWorktreesFromScan,
   watchBotsDisabledForOwnership,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
@@ -196,31 +199,11 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   }
 
   private prunePendingCreatedWorktreesFromScan(): void {
-    if (this.pendingCreatedWorktrees.size === 0) {
-      return
-    }
-    const scanned =
+    prunePendingWorktreesFromScan(
+      this.pendingCreatedWorktrees,
       this.getOwnershipWorkspaceRows()?.resolvedWorktrees() ??
-      this.resolvedWorktrees.peek()?.worktrees
-    if (!scanned) {
-      return
-    }
-    const scannedByIdentity = new Map<WorkspaceIdentity, Worktree>()
-    for (const wt of scanned) {
-      const hostId = normalizeExecutionHostId(wt.hostId) ?? LOCAL_EXECUTION_HOST_ID
-      scannedByIdentity.set(workspaceIdentityOf(hostId, wt.id), wt)
-    }
-    for (const [identity, pending] of this.pendingCreatedWorktrees) {
-      const scannedRow = scannedByIdentity.get(identity)
-      if (
-        scannedRow &&
-        (pending.instanceId === undefined ||
-          scannedRow.instanceId === undefined ||
-          scannedRow.instanceId === pending.instanceId)
-      ) {
-        this.pendingCreatedWorktrees.delete(identity)
-      }
-    }
+        this.resolvedWorktrees.peek()?.worktrees
+    )
   }
 
   /** Read this runtime's own ownership table (N1; overrides OrcaRuntimeWithSidebarTemporal when active). */
@@ -307,6 +290,19 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
+  }
+
+  override focusLaunchedChatInHostWindow(
+    worktreeId: string,
+    sessionId: string,
+    options: FocusEditorTabOptions = { userInitiated: true }
+  ): void {
+    const tabId = structuredAgentSessionHostTabId(sessionId)
+    const notifier = this.windowNotifierFor(worktreeId)
+    notifier?.focusEditorTab?.(tabId, worktreeId, options)
+    if (notifier && 'userInitiated' in options) {
+      this.windowOwnership.focusSecondaryTabOwner(this.resolveWorkspaceIdentity(worktreeId), tabId)
+    }
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */

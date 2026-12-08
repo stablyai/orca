@@ -54,6 +54,7 @@ import { mainWindow, mainWindowWebContents } from '../../window/app-window-regis
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
+import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
 import { createWslMoveUndoPorts } from './wsl-move-undo-wiring'
 import type { WslMoveHostConnectMode } from './wsl-move-host-connect'
@@ -85,6 +86,10 @@ export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService)
     () => createWslMoveDriverDeps(store, runtime, 'user'),
     () => createWslMoveUndoPorts(store, app.getPath('userData')),
     () => store.getSettings()
+  )
+  registerWslMoveWorktreeRepairHandler(
+    store,
+    (senderId) => mainWindowWebContents()?.id === senderId
   )
   registerWslMoveOrchestrator(store, () => createWslMoveDriverDeps(store, runtime, 'automatic'))
 }

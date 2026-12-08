@@ -19,6 +19,7 @@ export const WORKSPACE_LINEAGE_DOMAINS = [
  *  identity, worktree metadata and lineage rows by their JSON (save projections clone every row). */
 export const PATCHED_SAVE_DOMAINS: readonly string[] = [
   ...WORKSPACE_SESSION_DOMAINS,
+  'remoteLayoutSnapshots',
   ...WORKTREE_METADATA_DOMAINS,
   ...WORKSPACE_LINEAGE_DOMAINS
 ]

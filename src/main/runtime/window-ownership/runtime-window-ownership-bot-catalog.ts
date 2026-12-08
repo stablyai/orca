@@ -1,5 +1,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -215,6 +216,31 @@ export function prunePendingWorktreesForItemGone(
       if (wt.hostId === event.hostId && wt.repoId === event.repoId) {
         pending.delete(identity)
       }
+    }
+  }
+}
+
+export function prunePendingWorktreesFromScan(
+  pending: Map<WorkspaceIdentity, Worktree>,
+  scanned: readonly Worktree[] | undefined
+): void {
+  if (pending.size === 0 || !scanned) {
+    return
+  }
+  const scannedByIdentity = new Map<WorkspaceIdentity, Worktree>()
+  for (const wt of scanned) {
+    const hostId = normalizeExecutionHostId(wt.hostId) ?? LOCAL_EXECUTION_HOST_ID
+    scannedByIdentity.set(workspaceIdentityOf(hostId, wt.id), wt)
+  }
+  for (const [identity, pendingRow] of pending) {
+    const scannedRow = scannedByIdentity.get(identity)
+    if (
+      scannedRow &&
+      (pendingRow.instanceId === undefined ||
+        scannedRow.instanceId === undefined ||
+        scannedRow.instanceId === pendingRow.instanceId)
+    ) {
+      pending.delete(identity)
     }
   }
 }

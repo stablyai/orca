@@ -173,7 +173,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
 
   /** Each pane's Dispatch, as worktree ps reads it, for bot Activity. */
   agentOrchestrationByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined {
-    return this.agentOrchestrationProjection.buildByPaneKey()
+    return this.agentProjections.orchestrationReply.current()
   }
 
   /** The paired servers' rosters as last read, for an `@` pick and a send that misses here. */
