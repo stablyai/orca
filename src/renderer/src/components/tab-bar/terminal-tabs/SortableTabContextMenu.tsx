@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, ExternalLink, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -51,6 +51,7 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  onPopOut?: () => void
 }
 
 export function SortableTabContextMenu({
@@ -77,7 +78,8 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  onPopOut
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStore((state) => state.keybindings)
@@ -149,6 +151,26 @@ export function SortableTabContextMenu({
         <ContextMenuItem onSelect={onAllowAutoClose}>
           <Timer className="size-3.5 shrink-0" />
           {t('components.tab.bar.SortableTabContextMenu.allowAutoClose', 'Allow Auto-Close')}
+        </ContextMenuItem>
+      ) : null}
+      {onPopOut || window.api?.tabPopout ? (
+        <ContextMenuItem
+          onSelect={() => {
+            if (onPopOut) {
+              onPopOut()
+              return
+            }
+            void window.api?.tabPopout?.open({
+              tabId: tab.id,
+              worktreeId: tab.worktreeId,
+              title: nativeChat ? 'Agent Chat' : 'Terminal',
+              kind: nativeChat ? 'chat' : 'terminal',
+              ...(nativeChat?.sessionId ? { sessionId: nativeChat.sessionId } : {})
+            })
+          }}
+        >
+          <ExternalLink className="size-3.5 shrink-0" />
+          {t('components.tab.bar.SortableTabContextMenu.popOutTab', 'Pop out tab')}
         </ContextMenuItem>
       ) : null}
       <CopyTabIdMenuItem

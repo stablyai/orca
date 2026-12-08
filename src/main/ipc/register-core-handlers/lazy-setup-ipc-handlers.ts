@@ -69,6 +69,12 @@ export const OAUTH_LOOPBACK_IPC_CHANNELS = [
   'oauthLoopback:cancel'
 ] as const
 
+export const TAB_POPOUT_IPC_CHANNELS = [
+  'tabPopout:open',
+  'tabPopout:dock',
+  'tabPopout:list'
+] as const
+
 export function registerLazySetupIpcHandlers(
   store: Store,
   codexAccounts: CodexAccountService,
@@ -123,5 +129,9 @@ export function registerLazySetupIpcHandlers(
   registerLazyIpcHandleGroup(DASHBOARD_POPOUT_IPC_CHANNELS, async (ipc) => {
     const { registerDashboardPopoutHandlers } = await import('../dashboard/dashboard-popout')
     registerDashboardPopoutHandlers(store, keybindings, ipc)
+  })
+  registerLazyIpcHandleGroup(TAB_POPOUT_IPC_CHANNELS, async (ipc) => {
+    const { registerTabPopoutHandlers } = await import('../window/tab-popout')
+    registerTabPopoutHandlers(store, keybindings, ipc)
   })
 }
