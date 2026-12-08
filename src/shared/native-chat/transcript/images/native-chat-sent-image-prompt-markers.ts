@@ -6,7 +6,6 @@ import {
 import { isTextBlock, type NativeChatBlock, type NativeChatMessage } from '../../native-chat-types'
 
 export const IMAGE_PROMPT_MARKER = /\[Image #\d+\]/
-const IMAGE_PROMPT_MARKERS = /\[Image #\d+\]/g
 // Quoted file references and markdown code spans/fences are matched whole so literal markers stay as typed.
 const SENT_MARKER_OR_PROTECTED_TOKEN = new RegExp(
   `(\`+)|(${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source})|\\[Image #(\\d+)\\]`,
@@ -226,7 +225,10 @@ export function withoutSentImagePromptMarkers(
 }
 
 export function stripImagePromptMarker(text: string): string {
-  return withoutStrippedMarkerSpace(text, text.replace(IMAGE_PROMPT_MARKERS, ''))
+  return withoutStrippedMarkerSpace(
+    text,
+    replaceSentImagePromptMarkers(text, () => '')
+  )
 }
 
 function withoutStrippedMarkerSpace(text: string, stripped: string): string {
