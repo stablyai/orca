@@ -39,7 +39,6 @@ export const LIGHTWEIGHT_CORE_ENTRY_NAMES = [
 
 export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   ...LIGHTWEIGHT_CORE_ENTRY_NAMES,
-  'warp-theme-parser-worker',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
@@ -65,7 +64,8 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'codex-history-disk-usage-worker-entry',
   'parcel-watcher-process-entry',
   'wsl-transcript-fs-process-entry',
-  'stt-worker'
+  'stt-worker',
+  'warp-theme-parser-worker'
 ] as const
 
 // Small Zod-using workers isolated from journal/markdown/CLI/daemon startup bundles.
