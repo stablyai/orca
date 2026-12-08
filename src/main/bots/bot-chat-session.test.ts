@@ -116,10 +116,7 @@ describe('a Home Chat for each person', () => {
     const shareNames = new BotShareNameChanges()
     const retitled = vi.fn()
     shareNames.listen((change) =>
-      retitleTeammateHomes(
-        { botShareDevices: null, refreshStructuredConversationTabTitle: retitled },
-        change
-      )
+      retitleTeammateHomes({ refreshStructuredConversationTabTitle: retitled }, change)
     )
     // Every bot write, as BotController.update and setHome save it.
     const save = (next: Bot) => {
