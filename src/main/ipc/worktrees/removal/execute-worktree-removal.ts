@@ -198,9 +198,7 @@ export async function executeWorktreeRemoval(
       await removalGate.finish(removalCompleted)
     }
     if (args.requireMissingCheckout) {
-      await stopSessions().catch((error) => {
-        console.warn('[worktrees] Post-unregister session stop failed:', error)
-      })
+      await stopSessions()
     }
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
