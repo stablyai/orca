@@ -25,6 +25,7 @@ import {
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
 import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { isEditorContentAtBaseline } from '../model-lifetime/buffer-text/editor-content-dirty-state'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
@@ -145,6 +146,18 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
           result.content,
           undoneDuringRead ? { keepBuffer: true } : undefined
         )
+      }
+      // Typing can land on the disk text during the read, and no later edit would clear the flag.
+      const retained = current.editorDrafts[editorModelDraftHolder(current, liveFile)?.id ?? '']
+      if (
+        retained !== undefined &&
+        isEditorContentAtBaseline(
+          retained,
+          { content: result.content, isBinary: false },
+          liveFile.language === 'markdown'
+        )
+      ) {
+        current.markFileDirty(liveFile.id, false)
       }
     }
   })

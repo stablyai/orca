@@ -240,6 +240,43 @@ describe('Keep My Edits on a dirty model', () => {
     expect(stored(diff).isDirty).toBe(false)
   })
 
+  it('goes clean when the text typed during the Keep read is the disk text', async () => {
+    type(a, MINE)
+    changeOnDisk(a)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(a))
+    type(a, EXTERNAL)
+    expect(stored(a).isDirty).toBe(true)
+
+    release()
+    await waitFor(() =>
+      expect(stored(a).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
+    )
+    await waitFor(() => expect(panel.result.current.fileContents[a]?.content).toBe(EXTERNAL))
+    expect(stored(a).isDirty).toBe(false)
+    expect(useAppStore.getState().editorDrafts[a]).toBeUndefined()
+
+    type(a, MINE)
+    expect(stored(a).isDirty).toBe(true)
+  })
+
+  it('stays dirty when the text typed during the Keep read differs from the disk text', async () => {
+    const DIFFERENT = 'one\ntwo edited again\n'
+    type(a, MINE)
+    changeOnDisk(a)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(a))
+    type(a, DIFFERENT)
+
+    release()
+    await waitFor(() =>
+      expect(stored(a).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
+    )
+    await waitFor(() => expect(panel.result.current.fileContents[a]?.content).toBe(EXTERNAL))
+    expect(stored(a).isDirty).toBe(true)
+    expect(useAppStore.getState().editorDrafts[a]).toBe(DIFFERENT)
+  })
+
   it('commits typing a rich editor has not serialized before it moves the loaded text', async () => {
     type(a, MINE)
     changeOnDisk(a)
