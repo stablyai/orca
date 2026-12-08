@@ -1,0 +1,73 @@
+// Verify that with ORCA_LAYOUT_OWNER_IS_MAIN off, runDurableMutation stays strictly one-at-a-time.
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  cleanupMultiPartitionStores,
+  createMultiPartitionStore,
+  PARTITIONS,
+  WORKSPACES_BY_HOST
+} from './durable-mutation-group-commit.test-fixture'
+
+vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
+}))
+
+afterEach(async () => {
+  await cleanupMultiPartitionStores()
+})
+
+describe('durable mutation group commit switch-off gating', () => {
+  it('commits every queued mutation one at a time when ORCA_LAYOUT_OWNER_IS_MAIN is false', async () => {
+    const harness = await createMultiPartitionStore()
+    const hostId = PARTITIONS[0]!
+    const workspace = WORKSPACES_BY_HOST.get(hostId)![0]!
+
+    const gate0 = harness.authority.pause()
+    const trigger = harness.store.runDurableMutation(() => ({ value: 't0' }), { batchable: true })
+    await gate0.started.promise
+
+    let settled = 0
+    const p1 = harness.store
+      .runDurableMutation(
+        () => {
+          harness.store.updateSettings({ theme: 'dark' })
+          return { value: 'm1' }
+        },
+        { batchable: true }
+      )
+      .then((res) => {
+        settled++
+        return res
+      })
+    const p2 = harness.store
+      .runDurableMutation(
+        () => {
+          harness.store.updateSettings({ theme: 'light' })
+          return { value: 'm2' }
+        },
+        { batchable: true }
+      )
+      .then((res) => {
+        settled++
+        return res
+      })
+
+    // With switch off, m1 and m2 must NOT coalesce: m1 resolves before m2's write finishes.
+    const gate1 = harness.authority.pause()
+    gate0.finish.resolve()
+    await trigger
+    await gate1.started.promise
+
+    const gate2 = harness.authority.pause()
+    gate1.finish.resolve()
+    await p1
+    await gate2.started.promise
+    expect(settled).toBe(1)
+
+    gate2.finish.resolve()
+    await expect(p2).resolves.toBe('m2')
+    expect(settled).toBe(2)
+    expect(harness.store.getSettings().theme).toBe('light')
+    expect(workspace).toBeTruthy()
+  })
+})

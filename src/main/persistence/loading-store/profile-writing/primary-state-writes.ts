@@ -14,6 +14,7 @@ import type {
 import { writeToDiskSync } from './primary-state-write-sync'
 import { writeProfileStateInWorker } from './primary-state-write-worker'
 import type { DurableMutationOptions, DurableProfileStateMutation } from '../store-runtime-state'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { notifyWorkspaceSessionOperationEnded } from '../workspace-sessions/workspace-session-write-listeners'
 import {
   canJoinDurableMutationBatch,
@@ -21,6 +22,10 @@ import {
   MAX_DURABLE_MUTATION_BATCH_APPLY_MS,
   MAX_DURABLE_MUTATION_BATCH_SIZE
 } from './durable-mutation-batch'
+import {
+  executeSingleDurableMutation,
+  type DurableMutationBatchRunner
+} from './durable-mutation-single'
 
 export { MAX_DURABLE_MUTATION_BATCH_APPLY_MS, MAX_DURABLE_MUTATION_BATCH_SIZE }
 
@@ -71,7 +76,18 @@ export class PrimaryStateWriteOperations {
       return Promise.reject(new Error('Cannot mutate finalized profile persistence'))
     }
     const keepOnWriteFailure = options?.keepOnWriteFailure === true
-    const isolated = options?.isolated === true
+    const runner: DurableMutationBatchRunner = {
+      runAdmittedCallback: (phase, callback, writtenOf) =>
+        this.runAdmittedMutationCallback(phase, callback, writtenOf),
+      writeAsync: () => writeToDiskAsync(this)
+    }
+    if (!ORCA_LAYOUT_OWNER_IS_MAIN || (!options?.batchable && !keepOnWriteFailure)) {
+      const write = enqueuePrimaryStateOperation(this, () =>
+        executeSingleDurableMutation(context, mutate, runner)
+      )
+      noteRequestWrite(write)
+      return write
+    }
     let resolve!: (value: T) => void
     let reject!: (error: unknown) => void
     const write = new Promise<T>((accept, refuse) => {
@@ -87,11 +103,10 @@ export class PrimaryStateWriteOperations {
           resolve: () => resolve(mutation.value)
         }
       },
-      keepOnWriteFailure,
       reject
     }
     const openBatch = context.queuedMutationBatch
-    if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure, isolated)) {
+    if (canJoinDurableMutationBatch(openBatch, keepOnWriteFailure)) {
       openBatch.entries.push(entry)
       // Late joiners must still wait for snapshot file work staged after the batch opened.
       if (runtime.pendingSnapshotFileWork) {
@@ -101,17 +116,10 @@ export class PrimaryStateWriteOperations {
       const batch: QueuedDurableMutationBatch = {
         entries: [entry],
         keepOnWriteFailure,
-        isolated,
         pendingSnapshotFileWork: runtime.pendingSnapshotFileWork
       }
-      enqueuePrimaryStateOperation(this, () =>
-        executeDurableMutationBatch(context, batch, {
-          runAdmittedCallback: (phase, callback, writtenOf) =>
-            this.runAdmittedMutationCallback(phase, callback, writtenOf),
-          writeAsync: () => writeToDiskAsync(this)
-        })
-      )
-      context.queuedMutationBatch = isolated ? undefined : batch
+      enqueuePrimaryStateOperation(this, () => executeDurableMutationBatch(context, batch, runner))
+      context.queuedMutationBatch = batch
     }
     noteRequestWrite(write)
     return write

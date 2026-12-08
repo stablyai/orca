@@ -62,23 +62,20 @@ export function withTeammateTabListStamps(
     : next
 }
 
-/** Stores (or removes when undefined) a non-local partition's session; whole-workspace drops pass `stampTeammateTabList: false`. */
+/** Stores a non-local partition's session; whole-workspace drops pass `stampTeammateTabList: false` so removed keys are not re-stamped. */
 export function storePartitionSession(
   state: Pick<PersistedState, 'workspaceSessionsByHostId'>,
   partition: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState | undefined,
+  session: WorkspaceSessionState,
   options: { stampTeammateTabList?: boolean } = {}
 ): void {
-  const next = { ...state.workspaceSessionsByHostId }
-  if (session === undefined) {
-    delete next[partition]
-  } else {
-    next[partition] =
+  state.workspaceSessionsByHostId = {
+    ...state.workspaceSessionsByHostId,
+    [partition]:
       partition === TEAMMATE_HOMES_SESSION_PARTITION && options.stampTeammateTabList !== false
         ? withTeammateTabListStamps(state.workspaceSessionsByHostId?.[partition], session)
         : session
   }
-  state.workspaceSessionsByHostId = next
 }
 
 /** A teammate's frame carries when their list last changed; a list saved before the stamp existed

@@ -26,7 +26,7 @@ afterEach(async () => {
 })
 
 describe('durable mutation group commit rollback and bounds', () => {
-  it('undoes a rejected createTerminalTab even when a later same-host batch entry has no rollback', async () => {
+  it('isolates an unflagged no-rollback closeLeafOrTab as a barrier so a preceding rejected createTerminalTab unwinds cleanly', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -37,7 +37,7 @@ describe('durable mutation group commit rollback and bounds', () => {
         const rejectedTabId = 'must-not-leak-tab'
         const leafId = deterministicUuid(9201)
 
-        const gate = harness.authority.pause()
+        harness.authority.setFailAllWrites(true)
         const pCreate = harness.store.applyLayoutCommand(
           { type: 'createTerminalTab', workspace, tabId: rejectedTabId, leafId },
           [hostId]
@@ -55,13 +55,12 @@ describe('durable mutation group commit rollback and bounds', () => {
             onClosed: () => {}
           })
         )
-        harness.authority.failNextWrite()
-        gate.finish.resolve()
 
         const [createRes, closeRes] = await Promise.allSettled([pCreate, pUnflaggedClose])
         expect(createRes.status).toBe('rejected')
         expect(closeRes.status).toBe('rejected')
 
+        harness.authority.setFailAllWrites(false)
         // Recovery flush must persist only the unrolled-back close, never the rejected tab.
         await harness.store.flushPendingOrThrowAsync()
         const memSession = harness.store.getWorkspaceSession(hostId)
@@ -95,7 +94,7 @@ describe('durable mutation group commit rollback and bounds', () => {
     }
   })
 
-  it('undoes a rejected createTerminalTab when followed by a clone-returning rollback on local or remote hosts', async () => {
+  it('isolates a clone-returning rollback as a barrier so a preceding rejected createTerminalTab unwinds on local or remote hosts', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       for (const hostId of [PARTITIONS[0]!, PARTITIONS[1]!]) {
@@ -105,7 +104,7 @@ describe('durable mutation group commit rollback and bounds', () => {
         const rejectedTabId = 'clone-rollback-victim-tab'
         const leafId = deterministicUuid(9202)
 
-        harness.authority.failNextWrite()
+        harness.authority.setFailAllWrites(true)
         const results = await Promise.allSettled([
           harness.store.applyLayoutCommand(
             { type: 'createTerminalTab', workspace, tabId: rejectedTabId, leafId },
@@ -121,6 +120,7 @@ describe('durable mutation group commit rollback and bounds', () => {
         ])
         expect(results.every((entry) => entry.status === 'rejected')).toBe(true)
 
+        harness.authority.setFailAllWrites(false)
         await harness.store.flushPendingOrThrowAsync()
         expect(snapshotStore(harness)).toEqual(before)
       }
@@ -183,30 +183,33 @@ describe('durable mutation group commit rollback and bounds', () => {
         { type: 'createTerminalTab', workspace, tabId: prefixTabId, leafId: prefixLeafId },
         [hostId]
       )
-      const pThrow = harness.store.runDurableMutation(() => {
-        // Mutate session before throwing to verify partial thrower state is stripped before prefix save.
-        const current = harness.store.getWorkspaceSession(hostId)
-        harness.store.setWorkspaceSession(
-          {
-            ...current,
-            sleepingAgentSessionsByPaneKey: {
-              ...current.sleepingAgentSessionsByPaneKey,
-              'corrupt-pane': {
-                paneKey: 'corrupt-pane',
-                worktreeId: workspace,
-                agent: 'claude',
-                providerSession: { key: 'session_id', id: 'must-not-save' },
-                prompt: '',
-                state: 'done',
-                capturedAt: 1,
-                updatedAt: 1
+      const pThrow = harness.store.runDurableMutation(
+        () => {
+          // Mutate session before throwing to verify partial thrower state is stripped before prefix save.
+          const current = harness.store.getWorkspaceSession(hostId)
+          harness.store.setWorkspaceSession(
+            {
+              ...current,
+              sleepingAgentSessionsByPaneKey: {
+                ...current.sleepingAgentSessionsByPaneKey,
+                'corrupt-pane': {
+                  paneKey: 'corrupt-pane',
+                  worktreeId: workspace,
+                  agent: 'claude',
+                  providerSession: { key: 'session_id', id: 'must-not-save' },
+                  prompt: '',
+                  state: 'done',
+                  capturedAt: 1,
+                  updatedAt: 1
+                }
               }
-            }
-          },
-          hostId
-        )
-        throw new Error('boom-mid-batch')
-      })
+            },
+            hostId
+          )
+          throw new Error('boom-mid-batch')
+        },
+        { batchable: true }
+      )
       const pAfter = harness.store.applyLayoutCommand(
         { type: 'renameTab', workspace, tabId: 'seed-tab-1', kind: 'custom', title: 'after-throw' },
         [hostId]
@@ -270,10 +273,13 @@ describe('durable mutation group commit rollback and bounds', () => {
 
       let firstAdmitted = false
       let secondAdmitted = false
-      const p1 = harness.store.runDurableMutation(() => {
-        firstAdmitted = true
-        return { value: 'e1' }
-      })
+      const p1 = harness.store.runDurableMutation(
+        () => {
+          firstAdmitted = true
+          return { value: 'e1' }
+        },
+        { batchable: true }
+      )
 
       // Stage unload scrollback work AFTER p1 opened the batch and BEFORE p2 joins it.
       const stagedSession = cloneWorkspaceSessionState(harness.store.getWorkspaceSession(hostId))
@@ -285,10 +291,13 @@ describe('durable mutation group commit rollback and bounds', () => {
       harness.store.stageWorkspaceSessionBeforeUnload(stagedSession, hostId)
       await migrationStarted
 
-      const p2 = harness.store.runDurableMutation(() => {
-        secondAdmitted = true
-        return { value: 'e2' }
-      })
+      const p2 = harness.store.runDurableMutation(
+        () => {
+          secondAdmitted = true
+          return { value: 'e2' }
+        },
+        { batchable: true }
+      )
 
       gate0.finish.resolve()
       await trigger
@@ -328,16 +337,19 @@ describe('durable mutation group commit rollback and bounds', () => {
     let chunk1Settled = 0
     let chunk2Settled = 0
     const p1 = harness.store
-      .runDurableMutation(() => {
-        vi.advanceTimersByTime(MAX_DURABLE_MUTATION_BATCH_APPLY_MS + 5)
-        return { value: 'c1' }
-      })
+      .runDurableMutation(
+        () => {
+          vi.advanceTimersByTime(MAX_DURABLE_MUTATION_BATCH_APPLY_MS + 5)
+          return { value: 'c1' }
+        },
+        { batchable: true }
+      )
       .then((res) => {
         chunk1Settled++
         return res
       })
     const p2 = harness.store
-      .runDurableMutation(() => ({ value: 'c2' }))
+      .runDurableMutation(() => ({ value: 'c2' }), { batchable: true })
       .then((res) => {
         chunk2Settled++
         return res
@@ -359,5 +371,107 @@ describe('durable mutation group commit rollback and bounds', () => {
     gate2.finish.resolve()
     await expect(p2).resolves.toBe('c2')
     expect(chunk2Settled).toBe(1)
+  })
+
+  it('never lets ptyBindingGenerations go backwards or repeat across a failed batch and subsequent bind', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const harness = await createMultiPartitionStore()
+      const hostId = PARTITIONS[0]!
+      const workspace = WORKSPACES_BY_HOST.get(hostId)![0]!
+      const tabId = 'seed-tab-1'
+      const leafId = deterministicUuid(1)
+
+      const observed: (number | undefined)[] = []
+      const unsub = harness.store.onWorkspaceSessionOperationEnded(() => {
+        observed.push(harness.store.getPtyBindingGeneration(hostId, leafId))
+      })
+      try {
+        // Reproduces rename + persistPtyBinding in one failed batch followed by a real bind.
+        harness.authority.failNextWrite()
+        const failed = await Promise.allSettled([
+          harness.store.applyLayoutCommand(
+            { type: 'renameTab', workspace, tabId, kind: 'custom', title: 'will-rollback' },
+            [hostId]
+          ),
+          harness.store.persistPtyBinding(
+            { worktreeId: workspace, tabId, leafId, ptyId: 'pty-mono-1', mayCreate: false },
+            hostId
+          )
+        ])
+        expect(failed.every((r) => r.status === 'rejected')).toBe(true)
+
+        const genAfterRollback = harness.store.getPtyBindingGeneration(hostId, leafId)
+        expect(genAfterRollback).toBeDefined()
+
+        await harness.store.applyLayoutCommand(
+          { type: 'renameTab', workspace, tabId, kind: 'custom', title: 'clean-write' },
+          [hostId]
+        )
+        const rebound = await harness.store.persistPtyBinding(
+          { worktreeId: workspace, tabId, leafId, ptyId: 'pty-mono-1', mayCreate: false },
+          hostId
+        )
+        expect(rebound).toBe(true)
+
+        const genAfterRebind = harness.store.getPtyBindingGeneration(hostId, leafId)!
+        expect(genAfterRebind).toBeGreaterThan(genAfterRollback!)
+
+        // Every defined published generation must be non-decreasing and each bind/rollback strictly advances.
+        let maxSeen = 0
+        for (const gen of observed) {
+          if (gen === undefined) {
+            continue
+          }
+          expect(gen).toBeGreaterThanOrEqual(maxSeen)
+          maxSeen = gen
+        }
+        expect(observed.find((g) => g !== undefined)).toBe(1)
+        expect(genAfterRollback).toBe(2)
+        expect(genAfterRebind).toBe(3)
+      } finally {
+        unsub()
+      }
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+
+  it('preserves deliberate pty-rollback keep decisions when another writer rebinds the pane during a failed write', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const harness = await createMultiPartitionStore()
+      const hostId = PARTITIONS[0]!
+      const workspace = WORKSPACES_BY_HOST.get(hostId)![0]!
+      const tabId = 'seed-tab-1'
+      const leafId = deterministicUuid(1)
+
+      const gate = harness.authority.pause()
+      const pendingBind = harness.store.persistPtyBinding(
+        { worktreeId: workspace, tabId, leafId, ptyId: 'pty-first', mayCreate: false },
+        hostId
+      )
+      await gate.started.promise
+
+      // Simulate an out-of-band rebind (new tab generation) while the first write is in flight.
+      const duringWrite = cloneWorkspaceSessionState(harness.store.getWorkspaceSession(hostId))
+      duringWrite.tabsByWorktree[workspace] = (duringWrite.tabsByWorktree[workspace] ?? []).map(
+        (tab) => (tab.id === tabId ? { ...tab, generation: (tab.generation ?? 0) + 1 } : tab)
+      )
+      harness.store.setWorkspaceSession(duringWrite, hostId)
+
+      harness.authority.failNextWrite()
+      gate.finish.resolve()
+      await expect(pendingBind).rejects.toThrow('profile_state_write_failed')
+
+      // rollbackFailedPtyBinding deliberately returns current unchanged when ownerState changed.
+      const after = harness.store.getWorkspaceSession(hostId)
+      expect(after.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]).toBe('pty-first')
+      expect(
+        after.tabsByWorktree[workspace]?.find((tab) => tab.id === tabId)?.generation
+      ).toBeGreaterThan(0)
+    } finally {
+      errSpy.mockRestore()
+    }
   })
 })

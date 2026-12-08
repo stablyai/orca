@@ -1,62 +1,113 @@
-import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
-import type { DurableProfileStateMutation } from '../store-runtime-state'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
-  capturePartitionRefs,
-  diffHeldLayouts,
-  diffPartitionSessions,
-  restorePartitionRefs,
-  rollbackBatchItemsInReverse,
-  type PartitionHeldChange,
-  type PartitionSessionChange
-} from './durable-mutation-rollback'
+  savedSessionPartitionIds,
+  type WorkspaceSessionPartitionId
+} from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
+import { assignWorkspaceSessionPartition } from '../../terminal-topology/pane-ownership/terminal-topology-membership'
+import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
+import type { DurableMutationBatchRunner } from './durable-mutation-single'
 import type {
   AdmittedDurableMutation,
   PrimaryStateWriteOperationsContext,
   QueuedDurableMutationBatch,
   QueuedDurableMutationEntry
 } from './primary-state-write-context'
-import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
+import {
+  stopAfterFailedPrimaryStateMutation,
+  type PrimaryStateWriteOperationsRuntime
+} from './primary-state-write-runtime'
 import { writeToDiskSync } from './primary-state-write-sync'
 
 /** Bound group-commit batches by count and apply time so bursts yield without blocking main. */
 export const MAX_DURABLE_MUTATION_BATCH_SIZE = 64
 export const MAX_DURABLE_MUTATION_BATCH_APPLY_MS = 50
 
-export type DurableMutationBatchRunner = {
-  runAdmittedCallback: <T>(
-    phase: 'mutate' | 'rollback',
-    callback: () => T,
-    writtenOf?: (
-      result: T
-    ) => Pick<DurableProfileStateMutation<unknown>, 'writtenHostIds' | 'writtenWorkspaces'>
-  ) => T
-  writeAsync: () => Promise<boolean>
+type PartitionRefSnapshot = {
+  local: WorkspaceSessionState
+  remote: Map<WorkspaceSessionPartitionId, WorkspaceSessionState>
+  held: Map<WorkspaceSessionPartitionId, PartitionHeldLayout>
 }
 
 type AppliedBatchEntry = {
   entry: QueuedDurableMutationEntry
   mutation: AdmittedDurableMutation
-  sessionChanges: readonly PartitionSessionChange[]
-  heldChanges: readonly PartitionHeldChange[]
-}
-
-export function canJoinDurableMutationBatch(
-  batch: QueuedDurableMutationBatch | undefined,
-  keepOnWriteFailure: boolean,
-  isolated: boolean
-): batch is QueuedDurableMutationBatch {
-  return (
-    batch !== undefined &&
-    !batch.isolated &&
-    !isolated &&
-    batch.keepOnWriteFailure === keepOnWriteFailure &&
-    batch.entries.length < MAX_DURABLE_MUTATION_BATCH_SIZE
-  )
 }
 
 type CommitChunkFailure = {
   error: unknown
   replayEntries: readonly QueuedDurableMutationEntry[]
+}
+
+function capturePartitionRefs(runtime: PrimaryStateWriteOperationsRuntime): PartitionRefSnapshot {
+  const remote = new Map<WorkspaceSessionPartitionId, WorkspaceSessionState>()
+  const byHost = runtime.state.workspaceSessionsByHostId
+  if (byHost) {
+    for (const hostId of savedSessionPartitionIds(byHost)) {
+      if (hostId === LOCAL_EXECUTION_HOST_ID) {
+        continue
+      }
+      const session = byHost[hostId]
+      if (session !== undefined) {
+        remote.set(hostId, session)
+      }
+    }
+  }
+  return { local: runtime.state.workspaceSession, remote, held: new Map(runtime.heldLayouts) }
+}
+
+function partitionRefsChanged(
+  runtime: PrimaryStateWriteOperationsRuntime,
+  before: PartitionRefSnapshot
+): boolean {
+  if (runtime.state.workspaceSession !== before.local) {
+    return true
+  }
+  const byHost = runtime.state.workspaceSessionsByHostId
+  for (const [hostId, session] of before.remote) {
+    if (byHost?.[hostId] !== session) {
+      return true
+    }
+  }
+  if (runtime.heldLayouts.size !== before.held.size) {
+    return true
+  }
+  for (const [hostId, views] of before.held) {
+    if (runtime.heldLayouts.get(hostId) !== views) {
+      return true
+    }
+  }
+  return false
+}
+
+function restorePartitionRefs(
+  runtime: PrimaryStateWriteOperationsRuntime,
+  before: PartitionRefSnapshot
+): void {
+  if (runtime.state.workspaceSession !== before.local) {
+    assignWorkspaceSessionPartition(runtime.state, LOCAL_EXECUTION_HOST_ID, before.local)
+  }
+  for (const [hostId, session] of before.remote) {
+    if (runtime.state.workspaceSessionsByHostId?.[hostId] !== session) {
+      assignWorkspaceSessionPartition(runtime.state, hostId, session)
+    }
+  }
+  runtime.heldLayouts.clear()
+  for (const [hostId, views] of before.held) {
+    runtime.heldLayouts.set(hostId, views)
+  }
+}
+
+export function canJoinDurableMutationBatch(
+  batch: QueuedDurableMutationBatch | undefined,
+  keepOnWriteFailure: boolean
+): batch is QueuedDurableMutationBatch {
+  return (
+    batch !== undefined &&
+    batch.keepOnWriteFailure === keepOnWriteFailure &&
+    batch.entries.length < MAX_DURABLE_MUTATION_BATCH_SIZE
+  )
 }
 
 async function commitAppliedChunk(
@@ -74,20 +125,14 @@ async function commitAppliedChunk(
       throw new Error('Profile mutation changed while preparing its durable snapshot')
     }
   } catch (error) {
-    const definiteFailure = profileStateWriterFailureOutcome(error) !== 'indeterminate'
-    if (definiteFailure) {
+    if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
       const hasRollback = applied.some(({ mutation }) => mutation.rollback !== undefined)
       if (hasRollback) {
         try {
           runner.runAdmittedCallback('rollback', () => {
-            rollbackBatchItemsInReverse(
-              runtime,
-              applied.map(({ mutation, sessionChanges, heldChanges }) => ({
-                rollback: mutation.rollback,
-                sessionChanges,
-                heldChanges
-              }))
-            )
+            for (let index = applied.length - 1; index >= 0; index--) {
+              applied[index]!.mutation.rollback?.()
+            }
           })
         } catch (rollbackError) {
           await stopAfterFailedPrimaryStateMutation(runtime, rollbackError)
@@ -100,7 +145,6 @@ async function commitAppliedChunk(
       const replayEntries: QueuedDurableMutationEntry[] = []
       for (const { entry, mutation } of applied) {
         if (mutation.persist === false) {
-          // Re-admit non-persisting entries (refusals, view-only edits) against the rolled-back state.
           replayEntries.push(entry)
         } else {
           entry.reject(error)
@@ -119,7 +163,7 @@ async function commitAppliedChunk(
   return null
 }
 
-/** Apply queued mutations in FIFO order in bounded chunks, persisting once per chunk. */
+/** Apply opt-in batchable mutations in FIFO order in bounded chunks, persisting once per chunk. */
 export async function executeDurableMutationBatch(
   context: PrimaryStateWriteOperationsContext,
   batch: QueuedDurableMutationBatch,
@@ -165,10 +209,11 @@ export async function executeDurableMutationBatch(
         break
       }
       const entry = batch.entries[cursor]!
-      const beforeRefs = capturePartitionRefs(runtime)
-      const dirtyBefore = runtime.dirtyProfileStateDomains
-        ? new Set(runtime.dirtyProfileStateDomains)
-        : null
+      const beforeRefs = needsWrite ? capturePartitionRefs(runtime) : null
+      const dirtyBefore =
+        needsWrite && runtime.dirtyProfileStateDomains
+          ? new Set(runtime.dirtyProfileStateDomains)
+          : null
       const generationBefore = runtime.writeGeneration
       let mutation: AdmittedDurableMutation
       try {
@@ -176,14 +221,10 @@ export async function executeDurableMutationBatch(
           runner.runAdmittedCallback('mutate', callback, (result) => result)
         )
       } catch (error) {
-        if (needsWrite) {
-          const afterThrowRefs = capturePartitionRefs(runtime)
-          const threwAfterMutatingRefs =
-            diffPartitionSessions(beforeRefs, afterThrowRefs).length > 0 ||
-            diffHeldLayouts(beforeRefs, afterThrowRefs).length > 0
+        if (needsWrite && beforeRefs) {
           runtime.dirtyProfileStateDomains = dirtyBefore
           runtime.writeGeneration = generationBefore
-          if (threwAfterMutatingRefs) {
+          if (partitionRefsChanged(runtime, beforeRefs)) {
             runner.runAdmittedCallback('rollback', () => restorePartitionRefs(runtime, beforeRefs))
           }
           // Persist the clean prefix that applied before the throwing entry so those entries are not lost.
@@ -204,9 +245,6 @@ export async function executeDurableMutationBatch(
       }
       cursor++
       chunkEntries++
-      const afterRefs = capturePartitionRefs(runtime)
-      const sessionChanges = diffPartitionSessions(beforeRefs, afterRefs)
-      const heldChanges = diffHeldLayouts(beforeRefs, afterRefs)
       const skipPersist =
         mutation.persist === false ||
         (mutation.persist === 'if-dirty' &&
@@ -216,23 +254,12 @@ export async function executeDurableMutationBatch(
         mutation.resolve()
         continue
       }
-      if (
-        !entry.keepOnWriteFailure &&
-        mutation.persist !== false &&
-        !mutation.rollback &&
-        sessionChanges.length > 0 &&
-        applied.some((prior) => prior.mutation.rollback !== undefined)
-      ) {
-        console.warn(
-          '[persistence] durable mutation without rollback joined a rollbackable batch without keepOnWriteFailure'
-        )
-      }
       if (mutation.persist !== false) {
         needsWrite = true
         // Advance immediately so later mutations in the same chunk see non-durable state.
         runtime.writeGeneration++
       }
-      applied.push({ entry, mutation, sessionChanges, heldChanges })
+      applied.push({ entry, mutation })
     }
     if (!needsWrite) {
       continue

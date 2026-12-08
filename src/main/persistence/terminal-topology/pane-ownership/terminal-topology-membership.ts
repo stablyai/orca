@@ -70,16 +70,13 @@ export function isTerminalOwnerPartition(hostId: WorkspaceSessionPartitionId): b
 export function assignWorkspaceSessionPartition(
   state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'>,
   hostId: WorkspaceSessionPartitionId,
-  session: WorkspaceSessionState | undefined,
-  options?: { stampTeammateTabList?: boolean }
+  session: WorkspaceSessionState
 ): 'workspaceSession' | 'workspaceSessionsByHostId' {
   // Local belongs only in workspaceSession, never the host-partition map.
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
-    if (session !== undefined) {
-      state.workspaceSession = session
-    }
+    state.workspaceSession = session
     return 'workspaceSession'
   }
-  storePartitionSession(state, hostId, session, options)
+  storePartitionSession(state, hostId, session)
   return 'workspaceSessionsByHostId'
 }

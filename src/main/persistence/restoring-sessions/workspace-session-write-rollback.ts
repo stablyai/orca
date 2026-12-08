@@ -59,10 +59,6 @@ function rollbackIdentifiedRows(
   const latestById = new Map(latest.map((row) => [row.id, row]))
   const restored = new Map<string, RollbackSlot>()
   for (const id of new Set([...beforeById.keys(), ...writtenById.keys(), ...latestById.keys()])) {
-    if (!beforeById.has(id) && writtenById.has(id)) {
-      // Drop rows created by the failed write even if a later edit reindexed fields like sortOrder.
-      continue
-    }
     const value = rollbackValue(
       beforeById.get(id) ?? MISSING,
       writtenById.get(id) ?? MISSING,
@@ -81,45 +77,6 @@ function rollbackIdentifiedRows(
   return order.map((id) => restored.get(id))
 }
 
-function uniqueStrings(value: RollbackSlot): readonly string[] | null {
-  if (value === MISSING) {
-    return []
-  }
-  if (
-    !Array.isArray(value) ||
-    !value.every((entry): entry is string => typeof entry === 'string')
-  ) {
-    return null
-  }
-  return new Set(value).size === value.length ? value : null
-}
-
-function rollbackUniqueStringList(
-  original: RollbackSlot,
-  staged: RollbackSlot,
-  current: RollbackSlot
-): readonly string[] | null {
-  if (!Array.isArray(original) && !Array.isArray(staged) && !Array.isArray(current)) {
-    return null
-  }
-  const before = uniqueStrings(original)
-  const written = uniqueStrings(staged)
-  const latest = uniqueStrings(current)
-  if (!before || !written || !latest) {
-    return null
-  }
-  const beforeSet = new Set(before)
-  const writtenSet = new Set(written)
-  const added = new Set(written.filter((entry) => !beforeSet.has(entry)))
-  const result = latest.filter((entry) => !added.has(entry))
-  for (const [index, entry] of before.entries()) {
-    if (!writtenSet.has(entry) && !result.includes(entry)) {
-      result.splice(Math.min(index, result.length), 0, entry)
-    }
-  }
-  return result
-}
-
 function rollbackValue(
   original: RollbackSlot,
   staged: RollbackSlot,
@@ -135,11 +92,6 @@ function rollbackValue(
   const rows = rollbackIdentifiedRows(original, staged, current)
   if (rows) {
     return rows
-  }
-  // Tab-group tabOrder lists hold unique tab ids; undo added/removed ids while preserving unrelated edits.
-  const strings = rollbackUniqueStringList(original, staged, current)
-  if (strings) {
-    return strings
   }
   if (!isRecord(original) || !isRecord(staged) || !isRecord(current)) {
     return current

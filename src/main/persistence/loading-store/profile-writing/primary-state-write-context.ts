@@ -12,14 +12,12 @@ export type QueuedDurableMutationEntry = {
   admit: (
     run: <T>(mutate: () => DurableProfileStateMutation<T>) => DurableProfileStateMutation<T>
   ) => AdmittedDurableMutation
-  keepOnWriteFailure: boolean
   reject: (error: unknown) => void
 }
 
 export type QueuedDurableMutationBatch = {
   entries: QueuedDurableMutationEntry[]
   keepOnWriteFailure: boolean
-  isolated: boolean
   pendingSnapshotFileWork: Promise<void> | null
 }
 

@@ -138,8 +138,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     }
     const refusal = await this.store.runDurableMutation<Error | undefined>(() => {
       // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      const liveOriginal = this.store!.getWorkspaceSession!(hostId)
-      const session = cloneWorkspaceSessionState(liveOriginal)
+      const session = cloneWorkspaceSessionState(this.store!.getWorkspaceSession!(hostId))
       const next = edit(session)
       if (next instanceof Error) {
         return { value: next, persist: false }
@@ -150,17 +149,13 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
       // SAFETY: Keep the original late lookup and failure if this capability disappears.
       this.store!.setWorkspaceSession!(next, hostId)
       // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      const liveStaged = this.store!.getWorkspaceSession!(hostId)
-      const staged = cloneWorkspaceSessionState(liveStaged)
+      const staged = cloneWorkspaceSessionState(this.store!.getWorkspaceSession!(hostId))
       return {
         value: undefined,
         rollback: () => {
           // SAFETY: Keep the original late lookup and failure if this capability disappears.
           const current = this.store!.getWorkspaceSession!(hostId)
-          const rolledBack =
-            current === liveStaged
-              ? liveOriginal
-              : rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
+          const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
           if (rolledBack !== current) {
             // SAFETY: Keep the original late lookup and failure if this capability disappears.
             this.store!.setWorkspaceSession!(rolledBack, hostId)

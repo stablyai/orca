@@ -23,24 +23,7 @@ export function bumpPtyBindingGeneration(
     return
   }
   const key = generationKey(hostId, leafId)
-  setPtyBindingGeneration(
-    runtime,
-    hostId,
-    leafId,
-    (runtime.ptyBindingGenerations.get(key) ?? 0) + 1
-  )
-}
-
-export function setPtyBindingGeneration(
-  runtime: GenerationRuntime,
-  hostId: WorkspaceSessionPartitionId,
-  leafId: string,
-  next: number
-): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
-  const key = generationKey(hostId, leafId)
+  const next = (runtime.ptyBindingGenerations.get(key) ?? 0) + 1
   runtime.ptyBindingGenerations.set(key, next)
   let byHost = generationsByHost.get(runtime.ptyBindingGenerations)
   if (!byHost) {

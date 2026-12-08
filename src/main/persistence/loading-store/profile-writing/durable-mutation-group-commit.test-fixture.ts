@@ -239,8 +239,7 @@ export function executeOp(store: Store, op: Op): Promise<unknown> {
           getSession: (hostId) => store.getWorkspaceSession(hostId),
           setSession: (session, hostId) => store.setWorkspaceSession(session, hostId),
           onClosed: () => {}
-        }),
-        { keepOnWriteFailure: true }
+        })
       )
     case 'cloneRollback':
       return store.runDurableMutation(() => {

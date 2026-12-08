@@ -61,21 +61,18 @@ async function retainOnce(
       automationsToEnableOnServer: enabled.map(({ id }) => id)
     })
   }
-  await store.runDurableMutation(
-    () => {
-      // A downgraded desktop would otherwise run the retained copy alongside the server.
-      store.disableAutomations(moved)
-      const renamed = renamedDestinationSession(store, cutover)
-      if (!renamed) {
-        // Startup rename may still be in memory; flush before recording retained completion.
-        return { value: undefined, persist: 'if-dirty' }
-      }
-      // Renamed rows remain correct after failure; idempotent retry needs no rollback.
-      writeDestinationSession(store, cutover, renamed.next)
-      return { value: undefined }
-    },
-    { keepOnWriteFailure: true }
-  )
+  await store.runDurableMutation(() => {
+    // A downgraded desktop would otherwise run the retained copy alongside the server.
+    store.disableAutomations(moved)
+    const renamed = renamedDestinationSession(store, cutover)
+    if (!renamed) {
+      // Startup rename may still be in memory; flush before recording retained completion.
+      return { value: undefined, persist: 'if-dirty' }
+    }
+    // Renamed rows remain correct after failure; idempotent retry needs no rollback.
+    writeDestinationSession(store, cutover, renamed.next)
+    return { value: undefined }
+  })
   // Only the pre-commit baseline proves destination state; an older build may have changed source after commit.
   const retained = {
     ...readCommittedCutover(userDataPath, migrationId),

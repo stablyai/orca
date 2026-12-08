@@ -53,9 +53,12 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
         { type: 'createTerminalTab', workspace: LOCAL_WS, tabId: savedTabId, leafId: savedLeafId },
         [LOCAL_HOST]
       )
-      const p1 = harness.store.runDurableMutation(() => {
-        throw new Error('injected_mid_batch_apply_throw')
-      })
+      const p1 = harness.store.runDurableMutation(
+        () => {
+          throw new Error('injected_mid_batch_apply_throw')
+        },
+        { batchable: true }
+      )
       const p2 = harness.store.applyLayoutCommand(
         {
           type: 'renameTab',
@@ -106,9 +109,12 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
         { type: 'createTerminalTab', workspace: LOCAL_WS, tabId: ghostTabId, leafId: ghostLeafId },
         [LOCAL_HOST]
       )
-      const fp1 = failHarness.store.runDurableMutation(() => {
-        throw new Error('injected_mid_batch_apply_throw')
-      })
+      const fp1 = failHarness.store.runDurableMutation(
+        () => {
+          throw new Error('injected_mid_batch_apply_throw')
+        },
+        { batchable: true }
+      )
 
       const prefixGate = failHarness.pauseWrite()
       failGate.finish.resolve()
@@ -364,38 +370,37 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
     }
   })
 
-  it('rolls back an earlier writeRestorable layout edit when a setWorkspaceSession-rollback mutation follows in the same failed batch', async () => {
+  it('isolates a setWorkspaceSession-rollback mutation as a solo barrier so an earlier writeRestorable layout edit unwinds cleanly', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
+      // Case 1: single failed write — renameTab rejects and rolls back; barrier edit commits alone (matches 1-at-a-time).
       const harness = await createAdversarialHarness()
-      const before = snapshotAll(harness)
 
       // Exact rollback pattern in commitWorkspaceSessionEdit (worktree-terminal-stop.ts:139)
       // and RuntimeLegacyWorkerTerminalRecoveryPersistence.
-      const runClonedSessionEdit = () =>
-        harness.store.runDurableMutation(() => {
-          const original = cloneWorkspaceSessionState(
-            harness.store.getWorkspaceSession(REMOTE_HOST)
-          )
+      const runClonedSessionEdit = (target: Awaited<ReturnType<typeof createAdversarialHarness>>) =>
+        target.store.runDurableMutation(() => {
+          const original = cloneWorkspaceSessionState(target.store.getWorkspaceSession(REMOTE_HOST))
           const next = { ...original, activeTabId: 'transient-active' }
-          harness.store.setWorkspaceSession(next, REMOTE_HOST)
-          const staged = cloneWorkspaceSessionState(harness.store.getWorkspaceSession(REMOTE_HOST))
+          target.store.setWorkspaceSession(next, REMOTE_HOST)
+          const staged = cloneWorkspaceSessionState(target.store.getWorkspaceSession(REMOTE_HOST))
           return {
             value: undefined,
             rollback: () => {
-              const current = harness.store.getWorkspaceSession(REMOTE_HOST)
+              const current = target.store.getWorkspaceSession(REMOTE_HOST)
               const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(
                 original,
                 staged,
                 current
               )
               if (rolledBack !== current) {
-                harness.store.setWorkspaceSession(rolledBack, REMOTE_HOST)
+                target.store.setWorkspaceSession(rolledBack, REMOTE_HOST)
               }
             }
           }
         })
 
+      const capturesBefore = harness.authority.captures.length
       harness.authority.failNextWrite()
       const [renameRes, editRes] = await Promise.allSettled([
         harness.store.applyLayoutCommand(
@@ -408,12 +413,39 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
           },
           [REMOTE_HOST]
         ),
-        runClonedSessionEdit()
+        runClonedSessionEdit(harness)
       ])
 
       expect(renameRes.status).toBe('rejected')
-      expect(editRes.status).toBe('rejected')
-      expect(snapshotAll(harness)).toEqual(before)
+      expect(editRes.status).toBe('fulfilled')
+      expect(harness.authority.captures.length - capturesBefore).toBe(2)
+      expect(
+        harness.store
+          .getWorkspaceSession(REMOTE_HOST)
+          .tabsByWorktree[REMOTE_WS]?.find((t) => t.id === harness.seedTabs.remoteTab1.tabId)
+          ?.customTitle
+      ).toBeNull()
+
+      // Case 2: all writes fail — both reject and unwind to exact pre-call snapshot.
+      const allFail = await createAdversarialHarness()
+      const beforeAllFail = snapshotAll(allFail)
+      allFail.authority.setFailAllWrites(true)
+      const [r1, r2] = await Promise.allSettled([
+        allFail.store.applyLayoutCommand(
+          {
+            type: 'renameTab',
+            workspace: REMOTE_WS,
+            tabId: allFail.seedTabs.remoteTab1.tabId,
+            kind: 'custom',
+            title: 'should-unwind'
+          },
+          [REMOTE_HOST]
+        ),
+        runClonedSessionEdit(allFail)
+      ])
+      expect(r1.status).toBe('rejected')
+      expect(r2.status).toBe('rejected')
+      expect(snapshotAll(allFail)).toEqual(beforeAllFail)
     } finally {
       errSpy.mockRestore()
     }
@@ -697,7 +729,7 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
     }
   })
 
-  it('unwinds rename + PTY bind + PTY unbind in one failed batch back to pre-batch memory, frames, and disk', async () => {
+  it('unwinds rename + PTY bind cleanly when followed by solo-barrier PTY unbind after a failed write', async () => {
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const harness = await createAdversarialHarness()
@@ -705,7 +737,7 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
       const before = snapshotAll(harness)
 
       harness.authority.failNextWrite()
-      const chain = await Promise.allSettled([
+      const [renameRes, bindRes, unbindRes] = await Promise.allSettled([
         harness.store.applyLayoutCommand(
           { type: 'renameTab', workspace: LOCAL_WS, tabId, kind: 'custom', title: 'before-bind' },
           [LOCAL_HOST]
@@ -719,7 +751,10 @@ describe('durable mutation group commit — adversarial rollback & isolation', (
           LOCAL_HOST
         )
       ])
-      expect(chain.every((r) => r.status === 'rejected')).toBe(true)
+      expect(renameRes.status).toBe('rejected')
+      expect(bindRes.status).toBe('rejected')
+      // retirePtyBinding is a solo barrier: it runs after batch 1 rolls back and succeeds as already unbound.
+      expect(unbindRes.status).toBe('fulfilled')
       expect(snapshotAll(harness).memoryLocal).toEqual(before.memoryLocal)
       expect(snapshotAll(harness).diskLocal).toEqual(before.diskLocal)
       expect(
