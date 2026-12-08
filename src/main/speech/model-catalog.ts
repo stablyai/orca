@@ -32,7 +32,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     recommended: true
   },
   {
-    // Ahead of v2, which measures the same, so it wins the tie as the most accurate English pick.
+    // The lowest measured English WER, so it's the accuracy-first English pick.
     id: 'parakeet-unified-en-0.6b',
     label: 'Parakeet Unified EN',
     type: 'transducer',
