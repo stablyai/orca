@@ -5,7 +5,13 @@ import { readHostBots, updateBot } from './bot-catalog'
 import { publishBots } from './bot-catalog-snapshot'
 
 const { rpc } = vi.hoisted(() => ({
-  rpc: vi.fn<(_target: unknown, method: string, params?: unknown) => Promise<unknown>>()
+  rpc: vi.fn<
+    (
+      _target: unknown,
+      method: string,
+      params?: { updates: { name?: string; agent?: string } }
+    ) => Promise<unknown>
+  >()
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
 
@@ -19,9 +25,7 @@ it('shows the saved profile before overlapping bot edits finish', async () => {
     if (method === 'bots.list') {
       return { bots: [{ ...saved, name: 'Renamed' }] }
     }
-    return (params as { updates: { name?: string } }).updates.name
-      ? rename.promise
-      : profile.promise
+    return params?.updates.name ? rename.promise : profile.promise
   })
   publishBots([bot], undefined, 'local')
   const savingName = updateBot(bot, { name: 'Renamed' })
@@ -50,7 +54,7 @@ it('orders profile edits with an agent switch that clears the profile', async ()
     if (method === 'bots.list') {
       return { bots: [changedAgent] }
     }
-    if ((params as { updates: { agent?: string } }).updates.agent) {
+    if (params?.updates.agent) {
       agentRequested.resolve()
       return agent.promise
     }
