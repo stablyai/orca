@@ -171,7 +171,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
       }
-      const membership = buildFolderMembership(store, ps.worktrees)
+      const membership = buildFolderMembership(store, ps.worktrees, runtime)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
       const summaries =
         folderKey !== undefined

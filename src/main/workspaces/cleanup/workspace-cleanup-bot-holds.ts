@@ -9,10 +9,17 @@ import {
   type WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import {
+  hasManualNonBotParent,
+  isHandedOverWorkspace,
+  isLocalBotOwnerCreated,
+  isWorktreeUnderBotHome,
+  readLocalWorktreeMeta
+} from './workspace-cleanup-bot-ownership'
 import {
   hasBotOrchestrationHold,
   type BotOrchestrationSnapshot,
@@ -38,6 +45,7 @@ export {
   normalizePathForContainment,
   parseGitHubPrUrl
 } from './workspace-cleanup-bot-review-holds'
+export { isHandedOverWorkspace, isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
 
 export type BotItemsCleanupHolds =
   | { status: 'absent' }
@@ -68,12 +76,6 @@ const LOSSY_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'ssh-disconnected'
 ])
 
-function readLocalWorktreeMeta(store: RuntimeStore, worktreeId: string) {
-  return store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    : store.getWorktreeMeta(worktreeId)
-}
-
 /** Cheap pre-Git check: whether a summary could possibly be a dedicated bot worktree or carry bot holds. */
 export function isPotentialBotSummary(args: {
   summary: RuntimeWorktreePsSummary
@@ -82,6 +84,7 @@ export function isPotentialBotSummary(args: {
   automationIndex: BotAutomationIndex
   orchestrationByWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence> | null
   orchestrationUnverified: boolean
+  ownInstallationId?: string
 }): boolean {
   const { summary, store, botHomeKeys, automationIndex, orchestrationByWorktreeId } = args
   if (
@@ -91,68 +94,16 @@ export function isPotentialBotSummary(args: {
     return true
   }
   const meta = readLocalWorktreeMeta(store, summary.worktreeId)
+  const ownInstallationId =
+    args.ownInstallationId ?? knownHostInstallationId(getCanonicalUserDataPath())
   if (
-    meta?.botOwner?.how === 'created' ||
+    isLocalBotOwnerCreated(meta, ownInstallationId) ||
     (meta?.automationProvenance &&
       automationIndex.automationsById.get(meta.automationProvenance.automationId)?.bot)
   ) {
     return true
   }
   return isWorktreeUnderBotHome(summary, store, botHomeKeys)
-}
-
-/** True when the worktree's lineage chain sits under a bot home (not a plain human worktree). */
-export function isWorktreeUnderBotHome(
-  summary: Pick<
-    RuntimeWorktreePsSummary,
-    'worktreeId' | 'parentWorktreeId' | 'workspaceLineage' | 'crossStoreParent'
-  >,
-  store: RuntimeStore,
-  botHomeKeys: ReadonlySet<string>
-): boolean {
-  if (summary.crossStoreParent?.parent.botOwned) {
-    return true
-  }
-  if (botHomeKeys.size === 0) {
-    return false
-  }
-  const folderEdges = store.getAllWorkspaceLineage?.() ?? {}
-  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
-  const seen = new Set<string>()
-  let currentId: string | null = summary.worktreeId
-  for (let depth = 0; currentId !== null && !seen.has(currentId) && depth < 32; depth++) {
-    seen.add(currentId)
-    const folderKey =
-      currentId === summary.worktreeId
-        ? (summary.workspaceLineage?.parentWorkspaceKey ??
-          folderEdges[worktreeWorkspaceKey(currentId)]?.parentWorkspaceKey)
-        : folderEdges[worktreeWorkspaceKey(currentId)]?.parentWorkspaceKey
-    if (folderKey && botHomeKeys.has(folderKey)) {
-      return true
-    }
-    const edge = parentEdges[currentId]
-    currentId =
-      currentId === summary.worktreeId
-        ? (summary.parentWorktreeId ?? edge?.parentWorktreeId ?? null)
-        : (edge?.parentWorktreeId ?? null)
-  }
-  return false
-}
-
-/** True when a worktree was explicitly handed over from human work rather than created by a bot. */
-export function isHandedOverWorkspace(
-  summary: Pick<RuntimeWorktreePsSummary, 'worktreeId' | 'crossStoreParent'>,
-  store: RuntimeStore,
-  meta = readLocalWorktreeMeta(store, summary.worktreeId)
-): boolean {
-  if (
-    meta?.botOwner?.how === 'handed-over' ||
-    summary.crossStoreParent?.capture.source === 'bot-hand-over'
-  ) {
-    return true
-  }
-  const edge = store.getAllWorkspaceLineage?.()[worktreeWorkspaceKey(summary.worktreeId)]
-  return edge?.capture.source === 'bot-hand-over'
 }
 
 function isLosslessBotGitState(
@@ -205,6 +156,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
   isSharedFolderMember: boolean
+  ownInstallationId?: string
   now?: number
   readPrVerifiedAt?: (
     repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
@@ -212,31 +164,21 @@ export function evaluateBotWorkspaceEvidence(args: {
     prNumber: number
   ) => number | undefined
 }): BotWorkspaceEvaluationResult {
-  const {
-    summary,
-    repo,
-    store,
-    input,
-    prCache,
-    botHomeKeys,
-    automationIndex,
-    orchestrationSnapshot,
-    botItemsHolds,
-    heldFileWorktreeIds,
-    isSharedFolderMember
-  } = args
-
+  const { summary, repo, store, input, prCache, automationIndex, botItemsHolds } = args
   const blockers: WorkspaceCleanupBlocker[] = []
   const meta = readLocalWorktreeMeta(store, summary.worktreeId)
   const orch =
-    orchestrationSnapshot.status === 'ok'
-      ? orchestrationSnapshot.byWorktreeId.get(summary.worktreeId)
+    args.orchestrationSnapshot.status === 'ok'
+      ? args.orchestrationSnapshot.byWorktreeId.get(summary.worktreeId)
       : undefined
-  const underBotHome = isWorktreeUnderBotHome(summary, store, botHomeKeys)
+  const underBotHome = isWorktreeUnderBotHome(summary, store, args.botHomeKeys)
   const handedOver = isHandedOverWorkspace(summary, store, meta)
-  const hasBotOwnerCreated = meta?.botOwner?.how === 'created'
+  const ownInstallationId =
+    args.ownInstallationId ?? knownHostInstallationId(getCanonicalUserDataPath())
+  const hasAnyBotOwnerCreated = meta?.botOwner?.how === 'created'
+  const hasLocalBotOwnerCreated = isLocalBotOwnerCreated(meta, ownInstallationId)
 
-  if (orchestrationSnapshot.status === 'unverified' || botItemsHolds.status === 'unverified') {
+  if (args.orchestrationSnapshot.status === 'unverified' || botItemsHolds.status === 'unverified') {
     blockers.push('bot-storage-unverified')
   }
 
@@ -244,7 +186,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   const provenance = meta?.automationProvenance
   if (provenance) {
     if (provenance.origin === 'client') {
-      if (underBotHome || hasBotOwnerCreated) {
+      if (underBotHome || hasAnyBotOwnerCreated) {
         blockers.push('bot-storage-unverified')
       }
     } else {
@@ -253,7 +195,7 @@ export function evaluateBotWorkspaceEvidence(args: {
       const isBotAutomation = Boolean(automation?.bot)
       const runFinished =
         run !== undefined && isFinalAutomationRunStatus(run.status) && !run.terminalPtyId
-      if (!runFinished && (isBotAutomation || underBotHome || hasBotOwnerCreated)) {
+      if (!runFinished && (isBotAutomation || underBotHome || hasAnyBotOwnerCreated)) {
         blockers.push('bot-work-active')
       }
       if (isBotAutomation && automation?.workspaceMode === 'new_per_run' && runFinished) {
@@ -279,7 +221,7 @@ export function evaluateBotWorkspaceEvidence(args: {
     if (heldByDispatch || heldByPr || heldByAutomation) {
       blockers.push('bot-work-active')
     }
-    if (heldFileWorktreeIds.has(summary.worktreeId)) {
+    if (args.heldFileWorktreeIds.has(summary.worktreeId)) {
       blockers.push('bot-workspace-shared')
     }
   }
@@ -303,7 +245,11 @@ export function evaluateBotWorkspaceEvidence(args: {
     blockers.push('open-pr')
   }
 
-  const createdByBotOwner = hasBotOwnerCreated && !orch?.hasActiveOrRetainedWorker
+  const createdByBotOwner =
+    hasLocalBotOwnerCreated &&
+    !orch?.hasRemoteCoordinatorDispatch &&
+    !orch?.hasActiveOrRetainedWorker &&
+    !hasManualNonBotParent(summary, store, underBotHome)
   const createdByLocalBotWorker =
     orch !== undefined &&
     !orch.hasRemoteCoordinatorDispatch &&
@@ -315,7 +261,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   const hasCrossStoreNonBotParent =
     summary.crossStoreParent !== undefined && !summary.crossStoreParent.parent.botOwned
   const hasDedicatedBotProvenance =
-    !isSharedFolderMember &&
+    !args.isSharedFolderMember &&
     !handedOver &&
     !hasCrossStoreNonBotParent &&
     (createdByBotOwner || createdByLocalBotWorker || finishedDedicatedBotAutomation)

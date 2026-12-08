@@ -79,7 +79,8 @@ export function queryBotOrchestrationRows(
               (${WORKER_DISPATCH_WORKTREE_EXPR}) AS worktree_id
          FROM json_each(?) AS target
          CROSS JOIN worker_dispatches AS w
-           ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value`
+           ON (${WORKER_DISPATCH_WORKTREE_EXPR}) = target.value
+        WHERE NOT EXISTS (SELECT 1 FROM federated_dispatches fd WHERE fd.dispatch_id = w.dispatch_id)`
     )
     .all(worktreeJson) as LocalDispatchRow[]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.

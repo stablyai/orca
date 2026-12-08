@@ -224,7 +224,11 @@ function aggregateBotOrchestrationRows(
     if (isRemote) {
       entry.hasRemoteCoordinatorDispatch = true
     }
-    const createdEffect = readCreatedWorktreeEffect(row.effects, row.worktree_id)
+    const needsCreatedEffect =
+      !isRemote || (!terminalOwners.has(row.dispatch_id) && row.stage !== 'released')
+    const createdEffect = needsCreatedEffect
+      ? readCreatedWorktreeEffect(row.effects, row.worktree_id)
+      : null
     const meta = raw.dispatchMetaById.get(row.dispatch_id)
     const startedAt =
       !isRemote && createdEffect
@@ -258,11 +262,10 @@ function aggregateBotOrchestrationRows(
     const handedOff = handedOffDispatches.has(row.dispatch_id)
     const dispatchHeld =
       heldDispatches.has(row.dispatch_id) ||
-      (isRemote && !SETTLED_STATE_SET.has(row.state)) ||
+      !SETTLED_STATE_SET.has(row.state) ||
       (!terminalOwners.has(row.dispatch_id) &&
-        ((!handedOff &&
-          (row.terminal_handle !== null || (createdEffect !== null && row.stage !== 'released'))) ||
-          !SETTLED_STATE_SET.has(row.state))) ||
+        !handedOff &&
+        (row.terminal_handle !== null || (createdEffect !== null && row.stage !== 'released'))) ||
       (meta !== undefined && !SETTLED_DISPATCH_CONTEXT_STATUSES.has(meta.status))
     entry.unsettledDispatch ||= dispatchHeld
     entry.handles.add(`dispatch:${row.dispatch_id}`)

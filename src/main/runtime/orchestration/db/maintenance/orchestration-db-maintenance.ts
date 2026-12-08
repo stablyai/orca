@@ -7,6 +7,11 @@ import {
 import type { RunPartyLiveness } from './settled-run-retirement'
 import { removeConversionLeftovers } from './orchestration-db-incremental-conversion'
 
+export type BotItemDispatchHoldsReader = {
+  readHeldDispatches(dispatchIds: readonly string[]): Promise<ReadonlySet<string> | 'unverified'>
+  writeRevision?: () => number
+}
+
 const MINUTE = 60_000
 const STARTUP_SHRINK_DELAY_MS = 10_000
 const PRUNE_INTERVAL_MS = 60 * MINUTE
@@ -56,7 +61,8 @@ export class OrchestrationDbMaintenance {
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
     private readonly filename?: string,
-    sharedCheckpoints?: OrchestrationCheckpointThread
+    sharedCheckpoints?: OrchestrationCheckpointThread,
+    private readonly botItemDispatchHolds?: () => BotItemDispatchHoldsReader | undefined
   ) {
     if (sharedCheckpoints) {
       this.checkpoints = sharedCheckpoints
@@ -186,8 +192,13 @@ export class OrchestrationDbMaintenance {
   private async retireSettledRuns(): Promise<boolean> {
     const [
       { deleteExpiredOrchestrationRows, EXPIRED_ROW_SWEEPS, listRetiredRunCandidates },
-      { retireSettledRun }
-    ] = await Promise.all([import('./settled-run-retention'), import('./settled-run-retirement')])
+      { retireSettledRun },
+      { isRunShellRetired }
+    ] = await Promise.all([
+      import('./settled-run-retention'),
+      import('./settled-run-retirement'),
+      import('./settled-run-retirement-scan')
+    ])
     if (this.stopped.signal.aborted) {
       return false
     }
@@ -199,7 +210,44 @@ export class OrchestrationDbMaintenance {
         return false
       }
       for (const runId of page.candidates) {
-        const steps = retireSettledRun(db, runId, this.runPartyLiveness)
+        const holdsReader = this.botItemDispatchHolds?.()
+        let runLiveness = this.runPartyLiveness
+        if (holdsReader) {
+          const dispatchIds = await this.slice(() =>
+            isRunShellRetired(db.db, runId)
+              ? db.db
+                  .prepare('SELECT id FROM dispatch_contexts WHERE run_id = ?1')
+                  .all(runId)
+                  .map((row) => String(row.id))
+              : null
+          )
+          if (dispatchIds === undefined) {
+            return false
+          }
+          if (dispatchIds === null) {
+            continue
+          }
+          if (dispatchIds.length > 0) {
+            const revBefore = holdsReader.writeRevision?.()
+            const held = await holdsReader.readHeldDispatches(dispatchIds)
+            if (this.stopped.signal.aborted) {
+              return false
+            }
+            if (held === 'unverified' || held.size > 0) {
+              continue
+            }
+            const changed =
+              revBefore !== undefined
+                ? () => holdsReader.writeRevision?.() !== revBefore
+                : undefined
+            runLiveness = {
+              ...this.runPartyLiveness,
+              isHeldDispatch: (id) => held.has(id) || Boolean(changed?.()),
+              hasExternalHoldChange: changed
+            }
+          }
+        }
+        const steps = retireSettledRun(db, runId, runLiveness)
         for (let done = false; !done;) {
           const step = await this.slice(() => {
             try {

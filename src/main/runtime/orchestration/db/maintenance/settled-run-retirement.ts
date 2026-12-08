@@ -108,6 +108,10 @@ export type RunPartyLiveness = {
   isLivePane(paneKey: string): boolean
   /** Mailboxes a reader is blocked on, in memory, so every page can ask; there are few at a time. */
   waitedMailboxes(): Iterable<string>
+  /** True when another store (e.g. open/owed bot items) still holds this dispatch. */
+  isHeldDispatch?: (dispatchId: string) => boolean
+  /** True when external hold state changed mid-retirement, aborting the Run cleanly. */
+  hasExternalHoldChange?: () => boolean
 }
 
 function isLiveRunParty(party: string, liveness: RunPartyLiveness): boolean {
@@ -136,7 +140,7 @@ export function* retireSettledRun(
   }
   watchRetiringRun(orchestrationDb, runId)
   try {
-    const parties = yield* scanRetiredRunParties(orchestrationDb, runId)
+    const parties = yield* scanRetiredRunParties(orchestrationDb, runId, liveness.isHeldDispatch)
     if (!parties) {
       return false
     }
@@ -159,7 +163,11 @@ export function* retireSettledRun(
       yield
       const from = next
       const step = runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
-        if (anyPartySeenLive() || isRetiringRunWritten(orchestrationDb)) {
+        if (
+          anyPartySeenLive() ||
+          isRetiringRunWritten(orchestrationDb) ||
+          liveness.hasExternalHoldChange?.()
+        ) {
           return undefined
         }
         const watermark = readRemovedWorkWatermark(db)
@@ -210,16 +218,20 @@ export function* retireSettledRun(
           anyPartyLive() ||
           anyPartySeenLive() ||
           isRetiringRunWritten(orchestrationDb) ||
+          liveness.hasExternalHoldChange?.() ||
           !isRetiredRun(db, runId) ||
           runParties(orchestrationDb, runId).some((party) => !parties.has(party))
         ) {
           return undefined
         }
-        const watermark = readRemovedWorkWatermark(db)
         const dispatchIds = db
           .prepare(DISPATCH_IDS)
           .all(runId)
           .map((row) => String(row.id))
+        if (dispatchIds.some((id) => liveness.isHeldDispatch?.(id))) {
+          return undefined
+        }
+        const watermark = readRemovedWorkWatermark(db)
         for (const statement of RUN_DELETES) {
           db.prepare(statement).run(runId)
         }
