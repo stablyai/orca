@@ -73,7 +73,7 @@ export function beginProfileStateMaintenance(
     resumePreference()
     scheduleFullProfileSave(domains.scheduling)
     // Updates admitted while paused (or a retry it skipped) resume their routine save.
-    persistGithubCache(runtime, 'routine')
+    persistGithubCache(runtime)
   }
   // Maintenance may move the profile: the off-main cache save's connection closes first.
   const paused = drainGithubCacheWrites(runtime)

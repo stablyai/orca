@@ -1,6 +1,7 @@
 import {
   drainGithubCacheWrites,
   persistGithubCache,
+  saveGithubCacheNow,
   suspendGithubCachePersistence
 } from '../github-cache/github-cache-persistence'
 
@@ -22,7 +23,6 @@ type WriteFlushBarrierOperationsRuntime = Pick<
   | 'githubCachePersistenceDisabled'
   | 'githubCachePersistTimer'
   | 'githubCacheRetryDelayMs'
-  | 'githubCacheRows'
   | 'lastDurableWriteGeneration'
   | 'pendingProfileFlushes'
   | 'pendingProfileMaintenance'
@@ -83,7 +83,7 @@ export class WriteFlushBarrierOperations {
     } catch (err) {
       console.error('[active-view] Failed to flush preference:', err)
     }
-    persistGithubCache(runtime, 'routine')
+    persistGithubCache(runtime)
   }
 
   flushAsync(): Promise<void> {
@@ -119,7 +119,7 @@ export class WriteFlushBarrierOperations {
         await flushCurrentStateAsync(this, { final: true })
       })
       .finally(async () => {
-        // A rejected drain skips the final save, which would otherwise close the cache handle.
+        // A rejected drain skips the final save; no retry may outlive quit.
         suspendGithubCachePersistence(runtime)
         // The off-main save's connection must close before the profile can be moved.
         await drainGithubCacheWrites(runtime)
@@ -198,14 +198,12 @@ export async function flushCurrentStateAsync(
         await (final
           ? runtime.activeViewPreference.flushAsync()
           : runtime.activeViewPreference.flushPendingAsync(signal))
-        // Quit and explicit barriers save the cache now, after any off-main save; others may wait.
+        // Quit and explicit barriers save the cache now (off main, after any save in flight).
         if (final || requireInitialGenerationDurable) {
-          await drainGithubCacheWrites(runtime)
+          await saveGithubCacheNow(runtime)
+        } else {
+          persistGithubCache(runtime)
         }
-        persistGithubCache(
-          runtime,
-          final || requireInitialGenerationDurable ? 'barrier' : 'routine'
-        )
         if (final || runtime.profileMaintenancePending) {
           await runtime.profileStateAuthority?.drainBackups?.(true)
         }

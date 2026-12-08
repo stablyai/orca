@@ -9,7 +9,12 @@ vi.mock('./github-cache-database', async (importOriginal) => ({
   openGitHubCacheRows: openGitHubCacheRowsMock
 }))
 
-import { _internals, drainGithubCacheWrites, persistGithubCache } from './github-cache-persistence'
+import {
+  _internals,
+  drainGithubCacheWrites,
+  persistGithubCache,
+  saveGithubCacheNow
+} from './github-cache-persistence'
 import { GitHubCacheWriteError } from './github-cache-writer-client'
 
 type Runtime = Parameters<typeof persistGithubCache>[0]
@@ -25,7 +30,6 @@ function runtime(overrides: Partial<Runtime> = {}): Runtime {
     githubCachePersistedAt: Date.now() - INTERVAL_MS,
     githubCachePersistTimer: null,
     githubCacheRetryDelayMs: 0,
-    githubCacheRows: null,
     profileMaintenancePending: false,
     quitFlushStarted: false,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the routine save reads only state.githubCache.
@@ -66,7 +70,7 @@ describe('persistGithubCache routine saves', () => {
     writer.mockResolvedValue(undefined)
     const r = runtime()
 
-    persistGithubCache(r, 'routine')
+    persistGithubCache(r)
     await drainGithubCacheWrites(r)
 
     expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
@@ -85,9 +89,9 @@ describe('persistGithubCache routine saves', () => {
     writer.mockReturnValue(pending.promise)
     const r = runtime()
 
-    persistGithubCache(r, 'routine')
+    persistGithubCache(r)
     r.githubCacheDirty = true
-    persistGithubCache(r, 'routine')
+    persistGithubCache(r)
     expect(writer).toHaveBeenCalledTimes(1)
 
     let drained = false
@@ -110,7 +114,7 @@ describe('persistGithubCache routine saves', () => {
     writer.mockResolvedValueOnce(undefined)
     const r = runtime()
 
-    persistGithubCache(r, 'routine')
+    persistGithubCache(r)
     await drainGithubCacheWrites(r)
     expect(r.githubCacheDirty).toBe(true)
     expect(r.githubCacheLegacyFileHash).toBe('legacy-hash')
@@ -131,7 +135,7 @@ describe('persistGithubCache routine saves', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a BigInt makes JSON.stringify throw, the failure under test.
     cache.pr['o/r#1'] = { fetchedAt: 1n } as unknown as (typeof cache.pr)[string]
 
-    expect(() => persistGithubCache(r, 'routine')).not.toThrow()
+    expect(() => persistGithubCache(r)).not.toThrow()
     expect(writer).not.toHaveBeenCalled()
     expect(r.githubCacheDirty).toBe(true)
 
@@ -149,7 +153,7 @@ describe('persistGithubCache routine saves', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const r = runtime()
 
-    persistGithubCache(r, 'routine')
+    persistGithubCache(r)
     let drained = false
     const drain = drainGithubCacheWrites(r).then(() => {
       drained = true
@@ -167,7 +171,7 @@ describe('persistGithubCache routine saves', () => {
     writer.mockReturnValue(pending.promise)
     const r = runtime()
 
-    persistGithubCache(r, 'routine')
+    persistGithubCache(r)
     r.profileMaintenancePending = true
     pending.reject(new GitHubCacheWriteError('disk I/O error', false))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -175,5 +179,46 @@ describe('persistGithubCache routine saves', () => {
 
     expect(r.githubCacheDirty).toBe(true)
     expect(r.githubCachePersistTimer).toBeNull()
+  })
+
+  it('an explicit save waits for the save in flight, then commits off main', async () => {
+    const pending = deferred()
+    writer.mockReturnValueOnce(pending.promise).mockResolvedValue(undefined)
+    const r = runtime()
+    persistGithubCache(r)
+    r.githubCacheDirty = true
+
+    let saved = false
+    const save = saveGithubCacheNow(r).then(() => {
+      saved = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(writer).toHaveBeenCalledTimes(1)
+    expect(saved).toBe(false)
+
+    pending.resolve()
+    await save
+    expect(writer).toHaveBeenCalledTimes(2)
+    expect(writer.mock.lastCall?.[2]).toEqual({ busyTimeoutMs: 500, importedLegacyFileHash: null })
+    expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
+    expect(r.githubCacheDirty).toBe(false)
+  })
+
+  it('a failed explicit save retries unless the profile is fenced', async () => {
+    writer.mockRejectedValue(new GitHubCacheWriteError('database is locked', true))
+    const open = runtime()
+    await saveGithubCacheNow(open)
+    expect(open.githubCacheDirty).toBe(true)
+    expect(open.githubCachePersistTimer).not.toBeNull()
+
+    const quitting = runtime({ quitFlushStarted: true })
+    await saveGithubCacheNow(quitting)
+    expect(quitting.githubCacheDirty).toBe(true)
+    expect(quitting.githubCachePersistTimer).toBeNull()
+  })
+
+  it('an explicit save with nothing dirty writes nothing', async () => {
+    await saveGithubCacheNow(runtime({ githubCacheDirty: false }))
+    expect(writer).not.toHaveBeenCalled()
   })
 })

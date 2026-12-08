@@ -22,7 +22,7 @@ vi.mock('../telemetry/client', () => ({ track: vi.fn() }))
 
 const { probe } = vi.hoisted(() => ({ probe: { saveInFlight: false, openedDuringSave: false } }))
 
-// Records a main-thread open of the cache (a barrier's write) while the off-main save is in flight.
+// Records any open of the cache (a second save's) while the held save is in flight.
 vi.mock('./loading-store/github-cache/github-cache-database', async (importOriginal) => {
   const actual = await importOriginal<typeof GitHubCacheDatabase>()
   return {
@@ -47,9 +47,17 @@ async function openStoreWithSaveInFlight() {
   const { Store } = await import('./loading-store/store')
   const { initDataPath } = await import('./loading-store/user-data-path')
   const { _internals } = await import('./loading-store/github-cache/github-cache-persistence')
+  // Under Vitest the client commits in-process (the setup file sets its inline flag).
+  const { writeGitHubCacheRowsOffMain: commit } =
+    await import('./loading-store/github-cache/github-cache-writer-client')
   initDataPath()
   let finishSave!: () => void
-  const writer = vi.fn(() => {
+  // The first save is held in flight; later ones (a flush's own save) commit for real.
+  const writer = vi.fn((...args: Parameters<typeof commit>) => {
+    if (writer.mock.calls.length > 1) {
+      probe.openedDuringSave ||= probe.saveInFlight
+      return commit(...args)
+    }
     probe.saveInFlight = true
     return new Promise<void>((resolve) => {
       finishSave = () => {
@@ -66,7 +74,7 @@ async function openStoreWithSaveInFlight() {
   store.setGitHubCache({ pr: { 'o/r#1': entry(1) }, issue: {} })
   expect(writer).toHaveBeenCalledTimes(1)
   store.setGitHubCache({ pr: { 'o/r#1': entry(2) }, issue: {} })
-  return { Store, store, finishSave: () => finishSave() }
+  return { Store, store, writer, finishSave: () => finishSave() }
 }
 
 type SaveInFlight = Awaited<ReturnType<typeof openStoreWithSaveInFlight>>
@@ -122,19 +130,22 @@ describe('GitHub cache barriers with an off-main save in flight', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
-  it('an explicit flush waits for the save, then commits the newer cache', async () => {
+  it('an explicit flush waits for the save, then commits the newer cache off main', async () => {
     const saving = await openStoreWithSaveInFlight()
 
     expect(await ranBesideSave(saving, saving.store.flushPendingOrThrowAsync())).toBe(false)
+    expect(saving.writer).toHaveBeenCalledTimes(2)
+    expect(saving.writer.mock.lastCall?.[2]).toMatchObject({ busyTimeoutMs: 500 })
 
     const reopened = createSqliteTestStore(saving.Store)
     expect(reopened.getGitHubCache().pr['o/r#1']).toEqual({ fetchedAt: 2 })
   })
 
-  it('the quit flush waits for the save before its own write', async () => {
+  it('the quit flush waits for the save, then saves off main', async () => {
     const saving = await openStoreWithSaveInFlight()
 
     expect(await ranBesideSave(saving, saving.store.flushFinalOrThrowAsync())).toBe(false)
+    expect(saving.writer).toHaveBeenCalledTimes(2)
   })
 
   it('a quit whose final flush is skipped still waits for the save', async () => {
