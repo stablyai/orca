@@ -22,6 +22,7 @@ import {
   resolveReleaseApiToken
 } from '../../updater/releases/updater-release-api-token'
 import { registerGitHubReleaseApiAuthHooks } from './github-release-fetch'
+import { retainRateLimitProbeSpending } from './rate-limit-probe-spending'
 
 // GET /rate_limit is quota-exempt; caching avoids a subprocess per refresh.
 const RATE_LIMIT_CACHE_TTL_MS = 30_000
@@ -321,6 +322,7 @@ export async function getRateLimit(options?: { force?: boolean }): Promise<GetRa
 }
 
 async function fetchRateLimitSnapshot(): Promise<GetRateLimitResult> {
+  const beforeProbe = cached
   try {
     // Pin the shared native snapshot against ambient GH_HOST redirection.
     const stdout = await runRateLimitProbe(NATIVE_PROBE_PRIORITY, { host: 'github.com' })
@@ -331,6 +333,7 @@ async function fetchRateLimitSnapshot(): Promise<GetRateLimitResult> {
       graphql: parseBucket(parsed.resources?.graphql),
       fetchedAt: Date.now()
     }
+    retainRateLimitProbeSpending(snapshot, beforeProbe, cached)
     cached = snapshot
     probeFailure = null
     return { ok: true, snapshot }
