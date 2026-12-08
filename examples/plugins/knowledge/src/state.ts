@@ -15,6 +15,7 @@ export type FileRow = {
   id: string
   hash: string
   path: string
+  title: string
 }
 export const context = atom<KnowledgeContext | null>(null)
 export const folder = atom('')
@@ -23,6 +24,8 @@ export const writes = atom(true)
 export const query = atom('')
 export const section = atom('section', 'browse', { persist: 'workspace' })
 export const error = atom<string | null>(null)
+export const notice = atom<string | null>(null)
+export const incomplete = atom(false)
 export const busy = atom(false)
 export const files = atom<FileRow[]>([])
 export const selectedFile = atom('')
@@ -30,6 +33,7 @@ export const expandedFolders = atom<string[]>([])
 export const nextOffset = atom<number | null>(null)
 export const snapshot = atom<string | null>(null)
 export const total = atom(0)
+let listedQuery = ''
 let sequence = 0
 let requestSequence = 0
 let pendingConfiguration: { key: string; requestId: string } | null = null
@@ -70,6 +74,9 @@ export async function refresh(): Promise<void> {
   set(files, [])
   set(selectedFile, '')
   set(error, null)
+  set(notice, null)
+  set(incomplete, false)
+  listedQuery = ''
   set(busy, true)
   try {
     if (!host.has('knowledge.context')) {
@@ -151,24 +158,44 @@ export async function browse(append = false, current = sequence): Promise<void> 
   if (!selected?.bot || selected.binding?.state !== 'ready') {
     return
   }
+  const botId = selected.bot.id
   const request = ++requestSequence
   set(busy, true)
   set(error, null)
   try {
     const term = read(query).trim()
-    const offset = append ? (read(nextOffset) ?? 0) : 0
-    const result = object(
-      await host.call('knowledge.query', {
-        botId: selected.bot.id,
+    let replace = !append || term !== listedQuery
+    let updated = false
+    const load = (offset: number, observedSnapshot?: string) =>
+      host.call('knowledge.query', {
+        botId,
         query: {
           operation: term ? 'grep' : 'records',
           ...(term ? { query: term } : {}),
-          limit: 20,
+          limit: 50,
           offset,
-          ...(append && read(snapshot) ? { snapshot: read(snapshot)! } : {})
+          ...(observedSnapshot ? { snapshot: observedSnapshot } : {})
         }
       })
-    )
+    let response: unknown
+    try {
+      response = await load(
+        replace ? 0 : (read(nextOffset) ?? 0),
+        replace ? undefined : (read(snapshot) ?? undefined)
+      )
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason)
+      if (replace || !message.includes('Knowledge catalog snapshot changed; restart paging')) {
+        throw reason
+      }
+      if (current !== sequence || request !== requestSequence) {
+        return
+      }
+      replace = true
+      updated = true
+      response = await load(0)
+    }
+    const result = object(response)
     if (current !== sequence || request !== requestSequence) {
       return
     }
@@ -180,31 +207,31 @@ export async function browse(append = false, current = sequence): Promise<void> 
       return {
         id: text(item.id),
         hash: text(item.hash),
-        path: text(item.path)
+        path: text(item.path),
+        title: text(item.title)
       }
     })
-    set(files, append ? [...read(files), ...rows] : rows)
-    if (!append) {
-      set(expandedFolders, [
-        ...new Set(
-          rows.flatMap((item) =>
-            item.path.includes('/') ? [`folder:/${item.path.split('/')[0]}`] : []
-          )
-        )
+    const roots = (items: FileRow[]) =>
+      items.flatMap((item) =>
+        item.path.includes('/') ? [`folder:/${item.path.split('/')[0]}`] : []
+      )
+    const previousRoots = new Set(roots(read(files)))
+    set(files, replace ? rows : [...read(files), ...rows])
+    listedQuery = term
+    set(notice, updated ? 'Knowledge changed. The file list has been refreshed.' : null)
+    set(expandedFolders, [
+      ...new Set([
+        ...read(expandedFolders),
+        ...roots(rows).filter((key) => !previousRoots.has(key))
       ])
-    }
+    ])
     set(nextOffset, result.nextOffset === null ? null : number(result.nextOffset))
     set(snapshot, text(result.snapshot))
     set(total, number(result.total))
-    if (!append) {
+    if (replace && !rows.some((item) => item.id === read(selectedFile))) {
       set(selectedFile, '')
     }
-    if (object(result.coverage).complete !== true) {
-      set(
-        error,
-        'Some files are invalid or withheld. Review the folder’s validation issues before relying on a search miss.'
-      )
-    }
+    set(incomplete, object(result.coverage).complete !== true)
   } catch (reason) {
     if (current === sequence && request === requestSequence) {
       fail(reason)

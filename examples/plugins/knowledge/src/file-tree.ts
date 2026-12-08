@@ -7,6 +7,8 @@ export function knowledgeFileTree(files: FileRow[]): TreeItem[] {
   for (const file of files) {
     const parts = file.path.split('/')
     const name = parts.pop() ?? file.path
+    const label =
+      file.title.trim().replace(/\s+/g, ' ') || name.replace(/\.md$/i, '').replace(/[-_]/g, ' ')
     let children = root
     let path = ''
     for (const part of parts) {
@@ -19,7 +21,7 @@ export function knowledgeFileTree(files: FileRow[]): TreeItem[] {
       }
       children = folder.children
     }
-    children.push({ key: file.id, label: name })
+    children.push({ key: file.id, label })
   }
   const sort = (items: readonly TreeItem[]): TreeItem[] =>
     [...items]

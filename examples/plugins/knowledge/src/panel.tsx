@@ -28,6 +28,8 @@ import {
   files,
   folder,
   nextOffset,
+  notice,
+  incomplete,
   query,
   selectedFile,
   expandedFolders,
@@ -133,6 +135,19 @@ function Browse() {
           disabled={read(busy)}
         />
       </Row>
+      {read(notice) ? (
+        <Text muted size="xs">
+          {read(notice)}
+        </Text>
+      ) : null}
+      {read(incomplete) ? (
+        <Callout tone="warning" title="Some records need attention" icon="warning">
+          <Text>
+            Some files are invalid or withheld. Review the folder’s validation issues before relying
+            on a search miss.
+          </Text>
+        </Callout>
+      ) : null}
       <Text muted size="xs">
         {read(files).length} of {read(total)} records · opens read-only in the main pane
       </Text>
@@ -182,7 +197,11 @@ export default function Panel() {
         </Text>
       ) : null}
       {read(error) ? (
-        <Callout tone="danger" title="Knowledge unavailable" icon="warning">
+        <Callout
+          tone="danger"
+          title={read(files).length ? 'Couldn’t complete that action' : 'Knowledge unavailable'}
+          icon="warning"
+        >
           <Text>{read(error)}</Text>
         </Callout>
       ) : null}

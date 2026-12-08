@@ -32,7 +32,7 @@ const records = {
     {
       id: 'garden-preference',
       title: 'The Seedling demo uses short answers',
-      path: 'claims/seedling-preference.md',
+      path: 'claims/0702c39a-379c-4907-bac3-0f242960fc1e.md',
       revision: 1,
       hash: '0123456789abcdef',
       kind: 'claim',
