@@ -62,6 +62,8 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        * so older builds' payloads still validate.
        */
       bridge_projects: countBucketSchema.optional(),
+      /** Stage 2 auto-move for this run; a percent rollout says whether it reaches this install. */
+      wsl_move_auto_move: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
       bridge_projects_wsl1: countBucketSchema.optional(),
       bridge_projects_wsl2: countBucketSchema.optional(),
       bridge_projects_move_none: countBucketSchema.optional(),

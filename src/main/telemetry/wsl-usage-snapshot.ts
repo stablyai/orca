@@ -9,6 +9,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-h
 import { isDrvfsLinuxPath, parseWslUncPath } from '../../shared/file-access/wsl-paths'
 import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
+import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
@@ -52,6 +53,7 @@ export type WslUsageSnapshotInput = {
   wslHostsMovedProjects?: WslHostsMovedProjects | null
   /** The move orchestrator's records; null or absent while it isn't running. */
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
+  autoMoveState?: WslMoveAutoMoveState
 }
 
 /** `2.4.13.0` → `2.4`; anything else is dropped rather than sent. */
@@ -143,6 +145,7 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.wslHostsMovedProjects
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }
       : {}),
+    ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
     ...countWslBridgeProjects(
       projects.flatMap((project) => (project.bridge && project.distro ? [project.distro] : [])),
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),

@@ -49,6 +49,7 @@ describe('wsl_usage_snapshot bridge projects', () => {
   it('counts bridge projects by WSL version and by their distro move state', () => {
     const props = buildWslUsageSnapshot({
       ...input,
+      autoMoveState: 'rollout_in',
       moveRecords: [
         record('Ubuntu', { kind: 'pending' }),
         record('Debian', { kind: 'parked', reason: 'declined', cause: 'not-asked' }),
@@ -57,6 +58,7 @@ describe('wsl_usage_snapshot bridge projects', () => {
       ]
     })
     expect(props).toMatchObject({
+      wsl_move_auto_move: 'rollout_in',
       bridge_projects: '6-20',
       bridge_projects_wsl1: '1',
       bridge_projects_wsl2: '2-5',
@@ -74,6 +76,9 @@ describe('wsl_usage_snapshot bridge projects', () => {
   it('leaves the move states out, not all none, while the orchestrator is not running', () => {
     const props = buildWslUsageSnapshot({ ...input, moveRecords: null })
     expect(props.bridge_projects).toBe('6-20')
+    expect(
+      wslUsageSnapshotSchema.safeParse({ ...props, wsl_move_auto_move: 'maybe' }).success
+    ).toBe(false)
     expect(Object.keys(props).filter((key) => key.startsWith('bridge_projects_move_'))).toEqual([])
   })
 })

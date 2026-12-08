@@ -27,6 +27,7 @@ import {
 import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/worktree-prune-guard'
 import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
+import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
@@ -196,7 +197,8 @@ export async function gatherWslUsageSnapshotInput(
     wslHostsGateState: wslHostsGateState(),
     wslHostsPolicy: wslHostsAppliedPolicyState(),
     wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
-    moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null
+    moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
+    autoMoveState: wslMoveAutoMoveState()
   }
 }
 
