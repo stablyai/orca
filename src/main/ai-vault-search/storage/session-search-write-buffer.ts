@@ -8,7 +8,7 @@ export class SessionSearchStagingBudget {
   bytes = 0
   retain(bytes: number): void {
     this.bytes += bytes
-    if (this.bytes > 8 * 1024 * 1024) {
+    if (this.bytes > 2 * 1024 * 1024) {
       for (const buffer of this.buffers) {
         buffer.spill()
       }
@@ -19,9 +19,12 @@ export class SessionSearchStagingBudget {
 /** Anonymous reads stay private until commit; large reads spill to a disposable SQLite file. */
 export class SessionSearchWriteBuffer {
   private readonly pending: TranscriptMessage[] = []
+  private pendingStart = 0
   private characters = 0
   private spilledCharacters = 0
+  private spilledAfterRowId = 0
   private residentBytes = 0
+  private draining = false
   private spilled: SyncDatabase | null = null
 
   constructor(
@@ -43,6 +46,14 @@ export class SessionSearchWriteBuffer {
     return this.spilled !== null
   }
 
+  get totalCharacters(): number {
+    return this.characters
+  }
+
+  get isEmpty(): boolean {
+    return this.spilled === null && this.pendingStart >= this.pending.length
+  }
+
   add(message: TranscriptMessage): void {
     message.text = ownRetainedString(message.text)
     this.pending.push(message)
@@ -53,7 +64,7 @@ export class SessionSearchWriteBuffer {
   }
 
   spill(): void {
-    if (!this.pending.length) {
+    if (this.draining || this.pendingStart >= this.pending.length) {
       return
     }
     if (!this.spilled) {
@@ -70,7 +81,8 @@ export class SessionSearchWriteBuffer {
       const insert = db.prepare(
         'INSERT INTO messages(role, text, ts, text_truncated) VALUES (?, ?, ?, ?)'
       )
-      for (const row of this.pending) {
+      for (let i = this.pendingStart; i < this.pending.length; i++) {
+        const row = this.pending[i]!
         insert.run(row.role, row.text, row.timestamp, row.textTruncated ? 1 : 0)
       }
       db.exec('COMMIT')
@@ -79,9 +91,67 @@ export class SessionSearchWriteBuffer {
       throw error
     }
     this.pending.length = 0
+    this.pendingStart = 0
     this.spilledCharacters = this.characters
     this.budget.bytes -= this.residentBytes
     this.residentBytes = 0
+  }
+
+  /** Drain at most maxChars of buffered or spilled rows so large anonymous commits stay bounded per tick. */
+  takeChunk(maxChars: number): TranscriptMessage[] {
+    this.draining = true
+    const chunk: TranscriptMessage[] = []
+    let chars = 0
+    while (this.spilled && (chunk.length === 0 || chars < maxChars)) {
+      const rows = this.spilled
+        .prepare(
+          'SELECT rowid, role, text, ts, text_truncated FROM messages WHERE rowid > ? ORDER BY rowid LIMIT 256'
+        )
+        .all(this.spilledAfterRowId)
+      if (rows.length === 0) {
+        this.spilled.close()
+        this.spilled = null
+        this.spilledAfterRowId = 0
+        break
+      }
+      for (const row of rows) {
+        if (
+          typeof row.rowid !== 'number' ||
+          (row.role !== 'user' && row.role !== 'assistant' && row.role !== 'tool') ||
+          typeof row.text !== 'string' ||
+          (row.ts !== null && typeof row.ts !== 'string') ||
+          (row.text_truncated !== 0 && row.text_truncated !== 1)
+        ) {
+          throw new Error('Invalid staged transcript message')
+        }
+        this.spilledAfterRowId = row.rowid
+        chunk.push({
+          role: row.role,
+          text: row.text,
+          timestamp: row.ts,
+          ...(row.text_truncated === 1 ? { textTruncated: true as const } : {})
+        })
+        chars += row.text.length
+        if (chars >= maxChars) {
+          return chunk
+        }
+      }
+    }
+    while (this.pendingStart < this.pending.length && (chunk.length === 0 || chars < maxChars)) {
+      const row = this.pending[this.pendingStart++]!
+      const bytes = row.text.length * 2 + 256
+      this.residentBytes = Math.max(0, this.residentBytes - bytes)
+      this.budget.bytes = Math.max(0, this.budget.bytes - bytes)
+      chunk.push(row)
+      chars += row.text.length
+    }
+    if (this.pendingStart >= this.pending.length) {
+      this.pending.length = 0
+      this.pendingStart = 0
+      this.budget.bytes = Math.max(0, this.budget.bytes - this.residentBytes)
+      this.residentBytes = 0
+    }
+    return chunk
   }
 
   *rows(): Generator<TranscriptMessage> {
@@ -117,8 +187,11 @@ export class SessionSearchWriteBuffer {
     this.budget.bytes -= this.residentBytes
     this.residentBytes = 0
     this.pending.length = 0
+    this.pendingStart = 0
     this.characters = 0
     this.spilledCharacters = 0
+    this.spilledAfterRowId = 0
+    this.draining = false
     const spilled = this.spilled
     this.spilled = null
     spilled?.close()

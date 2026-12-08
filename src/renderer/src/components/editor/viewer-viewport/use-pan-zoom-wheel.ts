@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react'
 import type React from 'react'
-import { useEffect } from 'react'
 import { getPinchZoomFactor, getWheelDeltaPixels } from './image-viewer-zoom'
 import {
+  type PanZoomInsets,
+  type PanZoomPoint,
   type PanZoomSize,
   type PanZoomView,
   containPanZoomView,
@@ -10,11 +12,74 @@ import {
   zoomViewAt
 } from '../../../../../shared/document-preview/pan-zoom-view'
 
+export type PanZoomCursor = 'zoom-in' | 'zoom-out' | 'grab' | 'grabbing'
+
+export type PanZoomViewport = {
+  canvas: HTMLDivElement | null
+  setCanvas: (canvas: HTMLDivElement | null) => void
+  canvasHandlers: Pick<
+    React.HTMLAttributes<HTMLDivElement>,
+    'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel' | 'onLostPointerCapture'
+  >
+  /** What a click or drag would do here; null when it does nothing. */
+  cursor: PanZoomCursor | null
+  /** Rendered pixels per content unit; 1 is actual size. */
+  scale: number
+  /** Zoom relative to fit (1 is fitted, <1 zoomed out, >1 zoomed in). */
+  zoom: number
+  offset: PanZoomPoint | null
+  isFitted: boolean
+  canZoomIn: boolean
+  canZoomOut: boolean
+  zoomBy: (factor: number) => void
+  fit: () => void
+  showActualSize: () => void
+}
+
 export type PanZoomGeometry = {
   content: PanZoomSize
   viewport: PanZoomSize
   fitScale: number
   contain: boolean
+  insets?: PanZoomInsets
+}
+
+/** Tracks whether Alt is held while a pan/zoom canvas is mounted, and clears on blur. */
+export function usePanZoomAltHeld(active: boolean): [boolean, (held: boolean) => void] {
+  const [altHeld, setAltHeld] = useState(false)
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    const onKey = (event: KeyboardEvent): void => setAltHeld(event.altKey)
+    const onBlur = (): void => setAltHeld(false)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('keyup', onKey, true)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('keyup', onKey, true)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [active])
+  return [altHeld, setAltHeld]
+}
+
+/** Tracks the canvas element's client dimensions via ResizeObserver. */
+export function usePanZoomViewportSize(canvas: HTMLDivElement | null): PanZoomSize | null {
+  const [viewport, setViewport] = useState<PanZoomSize | null>(null)
+  useEffect(() => {
+    if (!canvas) {
+      return
+    }
+    const observer = new ResizeObserver(() =>
+      setViewport({ width: canvas.clientWidth, height: canvas.clientHeight })
+    )
+    // observe() delivers the initial size, so no synchronous measure is needed.
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [canvas])
+  return viewport
 }
 
 // A pane resize can leave a contained view past the new edges.
@@ -22,11 +87,16 @@ export function settleView(view: PanZoomView, geometry: PanZoomGeometry): PanZoo
   return geometry.contain ? containPanZoomView(view, geometry) : view
 }
 
-/** Wheel pans and pinch (Ctrl+wheel) zooms at the cursor. */
+export function fittedPanZoomView(geometry: PanZoomGeometry): PanZoomView {
+  return settleView(getFittedPanZoomView(geometry.content), geometry)
+}
+
+/** Wheel pans and pinch (Ctrl+wheel) zooms at the cursor; with `metaZooms`, ⌘+wheel zooms too. */
 export function usePanZoomWheel(
   canvas: HTMLDivElement | null,
   geometry: PanZoomGeometry | null,
-  setManualView: React.Dispatch<React.SetStateAction<PanZoomView | null>>
+  setManualView: React.Dispatch<React.SetStateAction<PanZoomView | null>>,
+  metaZooms = false
 ): void {
   useEffect(() => {
     if (!canvas || !geometry) {
@@ -34,8 +104,9 @@ export function usePanZoomWheel(
     }
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault()
-      const fitted = getFittedPanZoomView(geometry.content)
-      if (event.ctrlKey) {
+      const fitted = fittedPanZoomView(geometry)
+      // Pinch arrives as Ctrl+wheel.
+      if (event.ctrlKey || (metaZooms && event.metaKey)) {
         const rect = canvas.getBoundingClientRect()
         const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
         setManualView((current) => {
@@ -61,12 +132,13 @@ export function usePanZoomWheel(
           delta,
           geometry.fitScale * from.zoom,
           geometry.content,
-          geometry.contain ? geometry.viewport : null
+          geometry.contain ? geometry.viewport : null,
+          geometry.insets
         )
       })
     }
     // Non-passive so pinch can cancel browser zoom.
     canvas.addEventListener('wheel', onWheel, { passive: false })
     return () => canvas.removeEventListener('wheel', onWheel)
-  }, [canvas, geometry, setManualView])
+  }, [canvas, geometry, metaZooms, setManualView])
 }

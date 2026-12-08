@@ -23,7 +23,9 @@ import type { BrowserLinkSelectionSubscriber } from './browser-link-reveal'
 import {
   isHttpLinkBackgroundOpen,
   openLocalHttpLinkTab,
-  prepareRemoteHttpLinkTab
+  prepareRemoteHttpLinkTab,
+  resolveHttpLinkBrowserPlacement,
+  showWorkspaceTabs
 } from './http-link-browser-placement'
 import type { HttpLinkBrowserTabState } from './http-link-browser-placement'
 import { resolveModifierRouting } from './http-link-modifier-routing'
@@ -32,22 +34,7 @@ import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { OpenHttpLinkOptions, WorkspaceHttpLinkBrowserOpener } from './http-link-destinations'
-
-function settleHttpLinkBrowserOpen(
-  opening: Promise<string | null | void>,
-  reveal: { dispose: () => void },
-  background: boolean,
-  onComplete?: OpenHttpLinkOptions['onBrowserOpenComplete']
-): void {
-  if (onComplete) {
-    void opening
-      .then((pageId) => onComplete({ pageId: pageId ?? null, background }))
-      .catch(showBrowserOpenFailure)
-      .finally(reveal.dispose)
-    return
-  }
-  void opening.catch(showBrowserOpenFailure).finally(reveal.dispose)
-}
+import { settleHttpLinkBrowserOpen } from './http-link-browser-completion'
 
 export type HttpLinkSourceOwner =
   | { kind: 'local' }
@@ -216,7 +203,13 @@ function executeHttpLink(
       (!effectiveSourceOwner && remoteRuntimeActive))
   ) {
     if (workspaceHttpLinkBrowserOpener && state) {
-      const fields = prepareRemoteHttpLinkTab(state, worktreeId)
+      const foreground = opts.linkContext?.foreground === true
+      const fields = foreground
+        ? resolveHttpLinkBrowserPlacement(state, worktreeId)
+        : prepareRemoteHttpLinkTab(state, worktreeId)
+      if (foreground) {
+        showWorkspaceTabs(state, worktreeId)
+      }
       const reveal = captureBrowserLinkReveal(
         () => storeAccessor?.() ?? state,
         storeSubscriber,
@@ -240,7 +233,7 @@ function executeHttpLink(
       settleHttpLinkBrowserOpen(
         opening,
         reveal,
-        opts.onBrowserOpenComplete ? isHttpLinkBackgroundOpen(state) : false,
+        !foreground && isHttpLinkBackgroundOpen(state),
         opts.onBrowserOpenComplete
       )
       return 'orca-browser'
@@ -291,20 +284,19 @@ function executeHttpLink(
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
-  if (!localhostRoute) {
+  if (localhostRoute) {
+    void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
+      if (opts.linkContext?.isCurrentRequest?.() !== false) {
+        void openSystemHttpLink(labeledUrl)
+      }
+    })
+  } else {
     // An OAuth page a host opened gets its loopback callback relayed first; a host's own loopback
     // URL then reaches this computer's browser through a forward.
     openAfterRemoteOAuthRelay(url, effectiveSourceOwner, (target) =>
       openOwnedSystemHttpLink(target, effectiveSourceOwner, worktreeId, openSystemHttpLink)
     )
-    return 'system-browser'
   }
-  void openLabeledLocalhostLink(url, localhostRoute, (labeledUrl) => {
-    if (opts.linkContext?.isCurrentRequest?.() === false) {
-      return
-    }
-    void openSystemHttpLink(labeledUrl)
-  })
   return 'system-browser'
 }
 

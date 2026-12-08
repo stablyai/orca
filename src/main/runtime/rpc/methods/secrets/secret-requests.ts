@@ -18,7 +18,7 @@ import {
   type SecretRequestStore
 } from '../../../secrets/secret-request-store'
 import { isCloudWorkspaceOrcad, readSessionEnvNames } from '../../../secrets/session-env-names'
-import { defineMethod, type RpcContext } from '../../core'
+import { defineMethod, type RpcContext, notShared } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { verifiedCallerTerminalHandle } from '../orchestration/turn-sender'
 
@@ -73,7 +73,7 @@ export function createSecretRequestMethods(deps: SecretRequestDeps = defaultDeps
   return [
     defineMethod({
       name: SECRETS_REQUEST_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: SecretsRequestParamsSchema,
       handler: async (params, ctx): Promise<SecretsRequestResult> => {
         const requests = store()
@@ -93,14 +93,14 @@ export function createSecretRequestMethods(deps: SecretRequestDeps = defaultDeps
     }),
     defineMethod({
       name: SECRETS_REQUEST_STATUS_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: SecretsRequestIdParamsSchema,
       handler: async (params): Promise<SecretsRequestStatusResult> =>
         store().status(params.requestId)
     }),
     defineMethod({
       name: SECRETS_TOUCH_REQUEST_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: SecretsRequestIdParamsSchema,
       handler: async (params, ctx): Promise<SecretsTouchRequestResult> => {
         requirePersonCaller(ctx)
@@ -109,7 +109,7 @@ export function createSecretRequestMethods(deps: SecretRequestDeps = defaultDeps
     }),
     defineMethod({
       name: SECRETS_RESOLVE_REQUEST_METHOD,
-      permission: 'workspace',
+      ...notShared('workspace'),
       params: SecretsResolveRequestParamsSchema,
       handler: async (params, ctx): Promise<SecretsResolveRequestResult> => {
         requirePersonCaller(ctx)

@@ -1,15 +1,16 @@
 import { ipcRenderer } from 'electron'
-import type {
-  NotificationAttentionAcknowledgement,
-  NotificationDispatchRequest,
-  NotificationDeliveryProbeResult,
-  NotificationDismissResult,
-  NotificationDispatchResult,
-  NotificationPermissionStatusResult,
-  NotificationSoundDataResult,
-  NotificationSoundPathResult,
-  NotificationSoundResult,
-  StructuredNotificationRead
+import {
+  NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL,
+  type NotificationAttentionAcknowledgement,
+  type NotificationDispatchRequest,
+  type NotificationDeliveryProbeResult,
+  type NotificationDismissResult,
+  type NotificationDispatchResult,
+  type NotificationPermissionStatusResult,
+  type NotificationSoundDataResult,
+  type NotificationSoundPathResult,
+  type NotificationSoundResult,
+  type StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { PreloadApi } from '../../api-types'
@@ -58,6 +59,15 @@ export const notificationsApi = {
     ipcRenderer.invoke('notifications:getPermissionStatus'),
   probeDelivery: (args?: { force?: boolean }): Promise<NotificationDeliveryProbeResult> =>
     ipcRenderer.invoke('notifications:probeDelivery', args),
+  onPlayRequested: (callback: (soundId: string, volume: number) => void): (() => void) => {
+    const listener = (_event: unknown, input?: { soundId?: unknown; volume?: unknown }): void => {
+      if (typeof input?.soundId === 'string' && typeof input.volume === 'number') {
+        callback(input.soundId, input.volume)
+      }
+    }
+    ipcRenderer.on(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+  },
   playSound: async (options?: {
     force?: boolean
     volume?: number

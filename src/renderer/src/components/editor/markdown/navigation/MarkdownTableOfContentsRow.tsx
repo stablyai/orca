@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownTocItem } from './markdown-table-of-contents'
@@ -71,8 +72,9 @@ export function MarkdownTocRow({
           <span className="markdown-toc-title">{item.title}</span>
         </button>
       </div>
-      {renderChildren && hasChildren && expanded
-        ? item.children.map((child) => (
+      {renderChildren && hasChildren ? (
+        <Collapse open={expanded}>
+          {item.children.map((child) => (
             <MarkdownTocRow
               key={child.id}
               collapsedIds={collapsedIds}
@@ -81,8 +83,9 @@ export function MarkdownTocRow({
               onNavigate={onNavigate}
               onToggleCollapsed={onToggleCollapsed}
             />
-          ))
-        : null}
+          ))}
+        </Collapse>
+      ) : null}
     </>
   )
 }

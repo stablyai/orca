@@ -232,6 +232,50 @@ export const LINEAR_ISSUE_LINK_CLEARED: LinearIssueLinkUpdates = {
   linkedLinearIssueOrganizationUrlKey: null
 }
 
+export type ParsedLinearCustomViewInput = {
+  viewIdOrSlug: string
+  organizationUrlKey?: string
+}
+
+const LINEAR_VIEW_TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+
+export function parseLinearCustomViewInput(input: string): ParsedLinearCustomViewInput | null {
+  const trimmed = input.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  if (!trimmed.includes('://')) {
+    return LINEAR_VIEW_TOKEN_PATTERN.test(trimmed) ? { viewIdOrSlug: trimmed } : null
+  }
+
+  try {
+    const url = new URL(trimmed)
+    const pathMatch =
+      /^\/([^/]+)(?:\/team\/[^/]+)?\/view\/([^/]+)(?:\/(?:issues|projects))?\/?$/.exec(url.pathname)
+    if (
+      (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+      url.host !== 'linear.app' ||
+      url.username !== '' ||
+      url.password !== '' ||
+      !pathMatch
+    ) {
+      return null
+    }
+    const organizationUrlKey = decodeURIComponent(pathMatch[1])
+    const viewIdOrSlug = decodeURIComponent(pathMatch[2])
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(organizationUrlKey) ||
+      !LINEAR_VIEW_TOKEN_PATTERN.test(viewIdOrSlug)
+    ) {
+      return null
+    }
+    return { viewIdOrSlug, organizationUrlKey }
+  } catch {
+    return null
+  }
+}
+
 /** Share CLI/meta-dialog link state; return null for nonempty unparseable input. */
 export function buildLinearIssueLinkUpdates(input: string): LinearIssueLinkUpdates | null {
   if (input.trim() === '') {

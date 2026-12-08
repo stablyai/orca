@@ -30,10 +30,12 @@ export class BrowserHostUnresponsiveError extends Error {
 }
 
 export class BrowserHostRequestRegistry {
-  private readonly volunteers: Volunteer[] = []
+  private readonly volunteers = new Set<Volunteer>()
+  private readonly volunteersByDevice = new Map<string, Set<Volunteer>>()
   private readonly pending = new Map<string, PendingAnswer>()
   /** Desktops that let an ask time out; asking again before they answer anything would only wait again. */
   private readonly unanswered = new Set<string>()
+  private activeCandidates: Volunteer[] | null = null
   private inFlight: Promise<RequestedBrowserHost> | null = null
 
   constructor(
@@ -43,7 +45,14 @@ export class BrowserHostRequestRegistry {
   /** One desktop may register several subscriptions; any of them answers for it. */
   register(input: Volunteer): () => void {
     const volunteer = { ...input }
-    this.volunteers.push(volunteer)
+    this.volunteers.add(volunteer)
+    let group = this.volunteersByDevice.get(volunteer.pairedDeviceId)
+    if (!group) {
+      group = new Set<Volunteer>()
+      this.volunteersByDevice.set(volunteer.pairedDeviceId, group)
+    }
+    group.add(volunteer)
+    this.activeCandidates?.push(volunteer)
     // A new subscription means the desktop is running again; hand it any ask its old socket may have swallowed.
     this.unanswered.delete(volunteer.pairedDeviceId)
     for (const [requestId, answer] of this.pending) {
@@ -56,14 +65,15 @@ export class BrowserHostRequestRegistry {
       }
     }
     return () => {
-      const index = this.volunteers.indexOf(volunteer)
-      if (index === -1) {
+      if (!this.volunteers.delete(volunteer)) {
         return
       }
-      this.volunteers.splice(index, 1)
-      if (this.volunteers.some((entry) => entry.pairedDeviceId === volunteer.pairedDeviceId)) {
+      const current = this.volunteersByDevice.get(volunteer.pairedDeviceId)
+      current?.delete(volunteer)
+      if (current && current.size > 0) {
         return
       }
+      this.volunteersByDevice.delete(volunteer.pairedDeviceId)
       this.unanswered.delete(volunteer.pairedDeviceId)
       for (const answer of this.pending.values()) {
         if (answer.pairedDeviceId === volunteer.pairedDeviceId) {
@@ -75,7 +85,7 @@ export class BrowserHostRequestRegistry {
   }
 
   hasVolunteer(): boolean {
-    return this.volunteers.length > 0
+    return this.volunteers.size > 0
   }
 
   /** Concurrent callers share one request so a single desktop takes the lease. */
@@ -106,32 +116,43 @@ export class BrowserHostRequestRegistry {
   private async askDesktops(): Promise<RequestedBrowserHost> {
     const deadline = Date.now() + (this.options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS)
     const asked = new Set<string>()
-    for (;;) {
-      const remainingMs = deadline - Date.now()
-      // Newest first, like the desktop browser bridge: the desktop that connected last is usually the one in use.
-      const pairedDeviceId = this.volunteers.findLast(
-        (entry) => !asked.has(entry.pairedDeviceId)
-      )?.pairedDeviceId
-      if (!pairedDeviceId || remainingMs <= 0) {
-        throw new Error('browser_host_unavailable')
-      }
-      if (this.unanswered.has(pairedDeviceId)) {
-        throw new BrowserHostUnresponsiveError(pairedDeviceId)
-      }
-      asked.add(pairedDeviceId)
-      const answer = await this.ask(
-        pairedDeviceId,
-        Math.min(remainingMs, this.options.desktopTimeoutMs ?? DESKTOP_TIMEOUT_MS)
-      )
-      if (answer === 'silent') {
-        if (this.volunteers.some((entry) => entry.pairedDeviceId === pairedDeviceId)) {
-          this.unanswered.add(pairedDeviceId)
+    // Newest first, like the desktop browser bridge: the desktop that connected last is usually the one in use.
+    const candidates = [...this.volunteers]
+    this.activeCandidates = candidates
+    try {
+      for (;;) {
+        const remainingMs = deadline - Date.now()
+        let pairedDeviceId: string | undefined
+        while (candidates.length > 0) {
+          const next = candidates.pop()
+          if (next && this.volunteers.has(next) && !asked.has(next.pairedDeviceId)) {
+            pairedDeviceId = next.pairedDeviceId
+            break
+          }
         }
-        throw new BrowserHostUnresponsiveError(pairedDeviceId)
+        if (!pairedDeviceId || remainingMs <= 0) {
+          throw new Error('browser_host_unavailable')
+        }
+        if (this.unanswered.has(pairedDeviceId)) {
+          throw new BrowserHostUnresponsiveError(pairedDeviceId)
+        }
+        asked.add(pairedDeviceId)
+        const answer = await this.ask(
+          pairedDeviceId,
+          Math.min(remainingMs, this.options.desktopTimeoutMs ?? DESKTOP_TIMEOUT_MS)
+        )
+        if (answer === 'silent') {
+          if (this.volunteersByDevice.has(pairedDeviceId)) {
+            this.unanswered.add(pairedDeviceId)
+          }
+          throw new BrowserHostUnresponsiveError(pairedDeviceId)
+        }
+        if (answer !== 'declined') {
+          return { browserHostClientId: answer.hosting, pairedDeviceId }
+        }
       }
-      if (answer !== 'declined') {
-        return { browserHostClientId: answer.hosting, pairedDeviceId }
-      }
+    } finally {
+      this.activeCandidates = null
     }
   }
 
@@ -146,10 +167,7 @@ export class BrowserHostRequestRegistry {
       }
       this.pending.set(requestId, { pairedDeviceId, resolve: answer })
       let delivered = false
-      for (const volunteer of this.volunteers) {
-        if (volunteer.pairedDeviceId !== pairedDeviceId) {
-          continue
-        }
+      for (const volunteer of this.volunteersByDevice.get(pairedDeviceId) ?? []) {
         try {
           volunteer.emit({ type: 'browserHostRequested', requestId })
           delivered = true
@@ -165,6 +183,12 @@ export class BrowserHostRequestRegistry {
 }
 
 const registries = new WeakMap<object, BrowserHostRequestRegistry>()
+
+export function peekBrowserHostRequestRegistry(runtime: {
+  getRuntimeId(): string
+}): BrowserHostRequestRegistry | undefined {
+  return registries.get(runtime)
+}
 
 export function getBrowserHostRequestRegistry(runtime: {
   getRuntimeId(): string

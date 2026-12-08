@@ -142,6 +142,7 @@ export function BrowserToolbarMenuDropdown({
           ) : null}
           {profile ? <BrowserToolbarProfileSub {...profile} /> : null}
           {cookieImport || profile ? <DropdownMenuSeparator /> : null}
+          {overflow.navigationItems}
           {overflow.annotateToolItems}
           {hasPageDisplayItems ? <DropdownMenuSeparator /> : null}
           {onFind ? (

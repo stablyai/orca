@@ -100,7 +100,10 @@ export function installServeSupervisorDisconnectQuit(
   return () => parent.off('disconnect', quit)
 }
 
-export function getServeUpdateHandoffFailure(): string | null {
+export function getServeUpdateHandoffFailure(): {
+  reason: string
+  targetVersion: string
+} | null {
   const handoffPath = getConfiguredHandoffPath()
   if (!handoffPath) {
     return null
@@ -114,7 +117,7 @@ export function getServeUpdateHandoffFailure(): string | null {
       unlinkSync(handoffPath)
       return null
     }
-    return state.reason
+    return { reason: state.reason, targetVersion: state.targetVersion }
   } catch {
     return null
   }

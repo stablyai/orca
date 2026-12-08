@@ -187,7 +187,10 @@ function syntheticFixture(config) {
         options: { scrollback: config.rows },
         cols: 120,
         rows: 40,
-        buffer: { active: { cursorX: index, cursorY: index } },
+        buffer: {
+          active: { cursorX: index, cursorY: index },
+          normal: { length: config.rows + 40 }
+        },
         recordFlush: () => events.push(['flush', index])
       }),
       serializeAddon: {
@@ -214,13 +217,56 @@ const limit = modules[0].MAX_BUFFER_BYTES
 assert.equal(modules[1].MAX_BUFFER_BYTES, limit)
 const units = ['x', 'é', '界', '😀', '\ud83d', '\udc00', '\x1b[31mtext\x1b[0m\r\n', '']
 let comparisons = 0
+// Serialize passes and scrollback rows requested per arm; the arms may pick different tails.
+const work = [0, 0].map(() => ({ passes: 0, rows: 0 }))
+function paneEvents(events, kind, index) {
+  return events.filter((event) => event[0] === kind && event[1] === index)
+}
+function withoutBuffers(layout) {
+  const { buffersByLeafId: _buffers, ...rest } = layout
+  return rest
+}
+/** Arms must agree unless the baseline trimmed; a trimmed tail is whole rows within the cap. */
+function assertEquivalentBuffers(candidate, baseline, isWholeRowTail) {
+  assert.deepEqual(withoutBuffers(candidate.layout), withoutBuffers(baseline.layout))
+  const buffers = [baseline, candidate].map((result) => result.layout.buffersByLeafId ?? {})
+  assert.deepEqual(Object.keys(buffers[1]), Object.keys(buffers[0]))
+  for (const [id, expected] of Object.entries(buffers[0])) {
+    const actual = buffers[1][id]
+    if (baseline.trimmedLeafIds.has(id)) {
+      assert(actual.length > 0 && isWholeRowTail(id, actual))
+      assert.equal(predicates[1](actual), predicates[0](expected))
+    } else {
+      assert.equal(actual, expected)
+    }
+  }
+}
 function compareFixture(config) {
-  const results = captures.map((capture) => {
+  const results = captures.map((capture, arm) => {
     const fixture = syntheticFixture(config)
     const layout = capture(fixture.args)
-    return { layout, events: fixture.events }
+    const trimmedLeafIds = new Set()
+    for (const index of config.units.keys()) {
+      const passes = paneEvents(fixture.events, 'serialize', index)
+      // The flush must precede every buffer read.
+      assert.notEqual(fixture.events.find((event) => event[1] === index)?.[0], 'serialize')
+      work[arm].passes += passes.length
+      work[arm].rows += passes.reduce((total, event) => total + event[2], 0)
+      if (passes.length > 1) {
+        trimmedLeafIds.add(leafId(index))
+      }
+    }
+    const flushes = fixture.events.filter((event) => event[0] === 'flush')
+    return { layout, trimmedLeafIds, flushes }
   })
-  assert.deepEqual(results[1], results[0])
+  assert.deepEqual(results[1].flushes, results[0].flushes)
+  assertEquivalentBuffers(results[1], results[0], (id, buffer) => {
+    const index = Number(id.slice(0, 8)) - 1
+    const unit = config.units[index]
+    const cursorRestore = `\x1b[${index + 1};${index + 1}H`
+    const rows = buffer.endsWith(cursorRestore) ? buffer.slice(0, -cursorRestore.length) : buffer
+    return rows === unit.repeat(rows.length / unit.length)
+  })
   if (config.capture && !config.fail && config.rows > 0) {
     for (const [index, unit] of config.units.entries()) {
       if (unit) {
@@ -251,7 +297,8 @@ for (const unit of units) {
     assert.equal(predicates[1](input), predicates[0](input))
   }
 }
-console.log(`${comparisons} full capture layouts/event traces and 48 byte-fit cases match`)
+console.log(`${comparisons} full capture layouts and 48 byte-fit cases are equivalent`)
+console.log(JSON.stringify({ syntheticWork: { baseline: work[0], candidate: work[1] } }))
 
 function sample(arm, input, repeats) {
   const start = performance.now()
@@ -262,9 +309,9 @@ function sample(arm, input, repeats) {
   return { elapsed: (performance.now() - start) / repeats, output }
 }
 
-function benchmark(name, input, arms, minimumRepeats = 1) {
-  const expected = arms[0](input)
-  assert.deepEqual(arms[1](input), expected)
+function benchmark(name, input, arms, minimumRepeats = 1, assertEquivalent = assert.deepEqual) {
+  const expected = arms.map((arm) => arm(input))
+  assertEquivalent(expected[1], expected[0])
   for (const arm of arms) {
     const until = performance.now() + 250
     while (performance.now() < until) {
@@ -281,7 +328,7 @@ function benchmark(name, input, arms, minimumRepeats = 1) {
     for (const index of pair % 2 ? [1, 0] : [0, 1]) {
       const result = sample(arms[index], input, repeats)
       times[index].push(result.elapsed)
-      assert.deepEqual(result.output, expected)
+      assert.deepEqual(result.output, expected[index])
     }
   }
   const median = times.map((values) => {
@@ -309,16 +356,18 @@ const xterm = await import('@xterm/headless')
 const addon = await import('@xterm/addon-serialize')
 const Terminal = xterm.Terminal ?? xterm.default.Terminal
 const SerializeAddon = addon.SerializeAddon ?? addon.default.SerializeAddon
-for (const [rows, unicode, paneCount] of [
-  [50, false, 1],
-  [500, false, 1],
-  [5000, false, 1],
-  [5000, true, 1],
-  [500, false, 8]
+for (const [rows, unicode, paneCount, scrollback] of [
+  [50, false, 1, 5000],
+  [500, false, 1, 5000],
+  [5000, false, 1, 5000],
+  [5000, true, 1, 5000],
+  [500, false, 8, 5000],
+  [8000, false, 1, 50000],
+  [50000, false, 1, 50000]
 ]) {
   const panes = []
   for (let index = 0; index < paneCount; index++) {
-    const terminal = new Terminal({ cols: 120, rows: 40, scrollback: 5000, allowProposedApi: true })
+    const terminal = new Terminal({ cols: 120, rows: 40, scrollback, allowProposedApi: true })
     const serializeAddon = new SerializeAddon()
     terminal.loadAddon(serializeAddon)
     const row = unicode ? '界é😀'.repeat(15) : 'line x'.repeat(18)
@@ -326,11 +375,32 @@ for (const [rows, unicode, paneCount] of [
     panes.push({ id: index + 1, leafId: leafId(index), terminal, serializeAddon })
   }
   try {
+    const trimmedLeafIds = new Set(
+      panes
+        .filter((pane) => !predicates[0](pane.serializeAddon.serialize({ scrollback })))
+        .map((pane) => pane.leafId)
+    )
     benchmark(
-      `full capture ${paneCount} panes / ${rows} ${unicode ? 'Unicode' : 'ASCII'} lines`,
+      `full capture ${paneCount} panes / ${rows} ${unicode ? 'Unicode' : 'ASCII'} lines / ${scrollback} scrollback`,
       captureArgs(panes),
       captures,
-      4
+      4,
+      (candidate, baseline) =>
+        assertEquivalentBuffers(
+          { layout: candidate },
+          { layout: baseline, trimmedLeafIds },
+          // Both arms must be whole-row suffixes of each other (including cursor restore).
+          (id, buffer) => {
+            const expected = baseline.buffersByLeafId[id]
+            const [longer, shorter] =
+              expected.length >= buffer.length ? [expected, buffer] : [buffer, expected]
+            return (
+              longer.endsWith(shorter) &&
+              (longer.length === shorter.length ||
+                longer.slice(0, longer.length - shorter.length).endsWith('\r\n'))
+            )
+          }
+        )
     )
   } finally {
     panes.forEach((pane) => pane.terminal.dispose())

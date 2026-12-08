@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
@@ -22,6 +23,7 @@ import {
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
+import { managedGenerationBinary } from '../execution/managed-generation-binary'
 import {
   agentHostFailure,
   formatAgentCliFailureMessage
@@ -70,6 +72,23 @@ export async function discoverModelsLocal(
   if (!planned.ok) {
     return { success: false, error: planned.error }
   }
+  // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
+  const managed = input.agentCommandOverride?.trim()
+    ? null
+    : await managedGenerationBinary(
+        input.agentId,
+        planned.plan,
+        {
+          kind: 'local',
+          cwd: input.options.cwd ?? '',
+          env: input.env,
+          wslDistro: input.options.wslDistro
+        },
+        // Discovery spawns with useCwdForNative: false and its host cache shares native results
+        // across workspaces; resolution must not depend on the workspace either.
+        false
+      )
+  const probe = managed === null ? input : { ...input, binary: managed }
   const env = mergeCommandEnvironment(
     input.env,
     planned.plan.env,
@@ -82,7 +101,7 @@ export async function discoverModelsLocal(
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(input, spec, rebuilt.plan, env)
+        ? discoverModelsOnce(probe, spec, rebuilt.plan, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
@@ -183,7 +202,9 @@ async function discoverModelsOnce(
         })
       }, SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
 
-      const onData = (chunk: Buffer, append: (text: string) => void): void => {
+      const stdoutDecoder = new StringDecoder('utf8')
+      const stderrDecoder = new StringDecoder('utf8')
+      const onData = (chunk: Buffer, append: (bytes: Buffer) => void): void => {
         outputBytes += chunk.byteLength
         if (outputBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
           outputLimitExceeded = true
@@ -191,13 +212,14 @@ async function discoverModelsOnce(
           finish({ success: false, error: `${spec.label} returned too much model data.` })
           return
         }
-        append(chunk.toString('utf-8'))
+        append(chunk)
       }
       const onStdoutData = (chunk: Buffer): void =>
         listing
           ? onData(chunk, () => listing?.receive(chunk))
-          : onData(chunk, (text) => (stdout += text))
-      const onStderrData = (chunk: Buffer): void => onData(chunk, (text) => (stderr += text))
+          : onData(chunk, (bytes) => (stdout += stdoutDecoder.write(bytes)))
+      const onStderrData = (chunk: Buffer): void =>
+        onData(chunk, (bytes) => (stderr += stderrDecoder.write(bytes)))
       const onError = (error: Error): void => {
         if (!child.pid) {
           markProcessClosed()
@@ -220,6 +242,8 @@ async function discoverModelsOnce(
           finish({ success: false, ...agentHostFailure(spec.label) })
           return
         }
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
         if (!settled && !outputLimitExceeded) {
           failedExit = { exitCode: code, stdout, stderr }
         }

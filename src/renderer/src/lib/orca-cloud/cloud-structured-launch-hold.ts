@@ -2,11 +2,11 @@
 // pane's does (cloud-agent-credential-spawn-gate): an agent that isn't set up, or whose Orca-account
 // sign-in expired with no key, holds on the strip at the top of the chat; the session is never
 // created until the strip's Start (or Renew) releases it, so it can't start and fail at /login.
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
 import { isOrcaCloudExecutionHostId } from './orca-cloud-environment-id'
 import {
   cloudAgentLaunchNeedsHold,
@@ -25,7 +25,7 @@ import {
  * suffix (`:history-N`), so its strip and composer read this key, never one built from the tab id.
  */
 export function structuredCloudHoldKey(sessionId: string): string {
-  return structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
+  return chatPaneKey(sessionId)
 }
 
 /** Holds put back at startup, and those of them a launch joined (so Start never launches twice). */

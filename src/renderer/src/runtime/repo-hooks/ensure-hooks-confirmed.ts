@@ -19,7 +19,7 @@ import {
 import {
   confirmScriptContent,
   isDesktopHookRepoTrusted,
-  SKIP,
+  skipHookApproval,
   RUN_ANY,
   type HookTrustApproval,
   type HookTrustContext,
@@ -179,10 +179,10 @@ export async function ensureHooksApproved(
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled() || signal?.aborted) {
-      return SKIP
+      return skipHookApproval('cancelled')
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
-    if (isDesktopHookRepoTrusted(state, repoId, context)) {
+    if (isDesktopHookRepoTrusted(state, repoId, context, scriptKind, hostId)) {
       return RUN_ANY
     }
 
@@ -200,7 +200,7 @@ export async function ensureHooksApproved(
           return RUN_ANY
         }
         if (result.status === 'error') {
-          return SKIP
+          return skipHookApproval('inspection-failed')
         }
         if (result.source === 'none') {
           return RUN_ANY
@@ -228,7 +228,7 @@ export async function ensureHooksApproved(
               scriptKind === 'setup' && createSource ? { createSource } : {}
             )
         if (result.status === 'error') {
-          return SKIP
+          return skipHookApproval('inspection-failed')
         }
         const yamlHooks = (result.hooks as OrcaHooks | null) ?? null
         scriptContent =
@@ -242,7 +242,7 @@ export async function ensureHooksApproved(
       }
     } catch {
       // Fail closed: if we cannot inspect the script, we cannot trust it.
-      return SKIP
+      return skipHookApproval('inspection-failed')
     }
 
     return confirmScriptContent(

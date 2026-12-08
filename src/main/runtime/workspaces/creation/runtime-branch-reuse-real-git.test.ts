@@ -466,4 +466,13 @@ describe('derived branch namespace conflicts with real Git', () => {
     expect(picked.worktreePath).toBe(join(f.workspaceRoot, 'feature-2'))
     expect(await git(picked.worktreePath, 'symbolic-ref', 'HEAD')).toBe('refs/heads/feature-2')
   })
+
+  it('suffixes a name that is a folder of a remote-tracking branch', async () => {
+    const f = await fixture()
+    const request = { branchNameOverride: undefined, branchIntent: 'create-new' } as const
+    expect((await f.candidate({ ...request, name: 'feature' })).branchName).toBe('feature-2')
+    expect((await f.candidate({ ...request, name: 'feature/nested' })).branchName).toBe(
+      'feature/nested-2'
+    )
+  })
 })

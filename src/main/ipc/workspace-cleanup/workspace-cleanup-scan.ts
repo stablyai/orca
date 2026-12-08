@@ -4,20 +4,17 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
 import type {
   WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanArgs,
-  WorkspaceCleanupScanError,
   WorkspaceCleanupScanResult
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   handleRepoWorktreeListError,
   listCleanupGitWorktrees
 } from './workspace-cleanup-worktree-listing'
-import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
@@ -41,7 +38,8 @@ import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   createWorkspaceCleanupProgressEmitter,
-  type WorkspaceCleanupScanOptions
+  type WorkspaceCleanupScanOptions,
+  type WorkspaceCleanupScanRepoProgress
 } from './workspace-cleanup-progress-emitter'
 import {
   getTargetWorktreeIdsByRepo,
@@ -57,12 +55,6 @@ import {
 const WORKTREE_SCAN_CONCURRENCY = 3
 // Overlap repo scans to avoid summing SSH listing round-trip latency.
 const REPO_SCAN_CONCURRENCY = 2
-
-type WorkspaceCleanupScanRepoProgress = {
-  onWorktreesDiscovered?: (count: number) => void
-  onCandidateScanned?: (candidate: WorkspaceCleanupCandidate) => void
-  onErrors?: (errors: WorkspaceCleanupScanError[]) => void
-}
 
 export async function scanWorkspaceCleanup(
   store: RuntimeStore,
@@ -88,11 +80,19 @@ export async function scanWorkspaceCleanup(
   }
   // One snapshot per scan: merged-review evidence reads it without the network.
   const prCache = store.getGitHubCache().pr
-  const findAutomationRun = createWorkspaceCleanupAutomationRunLookup(store)
-  const findReleasedWorker = createWorkspaceCleanupReleasedWorkerLookup(
-    store,
-    options.getOrchestrationDb
-  )
+  const findAutomationRun =
+    options.findAutomationRun ?? createWorkspaceCleanupAutomationRunLookup(store)
+  const scopedTargetWorktreeIds =
+    targetWorktreeIdsByRepo.size > 0
+      ? [...targetWorktreeIdsByRepo.values()].flatMap((ids) => [...ids])
+      : undefined
+  const findReleasedWorker = scopedTargetWorktreeIds
+    ? createWorkspaceCleanupReleasedWorkerLookup(
+        store,
+        options.getOrchestrationDb,
+        scopedTargetWorktreeIds
+      )
+    : undefined
   const progress = createWorkspaceCleanupProgressEmitter(args.scanId, scannedAt, options)
   const errors: WorkspaceCleanupScanResult['errors'] = []
   const candidates: WorkspaceCleanupCandidate[] = []
@@ -111,6 +111,8 @@ export async function scanWorkspaceCleanup(
           prCache,
           findAutomationRun,
           findReleasedWorker,
+          getOrchestrationDb: options.getOrchestrationDb,
+          gitEvidenceReuse: options.gitEvidenceReuse,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
           refreshTargetActivity: args.worktreeId !== undefined || args.refreshActivity === true,
           includeAllWorkspaces: args.includeAllWorkspaces === true,
@@ -140,7 +142,9 @@ async function scanRepoWorkspaces(
     scannedAt: number
     prCache: PRCacheView<PRInfo>
     findAutomationRun: WorkspaceCleanupAutomationRunLookup
-    findReleasedWorker: WorkspaceCleanupReleasedWorkerLookup
+    findReleasedWorker?: WorkspaceCleanupReleasedWorkerLookup
+    getOrchestrationDb?: WorkspaceCleanupScanOptions['getOrchestrationDb']
+    gitEvidenceReuse?: WorkspaceCleanupScanOptions['gitEvidenceReuse']
     targetWorktreeIds?: ReadonlySet<string>
     refreshTargetActivity: boolean
     includeAllWorkspaces: boolean
@@ -155,7 +159,7 @@ async function scanRepoWorkspaces(
     scannedAt,
     prCache,
     findAutomationRun,
-    findReleasedWorker,
+    getOrchestrationDb,
     targetWorktreeIds,
     refreshTargetActivity,
     includeAllWorkspaces,
@@ -167,13 +171,9 @@ async function scanRepoWorkspaces(
   } = args
   const errors: WorkspaceCleanupScanResult['errors'] = []
   const repoIsFolder = isFolderRepo(repo)
-  let route: WorkspaceCleanupGitRoute
-  let gitWorktrees: GitWorktreeInfo[] = []
-
+  let discovered: Awaited<ReturnType<typeof listCleanupGitWorktrees>>
   try {
-    const discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
-    route = discovered.route
-    gitWorktrees = discovered.gitWorktrees
+    discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, signal)
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
@@ -186,6 +186,7 @@ async function scanRepoWorkspaces(
       onErrors
     })
   }
+  const { route, gitWorktrees, localGitOptions } = discovered
 
   if (route.kind === 'ssh') {
     // Full lists retain unreachable workspaces as blocked; legacy scans omit uninspectable hosts.
@@ -239,6 +240,14 @@ async function scanRepoWorkspaces(
   let activityStatsUnavailable = false
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
   const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
+  const gitEvidenceReuse = args.gitEvidenceReuse?.forRepo(repo, prCache, repoRefs, signal)
+  const findReleasedWorker =
+    args.findReleasedWorker ??
+    createWorkspaceCleanupReleasedWorkerLookup(
+      store,
+      getOrchestrationDb,
+      candidateWorktrees.map((worktree) => worktree.id)
+    )
   const candidatesWithSkipped = await mapWorkspaceCleanupWithConcurrency(
     candidateWorktrees,
     WORKTREE_SCAN_CONCURRENCY,
@@ -259,6 +268,7 @@ async function scanRepoWorkspaces(
               worktree,
               () => {
                 activityStatsUnavailable = true
+                gitEvidenceReuse?.markFilesystemStalled()
               },
               signal,
               fsActivityCache
@@ -276,13 +286,17 @@ async function scanRepoWorkspaces(
         scannedAt,
         route,
         prCache,
-        // Defer Git for active rows during fleet scans; forced removal preflight reads fresh evidence.
-        skipGit: skipGitWorktreeIds.has(worktreeWithActivity.id) || !isInactive,
+        // Defer Git for active rows during fleet scans; forced removal preflight and prunable rows read fresh evidence.
+        skipGit:
+          skipGitWorktreeIds.has(worktreeWithActivity.id) ||
+          (!isInactive && !worktreeWithActivity.prunable),
         forceGitCheck: Boolean(targetWorktreeIds),
         findAutomationRun,
-        releasedWorker: findReleasedWorker(worktreeWithActivity, mergedWorktrees),
+        releasedWorker: await findReleasedWorker(worktreeWithActivity, mergedWorktrees),
         signal,
-        repoRefs
+        repoRefs,
+        gitEvidenceReuse,
+        localGitOptions
       }).catch((error) => {
         if (error instanceof WorkspaceCleanupScanCancelledError) {
           throw error

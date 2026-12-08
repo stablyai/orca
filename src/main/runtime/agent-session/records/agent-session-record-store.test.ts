@@ -477,3 +477,41 @@ describe('chat delete', () => {
     expect(reopened.getRecord('session-alpha')).toBeNull()
   })
 })
+
+describe('provider conversation title', () => {
+  it('persists only for the active provider session and ignores stale writes after switch', async () => {
+    const store = await open()
+    await establishOwner(store)
+    const put = (s: AgentSessionRecordStore, id: string, title: string, now: number, p?: string) =>
+      s.updateRecord('session-alpha', {
+        kind: 'provider-title',
+        title: { providerSessionId: id, title },
+        provider: p,
+        now
+      })
+    await put(store, 'provider-session-1', '  Provider\nTitle  ', 1_000, 'claude')
+    await put(store, 'other-session', 'Wrong Session', 1_500, 'claude')
+    await put(store, 'provider-session-1', 'Wrong Provider', 1_750, 'codex')
+    await put(store, 'x'.repeat(513), 'Oversized Id', 2_000)
+    await closeTestAgentSessionDatabase(directory)
+    const reopened = await open()
+    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toEqual({
+      providerSessionId: 'provider-session-1',
+      title: 'Provider Title'
+    })
+    await reopened.reconcileOnRestart({
+      probe: async () => ({ outcome: 'pid-absent' }),
+      now: 2_500
+    })
+    await reopened.updateRecord('session-alpha', {
+      kind: 'commit-provider-switch',
+      commit: {
+        provider: 'codex',
+        accountHome: { variable: 'CODEX_HOME', path: '/codex' },
+        now: 3_000
+      }
+    })
+    await put(reopened, 'provider-session-1', 'Stale Title', 4_000, 'claude')
+    expect(reopened.getRecord('session-alpha')?.providerConversationTitle).toBeUndefined()
+  })
+})

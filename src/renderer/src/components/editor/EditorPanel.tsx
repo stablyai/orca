@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -35,6 +36,7 @@ import { useFileCustomEditors } from '@/store/plugins/file-editors/plugin-custom
 import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
+import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -129,6 +131,12 @@ function EditorPanelInner({
     openFiles,
     gitStatusEntries,
     editorViewMode,
+    isVisible
+  })
+  const { reloadFromDisk } = useEditorPanelReloadFromDisk({
+    activeFile,
+    fileContents,
+    reloadContent,
     isVisible
   })
   const isChangesMode =
@@ -302,15 +310,23 @@ function EditorPanelInner({
   const createActiveArtifactRequest =
     activeDocumentContent === null || artifactContentType === null
       ? undefined
-      : () =>
-          Promise.resolve(
-            createCurrentEditorArtifactRequest(
-              activeFile,
-              markdownDocumentStateFileId,
-              activeDocumentContent ?? '',
-              artifactContentType
-            )
+      : () => {
+          const request = createCurrentEditorArtifactRequest(
+            activeFile,
+            markdownDocumentStateFileId,
+            activeDocumentContent ?? '',
+            artifactContentType
           )
+          const target = getRuntimeTargetForFileOwner(
+            useAppStore.getState(),
+            activeFile.worktreeId,
+            activeFile.runtimeEnvironmentId
+          )
+          // A chat visual opened here shares with its images, as from the chat.
+          return target
+            ? withSharedVisualImages(request, { target, path: activeFile.filePath })
+            : Promise.resolve(request)
+        }
 
   return (
     <EditorCommandOwnerContext value={isCmdSaveOwner}>
@@ -320,6 +336,7 @@ function EditorPanelInner({
           panelRef={setPanelRef}
           activeFile={viewedFile}
           activeViewStateId={activeViewStateId}
+          isVisible={isVisible}
           model={model}
           copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
           showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
@@ -364,6 +381,7 @@ function EditorPanelInner({
           onSave={handleSave}
           onSaveForFile={handleSaveForFile}
           onReloadContent={reloadContent}
+          onReloadFromDisk={reloadFromDisk}
           onCloseMarkdownTableOfContents={() =>
             setMarkdownTableOfContentsVisible(markdownDocumentStateFileId, false)
           }

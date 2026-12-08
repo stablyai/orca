@@ -11,6 +11,8 @@ import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
 } from '../../../../shared/browser/site-settings/browser-site-display'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { BrowserError } from '../../../browser/browser-error'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -44,8 +46,22 @@ export class RuntimeBrowserNavigation {
   }
 
   async browserGoto(
-    params: { url: string } & BrowserCommandTargetParams
+    params: { url: string } & BrowserCommandTargetParams,
+    caller?: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime' }
   ): Promise<BrowserGotoResult> {
+    const isPairedOrRemoteCaller = Boolean(
+      caller?.pairedDeviceId || caller?.clientKind === 'mobile' || caller?.clientKind === 'runtime'
+    )
+    if (
+      isPairedOrRemoteCaller &&
+      (/^file:/i.test(params.url.trim()) ||
+        normalizeBrowserNavigationUrl(params.url)?.startsWith('file:'))
+    ) {
+      throw new BrowserError(
+        'invalid_argument',
+        'Paired or remote browser navigation cannot open file: URLs.'
+      )
+    }
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
     const result = await bridge.goto(params.url, target.worktreeId, target.browserPageId)

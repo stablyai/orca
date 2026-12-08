@@ -20,6 +20,7 @@ import { initializeHiddenOutputRestoreState } from './output-restore/hidden-outp
 
 import { bindReplayDataDrain } from './output/replay-data-drain'
 import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
+import { installAgentSignInSpawnGate } from './spawn/agent-sign-in-spawn-gate'
 import { installCloudAgentCredentialGate } from './spawn/cloud-agent-credential-spawn-gate'
 
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
@@ -221,6 +222,8 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   bindFreshSpawnFollowReset(session)
   bindReplacedProcessInputModes(session)
   bindStartFreshSpawn(session)
+  // Outside the resume attempt (Orca Cloud): a launch held for sign-in owns no retained conversation until it runs.
+  installAgentSignInSpawnGate(session)
   installCloudAgentCredentialGate(session)
   bindReplayDataDrain(session)
   session.replayDataCallback = (

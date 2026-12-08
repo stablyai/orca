@@ -5,24 +5,24 @@ import {
   CircleX,
   ExternalLink,
   MoreHorizontal,
-  RotateCw,
   Sparkles,
   SquareTerminal
 } from 'lucide-react-native'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../../../platform/haptics/haptics'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
 import { LIST_LEADING_SLOT, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { PRCheckDetailView, type DetailEntry } from './PRCheckDetail'
-import { PrMiniButton } from '../PrMiniButton'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { PR_TOUCH_TARGET } from '../comments/PrThreadRow'
 import { presentCheckDetail } from './pr-check-detail-content'
 
 // A failing check shows its error under its name and offers the two actions that settle it; the rest sit in ⋯.
@@ -36,8 +36,7 @@ export function PrCheckFailureRow({
   onFix,
   fixBusy,
   fixAvailable,
-  onRerun,
-  rerunBusy
+  fixShown
 }: {
   check: PRCheckDetail
   entry: DetailEntry | undefined
@@ -48,10 +47,11 @@ export function PrCheckFailureRow({
   onFix: () => void
   fixBusy: boolean
   fixAvailable: boolean
-  onRerun: () => void
-  rerunBusy: boolean
+  /** False when the host is too old to start agents; the list says so once at its end. */
+  fixShown: boolean
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [open, setOpen] = useState(initiallyOpen)
@@ -60,7 +60,7 @@ export function PrCheckFailureRow({
   const [copyFailed, setCopyFailed] = useState(false)
   const menuRef = useRef<HostInstance>(null)
   const details = entry?.status === 'loaded' ? entry.details : null
-  const content = details ? presentCheckDetail(details) : null
+  const content = details ? presentCheckDetail(details, t) : null
   const annotation = content?.annotations[0] ?? null
   const step = content?.jobs[0]?.failedSteps[0] ?? null
   const fallbackLine = step?.name ?? content?.summaryLines[1] ?? null
@@ -94,7 +94,8 @@ export function PrCheckFailureRow({
               icon: Copy,
               onPress: () => {
                 setCopyFailed(false)
-                void clipboard.writeText(errorText).then(triggerSuccess, () => {
+                // Copy is silent; only a failure buzzes.
+                void clipboard.writeText(errorText).then(undefined, () => {
                   triggerError()
                   setOpen(true)
                   setCopyFailed(true)
@@ -152,14 +153,13 @@ export function PrCheckFailureRow({
         <Pressable
           ref={menuRef}
           onPress={() => setMenuOpen(true)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.more, pressed && styles.morePressed]}
+          style={({ pressed }) => [styles.more, pressed && pressedStyle]}
           accessibilityRole="button"
           accessibilityLabel={t('pullRequest.screens.checkActions', 'More for {{name}}', {
             name: check.name
           })}
         >
-          <MoreHorizontal size={18} color={colors.textSecondary} strokeWidth={2.2} />
+          <MoreHorizontal size={MORE_ICON} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       </View>
       {open ? (
@@ -198,23 +198,17 @@ export function PrCheckFailureRow({
               </Text>
             </View>
           ) : null}
-          {actionable ? (
-            <View style={styles.buttons}>
-              <PrMiniButton
-                bright
-                icon={Sparkles}
-                label={fixLabel}
-                onPress={onFix}
-                busy={fixBusy}
-                disabled={!fixAvailable}
-              />
-              <PrMiniButton
-                icon={RotateCw}
-                label={t('pullRequest.screens.rerun', 'Rerun')}
-                onPress={onRerun}
-                busy={rerunBusy}
-              />
-            </View>
+          {actionable && fixShown ? (
+            <MobilePendingButton
+              label={fixLabel}
+              icon={<Sparkles size={17} color={colors.bgBase} strokeWidth={2.2} />}
+              style={styles.fix}
+              labelStyle={styles.fixLabel}
+              spinnerColor={colors.bgBase}
+              pending={fixBusy}
+              disabled={!fixAvailable}
+              onPress={onFix}
+            />
           ) : null}
           {copyFailed ? (
             <Text style={styles.copyFailed}>
@@ -262,26 +256,42 @@ function checkDuration(
 }
 
 const INDENT = LIST_LEADING_SLOT + spacing.md
+const MORE_ICON = 18
+const TITLES_GAP = 2
+const TITLES_HEIGHT = type.rowTitle.lineHeight + TITLES_GAP + type.rowSubtitle.lineHeight
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   row: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md, gap: spacing.sm },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   leading: { width: LIST_LEADING_SLOT, alignItems: 'center' },
-  titles: { flex: 1, gap: 2 },
-  title: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
-  subtitle: { color: colors.textSecondary, fontSize: typography.metaSize },
+  titles: { flex: 1, gap: TITLES_GAP },
+  title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
+  subtitle: { ...type.rowSubtitle, color: colors.textSecondary },
+  // A real 44 pt box whose glyph sits on the row's content edge, without growing the row.
   more: {
-    width: 32,
-    height: 32,
-    borderRadius: radii.pill,
+    width: PR_TOUCH_TARGET,
+    height: PR_TOUCH_TARGET,
+    marginVertical: -(PR_TOUCH_TARGET - TITLES_HEIGHT) / 2,
+    marginRight: -(PR_TOUCH_TARGET - MORE_ICON) / 2,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  morePressed: { backgroundColor: colors.bgRaised },
   body: { marginLeft: INDENT, gap: spacing.md },
   loading: { alignSelf: 'flex-start' },
-  muted: { color: colors.textSecondary, fontSize: typography.bodySize },
+  muted: { ...type.body, color: colors.textSecondary },
+  // The failure's one fix, as tall as every tap target, sized to its words.
+  fix: {
+    alignSelf: 'flex-start',
+    height: PR_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.control,
+    backgroundColor: colors.surfaceBright
+  },
+  fixLabel: { ...type.button, color: colors.bgBase },
   error: {
     borderLeftWidth: 2,
     borderLeftColor: colors.statusRed,
@@ -290,21 +300,8 @@ const styles = themedStyleSheet(() => ({
     gap: 2
   },
   cancelledDetail: { borderLeftColor: colors.textSecondary },
-  codeMuted: {
-    color: colors.textMuted,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
-  },
-  codeText: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
-  },
-  codeError: {
-    color: colors.statusRed,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
-  },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  copyFailed: { color: colors.statusRed, fontSize: 13 }
+  codeMuted: { ...type.codeDense, color: colors.textMuted },
+  codeText: { ...type.codeDense, color: colors.textPrimary },
+  codeError: { ...type.codeDense, color: colors.statusRed },
+  copyFailed: { ...type.footnote, color: colors.statusRed }
 }))

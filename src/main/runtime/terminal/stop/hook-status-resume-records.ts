@@ -81,6 +81,7 @@ export function resumeStatusFromHookRow(
     connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
     lastAssistantMessage: row.lastAssistantMessage,
     interrupted: row.interrupted,
+    ...(row.sessionBoundary !== undefined ? { sessionBoundary: row.sessionBoundary } : {}),
     ...(row.mainAgent ? { mainAgent: row.mainAgent } : {}),
     // A status that reuses the pane's session keeps that session's tmux host.
     ...(row.executionHost === 'shared' || (reused && previous.executionHost === 'shared')
@@ -132,7 +133,7 @@ export function hookStatusResumeCommand(args: {
       status.state !== 'done' || retainsResumableIdentity
     )
   })
-  const change = liveResumeRecordChange(existing, live)
+  const change = liveResumeRecordChange(existing, live, status)
   if (!change) {
     return null
   }

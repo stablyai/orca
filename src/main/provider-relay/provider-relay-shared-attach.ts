@@ -1,0 +1,67 @@
+import { connectedRelayClient } from './provider-relay-connected-client'
+import {
+  keptProviderRelayAttachable,
+  providerRelayAgentOpensEnded,
+  type KeptProviderRelay
+} from './provider-relay-launch-inventory'
+import { carriedFor, reattachedChildren, relayOf, track } from './provider-relay-attached-agents'
+import {
+  KeptProviderRelayEndedError,
+  KeptProviderRelayUnreachableError
+} from './provider-relay-kept-rebind'
+import { relayedManagedProcess } from './relayed-managed-process'
+import type { ProviderRelayChannel } from './provider-relay-channel'
+import type { ProviderRelayLaunch, RelayedProviderProcess } from './provider-relay-launch'
+import type { RelayedProviderChild } from './relayed-provider-child'
+
+export type CreateRelayedChild = (
+  channel: ProviderRelayChannel,
+  relayId: string,
+  pid: number,
+  launch: ProviderRelayLaunch,
+  passWhileHeld?: (line: string) => boolean
+) => RelayedProviderChild
+
+/**
+ * A shared agent kept from before this app started, attached once for every chat it serves from
+ * its last acked line. One that can't be attached refuses the launch: it may still run, and a
+ * direct spawn beside it would be a second writer on its chats' threads.
+ */
+export async function attachSharedProviderRelay(
+  relay: KeptProviderRelay,
+  launch: ProviderRelayLaunch,
+  createChild: CreateRelayedChild
+): Promise<RelayedProviderProcess> {
+  const { channel, info } = relay
+  if (
+    !keptProviderRelayAttachable(info, relay.reportsOutputEnded, relay.daemonInstance) ||
+    !(await connectedRelayClient(channel.client))
+  ) {
+    throw new KeptProviderRelayUnreachableError(launch.chatKey)
+  }
+  const child = createChild(channel, info.relayId, info.pid, launch, launch.passWhileHeld)
+  const settled = await child.start(info.ackedSeq).then(
+    (attach) => ({ attach, notFound: false }),
+    (error: unknown) => ({
+      attach: null,
+      notFound: error instanceof Error && error.message === 'Relay not found'
+    })
+  )
+  if (
+    !settled.attach ||
+    (settled.attach.exit !== null && !providerRelayAgentOpensEnded(info.agent))
+  ) {
+    channel.release(info.relayId)
+    if (settled.attach) {
+      await channel.detach(info.relayId).catch(() => {})
+    }
+    throw settled.attach || settled.notFound
+      ? new KeptProviderRelayEndedError(launch.chatKey)
+      : new KeptProviderRelayUnreachableError(launch.chatKey)
+  }
+  relayOf.set(child, relay)
+  reattachedChildren.add(child)
+  carriedFor.get(child)?.take(child.attachResult?.openWork)
+  track(launch.chatKey, child, launch.markers)
+  return { managed: relayedManagedProcess(child), child, reattached: true }
+}

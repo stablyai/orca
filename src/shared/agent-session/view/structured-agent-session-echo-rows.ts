@@ -43,7 +43,9 @@ export function structuredAgentSessionEchoRows(
               journalPosition: { sequence: entry.afterSequence + 0.5, index: entry.queuedAt ?? 0 }
             }
           : {}),
-        ...(entry.sentWhileStopping ? { sentWhileStopping: true as const } : {})
+        ...(entry.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
+        // Read as the queue card it stands for: its quoted questions wait on its delivery.
+        ...(entry.steers ? { steers: true as const, queuedMessageId: entry.clientMessageId } : {})
       }
     })
 }

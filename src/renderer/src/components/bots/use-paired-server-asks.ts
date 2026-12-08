@@ -1,15 +1,17 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   PairedServerAskList,
   type PairedServerAskCard
 } from '../../../../shared/rpc-contract/paired-server-asks-params'
-import { callBotRpc, ownBotHost } from '@/lib/bot-hosts'
+import { botHostTarget, callBotRpc } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createBotHostRead, useBotHostRead } from './use-bot-host-read'
+import { isPairedServerAskHeld } from './paired-server-held-asks'
+import { readsPairedServerAsks } from './paired-server-read-hosts'
 
 const NO_CARDS: readonly PairedServerAskCard[] = []
 
@@ -29,6 +31,9 @@ const botCardsRead = createBotHostRead<readonly PairedServerAskCard[]>(
     partsOf: () => null,
     maxParts: 0,
     load: async (bot) => {
+      if (!readsPairedServerAsks(bot.hostId)) {
+        return NO_CARDS
+      }
       try {
         const read = await callBotRpc(bot, 'pairedServerAsks.list', { botId: bot.id })
         return PairedServerAskList.parse(read).cards
@@ -47,22 +52,45 @@ export function usePairedServerAsks(bot: Bot | null): readonly PairedServerAskCa
   return useBotHostRead(botCardsRead, bot) ?? NO_CARDS
 }
 
-// Every card this computer holds, for the server chats they are answered in.
-let localCards: readonly PairedServerAskCard[] = NO_CARDS
-let localReading: Promise<void> | null = null
-let localAgain = false
-const localListeners = new Set<() => void>()
-let stopLocalNotices: (() => void) | null = null
+// Every prompt an agent host holds, for the server chats whose asks wait behind them, read per host.
+type HostCards = {
+  cards: readonly PairedServerAskCard[]
+  reading: Promise<void> | null
+  again: boolean
+  listeners: Set<() => void>
+  stopNotices: (() => void) | null
+}
 
-function readLocalCards(): void {
-  if (localReading) {
-    localAgain = true
+const hostCards = new Map<ExecutionHostId, HostCards>()
+
+function hostCardsOf(hostId: ExecutionHostId): HostCards {
+  let entry = hostCards.get(hostId)
+  if (!entry) {
+    entry = {
+      cards: NO_CARDS,
+      reading: null,
+      again: false,
+      listeners: new Set(),
+      stopNotices: null
+    }
+    hostCards.set(hostId, entry)
+  }
+  return entry
+}
+
+function readHostCards(hostId: ExecutionHostId): void {
+  if (!readsPairedServerAsks(hostId)) {
     return
   }
-  localReading = callRuntimeRpc(ownBotHost().target, 'pairedServerAsks.list', {})
+  const entry = hostCardsOf(hostId)
+  if (entry.reading) {
+    entry.again = true
+    return
+  }
+  entry.reading = callRuntimeRpc(botHostTarget(hostId), 'pairedServerAsks.list', {})
     .then((read) => {
-      localCards = PairedServerAskList.parse(read).cards
-      localListeners.forEach((listener) => listener())
+      entry.cards = PairedServerAskList.parse(read).cards
+      entry.listeners.forEach((listener) => listener())
     })
     .catch((error: unknown) => {
       if (!isMethodNotFound(error)) {
@@ -70,60 +98,44 @@ function readLocalCards(): void {
       }
     })
     .finally(() => {
-      localReading = null
-      if (localAgain) {
-        localAgain = false
-        readLocalCards()
+      entry.reading = null
+      if (entry.again) {
+        entry.again = false
+        readHostCards(hostId)
       }
     })
 }
 
-function subscribeLocalCards(listener: () => void): () => void {
-  localListeners.add(listener)
-  if (!stopLocalNotices) {
-    stopLocalNotices = onBotsChanged(readLocalCards, LOCAL_EXECUTION_HOST_ID, { kinds: ['chats'] })
-    readLocalCards()
+function subscribeHostCards(hostId: ExecutionHostId, listener: () => void): () => void {
+  const entry = hostCardsOf(hostId)
+  entry.listeners.add(listener)
+  if (!entry.stopNotices) {
+    entry.stopNotices = onBotsChanged(() => readHostCards(hostId), hostId, { kinds: ['chats'] })
+    readHostCards(hostId)
   }
   return () => {
-    localListeners.delete(listener)
-    if (localListeners.size === 0) {
-      stopLocalNotices?.()
-      stopLocalNotices = null
+    entry.listeners.delete(listener)
+    if (entry.listeners.size === 0) {
+      entry.stopNotices?.()
+      entry.stopNotices = null
     }
   }
 }
 
-const readLocalSnapshot = (): readonly PairedServerAskCard[] => localCards
-const readNoCards = (): readonly PairedServerAskCard[] => NO_CARDS
-const subscribeToNothing = (): (() => void) => () => {}
-
-/** The cards this computer holds for asks from one chat on a paired server (its root chat). */
-export function usePairedServerCardsForChat(
-  environmentId: string | null,
-  rootSession: string | null
-): readonly PairedServerAskCard[] {
-  // Only a server's chat can hold its cards: a chat here never reads the list.
-  const remote = environmentId !== null && rootSession !== null
-  const cards = useSyncExternalStore(
-    remote ? subscribeLocalCards : subscribeToNothing,
-    remote ? readLocalSnapshot : readNoCards,
-    remote ? readLocalSnapshot : readNoCards
+/** Whether agent host `hostId` still holds an ask behind a server's prompt (it leaves once let in or
+ *  declined); null reads nothing. */
+export function useHeldPairedServerAsk(
+  messageId: string | undefined,
+  hostId: ExecutionHostId | null
+): boolean {
+  const subscribeHost = useCallback(
+    (listener: () => void) => (hostId ? subscribeHostCards(hostId, listener) : () => {}),
+    [hostId]
   )
-  if (!environmentId || !rootSession) {
-    return NO_CARDS
-  }
-  const shown = cards.filter(
-    (card) => card.environmentId === environmentId && card.rootSession === rootSession
+  const readHost = useCallback(
+    (): readonly PairedServerAskCard[] => (hostId ? hostCardsOf(hostId).cards : NO_CARDS),
+    [hostId]
   )
-  return shown.length === 0 ? NO_CARDS : shown
-}
-
-/** Whether this computer still holds the card for an ask (it leaves once let in or declined). */
-export function useHeldPairedServerAsk(messageId: string | undefined, watch: boolean): boolean {
-  const cards = useSyncExternalStore(
-    watch ? subscribeLocalCards : subscribeToNothing,
-    watch ? readLocalSnapshot : readNoCards,
-    watch ? readLocalSnapshot : readNoCards
-  )
-  return messageId !== undefined && cards.some((card) => card.messageId === messageId)
+  const cards = useSyncExternalStore(subscribeHost, readHost, readHost)
+  return messageId !== undefined && isPairedServerAskHeld(cards, messageId)
 }

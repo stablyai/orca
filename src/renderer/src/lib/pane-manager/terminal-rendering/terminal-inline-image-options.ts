@@ -8,7 +8,7 @@ const IMAGE_STORAGE_LIMIT_MB = 32
 
 export function buildInlineImageAddonOptions(): IImageAddonOptions {
   return {
-    // Orca already answers CSI 14t/16t via its pixel-size responder.
+    // Panes enable only the pixel-size window ops and answer CSI 14t/16t in the capability reply handler; this switch would also enable 18t.
     enableSizeReports: false,
     storageLimit: IMAGE_STORAGE_LIMIT_MB,
     pixelLimit: (IMAGE_STORAGE_LIMIT_MB * 1000000) / 4,

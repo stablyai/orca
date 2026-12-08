@@ -38,7 +38,7 @@ export type GmailReadView = {
   ref: string
   subject: string
   messages: GmailMessageView[]
-  /** Where `--offset` picks up the bodies when there is more. */
+  /** Pass back as `--offset` to continue; an empty message reserves one position in this cursor. */
   nextOffset?: number
 }
 

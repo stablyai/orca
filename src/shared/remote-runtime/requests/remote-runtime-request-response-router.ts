@@ -172,6 +172,9 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.awaitingStatus = false
       this.awaitingRequestId = this.options.requestId
       this.options.refreshTimeout()
+      if (parsed.data.ok) {
+        this.options.handshake.observeStatusResult?.(parsed.data.result)
+      }
       this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
       return
     }

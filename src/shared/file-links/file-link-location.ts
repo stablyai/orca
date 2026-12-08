@@ -1,7 +1,35 @@
+import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
+
 export type ParsedFileLinkLocation = {
   pathText: string
   line: number | null
   column: number | null
+}
+
+export type LineHashLocation = { line: number | null; column: number | null }
+
+function parsePosition(digits: string | undefined): number | null {
+  const position = Number(digits)
+  return isPositiveSafeInteger(position) ? position : null
+}
+
+/** Editors take 1-based positions, so a 0 (or overflowing) line or column reads as absent. */
+export function parseLineColumn(
+  lineDigits: string | undefined,
+  columnDigits: string | undefined
+): LineHashLocation {
+  const line = parsePosition(lineDigits)
+  return { line, column: line === null ? null : parsePosition(columnDigits) }
+}
+
+/** Parses `#L10`, `#L10C5`, or a `#L10-L20` / `#L10-20` / `#L10C5-L20C2` range (opened at its first line). */
+export function parseLineHashFragment(hash: string): LineHashLocation | null {
+  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
+  const match = /^L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i.exec(trimmed)
+  if (!match) {
+    return null
+  }
+  return parseLineColumn(match[1], match[2])
 }
 
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
@@ -10,12 +38,8 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   if (!pathText) {
     return null
   }
-  const line = match[2] ? Number.parseInt(match[2], 10) : null
-  const column = match[3] ? Number.parseInt(match[3], 10) : null
-  if ((line !== null && line < 1) || (column !== null && column < 1)) {
-    return null
-  }
-  return { pathText, line, column }
+  // Why: pylint prints 0-based columns (`mod.py:1:0`); a 0 position must not hide the path.
+  return { pathText, ...parseLineColumn(match[2], match[3]) }
 }
 
 /** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */

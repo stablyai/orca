@@ -3,7 +3,7 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../share
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 
-// HTTP ports identify API endpoints; SSH/git ports are transport-only.
+// HTTP ports identify API endpoints; SSH, git, and teleport ports are transport-only.
 function hostFromRemoteUrl(url: URL): string {
   const protocol = url.protocol.toLowerCase()
   return protocol === 'http:' || protocol === 'https:' ? url.host : url.hostname
@@ -33,6 +33,11 @@ export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
 /** GitHub SSH certificate users can be org-<id>, not just git. */
 function isScpStyleRemote(remoteUrl: string): boolean {
   return /^[^@\s/:]+@[^:\s/]+:[^\s]+$/.test(remoteUrl)
+}
+
+/** git also reads a user-less `host:owner/repo` (e.g. `github:owner/repo`) as SSH to a Host alias. */
+export function userlessScpHost(remoteUrl: string): string | null {
+  return /^([^@\s/:]+):(?!\/\/)\S+$/.exec(remoteUrl.trim())?.[1] ?? null
 }
 
 /** SSH transport host as written, preserving SCP alias case. */
@@ -74,7 +79,11 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
 
   try {
     const url = new URL(trimmed)
-    if (!['git:', 'git+ssh:', 'http:', 'https:', 'ssh:'].includes(url.protocol.toLowerCase())) {
+    if (
+      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'teleport:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)

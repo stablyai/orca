@@ -7,6 +7,7 @@ import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import type { BotOutfitArt, BotPictureSize } from './bot-mascot-look'
+import type { BotOutfitSprite } from './bot-outfit-art'
 import { useBotPictureGenerating } from './avatar-generation-requests'
 
 /** The bot's picture, else its emoji, else its initial; veiled with a spinner while a new one is being
@@ -67,7 +68,7 @@ export function BotAvatarTile({
   generating = false
 }: {
   src: string | null
-  fallback: string
+  fallback: React.ReactNode
   outfit?: BotOutfitArt | null
   className?: string
   style?: React.CSSProperties
@@ -104,18 +105,36 @@ export function BotPictureGeneratingVeil(): React.JSX.Element {
   )
 }
 
-// The art's place on the 128 px tile, as a share of the tile, so it fits any tile size.
-export function OutfitArt({ art }: { art: BotOutfitArt }): React.JSX.Element {
-  const [x, y, width, height] = art.at.map((v) => `${(v / 128) * 100}%`)
+/** Draws one sprite slice from an outfit WebP sheet filling its clipped parent box. */
+export function OutfitSprite({ sprite }: { sprite: BotOutfitSprite }): React.JSX.Element {
+  const [sheetW, sheetH] = sprite.sheetSize
+  const [sx, sy, sw, sh] = sprite.rect
   return (
     <img
-      src={art.src}
+      src={sprite.sheet}
       alt=""
       // Off the paint path: the mascot draws at once and its outfit joins when decoded.
       decoding="async"
       draggable={false}
-      style={{ left: x, top: y, width, height }}
-      className="pointer-events-none absolute max-w-none"
+      style={{
+        width: `${(sheetW / sw) * 100}%`,
+        height: `${(sheetH / sh) * 100}%`,
+        transform: `translate(${-(sx / sheetW) * 100}%, ${-(sy / sheetH) * 100}%)`
+      }}
+      className="pointer-events-none block max-w-none"
     />
+  )
+}
+
+// The art's place on the 128 px tile, as a share of the tile, so it fits any tile size.
+export function OutfitArt({ art }: { art: BotOutfitArt }): React.JSX.Element {
+  const [x, y, width, height] = art.at.map((v) => `${(v / 128) * 100}%`)
+  return (
+    <span
+      style={{ left: x, top: y, width, height }}
+      className="pointer-events-none absolute overflow-hidden"
+    >
+      <OutfitSprite sprite={art.sprite} />
+    </span>
   )
 }

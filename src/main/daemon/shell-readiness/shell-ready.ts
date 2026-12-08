@@ -125,6 +125,7 @@ export function getShellLaunchConfig(
   options?: {
     hasStartupCommand?: boolean
     inheritedXdgDataDirs: string | undefined
+    inheritedZdotdir?: string | undefined
     shellArgs?: readonly string[]
   }
 ): ShellLaunchConfig {
@@ -138,10 +139,14 @@ export function getShellLaunchConfig(
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
     }
+    const zdotdirSource =
+      options?.inheritedZdotdir !== undefined
+        ? { ...process.env, ZDOTDIR: options.inheritedZdotdir }
+        : process.env
     return {
       args: ['-l'],
       env: {
-        ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
+        ...inheritedZdotdirEnv(resolveInheritedZdotdir(zdotdirSource)),
         ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
       },

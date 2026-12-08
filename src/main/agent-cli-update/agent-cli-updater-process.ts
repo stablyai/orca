@@ -2,7 +2,7 @@
 
 import { runProcess, spawnProcess } from '@orca/process-host'
 
-// One waiting on a prompt goes quiet; npm can also stay quiet while it installs, so this is generous.
+// One waiting on a prompt goes quiet for good; npm installs, silent while downloading, opt out.
 export const UPDATER_IDLE_MS = 3 * 60_000
 // A working update on a slow link can take minutes; past this it stops regardless.
 export const UPDATER_MAX_MS = 10 * 60_000
@@ -20,7 +20,10 @@ export async function runAgentCliUpdater(spec: {
   args: readonly string[]
   cwd: string
   env: Record<string, string>
+  /** False for an installer that stays silent while it downloads; the hard limit still applies. */
+  idleStop?: boolean
 }): Promise<UpdaterRun> {
+  const { idleStop = true, ...run } = spec
   const stop = new AbortController()
   let stoppedBecause: string | null = null
   let idle: ReturnType<typeof setTimeout> | undefined
@@ -31,6 +34,9 @@ export async function runAgentCliUpdater(spec: {
   }
   const quiet = (): void => {
     clearTimeout(idle)
+    if (!idleStop) {
+      return
+    }
     idle = setTimeout(
       () => stopFor(`Stopped after ${UPDATER_IDLE_MS / 60_000} minutes without any output.`),
       UPDATER_IDLE_MS
@@ -39,8 +45,8 @@ export async function runAgentCliUpdater(spec: {
   try {
     const result = await runProcess(
       {
-        ...spec,
-        args: [...spec.args],
+        ...run,
+        args: [...run.args],
         timeoutMs: UPDATER_MAX_MS,
         maxOutputBytes: OUTPUT_BYTES,
         terminationBarrier: true,

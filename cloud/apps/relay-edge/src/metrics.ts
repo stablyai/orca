@@ -27,6 +27,9 @@ export type MetricEvent =
   // Host auth-refresh frame: label 'extended' | 'unchanged' | 'invalid' | 'identity_changed' |
   // 'keys_unavailable' (no relay JWKS to judge it; the socket stays, unchanged).
   | 'auth_refresh'
+  // Region probe host /health (region-probe.ts): label '<hint>:ok' | '<hint>:fail', value = ms of the
+  // round trip to the region's probe object, place = the caller's colo.
+  | 'region_probe'
   // Control upgrade answered 503 because no relay JWKS could be obtained: label 'keys_unavailable'.
   | 'control_upgrade'
   // Control closed 4401 for expired authorization: value = seconds since its last extending

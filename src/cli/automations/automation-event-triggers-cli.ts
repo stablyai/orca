@@ -1,15 +1,14 @@
-// The CLI side of bot automations' event triggers: --on, --trigger none, and trigger-options.
+// The CLI side of bot automations' event triggers: --on, the event-only create schedule, and trigger-options.
 import {
   EVENT_ONLY_SCHEDULE,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { offeredEvents, parseAutomationEventTrigger } from './automation-event-trigger-spec'
 import {
   formatAutomationTriggerOptions,
-  offeredEvents,
   offeredEventSources,
-  parseAutomationEventSource,
-  parseAutomationEventTrigger
-} from './automation-event-trigger-spec'
+  parseAutomationEventSource
+} from './automation-trigger-options'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
@@ -71,24 +70,12 @@ export function getCreateScheduleFlag(
 ): { rrule: string; dtstart: number } {
   // A wait's only time is its --by.
   const startsWithoutSchedule = Boolean(on?.length) || once?.by !== undefined
-  const schedule = getScheduleFlag(flags, !startsWithoutSchedule)
+  const schedule = getScheduleFlag(flags)
   if (schedule) {
     return schedule
   }
   if (!startsWithoutSchedule) {
     throw new RuntimeClientError('invalid_argument', 'Missing required --trigger')
-  }
-  return { ...EVENT_ONLY_SCHEDULE }
-}
-
-/** `--trigger none` on edit leaves only the automation's events to start it. */
-export function getEditScheduleFlag(flags: Flags): { rrule: string; dtstart: number } | undefined {
-  const raw = getOptionalStringFlag(flags, 'trigger') ?? getOptionalStringFlag(flags, 'schedule')
-  if (raw !== 'none') {
-    return getScheduleFlag(flags, false)
-  }
-  if (flags.has('time') || flags.has('day')) {
-    throw new RuntimeClientError('invalid_argument', '--time and --day need a schedule')
   }
   return { ...EVENT_ONLY_SCHEDULE }
 }

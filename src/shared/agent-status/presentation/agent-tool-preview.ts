@@ -1,4 +1,5 @@
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../native-chat/input/questions/codex-async-question-input'
+import { orcaCliDisplayToolInput } from '../../cli/orca-cli-display-command'
 
 // Share the `tool: input` line across agent rows, child rows and activity threads.
 
@@ -9,7 +10,7 @@ export function agentToolPreviewInput(
   entry: AgentToolPreviewFields,
   allowsBareInput: boolean
 ): string {
-  const toolInput = entry.toolInput?.trim() ?? ''
+  const toolInput = orcaCliDisplayToolInput(entry.toolName, entry.toolInput?.trim() ?? '')
   return entry.toolName?.trim() || allowsBareInput ? toolInput : ''
 }
 

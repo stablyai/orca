@@ -40,8 +40,8 @@ export function ConnectHostButton({
     <span
       aria-disabled={connecting || undefined}
       className={cn(
-        buttonVariants({ variant: 'ghost', size: 'xs' }),
-        'ml-1 shrink-0 gap-1 self-center text-muted-foreground/70 hover:text-foreground',
+        buttonVariants({ variant: 'ghost-muted', size: 'xs-compact' }),
+        'ml-1 -my-[2px] shrink-0 self-center',
         connecting && 'pointer-events-none opacity-50'
       )}
       onMouseDown={(event) => {
@@ -84,8 +84,8 @@ export function SetLocationButton({
       <TooltipTrigger asChild>
         <span
           className={cn(
-            buttonVariants({ variant: 'ghost', size: 'xs' }),
-            'ml-auto shrink-0 self-center'
+            buttonVariants({ variant: 'ghost', size: 'xs-compact' }),
+            'ml-auto -my-[2px] shrink-0 self-center'
           )}
           onMouseDown={(event) => {
             event.preventDefault()

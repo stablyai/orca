@@ -3,17 +3,28 @@ import {
   dialRelayThroughDirectorFallback,
   RelayDialAbortedError,
   toError
-} from './mobile-relay-director-fallback'
-import { RelayHostOfflineStreak } from './relay-host-offline-streak'
-import { RelayResolveTimeoutBudget } from './mobile-relay-resume-director'
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
+import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
+import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
+import {
+  RelayDirectorHttpError,
+  RelayResolveTimeoutBudget
+} from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import { encodeBase64Url } from '../encryption/mobile-session-id-encoding'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
+import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { RelayReconnectController } from './mobile-relay-reconnect-controller'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
+import { waitForAuthenticated } from './replacement-session-authentication'
+import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
+
+function isDirectorRefusal(error: Error | null): boolean {
+  return error instanceof RelayDirectorHttpError && error.status === 401
+}
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 
@@ -26,6 +37,10 @@ export class MobileRelaySessionEstablisher {
   private relay: MobileRelayEndpoint
   private readonly hostOfflineStreak: RelayHostOfflineStreak
   private readonly resolveTimeout = new RelayResolveTimeoutBudget()
+  private resolvedThisAttempt = false
+  // A director 401 for an older token: the next attempt gives pending the director lookup, so a moved host's
+  // pending can find its cell, while current stays eligible (it is retired only by pending's promotion).
+  private pendingLookupNext = false
 
   constructor(
     private readonly args: {
@@ -49,6 +64,7 @@ export class MobileRelaySessionEstablisher {
       scheduleDirectProbe: () => void
       onBookkeepingError: (error: Error) => void
       onDialFailure: (error: Error) => void
+      subscribeAbort?: (check: () => void) => () => void
     }
   ) {
     this.relay = args.relay
@@ -64,15 +80,41 @@ export class MobileRelaySessionEstablisher {
     this.relay = relay
   }
 
-  // Try the grace credential only after an explicit rejection.
+  // Try the next credential only after the relay refuses one; pending comes last (relayDialCandidates).
   async dialEligible(
-    credentials: { token: string; version: number }[]
+    credentials: { token: string; version: number }[],
+    shouldAbort?: () => boolean
   ): Promise<
-    { outcome: 'established' } | { outcome: 'aborted' } | { outcome: 'failed'; error: Error | null }
+    | { outcome: 'established' }
+    | { outcome: 'aborted' }
+    | { outcome: 'failed'; error: Error | null; evidence?: Error }
   > {
     let lastError: Error | null = null
-    for (const credential of credentials) {
-      const result = await this.dial(credential)
+    let refusal: Error | undefined
+    let directorRefused = false
+    const pendingToken = this.args.bundle()?.pending?.token
+    const pendingFirst = this.pendingLookupNext
+    this.pendingLookupNext = false
+    const ordered = pendingFirst
+      ? [
+          ...credentials.filter((credential) => credential.token === pendingToken),
+          ...credentials.filter((credential) => credential.token !== pendingToken)
+        ]
+      : credentials
+    this.resolvedThisAttempt = false
+    for (const credential of ordered) {
+      // After a director 401 the rest only redial the cell that sent us there, which can know only the newer
+      // pending install; redialing current or grace would just repeat its wrong-assignment answer.
+      if (directorRefused && credential.token !== pendingToken) {
+        continue
+      }
+      // The director admits one resolve per host per window, so after any lookup the rest only dial the cell.
+      const result = await this.dial(
+        credential,
+        !this.resolvedThisAttempt,
+        credential.token !== pendingToken,
+        shouldAbort
+      )
       if (result.ok) {
         return { outcome: 'established' }
       }
@@ -81,23 +123,51 @@ export class MobileRelaySessionEstablisher {
       }
       lastError = result.error
       this.args.onDialFailure(result.error)
-      if (!isExplicitCredentialRejection(result.error)) {
+      if (isExplicitCredentialRejection(result.error)) {
+        // Why: a rejected version stays invalid; retry only the later credentials. Pending is the exception: its
+        // install may commit after this refusal, so it stays dialable on the slow credential reprobe, and only a
+        // confirmed version is retired.
+        if (credential.token !== pendingToken) {
+          this.args.controller.recordRejectedCredential(credential.version)
+        }
+        refusal ??= result.error
+        continue
+      }
+      // A director 401 can be stale (it reads a store an edge-hosted host may have outgrown), so it condemns
+      // nothing: try pending at this cell now, and give pending the lookup on the next attempt.
+      if (!isDirectorRefusal(result.error)) {
         break
       }
-      // Why: a rejected version stays invalid; retry only the grace credential.
-      this.args.controller.recordRejectedCredential(credential.version)
+      this.pendingLookupNext ||= pendingToken !== undefined && credential.token !== pendingToken
+      directorRefused = true
     }
-    return { outcome: 'failed', error: lastError }
+    return {
+      outcome: 'failed',
+      error: lastError,
+      // A verdict-less last failure (say, a director 503 for pending) must not reopen the refused verdict.
+      evidence: relayHostReachabilityForFailure(lastError) === 'connecting' ? refusal : undefined
+    }
   }
 
-  dial(credential: { token: string; version: number }): Promise<EstablishResult> {
+  // redialUnchanged: false for pending, which a same-cell answer gives no new reason to retry this attempt.
+  dial(
+    credential: { token: string; version: number },
+    canResolve = true,
+    redialUnchanged = true,
+    shouldAbort?: () => boolean
+  ): Promise<EstablishResult> {
     return dialRelayThroughDirectorFallback({
+      canResolve,
+      redialUnchanged,
       resumeToken: credential.token,
       hostOfflineStreak: this.hostOfflineStreak,
       relay: () => this.relay,
-      dial: () => this.establish(credential),
+      dial: () => this.establish(credential, shouldAbort),
       resolveRelay: (input) => this.resolveRelay(input),
-      persistResolvedRelay: (resolved) => this.adoptRelay(resolved)
+      // A director answer landing after a direct win is stale; direct rotation's route still goes through adoptRelay.
+      persistResolvedRelay: (resolved) =>
+        directWon(this.args.logical) ? Promise.resolve() : this.adoptRelay(resolved),
+      isResolutionFailure: isPhoneDirectorResolutionFailure
     })
   }
 
@@ -105,6 +175,7 @@ export class MobileRelaySessionEstablisher {
     relay: MobileRelayEndpoint
     resumeToken: string
   }): Promise<MobileRelayEndpoint> {
+    this.resolvedThisAttempt = true
     try {
       const resolved = await this.args.resolveRelay({
         ...input,
@@ -118,14 +189,19 @@ export class MobileRelaySessionEstablisher {
     }
   }
 
-  private async establish(credential: {
-    token: string
-    version: number
-  }): Promise<EstablishResult> {
+  private async establish(
+    credential: {
+      token: string
+      version: number
+    },
+    extraAbort?: () => boolean
+  ): Promise<EstablishResult> {
     const { args } = this
     const bundle = args.bundle()
-    // Why: director resolution and grace fallback can finish after background/stop.
-    if (!args.isActive() || !bundle) {
+    const aborted = (): boolean =>
+      !args.isActive() || !args.bundle() || directWon(args.logical) || Boolean(extraAbort?.())
+    // Why: director resolution and grace fallback can finish after background/stop, direct win, or live retained socket proof.
+    if (!bundle || aborted()) {
       return { ok: false, error: new RelayDialAbortedError() }
     }
     let session: ReturnType<typeof args.openRelay>
@@ -146,15 +222,42 @@ export class MobileRelaySessionEstablisher {
       return { ok: false, error: toError(error) }
     }
     try {
-      // Why: backgrounding or a direct winner withdraws this dial before cutover.
-      await args.logical.migrateTo(
-        session,
-        'relay',
-        undefined,
-        () => !args.isActive() || directWon(args.logical)
-      )
+      // Replacing a live connected session must wait for resume confirmation before cutover so a broker hiccup never retires a working relay.
+      if (
+        args.logical.getState() === 'connected' &&
+        !session.getResumeConfirmation() &&
+        session.whenResumeConfirmed
+      ) {
+        const subscribeAbort = (check: () => void): (() => void) => {
+          const unsubState = args.logical.onStateChange(() => check())
+          const unsubInbound = args.logical.onInbound?.(check)
+          const unsubExternal = args.subscribeAbort?.(check)
+          return () => {
+            unsubState()
+            unsubInbound?.()
+            unsubExternal?.()
+          }
+        }
+        await waitForAuthenticated(session, 12_000, aborted, subscribeAbort)
+        if (aborted()) {
+          throw new Error('migration superseded')
+        }
+        const confirmWait = await waitForResumeConfirmationWithAbort(
+          session.whenResumeConfirmed(),
+          aborted,
+          subscribeAbort,
+          // If the incumbent drops mid-wait, stop holding the authenticated replacement back and cut over immediately.
+          () => args.logical.getState() !== 'connected'
+        )
+        if (confirmWait.status === 'failed') {
+          throw session.getFailure() ?? new Error('relay resume confirmation missing')
+        }
+      }
+      // Why: backgrounding, a direct winner, or a proven-live retained relay withdraws this dial before cutover.
+      await args.logical.migrateTo(session, 'relay', undefined, aborted, args.subscribeAbort)
     } catch (error) {
-      if (!args.isActive() || directWon(args.logical)) {
+      session.close()
+      if (aborted()) {
         return { ok: false, error: new RelayDialAbortedError() }
       }
       return { ok: false, error: session.getFailure() ?? toError(error) }
@@ -164,18 +267,40 @@ export class MobileRelaySessionEstablisher {
       args.controller.suspendActiveRelay(args.logical)
     }
     args.recordMigration()
-    try {
-      const applied = await persistResumeConfirmation({
-        session,
-        bundle,
-        usedCredentialVersion: credential.version,
-        writeBundle: args.writeBundle
+    const applyConfirmation = async (): Promise<void> => {
+      const currentBundle = args.bundle() ?? bundle
+      try {
+        const applied = await persistResumeConfirmation({
+          session,
+          bundle: currentBundle,
+          usedCredentialVersion: credential.version,
+          writeBundle: args.writeBundle
+        })
+        if (args.isStopped()) {
+          return
+        }
+        args.adoptBundle(applied.bundle)
+        if (applied.bundle.current.version !== currentBundle.current.version) {
+          // Pending was promoted; the old versions' refusals would force a needless direct rotation.
+          args.controller.completeCredentialRefresh()
+        }
+        args.scheduleLease(applied.leaseExpiry)
+      } catch (error) {
+        // Report post-migration bookkeeping separately; counting it as dial failure could suspend the healthy session.
+        args.onBookkeepingError(toError(error))
+      }
+    }
+    if (session.getResumeConfirmation() || !session.whenResumeConfirmed) {
+      await applyConfirmation()
+    } else {
+      // Schedule from relay-hello expiry immediately, then persist the renewed/promoted confirmation once pipelined confirm lands.
+      const sessionGeneration = args.logical.getGeneration()
+      args.scheduleLease(session.getResumeExpiresAt())
+      void session.whenResumeConfirmed().then((confirmed) => {
+        if (confirmed && !args.isStopped() && args.logical.getGeneration() === sessionGeneration) {
+          void applyConfirmation()
+        }
       })
-      args.adoptBundle(applied.bundle)
-      args.scheduleLease(applied.leaseExpiry)
-    } catch (error) {
-      // Report post-migration bookkeeping separately; counting it as dial failure could suspend the healthy session.
-      args.onBookkeepingError(toError(error))
     }
     args.scheduleDirectProbe()
     return { ok: true }

@@ -5,11 +5,12 @@ import {
   type AcpCompaction,
   type AcpCompactionFrame
 } from '../turns/acp-compaction-turn'
-import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 export type AcpPromptTurn = {
   clientMessageId: string
@@ -20,7 +21,16 @@ export type AcpPromptTurn = {
   compaction?: AcpCompaction
 }
 
-export const acpPromptTurnId = (clientMessageId: string): string => `prompt:${clientMessageId}`
+/**
+ * `compactionTurn`: the host's `/compact` turn, already begun. `adopted`: an earlier app's prompt a
+ * kept agent still runs, its turn saved already. `renumber`: the replay lacks that turn's first
+ * lines, so its unnumbered messages take rows of their own, keyed by this.
+ */
+export type AcpPromptOpening = [compactionTurn?: string, adopted?: boolean, renumber?: string]
+
+export const ACP_PROMPT_TURN_PREFIX = 'prompt:'
+export const acpPromptTurnId = (clientMessageId: string): string =>
+  `${ACP_PROMPT_TURN_PREFIX}${clientMessageId}`
 
 export class AcpPromptTurns {
   current?: AcpPromptTurn
@@ -49,11 +59,13 @@ export class AcpPromptTurns {
     return ending
   }
 
-  /** Reuse the host's already-open command turn for compaction. */
+  /** `compactionTurn`: reuse the host's already-open command turn for compaction. `adopted`: an
+   *  earlier app's prompt a kept agent still runs; the chat shows its turn already. */
   open(
     clientMessageId: string,
     at: number,
-    compactionTurn?: string
+    compactionTurn?: string,
+    adopted = false
   ): { promptId: string; events: ProviderTimelineEvent[] } {
     if (this.current) {
       throw new Error('ACP prompt overlaps a prompt or load')
@@ -66,12 +78,15 @@ export class AcpPromptTurns {
         opened: true,
         compaction: { reply: '' }
       }
-      return { promptId: compactionTurn, events: [] }
+      return {
+        promptId: compactionTurn,
+        events: [{ type: 'activity', text: NATIVE_CHAT_COMPACTING_ACTIVITY }]
+      }
     }
     const turn = acpPromptTurnId(clientMessageId)
-    this.current = { clientMessageId, turn, requestedAt: at, opened: false }
+    this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
     const injected = this.dialect.injectedPromptIdentity === true
-    return { promptId: turn, events: injected ? [] : this.start(turn, at) }
+    return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
   }
 
   /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
@@ -162,9 +177,9 @@ export class AcpPromptTurns {
 export function acpTurnEndEvents(
   thread: string,
   turn: string,
-  { stopReason, at, durationMs, hookBlock }: AcpTurnEnding
+  { stopReason, at, durationMs, hookBlock, cancel }: AcpTurnEnding
 ): ProviderTimelineEvent[] {
-  const end = acpTurnEnd(turn, hookBlock ? 'end_turn' : stopReason, at, durationMs)
+  const end = acpTurnEnd(turn, hookBlock ? 'end_turn' : stopReason, at, durationMs, cancel)
   const body = hookBlock && hookOutcomeRowBody('blocked', [hookBlock.reason ?? ''])
   return body
     ? [{ type: 'item.update', item: `hook-block:${turn}`, body, join: { thread, turn } }, end]
@@ -175,7 +190,8 @@ export function acpTurnEnd(
   turn: string,
   stopReason: string,
   at: number,
-  durationMs?: number
+  durationMs?: number,
+  cancel?: AcpPromptCancel
 ): ProviderTimelineEvent {
   return {
     type: 'turn.end',
@@ -185,7 +201,13 @@ export function acpTurnEnd(
     ...(stopReason === 'end_turn'
       ? { outcome: 'success' as const }
       : stopReason === 'cancelled'
-        ? { outcome: 'cancellation' as const }
+        ? cancel === 'close'
+          ? {}
+          : {
+              outcome: 'cancellation' as const,
+              // Cut short only to take a newer message: the next turn answers, so no stop to report.
+              ...(cancel === 'steer' ? { steered: true as const } : {})
+            }
         : ['refusal', 'max_tokens', 'max_turn_requests', 'error', 'rate_limit'].includes(stopReason)
           ? { outcome: 'failure' as const }
           : {}),

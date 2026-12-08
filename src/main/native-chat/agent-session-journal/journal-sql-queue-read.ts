@@ -21,6 +21,7 @@ import {
   readJournalDomainQueueList,
   readJournalDomainQueuePauses,
   readJournalDomainReturnedCards,
+  type JournalQueueReadCard,
   type JournalReturnedCard,
   readJournalDomainUserStopInForce
 } from './journal-domain-queue-reads'
@@ -56,7 +57,7 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
 
 export type JournalSqlQueueReadResult =
   | { kind: 'eligible-input-card'; card: QueuedMessageRow | null; work?: JournalSqlWorkResult }
-  | { kind: 'list'; cards: QueuedMessageRow[] }
+  | { kind: 'list'; cards: JournalQueueReadCard[] }
   | { kind: 'get'; card: QueuedMessageRow | null }
   | { kind: 'revision'; revision: string }
   | { kind: 'cleared-through'; sequence: number }

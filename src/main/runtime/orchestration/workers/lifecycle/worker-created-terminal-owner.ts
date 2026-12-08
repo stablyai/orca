@@ -75,7 +75,7 @@ function workerResourceForPane(
   const candidates = db.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
-        WHERE pane_key = ? OR ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
+        WHERE pane_key = ? OR (pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?)
         ORDER BY updated_at DESC`
     )
     .all(paneKey, paneKeyMatchSuffix(paneKey)) as WorkerTerminalResourceRow[]

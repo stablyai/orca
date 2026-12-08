@@ -3,7 +3,13 @@ export const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
 const LINE_FEED_CODE_UNIT = 10
 const CARRIAGE_RETURN_CODE_UNIT = 13
 
-export function detectCsvDelimiter(filePath: string, content: string): string {
+type CsvSniffRecord = { delimiters: number; semicolons: number }
+
+export function detectCsvDelimiter(
+  filePath: string,
+  content: string,
+  options: { truncated?: boolean } = {}
+): string {
   if (filePath.toLowerCase().endsWith('.tsv')) {
     return '\t'
   }
@@ -12,23 +18,46 @@ export function detectCsvDelimiter(filePath: string, content: string): string {
   if (text.charCodeAt(0) === 0xfeff) {
     text = text.slice(1)
   }
-  // Skip blank leading lines, whose zero-delimiter tie would incorrectly classify TSV as comma-separated.
-  const firstLine = findFirstNonEmptyCsvSniffLine(text)
-  const tabs = countDelimiterOutsideQuotes(firstLine, '\t')
-  const semicolons = countDelimiterOutsideQuotes(firstLine, ';')
-  const commas = countDelimiterOutsideQuotes(firstLine, ',')
-  // Keep the existing comma/tab choice unless semicolon strictly wins.
+  // Skip blank leading lines and keep quoted header cells within the first logical record.
+  const firstRecord = findFirstNonEmptyCsvSniffRecord(text)
+  const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
+  const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
+  const commas = countDelimiterOutsideQuotes(firstRecord, ',')
   const existingDelimiter = tabs > commas ? '\t' : ','
-  if (semicolons > commas && semicolons > tabs) {
-    return hasConsistentExistingCsvColumns(text, existingDelimiter) ? existingDelimiter : ';'
+  const existingCount = Math.max(tabs, commas)
+  if (semicolons === 0 || semicolons < existingCount) {
+    return existingDelimiter
   }
-  return existingDelimiter
+
+  const truncated = options.truncated ?? false
+  const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
+  const existingConsistent = hasConsistentCsvColumns(existingRecords)
+  if (semicolons > existingCount) {
+    // Header punctuation should not replace an otherwise consistent comma/tab table.
+    const firstSemicolonCount = existingRecords[0]?.semicolons
+    return existingConsistent &&
+      existingRecords.some((record) => record.semicolons !== firstSemicolonCount)
+      ? existingDelimiter
+      : ';'
+  }
+
+  // Break a header tie only when semicolon, not the existing delimiter, forms consistent columns.
+  if (
+    existingConsistent ||
+    !hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, ';', truncated))
+  ) {
+    return existingDelimiter
+  }
+  return ';'
 }
 
-// Header punctuation should not replace an otherwise consistent comma/tab table.
-function hasConsistentExistingCsvColumns(text: string, delimiter: string): boolean {
+function sampleCsvDelimiterCounts(
+  text: string,
+  delimiter: string,
+  truncated: boolean
+): CsvSniffRecord[] {
   const scanLength = Math.min(text.length, CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS)
-  const records: { delimiters: number; semicolons: number }[] = []
+  const records: CsvSniffRecord[] = []
   let delimiters = 0
   let semicolons = 0
   let inQuotes = false
@@ -82,30 +111,40 @@ function hasConsistentExistingCsvColumns(text: string, delimiter: string): boole
     }
     hasContent ||= !isCsvSniffWhitespace(text.charCodeAt(index))
   }
-  if (scanLength === text.length && records.length < 8 && !inQuotes) {
+  // A truncated prefix ends mid-record, so its unterminated tail is not a complete row.
+  if (!truncated && scanLength === text.length && records.length < 8 && !inQuotes) {
     pushRecord()
   }
+  return records
+}
+
+function hasConsistentCsvColumns(records: CsvSniffRecord[]): boolean {
   const first = records[0]
   return Boolean(
     first &&
     first.delimiters > 0 &&
     records.length > 1 &&
-    records.every((record) => record.delimiters === first.delimiters) &&
-    records.some((record) => record.semicolons !== first.semicolons)
+    records.every((record) => record.delimiters === first.delimiters)
   )
 }
 
-function findFirstNonEmptyCsvSniffLine(text: string): string {
-  // Scan a representative line without allocating an array entry per pasted/dropped row.
+function findFirstNonEmptyCsvSniffRecord(text: string): string {
+  // Scan a representative record without allocating an array entry per pasted/dropped row.
   const scanLength = Math.min(text.length, CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS)
-  let lineStart = 0
-  let lineHasContent = false
+  let recordStart = 0
+  let recordHasContent = false
+  let inQuotes = false
+  let fieldIsEmpty = true
+  let quoteStartedAtFieldStart = false
 
   for (let index = 0; index < scanLength; index += 1) {
     const codeUnit = text.charCodeAt(index)
-    if (codeUnit === LINE_FEED_CODE_UNIT || codeUnit === CARRIAGE_RETURN_CODE_UNIT) {
-      if (lineHasContent) {
-        return text.slice(lineStart, index)
+    if (
+      (codeUnit === LINE_FEED_CODE_UNIT || codeUnit === CARRIAGE_RETURN_CODE_UNIT) &&
+      !(inQuotes && quoteStartedAtFieldStart)
+    ) {
+      if (recordHasContent) {
+        return text.slice(recordStart, index)
       }
       if (
         codeUnit === CARRIAGE_RETURN_CODE_UNIT &&
@@ -114,16 +153,30 @@ function findFirstNonEmptyCsvSniffLine(text: string): string {
       ) {
         index += 1
       }
-      lineStart = index + 1
-      lineHasContent = false
+      recordStart = index + 1
+      fieldIsEmpty = true
       continue
     }
-    if (!lineHasContent && !isCsvSniffWhitespace(codeUnit)) {
-      lineHasContent = true
+    // Mid-cell quotes shield delimiters, but only field-leading quotes extend the record.
+    if (codeUnit === 0x22) {
+      if (inQuotes && index + 1 < scanLength && text.charCodeAt(index + 1) === 0x22) {
+        index += 1
+      } else {
+        if (!inQuotes) {
+          quoteStartedAtFieldStart = fieldIsEmpty
+        }
+        inQuotes = !inQuotes
+      }
+      fieldIsEmpty = false
+    } else if (!inQuotes) {
+      fieldIsEmpty = codeUnit === 0x2c || codeUnit === 0x3b || codeUnit === 0x09
+    }
+    if (!recordHasContent && !isCsvSniffWhitespace(codeUnit)) {
+      recordHasContent = true
     }
   }
 
-  return lineHasContent ? text.slice(lineStart, scanLength) : ''
+  return recordHasContent ? text.slice(recordStart, scanLength) : ''
 }
 
 function isCsvSniffWhitespace(codeUnit: number): boolean {

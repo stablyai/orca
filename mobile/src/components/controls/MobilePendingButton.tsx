@@ -10,6 +10,7 @@ import {
   type TextStyle,
   type ViewStyle
 } from 'react-native'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { feedback } from '../../theme/mobile-theme'
 
 /**
@@ -19,7 +20,7 @@ import { feedback } from '../../theme/mobile-theme'
  * content and shows the spinner after it, as list rows show progress; the send ticks
  * `triggerSelection` as it starts (`useMobilePendingControl` does both), and a failure buzzes
  * through the chat's send-error reporter. Other controls the send locks pass `disabled` and take
- * the one disabled look.
+ * the one disabled look. A long press opens a menu, so it buzzes medium here; callers don't.
  */
 export function MobilePendingButton({
   label,
@@ -75,7 +76,14 @@ export function MobilePendingButton({
       aria-busy={pending}
       disabled={off}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={
+        onLongPress
+          ? () => {
+              triggerMediumImpact()
+              onLongPress()
+            }
+          : undefined
+      }
       hitSlop={hitSlop}
       testID={testID}
       style={({ pressed }) => [

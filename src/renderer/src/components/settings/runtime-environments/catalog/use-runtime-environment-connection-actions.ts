@@ -88,7 +88,7 @@ export function useRuntimeEnvironmentConnectionActions({
       })
       const runtimeStatus = unwrapRuntimeRpcResult<RuntimeStatus>(response)
       const compatibility = evaluateHostDetails(runtimeStatus)
-      // Connect verifies reachability; only the Advanced selector changes the default host.
+      // Connect verifies reachability; only a row's default action changes the default host.
       await useAppStore.getState().readRuntimeHostStatusSnapshots()
       if (mountedRef.current) {
         setDetailsByEnvironmentId((current) => ({

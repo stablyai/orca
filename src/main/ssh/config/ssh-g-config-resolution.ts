@@ -1,6 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
+import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
@@ -41,10 +40,16 @@ function passwdHomeSshConfigPath(): string {
   }
 }
 
-export function sshGArgsForHost(host: string): string[] {
+export async function sshGArgsForHost(host: string): Promise<string[]> {
   // OpenSSH uses passwd home, Node uses HOME. Pin an existing divergent picker config with -F; matching homes retain system config. Missing files cannot use -F (exit255).
   const homeConfigPath = join(homedir(), '.ssh', 'config')
-  if (existsSync(homeConfigPath) && homeConfigPath !== passwdHomeSshConfigPath()) {
+  if (
+    homeConfigPath !== passwdHomeSshConfigPath() &&
+    (await access(homeConfigPath).then(
+      () => true,
+      () => false
+    ))
+  ) {
     return ['-F', homeConfigPath, '-G', '--', host]
   }
   return ['-G', '--', host]
@@ -188,7 +193,7 @@ async function expandSiteInclude(pattern: string, baseDir: string): Promise<stri
 
 // Delegate Include/Match/wildcard resolution to OpenSSH rather than duplicate its rules.
 export async function resolveWithSshG(host: string): Promise<SshResolvedConfig | null> {
-  return runSshG(sshGArgsForHost(host))
+  return runSshG(await sshGArgsForHost(host))
 }
 
 /** `ssh` with `-G` among `args`: prints the resolved config and exits, never connecting. */

@@ -69,6 +69,12 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       teamMfaPolicy: async () => ({ status: 'unconfigured' }),
       orgMembersList: async () => ({ status: 'unconfigured' }),
       openCloudConsole: async () => ({ status: 'unconfigured' }),
+      accountDeletionPreview: async () => ({ status: 'unconfigured' }),
+      accountDeletionStart: async () => ({
+        status: 'failed',
+        error: '',
+        errorCode: 'unconfigured'
+      }),
       onBillingReturn: () => () => {},
       onBillingRefreshRequested: () => () => {},
       onCloudSetupReturn: () => () => {},

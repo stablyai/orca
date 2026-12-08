@@ -134,11 +134,7 @@ export function readQuestionOptionAnswers(
     for (const option of options) {
       const record = typeof option === 'object' && option !== null ? option : {}
       const label = (record as { label?: unknown }).label
-      if (
-        typeof label !== 'string' ||
-        label.length === 0 ||
-        (record as { isOther?: unknown }).isOther === true
-      ) {
+      if (typeof label !== 'string' || label.length === 0) {
         continue
       }
       if (++optionCount > CODEX_PROMPT_MAX_OPTIONS) {

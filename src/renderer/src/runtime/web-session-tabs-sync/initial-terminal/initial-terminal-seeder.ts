@@ -12,6 +12,7 @@ import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/ta
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
 import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -45,6 +46,10 @@ export function createInitialTerminalSeeder(
     // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's tabs are not the mirror's to create.
     // Interim (ledger L240): seeding stays only for servers without `layout.intents.v1`, until Phase 2.
     if (ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+      return false
+    }
+    // Looking at a teammate's workspace is never its first open.
+    if (isTeammateViewOwner(environmentId)) {
       return false
     }
     const state = useAppStore.getState()

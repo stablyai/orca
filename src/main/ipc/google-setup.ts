@@ -3,21 +3,28 @@
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
 import type {
   GoogleSetupFileResult,
   GoogleSetupFoundKey
 } from '../../shared/google/google-setup-ipc-types'
 import { findGoogleKeyInFolder, watchFolderForGoogleKey } from '../google/google-key-download-watch'
-const FindKeyArgs = z.object({
-  since: z.number().nonnegative(),
-  projectId: z.string().min(1).max(120).optional()
-})
-const SaveArgs = z.object({
-  text: z.string().min(1).max(GOOGLE_CLIENT_FILE_MAX_BYTES),
-  name: z.string().regex(/^[\w.-]{1,120}$/)
-})
+import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
+const FindKeyArgs = lazyZodSchema(() =>
+  z.object({
+    since: z.number().nonnegative(),
+    projectId: z.string().min(1).max(120).optional()
+  })
+)
+const SaveArgs = lazyZodSchema(() =>
+  z.object({
+    text: z.string().min(1).max(GOOGLE_CLIENT_FILE_MAX_BYTES),
+    name: z.string().regex(/^[\w.-]{1,120}$/)
+  })
+)
 
 const TOO_LARGE = "This file is too large to be your team's Google app file."
 
@@ -65,33 +72,40 @@ async function saveAppFile(event: Electron.IpcMainInvokeEvent, raw: unknown): Pr
 
 const downloadWatches = new Map<number, () => void>()
 
-/** One Downloads watch per window; a new one replaces it. */
+/** One Downloads watch per window; a new one replaces it, and it ends with the window. */
 function watchDownloads(event: Electron.IpcMainInvokeEvent): Promise<GoogleSetupFileResult> {
   const id = event.sender.id
   downloadWatches.get(id)?.()
   const stop = new AbortController()
   const cancel = (): void => stop.abort()
   downloadWatches.set(id, cancel)
-  return watchFolderForGoogleKey(app.getPath('downloads'), stop.signal).finally(() => {
+  const downloadsFolder = app.getPath('downloads')
+  // Why: the renderer stops the watch from an effect cleanup, which never runs when its window closes, reloads or crashes.
+  const lifetime = abortWhenRendererGone(event.sender)
+  lifetime.signal.addEventListener('abort', cancel, { once: true })
+  return watchFolderForGoogleKey(downloadsFolder, stop.signal).finally(() => {
+    lifetime.dispose()
     if (downloadWatches.get(id) === cancel) {
       downloadWatches.delete(id)
     }
   })
 }
 
-export function registerGoogleSetupHandlers(): void {
-  ipcMain.removeHandler('googleSetup:pickClientFile')
-  ipcMain.handle('googleSetup:pickClientFile', (event) => pickClientFile(event))
-  ipcMain.removeHandler('googleSetup:saveAppFile')
-  ipcMain.handle('googleSetup:saveAppFile', (event, raw: unknown) => saveAppFile(event, raw))
-  ipcMain.removeHandler('googleSetup:watchDownloads')
-  ipcMain.handle('googleSetup:watchDownloads', (event) => watchDownloads(event))
-  ipcMain.removeHandler('googleSetup:stopWatchingDownloads')
-  ipcMain.handle('googleSetup:stopWatchingDownloads', (event) => {
+export function registerGoogleSetupHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('googleSetup:pickClientFile')
+    ipcMain.removeHandler('googleSetup:saveAppFile')
+    ipcMain.removeHandler('googleSetup:watchDownloads')
+    ipcMain.removeHandler('googleSetup:stopWatchingDownloads')
+    ipcMain.removeHandler('googleSetup:findDownloadedKey')
+  }
+  ipc.handle('googleSetup:pickClientFile', (event) => pickClientFile(event))
+  ipc.handle('googleSetup:saveAppFile', (event, raw: unknown) => saveAppFile(event, raw))
+  ipc.handle('googleSetup:watchDownloads', (event) => watchDownloads(event))
+  ipc.handle('googleSetup:stopWatchingDownloads', (event) => {
     downloadWatches.get(event.sender.id)?.()
   })
-  ipcMain.removeHandler('googleSetup:findDownloadedKey')
-  ipcMain.handle(
+  ipc.handle(
     'googleSetup:findDownloadedKey',
     (_event, raw: unknown): Promise<GoogleSetupFoundKey | null> => {
       const { since, projectId } = FindKeyArgs.parse(raw)

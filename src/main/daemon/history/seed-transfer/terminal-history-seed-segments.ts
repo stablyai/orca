@@ -7,15 +7,14 @@ import { buildFreshShellViewportSequence } from '../../../../shared/terminal/vie
 
 // Reset modes after seeding the daemon too, or downstream snapshots (including mobile) re-arm dead TUI state.
 
-export function getRecoveredHistorySeedSegments(restoreInfo: ColdRestoreInfo): readonly string[] {
+export function getRecoveredHistorySeedSegments(
+  restoreInfo: ColdRestoreInfo,
+  shellPosition = freshShellViewport(restoreInfo)
+): readonly string[] {
   if (restoreInfo.modes.alternateScreen) {
     const normalBuffer = restoreInfo.scrollbackAnsi || restoreInfo.snapshotAnsi
     return normalBuffer
-      ? [
-          `${RESET_GRAPHIC_RENDITION}${normalBuffer}`,
-          PROCESS_BOUNDARY_GROUND,
-          freshShellViewport(restoreInfo)
-        ]
+      ? [`${RESET_GRAPHIC_RENDITION}${normalBuffer}`, PROCESS_BOUNDARY_GROUND, shellPosition]
       : []
   }
   const recovered = [restoreInfo.rehydrateSequences, restoreInfo.snapshotAnsi].filter(
@@ -31,7 +30,7 @@ export function getRecoveredHistorySeedSegments(restoreInfo: ColdRestoreInfo): r
     `${RESET_GRAPHIC_RENDITION}${firstRecovered}`,
     ...remainingRecovered,
     PROCESS_BOUNDARY_GROUND,
-    freshShellViewport(restoreInfo)
+    shellPosition
   ]
 }
 

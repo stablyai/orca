@@ -231,6 +231,7 @@ export function EditorEditFileSurface({
         activeFile={activeFile}
         dc={diffContent}
         modifiedContent={currentContent}
+        hasEditBuffer={editBuffer !== undefined}
         activeConflictEntry={activeConflictEntry}
         resolvedLanguage={monacoLanguage}
         sideBySide={sideBySide}
@@ -240,15 +241,14 @@ export function EditorEditFileSurface({
         onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
       />
     )
-    if (!externalChangeBanner) {
-      return changesView
-    }
     // ChangesModeView sizes itself with flex-1, which a block parent ignores.
-    return (
+    return externalChangeBanner ? (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
         <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
+    ) : (
+      changesView
     )
   }
 

@@ -163,9 +163,9 @@ export const generateUsageLimit = defineFixture({
   interact: (frame) => openGenerate(frame, 'a friendly orange fox astronaut')
 })
 
-export const generateRealPerson = defineFixture({
+export const generateNoImage = defineFixture({
   width: 420,
-  setup: stubGeneration(READY, 'image'),
+  setup: stubGeneration(READY, 'no-image'),
   render: () => <Settings />,
   interact: (frame) => openGenerate(frame, 'me as a superhero')
 })
@@ -215,5 +215,78 @@ export const generateBackToMascot = defineFixture({
     await openGenerate(frame, 'a friendly orange fox astronaut')
     await step('ArrowRight')
     await settle(400)
+  }
+})
+
+export const generateAgentPickerSignedOut = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'ready' },
+        { agent: 'grok', status: 'ready' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: async (frame) => {
+    await openGenerate(frame)
+    const trigger = document.querySelector<HTMLButtonElement>('button[aria-label^="Generate with"]')
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await settle()
+  }
+})
+
+export const generateSignedOutSwitched = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'ready' },
+        { agent: 'grok', status: 'ready' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image',
+    { remembered: 'antigravity' }
+  ),
+  render: () => <Settings />,
+  interact: (frame) => openGenerate(frame)
+})
+
+export const generateAllSignedOut = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'signed-out' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: (frame) => openGenerate(frame)
+})
+
+export const generateAllSignedOutPicker = defineFixture({
+  width: 420,
+  setup: stubGeneration(
+    {
+      agents: [
+        { agent: 'codex', status: 'signed-out' },
+        { agent: 'antigravity', status: 'signed-out' }
+      ]
+    },
+    'image'
+  ),
+  render: () => <Settings />,
+  interact: async (frame) => {
+    await openGenerate(frame)
+    const trigger = document.querySelector<HTMLButtonElement>('[data-slot="dropdown-menu-trigger"]')
+    trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await settle()
   }
 })

@@ -95,5 +95,13 @@ export function useComposerQuickAgent(
   const agentNotice: string | undefined = undefined
   // Inside the open menu only, which image agents a cloud workspace can run as-is.
   const statusLabels = useOrcaCloudAgentPickerStatusLabels(orcaCloud)
-  return { orcaCloud, orcaCloudModel, quickAgent, chipAgentIds, agentNotice, statusLabels }
+  return {
+    orcaCloud,
+    orcaCloudModel,
+    launchWorkspace,
+    quickAgent,
+    chipAgentIds,
+    agentNotice,
+    statusLabels
+  }
 }

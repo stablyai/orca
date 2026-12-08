@@ -14,6 +14,8 @@ import {
 } from '../installation/plugin-team-install-policy'
 import { installCatalogReleaseWithApproval } from './plugin-update-approval'
 import { marketplaceInstallOf } from './plugin-marketplace-install-origin'
+import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 
 export type ApproveRequiredPlugin = (
   pluginKey: string,
@@ -65,6 +67,16 @@ export async function installRequiredTeamPlugins(
     listings = await marketplace.listCachedPlugins(keys)
   }
   const internalIds = new Set(policy.internalCatalogs?.map(marketplaceSourceId))
+  const keepsCatalog = async (prior: PluginLockEntry, sourceId: string): Promise<boolean> => {
+    const installed = marketplaceInstallOf(prior)
+    // Why the id first: listSources waits on the catalog seeds, which this cache-only pass avoids.
+    return (
+      installed !== null &&
+      (installed.sourceId === sourceId ||
+        installedCatalogSource(installed.marketplace, await marketplace.listSources())?.id ===
+          sourceId)
+    )
+  }
   const failures: string[] = []
   for (const pluginKey of needsInstall) {
     if (!stillRequired(pluginKey)) {
@@ -81,10 +93,7 @@ export async function installRequiredTeamPlugins(
           (matches.length === 1 ? matches[0] : undefined))
     const prior = lock.plugins[pluginKey]
     // A changed catalog must not silently take over an existing install.
-    if (
-      !listing ||
-      (prior && marketplaceInstallOf(prior)?.sourceId !== listing.marketplaceSourceId)
-    ) {
+    if (!listing || (prior && !(await keepsCatalog(prior, listing.marketplaceSourceId)))) {
       failures.push(pluginKey)
       continue
     }

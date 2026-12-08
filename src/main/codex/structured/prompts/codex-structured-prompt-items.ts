@@ -192,13 +192,10 @@ export function codexQuestionItems(input: {
   return items
 }
 
+/** Codex flags "Other" on the question; its options carry only a label and description. */
 function questionAllowsFreeText(question: Record<string, unknown>): boolean {
   const options = question.options
-  return (
-    !Array.isArray(options) ||
-    options.length === 0 ||
-    options.some((option) => readParams(option).isOther === true)
-  )
+  return question.isOther === true || !Array.isArray(options) || options.length === 0
 }
 
 function questionOptions(
@@ -216,7 +213,7 @@ function questionOptions(
     }
     const option = readParams(entry)
     const label = readString(option, 'label')
-    if (label !== null && option.isOther !== true) {
+    if (label !== null) {
       // Clients return option IDs; encode the question needed by Codex's answer map.
       mapped.push({
         id: encodeCodexJournalQuestionOptionId(questionId, label),

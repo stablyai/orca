@@ -1,4 +1,4 @@
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import { AgentMcpSyncParams } from '../../../../../shared/agent-mcp-sync/mcp-sync-contract'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -30,7 +30,7 @@ export const AGENT_CONFIG_METHODS = [
   // The owning desktop mirrors its own MCP servers into this host's agent configs.
   defineMethod({
     name: 'agentConfig.syncMcpServers',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AgentMcpSyncParams,
     handler: async (params, { clientKind }) => {
       if (clientKind === 'mobile') {
@@ -46,7 +46,7 @@ export const AGENT_CONFIG_METHODS = [
   // plan first (no bytes), then put only what the host lacks.
   defineMethod({
     name: 'agentConfig.planSkillSync',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AgentConfigSyncPlanParams,
     handler: async (params, { clientKind }) => {
       if (clientKind === 'mobile') {
@@ -57,7 +57,7 @@ export const AGENT_CONFIG_METHODS = [
   }),
   defineMethod({
     name: 'agentConfig.putSkills',
-    permission: 'accounts-admin',
+    ...notShared('accounts-admin'),
     params: AgentConfigSyncPutParams,
     handler: async (params, { clientKind }) => {
       if (clientKind === 'mobile') {

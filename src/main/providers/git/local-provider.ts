@@ -42,9 +42,11 @@ import { getSubmoduleStatus } from '../../git/source-control/submodules/submodul
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
 import type { IGitProvider } from './provider-contract'
+import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-encoding'
 
 /** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
 export type LocalGitProviderOptions = GitRuntimeOptions & {
+  diffEncoding?: GitDiffEncodingOptions
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
   getSharedLinkPaths?: () => readonly string[]
 }
@@ -62,7 +64,7 @@ export type LocalGitProvider = Omit<
 >
 
 export function createLocalGitProvider(options: LocalGitProviderOptions = {}): LocalGitProvider {
-  const { getSharedLinkPaths = () => [], ...base } = options
+  const { getSharedLinkPaths = () => [], diffEncoding, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
     getStatus: (worktreePath, statusOptions) => {
@@ -90,13 +92,14 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       createBranch(worktreePath, name, startPoint, interactive),
     applyCommit: (worktreePath, operation, commitId) =>
       applyCommit(worktreePath, operation, commitId, interactive),
-    recoverSequencer: (worktreePath, operation, action) =>
-      recoverSequencer(worktreePath, operation, action, interactive),
+    recoverSequencer: (worktreePath, operation, action, request) =>
+      recoverSequencer(worktreePath, operation, action, interactive, request),
     completeMerge: (worktreePath) => completeMerge(worktreePath, interactive),
     getStagedCommitContext: (worktreePath) => getStagedCommitContext(worktreePath, interactive),
     getDiff: (worktreePath, filePath, staged, compareAgainstHead, oldPath) =>
       getDiff(worktreePath, filePath, staged, compareAgainstHead, {
         ...interactive,
+        ...diffEncoding,
         ...(oldPath ? { oldPath } : {})
       }),
     getBlame: (worktreePath, filePath, knownHeadOid) =>
@@ -121,8 +124,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     bulkDiscardChanges: (worktreePath, filePaths) =>
       bulkDiscardChanges(worktreePath, filePaths, interactive),
     detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),
-    abortMerge: (worktreePath) => abortMerge(worktreePath, interactive),
-    abortRebase: (worktreePath) => abortRebase(worktreePath, interactive),
+    abortMerge: (worktreePath, request) => abortMerge(worktreePath, interactive, request),
+    abortRebase: (worktreePath, request) => abortRebase(worktreePath, interactive, request),
     continueRebase: (worktreePath, action, request) =>
       continueRebase(worktreePath, action, { ...interactive, ...request }),
     readRebaseAutoStash: (worktreePath) => readRebaseAutoStash(worktreePath, base),
@@ -154,9 +157,13 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     rebaseFromBase: (worktreePath, baseRef) =>
       gitPullRebaseFromBase(worktreePath, baseRef, interactive),
     fetchRemote: (worktreePath, pushTarget) => gitFetch(worktreePath, pushTarget, interactive),
-    syncForkDefaultBranch: (worktreePath, expectedUpstream) =>
-      gitSyncForkDefaultBranch(worktreePath, expectedUpstream, interactive),
-    getCommitDiff: (worktreePath, args) => getCommitDiff(worktreePath, args, interactive),
+    syncForkDefaultBranch: (worktreePath, expectedUpstream, resolveForkParent) =>
+      gitSyncForkDefaultBranch(worktreePath, expectedUpstream, {
+        ...interactive,
+        ...(resolveForkParent ? { resolveForkParent } : {})
+      }),
+    getCommitDiff: (worktreePath, args) =>
+      getCommitDiff(worktreePath, args, { ...interactive, ...diffEncoding }),
     listWorktrees: (repoPath, listOptions) =>
       listWorktrees(repoPath, listOptions?.signal ? { ...base, signal: listOptions.signal } : base),
     isGitRepo: (path) => isGitRepo(path),

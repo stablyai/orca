@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
 import { resolveClaudeCommand, withCliRuntimeOnPath } from '../codex-cli/command'
 import { buildClaudeChildProcessEnv } from '../claude/child-process/claude-child-process-environment'
-import { buildWindowsCommandInvocation } from '../claude-accounts/sign-in/windows-command-invocation'
+import { buildWindowsCmdShimCommandLine } from '@orca/process-host/windows-command-line'
 import { stripInheritedAgentSessionEnv } from '../../shared/agent-launch/startup/parent-agent-session-env'
 import type { SetupTokenProcess, SpawnSetupToken } from './claude-setup-token-runner'
 
@@ -24,8 +24,10 @@ export function setupTokenInvocation(
   platform: NodeJS.Platform = process.platform
 ): { file: string; args: string[] | string } {
   if (platform === 'win32' && /\.(cmd|bat)$/i.test(command)) {
-    const invocation = buildWindowsCommandInvocation(command, ['setup-token'])
-    return { file: invocation.command, args: invocation.args.join(' ') }
+    return {
+      file: process.env.ComSpec ?? 'cmd.exe',
+      args: buildWindowsCmdShimCommandLine(command, ['setup-token'])
+    }
   }
   return { file: command, args: ['setup-token'] }
 }

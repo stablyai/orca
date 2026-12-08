@@ -38,6 +38,8 @@ export type StructuredAgentRuntimeAdapter = StructuredAgentSessionAdapter & {
   closeAll: () => Promise<void>
   /** Resolves once exits the agent observed have been published; absent when it publishes at once. */
   drainObservedExits?: () => Promise<void>
+  /** Resolves once background persistence writes launched during close/exit have settled. */
+  drainPendingWrites?: () => Promise<void>
 }
 
 /** Which account home a chat of an agent pins, asked on the host that runs it. */
@@ -70,6 +72,8 @@ export type StructuredAgentAccountHomeServices = {
   stateDirectory: string
   /** The environment a chat start of `agent` on this host would launch from. */
   hostLaunchEnvironment: (agent: string) => Promise<Record<string, string>>
+  /** The Arguments a chat start of `agent` on this host would launch with. */
+  launchArgs: (agent: string) => readonly string[]
   /** This host's saved settings, read per launch. */
   hostSettings: () => AcpHostBackendSettings
 }
@@ -102,7 +106,9 @@ export type StructuredAgentLaunchCheck = {
   resolveLaunch: (
     env: Record<string, string>,
     commandSettings: StructuredAgentCommandSettings
-  ) => { command: string; prefixArgs: string[]; env: Record<string, string> }
+  ) =>
+    | Promise<{ command: string; prefixArgs: string[]; env: Record<string, string> }>
+    | { command: string; prefixArgs: string[]; env: Record<string, string> }
   /** The ascending releases that binary's `--version` must reach; see `agentCliMinimumVersion`. */
   minimumVersions: readonly string[]
   /** Arguments before `--version`. */

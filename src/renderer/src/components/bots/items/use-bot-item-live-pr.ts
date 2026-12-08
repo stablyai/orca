@@ -1,8 +1,10 @@
 // A linked PR's row as fresh as Orca knows it: the host's read, or this window's PR cache when that
-// read it later, so a PR merged since the host's read shows merged, not its last CI result. While the
-// item page shows, each PR's workspace counts as a visible sidebar row, so the shared PR refresh
-// queue keeps it fresh at the sidebar's cadence and stops when the page closes.
+// read it later, and merged once any source read it merged, so a PR merged since the host's read
+// shows merged, not its last CI result. While the item page shows, each PR's workspace counts as a
+// visible sidebar row, so the shared PR refresh queue keeps it fresh at the sidebar's cadence and
+// stops when the page closes.
 import { useEffect, useMemo } from 'react'
+import { useGitHubLinkPeekPrState } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type {
@@ -49,7 +51,11 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
       }
       const url = data.url.toLowerCase()
       const known = byUrl.get(url)
-      if (!known || entry.fetchedAt > known.at) {
+      // Merged wins over a newer read of the same PR under another key.
+      if (
+        !known ||
+        (known.state !== 'merged' && (data.state === 'merged' || entry.fetchedAt > known.at))
+      ) {
         byUrl.set(url, entryRead(entry, data))
       }
     }
@@ -59,12 +65,12 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
   return reads
 }
 
-export function useBotItemLivePr(row: BotItemGitHubRow): BotItemGitHubRow {
+export function useBotItemLivePr(row: BotItemGitHubRow, visible: boolean): BotItemGitHubRow {
   const read = useAppStore((state) =>
     row.type === 'pr' ? (prReads(state.prCache).get(row.url.toLowerCase()) ?? null) : null
   )
   const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
-  return newer
+  const fresh = newer
     ? {
         ...row,
         title: read.title ?? row.title,
@@ -73,6 +79,17 @@ export function useBotItemLivePr(row: BotItemGitHubRow): BotItemGitHubRow {
         checkedAt: read.at
       }
     : row
+  // Merged can't change: a merged read from any source beats open or draft, whatever the clocks.
+  const merged = fresh.state !== 'merged' && (row.state === 'merged' || read?.state === 'merged')
+  const live = merged ? { ...fresh, state: 'merged' as const, checks: null } : fresh
+  // A PR that may still change is read once on screen through the link card's lookup. Its answer
+  // fills a state neither cache has read; merged can't change, so it also beats open or draft.
+  const asks = live.type === 'pr' && live.state !== 'merged' && live.state !== 'closed'
+  const state = useGitHubLinkPeekPrState(asks ? live.url : null, asks && visible)
+  if (state && live.state === null) {
+    return { ...live, state }
+  }
+  return state === 'merged' ? { ...live, state, checks: null } : live
 }
 
 /** Reports the workspaces behind the page's PR rows as visible while it is mounted. */

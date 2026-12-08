@@ -49,6 +49,7 @@ function SetupGuideModalContent({
   const t = useTranslate()
   const modalData = useAppStore((s) => s.modalData)
   const closeModal = useAppStore((s) => s.closeModal)
+  const setupGuideSidebarDismissed = useAppStore((s) => s.setupGuideSidebarDismissed)
   const setSetupGuideSidebarDismissed = useAppStore((s) => s.setSetupGuideSidebarDismissed)
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [userSelectedStep, setUserSelectedStep] = useState(false)
@@ -130,7 +131,8 @@ function SetupGuideModalContent({
 
   const handleHideFromSidebar = useCallback((): void => {
     setSetupGuideSidebarDismissed(true)
-  }, [setSetupGuideSidebarDismissed])
+    closeModal()
+  }, [closeModal, setSetupGuideSidebarDismissed])
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -139,15 +141,17 @@ function SetupGuideModalContent({
         tabIndex={-1}
       >
         {/* Label Hide separately from Close; small layouts retain the sidebar’s hide control. */}
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={handleHideFromSidebar}
-          className="absolute right-11 top-3.5 hidden sm:inline-flex"
-        >
-          {t('auto.components.setup.guide.SetupGuideModal.f3b5ffb2a6', 'Hide checklist')}
-        </Button>
+        {setupGuideSidebarDismissed ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={handleHideFromSidebar}
+            className="absolute right-11 top-3.5 hidden sm:inline-flex"
+          >
+            {t('auto.components.setup.guide.SetupGuideModal.f3b5ffb2a6', 'Hide checklist')}
+          </Button>
+        )}
         <DialogHeader className="gap-1 border-b border-border px-7 py-4">
           <DialogTitle className="text-lg">
             {t('auto.components.setup.guide.SetupGuideModal.48a9e5ef2d', 'Getting started')}

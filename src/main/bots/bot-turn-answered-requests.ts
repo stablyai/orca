@@ -1,6 +1,6 @@
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
-import { botRequestIdsOf } from './bot-request-asker'
+import { botRequestIdsOf } from './bot-turn-window'
 import { readNewestBotActingTurn } from './bot-acting-turn-read'
 
 /** The bot requests a turn answered, as its provider recorded them (journalTurnAnsweredMessages):

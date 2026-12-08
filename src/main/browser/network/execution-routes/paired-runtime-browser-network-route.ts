@@ -120,15 +120,16 @@ export class PairedRuntimeBrowserNetworkRoute {
     if (!outboundMemory) {
       throw new Error('Browser network route memory lease is unavailable')
     }
-    const { lease } = this.options
+    const { lease, environmentId, connection, executionHost, executionHostRevision } = this.options
     const transport = new PairedRuntimeBrowserNetworkTransport({
-      connection: this.options.connection,
+      environmentId,
+      connection,
       attach: browserNetworkTunnelAttach(
         lease,
-        this.options.executionHost ?? {
+        executionHost ?? {
           kind: 'native',
           runtimeId: lease.authorityRuntimeId,
-          revision: this.options.executionHostRevision
+          revision: executionHostRevision
         }
       ),
       timeoutMs: this.options.timeoutMs ?? 15_000,
@@ -280,11 +281,10 @@ export class PairedRuntimeBrowserNetworkRoute {
     } catch (closeError) {
       failures.push(asError(closeError))
     }
-    if (failures.length === 1) {
-      throw failures[0]
-    }
-    if (failures.length > 1) {
-      throw new AggregateError(failures, 'Browser network route cleanup failed')
+    if (failures.length > 0) {
+      throw failures.length === 1
+        ? failures[0]
+        : new AggregateError(failures, 'Browser network route cleanup failed')
     }
   }
 
@@ -305,6 +305,5 @@ export class PairedRuntimeBrowserNetworkRoute {
   }
 }
 
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error))

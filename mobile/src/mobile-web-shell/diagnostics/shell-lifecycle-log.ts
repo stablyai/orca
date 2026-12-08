@@ -129,13 +129,21 @@ export function shellStallLine(
   }
 }
 
+export function pageFaultSummary(error: BridgeErrorCapture): string {
+  const firstLine = (error.message.split(/\r?\n/, 1)[0] ?? '').trim()
+  const category = error.category.trim()
+  if (firstLine === '') {
+    return maskUserText(category)
+  }
+  const summary =
+    category === '' || firstLine.startsWith(`${category}:`)
+      ? firstLine
+      : `${category}: ${firstLine}`
+  return maskUserText(summary)
+}
+
 export function pageFaultLine(error: BridgeErrorCapture): ShellLifecycleLine {
-  const firstLine = error.message.split(/\r?\n/, 1)[0] ?? ''
-  return pageLine(
-    'warn',
-    'Web shell: page faulted',
-    `${error.category}: ${maskUserText(firstLine)}`
-  )
+  return pageLine('warn', 'Web shell: page faulted', pageFaultSummary(error))
 }
 
 export function hostProfileUnreadableLine(): ShellLifecycleLine {
@@ -151,6 +159,19 @@ function eventLines(
     const code = event.cause.hostCode === null ? '' : ` code=${event.cause.hostCode}`
     return [
       flowLine('warn', 'Web shell: app download failed', `reason=${event.cause.reason}${code}`)
+    ]
+  }
+  if (
+    event.type === 'manifest-read' &&
+    before.retryingSameBuildId === event.manifest.buildId &&
+    before.cached?.buildId === event.manifest.buildId
+  ) {
+    return [
+      flowLine(
+        'info',
+        'Web shell: host still serves the same build; skipping redownload',
+        `build=${buildPrefix(event.manifest.buildId)}`
+      )
     ]
   }
   if (before.state.kind !== 'ready') {
@@ -245,12 +266,15 @@ function transitionLine(
         `reason=${after.verdict.reason}${side}`
       )
     }
-    case 'failed':
+    case 'failed': {
+      const cause = after.detailKind ? ` cause=${after.detailKind}` : ''
+      const sameBuild = after.sameBuildFailed ? ' sameBuild=yes' : ''
       return flowLine(
         'error',
         'Web shell: failed',
-        `reason=${after.reason} retried=${after.retriedOnce ? 'yes' : 'no'}`
+        `reason=${after.reason} retried=${after.retriedOnce ? 'yes' : 'no'}${cause}${sameBuild}`
       )
+    }
   }
 }
 

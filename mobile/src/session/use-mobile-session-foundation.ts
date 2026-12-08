@@ -18,6 +18,11 @@ import { useLiveWorktreeName } from '../worktree/row-presentation/use-live-workt
 import { useMobileSessionProjectName } from './use-mobile-session-project-name'
 import { useMissingWorktreeBounce } from './use-missing-worktree-bounce'
 import { hostRouteWithNotice } from '../host-route-notice'
+import {
+  CREATED_HOST_WARNING_PARAM,
+  CREATED_SETUP_UPDATE_PARAM,
+  readCreatedWorkspaceWarning
+} from '../host-new-worktree-session-route'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 
 export function useMobileSessionFoundation() {
@@ -27,6 +32,8 @@ export function useMobileSessionFoundation() {
     name: routeWorktreeName,
     created,
     warning: createdWarning,
+    [CREATED_SETUP_UPDATE_PARAM]: setupParam,
+    [CREATED_HOST_WARNING_PARAM]: hostWarningParam,
     [STANDALONE_SESSION_PARAM]: standaloneParam
   } = useLocalSearchParams<{
     hostId: string
@@ -34,6 +41,8 @@ export function useMobileSessionFoundation() {
     name?: string
     created?: string
     warning?: string
+    [CREATED_SETUP_UPDATE_PARAM]?: string
+    [CREATED_HOST_WARNING_PARAM]?: string
     [STANDALONE_SESSION_PARAM]?: string
   }>()
   const isFolderWorkspaceRoute = worktreeId.startsWith('folder:')
@@ -103,7 +112,11 @@ export function useMobileSessionFoundation() {
   if (prRepoContextLoaded && !prIsGithubRepo && activePanel === 'pr') {
     setActivePanel(null)
   }
-  const initialCreateWarning = typeof createdWarning === 'string' ? createdWarning.trim() : ''
+  const initialCreateWarning = readCreatedWorkspaceWarning({
+    warning: typeof createdWarning === 'string' ? createdWarning : undefined,
+    setup: typeof setupParam === 'string' ? setupParam : undefined,
+    hostWarning: typeof hostWarningParam === 'string' ? hostWarningParam : undefined
+  })
   return {
     hostId,
     worktreeId,

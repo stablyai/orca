@@ -3,6 +3,7 @@ import { getPtyIpc } from '../pty-host-bindings'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { isMainWindowPtyIpcEvent } from './write-input'
 import type { PtyIpcSession, SerializeResult } from '../session'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function settleSerializeRequest(
   session: PtyIpcSession,
@@ -88,7 +89,7 @@ export function requestSerializedBuffer(
   opts?: { scrollbackRows?: number }
 ): Promise<SerializeResult> {
   const { mainWindow } = session
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  if (!mainWindow || mainWindow.isDestroyed() || !windowHearsPty(ptyId)) {
     return Promise.resolve(null)
   }
 

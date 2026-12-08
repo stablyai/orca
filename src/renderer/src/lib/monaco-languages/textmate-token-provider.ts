@@ -3,6 +3,7 @@ import type { Grammar, LanguageRegistration } from 'shiki/core'
 import type { IToken, StateStack } from 'shiki/textmate'
 import {
   COLD_GRAMMAR_LINE_ATTEMPTS,
+  MAX_TOKENIZED_LINE_LENGTH,
   createTextMateCore,
   tokenizeLineWithinLimits,
   type TextMateCore
@@ -30,7 +31,7 @@ export function loadEditorCore(): Promise<TextMateCore> {
 }
 
 class TextMateTokenizerState implements Monaco.languages.IState {
-  /** `ruleStack` is null once a line was skipped; the lines after it stay plain. */
+  /** `ruleStack` is null once a line kept running out of time; the lines after it stay plain. */
   constructor(readonly ruleStack: StateStack | null) {}
 
   clone(): TextMateTokenizerState {
@@ -60,7 +61,7 @@ export function createTokensProvider(
     endState: state,
     tokens: [{ startIndex: 0, scopes: fallbackScopeName }]
   })
-  const skipped = new TextMateTokenizerState(null)
+  const timedOut = new TextMateTokenizerState(null)
   let warm = false
   return {
     getInitialState() {
@@ -69,7 +70,11 @@ export function createTokensProvider(
     tokenize(line, state) {
       const ruleStack = state instanceof TextMateTokenizerState ? state.ruleStack : textmate.INITIAL
       if (!ruleStack) {
-        return plain(skipped)
+        return plain(timedOut)
+      }
+      if (line.length > MAX_TOKENIZED_LINE_LENGTH) {
+        // Why: like VS Code, an unscanned long line keeps the state before it, so later lines stay highlighted.
+        return plain(new TextMateTokenizerState(ruleStack))
       }
       const result = tokenizeLineWithinLimits(
         line,
@@ -77,8 +82,8 @@ export function createTokensProvider(
         lineAttempts ?? (warm ? undefined : COLD_GRAMMAR_LINE_ATTEMPTS)
       )
       if (!result) {
-        // Why: the line's end state is unknown, so continuing would color later lines from a guess.
-        return plain(skipped)
+        // Why: stopping here bounds a run of slow lines to one stall instead of one per line.
+        return plain(timedOut)
       }
       warm = true
       onLineTokens?.(line, result.tokens)

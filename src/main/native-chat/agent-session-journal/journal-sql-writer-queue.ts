@@ -16,6 +16,10 @@ export class JournalSqlWriterQueue {
     return this.urgent.length + this.bulk.size
   }
 
+  get hasBulk(): boolean {
+    return this.bulk.size > 0
+  }
+
   /** Returns whether the request queued as urgent. */
   push(request: JournalSqlRequest): boolean {
     if (request.urgent) {

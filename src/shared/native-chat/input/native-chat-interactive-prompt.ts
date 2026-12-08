@@ -105,7 +105,7 @@ export function parseApprovalFromStatus(
         ...(folderTrust.trustSend
           ? [{ label: say('trustFolder'), send: folderTrust.trustSend }]
           : []),
-        { label: say('exit'), send: folderTrust.exitSend }
+        { label: say(folderTrust.escBack ? 'deny' : 'exit'), send: folderTrust.exitSend }
       ]
     }
   }

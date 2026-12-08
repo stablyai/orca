@@ -221,6 +221,105 @@ describe('STA-4343: cleanup deletes on the confirmed host, never the active one'
     expect(removal.removedIds).toEqual([FIRST_WORKTREE_ID, WORKTREE_ID])
     expect(removal.failures).toEqual([])
   })
+
+  it('keeps a replacement checkout visible and reports it as not removed', async () => {
+    const candidate = makeHostCandidate(HOST_A_HOST_ID, null)
+    seedScan([candidate])
+    const store = createTestStore()
+    const worktree = makeWorktree({
+      id: WORKTREE_ID,
+      repoId: 'repo1',
+      path: WORKTREE_PATH,
+      hostId: HOST_A_HOST_ID
+    })
+    const initialCleanupState = {
+      worktreesByRepo: { repo1: [worktree] },
+      workspaceCleanupScan: { scannedAt: NOW, candidates: [candidate], errors: [] },
+      workspaceCleanupDismissals: {
+        [candidate.fingerprint]: {
+          worktreeId: WORKTREE_ID,
+          fingerprint: candidate.fingerprint,
+          dismissedAt: NOW,
+          classifierVersion: 2
+        }
+      },
+      workspaceCleanupViewedCandidates: {
+        [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+      }
+    } satisfies Partial<AppState>
+    seedStore(store, initialCleanupState)
+    store.setState({
+      removeWorktree: vi.fn().mockResolvedValue({ ok: true, replacementCheckoutAtPath: true })
+    })
+
+    const removal = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [candidate] })
+
+    expect(removal.removedIds).toEqual([])
+    expect(removal.removedIdentities).toEqual([])
+    expect(removal.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'A new checkout now uses this folder, so it was kept'
+      })
+    ])
+    expect(store.getState().workspaceCleanupScan?.candidates).toEqual([candidate])
+    expect(store.getState().workspaceCleanupDismissals).toHaveProperty(candidate.fingerprint)
+    expect(store.getState().workspaceCleanupViewedCandidates).toEqual({
+      [WORKTREE_ID]: { viewedAt: NOW, fingerprint: candidate.fingerprint }
+    })
+    expect(mockApi.workspaceCleanup.dismiss).not.toHaveBeenCalled()
+  })
+
+  it('allows verified absent prunable rows through preflight and rejects reappeared checkouts on preflight', async () => {
+    const base = makeHostCandidate(HOST_A_HOST_ID, null, WORKTREE_ID, false)
+    const missingCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: {
+        clean: true,
+        upstreamAhead: null,
+        upstreamBehind: null,
+        checkedAt: NOW,
+        dirtyFileCount: 0,
+        missingCheckout: true
+      }
+    }
+    const reappearedCandidate: WorkspaceCleanupCandidate = {
+      ...base,
+      git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
+    }
+    const scanOf = (candidate: WorkspaceCleanupCandidate): WorkspaceCleanupScanResult => ({
+      scannedAt: NOW,
+      candidates: [candidate],
+      errors: []
+    })
+    const store = createTestStore()
+    const removeWorktreeSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      preservedBranch: { branchName: 'old-branch', head: 'abc123' }
+    })
+    seedStore(store, { workspaceCleanupScan: scanOf(missingCandidate) })
+    store.setState({ removeWorktree: removeWorktreeSpy })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(missingCandidate))
+    const okRemoval = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(okRemoval).toMatchObject({ failures: [], removedIds: [WORKTREE_ID] })
+
+    mockApi.workspaceCleanup.scan.mockResolvedValueOnce(scanOf(reappearedCandidate))
+    const escalated = await store
+      .getState()
+      .removeWorkspaceCleanupCandidates([WORKTREE_ID], { approvedCandidates: [missingCandidate] })
+    expect(escalated.removedIds).toEqual([])
+    expect(escalated.failures).toEqual([
+      expect.objectContaining({
+        worktreeId: WORKTREE_ID,
+        message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+      })
+    ])
+  })
 })
 
 import '@/components/native-chat/drafts/native-chat-draft-reset'

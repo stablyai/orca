@@ -5,6 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAppStore } from '@/store'
 import {
   canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate
@@ -32,6 +33,7 @@ import {
 import { getReviewTooltip } from './workspace-cleanup-review-labels'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { WorkspaceCleanupRetryButton } from '../removal/workspace-cleanup-retry-button'
+import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
 export type WorkspaceCleanupDeletionPhase = 'deleting' | 'queued'
 
@@ -104,7 +106,11 @@ export const CandidateRow = React.memo(function CandidateRow({
   const candidateAccessibleName = getWorkspaceCleanupCandidateAccessibleName(candidate, t)
   const hostLabel = getWorkspaceCleanupCandidateHostLabel(candidate, t)
   const isLocalHost = getWorkspaceCleanupCandidateHostId(candidate) === LOCAL_EXECUTION_HOST_ID
-  const notice = getWorkspaceCleanupRowNotice(candidate, group, t)
+  const isSshDisconnected = candidate.blockers.includes('ssh-disconnected')
+  const forgettable = useAppStore((s) =>
+    isSshDisconnected ? canForgetWorkspaceCleanupCandidateLocally(candidate, s) : false
+  )
+  const notice = getWorkspaceCleanupRowNotice(candidate, group, t, forgettable)
   const ignored = candidate.blockers.includes('dismissed')
   const extraFacts = [
     ...(sizeLabel
@@ -143,7 +149,7 @@ export const CandidateRow = React.memo(function CandidateRow({
     branchSafetyDetails.length > 0 ||
     extraFacts.length > 0
   const lockReason = group === 'cannot-delete' && notice ? notice.text : null
-  const canForget = candidate.blockers.includes('ssh-disconnected') && onForgetLocally
+  const canForget = forgettable && onForgetLocally
 
   return (
     <div

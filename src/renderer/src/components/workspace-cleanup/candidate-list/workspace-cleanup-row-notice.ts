@@ -9,6 +9,7 @@ import {
   getUnpushedCommitsLabel
 } from './workspace-cleanup-candidate-labels'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
+import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
 export type WorkspaceCleanupRowNotice = {
   /** Warning for local files at risk; plain for why a row cannot be deleted. */
@@ -16,7 +17,11 @@ export type WorkspaceCleanupRowNotice = {
   text: string
 }
 
-function getCannotDeleteText(candidate: WorkspaceCleanupCandidate, t: Translate): string {
+function getCannotDeleteText(
+  candidate: WorkspaceCleanupCandidate,
+  t: Translate,
+  canForgetLocally: boolean
+): string {
   if (candidate.blockers.includes('folder-repo')) {
     return t(
       'components.workspace.cleanup.row.notGit',
@@ -24,6 +29,13 @@ function getCannotDeleteText(candidate: WorkspaceCleanupCandidate, t: Translate)
     )
   }
   if (candidate.blockers.includes('ssh-disconnected')) {
+    if (!canForgetLocally) {
+      return t(
+        'components.workspace.cleanup.row.unreachableReconnectOnly',
+        "Can't reach {{host}}. Reconnect to delete.",
+        { host: getWorkspaceCleanupCandidateHostLabel(candidate, t) }
+      )
+    }
     return t(
       'components.workspace.cleanup.row.unreachable',
       "Can't reach {{host}}. Reconnect to delete, or remove it from Orca.",
@@ -74,10 +86,11 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
 export function getWorkspaceCleanupRowNotice(
   candidate: WorkspaceCleanupCandidate,
   group: WorkspaceCleanupGroup,
-  t: Translate = translate
+  t: Translate = translate,
+  canForgetLocally = canForgetWorkspaceCleanupCandidateLocally(candidate)
 ): WorkspaceCleanupRowNotice | null {
   if (group === 'cannot-delete') {
-    return { tone: 'plain', text: getCannotDeleteText(candidate, t) }
+    return { tone: 'plain', text: getCannotDeleteText(candidate, t, canForgetLocally) }
   }
   const parts = getLocalFileParts(candidate, t)
   return parts.length > 0 ? { tone: 'warning', text: parts.join(' · ') } : null

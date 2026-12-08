@@ -3,6 +3,7 @@
 import { createBot } from '@/lib/bot-catalog'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -35,7 +36,7 @@ export function freeBotName(name: string, bots: readonly Pick<Bot, 'name'>[]): s
     return name
   }
   for (let n = 2; ; n += 1) {
-    const candidate = `${name.slice(0, BOT_NAME_MAX_LENGTH - ` ${n}`.length)} ${n}`
+    const candidate = `${sliceAtCodeUnitLimit(name, BOT_NAME_MAX_LENGTH - ` ${n}`.length)} ${n}`
     if (!taken.has(candidate.toLowerCase())) {
       return candidate
     }
@@ -112,7 +113,12 @@ export async function createBotFromShare(
 export async function createNewBotFromShare(
   source: NewBotShareSource,
   hostId: ExecutionHostId,
-  made: { name: string; setup: BotAgentSetup; intent: BotPermissionIntent | undefined },
+  made: {
+    name: string
+    setup: BotAgentSetup
+    intent: BotPermissionIntent | undefined
+    projectId?: string
+  },
   picture: NewBotPicture
 ): Promise<Bot | null> {
   const sharedPng = sharedPicturePng(source.review)
@@ -120,6 +126,7 @@ export async function createNewBotFromShare(
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
     ...sharedBotSetup(made.setup, made.intent),
+    ...(made.projectId ? { projectId: made.projectId } : {}),
     ...(keepsShared
       ? {}
       : {

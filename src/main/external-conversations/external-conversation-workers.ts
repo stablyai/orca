@@ -15,22 +15,26 @@ import { conversationPane, type ConversationPane } from './external-conversation
 /** What the chat's workers are doing, by the execution host's verdict; `idle` when every open one
  *  waits (on its coordinator or an answer), `none` when none is open. */
 export type ConversationWorkerActivity = 'working' | 'unverifiable' | 'idle' | 'none'
+export type WorkersSnapshot = {
+  workersRunning?: boolean
+  workers?: { open: number; active: number }
+}
+type WorkerFact = Pick<
+  OrchestrationSessionWorker,
+  'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+>
+type WorkerRead = { activity: ConversationWorkerActivity; open: number; active: number }
 
 export type ConversationWorkersHost = {
   /** The workers each of these chats started that may still run, as its orchestration records and
    *  their hosts tell them; one read for them all. */
-  read: (
-    sessionIds: readonly string[]
-  ) => Promise<
-    ReadonlyMap<
-      string,
-      readonly Pick<OrchestrationSessionWorker, 'state' | 'activity' | 'pendingQuestion'>[]
-    >
-  >
+  read: (sessionIds: readonly string[]) => Promise<ReadonlyMap<string, readonly WorkerFact[]>>
 }
 
-/** A conversation's activity as one read found it; `unread` where that read failed. */
-export type ConversationWorkerAnswer = ConversationWorkerActivity | 'unread'
+/** A conversation's activity and counts as one read found them; `unread` where that read failed. */
+export type ConversationWorkerAnswer = WorkerRead | 'unread'
+
+const NONE_WORKERS: WorkerRead = { activity: 'none', open: 0, active: 0 }
 
 /** Each conversation's activity, by session id, in one read; a paused or removed bot's workers no
  *  longer hold its conversation, whether or not the others' read succeeds. Null where none can be read. */
@@ -43,7 +47,9 @@ export async function conversationWorkerActivities(
   }
   const refused = new Set(
     links.flatMap((link) =>
-      link.bot && host.bots?.refusal(link.bot.botId) ? [link.sessionId] : []
+      link.bot?.kind === 'bot-chat' || (link.bot && host.bots?.refusal(link.bot.botId))
+        ? [link.sessionId]
+        : []
     )
   )
   const read = links.flatMap((link) => (refused.has(link.sessionId) ? [] : [link.sessionId]))
@@ -60,7 +66,7 @@ export async function conversationWorkerActivities(
     links.map((link): [string, ConversationWorkerAnswer] => [
       link.sessionId,
       refused.has(link.sessionId)
-        ? 'none'
+        ? NONE_WORKERS
         : workers
           ? workerActivityOf(workers.get(link.sessionId) ?? [])
           : 'unread'
@@ -68,17 +74,23 @@ export async function conversationWorkerActivities(
   )
 }
 
-function workerActivityOf(
-  workers: readonly Pick<OrchestrationSessionWorker, 'state' | 'activity' | 'pendingQuestion'>[]
-): ConversationWorkerActivity {
+function workerActivityOf(workers: readonly WorkerFact[]): WorkerRead {
   const running = workers.filter(sessionWorkerIsRunning)
-  return running.some(sessionWorkerIsWorking)
-    ? 'working'
-    : running.some((worker) => worker.state === 'unverifiable')
-      ? 'unverifiable'
-      : running.length > 0
-        ? 'idle'
-        : 'none'
+  const open = running.length
+  const active = running.filter(
+    (worker) =>
+      sessionWorkerIsWorking(worker) ||
+      (worker.state === 'working' && worker.backgroundWait !== undefined)
+  ).length
+  const activity: ConversationWorkerActivity =
+    active > 0
+      ? 'working'
+      : running.some((worker) => worker.state === 'unverifiable')
+        ? 'unverifiable'
+        : open > 0
+          ? 'idle'
+          : 'none'
+  return { activity, open, active }
 }
 
 // While some run, how often their end is looked for.
@@ -92,8 +104,9 @@ type Tracked = {
   pane: ConversationPane
   running: boolean
   // An idle worker is read on: it resumes without a turn of this conversation's.
-  open: boolean
-  // The bot's last turn end, or the first read when none was seen; bounds a running state.
+  open: number
+  active: number
+  // When open workers began (or the first read when none was seen); bounds a running state.
   since: number
   unverifiableSince: number | null
 }
@@ -141,10 +154,12 @@ export class ConversationWorkers {
     return this.tracked.get(paneKey)?.running
   }
 
-  /** A snapshot entry's workers field, absent before the first read. */
-  snapshotOf(paneKey: string): { workersRunning?: boolean } {
-    const running = this.runningOf(paneKey)
-    return running === undefined ? {} : { workersRunning: running }
+  /** A snapshot entry's workers fields, absent before the first read. */
+  snapshotOf(paneKey: string): WorkersSnapshot {
+    const tracked = this.tracked.get(paneKey)
+    return tracked === undefined
+      ? {}
+      : { workersRunning: tracked.running, workers: { open: tracked.open, active: tracked.active } }
   }
 
   /** Read before, or being read now. */
@@ -153,7 +168,8 @@ export class ConversationWorkers {
   }
 
   check(paneKey: string, reason: ConversationWorkersRead): Promise<void> {
-    if (!this.deps.linkedFor(paneKey)) {
+    const linked = this.deps.linkedFor(paneKey)
+    if (!linked || linked.link.bot?.kind === 'bot-chat') {
       this.forget(paneKey)
       return Promise.resolve()
     }
@@ -236,33 +252,41 @@ export class ConversationWorkers {
     this.schedule()
   }
 
-  // An unread answer is no exit: a running state stays, under the out-of-contact bound.
-  private unreadActivity(paneKey: string): ConversationWorkerActivity {
+  // An unread answer is no exit: open counts stay, under the out-of-contact bound.
+  private unreadActivity(paneKey: string): WorkerRead {
     const known = this.tracked.get(paneKey)
-    return known?.running ? 'unverifiable' : known?.open ? 'idle' : 'none'
+    return !known || known.open === 0
+      ? NONE_WORKERS
+      : { activity: known.running ? 'unverifiable' : 'idle', open: known.open, active: 0 }
   }
 
   private apply(
     paneKey: string,
     linked: LinkedConversation,
-    activity: ConversationWorkerActivity,
+    read: WorkerRead,
     reasons: ReadonlySet<ConversationWorkersRead>
   ): void {
     const now = this.deps.now()
     const prior = this.tracked.get(paneKey)
-    const since = reasons.has('turn-ended') || !prior ? now : prior.since
-    const unverifiableSince = activity === 'unverifiable' ? (prior?.unverifiableSince ?? now) : null
-    const open =
-      activity !== 'none' &&
-      now - since < CONVERSATION_WORKERS_MAX_RUNNING_MS &&
-      (unverifiableSince === null ||
-        now - unverifiableSince < CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
-    const running = open && activity !== 'idle'
+    const since = !prior || prior.open === 0 ? now : prior.since
+    const unverifiableSince =
+      read.activity === 'unverifiable' ? (prior?.unverifiableSince ?? now) : null
+    const withinCap = read.open > 0 && now - since < CONVERSATION_WORKERS_MAX_RUNNING_MS
+    const unverifiableExpired =
+      unverifiableSince !== null &&
+      now - unverifiableSince >= CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS
+    // Past 15 min unverifiable, drop `running` without dropping `open` to 0 so an unreachable
+    // paired host does not latch a live status line closed before the 6-hour cap.
+    const open = withinCap ? read.open : 0
+    const active = withinCap && !unverifiableExpired ? Math.min(read.active, open) : 0
+    const running = open > 0 && !unverifiableExpired && read.activity !== 'idle'
     const pane = conversationPane(linked.link, linked.workspace.worktreeId)
-    this.tracked.set(paneKey, { pane, running, open, since, unverifiableSince })
-    const told = prior ? prior.running : reasons.has('watch') ? undefined : false
-    if (running !== told) {
-      this.deps.emit({ kind: 'workers', ...pane, running })
+    this.tracked.set(paneKey, { pane, running, open, active, since, unverifiableSince })
+    const changed = prior
+      ? running !== prior.running || open !== prior.open || active !== prior.active
+      : reasons.has('watch') || open > 0
+    if (changed) {
+      this.deps.emit({ kind: 'workers', ...pane, running, open, active })
     }
   }
 
@@ -270,8 +294,8 @@ export class ConversationWorkers {
   private forget(paneKey: string): void {
     const tracked = this.tracked.get(paneKey)
     this.tracked.delete(paneKey)
-    if (tracked?.running) {
-      this.deps.emit({ kind: 'workers', ...tracked.pane, running: false })
+    if (tracked && (tracked.running || tracked.open > 0)) {
+      this.deps.emit({ kind: 'workers', ...tracked.pane, running: false, open: 0, active: 0 })
     }
   }
 
@@ -311,7 +335,7 @@ export class ConversationWorkers {
   }
 
   private openPanes(): string[] {
-    return [...this.tracked].flatMap(([paneKey, tracked]) => (tracked.open ? [paneKey] : []))
+    return [...this.tracked].flatMap(([paneKey, tracked]) => (tracked.open > 0 ? [paneKey] : []))
   }
 }
 

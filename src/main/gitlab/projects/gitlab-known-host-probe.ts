@@ -269,7 +269,7 @@ function rememberKnownHostsFailure(key: string, hosts: readonly string[]): void 
 export function parseGlabAuthStatusHosts(output: string): string[] {
   const hosts = new Set(parseGlabAuthenticatedHosts(output))
   // Preserve non-default web ports so same-host services retain distinct identity.
-  for (const line of output.split('\n')) {
+  for (const line of stripAnsiEscapeSequences(output).split(/\r?\n/)) {
     const bareLine = line.trim()
     const hostLine = bareLine.endsWith(':') ? bareLine.slice(0, -1) : bareLine
     if (

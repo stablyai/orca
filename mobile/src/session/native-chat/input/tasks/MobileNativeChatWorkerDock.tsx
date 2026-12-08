@@ -8,6 +8,10 @@ import {
   type WorkerDockEntry
 } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { BotChatTreeWorker } from '../../../../../../src/shared/bots/bot-chat-tree'
+import {
+  workerActivityBadgeLabel,
+  workerDockActivityBadge
+} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
@@ -16,13 +20,15 @@ import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup } from '../../../../components/list/ListGroup'
 import { MobileBotWorkerRow } from '../../../../bots/MobileBotWorkerRow'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
+import { MobileNativeChatEventIcon } from '../../transcript/messages/MobileNativeChatEventRow'
+import { spacing, typography } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../../transcript/agent-messages/mobile-agent-message-context'
 import { dispatchOpener } from '../prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../prompts/use-mobile-worker-approvals'
-import { trayStripStyles as strip } from './mobile-native-chat-tray-strip-styles'
+import { trayStripStylesSheet, useTrayStripListStyle } from './mobile-native-chat-tray-strip-styles'
 
 type DockRow = WorkerDockEntry & { question?: string }
 
@@ -134,7 +140,10 @@ function MobileNativeChatWorkerDockImpl({
   /** Open worker approvals: their workers read as waiting on you, and the card answers them. */
   approvals: readonly MobileWorkerApproval[]
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const strip = useThemedStyles(trayStripStylesSheet)
+  const stripList = useTrayStripListStyle()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const openSender = useContext(MobileAgentMessageOpenContext)
   const [open, setOpen] = useState(false)
@@ -195,14 +204,30 @@ function MobileNativeChatWorkerDockImpl({
               row.question === undefined
                 ? dispatchOpener(openSender, row.dispatchId, row.name)
                 : null
-            const reason = row.state === 'failed' || row.state === 'unexpected' ? row.reason : null
+            const badge = workerDockActivityBadge(row)
+            const preciseState = badge
+              ? workerActivityBadgeLabel(badge, t)
+              : stateLabel(t, row.state)
+            const question = row.question?.trim() || null
+            const reason =
+              row.state === 'failed' || row.state === 'unexpected'
+                ? row.reason?.trim() || null
+                : null
             return (
               <MobileBotWorkerRow
                 key={row.id}
                 bot={NO_BOT}
                 worker={treeWorker(row)}
                 nested={false}
-                subtitle={row.question ?? reason ?? stateLabel(t, row.state)}
+                subtitle={question ?? reason ?? preciseState}
+                stateLabel={preciseState}
+                leading={
+                  badge ? (
+                    <MobileNativeChatEventIcon badge={badge}>
+                      <MobileAgentIcon agentId={row.agent ?? 'unknown'} size={14} />
+                    </MobileNativeChatEventIcon>
+                  ) : undefined
+                }
                 onOpen={() => {
                   afterClose.current = openWorker
                   close()
@@ -224,7 +249,7 @@ function MobileNativeChatWorkerDockImpl({
   return (
     <>
       {line === null ? null : (
-        <View style={strip.list} testID="worker-dock-strip">
+        <View style={stripList} testID="worker-dock-strip">
           <View style={strip.box}>
             <Pressable
               accessibilityRole="button"
@@ -249,7 +274,7 @@ function MobileNativeChatWorkerDockImpl({
 
 export const MobileNativeChatWorkerDock = memo(MobileNativeChatWorkerDockImpl)
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   line: {
     flex: 1,
     minWidth: 0,

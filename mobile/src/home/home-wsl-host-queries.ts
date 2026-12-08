@@ -1,0 +1,74 @@
+import {
+  MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
+  MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
+} from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
+import { defineHostQuery } from '../query/host-query'
+import { decodeHostStatusReply, readHostStatusReply } from '../query/host-status-query'
+import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
+import { ServerRowSnapshots } from '../worktree/execution-hosts/server-workspaces'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { homeWslHosts } from './home-wsl-host-agents'
+
+// Same pace as the workspace list's poll; a busy agent's notices can arrive many times a second.
+export const HOME_WSL_REFRESH_FLOOR_MS = 3000
+
+// Home's own snapshots (deltas only), so its single-host reads never prune the workspace list's.
+const homeWslRowSnapshots = new ServerRowSnapshots(true)
+
+/** A desktop's own WSL hosts for Home, only from a desktop that announces their rows and sends deltas. */
+export const homeWslHostsQuery = defineHostQuery<
+  typeof NO_HOST_LIST_INPUT,
+  readonly MobileRelayHost[]
+>({
+  family: 'relayHosts.homeWslHosts',
+  fetch: async (client, _target, _input, previous) => {
+    const status = await readHostStatusReply(client)
+      .then((reply) => decodeHostStatusReply(reply)?.status ?? null)
+      .catch(() => null)
+    const capabilities = status?.capabilities ?? []
+    const cheap =
+      relaysToServers(client, capabilities) &&
+      capabilities.includes(MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY) &&
+      capabilities.includes(MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY)
+    // The listed hosts leave out a server this phone pairs with directly: it lists there alone.
+    const listed = cheap ? await relayHostsFeed(client).read() : []
+    if (listed === null) {
+      return previous ?? []
+    }
+    const hosts = homeWslHosts(listed)
+    homeWslRowSnapshots.retain(client, hosts)
+    return hosts
+  },
+  staleTime: HOME_WSL_REFRESH_FLOOR_MS,
+  gcTime: Infinity,
+  refetchOnWindowFocus: true,
+  signal: { events: ['relayHostsChanged'], floorMs: HOME_WSL_REFRESH_FLOOR_MS }
+})
+
+/** One WSL host's rows as a delta: read only after its notice, never again on focus alone. */
+export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, readonly Worktree[]>(
+  {
+    family: 'relayHosts.homeWslHostRows',
+    fetch: async (client, target) => {
+      const rows = await homeWslRowSnapshots.readOne(client, target.exec)
+      // A failed read errors, so the query stays stale and retries while the last rows stay shown.
+      if (rows === null) {
+        throw new Error('The WSL host’s rows could not be read.')
+      }
+      return rows
+    },
+    // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    refetchOnWindowFocus: true,
+    signal: {
+      events: ['relayHostRowsChanged'],
+      floorMs: HOME_WSL_REFRESH_FLOOR_MS,
+      matches: (event, target) =>
+        event.type === 'relayHostRowsChanged' && event.hostId === target.exec
+    }
+  }
+)

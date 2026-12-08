@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
+import { getMarkdownRichModeUnsupportedReason } from './markdown-rich-mode'
 
 function roundTripMarkdown(content: string): string {
   const codec = createRichMarkdownEditorCodec()
@@ -121,5 +122,137 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTypingBesideImage('Intro\n\n![shot](shot.png)\n\nOutro\n', 'X')).toBe(
       'Intro\n\n![shot](shot.png)X\n\nOutro'
     )
+  })
+
+  it('keeps fences indented up to three spaces, as inside a list item', () => {
+    const listFence = '- step\n\n    ```tsx\n    <Image src="a" />\n    ```\n'
+    expect(roundTripMarkdown(listFence)).toBe('- step\n  ```tsx\n  <Image src="a" />\n  ```')
+    expect(getMarkdownRichModeUnsupportedReason(listFence)).toBeNull()
+    expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
+  })
+
+  it('passes later fenced code through verbatim after a fence that directly follows a paragraph', () => {
+    const markdown = 'Intro\n```text\na\n```\n\nBetween\n\n```java\nList<T> items;\n```\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(
+      markdown
+    )
+  })
+
+  it('does not close a fence on a fence line that carries an info string', () => {
+    for (const markdown of [
+      '```text\na\n```java\nList<T> items;\n```\n',
+      'Plan:\n```markdown\nHere is code:\n```tsx\nconst x = <div/>\n```\n```\n'
+    ]) {
+      expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(
+        markdown
+      )
+    }
+  })
+
+  it('does not open a fence on a backtick fence line whose info string holds a backtick', () => {
+    const encoded = encodeRawMarkdownHtmlForRichEditor(
+      '```js``` is inline\n<b>x</b>\n\n```\nList<T>\n```\n',
+      createRichMarkdownEditorCodec()
+    )
+    expect(encoded.endsWith('\n\n```\nList<T>\n```\n')).toBe(true)
+  })
+
+  it('ends inline code spans at the paragraph and keeps unmatched backticks literal', () => {
+    const listMarkdown =
+      '* item\n  ```ts\n  x\n  ```\n* stray `a\n* `List<T>`\n\n\nPress ``` then `List<T>`\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(listMarkdown, createRichMarkdownEditorCodec())).toBe(
+      listMarkdown
+    )
+
+    const htmlMarkdown =
+      'Intro:\n```\ncode\n```\nPress the ` key, then run `make`.\n\n<div>x</div>\n\nSee `foo`.\n'
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(htmlMarkdown, codec)
+    expect(encoded).toContain(codec.transport.create('inline-html', '<div>'))
+    expect(encoded.endsWith('\n\nSee `foo`.\n')).toBe(true)
+    expect(getMarkdownRichModeUnsupportedReason(htmlMarkdown)).toBeNull()
+  })
+
+  it('ends an inline code span search at a fence line', () => {
+    const markdown =
+      'Press ` to open the console:\n```js\nconst s = `hi ${x}`\n```\n\n<div>y</div>\n\nUse List<T> `a<b>`.\n'
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(markdown, codec)
+    expect(encoded).toContain('\n```js\nconst s = `hi ${x}`\n```\n\n')
+    expect(encoded).toContain(codec.transport.create('inline-html', '<div>'))
+    expect(
+      encoded.endsWith(`Use List${codec.transport.create('inline-html', '<T>')} \`a<b>\`.\n`)
+    ).toBe(true)
+  })
+
+  it('opens a fence on the same line as a list marker', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(
+      '- ```ts\n  List<T> a;\n  ```\n\nText <b>x</b>\n\n```\nMap<K>\n```\n',
+      codec
+    )
+    expect(encoded).toBe(
+      `- \`\`\`ts\n  List<T> a;\n  \`\`\`\n\nText ${codec.transport.create('inline-html', '<b>')}x${codec.transport.create('inline-html', '</b>')}\n\n\`\`\`\nMap<K>\n\`\`\`\n`
+    )
+    const fencedListFence = '```\n- ```\nList<T>\n```\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+  })
+})
+
+describe('rich markdown ordered list start numbers', () => {
+  it.each([
+    ['0. zero\n1. one', '0. zero\n1. one'],
+    ['0) zero\n1) one', '0. zero\n1. one'],
+    ['- parent\n  0. zero\n  1. one', '- parent\n  0. zero\n  1. one'],
+    ['1. one\n   0. zero\n   1. one', '1. one\n   0. zero\n   1. one'],
+    ['1. one\n2. two', '1. one\n2. two'],
+    ['3. three\n4. four', '3. three\n4. four']
+  ])('keeps the first number of %j across two saves', (markdown, expected) => {
+    const once = roundTripMarkdown(markdown)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
+  it('falls back to 1 when the start is not a number', () => {
+    // An HTML paste of <ol start="x"> parses its start as NaN.
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'orderedList',
+            attrs: { start: Number.NaN },
+            content: [
+              {
+                type: 'listItem',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    try {
+      expect(editor.getMarkdown()).toBe('1. a')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('rich markdown heading closing sequence', () => {
+  it.each([
+    ['Issue #', '# Issue \\#'],
+    ['Issue ##', '# Issue \\##'],
+    ['#', '# \\#'],
+    ['C#', '# C#'],
+    ['Title\t#', '# Title\t#'],
+    ['Issue #1', '# Issue #1']
+  ])('saves heading text %j so it reopens unchanged', (typed, expected) => {
+    const saved = markdownAfterTextReplace('# Title', 'Title', typed)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
   })
 })

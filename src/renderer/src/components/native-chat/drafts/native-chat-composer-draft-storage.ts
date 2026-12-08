@@ -6,6 +6,9 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-composer-draft-indexeddb'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -16,12 +19,18 @@ export type NativeChatComposerDraftImage = {
   unavailableName?: string
 }
 
+/** Another agent picked in the chat, which the next accepted send switches to. */
+export type NativeChatComposerTargetSelection = StructuredAgentSessionTargetSelection & {
+  readonly modelLabel?: string
+}
+
 export type NativeChatComposerDraft = {
   readonly text: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   /** The editor's document for exactly `text`; dropped when the text changes without one. */
   readonly document?: JSONContent
   readonly images: readonly NativeChatComposerDraftImage[]
+  readonly targetSelection?: NativeChatComposerTargetSelection
 }
 
 /** The workspace whose chat the draft was written in; its removal deletes the draft. */
@@ -133,6 +142,29 @@ function parseImage(value: unknown): NativeChatComposerDraftImage | null {
   return { id, path, ...(typeof connectionId === 'string' ? { connectionId } : {}) }
 }
 
+function parseStringRecord(value: unknown): Record<string, string> | undefined {
+  if (!isRecord(value)) {
+    return undefined
+  }
+  const entries = Object.entries(value).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string'
+  )
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection | undefined {
+  if (!isRecord(value) || !isStructuredAgentId(value.agent)) {
+    return undefined
+  }
+  const options = parseStringRecord(value.options)
+  return {
+    agent: value.agent,
+    ...(options ? { options } : {}),
+    ...(typeof value.permissionMode === 'string' ? { permissionMode: value.permissionMode } : {}),
+    ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {})
+  }
+}
+
 function parseOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
   if (!isRecord(value)) {
     return undefined
@@ -168,13 +200,18 @@ export function parseStoredNativeChatComposerDraft(
       )
     : undefined
   const owner = parseOwner(value.owner)
+  // Unreleased, a pick saved by a build with switching on is dropped, as builds before picks did.
+  const targetSelection = isAgentSessionProviderSwitchReleased()
+    ? parseTargetSelection(value.targetSelection)
+    : undefined
   return {
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
     ...(isEditorDocument(document) ? { document } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
-    ...(owner ? { owner } : {})
+    ...(owner ? { owner } : {}),
+    ...(targetSelection ? { targetSelection } : {})
   }
 }
 
@@ -204,6 +241,8 @@ export type NativeChatComposerDraftChange = {
   /** Present, even as undefined, to replace the document. */
   document?: JSONContent
   images?: readonly NativeChatComposerDraftImage[]
+  /** Present, even as undefined, to replace the picked agent. */
+  targetSelection?: NativeChatComposerTargetSelection
   /** Text shown but never saved while the draft still holds exactly it. */
   unsavedText?: string
   /** A new draft's owner when its chat may no longer be open to name it: the one it was begun in. */

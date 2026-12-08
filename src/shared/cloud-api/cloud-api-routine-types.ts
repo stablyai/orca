@@ -1,7 +1,6 @@
 // Orca Cloud routines: the /v1/routines wire shapes the CLI reads.
 import { z } from 'zod'
 import { ORCA_CLOUD_IMAGE_AGENTS } from '../hosted-sandbox/orca-cloud-image-agents'
-import { BOT_RETIRED_AGENTS } from '../bots/bot-retired-agents'
 import { HttpsUrl, Id, Millis, PersonName } from './cloud-api-primitives'
 
 // ── Routines ────────────────────────────────────────────────────────────────
@@ -17,9 +16,10 @@ export const ROUTINE_GITHUB_EVENTS = [
 
 /** A routine runs any agent the Orca Cloud image ships, headless. */
 export const ROUTINE_AGENTS = ORCA_CLOUD_IMAGE_AGENTS
-/** Agents Orca dropped that a stored routine can still name. The cloud keeps running them, so a read
- *  keeps the value as it is (never rewritten to a successor); pickers offer only ROUTINE_AGENTS. */
-export const ROUTINE_RETIRED_AGENTS = BOT_RETIRED_AGENTS
+/** Agents the Orca Cloud image dropped that a stored routine can still name. The cloud keeps running them,
+ *  so a read keeps the value as it is (never rewritten to a successor); pickers offer only ROUTINE_AGENTS.
+ *  Desktop brought Gemini back (#57499) but the image still doesn't ship it. */
+export const ROUTINE_RETIRED_AGENTS = ['gemini'] as const
 /** What a routine read from the server may name: every agent a new one can pick, plus retired ones. */
 export const ROUTINE_READ_AGENTS = [...ROUTINE_AGENTS, ...ROUTINE_RETIRED_AGENTS] as const
 export type RoutineAgent = (typeof ROUTINE_READ_AGENTS)[number]

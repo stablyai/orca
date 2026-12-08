@@ -84,7 +84,7 @@ export function buildCapabilitySettingsSections(
       title: t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'Agent accounts'),
       description: t(
         'settings.navigation.accounts.description',
-        'Sign-ins, account switching and usage for Claude, Codex, Antigravity, OpenCode Go, MiniMax, and Grok.'
+        'Sign-ins, account switching and usage for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok.'
       ),
       icon: UserCog,
       searchEntries: getAccountsPaneSearchEntries(),

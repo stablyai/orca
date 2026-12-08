@@ -3,7 +3,7 @@ import {
   openCookieDebuggerSession,
   type CookieClearDebugger
 } from './browser-cookie-debugger-session'
-import { normalizeCookieDomain } from './policy/cookie-domain'
+import { normalizeCookieDomain } from './policy/cookie-domain-normalization'
 import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
@@ -199,6 +199,16 @@ export function openCookieClearStore(
     },
     writeCookieIdentity: async (identity) =>
       writeIdentityWithCdp((await attach()).debugger, identity, 'import'),
+    writeCookieIdentities: async (identities) => {
+      if (identities.length === 0) {
+        return
+      }
+      await (
+        await attach()
+      ).debugger.sendCommand('Network.setCookies', {
+        cookies: identities.map(cdpSetCookieParamsFromIdentity)
+      })
+    },
     readAllCdpCookies: async () =>
       requireCdpCookies(await (await attach()).debugger.sendCommand('Network.getAllCookies')),
     dispose

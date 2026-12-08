@@ -27,6 +27,12 @@ describe('suggestRepoMonogram', () => {
   it('keeps non-Latin names', () => {
     expect(suggestRepoMonogram('東京')).toBe('東京')
   })
+
+  it('reads a name macOS stored decomposed (NFD) like its composed form', () => {
+    expect(suggestRepoMonogram('한글'.normalize('NFD'))).toBe('한글')
+    expect(suggestRepoMonogram('프로젝트 문서'.normalize('NFD'))).toBe('프문')
+    expect(suggestRepoMonogram('résumé-builder'.normalize('NFD'))).toBe('RB')
+  })
 })
 
 describe('monogramFontScale', () => {

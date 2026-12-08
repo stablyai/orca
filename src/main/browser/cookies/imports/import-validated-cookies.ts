@@ -44,7 +44,7 @@ export async function importValidatedCookies(
   )
   const integritySkipped = validDomainCookies.length - sourceBoundFiltered.length
   const nonTransplantableSkipped = sourceBoundFiltered.length - importableCookies.length
-  const googleCookiesSkipped = integritySkipped + nonTransplantableSkipped
+  const googleCookiesSkipped = nonTransplantableSkipped
   const invalidDomainSkipped = cookies.length - validDomainCookies.length
   diag(
     `importValidatedCookies: ${cookies.length} validated, ${invalidDomainSkipped} unsafe-domain skipped, ${integritySkipped} source-bound skipped, ${nonTransplantableSkipped} non-transplantable skipped of ${totalInput} total, partition="${targetPartition}"`
@@ -101,6 +101,7 @@ export async function importValidatedCookies(
     totalCookies: totalInput,
     importedCookies: phase.importedCount,
     skippedCookies: skipped,
+    ...(phase.writeRejected > 0 ? { writeRejectedCookies: phase.writeRejected } : {}),
     ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
     ...summarizePartitionSkips(plan.skips),
     domains: [...phase.domains].sort()

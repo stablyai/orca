@@ -1,10 +1,11 @@
 import { ORCA_CLOUD_NEEDS_REPO_ID } from '../run-on/cloud-start-view'
-import React from 'react'
+import React, { useEffect, useId } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
+import { trackCreateMore } from '@/lib/workspace/creation/create-more-telemetry'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 type NewWorkspaceComposerFooterProps = Pick<
@@ -20,6 +21,7 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'cloudStart'
 > & {
   submitShortcutModifierLabel: string
+  createDisabledReason?: string
 }
 
 export function NewWorkspaceComposerFooter({
@@ -32,14 +34,26 @@ export function NewWorkspaceComposerFooter({
   creating,
   primaryActionLabel,
   submitShortcutModifierLabel,
-  cloudStart = null
+  cloudStart = null,
+  createDisabledReason
 }: NewWorkspaceComposerFooterProps): React.JSX.Element {
   const t = useTranslate()
   // Why Create waits (a folder project on Orca Cloud), on hover and for screen readers.
   // Set only after a Create stopped for it; the button stays enabled and points at the error.
   const needsRepo = Boolean(cloudStart?.needsGitHubRepo)
+  const disabledReasonId = useId()
+  useEffect(() => {
+    if (showCreateMultiple) {
+      trackCreateMore('shown')
+    }
+  }, [showCreateMultiple])
   return (
     <>
+      {createDisabledReason ? (
+        <p id={disabledReasonId} className="text-xs text-muted-foreground">
+          {createDisabledReason}
+        </p>
+      ) : null}
       {createError ? (
         <div
           role="alert"
@@ -65,7 +79,12 @@ export function NewWorkspaceComposerFooter({
             type="button"
             role="switch"
             aria-checked={createMultiple}
-            onClick={() => onCreateMultipleChange?.(!createMultiple)}
+            onClick={() => {
+              if (!createMultiple) {
+                trackCreateMore('enabled')
+              }
+              onCreateMultipleChange?.(!createMultiple)
+            }}
             className="group flex w-fit shrink-0 cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-focus-ring"
           >
             <SwitchIndicator checked={createMultiple} />
@@ -81,7 +100,11 @@ export function NewWorkspaceComposerFooter({
             size="sm"
             // Why: the title already says what is created; the button keeps the full name for AT.
             aria-label={primaryActionLabel}
-            {...(needsRepo ? { 'aria-describedby': ORCA_CLOUD_NEEDS_REPO_ID } : {})}
+            aria-describedby={
+              [needsRepo && ORCA_CLOUD_NEEDS_REPO_ID, createDisabledReason && disabledReasonId]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
           >
             {/* The footer's compact type, as before; the Button keeps its own variant styling. */}
             <span className="flex items-center gap-1.5 whitespace-nowrap text-xs">

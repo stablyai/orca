@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
 import {
@@ -8,22 +9,29 @@ import {
   resolveMobileTouchClickPoint
 } from '../../cdp/input/cdp-pointer-targets'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
-import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
+import {
+  assertExpectedPageUrlForStep,
+  runWithoutExpectedPageUrl
+} from '../../cdp/input/browser-expected-page-url'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
 import { forgetBrowserGuestInputGestures } from '../../guest-lifecycle/input/browser-guest-input-gesture'
-import { assertFinitePointerValues } from '../../cdp/input/cdp-pointer-input'
+import { assertFinitePointerValues, cdpPointerStateFor } from '../../cdp/input/cdp-pointer-input'
+import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 
-const AgentBrowserDevice = z.object({
-  width: z.number().positive(),
-  height: z.number().positive(),
-  deviceScaleFactor: z.number().positive()
-})
+const AgentBrowserDevice = lazyZodSchema(() =>
+  z.object({
+    width: z.number().positive(),
+    height: z.number().positive(),
+    deviceScaleFactor: z.number().positive()
+  })
+)
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   async mouseClick(
@@ -46,6 +54,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             `Browser page ${target.browserPageId} is no longer available`
           )
         }
+        assertFinitePointerValues({ x, y })
         const cdpButton = normalizeCdpMouseButton(button)
         const buttons = cdpPointerButtonMask(cdpButton)
         const cdpModifiers = cdpMouseModifierMask(modifiers)
@@ -55,9 +64,17 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           await this.waitForPagePaint(wc, target.webContentsId)
           await this.browserManager.showAgentPointer(wc, { type: 'mouseMoved', x, y })
           releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
-          // Hit testing can activate an element; recheck access after awaiting focus.
+          // Hit testing can activate an element; recheck access and held buttons before touching the page.
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
+          const state = cdpPointerStateFor(wc, activeRpcBrowserPagePicker())
+          const heldButtons = state.buttons
+          if ((heldButtons & buttons) !== 0) {
+            throw new BrowserError(
+              'invalid_argument',
+              `Mouse button ${cdpButton} is already pressed; release it before clicking.`
+            )
+          }
           // A DOM-activated tap fires no guest input event, so credit it before it can open a link.
           this.browserManager.creditPageInput(target.webContentsId)
           forgetBrowserGuestInputGestures(wc)
@@ -73,6 +90,17 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
             y: point.y
           })
           if (!point.handled) {
+            // Pointer display awaits a viewport read; recheck the URL before sending the initial move.
+            assertExpectedPageUrlForStep()
+            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+              type: 'mouseMoved',
+              x: point.x,
+              y: point.y,
+              button: state.button,
+              buttons: heldButtons,
+              modifiers: cdpModifiers
+            })
+            assertExpectedPageUrlForStep()
             if (cdpButton === 'right') {
               noteInjectedRightPress(wc, 'mousePressed')
             }
@@ -81,23 +109,58 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
               x: point.x,
               y: point.y,
               button: cdpButton,
-              buttons,
+              buttons: heldButtons | buttons,
               modifiers: cdpModifiers,
               clickCount: 1
             })
-            if (cdpButton === 'right') {
-              noteInjectedRightPress(wc, 'mouseReleased')
+            try {
+              assertExpectedPageUrlForStep()
+              if (cdpButton === 'right') {
+                noteInjectedRightPress(wc, 'mouseReleased')
+              }
+              await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                type: 'mouseReleased',
+                x: point.x,
+                y: point.y,
+                button: cdpButton,
+                buttons: heldButtons,
+                modifiers: cdpModifiers,
+                clickCount: 1
+              })
+            } catch (error) {
+              // Cancel with button:'none' off-frame so a capturing button on the new route never fires click.
+              if (cdpButton === 'right') {
+                noteInjectedRightPress(wc, 'mouseReleased')
+              }
+              await runWithoutExpectedPageUrl(async () => {
+                await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                  type: 'mouseReleased',
+                  x: -1,
+                  y: -1,
+                  button: 'none',
+                  buttons: heldButtons,
+                  modifiers: cdpModifiers,
+                  clickCount: 0
+                })
+                if (heldButtons === 0) {
+                  // Release any pointer capture taken on pointerdown without firing click.
+                  await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
+                    type: 'mouseMoved',
+                    x: -1,
+                    y: -1,
+                    button: 'none',
+                    buttons: 0,
+                    modifiers: cdpModifiers
+                  })
+                }
+              })
+                .then(() => forgetRemoteCliHeldMousePress(target.webContentsId, cdpButton))
+                .catch(() => {})
+              throw error
             }
-            await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', {
-              type: 'mouseReleased',
-              x: point.x,
-              y: point.y,
-              button: cdpButton,
-              buttons: 0,
-              modifiers: cdpModifiers,
-              clickCount: 1
-            })
           }
+          state.x = point.x
+          state.y = point.y
           return {
             clicked: {
               x: point.x,

@@ -106,9 +106,19 @@ function refusalText(result: Exclude<OrcadManagedRestartResult, { outcome: 'rest
       'Orca couldn’t confirm whether terminals are running on this host, so it didn’t restart Orca’s server.'
     )
   }
+  if (result.liveRelays) {
+    return translate(
+      'auto.components.settings.restartServer.keptChatsRunning',
+      'This host still has kept chats. Close them and any running terminals, then restart Orca’s server.'
+    )
+  }
   return translate(
     'auto.components.settings.restartServer.terminalsRunning',
     '{{count}} terminals are still running on this host. Close them, then restart Orca’s server.',
-    { count: result.liveSessions }
+    {
+      count: result.liveSessions,
+      defaultValue_one:
+        '{{count}} terminal is still running on this host. Close it, then restart Orca’s server.'
+    }
   )
 }

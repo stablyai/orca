@@ -4,18 +4,29 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
 import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
 import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
 import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
 import { useBotTools } from '@/components/bots/bot-tool-checks'
 import { retryBotToolCheck } from '@/components/bots/bot-tools-revision'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotInheritedTool, BotOwnTool, BotToolProblem } from '../../../../../shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotInheritedTool,
+  type BotOwnTool,
+  type BotToolProblem,
+  type BotTools
+} from '../../../../../shared/bot-tools'
+import { cn } from '@/lib/class-names'
+import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ComposioToolRow } from '@/components/bots/composio/ComposioToolRow'
 import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
@@ -31,6 +42,7 @@ function OwnToolRow(props: {
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
   const signIn = useBotToolSignInAction(bot, tool, problem)
+  const keyFix = useBotToolKeyFix(tool, busy)
   const run = (action: () => Promise<void>) => {
     setBusy(true)
     void action()
@@ -38,7 +50,21 @@ function OwnToolRow(props: {
       .finally(() => setBusy(false))
   }
   // A problem the sign-in doesn't explain: the server won't start, or the check didn't finish.
-  const other = problem && problem.kind !== 'sign-in' ? problem : undefined
+  const other = problem && problem.kind !== 'sign-in' && !keyFix ? problem : undefined
+  const otherText = botToolProblemText(other, t)
+  const signInPicker =
+    !keyFix && signIn.action?.choices ? (
+      <ConnectorPageBrowserPicker
+        bot={bot}
+        service={botToolTitle(tool.name)}
+        label={signIn.action.label}
+        choices={signIn.action.choices}
+        onChoose={signIn.action.run}
+        size="xs"
+        className="relative w-auto"
+        disabled={busy || signIn.action.busy}
+      />
+    ) : null
   return (
     <BotConnectorRowFrame
       icon={null}
@@ -57,21 +83,25 @@ function OwnToolRow(props: {
           : null
       }
       notice={
-        signIn.line && signIn.face !== 'signed-in' ? (
+        keyFix ? (
+          <ConnectorStatus label={keyFix.line} tone="attention" checking={false} />
+        ) : signIn.line && signIn.face !== 'signed-in' ? (
           <ConnectorStatus label={signIn.line} tone="attention" checking={false} />
         ) : null
       }
       fix={
-        signIn.action
-          ? {
-              label: signIn.action.label,
-              disabled: busy || signIn.action.busy,
-              onClick: signIn.action.run,
-              opensRow: true
-            }
-          : null
+        keyFix
+          ? keyFix.fix
+          : signIn.action && !signInPicker
+            ? {
+                label: signIn.action.label,
+                disabled: busy || signIn.action.busy,
+                onClick: () => signIn.action?.run(),
+                opensRow: true
+              }
+            : null
       }
-      trailing={null}
+      trailing={signInPicker}
       defaultOpen={signIn.started}
     >
       <div className="flex items-center gap-2 pt-4">
@@ -102,9 +132,19 @@ function OwnToolRow(props: {
           <TooltipContent side="left">{t('settings.bots.tools.remove', 'Remove')}</TooltipContent>
         </Tooltip>
       </div>
+      {keyFix?.entering ? (
+        <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
+      ) : null}
       {signIn.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
-      {other?.detail ? (
-        <p className="mt-2 font-mono text-xs leading-5 text-muted-foreground">{other.detail}</p>
+      {otherText ? (
+        <p
+          className={cn(
+            'mt-2 text-xs leading-5 text-muted-foreground',
+            !botToolProblemOwnWords(other) && 'font-mono'
+          )}
+        >
+          {otherText}
+        </p>
       ) : null}
     </BotConnectorRowFrame>
   )
@@ -205,6 +245,13 @@ function AddToolRow({ onOpen }: { onOpen: () => void }): React.JSX.Element {
   )
 }
 
+/** The Tools line with the host's servers first: "Your MCP servers, Sentry · 3 more from Claude Code". */
+function hostMcpLine(t: Translate, line: string | null, tools: BotTools): string {
+  return line && (tools.own.length > 0 || tools.inherited.length > 0)
+    ? t('settings.bots.tools.hostMcpAndMore', 'Your MCP servers, {{rest}}', { rest: line })
+    : t('settings.bots.tools.hostMcp', 'Your MCP servers')
+}
+
 /** Settings › Bots › this bot › Tools: its own tools, then the ones it gets from its owner's agent. */
 export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
@@ -216,9 +263,21 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
     <section className="space-y-3">
       <SettingsSubsectionHeader
         title={t('settings.bots.tools.title', 'Tools')}
-        description={toolsLine(tools, botAgentLabel(bot.agent), intlLocale)}
+        description={
+          tools?.hostMcpServers
+            ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
+            : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
+        }
       />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+        {/* Present only from a host that serves MCP servers. */}
+        {tools?.hostMcpServers !== undefined ? (
+          <BotHostMcpServersRow
+            bot={bot}
+            enabled={tools.hostMcpServers}
+            workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+          />
+        ) : null}
         <ComposioToolRow bot={bot} />
         {tools
           ? tools.own

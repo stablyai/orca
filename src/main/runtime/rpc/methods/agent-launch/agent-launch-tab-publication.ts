@@ -135,6 +135,10 @@ export async function publishAgentLaunchTabEarly(
   }
   let workspace: Awaited<ReturnType<typeof runtime.showTerminalWorkspaceLaunchScope>>
   try {
+    // A teammate's own workspace in a Home is headless, as on a paired server: its tab comes at spawn.
+    if (await runtime.tabListHolderOf(params.target.worktree, context.callerScope)) {
+      return null
+    }
     workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
   } catch {
     // The launch resolves it again after admission and answers for it there.
@@ -160,6 +164,7 @@ export async function publishAgentLaunchTabEarly(
   if (!pane) {
     return null
   }
+  const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
   // Before the window hears of the tab, so a pane that mounts at once already waits.
   const running = trackRunningAgentLaunchPane({ worktreeId: workspace.id, paneKey })
   let publishing: ReturnType<typeof runtime.publishAgentLaunchTab>
@@ -191,11 +196,17 @@ export async function publishAgentLaunchTabEarly(
     paneKey,
     publishing,
     finishRunning: (verdict) => running.finish(verdict),
-    agentBound: () => running.agentBound(),
+    agentBound: () => {
+      running.agentBound()
+      const ptyId = runtime.getLivePtyIdForPaneKey(paneKey)
+      if (ptyId) {
+        // An unmounted pane never attaches, so the window binds the agent to its tab here.
+        runtime.reportAgentLaunchPaneVerdict(address, { kind: 'proceed', ptyId })
+      }
+    },
     paneIsLive: () => runtime.hasLiveTerminalForPaneKey(paneKey),
     closedByUser: () => running.closedByUser(),
     report: (verdict) => {
-      const address = { worktreeId: workspace.id, tabId: pane.tabId, leafId: pane.leafId }
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.
       if (ORCA_LAYOUT_OWNER_IS_MAIN && verdict.kind === 'withdrawn') {
         runtime.withdrawAgentLaunchPaneInMainLayout(address)

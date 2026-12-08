@@ -1,4 +1,5 @@
 import type { OrchestrationCompatibilityTerminalAuthority } from '../terminal-authority/orchestration-compatibility-authority'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { mainTerminalSourceInputs } from '../../terminal/surface/pty-pane-query'
 import { runtimeLayoutLoadContext } from '../../terminal/surface/workspace-layout-projection'
@@ -8,6 +9,7 @@ import type {
 } from '../../terminal/query/terminal-identity-read-context'
 import type { RuntimeOrchestrationSenderNames } from '../mailbox/senders/runtime-orchestration-sender-names'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { conversationRecordReader } from '../addressing/session-lineage/structured-session-lineage'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
@@ -27,6 +29,7 @@ import {
 type CrewRuntimeWatchDependencies = {
   store: RuntimeStore | null
   watchChanges: (wake: (facets: CrewInvalidation) => void, idle: () => boolean) => () => void
+  watchFreshness?: (note: (facets: CrewInvalidation) => void) => () => void
   watchTransitions: (wake: (change: { paneKey: string }) => void) => () => void
   watchClient: (wake: (event: RuntimeClientEvent) => void) => () => void
 }
@@ -54,8 +57,8 @@ export function watchCrewRuntimeSources(
   relevance: () => CrewRelevance | null = () => null,
   idle: () => boolean = () => false
 ): (() => void) & { resume: () => void } {
-  const hostIds = () => deps.store?.getWorkspaceSessionHostIds?.() ?? (['local'] as const)
-  type HostId = ReturnType<typeof hostIds>[number]
+  type HostId = WorkspaceSessionPartitionId
+  const hostIds = (): readonly HostId[] => deps.store?.getWorkspaceSessionHostIds?.() ?? ['local']
   // Per scope and host, where the scope's tabs live.
   const locations = new WeakMap<CrewRelevance, Map<HostId, CrewWorktreeLocations>>()
   const locatedFor = (id: HostId, scope: CrewRelevance | null) => {
@@ -115,6 +118,7 @@ export function watchCrewRuntimeSources(
   }
   const disposers = [
     deps.watchChanges(wake, idle),
+    deps.watchFreshness?.(wake) ?? (() => {}),
     sessionCrewChanges.subscribe(wake),
     // A hook observation names its pane: one for a pane no crew row shows wakes nothing.
     deps.watchTransitions((change) => wake(scoped(['status', 'names'], change.paneKey))),
@@ -176,8 +180,10 @@ export type CrewRuntimeReaders = {
   getPaneKeyForTerminalHandle(handle: string, context?: TerminalIdentityReadContext): string | null
   getTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null
   getOrchestrationFleetAgentStatusSnapshot(
-    context?: TerminalIdentityReadContext
+    context?: TerminalIdentityReadContext,
+    rows?: AgentStatusIpcPayload[]
   ): CrewReadDependencies['statuses']
+  readAgentStatusOfPanes(paneKeys: readonly string[]): AgentStatusIpcPayload[]
   createTerminalIdentityRawInputs(): TerminalIdentityRawInputs
   createTerminalIdentityReadContext(inputs?: TerminalIdentityRawInputs): TerminalIdentityReadContext
   orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'captureCrewInputs'>
@@ -198,6 +204,7 @@ export function readCrewRuntimeInputs(
       return () => runtime.createTerminalIdentityReadContext(raw)
     })()
   let capturedMaxDepth: number | undefined
+  let statuses: CrewReadDependencies['statuses'] | undefined
   const name = runtime.orchestrationSenderNames.captureCrewInputs()
   const openIdentityRead = () => {
     const context = openContext()
@@ -240,8 +247,17 @@ export function readCrewRuntimeInputs(
     handleForPane: (pane) => runtime.getTerminalHandleForPaneKey(pane),
     paneForHandle: (handle) => runtime.getPaneKeyForTerminalHandle(handle),
     name,
+    // Once per read; a status read that turns into a rebuild hands over what it already read.
     get statuses() {
-      return runtime.getOrchestrationFleetAgentStatusSnapshot(openContext())
-    }
+      return (statuses ??= runtime.getOrchestrationFleetAgentStatusSnapshot(openContext()))
+    },
+    set statuses(read) {
+      statuses = read
+    },
+    statusesOfPanes: (panes) =>
+      runtime.getOrchestrationFleetAgentStatusSnapshot(
+        openContext(),
+        runtime.readAgentStatusOfPanes([...panes]).filter((row) => panes.has(row.paneKey))
+      )
   }
 }

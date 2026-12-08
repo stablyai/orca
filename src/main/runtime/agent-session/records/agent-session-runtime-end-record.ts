@@ -1,10 +1,16 @@
 // One file per runtime avoids cross-process read/modify/write loss; record start plus graceful quit/update.
 // Only a recorded start without end implies crash; missing/unreadable/pruned records leave cause unknown.
+// A quit just before this boot was the OS restarting: its agents died in the reboot, not by Orca.
 
 import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
+import { uptime } from 'node:os'
 import { join } from 'node:path'
-import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
+import {
+  durableWriteTempPath,
+  writeFileDurable,
+  writeFileDurableSync
+} from '../../../filesystem/durable-file-write'
 import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
@@ -22,6 +28,11 @@ const MAX_RUNTIME_RECORD_BYTES = 4 * 1024
 // Reap temp files left by writers dying before rename.
 const STALE_TEMP_FILE_MS = 60_000
 const RECORD_FILE = /^([A-Za-z0-9-]{1,64})\.json$/
+// Boot time from uptime drifts by the clock's resolution; a recorded quit is at most seconds from
+// its boot when the OS restart quit Orca.
+const QUIT_BOOT_TOLERANCE_MS = 5_000
+// A quit this close before the boot was the OS shutting Orca down on its way to restarting.
+const SHUTDOWN_BEFORE_BOOT_MS = 10 * 60_000
 
 type RuntimeRecord = {
   runtime: string
@@ -29,7 +40,14 @@ type RuntimeRecord = {
   end?: { trigger: AgentSessionResumeTrigger; at: number }
 }
 
-let current: { path: string; record: RuntimeRecord } | null = null
+type CurrentRuntimeRecord = {
+  path: string
+  record: RuntimeRecord
+  persisted: boolean
+  writeInFlight: Promise<void> | null
+}
+
+let current: CurrentRuntimeRecord | null = null
 
 function writeRecord(path: string, record: RuntimeRecord): void {
   writeFileDurableSync(durableWriteTempPath(path), path, JSON.stringify(record))
@@ -71,8 +89,13 @@ export function beginAgentSessionRuntimeRecord(
   const directory = join(stateDirectory, RUNTIMES_DIRECTORY)
   const name = `${runtime}.json`
   const path = join(directory, name)
-  const ended = current?.path === path && current.record.end ? current.record : null
-  current = { path, record: ended ?? { runtime, startedAt: now } }
+  const ended = current?.path === path && current.record.end ? current : null
+  current = {
+    path,
+    record: ended ? ended.record : { runtime, startedAt: now },
+    persisted: ended ? ended.persisted : false,
+    writeInFlight: null
+  }
   if (!exitHookInstalled) {
     exitHookInstalled = true
     process.once('exit', recordAgentSessionRuntimeEndOnExit)
@@ -80,6 +103,9 @@ export function beginAgentSessionRuntimeRecord(
   try {
     mkdirSync(directory, { recursive: true })
     writeRecord(current.path, current.record)
+    if (ended) {
+      current.persisted = true
+    }
     prune(directory, name)
   } catch {
     // Unwritten, this runtime's owners name no cause when they die.
@@ -91,12 +117,15 @@ export function recordAgentSessionRuntimeEnd(
   trigger: AgentSessionResumeTrigger,
   now = Date.now()
 ): void {
-  if (!current || current.record.end) {
+  if (!current || current.persisted) {
     return
   }
-  current.record = { ...current.record, end: { trigger, at: now } }
+  if (!current.record.end) {
+    current.record = { ...current.record, end: { trigger, at: now } }
+  }
   try {
     writeRecord(current.path, current.record)
+    current.persisted = true
   } catch {
     // If end persistence failed, remove the start so it cannot falsely imply crash.
     try {
@@ -107,11 +136,74 @@ export function recordAgentSessionRuntimeEnd(
   }
 }
 
+/** Async counterpart to recordAgentSessionRuntimeEnd so shutdown avoids sync fsync on main. */
+export function recordAgentSessionRuntimeEndAsync(
+  trigger: AgentSessionResumeTrigger,
+  now = Date.now()
+): Promise<void> {
+  if (!current || current.persisted) {
+    return Promise.resolve()
+  }
+  if (current.writeInFlight) {
+    return current.writeInFlight
+  }
+  const state = current
+  if (!state.record.end) {
+    state.record = { ...state.record, end: { trigger, at: now } }
+  }
+  const payload = JSON.stringify(state.record)
+  let write!: Promise<void>
+  write = (async () => {
+    try {
+      await writeFileDurable(durableWriteTempPath(state.path), state.path, payload)
+      state.persisted = true
+    } catch {
+      if (current === state && !state.persisted) {
+        try {
+          await rm(state.path, { force: true })
+        } catch {
+          // Failed removal leaves only the start, so later readers infer crash.
+        }
+      }
+    } finally {
+      if (state.writeInFlight === write) {
+        state.writeInFlight = null
+      }
+    }
+  })()
+  state.writeInFlight = write
+  return write
+}
+
 function readTrigger(value: unknown): AgentSessionResumeTrigger | undefined {
   return AGENT_SESSION_RESUME_TRIGGERS.find((trigger) => trigger === value)
 }
 
-type RecordReading = { startedAt: number; end: AgentSessionOrcaStopCause | undefined }
+type RecordedEnd = { cause: AgentSessionOrcaStopCause; at?: number }
+type RecordReading = { startedAt: number; end: RecordedEnd | undefined }
+
+/** Windows Fast Startup keeps uptime across a shutdown, so there only a true restart reads as one. */
+export function systemBootedAt(now = Date.now()): number {
+  return now - uptime() * 1000
+}
+
+/** A quit just before this boot was the OS restarting: that cut its agents. Any other end keeps
+ *  what the run recorded, since a crash or an earlier quit may have ended agents the run held. */
+export function agentSessionRuntimeEndAcrossBoot(
+  reading: RecordReading,
+  bootedAt: number
+): AgentSessionOrcaStopCause | undefined {
+  const { end } = reading
+  if (
+    end?.cause === 'quit' &&
+    end.at !== undefined &&
+    end.at < bootedAt - QUIT_BOOT_TOLERANCE_MS &&
+    bootedAt - end.at <= SHUTDOWN_BEFORE_BOOT_MS
+  ) {
+    return 'reboot'
+  }
+  return end?.cause
+}
 
 function parseRecord(text: string, runtime: string): RecordReading | undefined {
   const parsed: unknown = JSON.parse(text)
@@ -126,23 +218,29 @@ function parseRecord(text: string, runtime: string): RecordReading | undefined {
     return undefined
   }
   if (!('end' in parsed) || parsed.end === undefined) {
-    return { startedAt: parsed.startedAt, end: 'crash' }
+    return { startedAt: parsed.startedAt, end: { cause: 'crash' } }
   }
   const end = parsed.end
+  const record = typeof end === 'object' && end !== null ? end : null
+  const cause = readTrigger(record && 'trigger' in record ? record.trigger : undefined)
+  const at = record && 'at' in record && typeof record.at === 'number' ? record.at : undefined
   return {
     startedAt: parsed.startedAt,
-    end: readTrigger(
-      typeof end === 'object' && end !== null && 'trigger' in end ? end.trigger : undefined
-    )
+    end: cause ? { cause, ...(at === undefined ? {} : { at }) } : undefined
   }
 }
 
-function readRecordedEnd(path: string, runtime: string): AgentSessionOrcaStopCause | undefined {
+function readRecordedEnd(
+  path: string,
+  runtime: string,
+  bootedAt: number
+): AgentSessionOrcaStopCause | undefined {
   try {
-    return parseRecord(
+    const reading = parseRecord(
       readNodeFileSyncWithinLimit(path, MAX_RUNTIME_RECORD_BYTES).buffer.toString('utf8'),
       runtime
-    )?.end
+    )
+    return reading ? agentSessionRuntimeEndAcrossBoot(reading, bootedAt) : undefined
   } catch {
     return undefined
   }
@@ -182,7 +280,8 @@ export async function previousAgentSessionRuntimeStartedAt(
 
 /** Missing/unreadable runtime records give no cause; null means the directory itself could not be listed. */
 export function readAgentSessionRuntimeEnds(
-  stateDirectory: string
+  stateDirectory: string,
+  bootedAt: number = systemBootedAt()
 ): ReadonlyMap<string, AgentSessionOrcaStopCause> | null {
   const directory = join(stateDirectory, RUNTIMES_DIRECTORY)
   let names: string[]
@@ -194,7 +293,7 @@ export function readAgentSessionRuntimeEnds(
   const ends = new Map<string, AgentSessionOrcaStopCause>()
   for (const name of names) {
     const runtime = RECORD_FILE.exec(name)?.[1]
-    const end = runtime ? readRecordedEnd(join(directory, name), runtime) : undefined
+    const end = runtime ? readRecordedEnd(join(directory, name), runtime, bootedAt) : undefined
     if (runtime && end) {
       ends.set(runtime, end)
     }

@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import React, { useCallback, useMemo } from 'react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,26 +7,22 @@ import { COMBOBOX_POPOVER_SURFACE } from '../type-ahead/type-ahead-combobox-styl
 import {
   buildRunTargetRows,
   getRunTargetFieldText,
-  getRecipeSubmenuItemKey,
-  getRunTargetSubmenuItemKeys,
   getRunTargetCurrentRowKey,
   getRunTargetOptionId,
   RUN_TARGET_ADD_HOST_KEY,
-  RUN_TARGET_ADD_REMOTE_SERVER_ITEM,
-  RUN_TARGET_ADD_SSH_HOST_ITEM,
+  RUN_TARGET_MANAGE_HOSTS_KEY,
   type EphemeralVmRecipeOption,
   type RunTargetHostOption,
   type RunTargetSubmenu
 } from './run-target-options'
+import { AddHostSubmenuRow, type RunTargetSubmenuArm } from './RunTargetSubmenus'
+import { RunTargetManageHostsRow } from './RunTargetManageHostsRow'
 import {
-  AddHostSubmenuRow,
-  RUN_TARGET_ADD_WSL_DISTRO_ITEM,
-  type RunTargetSubmenuArm,
-  type WslDistroListOpenedBy
-} from './RunTargetSubmenus'
-import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+  commitRunTargetSubmenuItem,
+  handleWslDistroListKeys,
+  useRunTargetComboboxSubmenus
+} from './use-run-target-combobox-submenus'
 import type { OrcaCloudRunTargetAccess } from '../orca-cloud-run-target-access'
-import { useRunTargetSubmenu } from '../use-run-target-submenu'
 import { getRunTargetOrcaCloudOffer, useRunTargetOrcaCloud } from '../use-run-target-orca-cloud'
 import type { OrcaCloudAvailability } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { handleRunTargetKeyDown } from '../run-target-keyboard'
@@ -46,12 +42,14 @@ type RunTargetComboboxProps = {
   onAddSshHost?: () => void
   /** A distro picked under Add host › WSL distro. */
   onAddWslDistro?: (distro: WslHostDistro) => void
+  onManageHosts?: () => void
   onOpenChange?: (open: boolean) => void
   fieldName?: string
   errorId?: string
   emptyMessage?: string
   /** The chosen host's name loses its middle rather than its end when it doesn't fit. */
   truncateMiddle?: boolean
+  disabled?: boolean
   /** Which edge of the field the menu lines up with. */
   align?: 'start' | 'end'
   /** Fixtures/tests pin the entitlement; otherwise it is read from billing while the picker is open. */
@@ -67,6 +65,7 @@ type RunTargetComboboxProps = {
 
 const ROOT_ATTRIBUTE = 'data-run-target-combobox-root'
 const NO_RECIPES: readonly EphemeralVmRecipeOption[] = []
+const NON_DEFAULT_RUN_TARGET_KEYS: ReadonlySet<string> = new Set([RUN_TARGET_MANAGE_HOSTS_KEY])
 
 /** Match project-picker navigation; Connect must not select its host, and recipe/Add host rows open nested lists. */
 export default function RunTargetCombobox({
@@ -78,11 +77,13 @@ export default function RunTargetCombobox({
   onAddRemoteServer,
   onAddSshHost,
   onAddWslDistro,
+  onManageHosts,
   onOpenChange,
   fieldName,
   errorId,
   emptyMessage,
   truncateMiddle,
+  disabled = false,
   align = 'start',
   orcaCloudAccess: orcaCloudAccessOverride,
   orcaCloudAvailability = 'unavailable',
@@ -94,53 +95,42 @@ export default function RunTargetCombobox({
   const selectedRecipe = recipes.find((recipe) => recipe.id === recipeValue) ?? null
   // Opening highlights the committed row, so only one row reads as chosen.
   const currentRowKey = getRunTargetCurrentRowKey(selectedRecipe, selectedHost)
-  const wslAcceptsNewWork = useWslHostsAcceptNewWork()
 
   const hasAddHost = Boolean(onAddSshHost || onAddRemoteServer || onAddWslDistro)
+  const hasManageHosts = Boolean(onManageHosts)
   const orcaCloudOffer = getRunTargetOrcaCloudOffer({
     recipes,
     availability: orcaCloudAvailability,
     override: orcaCloudAccessOverride
   })
   const orcaCloudOffered = orcaCloudOffer !== null
+  const rowInputs = useMemo(
+    () => ({ hostOptions, recipes, hasAddHost, hasManageHosts, orcaCloudOffered }),
+    [hasAddHost, hasManageHosts, hostOptions, orcaCloudOffered, recipes]
+  )
   const deriveRowKeys = useCallback(
     (query: string): string[] =>
-      buildRunTargetRows({ hostOptions, recipes, query, hasAddHost, orcaCloudOffered }).rows.map(
-        (row) => row.key
-      ),
-    [hasAddHost, hostOptions, orcaCloudOffered, recipes]
+      buildRunTargetRows({ ...rowInputs, query }).rows.map((row) => row.key),
+    [rowInputs]
   )
-  const combobox = useTypeAheadCombobox(deriveRowKeys, currentRowKey)
+  const combobox = useTypeAheadCombobox(deriveRowKeys, {
+    nonDefaultKeys: NON_DEFAULT_RUN_TARGET_KEYS,
+    initialKey: currentRowKey
+  })
   const { query, setQuery, open, setOpen, armedKey, arm, moveArm, inputRef, listId, setListNode } =
     combobox
 
   const { rows, matchedRecipes, hiddenHostCount } = useMemo(
-    () => buildRunTargetRows({ hostOptions, recipes, query, hasAddHost, orcaCloudOffered }),
-    [hasAddHost, hostOptions, orcaCloudOffered, query, recipes]
+    () => buildRunTargetRows({ ...rowInputs, query }),
+    [query, rowInputs]
   )
-  // Add host lists the WSL distro row first where WSL hosts take new work (see AddHostSubmenuRow).
-  const offersWslDistro = Boolean(onAddWslDistro) && wslAcceptsNewWork
-  const submenuItemKeys = useCallback(
-    (which: RunTargetSubmenu): string[] => {
-      const keys = getRunTargetSubmenuItemKeys(which, {
-        matchedRecipes,
-        hasAddSshHost: Boolean(onAddSshHost),
-        hasAddRemoteServer: Boolean(onAddRemoteServer)
-      })
-      return which === 'add-host' && offersWslDistro
-        ? [RUN_TARGET_ADD_WSL_DISTRO_ITEM, ...keys]
-        : keys
-    },
-    [matchedRecipes, offersWslDistro, onAddRemoteServer, onAddSshHost]
-  )
-  const { submenu, armedItemKey, openSubmenu, closeSubmenu, armItem, moveItemArm, armItemEdge } =
-    useRunTargetSubmenu(submenuItemKeys)
-  // The WSL distro list nests in Add host, so it closes whenever Add host does.
-  const [wslOpenedBy, setWslOpenedBy] = useState<WslDistroListOpenedBy>(null)
-  if (submenu !== 'add-host' && wslOpenedBy !== null) {
-    setWslOpenedBy(null)
-  }
-  const armedRow = rows.find((row) => row.key === armedKey) ?? rows[0] ?? null
+  const submenus = useRunTargetComboboxSubmenus(matchedRecipes, {
+    onAddSshHost,
+    onAddRemoteServer,
+    onAddWslDistro
+  })
+  const { submenu, armedItemKey, openSubmenu, closeSubmenu, wslOpenedBy, setWslOpenedBy } = submenus
+  const armedRow = armedKey === null ? null : (rows.find((row) => row.key === armedKey) ?? null)
   const committed = query.length === 0 && (selectedRecipe !== null || selectedHost !== null)
 
   // Closing also drops any open submenu, which the shared hook doesn't know about.
@@ -153,11 +143,11 @@ export default function RunTargetCombobox({
   }, [closeSubmenu, combobox, onOpenChange, open])
 
   const openPicker = useCallback((): void => {
-    if (!open) {
+    if (!disabled && !open) {
       setOpen(true)
       onOpenChange?.(true)
     }
-  }, [onOpenChange, open, setOpen])
+  }, [disabled, onOpenChange, open, setOpen])
 
   const selectHost = useCallback(
     (option: RunTargetHostOption): void => {
@@ -183,12 +173,7 @@ export default function RunTargetCombobox({
     [close, onRecipeChange]
   )
 
-  const {
-    access: orcaCloudAccess,
-    pending: orcaCloudPending,
-    runBlockedAction: runOrcaCloudBlockedAction,
-    select: selectOrcaCloud
-  } = useRunTargetOrcaCloud({
+  const orcaCloud = useRunTargetOrcaCloud({
     recipes,
     offer: orcaCloudOffer,
     override: orcaCloudAccessOverride,
@@ -205,30 +190,14 @@ export default function RunTargetCombobox({
     onAddWslDistro
   })
 
-  const commitSubmenuItem = useCallback(
-    (key: string): void => {
-      if (key === RUN_TARGET_ADD_WSL_DISTRO_ITEM) {
-        // Enter on "WSL distro" opens its list and moves focus into it, as ArrowRight does.
-        setWslOpenedBy('keyboard')
-        return
-      }
-      if (key === RUN_TARGET_ADD_SSH_HOST_ITEM) {
-        addSshHost?.()
-        return
-      }
-      if (key === RUN_TARGET_ADD_REMOTE_SERVER_ITEM) {
-        addRemoteServer?.()
-        return
-      }
-      const recipe = matchedRecipes.find(
-        (candidate) => getRecipeSubmenuItemKey(candidate.id) === key
-      )
-      if (recipe) {
-        selectRecipe(recipe.id)
-      }
-    },
-    [addRemoteServer, addSshHost, matchedRecipes, selectRecipe]
-  )
+  const commitSubmenuItem = (key: string): void =>
+    commitRunTargetSubmenuItem(key, {
+      matchedRecipes,
+      setWslOpenedBy,
+      addSshHost,
+      addRemoteServer,
+      selectRecipe
+    })
 
   const activate = useCallback(
     (key: string | null): void => {
@@ -241,27 +210,32 @@ export default function RunTargetCombobox({
         return
       }
       if (row.kind === 'orca-cloud') {
-        selectOrcaCloud(row.recipe)
+        orcaCloud.select(row.recipe)
+        return
+      }
+      if (row.kind === 'manage-hosts') {
+        close()
+        onManageHosts?.()
         return
       }
       // Keyboard opening moves the arm into the submenu so arrows and Enter reach its rows.
       openSubmenu(row.kind === 'recipes' ? 'recipes' : 'add-host', true)
     },
-    [openSubmenu, rows, selectHost, selectOrcaCloud]
+    [close, onManageHosts, openSubmenu, orcaCloud, rows, selectHost]
   )
 
   const inSubmenu = submenu !== null && armedItemKey !== null
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (submenu === 'add-host' && armedItemKey === RUN_TARGET_ADD_WSL_DISTRO_ITEM) {
-      if (event.key === 'ArrowRight') {
-        event.preventDefault()
-        setWslOpenedBy('keyboard')
-        return
-      }
+  const armRow = (key: string, nextSubmenu: RunTargetSubmenu | null): void => {
+    arm(key)
+    if (nextSubmenu === null) {
+      closeSubmenu()
+    } else if (submenu !== nextSubmenu) {
+      openSubmenu(nextSubmenu, false)
     }
-    // Arrowing to another Add host row leaves the WSL list, as moving the pointer off it does.
-    if (submenu === 'add-host' && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-      setWslOpenedBy(null)
+  }
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (handleWslDistroListKeys(event, submenu, armedItemKey, setWslOpenedBy)) {
+      return
     }
     handleRunTargetKeyDown(
       event,
@@ -269,8 +243,8 @@ export default function RunTargetCombobox({
       {
         setOpen: (next) => (next ? openPicker() : close()),
         moveArm,
-        moveItemArm,
-        armItemEdge,
+        moveItemArm: submenus.moveItemArm,
+        armItemEdge: submenus.armItemEdge,
         activate,
         commitSubmenuItem,
         closeSubmenu,
@@ -298,26 +272,30 @@ export default function RunTargetCombobox({
     listId: `${listId}-${which}`,
     armedItemKey: submenu === which ? armedItemKey : null,
     optionIdFor,
-    onArmItem: armItem
+    onArmItem: submenus.armItem
   })
   const activeDescendantKey = inSubmenu ? armedItemKey : (armedRow?.key ?? null)
   const activeDescendantId = activeDescendantKey ? optionIdFor(activeDescendantKey) : undefined
   const addHostOptionId = optionIdFor(RUN_TARGET_ADD_HOST_KEY)
+  const manageHostsOptionId = optionIdFor(RUN_TARGET_MANAGE_HOSTS_KEY)
 
   const field = getRunTargetFieldText(selectedRecipe, selectedHost, t)
 
   return (
-    <Popover open={open} onOpenChange={handleOpenChange}>
+    <Popover open={open && !disabled} onOpenChange={handleOpenChange}>
       <RunTargetField
         fieldName={fieldName}
         errorId={errorId}
         query={query}
         onQueryChange={(value) => {
+          if (disabled) {
+            return
+          }
           setQuery(value)
           openPicker()
           closeSubmenu()
         }}
-        open={open}
+        open={open && !disabled}
         onOpenRequest={openPicker}
         onToggle={() => handleOpenChange(!open)}
         committed={committed}
@@ -331,10 +309,12 @@ export default function RunTargetCombobox({
         inputRef={inputRef}
         onKeyDown={handleKeyDown}
         truncateMiddle={truncateMiddle}
+        disabled={disabled}
       />
       <PopoverContent
         align={align}
         sideOffset={4}
+        wheelScroll
         className={cn(
           'flex w-(--radix-popover-trigger-width) min-w-[min(18rem,var(--radix-popover-content-available-width))] max-w-(--radix-popover-content-available-width) flex-col',
           COMBOBOX_POPOVER_SURFACE
@@ -356,8 +336,9 @@ export default function RunTargetCombobox({
         {/* @container: narrow menus drop secondary specs. Only options live inside the listbox; the
             pinned Add host row joins it through aria-owns. */}
         <div className="@container flex min-h-0 flex-col">
-          {rows.filter((row) => row.kind !== 'add-host').length === 0 ? (
-            <p className="flex h-8 items-center justify-center px-2 pt-1 text-sm text-muted-foreground">
+          {rows.filter((row) => row.kind !== 'add-host' && row.kind !== 'manage-hosts').length ===
+          0 ? (
+            <p className="flex h-9 items-center justify-center px-2.5 pt-1 text-[13px] leading-4 text-muted-foreground">
               {emptyMessage ??
                 t(
                   'auto.components.NewWorkspaceComposerCard.noRunTargets',
@@ -373,7 +354,11 @@ export default function RunTargetCombobox({
               'auto.components.new.workspace.RunTargetCombobox.listLabel',
               'Run targets'
             )}
-            aria-owns={hasAddHost ? addHostOptionId : undefined}
+            aria-owns={
+              [hasAddHost && addHostOptionId, hasManageHosts && manageHostsOptionId]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
             className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1 scrollbar-sleek"
           >
             <RunTargetRowList
@@ -386,48 +371,53 @@ export default function RunTargetCombobox({
               inSubmenu={inSubmenu}
               optionIdFor={optionIdFor}
               recipesSubmenuArm={submenuArmFor('recipes')}
-              orcaCloudAccess={orcaCloudAccess}
-              orcaCloudPending={orcaCloudPending}
-              onArm={(key, nextSubmenu) => {
-                arm(key)
-                if (nextSubmenu === null) {
-                  closeSubmenu()
-                } else if (submenu !== nextSubmenu) {
-                  openSubmenu(nextSubmenu, false)
-                }
-              }}
+              orcaCloudAccess={orcaCloud.access}
+              orcaCloudPending={orcaCloud.pending}
+              onArm={armRow}
               onRecipesOpenChange={(next) =>
                 next ? openSubmenu('recipes', false) : closeSubmenu()
               }
               onSelectHost={selectHost}
               onSelectRecipe={selectRecipe}
-              onSelectOrcaCloud={selectOrcaCloud}
-              onOrcaCloudBlockedAction={runOrcaCloudBlockedAction}
+              onSelectOrcaCloud={orcaCloud.select}
+              onOrcaCloudBlockedAction={orcaCloud.runBlockedAction}
               orcaCloudSetupAfterStart={Boolean(onSelectOrcaCloud)}
             />
           </div>
           <HostListOverflowNote hiddenCount={hiddenHostCount} />
-          {hasAddHost ? (
-            <AddHostSubmenuRow
-              open={submenu === 'add-host'}
-              onOpenChange={(next) => (next ? openSubmenu('add-host', false) : closeSubmenu())}
-              armed={armedRow?.key === RUN_TARGET_ADD_HOST_KEY}
-              armedInSubmenu={inSubmenu && submenu === 'add-host'}
-              optionId={addHostOptionId}
-              submenuArm={submenuArmFor('add-host')}
-              onArm={() => {
-                arm(RUN_TARGET_ADD_HOST_KEY)
-                if (submenu !== 'add-host') {
-                  openSubmenu('add-host', false)
-                }
-              }}
-              {...(addSshHost ? { onAddSshHost: addSshHost } : {})}
-              {...(addRemoteServer ? { onAddRemoteServer: addRemoteServer } : {})}
-              {...(addWslDistro ? { onAddWslDistro: addWslDistro } : {})}
-              wslOpenedBy={wslOpenedBy}
-              onWslOpenedByChange={setWslOpenedBy}
-              onWslReturnFocus={() => inputRef.current?.focus()}
-            />
+          {hasAddHost || hasManageHosts ? (
+            <div className="shrink-0 border-t border-border p-1">
+              {hasAddHost ? (
+                <AddHostSubmenuRow
+                  open={submenu === 'add-host'}
+                  onOpenChange={(next) => (next ? openSubmenu('add-host', false) : closeSubmenu())}
+                  armed={armedRow?.key === RUN_TARGET_ADD_HOST_KEY}
+                  armedInSubmenu={inSubmenu && submenu === 'add-host'}
+                  optionId={addHostOptionId}
+                  submenuArm={submenuArmFor('add-host')}
+                  onArm={() => {
+                    arm(RUN_TARGET_ADD_HOST_KEY)
+                    if (submenu !== 'add-host') {
+                      openSubmenu('add-host', false)
+                    }
+                  }}
+                  {...(addSshHost ? { onAddSshHost: addSshHost } : {})}
+                  {...(addRemoteServer ? { onAddRemoteServer: addRemoteServer } : {})}
+                  {...(addWslDistro ? { onAddWslDistro: addWslDistro } : {})}
+                  wslOpenedBy={wslOpenedBy}
+                  onWslOpenedByChange={setWslOpenedBy}
+                  onWslReturnFocus={() => inputRef.current?.focus()}
+                />
+              ) : null}
+              {hasManageHosts ? (
+                <RunTargetManageHostsRow
+                  armed={armedRow?.key === RUN_TARGET_MANAGE_HOSTS_KEY}
+                  optionId={manageHostsOptionId}
+                  onArm={() => armRow(RUN_TARGET_MANAGE_HOSTS_KEY, null)}
+                  onSelect={() => activate(RUN_TARGET_MANAGE_HOSTS_KEY)}
+                />
+              ) : null}
+            </div>
           ) : null}
         </div>
       </PopoverContent>

@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -17,38 +17,73 @@ type PreservedBranchDeleteResult = {
   result: { ok: true; deleted: true } | { ok: false; error: string }
 }
 
-function PreservedBranchBatchToastBody({
+function PreservedBranchBatchToastCard({
+  workspaceCount,
   branches,
-  onReview
+  onReview,
+  onDismiss
 }: {
+  workspaceCount: number
   branches: readonly PreservedBranchCleanup[]
   onReview: () => void
+  onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const actionableCount = branches.filter((branch) => branch.expectedHead).length
+  const removedWorkspaces = t(
+    'auto.components.sidebar.preserved.branch.batch.toast.cea24c2b7d',
+    '{{count}} workspaces removed',
+    { count: workspaceCount, defaultValue_one: '{{count}} workspace removed' }
+  )
+  const branchesLine =
+    actionableCount > 0
+      ? t(
+          'auto.components.sidebar.preserved.branch.batch.toast.branchesToReview',
+          '{{count}} branches to review',
+          { count: actionableCount, defaultValue_one: '{{count}} branch to review' }
+        )
+      : t(
+          'auto.components.sidebar.preserved.branch.batch.toast.0e0379f24a',
+          '{{count}} branches kept',
+          { count: branches.length, defaultValue_one: '{{count}} branch kept' }
+        )
+
   return (
-    <div className="flex w-full flex-col gap-3">
-      <p className="min-w-0 break-words text-sm leading-5 text-popover-foreground/80">
-        {t(
-          'auto.components.sidebar.preserved.branch.batch.toast.a3cdd9d9e6',
-          'Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.',
-          {
-            count: branches.length,
-            defaultValue_one:
-              'Git kept {{count}} local branch because it may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Orca may continue freeing workspace disk space in the background.'
-          }
-        )}
-      </p>
-      {actionableCount > 0 ? (
-        <Button type="button" variant="destructive" size="sm" className="w-full" onClick={onReview}>
-          <Trash2 className="size-3.5" />
-          {t(
-            'auto.components.sidebar.preserved.branch.batch.toast.6310412304',
-            'Review {{count}} Branches',
-            { count: actionableCount, defaultValue_one: 'Review {{count}} Branch' }
-          )}
-        </Button>
-      ) : null}
+    <div
+      data-toast-card
+      data-preserved-branch-batch-toast
+      className="ml-auto w-[min(320px,calc(100vw-96px))] max-w-full rounded-lg border border-(--notice-border) bg-popover px-4 py-3.5 text-sm leading-5 text-popover-foreground shadow-notice"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="block text-sm leading-5 font-normal text-popover-foreground/80 [overflow-wrap:anywhere]">
+            {removedWorkspaces}
+          </span>
+          <span
+            className={
+              actionableCount > 0
+                ? 'block text-sm leading-5 font-semibold text-popover-foreground [overflow-wrap:anywhere]'
+                : 'block text-sm leading-5 font-normal text-popover-foreground [overflow-wrap:anywhere]'
+            }
+          >
+            {branchesLine}
+          </span>
+        </div>
+        {actionableCount > 0 ? (
+          <Button type="button" variant="outline" size="sm" onClick={onReview}>
+            {t('auto.components.sidebar.preserved.branch.batch.toast.review', 'Review')}
+          </Button>
+        ) : null}
+        <button
+          type="button"
+          data-close-button
+          aria-label={t('common.close', 'Close')}
+          className="grid size-[22px] shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          onClick={onDismiss}
+        >
+          <X className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   )
 }
@@ -62,31 +97,28 @@ export function showPreservedBranchBatchToast(
   }
   const actionableCount = branches.filter((branch) => branch.expectedHead).length
   const toastId = `preserved-branch-batch:${branches[0].worktreeId}:${branches.length}`
-  const removedWorkspaces = translate(
-    'auto.components.sidebar.preserved.branch.batch.toast.cea24c2b7d',
-    '{{count}} workspaces removed',
-    { count: workspaceCount, defaultValue_one: '{{count}} workspace removed' }
-  )
-  const keptBranches = translate(
-    'auto.components.sidebar.preserved.branch.batch.toast.0e0379f24a',
-    '{{count}} branches kept',
-    { count: branches.length, defaultValue_one: '{{count}} branch kept' }
-  )
   const onReview = (): void => {
     useAppStore.getState().openModal('preserved-branch-review', { branches })
     toast.dismiss(toastId)
   }
+  const onDismiss = (): void => {
+    toast.dismiss(toastId)
+  }
 
-  toast.warning(
-    translate(
-      'auto.components.sidebar.preserved.branch.batch.toast.4cf75caab7',
-      '{{value0}}, {{value1}}',
-      { value0: removedWorkspaces, value1: keptBranches }
+  toast.custom(
+    () => (
+      <PreservedBranchBatchToastCard
+        workspaceCount={workspaceCount}
+        branches={branches}
+        onReview={onReview}
+        onDismiss={onDismiss}
+      />
     ),
     {
       id: toastId,
-      description: <PreservedBranchBatchToastBody branches={branches} onReview={onReview} />,
+      closeButton: false,
       dismissible: true,
+      unstyled: true,
       ...(actionableCount > 0 ? { duration: Infinity } : {})
     }
   )

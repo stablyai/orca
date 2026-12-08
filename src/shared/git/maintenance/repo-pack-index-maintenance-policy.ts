@@ -7,5 +7,6 @@ export type PackIndexMaintenanceOutcome =
   | 'below_threshold'
   | 'opted_out'
   | 'protected'
+  | 'probe_timed_out'
   | 'deferred'
   | 'failed'

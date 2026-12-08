@@ -1,6 +1,10 @@
 // HostRelay RPCs for phones: slot allocation from the Worker, and phone authorization, splice
 // confirmation and close from the SpliceRelay objects.
 import nacl from 'tweetnacl'
+import {
+  MAX_EARLY_E2EE_HEADER_BYTES,
+  RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO
+} from '../../../packages/relay-contract/src/control-messages'
 import type { RelayHello } from '../../../packages/relay-contract/src/credential-messages'
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
@@ -8,7 +12,7 @@ import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import type { CredentialReservation } from './edge-backend'
 import { b64url } from './bytes'
 import { HostRelayControl } from './host-relay-control'
-import { GENERIC_REJECT_REASON, type Conn, type Session, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
+import { GENERIC_REJECT_REASON, type Conn, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
 
 export abstract class HostRelayPhones extends HostRelayControl {
   // ---------------- RPC from the Worker ----------------
@@ -37,9 +41,14 @@ export abstract class HostRelayPhones extends HostRelayControl {
 
   // Read-only: an object nobody pushed has no tables, and this must not create them.
   protected pushed(): boolean {
+    if (this.pushedCache !== null) { return this.pushedCache }
     const sql = this.ctx.storage.sql
-    if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_assignment'").toArray().length === 0) { return false }
-    return sql.exec('SELECT 1 FROM edge_assignment WHERE id = 1').toArray().length > 0
+    if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_assignment'").toArray().length === 0) {
+      this.pushedCache = false
+      return false
+    }
+    this.pushedCache = sql.exec('SELECT 1 FROM edge_assignment WHERE id = 1').toArray().length > 0
+    return this.pushedCache
   }
 
   // ---------------- RPC from SpliceRelay ----------------
@@ -48,7 +57,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
   // (host-session-registry acceptClient): one device read for a resume token, else the invite/
   // reservation path; a refused token is 4401; a missing seat is 4409 when the assignment names
   // another cell, else 4404; a full host is 4429. Database failures answer 4503, never 4401.
-  async authorizePhone(connId: string, credentialToken: string): Promise<AuthorizeResult> {
+  async authorizePhone(connId: string, credentialToken: string, e2eeHello?: string): Promise<AuthorizeResult> {
     const hostId = parseConnId(connId)?.relayHostId
     if (!hostId) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
     let reservation: CredentialReservation | null
@@ -88,18 +97,24 @@ export abstract class HostRelayPhones extends HostRelayControl {
     const connTicket = b64url(nacl.randomBytes(32))
     const generation = control.a.generation!
     conns[connId] = { phase: 'pending', generation, connTicket, reservation }
-    await this.ctx.storage.put('conns', conns)
+    await this.saveConns(conns)
+    const e2eeHelloSent =
+      typeof e2eeHello === 'string' &&
+      e2eeHello.length > 0 &&
+      e2eeHello.length <= MAX_EARLY_E2EE_HEADER_BYTES &&
+      control.a.caps.includes(RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO)
     this.send(control.ws, {
       type: 'conn-open',
       connId,
       connTicket,
       kind: reservation.credentialKind,
       relayDeviceId: reservation.relayDeviceId,
-      attachDeadlineMs: RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs
+      attachDeadlineMs: RELAY_PROTOCOL_LIMITS.hostAttachDeadlineMs,
+      ...(e2eeHelloSent ? { e2eeHello } : {})
     })
     // The first phone of a keepalive host arms its silence check (reschedule).
     if (this.keepalive(control.a)) { await this.reschedule() }
-    return { ok: true, connTicket, generation }
+    return { ok: true, connTicket, generation, ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}) }
   }
 
   protected async missedSeat(reservation: CredentialReservation): Promise<AuthorizeResult> {
@@ -111,7 +126,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
       elsewhere = true
     }
     if (elsewhere) { return { ok: false, code: RELAY_CLOSE_CODE.WRONG_CELL } }
-    const session = await this.ctx.storage.get<Session>('session')
+    const session = await this.readSession()
     const remembered =
       session?.closeReason && session.closeReason.expiresAt > Date.now() ? session.closeReason.reason : undefined
     return { ok: false, code: RELAY_CLOSE_CODE.HOST_OFFLINE, reason: remembered ?? GENERIC_REJECT_REASON }
@@ -119,7 +134,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
 
   // Host data socket presented a valid ticket to the splice object. Persists the connection basis
   // (what device-resume-confirm and install read later), then answers the phone's relay-hello.
-  async confirmSplice(connId: string, generation: number): Promise<ConfirmResult> {
+  async confirmSplice(connId: string, generation: number, e2eeHelloForwarded = false): Promise<ConfirmResult> {
     const conns = await this.conns()
     const conn = conns[connId]
     if (!conn || conn.phase !== 'pending' || conn.generation !== generation) {
@@ -135,12 +150,12 @@ export abstract class HostRelayPhones extends HostRelayControl {
       await this.backend.recordConnectionBasis({ ...r, basisConnId: connId, owningControlGeneration: generation, deadline })
     } catch {
       delete conns[connId]
-      await this.ctx.storage.put('conns', conns)
+      await this.saveConns(conns)
       await this.backend.failReservation(r).catch(() => {})
       return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
     }
     conns[connId] = { ...conn, phase: 'active', connTicket: undefined }
-    await this.ctx.storage.put('conns', conns)
+    await this.saveConns(conns)
     const hello: RelayHello =
       r.credentialKind === 'resume'
         ? {
@@ -150,9 +165,15 @@ export abstract class HostRelayPhones extends HostRelayControl {
             acceptedCredentialVersion: r.acceptedCredentialVersion!,
             acceptedAs: r.acceptedAs!,
             resumeExpiresAt: r.resumeExpiresAt!,
-            ...(r.graceExpiresAt === undefined ? {} : { graceExpiresAt: r.graceExpiresAt })
+            ...(r.graceExpiresAt === undefined ? {} : { graceExpiresAt: r.graceExpiresAt }),
+            ...(e2eeHelloForwarded ? { e2eeHelloForwarded: true } : {})
           }
-        : { ok: true, credentialKind: 'invite', leaseExpiresAt: r.leaseExpiresAt }
+        : {
+            ok: true,
+            credentialKind: 'invite',
+            leaseExpiresAt: r.leaseExpiresAt,
+            ...(e2eeHelloForwarded ? { e2eeHelloForwarded: true } : {})
+          }
     return { ok: true, hello }
   }
 
@@ -161,7 +182,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
     const conn = conns[connId]
     if (!conn) { return }
     delete conns[connId]
-    await this.ctx.storage.put('conns', conns)
+    await this.saveConns(conns)
     await this.releaseConn(connId, conn)
   }
 
@@ -176,7 +197,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
         delete conns[id]
       }
     })
-    await this.ctx.storage.put('conns', conns)
+    await this.saveConns(conns)
     await Promise.all(dead.map(([id, conn]) => this.releaseConn(id, conn)))
   }
 }

@@ -10,6 +10,8 @@ import {
 import { resolveAgentBrowserBinary } from '../helper-process/agent-browser-binary'
 import type { QueuedCommand } from '../command-queue/agent-browser-queued-command'
 import type { SessionState } from '../session-lifecycle/agent-browser-session-state'
+import { assertAgentBrowserOperands } from '../protocol/agent-browser-operands'
+import { resolvePassthroughFrameScopeEffect } from '../observation/agent-browser-snapshot-dom-fallback'
 
 export abstract class AgentBrowserBridgeState {
   // Routes hold page IDs, so a page freed while hidden stays the target and restores on use.
@@ -69,6 +71,65 @@ export abstract class AgentBrowserBridgeState {
       this.browserManager.getWorktreeIdForTab(browserPageId),
       browserPageId
     )
+  }
+
+  protected notePassthroughFrameScope(
+    sessionName: string,
+    webContentsId: number,
+    args: readonly string[],
+    result?: unknown,
+    failed = false
+  ): void {
+    const session = this.sessions.get(sessionName)
+    if (!session) {
+      return
+    }
+    const effect = resolvePassthroughFrameScopeEffect(args, result, failed)
+    if (effect === 'unchanged') {
+      return
+    }
+    session.clearChildFrameNavListener?.()
+    session.clearChildFrameNavListener = undefined
+    if (effect === 'main') {
+      session.scopedToChildFrame = false
+      return
+    }
+    session.scopedToChildFrame = true
+    const wc = this.getWebContents(webContentsId)
+    if (wc && !wc.isDestroyed()) {
+      // did-navigate fires only on cross-document main-frame loads, not history.pushState or hash changes.
+      const onNavigate = (): void => {
+        session.scopedToChildFrame = false
+        session.clearChildFrameNavListener = undefined
+      }
+      wc.once('did-navigate', onNavigate)
+      session.clearChildFrameNavListener = () => {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', onNavigate)
+        }
+      }
+    }
+  }
+
+  protected isSessionScopedToChildFrame(sessionName: string): boolean {
+    return this.sessions.get(sessionName)?.scopedToChildFrame === true
+  }
+
+  // Reject flag-like operands on typed commands and verify unpinned refs belong to the targeted page.
+  protected assertElementTargets(
+    browserPageId: string,
+    options: { elements?: readonly (string | undefined)[]; allowFlagElements?: boolean },
+    pinnedPage: boolean
+  ): void {
+    if (!options.elements) {
+      return
+    }
+    if (!options.allowFlagElements) {
+      assertAgentBrowserOperands('Element selector', options.elements)
+    }
+    if (!pinnedPage) {
+      this.assertRefsFromPage(browserPageId, options.elements)
+    }
   }
 
   // Refs are numbered per page, so another page's ref would silently match an element here.

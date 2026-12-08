@@ -4,6 +4,9 @@ import { terminalGridSizeForBox } from './terminal-grid-size-for-box'
 
 type CellSizeSource = Pick<Terminal, 'dimensions' | 'element'>
 
+// xterm rounds css.canvas to the nearest pixel; the epsilon absorbs float error.
+const CSS_CANVAS_ROUNDING_SLACK = 0.5 + 1e-6
+
 /** Use cell size independent of current columns: xterm’s rounded canvas-width/cols ratio shifts with the source grid, proposing 51 from 75 cols but 52 from 52 in the same box. */
 export function readTerminalStableCellSize(
   terminal: CellSizeSource
@@ -12,14 +15,20 @@ export function readTerminalStableCellSize(
   if (!dimensions) {
     return null
   }
+  const { device, css } = dimensions
   const dpr = terminal.element?.ownerDocument.defaultView?.devicePixelRatio || 1
-  const width = dimensions.device.cell.width / dpr
-  const height = dimensions.device.cell.height / dpr
-  if (width > 0 && height > 0) {
+  const width = device.cell.width / dpr
+  const height = device.cell.height / dpr
+  // css.canvas = round(device.canvas / rendererDpr); a wider gap means the renderer missed this DPR, so use its css.cell (#52911).
+  const rendererDprCurrent =
+    Math.abs(device.canvas.width / dpr - css.canvas.width) <= CSS_CANVAS_ROUNDING_SLACK &&
+    Math.abs(device.canvas.height / dpr - css.canvas.height) <= CSS_CANVAS_ROUNDING_SLACK
+  if (width > 0 && height > 0 && rendererDprCurrent) {
     return { width, height }
   }
-  const css = dimensions.css.cell
-  return css.width > 0 && css.height > 0 ? { width: css.width, height: css.height } : null
+  return css.cell.width > 0 && css.cell.height > 0
+    ? { width: css.cell.width, height: css.cell.height }
+    : null
 }
 
 /** FitAddon whose proposal (and so fit()) is a function of the box, not of the grid it fits from. */

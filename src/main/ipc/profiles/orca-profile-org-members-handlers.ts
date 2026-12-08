@@ -1,11 +1,11 @@
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   OrcaProfileOrgMembersListArgs,
   OrcaProfileOrgMembersListResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { listOrcaProfileOrgMembers } from '../../orca-profiles/cloud-org/profile-cloud-org-members-service'
-import { registerOrcaProfileOrgCloudHandlers } from './orca-profile-org-cloud-handlers'
 
 function orgMembersScopedArgs(args: unknown): { orgId: string; record: Record<string, unknown> } {
   if (!args || typeof args !== 'object') {
@@ -19,8 +19,8 @@ function orgMembersScopedArgs(args: unknown): { orgId: string; record: Record<st
   return { orgId, record }
 }
 
-export function registerOrcaProfileOrgMemberHandlers(): void {
-  ipcMain.handle(
+export function registerOrcaProfileOrgMemberHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  ipc.handle(
     'orcaProfiles:orgMembersList',
     async (
       _event,
@@ -28,6 +28,4 @@ export function registerOrcaProfileOrgMemberHandlers(): void {
     ): Promise<OrcaProfileOrgMembersListResult> =>
       listOrcaProfileOrgMembers(getProfileUserDataPath(), orgMembersScopedArgs(rawArgs).orgId)
   )
-
-  registerOrcaProfileOrgCloudHandlers()
 }

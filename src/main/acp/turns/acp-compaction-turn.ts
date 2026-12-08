@@ -1,9 +1,16 @@
 // Consume /compact output; select its one result: an ordinary provider failure or the command's own row.
 
 import { agentSessionCompactCommandText } from '../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import type {
+  AgentSessionContextUsage,
+  AgentSessionContextUsed
+} from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
+  agentSessionCompactionRow
+} from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
 import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
@@ -14,6 +21,7 @@ import {
   type AcpTurnFailureEvidence
 } from './acp-turn-failure-evidence'
 import type { AcpTurnFailures } from '../timeline/acp-turn-failures'
+import { acpUsedEstimate } from '../timeline/acp-context-usage'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 
 export function acpCompactPrompt(instructions?: string, command?: string): ContentBlock[] {
@@ -25,12 +33,15 @@ export type AcpCompaction = {
   failure?: AcpTurnFailureEvidence
   startedId?: string
   cancelledId?: string
+  /** The agent restated context usage during the compaction. */
+  usageReported?: true
 }
 
 export type AcpCompactionFrame = {
   failureDetail?: string
   failure?: Pick<AcpTurnEnding, 'stopReason' | 'failureDetail' | 'usageLimit'>
   end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
+  usage?: AgentSessionContextUsage
 }
 
 /** Returns true when the update belongs to the compaction. */
@@ -71,11 +82,17 @@ export function absorbAcpCompactionFrame(
   prompt: { compaction?: AcpCompaction; durationMs?: number },
   extension: AcpCompactionFrame | undefined,
   update: SessionUpdate | undefined,
-  dialect: Pick<AcpDialect, 'compactionUpdate'>
+  dialect: Pick<AcpDialect, 'compactionUpdate' | 'compactionUsageIsStale'>
 ): boolean {
   const { compaction } = prompt
   if (!compaction) {
     return false
+  }
+  if (dialect.compactionUsageIsStale && update?.sessionUpdate === 'usage_update') {
+    return true
+  }
+  if (extension?.usage?.used || update?.sessionUpdate === 'usage_update') {
+    compaction.usageReported = true
   }
   const failure = extension?.failure ?? extension?.end
   const detail = extension?.failureDetail ?? failure?.failureDetail
@@ -110,11 +127,11 @@ export function acpCompactionEnd(
   const { compaction, turn, stopReason } = input
   // The host's command turn has no provider key.
   const join = { thread: input.thread }
-  const end = (outcome: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
+  const end = (outcome?: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
     type: 'turn.end',
     at: input.at,
-    state: outcome === 'cancellation' ? 'interrupted' : 'completed',
-    outcome,
+    state: outcome === 'cancellation' || outcome === undefined ? 'interrupted' : 'completed',
+    ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
   const reply =
@@ -157,12 +174,13 @@ export function acpCompactionEnd(
     failed: detail ? { detail } : {}
   })
   if (verdict.outcome === 'cancellation') {
-    return [end('cancellation')]
+    return [end(input.cancel === 'close' ? undefined : 'cancellation')]
   }
   const failure = verdict.failure
+  const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)
   const body =
     verdict.outcome === 'success' || !failure
-      ? { kind: 'status' as const, text: 'Context compacted', presentation: 'compaction' as const }
+      ? agentSessionCompactionRow(tokens?.tokensBefore, tokens?.tokensAfter)
       : {
           kind: 'status' as const,
           ...agentSessionFailureWords(failure, {
@@ -171,5 +189,18 @@ export function acpCompactionEnd(
           }),
           tone: 'error' as const
         }
-  return [{ type: 'item.close', item: `compaction:${turn}`, body, join }, end(verdict.outcome)]
+  // The pre-compaction count is stale; it stays unknown until the agent restates it.
+  const used =
+    verdict.outcome === 'success' && !compaction.usageReported
+      ? compactedUsage(tokens?.tokensAfter, input.at)
+      : undefined
+  return [
+    { type: 'item.close', item: `compaction:${turn}`, body, join },
+    ...(used ? [{ type: 'context.usage' as const, usage: { used }, join }] : []),
+    end(verdict.outcome)
+  ]
+}
+
+function compactedUsage(tokens: number | undefined, at: number): AgentSessionContextUsed {
+  return tokens === undefined ? { kind: 'unknown', capturedAt: at } : acpUsedEstimate(tokens, at)
 }

@@ -197,7 +197,7 @@ export class CdpWsProxy {
 
   private clearClientState(): void {
     // Never carry session, focus, or capture state across client replacement.
-    this.debuggerChannel.releaseScreencastPaint()
+    this.debuggerChannel.clearClientState()
     this.domFocusReplay.clear()
     this.pageCapture.clear()
     this.sessions.clear()

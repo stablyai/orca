@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type {
   ComputerActionResult,
   ComputerLaunchAppResult,
@@ -12,11 +13,14 @@ import {
   normalizeComputerActionResult,
   rejectContradictedComputerAction
 } from '../action-contracts/computer-action-verification-normalization'
+import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { validateComputerSidecarPasteText } from '../action-contracts/computer-sidecar-paste-validation'
 import { RuntimeClientError } from '../runtime-client-error'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
 import { getForkedChildEntryPath } from '../../worker-threads/forked-child-entry-path'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 
 // Bundled beside orcad.js on servers and under out/main on desktop.
 export const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
@@ -216,12 +220,14 @@ class ComputerSidecarProcess {
     }
 
     const child = fork(this.entryPath, [], {
+      cwd: dirname(process.execPath),
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: {
+      env: nodeModeEnv({
         ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        ORCA_COMPUTER_SIDECAR: '1'
-      },
+        ORCA_COMPUTER_SIDECAR: '1',
+        [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
+          hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
+      }),
       ...(process.platform === 'win32' ? { windowsHide: true } : {})
     })
 

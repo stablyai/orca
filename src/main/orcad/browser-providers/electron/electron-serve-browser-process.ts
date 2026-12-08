@@ -1,9 +1,3 @@
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import {
-  BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
-  BrowserExpectedUrlMismatch
-} from '../../../../shared/browser/client-hosting/browser-expected-url'
-import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/browser-expected-page-url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../../../browser/browser-error'
@@ -34,7 +28,9 @@ import {
   type ElectronSidecarPage
 } from './electron-sidecar-tab-registry'
 import {
+  assertSidecarExpectUrlSupported,
   electronSidecarRuntimeMethodName,
+  rewriteSidecarExpectUrlError,
   TARGETLESS_BROWSER_METHODS
 } from './electron-sidecar-method-routing'
 
@@ -209,16 +205,8 @@ export class ElectronServeBrowserProcess {
       )
     }
     const original = (args[0] ?? {}) as Record<string, unknown>
-    // The sidecar is the installed app, which can be older and would drop the field.
-    if (
-      original.expectUrl !== undefined &&
-      !this.sidecarCapabilities.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)
-    ) {
-      throw new BrowserError(
-        BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
-        'The installed Orca app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
-      )
-    }
+    // The sidecar is the installed app, which can be older and would drop expectUrl or positioned mouse x/y.
+    assertSidecarExpectUrlSupported(method, original, this.sidecarCapabilities)
     const worktreeId =
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
@@ -279,11 +267,7 @@ export class ElectronServeBrowserProcess {
         this.tabs.delete(targetPage)
       }
       // The sidecar named its own page id, which the caller's --page can't use.
-      const mismatch =
-        error instanceof BrowserError
-          ? BrowserExpectedUrlMismatch.safeParse(this.tabs.rewriteResult(error.data))
-          : null
-      throw mismatch?.success ? browserExpectedUrlMismatchError(mismatch.data) : error
+      throw rewriteSidecarExpectUrlError(error, (v) => this.tabs.rewriteResult(v))
     }
     if (method === 'browserTabCreate') {
       const created = BrowserPageResult.parse(result)

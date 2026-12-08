@@ -1,9 +1,9 @@
 import type { ComponentType } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
-import { colors, feedback, radii, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { feedback, radii, spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 
@@ -17,6 +17,8 @@ type FilterChipProps = {
   menu?: boolean
   disabled?: boolean
   accessibilityLabel?: string
+  /** 'answer': a row's answer at its own width; 'quiet': its quieter one, text alone. */
+  variant?: 'filter' | 'answer' | 'quiet'
 }
 
 // A 32 pt pill inside a 44 pt touch box, for filters, scopes and menu triggers in a toolbar row.
@@ -28,10 +30,12 @@ export function FilterChip({
   icon: Icon,
   menu = false,
   disabled = false,
-  accessibilityLabel
+  accessibilityLabel,
+  variant = 'filter'
 }: FilterChipProps) {
-  useMobileColorScheme()
-  const color = active ? colors.textPrimary : colors.textSecondary
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const color = active || variant === 'answer' ? colors.textPrimary : colors.textSecondary
   return (
     <Pressable
       onPress={onPress}
@@ -39,7 +43,7 @@ export function FilterChip({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled, selected: active }}
-      style={[styles.touch, disabled && styles.disabled]}
+      style={[styles.touch, variant !== 'filter' && styles.fit, disabled && styles.disabled]}
     >
       {({ pressed }) => (
         <View
@@ -48,6 +52,8 @@ export function FilterChip({
             Icon && styles.withIcon,
             menu && styles.withMenu,
             active && styles.active,
+            variant === 'answer' && styles.answer,
+            variant === 'quiet' && styles.quiet,
             pressed && styles.pressed
           ]}
         >
@@ -62,11 +68,14 @@ export function FilterChip({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   touch: {
     flexGrow: 1,
     minHeight: 44,
     justifyContent: 'center'
+  },
+  fit: {
+    flexGrow: 0
   },
   disabled: {
     opacity: feedback.disabledOpacity
@@ -91,6 +100,14 @@ const styles = themedStyleSheet(() => ({
   },
   active: {
     borderColor: colors.textSecondary
+  },
+  // bgRaised would match a grouped row in dark.
+  answer: {
+    backgroundColor: colors.translucentFill
+  },
+  quiet: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: 0
   },
   pressed: {
     opacity: feedback.pressedOpacity

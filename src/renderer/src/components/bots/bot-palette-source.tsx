@@ -34,7 +34,8 @@ import { botGroupMemberBots, botGroupRowLine } from '../../../../shared/bots/bot
 import {
   arrangeBotSidebarEntries,
   botSidebarEntryRecency,
-  DEFAULT_BOT_SIDEBAR_VIEW
+  DEFAULT_BOT_SIDEBAR_VIEW,
+  type BotSidebarEntryActivity
 } from '../../../../shared/bots/bot-sidebar-view'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -106,8 +107,9 @@ export function useBotPaletteSource({
     if (!shown) {
       return []
     }
-    const activityOf = (entry: (typeof entries)[number]) => ({
-      needsYou: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0,
+    const activityOf = (entry: (typeof entries)[number]): BotSidebarEntryActivity => ({
+      asleep: false,
+      signal: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0 ? 'attention' : null,
       activityAt:
         entry.kind === 'bot'
           ? entry.home.lastActivityAt

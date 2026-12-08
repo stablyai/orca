@@ -39,9 +39,9 @@ afterEach(async () => {
 })
 
 describe('AgentApiKeyStore', () => {
-  it('moves a key saved for the retired gemini agent to antigravity, and keeps it through a save', async () => {
+  it('keeps a key saved for gemini (back as an agent) through a save', async () => {
     const file = join(root, 'agent-api-keys.json')
-    const sealed = `sealed:${Buffer.from('AIza-retired-gemini-key-0003').toString('hex')}`
+    const sealed = `sealed:${Buffer.from('AIza-saved-gemini-key-0003').toString('hex')}`
     await writeFile(
       file,
       JSON.stringify({
@@ -62,7 +62,7 @@ describe('AgentApiKeyStore', () => {
     )
     const keys = store()
     expect(await keys.list()).toEqual([
-      expect.objectContaining({ id: 'k-gemini', agent: 'antigravity', envName: 'GEMINI_API_KEY' })
+      expect.objectContaining({ id: 'k-gemini', agent: 'gemini', envName: 'GEMINI_API_KEY' })
     ])
     await keys.save({
       agent: 'claude',
@@ -73,9 +73,9 @@ describe('AgentApiKeyStore', () => {
     const disk = JSON.parse(await readFile(file, 'utf8'))
     expect(
       disk.keys.map((key: { id: string; agent: string }) => [key.id, key.agent])
-    ).toContainEqual(['k-gemini', 'antigravity'])
+    ).toContainEqual(['k-gemini', 'gemini'])
     expect(await store().list()).toContainEqual(
-      expect.objectContaining({ id: 'k-gemini', agent: 'antigravity' })
+      expect.objectContaining({ id: 'k-gemini', agent: 'gemini' })
     )
   })
 

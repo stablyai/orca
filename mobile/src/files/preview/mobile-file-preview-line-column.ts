@@ -3,7 +3,8 @@ export type MobileFilePreviewLineColumn = {
   column: number | null
 }
 
-const MOBILE_FILE_PREVIEW_TEXT_LINE_HEIGHT = 19
+// Every preview line is one row of type.codeDense: long lines scroll sideways instead of wrapping.
+export const MOBILE_FILE_PREVIEW_LINE_HEIGHT = 18
 
 export function normalizeMobileFilePreviewLineColumn(
   line: string | undefined,
@@ -38,9 +39,19 @@ export function textOffsetForLineColumn(
   return Math.min(cappedLineEnd, lineStart + columnOffset)
 }
 
-export function scrollOffsetForPreviewLine(line: number): number {
-  return Math.max(0, line - 1) * MOBILE_FILE_PREVIEW_TEXT_LINE_HEIGHT
+/** Puts a line a third of the way down the viewport, where the diff screen puts its target too. */
+export function scrollOffsetForPreviewLine(
+  line: number,
+  { topInset, viewportHeight }: { topInset: number; viewportHeight: number }
+): number {
+  const lineTop = topInset + Math.max(0, line - 1) * MOBILE_FILE_PREVIEW_LINE_HEIGHT
+  return Math.max(
+    0,
+    lineTop - TARGET_VIEW_POSITION * (viewportHeight - MOBILE_FILE_PREVIEW_LINE_HEIGHT)
+  )
 }
+
+const TARGET_VIEW_POSITION = 0.3
 
 function parsePositiveInteger(value: string | undefined): number | null {
   if (!value || !/^\d+$/.test(value)) {

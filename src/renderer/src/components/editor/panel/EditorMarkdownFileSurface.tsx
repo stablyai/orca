@@ -2,12 +2,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../shared/editor/markdown/rich-markdown-size-limit'
 import { formatBytes } from '../../../../../shared/text/format-bytes'
 import { MarkdownPreview, RichMarkdownEditor } from '../editor-lazy-views'
 import {
   extractFrontMatter,
-  prependFrontMatter
+  frontMatterRichEditing,
+  markdownFrontMatterInner
 } from '../markdown/source-scanning/markdown-frontmatter'
 import { exceedsMarkdownRenderOverrideSizeLimit } from '../markdown/render-mode/markdown-rich-size-limit'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
@@ -93,13 +95,13 @@ export function EditorMarkdownFileSurface({
   }
   if (renderMode === 'rich-editor') {
     const frontMatter = extractFrontMatter(currentContent)
-    const editorContent = frontMatter ? frontMatter.body : currentContent
-    const onContentChange = frontMatter
-      ? (body: string): void => handleContentChange(prependFrontMatter(frontMatter.raw, body))
+    const richEditing = frontMatter ? frontMatterRichEditing(frontMatter) : null
+    const editorContent = richEditing ? richEditing.body : currentContent
+    const onContentChange = richEditing
+      ? (body: string): void => handleContentChange(richEditing.join(body))
       : handleContentChange
-    const onSave = frontMatter
-      ? (body: string): Promise<boolean> =>
-          markdownDocuments.mdSave(prependFrontMatter(frontMatter.raw, body))
+    const onSave = richEditing
+      ? (body: string): Promise<boolean> => markdownDocuments.mdSave(richEditing.join(body))
       : markdownDocuments.mdSave
 
     return (
@@ -132,9 +134,14 @@ export function EditorMarkdownFileSurface({
               markdownReviewContent={currentContent}
               // Place frontmatter below the toolbar to keep formatting controls at the top.
               headerSlot={
-                frontMatter && showMarkdownFrontmatter ? (
-                  <FrontMatterBanner raw={frontMatter.raw} />
-                ) : null
+                <Collapse
+                  open={Boolean(frontMatter && showMarkdownFrontmatter)}
+                  className="shrink-0"
+                >
+                  {frontMatter ? (
+                    <FrontMatterBanner inner={markdownFrontMatterInner(frontMatter)} />
+                  ) : null}
+                </Collapse>
               }
             />
           </RichMarkdownErrorBoundary>
@@ -174,12 +181,8 @@ export function EditorMarkdownFileSurface({
   return <div className="h-full min-h-0">{monacoEditor}</div>
 }
 
-function FrontMatterBanner({ raw }: { raw: string }): React.JSX.Element {
+function FrontMatterBanner({ inner }: { inner: string }): React.JSX.Element {
   const t = useTranslate()
-  const inner = raw
-    .replace(/^(?:---|\+\+\+)\r?\n/, '')
-    .replace(/\r?\n(?:---|\+\+\+)\r?\n?$/, '')
-    .trim()
 
   return (
     <div className="border-b border-border/60 bg-muted/40 px-3 py-2">

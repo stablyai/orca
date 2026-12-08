@@ -116,6 +116,266 @@ describe('normalizeGitErrorMessage', () => {
       "error: failed to push some refs to 'origin'"
     )
   })
+
+  // Real Git 2.55 stderr: the cause comes first, then generic consequences and advice.
+  it.each([
+    [
+      'fetch',
+      [
+        "fatal: '/work/origin.git' does not appear to be a git repository",
+        'fatal: Could not read from remote repository.',
+        '',
+        'Please make sure you have the correct access rights',
+        'and the repository exists.'
+      ]
+    ],
+    [
+      'fetch',
+      [
+        'git@github.com: Permission denied (publickey).',
+        'fatal: Could not read from remote repository.',
+        '',
+        'Please make sure you have the correct access rights',
+        'and the repository exists.'
+      ]
+    ],
+    [
+      'push',
+      [
+        'Host key verification failed.',
+        'fatal: Could not read from remote repository.',
+        '',
+        'Please make sure you have the correct access rights',
+        'and the repository exists.'
+      ]
+    ],
+    [
+      'fetch',
+      [
+        'ERROR: Repository not found.',
+        'fatal: Could not read from remote repository.',
+        '',
+        'and the repository exists.'
+      ]
+    ],
+    [
+      'pull',
+      [
+        'error: cannot pull with rebase: You have unstaged changes.',
+        'error: Please commit or stash them.'
+      ]
+    ]
+  ] as const)('shows the cause line for an unmapped %s failure', (operation, stderr) => {
+    const error = new Error([`Command failed: git ${operation}`, ...stderr].join('\n'))
+
+    expect(normalizeGitErrorMessage(error, operation)).toBe(stderr[0])
+  })
+
+  it("skips Git Credential Manager's missing-store line in favour of Git's error", () => {
+    const error = new Error(
+      [
+        'Command failed: git push origin main',
+        'fatal: No credential store has been selected.',
+        '',
+        'Set the GCM_CREDENTIAL_STORE environment variable or the credential.credentialStore Git configuration setting to one of the following options:',
+        '',
+        'See https://aka.ms/gcm/credstores for more information.',
+        'remote: Permission to o/r.git denied to u.',
+        "fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403"
+      ].join('\r\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'push')).toBe(
+      "fatal: unable to access 'https://github.com/o/r.git/': The requested URL returned error: 403"
+    )
+  })
+
+  it("keeps Git Credential Manager's missing-store line when Git adds no error", () => {
+    const error = new Error(
+      [
+        'Command failed: git fetch origin',
+        'fatal: No credential store has been selected.',
+        '',
+        'See https://aka.ms/gcm/credstores for more information.'
+      ].join('\r\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(
+      'fatal: No credential store has been selected.'
+    )
+  })
+
+  it.each([
+    [
+      'pull',
+      [
+        'error: The following untracked working tree files would be removed by merge:',
+        '\ta/b.txt',
+        '\tc/d.txt',
+        'Please move or remove them before you merge.'
+      ]
+    ],
+    [
+      'fetch',
+      [
+        "error: cannot lock ref 'refs/remotes/origin/foo/bar': 'refs/remotes/origin/foo' exists; cannot create 'refs/remotes/origin/foo/bar'",
+        ' ! [new branch]      foo/bar    -> origin/foo/bar  (unable to update local ref)'
+      ]
+    ]
+  ] as const)('shows a %s error line without the indented lines after it', (operation, stderr) => {
+    const error = new Error([`Command failed: git ${operation}`, ...stderr].join('\n'))
+
+    expect(normalizeGitErrorMessage(error, operation)).toBe(stderr[0])
+  })
+
+  it.each([
+    [
+      'fetch',
+      [
+        'error: some local refs could not be updated; try running',
+        " 'git remote prune origin' to remove any old, conflicting branches",
+        'From /work/origin',
+        ' ! [new branch]      foo/bar    -> origin/foo/bar  (unable to update local ref)'
+      ],
+      "error: some local refs could not be updated; try running 'git remote prune origin' to remove any old, conflicting branches"
+    ],
+    [
+      'push',
+      [
+        'error: The destination you provided is not a full refname (i.e.,',
+        'starting with "refs/"). We tried to guess what you meant by:',
+        "error: failed to push some refs to '/work/origin'"
+      ],
+      'error: The destination you provided is not a full refname'
+    ]
+  ] as const)('completes or trims a wrapped %s error line', (operation, stderr, cause) => {
+    const error = new Error([`Command failed: git ${operation}`, ...stderr].join('\n'))
+
+    expect(normalizeGitErrorMessage(error, operation)).toBe(cause)
+  })
+
+  it.each([
+    [
+      'fetch',
+      [
+        "fatal: '/tmp/x/my(repo.git' does not appear to be a git repository",
+        'fatal: Could not read from remote repository.'
+      ]
+    ],
+    ['pull', ['error: could not apply e67757b... fix: handle empty input (wip', 'hint: Resolve']]
+  ] as const)('keeps a %s cause line with an unclosed parenthesis whole', (operation, stderr) => {
+    const error = new Error([`Command failed: git ${operation}`, ...stderr].join('\n'))
+
+    expect(normalizeGitErrorMessage(error, operation)).toBe(stderr[0])
+  })
+
+  it.each([
+    [
+      [
+        "ERROR: You're using an RSA key with SHA-1, which is no longer allowed. Please use a newer client or a different key type.",
+        'Please see https://github.blog/2021-09-01-improving-git-protocol-security-github/ for more information.',
+        ''
+      ]
+    ],
+    [
+      [
+        'Received disconnect from 140.82.112.3 port 22:2: Too many authentication failures',
+        'Disconnected from 140.82.112.3 port 22'
+      ]
+    ]
+  ])('prefers the ssh cause over its follow-up line (%j)', (before) => {
+    const error = new Error(
+      [
+        'Command failed: git fetch origin',
+        ...before,
+        'fatal: Could not read from remote repository.',
+        '',
+        'and the repository exists.'
+      ].join('\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(before[0])
+  })
+
+  it.each([
+    [10 * 1024, `${'x'.repeat(500)}...`],
+    [10 * 1024 * 1024, 'fatal: Could not read from remote repository.']
+  ])('caps a %i-char cause line and never shows a truncated one', (length, expected) => {
+    const error = new Error(
+      [
+        'Command failed: git fetch origin',
+        'x'.repeat(length),
+        'fatal: Could not read from remote repository.',
+        '',
+        'and the repository exists.'
+      ].join('\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(expected)
+  })
+
+  it('ignores the partial first line of the stderr window', () => {
+    const error = new Error(
+      [
+        'Command failed: git fetch origin',
+        ...Array.from({ length: 128 * 1024 }, () => 'remote: '),
+        'fatal: Could not read from remote repository.'
+      ].join('\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(
+      'fatal: Could not read from remote repository.'
+    )
+  })
+
+  it('skips gitlab-shell banner lines when finding the remote read failure cause', () => {
+    // console.DisplayWarningMessage output from gitlab-shell, relayed on ssh stderr.
+    const cause =
+      "remote: The project you were looking for could not be found or you don't have permission to view it."
+    const divider = `remote: ${'='.repeat(72)}`
+    const error = new Error(
+      [
+        'Command failed: git fetch origin',
+        'remote: ',
+        divider,
+        'remote: ',
+        cause,
+        'remote: ',
+        divider,
+        'remote: ',
+        'fatal: Could not read from remote repository.',
+        '',
+        'Please make sure you have the correct access rights',
+        'and the repository exists.'
+      ].join('\r\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(cause)
+  })
+
+  it.each([
+    [],
+    ["Warning: Permanently added 'github.com' (ED25519) to the list of known hosts."],
+    [
+      '** WARNING: connection is not using a post-quantum key exchange algorithm.',
+      '** This session may be vulnerable to "store now, decrypt later" attacks.',
+      '** The server may need to be upgraded. See https://openssh.com/pq.html'
+    ]
+  ])('keeps the remote read failure line when no cause precedes it', (...before) => {
+    const error = new Error(
+      [
+        'Command failed: git fetch origin',
+        ...before,
+        'fatal: Could not read from remote repository.',
+        '',
+        'and the repository exists.'
+      ].join('\n')
+    )
+
+    expect(normalizeGitErrorMessage(error, 'fetch')).toBe(
+      'fatal: Could not read from remote repository.'
+    )
+  })
 })
 
 describe('formatSubmodulePushFailureDetail', () => {

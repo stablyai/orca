@@ -1,4 +1,6 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
+import { extractUncShareHost, isSameUncHost } from '../../file-access/unc-host'
 import {
   resolveTerminalFileUrlTarget,
   splitPathLineHash,
@@ -16,6 +18,8 @@ export type TerminalOscLinkTargetOptions = {
   /** URL parsing reads a drive letter as a scheme, so Windows hosts try the path reading first. */
   windowsPathsFirst: boolean
   allowUncHost: boolean
+  /** Permit only this specific non-WSL UNC server (the workspace's own SMB host). */
+  allowedUncHost?: string | null
 }
 
 /** What an OSC 8 hyperlink's URI points at; callers resolve paths against their own cwd. */
@@ -30,6 +34,16 @@ export function classifyTerminalOscLinkTarget(
     }
     const lineHash = splitPathLineHash(rawText)
     const text = lineHash?.pathText ?? rawText
+    // Raw UNC paths in OSC 8 must respect the same external-host gate as file:// URLs; WSL stays allowed.
+    if (/^[\\/]{2}/.test(text) && parseWslUncPath(text) === null) {
+      const targetHost = extractUncShareHost(text)
+      const permitted =
+        options.allowUncHost ||
+        (targetHost !== null && isSameUncHost(targetHost, options.allowedUncHost))
+      if (!permitted) {
+        return null
+      }
+    }
     const link = toParsedTerminalFileLink({ text, startIndex: 0, endIndex: text.length })
     if (!link) {
       return null
@@ -56,6 +70,9 @@ export function classifyTerminalOscLinkTarget(
   if (parsed.protocol !== 'file:') {
     return null
   }
-  const target = resolveTerminalFileUrlTarget(parsed, { allowUncHost: options.allowUncHost })
+  const target = resolveTerminalFileUrlTarget(parsed, {
+    allowUncHost: options.allowUncHost,
+    allowedUncHost: options.allowedUncHost
+  })
   return target ? { kind: 'file-url', target } : null
 }

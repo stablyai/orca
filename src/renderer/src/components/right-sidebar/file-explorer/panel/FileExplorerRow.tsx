@@ -4,9 +4,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import {
-  encodeWorkspaceFilePaths,
-  WORKSPACE_FILE_PATH_MIME,
-  WORKSPACE_FILE_PATHS_MIME,
+  writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved,
   type WorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
@@ -160,10 +158,7 @@ export function FileExplorerRow({
               selectedPaths.has(node.path) && selectedPaths.size > 1
                 ? [...selectedPaths]
                 : [node.path]
-            event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, node.path)
-            if (paths.length > 1) {
-              event.dataTransfer.setData(WORKSPACE_FILE_PATHS_MIME, encodeWorkspaceFilePaths(paths))
-            }
+            writeWorkspaceFileDragPaths(event.dataTransfer, paths, node.path)
             const sourceOwner = resolveDragSourceOwner?.(paths)
             writeWorkspaceFileDragSourceIfResolved(
               event.dataTransfer,

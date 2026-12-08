@@ -2,7 +2,7 @@
 // (which first saves an undo point), and undoing that restore. Same host code locally and on VMs.
 
 import { realpath } from 'node:fs/promises'
-import { defineMethod } from '../../../core'
+import { defineMethod, notShared } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import type { AgentSessionWorkspaceBusy } from '../../../../../native-chat/agent-session-wire/checkpoints/agent-session-checkpoints'
 import { hostAgentSessionCheckpoints } from '../../../../../native-chat/agent-session-wire/checkpoints/agent-session-checkpoints-host'
@@ -40,7 +40,7 @@ function terminalAgentsWorking(ctx: RpcContext, sessionId: string): AgentSession
 export const STRUCTURED_AGENT_SESSION_CHECKPOINT_METHODS = [
   defineMethod({
     name: 'agentSession.checkpointPreview',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CheckpointItemParams,
     handler: async (params, ctx) =>
       hostAgentSessionCheckpoints(
@@ -49,7 +49,7 @@ export const STRUCTURED_AGENT_SESSION_CHECKPOINT_METHODS = [
   }),
   defineMethod({
     name: 'agentSession.checkpointRestore',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CheckpointItemParams,
     handler: async (params, ctx) =>
       hostAgentSessionCheckpoints(
@@ -58,7 +58,7 @@ export const STRUCTURED_AGENT_SESSION_CHECKPOINT_METHODS = [
   }),
   defineMethod({
     name: 'agentSession.checkpointUndo',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: CheckpointUndoParams,
     handler: async (params, ctx) =>
       hostAgentSessionCheckpoints(await requireInstalledStructuredHost(ctx, params.sessionId)).undo(

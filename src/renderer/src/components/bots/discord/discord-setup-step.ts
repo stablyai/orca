@@ -1,0 +1,110 @@
+import type { BotDiscordView } from '@/lib/bot-discord-state'
+import type { ConnectorConnectView } from '@/lib/connector-connect-state'
+import {
+  botDiscordServers,
+  botLinearWorkspaces,
+  type Bot,
+  type BotDiscordServer
+} from '../../../../../shared/bot-types'
+import {
+  BOT_DISCORD_OFF,
+  type ConnectorDiscordGuild,
+  type ConnectorDiscordState,
+  type ConnectorDiscordUser
+} from '../../../../../shared/connector-bot-discord-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+
+export type BotDiscordSetupStep =
+  | { kind: 'checking' }
+  | { kind: 'failed'; code: string }
+  | { kind: 'cap'; used: number; limit: number }
+  | { kind: 'waiting-link' }
+  | { kind: 'link'; state: ConnectorDiscordState; error: string | null }
+  | { kind: 'install'; state: ConnectorDiscordState; account: ConnectorDiscordUser }
+  | { kind: 'done'; server: BotDiscordServer; account: ConnectorDiscordUser | null }
+
+/** Counts non-Slack sharedAppWorkspaces against the 8-workspace limit (including Discord's DM row). */
+export function discordWorkspaceCapInfo(
+  bot: Pick<Bot, 'linear' | 'linearWorkspaces' | 'github' | 'discordServers'>,
+  activeGitHubInstallations = 0
+) {
+  const limit = CONNECTOR_CLIENT_LIMITS.maxBotWorkspaces
+  const n = botDiscordServers(bot).length
+  const used =
+    botLinearWorkspaces(bot).length +
+    (n > 0 ? n + 1 : 0) +
+    (bot.github ? activeGitHubInstallations : 0)
+  const needed = n === 0 ? 2 : 1
+  return { used, needed, limit, atCap: used + needed > limit }
+}
+
+export function withDiscordServer(
+  servers: readonly BotDiscordServer[],
+  server: BotDiscordServer
+): BotDiscordServer[] {
+  const clean = { guildId: server.guildId, guildName: server.guildName }
+  return servers.some((e) => e.guildId === server.guildId)
+    ? servers.map((e) => (e.guildId === server.guildId ? { ...e, ...clean } : e))
+    : [...servers, clean]
+}
+
+export function findNewlyConnectedDiscordGuild(
+  guilds: readonly ConnectorDiscordGuild[],
+  knownGuildIds: ReadonlySet<string>,
+  targetGuildId?: string
+): ConnectorDiscordGuild | null {
+  if (targetGuildId) {
+    return guilds.find((e) => e.guildId === targetGuildId && e.installed && e.joined) ?? null
+  }
+  return (
+    guilds
+      .filter((e) => e.installed && e.joined && !knownGuildIds.has(e.guildId))
+      .sort((a, b) => (b.connectedAt ?? 0) - (a.connectedAt ?? 0))[0] ?? null
+  )
+}
+
+export function botDiscordSetupStep(
+  view: BotDiscordView,
+  connect: ConnectorConnectView,
+  opts: {
+    doneServer: BotDiscordServer | null
+    atCap: boolean
+    usedWorkspaces: number
+    repairGuildId?: string
+    backToStep1?: boolean
+  }
+): BotDiscordSetupStep {
+  if (opts.doneServer) {
+    return {
+      kind: 'done',
+      server: opts.doneServer,
+      account: view.status === 'ready' ? (view.discord.accounts[0] ?? null) : null
+    }
+  }
+  if (connect.status === 'waiting') {
+    return { kind: 'waiting-link' }
+  }
+  if (view.status !== 'ready') {
+    return view.status === 'loading'
+      ? { kind: 'checking' }
+      : { kind: 'failed', code: view.status === 'off' ? BOT_DISCORD_OFF : view.error }
+  }
+  if (!view.discord.allowed) {
+    return { kind: 'failed', code: 'discord_not_allowed' }
+  }
+  if (!opts.repairGuildId && opts.atCap) {
+    return {
+      kind: 'cap',
+      used: opts.usedWorkspaces,
+      limit: CONNECTOR_CLIENT_LIMITS.maxBotWorkspaces
+    }
+  }
+  const account = view.discord.accounts[0]
+  return account && !opts.backToStep1
+    ? { kind: 'install', state: view.discord, account }
+    : {
+        kind: 'link',
+        state: view.discord,
+        error: connect.status === 'failed' ? connect.error : null
+      }
+}

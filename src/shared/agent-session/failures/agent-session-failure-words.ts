@@ -165,6 +165,8 @@ const FAILURE_SENTENCES = {
     joinSentences([say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]),
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
+  claudeBackgroundSessionOwned: (context, _fact, _surface, say) =>
+    joinSentences([say('claudeBackgroundSessionOwned'), ...startRetry(say, context)]),
   startFailed: couldNot('couldNotStart'),
   notSignedIn: (context, fact, surface, say) => notSignedInSentence(context, fact, say, surface),
   cliMissing: (context, _fact, _surface, say) => cliMissingSentence(context, say),
@@ -202,6 +204,8 @@ const FAILURE_SENTENCES = {
   providerUnavailable: namingAgent('providerUnavailable'),
   providerSafetyStopped: namingAgent('providerSafetyStopped'),
   providerResponseFailed: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
+  permissionCheckUnavailable: namingAgent('permissionCheckUnavailable'),
+  contextFull: quotingForAgent('providerResponseFailed', 'providerResponseFailedQuoted'),
   providerRejected: quotingForAgent('providerRejected', 'providerRejectedQuoted'),
   pluginInputRequired: (context, fact, _surface, say) =>
     say('pluginInputRequired', {
@@ -270,7 +274,9 @@ const FAILURE_SENTENCES = {
       resetWords: context.usageLimitReset
     }),
   previousExitUnverifiable: namingAgent('previousExitUnverifiable'),
-  sessionNotRestored: namingAgent('sessionNotRestored')
+  sessionNotRestored: namingAgent('sessionNotRestored'),
+  sessionRestoredWithHistory: namingAgent('sessionRestoredWithHistory'),
+  sessionBackendChanged: (_context, _fact, _surface, say) => say('sessionBackendChanged')
 } satisfies Record<AgentSessionFailureKind, Sentence>
 
 /** The sentence a person reads for this fact on this surface; never a marker. */

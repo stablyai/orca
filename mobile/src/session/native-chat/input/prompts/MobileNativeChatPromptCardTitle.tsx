@@ -1,0 +1,191 @@
+import { createContext, useContext, type ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { ChevronDown } from 'lucide-react-native'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { pressedStyle, spacing, type } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { mobileNativeChatAskStylesSheet, PROMPT_CARD_MARK_SLOT } from './MobileNativeChatAsk.styles'
+
+/** Who asks and how many wait, for a card a room shows on behalf of one of several agents. */
+export type MobileNativeChatPromptCardHeader = {
+  asker?: { face: ReactNode; name: string }
+  /** "1 of 2"; pressing it opens the picker of the others. */
+  queue?: { position: number; total: number; onPress: () => void }
+}
+
+export const MobileNativeChatPromptCardHeaderContext =
+  createContext<MobileNativeChatPromptCardHeader | null>(null)
+
+/** The card's glyph and title, under its asker line when a room passes one. */
+export function MobileNativeChatPromptCardTitle({
+  icon,
+  children
+}: {
+  icon: ReactNode
+  children: ReactNode
+}): React.JSX.Element {
+  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
+  return (
+    <>
+      <PromptCardAskerLine />
+      <View style={styles.titleRow}>
+        <View style={styles.titleMark}>{icon}</View>
+        <View style={styles.titleText}>{children}</View>
+      </View>
+    </>
+  )
+}
+
+function PromptCardAskerLine(): React.JSX.Element | null {
+  const header = useContext(MobileNativeChatPromptCardHeaderContext)
+  const styles = useThemedStyles(headerStylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const { asker, queue } = header ?? {}
+  if (!asker && !queue) {
+    return null
+  }
+  return (
+    <View style={styles.row}>
+      {asker ? (
+        <>
+          <View style={styles.face}>{asker.face}</View>
+          <Text style={styles.text} numberOfLines={1}>
+            {t('chat.promptCard.asks', '{{name}} asks', { name: asker.name })}
+          </Text>
+        </>
+      ) : null}
+      {queue ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.promptCard.queueLabel', '{{position}} of {{total}} waiting', {
+            position: queue.position,
+            total: queue.total
+          })}
+          onPress={queue.onPress}
+          style={({ pressed }) => [styles.queue, pressed && pressedStyle]}
+        >
+          <Text style={[styles.text, styles.count]}>
+            {t('chat.promptCard.queue', '{{position}} of {{total}}', {
+              position: queue.position,
+              total: queue.total
+            })}
+          </Text>
+          <ChevronDown size={14} color={colors.textSecondary} strokeWidth={2.2} />
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** The card's way out: Not now folds it for later (or skips a question nobody waits on); a card that
+ *  can't fold offers its cancel as Stop, since that ends the agent's turn. */
+export function MobileNativeChatPromptCardNotNow({
+  onFold,
+  onCancel,
+  cancelStops,
+  pending,
+  disabled
+}: {
+  onFold?: () => void
+  onCancel?: () => void
+  /** The cancel ends the turn, rather than skipping a question the agent isn't waiting on. */
+  cancelStops: boolean
+  pending: boolean
+  disabled: boolean
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const press = onFold ?? onCancel
+  if (!press) {
+    return null
+  }
+  const stops = !onFold && cancelStops
+  return (
+    <MobilePendingButton
+      label={stops ? t('chat.promptCard.stop', 'Stop') : t('chat.ask.notNow', 'Not now')}
+      accessibilityLabel={stops ? t('chat.stopButton.stopAgent', 'Stop the agent') : undefined}
+      pending={pending}
+      disabled={disabled}
+      onPress={press}
+      style={styles.notNow}
+      labelStyle={[styles.notNowText, stops && styles.stopText]}
+      spinnerColor={stops ? colors.statusRed : colors.textSecondary}
+    />
+  )
+}
+
+/** Send, Next or Skip: a 36 pt pill that answers a 44 pt touch, since the page ignores hitSlop. */
+export function MobileNativeChatPromptCardSend({
+  label,
+  pending,
+  disabled,
+  onPress,
+  skips,
+  alone
+}: {
+  label: string
+  pending: boolean
+  disabled: boolean
+  onPress: () => void
+  /** Skip moves on without an answer: an outline, not the filled pill. */
+  skips: boolean
+  /** Nothing sits before it in the bar. */
+  alone: boolean
+}): React.JSX.Element {
+  const styles = useThemedStyles(mobileNativeChatAskStylesSheet)
+  const colors = useMobileColors()
+  return (
+    <Pressable
+      accessible={false}
+      importantForAccessibility="no"
+      disabled={disabled || pending}
+      onPress={onPress}
+      style={[styles.sendTarget, alone && styles.confirm]}
+    >
+      <MobilePendingButton
+        label={label}
+        pending={pending}
+        disabled={disabled}
+        onPress={onPress}
+        style={[styles.next, skips && styles.nextSkip]}
+        labelStyle={[styles.nextText, skips && styles.nextSkipText]}
+        spinnerColor={skips ? colors.textPrimary : colors.bgBase}
+      />
+    </Pressable>
+  )
+}
+
+const ROW_HEIGHT = 32
+const MIN_TOUCH_TARGET = 44
+
+const headerStylesSheet = themedStyleSheet((colors) => ({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: ROW_HEIGHT,
+    paddingHorizontal: LIST_ROW_PADDING
+  },
+  face: {
+    width: PROMPT_CARD_MARK_SLOT,
+    height: PROMPT_CARD_MARK_SLOT,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  text: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
+  count: { fontVariant: ['tabular-nums'] },
+  // 44 tall to the touch inside the 32 pt line.
+  queue: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    minHeight: MIN_TOUCH_TARGET,
+    marginVertical: (ROW_HEIGHT - MIN_TOUCH_TARGET) / 2
+  }
+}))

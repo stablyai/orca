@@ -1,6 +1,9 @@
 // Sentinels skip noisy login profiles; base64 framing prevents PowerShell text decoding from corrupting bytes.
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { orcadPosixNodeRuntimeGlobs } from '../install/orcad-node-runtime-globs'
+import {
+  orcadPosixNodeRuntimeGlobs,
+  orcadPosixStandaloneBinaryGlobs
+} from '../install/orcad-node-runtime-globs'
 
 export type OrcadStdioBridgeMode = 'raw' | 'base64'
 
@@ -63,11 +66,18 @@ export const ORCAD_STDIO_BRIDGE_FUNCTION = `function orcadStdioBridge(port, mode
 export function orcadPosixStdioBridgeCommand(port: number): string {
   const script = `${ORCAD_STDIO_BRIDGE_FUNCTION}\norcadStdioBridge(Number(process.argv[1]), 'raw')`
   const [runtimeStore, machineRuntimeStores] = orcadPosixNodeRuntimeGlobs()
+  const [standaloneSlots, machineStandaloneSlots] = orcadPosixStandaloneBinaryGlobs()
   return [
     `for runtime in ${runtimeStore}`,
     `${machineRuntimeStores}; do`,
     `if [ -x "$runtime" ] && "$runtime" -e 0 >/dev/null 2>&1; then`,
     `exec "$runtime" -e ${quotePosixShell(script)} ${String(port)}; fi;`,
+    `done;`,
+    `unset BUN_OPTIONS;`,
+    `for runtime in ${standaloneSlots}`,
+    `${machineStandaloneSlots}; do`,
+    `if [ -x "$runtime" ] && BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e 0 >/dev/null 2>&1; then`,
+    `exec env BUN_BE_BUN=1 "$runtime" --config=/dev/null --no-env-file -e ${quotePosixShell(script)} ${String(port)}; fi;`,
     `done; echo ${quotePosixShell(ORCAD_STDIO_BRIDGE_NO_NODE)}; exit 127`
   ].join(' ')
 }

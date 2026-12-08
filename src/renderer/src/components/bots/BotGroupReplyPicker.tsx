@@ -68,23 +68,25 @@ export function BotGroupReplyPicker({
           <ChevronDown className="size-3" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56">
+      <PopoverContent align="start" className="flex w-56 flex-col" wheelScroll>
         <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
           {t('bots.groups.whoAnswers', 'Who answers your messages')}
         </div>
-        {bots.map((bot) => (
-          <Button
-            key={bot.id}
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start"
-            onClick={() => void choose({ kind: 'bot', botId: bot.id })}
-          >
-            <BotAvatar bot={bot} className="size-5" />
-            <span className="flex-1 truncate text-left">{bot.name}</span>
-            {mode.kind === 'bot' && mode.botId === bot.id ? <Check className="size-4" /> : null}
-          </Button>
-        ))}
+        <div className="popover-scroll-content scrollbar-sleek">
+          {bots.map((bot) => (
+            <Button
+              key={bot.id}
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start"
+              onClick={() => void choose({ kind: 'bot', botId: bot.id })}
+            >
+              <BotAvatar bot={bot} className="size-5" />
+              <span className="flex-1 truncate text-left">{bot.name}</span>
+              {mode.kind === 'bot' && mode.botId === bot.id ? <Check className="size-4" /> : null}
+            </Button>
+          ))}
+        </div>
         {(['all', 'mentions'] as const).map((kind) => (
           <Button
             key={kind}

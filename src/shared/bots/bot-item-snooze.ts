@@ -25,7 +25,7 @@ function at(day: Date, hour: number): number {
   return time.getTime()
 }
 
-/** Later today, Tomorrow 9 AM and Monday 9 AM (next Monday on a Monday), from `now` local time. */
+/** Later today, Tomorrow 9 AM and Monday 9 AM (next week on a Monday, none on a Sunday), local time. */
 export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
   const today = new Date(now)
   const later: BotItemSnoozePreset =
@@ -40,10 +40,12 @@ export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
   tomorrow.setDate(today.getDate() + 1)
   const monday = new Date(today)
   monday.setDate(today.getDate() + ((8 - today.getDay()) % 7 || 7))
+  const tomorrowAt = at(tomorrow, MORNING_HOUR)
+  const mondayAt = at(monday, MORNING_HOUR)
   return [
     later,
-    { id: 'tomorrow', at: at(tomorrow, MORNING_HOUR) },
-    { id: 'monday', at: at(monday, MORNING_HOUR) }
+    { id: 'tomorrow', at: tomorrowAt },
+    ...(mondayAt === tomorrowAt ? [] : [{ id: 'monday' as const, at: mondayAt }])
   ]
 }
 

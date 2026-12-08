@@ -63,6 +63,12 @@ export function WorktreeCopySubMenu({
             {t('auto.components.sidebar.WorktreeContextMenu.copyBranchOption', 'Branch Name')}
           </DropdownMenuItem>
         ) : null}
+        {model.worktree.firstAgentMessageRenameError ? (
+          <DropdownMenuItem onSelect={model.handleCopyRenameError} disabled={model.isDeleting}>
+            <Copy className="size-3.5" />
+            {t('auto.components.sidebar.WorktreeContextMenu.copyAutoNameError', 'Auto-Name Error')}
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )

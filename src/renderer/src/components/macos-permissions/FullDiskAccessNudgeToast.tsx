@@ -1,5 +1,5 @@
-import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
 
 type FullDiskAccessNudgeToastProps = {
@@ -42,19 +42,13 @@ export function FullDiskAccessNudgeToast({
 
   return (
     <div className="@container relative w-[26rem] max-w-full rounded-lg border border-border bg-popover px-3.5 py-3.5 text-popover-foreground shadow-floating">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute top-2 right-2 size-7"
-        data-close-button
+      <NoticeCloseButton
+        label={t('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
         onClick={onClose}
-        aria-label={t('auto.hooks.useMacosTccPromptNotice.close', 'Close')}
-      >
-        <X className="size-3.5" />
-      </Button>
+      />
       <div className="flex items-center gap-4">
         <StackedPromptsIllustration promptCount={promptCount} />
-        <div className="min-w-0 space-y-1 pr-6">
+        <div className="min-w-0 space-y-1">
           <div className="text-[13.5px] leading-snug font-semibold">{title}</div>
           <p className="text-[12.5px] leading-snug text-muted-foreground">
             {t(

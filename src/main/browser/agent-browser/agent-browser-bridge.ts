@@ -22,7 +22,6 @@ import {
 import { agentBrowserCookieSetArguments } from './protocol/agent-browser-cookie-set-arguments'
 import { AgentBrowserBridgeInteractionCommands } from './commands/agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from '../cdp/debugger/guest-cdp-command'
-import { deleteCookieByName } from '../cookies/browser-cookie-delete-by-name'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
@@ -66,6 +65,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
       const wc = this.requireTargetWebContents(target)
       // agent-browser's `cookies clear` ignores filters and wipes the profile's whole cookie jar.
+      const { deleteCookieByName } = await import('../cookies/browser-cookie-delete-by-name')
       return deleteCookieByName((method, params) => sendGuestCdpCommand(wc, method, params), name, {
         domain,
         url,
@@ -268,9 +268,18 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
-      async (sessionName) => await this.execAgentBrowser(sessionName, args, { cliArgv: true }),
+      async (sessionName, target) => {
+        try {
+          const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
+          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
+          return result
+        } catch (error) {
+          this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
+          throw error
+        }
+      },
       // Raw commands and batches can click or press keys too.
-      { elements: passthroughElementArgs(args), blockFileChooser: true }
+      { elements: passthroughElementArgs(args), allowFlagElements: true, blockFileChooser: true }
     )
   }
 }
@@ -296,7 +305,8 @@ const ELEMENT_FIRST_COMMANDS = new Set([
 // Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
 function passthroughElementArgs([command, ...operands]: string[]): string[] {
   const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && operands[0]
-    ? [operands[0], ...explicit]
+  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
+  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
+    ? [firstPositional, ...explicit]
     : explicit
 }

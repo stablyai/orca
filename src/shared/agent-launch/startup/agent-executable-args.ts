@@ -5,6 +5,14 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import { unwrapAgentCommandSlice } from './agent-command-setup-prefix'
+export {
+  unwrapAgentCommandSlice,
+  type UnwrappedAgentCommandSlice
+} from './agent-command-setup-prefix'
+
+const ENV_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+const POSIX_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 /** An executable token for `names` (a path, or with a Windows launcher extension). */
 export function isAgentExecutableToken(token: string, names: readonly string[]): boolean {
@@ -13,14 +21,27 @@ export function isAgentExecutableToken(token: string, names: readonly string[]):
   return names.includes(stem)
 }
 
-/** Accept the executable only in command position (start, wrapper --, PowerShell &, or POSIX
- *  assignments); path-shaped arguments cannot claim execution. */
+function isKnownPrefixCommand(token: string | null, shell: AgentStartupShell): boolean {
+  if (!token) {
+    return false
+  }
+  if (shell === 'powershell') {
+    return token === 'Set-Location' || token === 'Remove-Item' || token.startsWith('$env:')
+  }
+  const lower = token.toLowerCase()
+  return lower === 'cd' || (shell === 'cmd' && lower === 'set')
+}
+
+/** Accept the executable only in command position (start, wrapper --, PowerShell &, POSIX
+ *  assignments/env -u, or after known subfolder-resume/env-setup prefixes); path-shaped arguments
+ *  cannot claim execution. */
 export function findAgentExecutableIndex(
   tokens: readonly string[],
   shell: AgentStartupShell,
   isExecutable: (token: string) => boolean
 ): number {
   let commandPosition = true
+  let statementCommand: string | null = null
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i]
     if (commandPosition) {
@@ -29,15 +50,47 @@ export function findAgentExecutableIndex(
       }
       if (
         // NAME=value prefixes are POSIX/fish3.1+ syntax; Windows shells treat them as executable names.
-        (isPosixStartupShell(shell) && /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) ||
-        (shell === 'powershell' && token === '&' && i === 0)
+        (isPosixStartupShell(shell) && POSIX_ENV_ASSIGNMENT.test(token)) ||
+        (shell === 'powershell' && token === '&')
       ) {
         continue
       }
+      if (isPosixStartupShell(shell) && token === 'env' && tokens[i + 1] === '-u') {
+        let next = i + 1
+        while (
+          tokens[next] === '-u' &&
+          tokens[next + 1] !== undefined &&
+          ENV_VAR_NAME.test(tokens[next + 1])
+        ) {
+          next += 2
+        }
+        if (next > i + 1) {
+          i = next - 1
+          continue
+        }
+      }
+      statementCommand = token
+      if (
+        shell === 'powershell' &&
+        isKnownPrefixCommand(statementCommand, shell) &&
+        token.endsWith(';')
+      ) {
+        statementCommand = null
+        continue
+      }
       commandPosition = false
+      continue
     }
-    if (token === '--') {
+    if (
+      token === '--' ||
+      (isKnownPrefixCommand(statementCommand, shell) &&
+        (token === '&&' ||
+          token === ';' ||
+          (shell === 'cmd' && token === '&') ||
+          (shell === 'powershell' && token.endsWith(';'))))
+    ) {
       commandPosition = true
+      statementCommand = null
     }
   }
   return -1
@@ -56,7 +109,9 @@ export function withArgsAfterAgentExecutable(
   quotedArgs: string,
   subcommand?: string
 ): string | null {
-  const parsed = tokenizeStartupCommand(command, shell)
+  const { start, end: sliceEnd } = unwrapAgentCommandSlice(command, shell)
+  const inner = command.slice(start, sliceEnd)
+  const parsed = tokenizeStartupCommand(inner, shell)
   if (!parsed.ok) {
     return null
   }
@@ -69,7 +124,7 @@ export function withArgsAfterAgentExecutable(
       .some(
         (token, at) =>
           !(
-            (shell === 'posix' && /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)) ||
+            (shell === 'posix' && POSIX_ENV_ASSIGNMENT.test(token)) ||
             (shell === 'powershell' && at === 0 && token === '&')
           )
       )
@@ -77,9 +132,9 @@ export function withArgsAfterAgentExecutable(
     return null
   }
   for (let i = 0; i <= parsed.tokens.length; i++) {
-    const start = i === 0 ? 0 : parsed.spans[i - 1].end
-    const end = i === parsed.tokens.length ? command.length : parsed.spans[i].start
-    if (!/^[ \t]*$/.test(command.slice(start, end))) {
+    const gapStart = i === 0 ? 0 : parsed.spans[i - 1].end
+    const gapEnd = i === parsed.tokens.length ? inner.length : parsed.spans[i].start
+    if (!/^[ \t]*$/.test(inner.slice(gapStart, gapEnd))) {
       return null
     }
     if (
@@ -90,6 +145,6 @@ export function withArgsAfterAgentExecutable(
       return null
     }
   }
-  const end = parsed.spans[subcommand === undefined ? index : index + 1].end
-  return `${command.slice(0, end)}${quotedArgs}${command.slice(end)}`
+  const spliceAt = start + parsed.spans[subcommand === undefined ? index : index + 1].end
+  return `${command.slice(0, spliceAt)}${quotedArgs}${command.slice(spliceAt)}`
 }

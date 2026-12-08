@@ -6,7 +6,15 @@ import { HostRelayPhones } from './host-relay-phones'
 import { verifiesHere, verifyCredential } from './verify'
 import { directorConfig } from './director-config'
 import { metric } from './metrics'
-import { USER_INDEX_PENDING_KEY, afterFailure, mergePending, userIndexOps, type UserIndexOp, type UserIndexPending } from './user-index'
+import {
+  USER_INDEX_OWNER_KEY,
+  USER_INDEX_PENDING_KEY,
+  afterFailure,
+  mergePending,
+  userIndexOps,
+  type UserIndexOp,
+  type UserIndexPending
+} from './user-index'
 
 // The cell URL the director endpoints last handed out for this host (object KV, so no schema
 // change; an erasure or sweep deletes it with everything else).
@@ -24,14 +32,29 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     const cellId = this.config.cellId
     const handedUrl = await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)
     const current = this.store.assignment()
-    const plan = planDirectorAssign({ current, handedUrl, frozen: this.store.frozen(), cellId, ask })
-    if (plan.outcome !== 'assign') { return { outcome: plan.outcome } }
+    const director = directorConfig(this.env)
+    const takeBack = director?.takeBack ?? false
+    const updatedAt = this.store.assignmentUpdatedAt()
+    const plan = planDirectorAssign({ current, handedUrl, frozen: this.store.frozen(), cellId, ask, takeBack, updatedAt, now: Date.now() })
+    if (plan.outcome !== 'assign') {
+      if (plan.outcome === 'elsewhere') { metric(this.env, 'director', 1, 'assign:elsewhere') }
+      return { outcome: plan.outcome }
+    }
+    const takingBack = current !== null && current.cellId !== cellId
     // Erasure index (user-index.ts): the first director-native answer for this host (a new
     // object, or a row a legacy push left) and an account switch. Queued before the assignment
     // is written, so an interrupted assign can leave an extra entry but never a missing one; the
     // alarm sends it, never this request.
-    if (handedUrl === undefined || current?.userId !== ask.userId) {
-      await this.queueUserIndex(ask.relayHostId, userIndexOps(ask.userId, current?.userId ?? null))
+    // A take-back too: the row may have changed hands while the host was away, and an add is idempotent.
+    // A legacy write changes the row's user without passing here, so the user this object last
+    // indexed is kept apart from the row; both are removed when they are not the asker (a remove
+    // of a user the index never held changes nothing).
+    // Off unless the director endpoints are configured: production reads and writes nothing.
+    if (director) {
+      const indexedOwner = await this.ctx.storage.get<string>(USER_INDEX_OWNER_KEY)
+      if (handedUrl === undefined || takingBack || current?.userId !== ask.userId || indexedOwner !== ask.userId) {
+        await this.queueUserIndex(ask.relayHostId, ask.userId, userIndexOps(ask.userId, [indexedOwner, current?.userId]))
+      }
     }
     if (plan.write) {
       const { userId, relayHostId } = ask
@@ -42,7 +65,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
         assignmentEpoch: plan.assignmentEpoch,
         ...(plan.write.wipe ? { devices: [] } : {})
       })
+      this.pushedCache = null
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
+      if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
     // Arms the daily sweep on a newly placed object (and the index write's first attempt).
@@ -63,11 +88,13 @@ export abstract class HostRelayDirector extends HostRelayPhones {
     return { outcome: 'verified', cellUrl, assignmentEpoch: result.assignmentEpoch }
   }
 
-  // Off unless the director endpoints are configured: production writes nothing.
-  private async queueUserIndex(relayHostId: string, ops: Record<string, UserIndexOp>): Promise<void> {
-    if (!directorConfig(this.env)) { return }
+  // Only called with the director endpoints configured (directorAssign).
+  // The marker first: stopped between the two writes, the owner stays unstamped and the next
+  // assign queues the same writes again; the other order would lose them.
+  private async queueUserIndex(relayHostId: string, userId: string, ops: Record<string, UserIndexOp>): Promise<void> {
     const pending = await this.ctx.storage.get<UserIndexPending>(USER_INDEX_PENDING_KEY)
     await this.ctx.storage.put(USER_INDEX_PENDING_KEY, mergePending(pending, relayHostId, ops, Date.now()))
+    await this.ctx.storage.put(USER_INDEX_OWNER_KEY, userId)
   }
 
   // From the alarm: sends what is pending and due; keeps what the index did not acknowledge.

@@ -8,6 +8,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
 import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
+import {
+  openManageHostsSettings,
+  openManageProjectsSettings
+} from '../type-ahead/manage-settings-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -41,6 +45,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'orcaCloudAvailability'
   | 'orcaCloudDropped'
   | 'cloudStart'
+  | 'onManageProjects'
+  | 'onManageHosts'
 > & {
   disabled?: boolean
   projectDescriptionId: string
@@ -104,7 +110,9 @@ export function NewWorkspaceComposerProjectSection({
   connectButtonLabel,
   selectedProjectName,
   orcaCloudAccess,
-  cloudStart = null
+  cloudStart = null,
+  onManageProjects = openManageProjectsSettings,
+  onManageHosts = openManageHostsSettings
 }: NewWorkspaceComposerProjectSectionProps): React.JSX.Element {
   const t = useTranslate()
   const cloud = projectSectionCloud({
@@ -212,6 +220,21 @@ export function NewWorkspaceComposerProjectSection({
               onValueChange={onProjectChange}
               onValueSelected={focusNameInput}
               onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
+              onManageProjects={() => {
+                const selectedOption = projectOptions.find(
+                  (option) =>
+                    option.id ===
+                    getSelectedNewWorkspaceProjectOptionId(
+                      projectOptions,
+                      selectedProjectId,
+                      selectedProjectHostSetupId,
+                      selectedRepoExecutionHostId
+                    )
+                )
+                onManageProjects(
+                  selectedOption?.kind === 'project' ? (selectedOption.repo?.id ?? null) : null
+                )
+              }}
               addProjectMenu={comboboxAddProjectMenu}
               placeholder={
                 projectPlaceholder ??
@@ -257,6 +280,7 @@ export function NewWorkspaceComposerProjectSection({
               onAddWslDistro={
                 handleAddWslDistro ? (distro) => handleAddWslDistro(distro.name) : undefined
               }
+              onManageHosts={onManageHosts}
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
               {...cloud.runTargetProps}

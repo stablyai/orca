@@ -12,7 +12,10 @@ import { readOrcadActivationRecord } from '../activation/orcad-activation-record
 import { runFencedStop, type updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import { readRemoteOrcadManagedStopTarget } from './orcad-managed-remote-stop'
+import {
+  createOrcadManagedStopRequest,
+  readRemoteOrcadManagedStopTarget
+} from './orcad-managed-remote-stop'
 import { stopIncumbentBehindTerminalBarrier } from './orcad-rollback-terminal-barrier'
 
 export type OrcadIdleRestartStop =
@@ -21,7 +24,7 @@ export type OrcadIdleRestartStop =
   | { state: 'daemon-kept'; version: string; reason: string }
   /** Serving or possibly stopping; do not start another instance. */
   | { state: 'kept'; reason: string; mayBeStopping?: true }
-  | { state: 'terminals-running'; liveSessions: number | null }
+  | { state: 'terminals-running'; liveSessions: number | null; liveRelays?: number | null }
 
 type RestartCounts = Pick<
   ReturnType<typeof updateTerminalCounts>,
@@ -52,18 +55,45 @@ async function recountThenStop(
   lock: OrcadActivationLockControl,
   counts: RestartCounts
 ): Promise<OrcadIdleRestartStop> {
+  // Check the slot under the lock before asking that same runtime for a fence.
+  const active = (await readOrcadActivationRecord(slot)).active
+  if (!active) {
+    return { state: 'kept', reason: 'This host has no activated Orca server.' }
+  }
+  const target = await readRemoteOrcadManagedStopTarget(slot, active)
+  if (target.state === 'refused') {
+    return { state: 'kept', reason: target.reason }
+  }
+  const transactionId = randomUUID()
   const fenced = await runFencedStop({
     ...counts,
+    admissionFenceId: target.fencedManagedStop ? transactionId : undefined,
     now: Date.now,
     refuse: (census): OrcadIdleRestartStop | null => {
       if (census.liveSessions !== 0) {
-        return { state: 'terminals-running', liveSessions: census.liveSessions }
+        return {
+          state: 'terminals-running',
+          liveSessions: census.liveSessions,
+          liveRelays: census.liveRelays
+        }
       }
-      const otherWork = counts.refuseOtherWork?.(census) ?? null
+      const otherWork =
+        counts.refuseOtherWork?.(census) ??
+        ((census.chatSessions ?? 0) > 0
+          ? 'Chats are running on this server. Close them before restarting it.'
+          : target.fencedManagedStop && census.chatSessions !== 0
+            ? 'Orca could not verify that the server has no running chats. Retry when the host answers.'
+            : null)
       return otherWork === null ? null : { state: 'kept', reason: otherWork }
     },
     stale: (): OrcadIdleRestartStop => STALE_COUNT,
-    stop: (stillFenced) => stopRetiringIdleDaemon(slot, lock, stillFenced),
+    stop: (stillFenced, deadline) =>
+      stopRetiringIdleDaemon(
+        slot,
+        lock,
+        createOrcadManagedStopRequest(target.context, transactionId, deadline),
+        stillFenced
+      ),
     // Woken servers start with admission open; only unsent stops need reopening.
     stopMayHaveBeenSent: (outcome) =>
       outcome.state === 'retired' ||
@@ -81,29 +111,17 @@ const STALE_COUNT: OrcadIdleRestartStop = {
 async function stopRetiringIdleDaemon(
   slot: OrcadSlotOptions,
   lock: OrcadActivationLockControl,
+  request: ReturnType<typeof createOrcadManagedStopRequest>,
   stillFenced: () => boolean
 ): Promise<OrcadIdleRestartStop> {
-  // Other clients may change the active slot; reread under the fence.
-  const active = (await readOrcadActivationRecord(slot)).active
-  if (!active) {
-    return { state: 'kept', reason: 'This host has no activated Orca server.' }
-  }
-  const target = await readRemoteOrcadManagedStopTarget(slot, active)
-  if (target.state === 'refused') {
-    return { state: 'kept', reason: target.reason }
-  }
-  // Expired census fences may have admitted terminals; do not stop after expiry.
-  if (!stillFenced()) {
-    return STALE_COUNT
-  }
-  const barrier = await stopIncumbentBehindTerminalBarrier(slot, randomUUID(), target.context)
+  const barrier = await stopIncumbentBehindTerminalBarrier(slot, request, stillFenced)
   switch (barrier.state) {
     case 'retired':
-      return { state: 'retired', version: active }
+      return { state: 'retired', version: request.version }
     case 'unproven':
       return {
         state: 'daemon-kept',
-        version: active,
+        version: request.version,
         reason:
           'This host’s Orca server restarted, but its terminal daemon kept running because a terminal ' +
           'was open at the stop, so terminals may still lack local network access.'

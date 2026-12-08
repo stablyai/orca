@@ -1,7 +1,7 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Github } from 'lucide-react'
-import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectHostSubmenu'
+import { isWithinAddProjectMenu } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -28,12 +28,20 @@ import {
 import {
   cloudRepoKey,
   useCloudRows,
-  ProjectComboboxCloudSection,
-  useOpenOnSignal
+  ProjectComboboxCloudSection
 } from '../ProjectComboboxCloudSection'
+import { useProjectComboboxSignals } from './use-project-combobox-signals'
 
 const ADD_PROJECT_KEY = PROJECT_COMBOBOX_ADD_PROJECT_KEY
+const MANAGE_PROJECTS_KEY = 'manage-projects'
+const NON_DEFAULT_PROJECT_KEYS: ReadonlySet<string> = new Set([MANAGE_PROJECTS_KEY])
 const ROOT_ATTRIBUTE = 'data-project-combobox-root'
+
+function preventInsideControlDismiss(event: Pick<Event, 'target' | 'preventDefault'>): void {
+  if (isWithinComboboxRoot(event.target, ROOT_ATTRIBUTE) || isWithinAddProjectMenu(event.target)) {
+    event.preventDefault()
+  }
+}
 
 /** Use one search field and one shared pointer/keyboard cursor; pin Add project so empty/long lists keep it reachable. */
 export default function ProjectCombobox({
@@ -42,6 +50,7 @@ export default function ProjectCombobox({
   onValueChange,
   onValueSelected,
   onAddProject,
+  onManageProjects,
   addProjectMenu,
   placeholder = 'Choose project',
   triggerClassName,
@@ -84,9 +93,10 @@ export default function ProjectCombobox({
         recentIds
       ).flatMap((section) => section.items.map((match) => match.option.id)),
       ...cloud.keys(query),
-      ...(hasAddProjectRow ? [ADD_PROJECT_KEY] : [])
+      ...(hasAddProjectRow ? [ADD_PROJECT_KEY] : []),
+      ...(onManageProjects ? [MANAGE_PROJECTS_KEY] : [])
     ],
-    [cloud, hasAddProjectRow, options, recentIds]
+    [cloud, hasAddProjectRow, onManageProjects, options, recentIds]
   )
   const {
     query,
@@ -101,11 +111,11 @@ export default function ProjectCombobox({
     inputRef,
     listId,
     setListNode
-  } = useTypeAheadCombobox(
-    deriveRowKeys,
+  } = useTypeAheadCombobox(deriveRowKeys, {
+    nonDefaultKeys: NON_DEFAULT_PROJECT_KEYS,
     // Opening arms the committed choice, matching the Run-on picker.
-    cloudRepoValue ? cloudRepoKey(cloudRepoValue) : (value ?? null)
-  )
+    initialKey: cloudRepoValue ? cloudRepoKey(cloudRepoValue) : (value ?? null)
+  })
 
   const close = useCallback((): void => {
     setCascadeOpen(false)
@@ -130,16 +140,8 @@ export default function ProjectCombobox({
     () => sectionProjectOptions(matches, query, recentIds),
     [matches, query, recentIds]
   )
-  // A stopped Create focuses the field without its path tooltip.
-  useEffect(() => {
-    if (focusSignal > 0) {
-      quietFocus.current = true
-      inputRef.current?.focus()
-    }
-  }, [focusSignal, inputRef])
-  // "Choose a GitHub repository": open with the first cloud-only row armed (scrolled into view).
-  useOpenOnSignal(openSignal, () => {
-    inputRef.current?.focus()
+  // "Choose a GitHub repository" opens with the first cloud-only row armed (scrolled into view).
+  useProjectComboboxSignals({ focusSignal, openSignal, inputRef, quietFocus }, () => {
     setOpen(true)
     if (cloudRepos?.[0]) {
       arm(cloudRepoKey(cloudRepos[0].fullName))
@@ -167,6 +169,10 @@ export default function ProjectCombobox({
     }
     if (key === ADD_PROJECT_KEY) {
       onAddProject?.()
+      return
+    }
+    if (key === MANAGE_PROJECTS_KEY) {
+      onManageProjects?.()
       return
     }
     onValueChange(key)
@@ -310,31 +316,17 @@ export default function ProjectCombobox({
           ref={contentRef}
           align="start"
           sideOffset={4}
-          // Use an opaque nonfading surface so dialog fields cannot show through during animation; match the primitive’s arbitrary background specificity.
+          collisionPadding={8}
           className={cn(
-            'flex w-[var(--radix-popover-trigger-width)] min-w-[17rem] flex-col p-0',
+            'flex w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-16px)] min-w-[17rem] flex-col',
             COMBOBOX_POPOVER_SURFACE
           )}
           // Keep focus in the search anchor; automatic open/close focus would move it away.
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
           // The search anchor sits outside Radix content; preserve interactions inside this control instead of dismissing them as outside events.
-          onFocusOutside={(event) => {
-            if (
-              isWithinComboboxRoot(event.target, ROOT_ATTRIBUTE) ||
-              isWithinAddProjectMenu(event.target)
-            ) {
-              event.preventDefault()
-            }
-          }}
-          onInteractOutside={(event) => {
-            if (
-              isWithinComboboxRoot(event.target, ROOT_ATTRIBUTE) ||
-              isWithinAddProjectMenu(event.target)
-            ) {
-              event.preventDefault()
-            }
-          }}
+          onFocusOutside={preventInsideControlDismiss}
+          onInteractOutside={preventInsideControlDismiss}
         >
           {/* Keep scrolling options and pinned Add under the same listbox. */}
           <div
@@ -347,11 +339,11 @@ export default function ProjectCombobox({
             <div
               ref={setListNode}
               role="presentation"
-              className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1 scrollbar-sleek"
+              className="max-h-72 min-h-0 flex-1 overflow-y-auto p-1.5 scrollbar-sleek"
             >
               {matches.length === 0 && cloudMatches.length === 0 ? (
                 // Match row height so empty results stay visually neutral.
-                <p className="flex h-8 items-center justify-center px-2 text-sm text-muted-foreground">
+                <p className="flex h-8 items-center justify-center px-2.5 text-[13px] leading-4 text-muted-foreground">
                   {options.length === 0
                     ? t(
                         'auto.components.new.workspace.ProjectCombobox.noProjects',
@@ -369,7 +361,7 @@ export default function ProjectCombobox({
                   {section.heading ? (
                     <div
                       aria-hidden="true"
-                      className="px-2 pt-2.5 pb-1 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase"
+                      className="px-2.5 pt-2 pb-1 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase"
                     >
                       {section.heading}
                     </div>
@@ -406,12 +398,17 @@ export default function ProjectCombobox({
             <ProjectComboboxAddProjectOption
               optionId={armedKey === ADD_PROJECT_KEY ? `${listId}-armed` : undefined}
               armed={armedKey === ADD_PROJECT_KEY}
+              manageOptionId={armedKey === MANAGE_PROJECTS_KEY ? `${listId}-armed` : undefined}
+              manageArmed={armedKey === MANAGE_PROJECTS_KEY}
               cascadeOpen={cascadeOpen}
               cascadeAutoFocus={cascadeAutoFocus}
               addProjectMenu={addProjectMenuWithCloud}
               onAddProject={onAddProject}
+              onManageProjects={onManageProjects}
               onArm={() => arm(ADD_PROJECT_KEY)}
+              onArmManage={() => armClosingCascade(MANAGE_PROJECTS_KEY)}
               onCommitPlain={() => commit(ADD_PROJECT_KEY)}
+              onCommitManage={() => commit(MANAGE_PROJECTS_KEY)}
               onCascadeOpenChange={setCascadeOpen}
               onCascadeAutoFocusChange={setCascadeAutoFocus}
               onCloseCombobox={close}

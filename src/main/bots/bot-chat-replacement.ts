@@ -1,11 +1,15 @@
-// Closing the Chat a bot's `/new` or agent change replaces. Once it is proven stopped it will never
-// read for its Runs again, so they stop naming it and a later worker ask there is told at once.
+// Closing and replacing a bot's Home Chat (`/new` or agent change): active Runs hand over once
+// durable; finished Runs unbind cleanly.
+import type { Bot } from '../../shared/bot-types'
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOutcome
 } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
+import { handOverBotChatToHome } from './bot-side-chat-handover'
 
 type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
 
@@ -13,15 +17,35 @@ export async function closeReplacedBotChat(
   runtime: OrcaRuntimeService,
   sessionId: string,
   close: (
-    sessionId: string,
-    options: { runtime: OrcaRuntimeService }
+    id: string,
+    opts: { runtime: OrcaRuntimeService; skipBotHandover?: boolean }
   ) => Promise<Closed> = closeStructuredAgentSessionChild
 ): Promise<Closed> {
-  const closed = await close(sessionId, { runtime })
-  if (closed.stopped) {
-    retireChatRuns(runtime, sessionId)
+  return close(sessionId, { runtime, skipBotHandover: true })
+}
+
+export async function handOverReplacedBotChatRuns(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  replacedSessionId: string | null,
+  nextSessionId: string,
+  homeOf?: BotHomeOf
+): Promise<void> {
+  if (!replacedSessionId || replacedSessionId === nextSessionId) {
+    return
   }
-  return closed
+  const chatTitle =
+    readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
+  await handOverBotChatToHome(runtime, bot, {
+    sessionIds: [replacedSessionId],
+    chatId: replacedSessionId,
+    chatTitle,
+    reason: 'replaced',
+    targetSessionId: nextSessionId,
+    ...(homeOf ? { homeOf } : {})
+  })
+  // After a handover no Run is bound here; if handover returned early, retire as before.
+  retireChatRuns(runtime, replacedSessionId)
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */

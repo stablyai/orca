@@ -1,9 +1,7 @@
 // Apply routed-partition commands first while carrying in-memory editor views through saved-session loads.
 
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   LayoutApplyOutcome,
@@ -12,9 +10,9 @@ import type {
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
-  keepPartitionEditorViews,
-  partitionEditorViewsOf
-} from '../../loading-store/workspace-sessions/layout-editor-views'
+  keepPartitionHeldLayout,
+  partitionHeldLayoutOf
+} from '../../loading-store/workspace-sessions/held-layouts'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import {
   applyCommandToSession,
@@ -39,7 +37,7 @@ export type LayoutCommandRun = {
 
 // Preserve quiesced WSL rows.
 export function keepFrozen(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   context: TerminalTopologyCommitContext
 ): WorkspaceSessionState {
@@ -50,7 +48,7 @@ export function keepFrozen(
 
 /** Validate all partition holders before one atomic detach write. */
 export function commitWindowPaneDetach(
-  hostIds: readonly ExecutionHostId[],
+  hostIds: readonly WorkspaceSessionPartitionId[],
   command: WindowPaneDetachCommand,
   context: TerminalTopologyCommitContext,
   run: LayoutCommandRun = {}
@@ -87,17 +85,18 @@ export function commitWindowPaneDetach(
 }
 
 export function commitLayoutCommand(
-  hostIds: readonly ExecutionHostId[],
+  hostIds: readonly WorkspaceSessionPartitionId[],
   command: LayoutCommand,
   context: TerminalTopologyCommitContext,
   run: LayoutCommandRun = {}
 ): DurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = hostIds.map((hostId) => changeIn(hostId, command, context, run.live))
   const routed = changes[0]?.change.value
-  if (!routed) {
-    return { value: { ok: false, code: 'workspace_not_found' }, persist: false }
+  // A refusal writes nothing and names no workspace, so readers reload nothing.
+  if (!routed?.ok) {
+    return { value: routed ?? { ok: false, code: 'workspace_not_found' }, persist: false }
   }
-  const effects = routed.ok ? changes[0]!.change.effects : undefined
+  const effects = changes[0]!.change.effects
   // Stop first so refusal retains the pane; failed writes restore bindings for the next spawn to replace.
   if (effects?.stopPtyIds.length && run.stopBeforeWrite?.(effects.stopPtyIds) === false) {
     return { value: { ok: false, code: 'pane_already_bound' }, persist: false }
@@ -105,12 +104,16 @@ export function commitLayoutCommand(
   if (effects) {
     run.noteEffects?.(effects)
   }
-  return written(routed, routed.ok ? changes.filter(({ change }) => change.value.ok) : [], context)
+  return written(
+    routed,
+    changes.filter(({ change }) => change.value.ok),
+    context
+  )
 }
 
 /** Any partition refusal prevents the whole write. */
 export function commitLayoutCommandsAcrossPartitions(
-  batches: readonly { hostId: ExecutionHostId; command: LayoutCommand }[],
+  batches: readonly { hostId: WorkspaceSessionPartitionId; command: LayoutCommand }[],
   context: TerminalTopologyCommitContext
 ): DurableProfileStateMutation<LayoutApplyOutcome> {
   const changes = batches.map(({ hostId, command }) => changeIn(hostId, command, context))
@@ -122,10 +125,13 @@ export function commitLayoutCommandsAcrossPartitions(
   return written(first, changes, context)
 }
 
-type PartitionChange = { hostId: ExecutionHostId; change: PaneLayoutChange<LayoutApplyOutcome> }
+type PartitionChange = {
+  hostId: WorkspaceSessionPartitionId
+  change: PaneLayoutChange<LayoutApplyOutcome>
+}
 
 function changeIn(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   command: LayoutCommand,
   context: TerminalTopologyCommitContext,
   live?: LayoutLiveContext
@@ -137,7 +143,7 @@ function changeIn(
       hostId,
       context.getSession(hostId),
       command,
-      editorViews && partitionEditorViewsOf(editorViews, hostId),
+      editorViews && partitionHeldLayoutOf(editorViews, hostId),
       live
     )
   }
@@ -152,7 +158,7 @@ function written(
   const { editorViews } = context
   // View-only changes still need publication even without a durable session write.
   const viewRestores = applied.flatMap(({ hostId, change }) =>
-    editorViews && change.views ? [keepPartitionEditorViews(editorViews, hostId, change.views)] : []
+    editorViews && change.views ? [keepPartitionHeldLayout(editorViews, hostId, change.views)] : []
   )
   const sessionRestores = applied.flatMap(({ hostId, change }) =>
     change.session
@@ -171,6 +177,10 @@ function written(
       change.workspaces ? [[hostId, change.workspaces] as const] : []
     )
   )
+  // A command that changed nothing (a pane's same grid again) names no workspace, so readers reload nothing.
+  if (sessionRestores.length === 0 && viewRestores.length === 0) {
+    return { value, persist: false }
+  }
   if (sessionRestores.length === 0) {
     return { value, persist: false, writtenWorkspaces }
   }

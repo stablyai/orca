@@ -4,7 +4,9 @@ import type { ToolSnapshot } from './listener-event'
 import type { ExtractedPromptText } from './prompt-fields'
 import { extractClaudeToolFields } from './providers/claude/claude-tool-fields'
 import { extractCodexToolFields } from './providers/codex/codex-tool-fields'
+import { extractGeminiToolFields } from './providers/gemini/gemini-tool-fields'
 import { extractAntigravityToolFields } from './providers/antigravity/antigravity-tool-fields'
+import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
 import { extractAmpToolFields } from './providers/amp/amp-tool-fields'
 import { extractOpenCodeToolFields } from './providers/opencode-family/opencode-family-tool-fields'
 import { extractCursorToolFields } from './providers/cursor/cursor-tool-fields'
@@ -46,8 +48,10 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
     case 'codex':
       return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
+    case 'gemini':
+      return eventName === 'BeforeAgent'
     case 'antigravity':
-      return eventName === 'PreInvocation'
+      return eventName === 'PreInvocation' || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT
     case 'amp':
       return eventName === 'agent.start'
     case 'opencode':
@@ -108,6 +112,8 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
     case 'droid':
     case 'devin':
       return eventName === 'Stop'
+    case 'gemini':
+      return eventName === 'AfterAgent'
     case 'amp':
       return eventName === 'agent.end'
     case 'command-code':
@@ -225,6 +231,8 @@ export function extractToolFields(
       return extractClaudeToolFields(eventName, hookPayload)
     case 'codex':
       return extractCodexToolFields(eventName, hookPayload)
+    case 'gemini':
+      return extractGeminiToolFields(eventName, hookPayload)
     case 'antigravity':
       return extractAntigravityToolFields(eventName, hookPayload)
     case 'amp':

@@ -1,5 +1,5 @@
 // The RPCs the phone's MCP servers screens use, all on the phone's allowlist and run on the host the
-// screen names. Every one is refused while the host's switch is off, which the screen never reaches.
+// screen names.
 import * as z from 'zod'
 import type { McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
@@ -12,6 +12,7 @@ import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 import { isMobileMethodUnavailableError } from '../transport/rpc/mobile-method-unavailable'
 import {
   AttemptSchema,
+  BotToolProblemSchema,
   SignInStatusSchema,
   ToolDetailsSchema,
   type PhoneOwnedSignInOps
@@ -44,16 +45,18 @@ const AgentFilesSchema = z
   .looseObject({
     grok: z.boolean().catch(false),
     cursor: z.boolean().catch(false),
-    droid: z.boolean().catch(false)
+    droid: z.boolean().catch(false),
+    antigravity: z.boolean().catch(false)
   } satisfies Record<McpFileAgent, z.ZodType>)
-  .catch({ grok: false, cursor: false, droid: false })
+  .catch({ grok: false, cursor: false, droid: false, antigravity: false })
 
 /** Per agent, a problem with every server for it: an org policy, or no route into its terminal. */
 const AgentProblemsSchema = z
   .record(
     z.string(),
     z.looseObject({
-      kind: z.enum(['blocked', 'terminal-off']).catch('blocked'),
+      // A kind this app doesn't know keeps its host's line, not the org-policy one.
+      kind: z.string(),
       detail: z.string()
     })
   )
@@ -63,7 +66,8 @@ const AgentProblemsSchema = z
 const ListSchema = z.looseObject({
   servers: z.array(McpServerSchema),
   agentFiles: AgentFilesSchema,
-  agentProblems: AgentProblemsSchema
+  agentProblems: AgentProblemsSchema,
+  projectBoundBotHomeKeys: z.array(z.string()).optional().catch(undefined)
 })
 
 export type PhoneMcpServerList = z.output<typeof ListSchema>
@@ -122,6 +126,7 @@ export const mcpServerDetailsRead = operation(
   'mcpServers.details',
   rpcResultVariant('mcp-server-details', ToolDetailsSchema)
 )
+export const mcpServerUpdate = operation('mcpServers.update', changed('mcp-server-updated'))
 export const mcpServerSetAgentEnabled = operation(
   'mcpServers.setAgentEnabled',
   changed('mcp-server-agent')
@@ -145,13 +150,7 @@ export const mcpServerProblemsRead = operation(
   rpcResultVariant(
     'mcp-server-problems',
     z.looseObject({
-      problems: z.record(
-        z.string(),
-        z.looseObject({
-          kind: z.enum(['sign-in', 'failed', 'unconfirmed']),
-          detail: z.string().optional()
-        })
-      )
+      problems: z.record(z.string(), BotToolProblemSchema)
     })
   )
 )
@@ -166,6 +165,8 @@ const DiscoveredSchema = z.looseObject({
   detail: z.string(),
   transport: z.enum(['http', 'command']).catch('http'),
   agents: z.array(z.string()).catch([]),
+  // Absent from older hosts, which take it out of every agent.
+  removesFrom: z.array(z.string()).optional().catch(undefined),
   files: z.array(z.string()).catch([]),
   projectNames: z.array(z.string()).catch([]),
   movable: z.boolean().catch(false)
@@ -184,7 +185,11 @@ export const mcpSessionsStaleRead = operation(
   'mcpServers.sessions.stale',
   rpcResultVariant(
     'mcp-sessions-stale',
-    z.looseObject({ count: z.number(), restartable: z.number() })
+    z.looseObject({
+      count: z.number(),
+      restartable: z.number(),
+      busy: z.number().optional().catch(undefined)
+    })
   )
 )
 export const mcpSessionsRestart = operation(

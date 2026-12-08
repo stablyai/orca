@@ -175,6 +175,9 @@ export function createWslHostConnector(options: {
   }
   return {
     listDistros: () => listWslHostDistros(),
+    startForAdd: async (distro) => {
+      await holder.ensureHeld(distro)
+    },
     readOrcadPublicKey: (distro) => readWslDistroOrcadPublicKey(transportFor(distro)),
     connect: (distro, { noBoot, ...connectOptions } = {}) => {
       const options = noBoot ? { ...connectOptions, requireRunning } : connectOptions

@@ -3,6 +3,7 @@ import type { MessageRow, WorkerReportOutcome } from '../../db/orchestration-rec
 import { workerReportObservation } from '../reports/worker-report-observation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import { workerDoneRejectionReason } from './worker-done-resend'
 
 // Pane break-out changes tab ids; unparseable legacy keys support exact equality only.
 function isSamePane(assigneePaneKey: string, senderPaneKey: string): boolean {
@@ -204,20 +205,17 @@ function reconcileWorkerDoneMessage(
     )
   }
 
+  const rejectWithResendHint = (code: LifecycleRejectionCode, requirement: string) =>
+    rejectLifecycleMessage(db, msg, code, workerDoneRejectionReason(db, msg, requirement), onLog)
+
   const taskId = payload.taskId
   if (typeof taskId !== 'string' || taskId.length === 0) {
-    return rejectLifecycleMessage(db, msg, 'missing_task_id', 'worker_done requires taskId.', onLog)
+    return rejectWithResendHint('missing_task_id', '--task-id')
   }
 
   const dispatchId = payload.dispatchId
   if (typeof dispatchId !== 'string' || dispatchId.length === 0) {
-    return rejectLifecycleMessage(
-      db,
-      msg,
-      'missing_dispatch_id',
-      'worker_done requires dispatchId.',
-      onLog
-    )
+    return rejectWithResendHint('missing_dispatch_id', '--dispatch-id')
   }
 
   const outcome = payload.outcome

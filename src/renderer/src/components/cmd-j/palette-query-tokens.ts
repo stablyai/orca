@@ -65,6 +65,31 @@ function isUnsegmentedScriptToken(token: string): boolean {
   return UNSEGMENTED_SCRIPT_TOKEN_RE.test(token)
 }
 
+export function isCmdJPaletteSingleCharacterQuery(normalizedQuery: string): boolean {
+  return normalizedQuery.length < 2
+}
+
+// One Han/Kana/Hangul character carries about as much as two Latin letters; one Latin letter matches nearly every row.
+export function isCmdJPaletteQueryLongEnough(normalizedQuery: string): boolean {
+  return (
+    !isCmdJPaletteSingleCharacterQuery(normalizedQuery) || isUnsegmentedScriptToken(normalizedQuery)
+  )
+}
+
+// One character also sits inside nearly every row (设 in 设置, the particle の), so it only counts at the start of a
+// title, and as weak evidence that never takes the lead from a workspace.
+export function keepCmdJPaletteTitleStartCandidates<T extends { title: string }>(
+  normalizedQuery: string,
+  candidates: readonly T[]
+): readonly T[] {
+  if (!isCmdJPaletteSingleCharacterQuery(normalizedQuery)) {
+    return candidates
+  }
+  return candidates.filter((candidate) =>
+    normalizeCmdJPaletteQuery(candidate.title).startsWith(normalizedQuery)
+  )
+}
+
 // Ignore unmatched navigation filler such as “open” when measuring intent coverage.
 const CMD_J_QUERY_FILLER_TOKENS = new Set([
   'a',

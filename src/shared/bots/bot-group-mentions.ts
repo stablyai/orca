@@ -30,11 +30,16 @@ const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 const UNADDRESSED_PROSE =
   /```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"/gmu
-// A file's `@path`, as drops and attachments write it, is data too: quoted, or rooted at a path.
-const FILE_REFERENCE = new RegExp(
-  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|@(?:[\\\\/~]|[a-z]:[\\\\/])\\S*`,
-  'giu'
-)
+// A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
+// so a stray quote before it never pairs with its opening quote.
+const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
+// A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
+// closing quote or backtick.
+const withFileReferences = (unaddressed: RegExp) =>
+  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
+const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
+const blank = (span: string) => ' '.repeat(span.length)
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -120,12 +125,10 @@ function roomMentions(
   group: RoomRoster,
   bots: readonly Named[],
   nameEnd?: RegExp,
-  unaddressed = UNADDRESSED_PROSE
+  unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
   return botGroupMentions(
-    text
-      .replace(FILE_REFERENCE, (file) => ' '.repeat(file.length))
-      .replace(unaddressed, (prose) => ' '.repeat(prose.length)),
+    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -142,12 +145,12 @@ export function botGroupReplyMentions(
   bots: readonly Named[],
   speakerId: string
 ): { id: string; start: number }[] {
-  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, (quoted) => ' '.repeat(quoted.length))
+  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, blank)
   const named = new Map<string, number>()
   // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, QUOTED_STRINGS)) {
+  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, UNADDRESSED_REPLY)) {
     const [id] = mention.ids
     if (
       mention.match === 'member' &&

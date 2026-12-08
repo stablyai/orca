@@ -13,7 +13,10 @@ import {
   resolveWorktreeAddTimeoutMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
 } from '../worktree-operation-options'
-import { bumpWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '../catalog/worktree-scan-cache'
+import {
+  bumpPreparationWorktreeScanGeneration,
+  bumpWorktreeScanGeneration
+} from '../catalog/worktree-scan-cache'
 import {
   gitCleanupOptions,
   removeFailedFinalization,
@@ -108,7 +111,8 @@ export async function prepareWorktreeCreateCheckout(
       })
     )
   } finally {
-    notifyPreparedWorktreeMutation(repoPath)
+    // Hidden `.orca-preparing/` checkouts are filtered from visible catalogs; only fence raw scans.
+    bumpPreparationWorktreeScanGeneration(repoPath)
   }
 }
 
@@ -129,7 +133,8 @@ export async function unlockPreparedWorktree(
       await unlockWorktreePreparation(worktreePath, expectedLockReason, cleanupGitOptions)
     })
   } finally {
-    notifyPreparedWorktreeMutation(repoPath)
+    // Unlocking a branch-attached checkout exposes it in visible catalogs.
+    bumpWorktreeScanGeneration(repoPath)
   }
 }
 

@@ -1,15 +1,15 @@
 // Main moves editor tabs across partitions and writes only changed records, retaining in-memory views.
 
 import type { LayoutClientVisibility } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { randomUUID } from 'node:crypto'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutApplyOutcome
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { updateLegacyPersistence } from '../../../../shared/workspace-layout/persistence/workspace-layout-legacy-persistence'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
@@ -20,28 +20,29 @@ import { patchStoredSession } from '../../../../shared/workspace-layout/persiste
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import {
-  editorViewsOfModel,
-  type PartitionEditorViews
-} from '../../loading-store/workspace-sessions/layout-editor-views'
+  heldLayoutLoadContext,
+  heldLayoutOfModel,
+  type PartitionHeldLayout
+} from '../../loading-store/workspace-sessions/held-layouts'
 
 type PartitionSession = {
-  hostId: ExecutionHostId
+  hostId: WorkspaceSessionPartitionId
   session: WorkspaceSessionState
   /** In-memory views may be absent for this partition. */
-  views?: PartitionEditorViews
+  views?: PartitionHeldLayout
 }
 
 export type CrossPartitionTabMove = {
   value: LayoutApplyOutcome
   /** Null means no session changes. */
   sessions: { from: WorkspaceSessionState; to: WorkspaceSessionState } | null
-  views?: { from: PartitionEditorViews; to: PartitionEditorViews }
+  views?: { from: PartitionHeldLayout; to: PartitionHeldLayout }
 }
 
 function loadContext(partition: PartitionSession) {
   const { views } = partition
   return views
-    ? { ...nameBasedLoadContext(), editorViewsOf: (key: string) => views[key] }
+    ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
     : nameBasedLoadContext()
 }
 
@@ -79,8 +80,8 @@ export function moveTabAcrossPartitions(
   command: CommandOf<'moveTabToWorkspace'>,
   visibility?: LayoutClientVisibility
 ): CrossPartitionTabMove {
-  const loadedFrom = loadWorkspaceLayout(from.hostId, from.session, loadContext(from))
-  const loadedTo = loadWorkspaceLayout(to.hostId, to.session, loadContext(to))
+  const loadedFrom = loadWorkspaceLayoutWithoutReport(from.hostId, from.session, loadContext(from))
+  const loadedTo = loadWorkspaceLayoutWithoutReport(to.hostId, to.session, loadContext(to))
   if (!loadedFrom.layout.workspaces[command.workspace]) {
     return { value: { ok: false, code: 'workspace_not_found' }, sessions: null }
   }
@@ -123,7 +124,7 @@ export function moveTabAcrossPartitions(
       to: written(to.session, loadedTo, toAfter)
     },
     ...(from.views && to.views
-      ? { views: { from: editorViewsOfModel(fromAfter), to: editorViewsOfModel(toAfter) } }
+      ? { views: { from: heldLayoutOfModel(fromAfter), to: heldLayoutOfModel(toAfter) } }
       : {})
   }
 }

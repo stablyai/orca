@@ -24,6 +24,12 @@ on:
 permissions:
   contents: read
 
+# Why queue max: the default single pending slot lets a third request cancel a waiting release.
+concurrency:
+  group: mobile-ios-release-${{ github.ref }}
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   ios-build:
     # Xcode 27.1's iOS SDK enables iPhone Duo resizing; Expo SDK 55 requires Swift 6 syntax.

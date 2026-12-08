@@ -11,7 +11,7 @@ import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
 
-/** Bound marker identifiers so the fallback itself fits; omit provenance readers do not join on. */
+/** Bound marker identifiers so the fallback itself fits; omit provenance readers can do without. */
 function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
   const {
     providerParentRef: _provenance,

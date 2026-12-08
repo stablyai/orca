@@ -214,32 +214,31 @@ export function start(
     openerId: string,
     // `failed`: completed with a failure, as a usage limit ends a turn.
     ended: AgentJournalTurnLifecycleState | 'failed',
-    prose?: string
+    // Several: one message each, in order.
+    prose?: string | readonly string[]
   ): AgentJournalRenderItem[] => {
     const opener = message(openerId)
     const at = Math.max(opener.sequence, ...items.map((item) => item.sequence)) + 1
+    const said = !prose ? [] : typeof prose === 'string' ? [prose] : prose
+    const end = at + Math.max(1, said.length)
     return [
-      ...(prose
-        ? [
-            {
-              itemId: `said-${key}`,
-              revision: 1,
-              sequence: at,
-              observedAt: at,
-              body: {
-                kind: 'message' as const,
-                role: 'assistant' as const,
-                blocks: [{ type: 'text' as const, text: prose }]
-              },
-              turnScope: { kind: 'turn' as const, turnItemId: key }
-            }
-          ]
-        : []),
+      ...said.map((text, n) => ({
+        itemId: n === 0 ? `said-${key}` : `said-${key}-${n}`,
+        revision: 1,
+        sequence: at + n,
+        observedAt: at + n,
+        body: {
+          kind: 'message' as const,
+          role: 'assistant' as const,
+          blocks: [{ type: 'text' as const, text }]
+        },
+        turnScope: { kind: 'turn' as const, turnItemId: key }
+      })),
       {
         itemId: key,
         revision: 1,
-        sequence: at + 1,
-        observedAt: at + 1,
+        sequence: end,
+        observedAt: end,
         body: {
           kind: 'turn',
           turnId: `provider-${key}`,
@@ -297,7 +296,8 @@ export function start(
     publish,
     limited,
     fillTurn: fill,
-    items: () => items
+    items: () => items,
+    chat
   }
 }
 

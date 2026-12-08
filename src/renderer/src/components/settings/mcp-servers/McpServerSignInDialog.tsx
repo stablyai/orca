@@ -1,10 +1,13 @@
 // Orca's own sign-in to a host server: "Finish in your browser" while the host waits for it. On this
-// computer the browser comes back to the host's listener; on a server, its address is pasted back.
+// computer the browser comes back to the host's listener; on a server or paired web client, its
+// address is pasted back.
 import React, { useEffect, useRef, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
 import {
   BotAppBrowserWait,
@@ -29,6 +32,7 @@ import {
   waitMcpServerSignIn
 } from '@/runtime/mcp-servers/mcp-servers-client'
 import { mcpServerTitle } from './mcp-server-words'
+import { useStableMcpTarget } from './use-mcp-servers'
 
 export type McpSignInServer = { id: string; name: string; detail: string }
 
@@ -45,12 +49,30 @@ const RETRY_MS = 2_000
 function hostRefuses(error: unknown): boolean {
   return (
     error instanceof RuntimeRpcCallError &&
-    (error.code === 'mcp_servers_off' || error.code === 'mcp_server_gone')
+    (error.code === 'mcp_server_gone' || error.code === 'mcp_servers_off')
   )
 }
 
+/** Terminal wait errors that retrying cannot fix (flow ended/gone, invalid params, forbidden). */
+function isTerminalWaitError(error: unknown): boolean {
+  if (!(error instanceof RuntimeRpcCallError)) {
+    return false
+  }
+  if (
+    error.code === 'invalid_argument' ||
+    error.code === 'forbidden' ||
+    error.code === 'unauthorized' ||
+    error.code === 'method_not_found' ||
+    error.code === 'mcp_servers_not_yet' ||
+    error.code === 'mcp_server_no_sign_in'
+  ) {
+    return true
+  }
+  return error.code === 'runtime_error' && /no longer active/i.test(error.message)
+}
+
 function SignInFlow({
-  target,
+  target: givenTarget,
   hostName,
   server,
   onRetry,
@@ -63,15 +85,22 @@ function SignInFlow({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const target = useStableMcpTarget(givenTarget)
   const title = mcpServerTitle(server.name)
-  const paste = target.kind === 'environment'
+  const paste = target.kind === 'environment' || isPairedWebClientWindow()
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' })
   const flowRef = useRef<string | null>(null)
-  // A newer onClose from the parent must not restart the sign-in.
+  // Keep display callbacks/strings in refs so re-renders never restart sign-in and open another tab.
   const closeRef = useRef(onClose)
+  const tRef = useRef(t)
+  const hostNameRef = useRef(hostName)
+  const titleRef = useRef(title)
   useEffect(() => {
     closeRef.current = onClose
-  }, [onClose])
+    tRef.current = t
+    hostNameRef.current = hostName
+    titleRef.current = title
+  }, [onClose, t, hostName, title])
   const serverId = server.id
   useEffect(() => {
     let live = true
@@ -86,10 +115,15 @@ function SignInFlow({
         try {
           view = await waitMcpServerSignIn(target, flowId, revision)
         } catch (error) {
-          // A dropped connection retries until the attempt would have expired; the host forgets it then.
-          if (Date.now() > expiresAt || hostRefuses(error)) {
+          if (hostRefuses(error) || isTerminalWaitError(error)) {
             flowRef.current = null
-            fail(botToolSignInFailureWords('expired', hostName, t))
+            fail(botToolErrorMessage(error))
+            return
+          }
+          // A dropped connection retries until the attempt would have expired; the host forgets it then.
+          if (Date.now() > expiresAt) {
+            flowRef.current = null
+            fail(botToolSignInFailureWords('expired', hostNameRef.current, tRef.current))
             return
           }
           await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
@@ -102,14 +136,16 @@ function SignInFlow({
         if (view.state === 'done') {
           flowRef.current = null
           toast.success(
-            t('settings.mcpServers.signedInToast', 'Signed in to {{name}}', { name: title })
+            tRef.current('settings.mcpServers.signedInToast', 'Signed in to {{name}}', {
+              name: titleRef.current
+            })
           )
           closeRef.current()
           return
         }
         if (view.state === 'failed') {
           flowRef.current = null
-          fail(botToolSignInFailureWords(view.code, hostName, t))
+          fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
           return
         }
         setPhase(view.state === 'waiting' ? { kind: 'waiting', view } : { kind: 'finishing' })
@@ -122,7 +158,7 @@ function SignInFlow({
           return
         }
         if (view.state === 'failed') {
-          fail(botToolSignInFailureWords(view.code, hostName, t))
+          fail(botToolSignInFailureWords(view.code, hostNameRef.current, tRef.current))
           return
         }
         if (view.state !== 'waiting') {
@@ -142,9 +178,28 @@ function SignInFlow({
         cancelMcpServerSignIn(target, flowRef.current)
       }
     }
-  }, [target, serverId, paste, hostName, title, t])
+  }, [target, serverId, paste])
 
   const logo = <BotToolLogo name={server.name} detail={server.detail} size="lg" />
+  if (phase.kind === 'starting') {
+    return (
+      <BotAppOutcome
+        logo={logo}
+        title={t('settings.mcpServers.signInStarting', 'Starting sign-in…')}
+        line={
+          <span className="inline-flex items-center gap-1.5">
+            <Loader2 className="size-3.5 animate-spin" />
+            {t('settings.mcpServers.signInChecking', 'Checking {{app}}…', { app: title })}
+          </span>
+        }
+        actions={
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            {t('bots.apps.close', 'Close')}
+          </Button>
+        }
+      />
+    )
+  }
   if (phase.kind === 'failed') {
     return (
       <BotAppOutcome

@@ -147,11 +147,32 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command.startsWith('orchestration ') && flag === 'full') {
     return '--full                 Print the full record Orca returned instead of the concise view'
   }
+  if (command.startsWith('orchestration ') && flag === 'from') {
+    return '--from <handle>        Caller handle (optional; defaults to the current chat session or ORCA_TERMINAL_HANDLE)'
+  }
   if (command === 'skills get' && flag === 'full') {
     return '--full                 Print the full guide with bundled references'
   }
   if (command === 'orchestration worker-list' && flag === 'include-remote') {
     return '--include-remote      Include connected-server worker observations'
+  }
+  if (command.startsWith('linear view ') && flag === 'id') {
+    return '--id <id|url>         Linear custom view UUID, slug, or URL'
+  }
+  if (command === 'linear view list' && flag === 'model') {
+    return '--model <type>        View type: issue, project, or all (default)'
+  }
+  if (command === 'linear view show' && flag === 'model') {
+    return '--model <type>        View type: issue or project; omit to detect it'
+  }
+  if (command === 'linear view issues' && flag === 'limit') {
+    return '--limit <n>            Max issues to return (default and cap 216)'
+  }
+  if (command.startsWith('linear view ') && flag === 'limit') {
+    return '--limit <n>            Max rows to return (default and cap 50)'
+  }
+  if (command === 'linear view list' && flag === 'workspace') {
+    return '--workspace <id|all>  Connected Linear workspace id, or all'
   }
   if (command === 'linear list-issues' && flag === 'workspace') {
     return '--workspace <id|all>  Connected Linear workspace id, or all'
@@ -203,6 +224,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   }
   if (command === 'account add' && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
+  }
+  if (command === 'agent models' && flag === 'agent') {
+    return '--agent <id>           Agent ID from orca agent installed'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'

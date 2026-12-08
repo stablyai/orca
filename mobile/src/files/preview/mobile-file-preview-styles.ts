@@ -1,8 +1,8 @@
-import { StyleSheet } from 'react-native'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
+import { Platform } from 'react-native'
+import { layout, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const filePreviewStyles = themedStyleSheet(() => ({
+export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -35,6 +35,17 @@ export const filePreviewStyles = themedStyleSheet(() => ({
     padding: spacing.lg,
     paddingBottom: spacing.xl
   },
+  // Rows run as wide as the longest line and scroll sideways together under the pinned gutter, as on the diff screen.
+  codeListContent: {
+    ...(Platform.OS === 'web' ? { overflowX: 'auto' as const } : {}),
+    paddingTop: spacing.sm
+  },
+  truncatedBar: {
+    paddingHorizontal: layout.screenInset,
+    paddingTop: spacing.sm,
+    color: colors.textSecondary,
+    ...type.footnote
+  },
   textPreview: {
     color: colors.textPrimary,
     fontFamily: typography.monoFamily,
@@ -45,12 +56,9 @@ export const filePreviewStyles = themedStyleSheet(() => ({
     padding: spacing.lg,
     paddingBottom: spacing.xl
   },
+  // One Preview / Source switch for every previewable type, full width on the page's edge.
   modeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs
   },
   modeSwitch: {
@@ -64,6 +72,38 @@ export const filePreviewStyles = themedStyleSheet(() => ({
   imageContainer: {
     flex: 1,
     backgroundColor: colors.bgBase
+  },
+  videoStage: {
+    flex: 1,
+    backgroundColor: colors.bgBase,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  audioStage: {
+    flex: 1,
+    backgroundColor: colors.bgBase,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.xl
+  },
+  audioTitle: {
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    fontWeight: '500',
+    textAlign: 'center'
+  },
+  progressTrack: {
+    width: 180,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.borderSubtle,
+    overflow: 'hidden'
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: colors.accentBlue
   },
   editContainer: {
     flex: 1,
@@ -92,13 +132,8 @@ export const filePreviewStyles = themedStyleSheet(() => ({
   }
 }))
 
-export const chatAttachmentPreviewStyles = themedStyleSheet(() => ({
-  ...filePreviewStyles,
-  header: {
-    backgroundColor: colors.bgPanel,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
+export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme) => ({
+  ...filePreviewStylesSheet.resolve(scheme),
   topBar: {
     minHeight: 58,
     flexDirection: 'row',
@@ -113,15 +148,6 @@ export const chatAttachmentPreviewStyles = themedStyleSheet(() => ({
     justifyContent: 'center',
     borderRadius: 6,
     borderCurve: 'circular'
-  },
-  titleBlock: {
-    flex: 1,
-    minWidth: 0
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: typography.titleSize,
-    fontWeight: '600'
   },
   meta: {
     marginTop: 2,

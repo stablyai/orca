@@ -12,6 +12,7 @@ import type {
 } from '../worktree-operation-options'
 import { gitExecOptions } from '../worktree-operation-options'
 import { removeWorktree } from '../removal/worktree-removal'
+import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 
 export async function addSparseWorktree(
   repoPath: string,
@@ -49,6 +50,7 @@ export async function addSparseWorktree(
         admissionClass: 'checkout'
       })
     )
+    invalidateSparseCheckoutState(repoPath, worktreePath)
     await gitExecFileAsync([...checkoutWorkersArgs, ...longPathArgs, 'checkout', branch], {
       ...gitExecOptions(worktreePath, options),
       admissionClass: 'checkout'

@@ -1,12 +1,14 @@
-import { Circle, House, Laptop, Pause, Server, Unplug } from 'lucide-react'
+import { Circle, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import { useBotHomeStatus } from './use-bot-home-status'
+import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useBotHostDown } from '@/lib/bot-host-views'
+import { useBotPairedServerAsk } from '@/lib/bot-catalog'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
@@ -23,19 +25,24 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from './BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
-import { BotHoverLatestLine, useBotRowLine } from './BotRowActivityLine'
+import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
 import { useBotHostLabel } from './use-bot-host-label'
+import { BotHoverShareLine, useBotShareLine } from './sharing/BotShareMark'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** Shared row facts. The collapsed preview reads them only while the card is open. */
 export function useBotRowDetails(bot: Bot, home: FolderWorkspace) {
   const workspaceId = folderWorkspaceKey(home.id)
-  const status = foldBotStatus(useWorktreeActivityStatus(workspaceId), bot.paused)
+  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId), bot.paused)
+  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
+  const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
-  const offline = useBotHostOffline(bot.hostId)
+  const down = useBotHostDown(bot.hostId)
+  const offline = down !== null
   const description = useBotSoulDescription({ bot, folderPath: home.folderPath })
   const { line, limit, now } = useBotRowLine(bot, home)
-  return { workspaceId, status, hostLabel, offline, description, line, limit, now }
+  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
 }
 
 export function BotHoverDetails({
@@ -49,22 +56,35 @@ export function BotHoverDetails({
   showHostOnFocus: boolean
   onOpenHome: () => void
 }): React.JSX.Element {
-  const { workspaceId, status, hostLabel, offline, description, line, now } = details
+  const { workspaceId, status, hostLabel, down, description, line, now } = details
   const t = useTranslate()
-  const current = useWorktreeAgentRows(workspaceId).find((row) => row.state === 'working')
+  const shareLine = useBotShareLine(bot)
+  const others = useBotOthersWorkScope(bot)
+  const current = useWorktreeAgentRows(workspaceId).find(
+    (row) => row.state === 'working' && !others.hasPane(row.paneKey)
+  )
   const action = current
     ? formatAgentToolPreview(current.entry, current.state) || getAgentRowPrimaryText(current.entry)
     : ''
   const liveStatus = status === 'permission' ? status : action ? 'working' : status
   const homeLabel = t('bots.hover.openHome', 'Open {{name}}’s Home', { name: bot.name })
-  const state = offline
-    ? t('bots.row.disconnected', 'Disconnected')
+  const state = down
+    ? botHostDownText(t, down)
     : bot.paused
       ? t('bots.row.paused', 'Paused')
       : liveStatus === 'active'
         ? t('bots.row.idle', 'Idle')
         : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
-  const StatusIcon = offline ? Unplug : bot.paused ? Pause : liveStatus === 'active' ? Circle : null
+  const StatusIcon =
+    down === 'connecting'
+      ? Loader2
+      : down
+        ? Unplug
+        : bot.paused
+          ? Pause
+          : liveStatus === 'active'
+            ? Circle
+            : null
   return (
     <div className="flex flex-col">
       <div className="flex items-start gap-2.5">
@@ -92,7 +112,15 @@ export function BotHoverDetails({
               <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
                 {StatusIcon ? (
                   <span className="flex size-3 shrink-0 items-center justify-center" aria-hidden>
-                    <StatusIcon className={StatusIcon === Circle ? 'size-2' : 'size-3'} />
+                    <StatusIcon
+                      className={
+                        StatusIcon === Circle
+                          ? 'size-2'
+                          : StatusIcon === Loader2
+                            ? 'size-3 animate-spin'
+                            : 'size-3'
+                      }
+                    />
                   </span>
                 ) : (
                   <StatusIndicator status={liveStatus} showTooltip={false} aria-hidden />
@@ -124,9 +152,12 @@ export function BotHoverDetails({
           <TooltipContent side="top">{homeLabel}</TooltipContent>
         </Tooltip>
       </div>
+      {shareLine ? <BotHoverShareLine line={shareLine} /> : null}
       {/* Needs you names its asks below, so the bare count line would repeat it. */}
-      {line?.kind === 'needYouElsewhere' ? null : <BotHoverLatestLine line={line} now={now} />}
-      {offline || bot.paused ? null : <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />}
+      {line?.kind === 'needYouElsewhere' ? null : (
+        <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
+      )}
+      {down || bot.paused ? null : <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />}
     </div>
   )
 }
@@ -141,9 +172,11 @@ function BotHoverHostIcon({
   showOnFocus: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // A teammate's agent runs on its owner's computer.
+  const shared = useSharedBotHostOf(hostId) !== null
   // A paired browser's local runtime is the server running Orca.
   const paired = hostId === LOCAL_EXECUTION_HOST_ID && isPairedWebClientWindow()
-  const Icon = hostId === LOCAL_EXECUTION_HOST_ID && !paired ? Laptop : Server
+  const Icon = shared || (hostId === LOCAL_EXECUTION_HOST_ID && !paired) ? Laptop : Server
   const label = useAppStore((state) => {
     if (hostLabel) {
       return hostLabel

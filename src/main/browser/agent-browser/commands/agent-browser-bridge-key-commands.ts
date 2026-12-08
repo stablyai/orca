@@ -3,6 +3,7 @@ import type {
   BrowserTypeResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
 import { BrowserError } from '../../browser-error'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import {
@@ -60,6 +61,26 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
         // The helper inserts printable text without key events, which key-driven editors ignore.
         await this.pressKeysInPage(sessionName, target, typedInputSteps(input))
         return { typed: true }
+      },
+      { ensureSession: false, requireScopedTarget: true }
+    )
+  }
+
+  async keyboardInsertText(
+    text: string,
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<unknown> {
+    await assertClipboardTextWriteWithinLimitWithYield(text)
+    return this.enqueuePageAction(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        // Insert text directly over CDP in-process (chunked for large pastes) instead of spawning an external agent-browser CLI.
+        if (text.length > 0) {
+          await this.pressKeysInPage(sessionName, target, iterateBrowserTextInsertionChunks(text))
+        }
+        return { inserted: true }
       },
       { ensureSession: false, requireScopedTarget: true }
     )

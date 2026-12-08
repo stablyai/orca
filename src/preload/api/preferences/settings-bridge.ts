@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
@@ -15,6 +16,9 @@ export const settingsApi = {
   getSync: () => ipcRenderer.sendSync('settings:get-sync'),
 
   set: (args: Record<string, unknown>) => ipcRenderer.invoke('settings:set', args),
+
+  setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
+    ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),

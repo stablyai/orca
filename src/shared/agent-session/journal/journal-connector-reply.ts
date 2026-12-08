@@ -12,7 +12,10 @@ export const JOURNAL_CONNECTOR_REPLY_OUTCOMES = [
   'withdrawn',
   'cleared',
   'not_found',
-  'unattributed'
+  'unattributed',
+  // Taken back by a person's Stop while it waited behind the turn the Stop stopped: that turn's own
+  // Stopped notice covers it. Only to a cloud listing replies.stopCovered.
+  'stop_covered'
 ] as const
 export type JournalConnectorReplyOutcome = (typeof JOURNAL_CONNECTOR_REPLY_OUTCOMES)[number]
 
@@ -22,8 +25,9 @@ export const JOURNAL_CONNECTOR_REPLY_PROSE_BYTES = 32 * 1024
 
 export type JournalConnectorReplyKey = { account: string; deliveryId: string }
 
-/** Only Slack's conversations are answered through the outbox; the others keep their turn's end. */
-export const answersThroughOutbox = (source: string): boolean => source === 'slack'
+/** Slack and Discord conversations are answered through the outbox; others keep their turn's end. */
+export const answersThroughOutbox = (source: string): boolean =>
+  source === 'slack' || source === 'discord'
 
 /** Who may still settle a row (Phase 1): a cut a continuation is owed, and the committed
  *  continuation message that claimed it. A restart cut names a turn or a send; a usage-limit cut

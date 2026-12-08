@@ -16,6 +16,7 @@ import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
 import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
+import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
 
 // Bracketed paste keeps prompt insertion atomic; callers separately choose whether to submit with Enter.
 
@@ -142,7 +143,8 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
     content,
     submit: submit === true,
     agent,
-    inputKind: 'launch'
+    inputKind: 'launch',
+    beforePaste: args.beforePaste
   })
 }
 
@@ -172,19 +174,22 @@ async function sendBracketedPasteToAgent(args: {
   submit: boolean
   agent?: TuiAgent
   inputKind: TerminalInputKind
-  beforePaste?: () => boolean
+  beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
-  const { ptyId, content, submit, agent } = args
-  const { inputKind } = args
+  const { ptyId, agent, inputKind } = args
   const submitRetryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
     return await runTerminalPtyInputTransaction(ptyId, async () => {
-      if (args.beforePaste?.() === false) {
+      if ((await args.beforePaste?.()) === false) {
         return false
       }
-      const pasted = await sendAgentDraftPasteContentNow(ptyId, content, inputKind)
-      if (!pasted || !submit) {
+      const evaluated = await evaluateLaunchDraftBeforePaste(args)
+      if (!evaluated.allowed) {
+        return false
+      }
+      const pasted = await sendAgentDraftPasteContentNow(ptyId, evaluated.text, inputKind)
+      if (!pasted || !evaluated.submit) {
         return pasted
       }
 
@@ -192,11 +197,17 @@ async function sendBracketedPasteToAgent(args: {
       await new Promise<void>((resolve) =>
         window.setTimeout(resolve, AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS)
       )
+      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+        return pasted
+      }
       const submitted = await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
         await new Promise<void>((resolve) => window.setTimeout(resolve, submitRetryDelayMs))
+        if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
+          return submitted
+        }
         try {
           await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
         } catch {

@@ -122,8 +122,12 @@ const HOSTED_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_
 
 async function connectedHost(route: ProviderHostRoute): Promise<DaemonClient | null> {
   try {
-    // A host still starting must not hold a chat past its bootstrap deadline; launch here instead.
-    const client = await withTimeout(route.getClient(), 1_000, null)
+    // Allow cold lazy relay startup to finish while staying well within the bootstrap budget.
+    const client = await withTimeout(
+      route.getClient(),
+      Math.min(5_000, Math.max(1_000, HOSTED_START_BUDGET_MS)),
+      null
+    )
     if (!client) {
       return null
     }

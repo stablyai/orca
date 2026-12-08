@@ -1,9 +1,11 @@
 // Writes a tidy-up's draft or ops: checked against the MEMORY.md the run read, then written onto the
 // files as they are now, memory/ first, so a line MEMORY.md loses is always kept somewhere.
+import { dirname, join } from 'node:path'
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import type { BotMemoryChange, BotMemoryLine } from '../../shared/bot-memory-lines'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from './bot-home'
+import { withLimit } from './bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { checkTidyUpOps, TIDY_UP_KEEP_SKIP } from './bot-memory-ops'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
@@ -13,10 +15,11 @@ import {
   checkTidyUpDraft,
   tidyUpChangeFor,
   tidyUpDraft,
+  tidyUpFileLines,
+  tidyUpFileText,
   type TidyUpPlan,
   TidyUpRefused,
-  tidyUpSummaryOf,
-  writeTidyUpFiles
+  tidyUpSummaryOf
 } from './bot-memory-tidy-up-draft'
 
 const looksSecret = ({ line, after }: BotMemoryLine): boolean =>
@@ -29,10 +32,18 @@ type ApplyDeps = {
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
 }
 type Applied = { error: string; alerted: false } | (TidyUpApplied & { opsFailed?: string })
+const SALVAGE_RECORD_LIMIT_MS = 10_000
 
 export async function applyTidyUpDraft(
   deps: ApplyDeps,
-  run: { botId: string; folder: string; memory: string; reply: string; today: string }
+  run: {
+    botId: string
+    folder: string
+    memory: string
+    reply: string
+    today: string
+    signal?: AbortSignal
+  }
 ): Promise<Applied> {
   const draft = tidyUpDraft(run.reply)
   const checked = draft
@@ -55,6 +66,7 @@ export async function applyTidyUpOps(
     today: string
     migration: TidyUpPlan | null
     exempt?: (text: string) => boolean
+    signal?: AbortSignal
   }
 ): Promise<Applied> {
   const ops = parseTidyUpOps(run.reply)
@@ -104,14 +116,15 @@ function joinedPlans(first: TidyUpPlan | null, then: TidyUpPlan | null): TidyUpP
 
 async function applyTidyUpPlan(
   deps: ApplyDeps,
-  run: { botId: string; folder: string; today: string },
+  run: { botId: string; folder: string; today: string; signal?: AbortSignal },
   plan: TidyUpPlan,
   migration: TidyUpPlan | null = null
 ): Promise<Applied> {
-  const { botId, folder, today } = run
+  const { botId, folder, today, signal } = run
   let asked: BotMemoryChange = { added: [], removed: [] }
   const written = new Map<string, number>()
   try {
+    signal?.throwIfAborted()
     const made = await deps.memory.change(
       botId,
       folder,
@@ -123,14 +136,18 @@ async function applyTidyUpPlan(
         if (plan.groups && willMake.removed.some(looksSecret)) {
           throw new TidyUpRefused(TIDY_UP_FAILURES.changed)
         }
-        await writeTidyUpFiles(deps.fs, folder, plan, willMake, today, written)
-      }
+        await writeTidyUpFiles(deps.fs, folder, plan, willMake, today, written, signal)
+      },
+      signal
     )
     if (migration) {
       await recordMoved(deps, run, migration, made)
     }
     return tidyUpSummaryOf(plan, asked, made, written)
   } catch (error) {
+    if (signal?.aborted) {
+      return { error: TIDY_UP_FAILURES.timedOut, alerted: false }
+    }
     if (error instanceof TidyUpRefused) {
       return { error: error.message, alerted: false }
     }
@@ -143,18 +160,58 @@ async function applyTidyUpPlan(
  *  record that fails leaves those lines unoffered, never the tidy-up undone. */
 async function recordMoved(
   deps: ApplyDeps,
-  run: { botId: string; today: string },
+  run: { botId: string; today: string; signal?: AbortSignal },
   migration: TidyUpPlan,
   made: BotMemoryChange
 ): Promise<void> {
   const moved = new Set(migration.change.removed.map(({ line }) => line.trimEnd()))
   const lines = made.removed.map(({ line }) => line.trimEnd()).filter((line) => moved.has(line))
-  if (lines.length === 0 || !deps.salvage) {
+  if (lines.length === 0 || !deps.salvage || run.signal?.aborted) {
     return
   }
   try {
-    await deps.salvage.recordMoved(run.botId, run.today.slice(0, 7), lines, Date.now())
+    const writing = deps.salvage.recordMoved(run.botId, run.today.slice(0, 7), lines, Date.now())
+    if ((await withLimit(writing, SALVAGE_RECORD_LIMIT_MS)) === 'timed_out') {
+      console.warn('[bots] salvage timed out recording moved lines')
+    }
   } catch (error) {
     console.warn('[bots] salvage could not record moved lines', error)
+  }
+}
+
+/** Each memory/ file with its new lines, guarded like MEMORY.md's own writes: an unreadable or
+ *  changing file is never written over, and a retry adds nothing twice. Adds to `written` each
+ *  file's lines it really added, headings aside. */
+async function writeTidyUpFiles(
+  fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>,
+  folder: string,
+  plan: TidyUpPlan,
+  made: BotMemoryChange,
+  today: string,
+  written: Map<string, number>,
+  signal?: AbortSignal
+): Promise<void> {
+  const files = tidyUpFileLines(plan, made.removed, today)
+  for (const [name, lines] of files) {
+    signal?.throwIfAborted()
+    const path = join(folder, 'memory', `${name}.md`)
+    await fs.makeDirectory(dirname(path))
+    signal?.throwIfAborted()
+    const before = await fs.readText(path)
+    signal?.throwIfAborted()
+    const next = tidyUpFileText(name, before, lines)
+    if (next === null) {
+      continue
+    }
+    const had = new Set((before ?? '').split(/\r?\n/).map((line) => line.trim()))
+    const adding = lines.filter((line) => !line.startsWith('# ') && !had.has(line.trim()))
+    const wrote =
+      before === null
+        ? await fs.writeText(path, next, { exclusive: true })
+        : await fs.replaceText(path, before, next)
+    if (!wrote) {
+      throw new Error(`memory/${name}.md changed or could not be read`)
+    }
+    written.set(name, (written.get(name) ?? 0) + adding.length)
   }
 }

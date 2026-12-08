@@ -4,10 +4,12 @@ import {
   computerUsePressKeyValidationMessage
 } from '../../shared/computer/computer-use-key-spec'
 import {
+  getOptionalImageFormatFlag,
   getOptionalNonNegativeIntegerFlag,
   getOptionalNumberFlag,
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getFlagOrStdinPayload } from '../arguments/flag-or-stdin-payload'
@@ -55,10 +57,7 @@ function getComputerScreenshotFlags(flags: Map<string, string | boolean>): {
   screenshotScale?: number
   screenshotMaxEdge?: number
 } {
-  const format = getOptionalStringFlag(flags, 'screenshot-format')
-  if (format !== undefined && format !== 'png' && format !== 'jpeg') {
-    throw new RuntimeClientError('invalid_argument', '--screenshot-format must be png or jpeg')
-  }
+  const format = getOptionalImageFormatFlag(flags, 'screenshot-format')
   const scale = getOptionalNumberFlag(flags, 'screenshot-scale')
   if (scale !== undefined && !(scale > 0)) {
     throw new RuntimeClientError('invalid_argument', '--screenshot-scale must be greater than 0')
@@ -88,8 +87,7 @@ export function getComputerClickActionFlags(flags: Map<string, string | boolean>
   mouseButton?: string
   modifiers?: string
 } {
-  const rawModifiers = flags.get('modifiers')
-  const modifiers = typeof rawModifiers === 'string' ? rawModifiers : undefined
+  const modifiers = getOptionalStringFlagAllowingEmpty(flags, 'modifiers')
   const result = {
     elementIndex: getOptionalNonNegativeIntegerFlag(flags, 'element-index'),
     x: getOptionalNumberFlag(flags, 'x'),

@@ -7,7 +7,7 @@ import {
 
 export type MobileNativeChatVisualState =
   | { kind: 'loading' }
-  | { kind: 'ready'; html: string; revision: string }
+  | { kind: 'ready'; html: string; revision: string; hasLocalImages: boolean }
   | { kind: 'unavailable' }
 
 /** Automatic re-asks after a read that got no answer; the reader's tap starts a fresh round. */
@@ -33,16 +33,24 @@ export function useMobileNativeChatVisual(
 
   useEffect(() => {
     let disposed = false
-    void readMobileNativeChatVisual(source, file).then((read) => {
+    const abort = new AbortController()
+    void readMobileNativeChatVisual(source, file, abort.signal).then((read) => {
       if (disposed) {
         return
       }
       if (read.kind === 'ready') {
         // Same revision keeps the same state object, so the frame does not reload its document.
         setState((current) =>
-          current.kind === 'ready' && current.revision === read.revision
+          current.kind === 'ready' &&
+          current.revision === read.revision &&
+          current.hasLocalImages === read.hasLocalImages
             ? current
-            : { kind: 'ready', html: read.html, revision: read.revision }
+            : {
+                kind: 'ready',
+                html: read.html,
+                revision: read.revision,
+                hasLocalImages: read.hasLocalImages
+              }
         )
         return
       }
@@ -59,6 +67,7 @@ export function useMobileNativeChatVisual(
     })
     return () => {
       disposed = true
+      abort.abort()
     }
   }, [source, file, request])
 

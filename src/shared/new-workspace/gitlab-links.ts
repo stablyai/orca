@@ -5,6 +5,11 @@ import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 const GL_ITEM_PATH_RE = /\/(?:issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 const GL_ITEM_PATH_FULL_RE = /^\/(.+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 
+/** GitLab also serves an issue at /-/issues/incident/<iid>; rewrite it to the /-/issues/<iid> route. */
+export function toGitLabIssueRoutePath(pathname: string): string {
+  return pathname.replace(/\/-\/issues\/incident\/(?=\d)/, '/-/issues/')
+}
+
 export type ProjectSlug = {
   /** GitLab hostname, preserving self-hosted instances from pasted URLs. */
   host: string
@@ -38,7 +43,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
     return null
   }
 
-  const match = GL_ITEM_PATH_RE.exec(url.pathname)
+  const match = GL_ITEM_PATH_RE.exec(toGitLabIssueRoutePath(url.pathname))
   if (!match) {
     return null
   }
@@ -67,7 +72,7 @@ export function parseGitLabIssueOrMRLink(input: string): {
     return null
   }
 
-  const match = GL_ITEM_PATH_FULL_RE.exec(url.pathname)
+  const match = GL_ITEM_PATH_FULL_RE.exec(toGitLabIssueRoutePath(url.pathname))
   if (!match) {
     return null
   }

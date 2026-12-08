@@ -290,10 +290,12 @@ export function maxTimestamp(left: number | null, right: number | null): number 
   return Math.max(left, right)
 }
 
-export function compareWorktreePs(
-  left: RuntimeWorktreePsSummary,
-  right: RuntimeWorktreePsSummary
-): number {
+export type WorktreePsRank = Pick<
+  RuntimeWorktreePsSummary,
+  'isPinned' | 'unread' | 'hasHostSidebarActivity' | 'lastOutputAt' | 'liveTerminalCount' | 'path'
+>
+
+export function compareWorktreePs(left: WorktreePsRank, right: WorktreePsRank): number {
   if (left.isPinned !== right.isPinned) {
     return left.isPinned ? -1 : 1
   }

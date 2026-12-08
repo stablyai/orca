@@ -6,6 +6,7 @@ import {
   pluginPathFieldDoc,
   pluginFieldDoc,
   PLUGIN_PANEL_PATH_ICON_SINCE,
+  PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
   PLUGIN_PANEL_UI_SINCE,
   PLUGIN_SCHEMA_SINCE_V1,
   PLUGIN_SOURCE_MODULES_SINCE
@@ -16,6 +17,7 @@ import {
   PLUGIN_PANEL_PATH_ICON_STROKE_VIEW_BOX_MAX,
   pluginPanelPathIconSchema
 } from './plugin-panel-path-icon'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_PANEL_LIMIT = 64
 
@@ -102,13 +104,14 @@ export function canonicalPluginPanelIcon(name: string): PluginPanelIconName | nu
  *  component tree Orca draws with its own controls. */
 export const PLUGIN_PANEL_UI_KINDS = ['html', 'components'] as const
 export type PluginPanelUi = (typeof PLUGIN_PANEL_UI_KINDS)[number]
+/** What happens to a panel page while it is hidden; an enum so a later mode is additive. */
+export const PLUGIN_PANEL_WHEN_HIDDEN = ['close', 'keep'] as const
 const COMPONENTS_PANEL_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i
 
 /** A built-in icon name, or (format 2) one inline SVG path drawn in the theme color. */
-export const pluginPanelIconSchema = z.union([
-  z.enum(PLUGIN_PANEL_ICONS),
-  pluginPanelPathIconSchema
-])
+export const pluginPanelIconSchema = lazyZodSchema(() =>
+  z.union([z.enum(PLUGIN_PANEL_ICONS), pluginPanelPathIconSchema])
+)
 
 export const pluginPanelContributionSchema = z
   .object({
@@ -148,6 +151,16 @@ export const pluginPanelContributionSchema = z
           'How the panel draws its UI. `html` (default) shows `entry` as a web page in an isolated frame; `components` runs `entry` as a hidden module and Orca draws the component tree it returns with its own controls.',
           PLUGIN_PANEL_UI_SINCE,
           ['components']
+        )
+      ),
+    whenHidden: z
+      .enum(PLUGIN_PANEL_WHEN_HIDDEN)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice. In an isolated frame (the desktop default) a hidden page is expected to see `document.visibilityState` `hidden` and slower timers (not yet confirmed inside a plugin frame, so do not rely on it alone), so save what matters and pause polling and animation on `visibilitychange` to `hidden`; with isolated frames turned off, or in a browser client, there is no such signal, so save as you go. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about.',
+          PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
+          ['keep']
         )
       )
   })

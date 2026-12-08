@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { detectConflictOperation } from '../../source-control/mutations/git-conflict-operation'
+import {
+  detectConflictOperation,
+  readOperationInProgress
+} from '../../source-control/mutations/git-conflict-operation'
+import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
+import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -28,7 +33,7 @@ async function commitActionDiffRefs(
   execution: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<string[]> {
   const { stdout } = await gitExecFileAsync(
-    ['show', '--no-patch', '--format=%P', operationHead, '--'],
+    ['show', '--no-show-signature', '--no-patch', '--format=%P', operationHead, '--'],
     execution
   )
   const parents = stdout.trim().split(/\s+/).filter(Boolean)
@@ -127,15 +132,15 @@ export async function applyCommit(
   }
   return withCheckoutLock(worktreePath, async () => {
     const execution = gitOptionsForWorktree(worktreePath, options)
-    const inProgress = await detectConflictOperation(worktreePath, options)
-    if (inProgress !== 'unknown') {
+    const inProgress = await readOperationInProgress(worktreePath, options)
+    if (inProgress) {
       return {
         outcome: 'refused',
         message: `Finish or abort the ${inProgress} in progress before trying again.`
       }
     }
     const { stdout: parents } = await gitExecFileAsync(
-      ['show', '--no-patch', '--format=%P', commitId, '--'],
+      ['show', '--no-show-signature', '--no-patch', '--format=%P', commitId, '--'],
       execution
     )
     if (parents.trim().split(/\s+/).filter(Boolean).length > 1) {
@@ -199,7 +204,8 @@ export async function recoverSequencer(
   worktreePath: string,
   operation: GitCommitAction,
   action: 'abort' | 'continue',
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  request: GitAbortOperationRequest = {}
 ): Promise<GitCommitActionResult | void> {
   if (operation !== 'cherry-pick' && operation !== 'revert') {
     throw new Error('Expected cherry-pick or revert')
@@ -210,6 +216,14 @@ export async function recoverSequencer(
     )
     if (inProgress !== operation) {
       throw new Error(`There is no ${operation} in progress. Refresh Source Control and try again.`)
+    }
+    if (action === 'abort') {
+      await assertOperationRunIdentity(
+        worktreePath,
+        operation,
+        request.expectedRunIdentity,
+        options
+      )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
     return runWithGitReadCacheInvalidation(() =>

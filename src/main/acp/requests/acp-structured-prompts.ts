@@ -19,6 +19,8 @@ type OpenRequest = {
   /** Protocol cancellation can answer permissions immediately, even while a claim is saved. */
   permission: boolean
   signal: AbortSignal
+  /** The prompt whose end abandons this request on the agent's side. */
+  abandonedWithPrompt: string | undefined
   claimed: boolean
   /** Deferred withdrawal applies if the claimed answer fails to save. */
   withdrawing: boolean
@@ -76,6 +78,7 @@ export class AcpStructuredPrompts {
         presentation,
         permission: method === 'session/request_permission',
         signal: context.signal,
+        abandonedWithPrompt: lane.translator.abandoningPrompt(method, params),
         claimed: false,
         withdrawing: false,
         settle: (reply) => {
@@ -144,7 +147,19 @@ export class AcpStructuredPrompts {
 
   /** Cancel unclaimed requests; let claimed answers finish saving. */
   withdrawAll(): void {
+    this.withdrawWhere(() => true)
+  }
+
+  /** Cancel requests the agent abandoned when this prompt ended. */
+  withdrawPrompt(clientMessageId: string): void {
+    this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
+  }
+
+  private withdrawWhere(matches: (entry: OpenRequest) => boolean): void {
     for (const entry of this.open.values()) {
+      if (!matches(entry)) {
+        continue
+      }
       if (entry.claimed) {
         entry.withdrawing = true
       } else {

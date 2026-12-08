@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { RpcResponse } from '../../../runtime/rpc/core'
+import type { RpcAnyMethodDeclaration, RpcResponse } from '../../../runtime/rpc/core'
 import {
   assertLegacyRelayCliScope,
   resolveLegacyRelayCliCaller,
@@ -31,14 +31,11 @@ import {
   cappedInboxLimit,
   cappedWait,
   isExactLegacyRelayCliReplay,
+  legacyRelayCliDispatcherFor,
+  loadLegacyRelayOrchestrationMethods,
   runLegacyRelayCliCall
 } from './legacy-relay-cli-call-limits'
 import { formatLegacyRelayCliResult, isRecord } from './legacy-relay-cli-output'
-import {
-  legacyRelayCliDispatcher,
-  loadRpcMethods,
-  type RpcMethods
-} from './legacy-relay-cli-dispatcher'
 import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
 
 const METHODS: ReadonlySet<string> = new Set([
@@ -182,7 +179,7 @@ async function dispatchAsCaller(
   { runtime, caller, env, fingerprint, signal }: Invocation,
   call: LegacyRelayCliCall,
   requestId: string,
-  methods: RpcMethods
+  methods: readonly RpcAnyMethodDeclaration[]
 ): Promise<RpcResponse> {
   // Attach verified identity because the runtime no longer hosts this legacy terminal.
   const authority = runtime.registerOrchestrationCompatibilitySshAttachment(
@@ -200,7 +197,7 @@ async function dispatchAsCaller(
     const db = runtime.getOrchestrationDb()
     assertLegacyRelayCliScope(db, caller, call, deps.livePane, exactReplay)
     const launchToken = env.ORCA_AGENT_LAUNCH_TOKEN?.trim()
-    return await legacyRelayCliDispatcher(runtime, methods, METHODS).dispatch(
+    return await legacyRelayCliDispatcherFor(runtime, methods, METHODS).dispatch(
       {
         id: `legacy-relay-cli-${requestId}`,
         authToken: 'legacy-relay-cli',
@@ -273,7 +270,7 @@ async function serveCli(
   }
   const retryRequestId = retryRequestFlag(flags)
   // Before admit, so no wait separates the caller's admission from its dispatch.
-  const methods = await loadRpcMethods()
+  const methods = await loadLegacyRelayOrchestrationMethods()
   const invocation = admit(deps, env, signal, retryRequestId)
   const call = buildCall(command, flags, invocation.caller)
   const requestId = retryRequestId ?? randomUUID()
@@ -287,7 +284,7 @@ async function servePostOutput(
   signal: AbortSignal
 ): Promise<unknown> {
   const env = stringRecord(params.env)
-  const methods = await loadRpcMethods()
+  const methods = await loadLegacyRelayOrchestrationMethods()
   const invocation = admit(deps, env, signal)
   const { caller } = invocation
   const post = isRecord(params.postOutput) ? params.postOutput : {}

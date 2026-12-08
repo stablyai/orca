@@ -1,5 +1,6 @@
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+import { UPDATER_FAILURE_COPY } from '../../../../../shared/updater/updater-failure-copy'
 import { Button } from '../../ui/button'
 import { Progress } from '../../ui/progress'
 import { ProgressCardHeader } from '../progress-card/ProgressCard'
@@ -100,12 +101,14 @@ export function UpdateReadyToInstallContent({
   version,
   requiredByTeam,
   requiredByOrca,
+  automaticInstallHeld,
   onRestart,
   onClose
 }: {
   version: string
   requiredByTeam?: boolean
   requiredByOrca?: boolean
+  automaticInstallHeld?: boolean
   onRestart: () => void
   onClose: () => void
 }): React.JSX.Element {
@@ -135,6 +138,14 @@ export function UpdateReadyToInstallContent({
                 { value0: version }
               )}
       </p>
+      {automaticInstallHeld && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'updates.failure.automaticInstallTerminalBusy',
+            UPDATER_FAILURE_COPY.automaticInstallTerminalBusy
+          )}
+        </p>
+      )}
       <Button variant="default" size="sm" onClick={onRestart} className="w-full">
         {t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
       </Button>

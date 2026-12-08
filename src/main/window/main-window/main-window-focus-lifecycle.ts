@@ -1,22 +1,8 @@
 import { ipcMain, type BrowserWindow } from 'electron'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
-import {
-  plainTextContextMenuTargetChannel,
-  richMarkdownContextMenuTargetChannel,
-  type RichMarkdownContextMenuTableTarget
-} from '../../../shared/editor/markdown/rich-markdown-context-menu'
-import {
-  DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES,
-  DEFAULT_RENDERER_RECOVERY_WINDOW_MS,
-  RendererRecoveryCircuitBreaker
-} from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
+import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
-import {
-  buildEditableContextMenuTemplate,
-  matchingRichMarkdownContextMenuTableTarget,
-  parseRichMarkdownContextMenuTableTarget
-} from '../editing/editable-context-menu'
-import { createEditableContextMenuPopup } from '../editing/editable-context-menu-popup'
+import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
 import { browserRouteWebContentsRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
 import {
@@ -24,9 +10,10 @@ import {
   retireBrowserClientPageRenderer
 } from '../../browser/client-pages/renderer/browser-client-page-renderer-runtime'
 import { registerRendererDocumentNavigation } from '../security/renderer-document-navigation'
-import { createRendererRecoveryReloadWatchdog } from '../renderer-recovery/renderer-recovery-reload-watchdog'
+import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -99,68 +86,22 @@ export function installMainWindowFocusLifecycle(args: {
   }
   ipcMain.on(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
 
-  let pendingRichMarkdownContextMenuTableTarget: RichMarkdownContextMenuTableTarget | null = null
-  const onRichMarkdownContextMenuTarget = (event: Electron.IpcMainEvent, value: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    pendingRichMarkdownContextMenuTableTarget = parseRichMarkdownContextMenuTableTarget(value)
-  }
-  ipcMain.on(richMarkdownContextMenuTargetChannel, onRichMarkdownContextMenuTarget)
-  // Renderer sends this on the same frame pipe immediately before the next Chromium context menu.
-  let pendingPlainTextContextMenuTarget = false
-  const onPlainTextContextMenuTarget = (event: Electron.IpcMainEvent): void => {
-    if (event.sender === rendererWebContents) {
-      pendingPlainTextContextMenuTarget = true
-    }
-  }
-  ipcMain.on(plainTextContextMenuTargetChannel, onPlainTextContextMenuTarget)
-  const editableContextMenuPopup = createEditableContextMenuPopup(mainWindow, rendererWebContents)
-  const onMainContextMenu = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
-    const tableTarget = matchingRichMarkdownContextMenuTableTarget(
-      params,
-      pendingRichMarkdownContextMenuTableTarget
-    )
-    const plainText = pendingPlainTextContextMenuTarget
-    pendingRichMarkdownContextMenuTableTarget = null
-    pendingPlainTextContextMenuTarget = false
-    const template = buildEditableContextMenuTemplate(params, rendererWebContents, {
-      tableTarget,
-      plainText
-    })
-    if (template.length === 0 || mainWindow.isDestroyed()) {
-      return
-    }
-    // Context menu may precede focus mirroring; trust Electron's editable params.
-    editableContextMenuPopup.open(template, params)
-  }
-  rendererWebContents.on('context-menu', onMainContextMenu)
+  const editableContextMenu = installLazyEditableContextMenu(mainWindow, rendererWebContents)
 
   // Dead renderers cannot clear focus mirrors; reset carve-outs so later lifecycles retain app shortcuts.
-  const resetMarkdownEditorFocus = (): void => {
-    editableContextMenuPopup.close()
+  const resetAllFocus = (): void => {
+    editableContextMenu.reset()
     markdownEditorFocused = false
-    pendingRichMarkdownContextMenuTableTarget = null
-    pendingPlainTextContextMenuTarget = false
-  }
-  const resetTerminalInputFocus = (): void => {
     terminalInputFocused = false
-  }
-  const resetFloatingTerminalInputFocus = (): void => {
     floatingTerminalInputFocused = false
     floatingPanelFocused = false
-  }
-  const resetShortcutRecorderFocus = (): void => {
     shortcutRecorderFocused = false
   }
   let rendererProcessGone = false
   registerRendererDocumentNavigation(rendererWebContents, () => {
     const frame = rendererWebContents.mainFrame
     retireBrowserClientPageRenderer(rendererWebContents)
-    resetMarkdownEditorFocus()
-    resetTerminalInputFocus()
-    resetFloatingTerminalInputFocus()
-    resetShortcutRecorderFocus()
+    resetAllFocus()
     return () => {
       if (
         rendererProcessGone ||
@@ -174,9 +115,9 @@ export function installMainWindowFocusLifecycle(args: {
   })
   let rendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null
   // Bound deterministic renderer crash loops with a rolling recovery breaker.
-  const rendererRecoveryCircuitBreaker = new RendererRecoveryCircuitBreaker({
-    windowMs: DEFAULT_RENDERER_RECOVERY_WINDOW_MS,
-    maxRecoveries: DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES
+  const rendererRecoveryCircuitBreaker = new RecoveryCircuitBreaker.RendererRecoveryCircuitBreaker({
+    windowMs: RecoveryCircuitBreaker.DEFAULT_RENDERER_RECOVERY_WINDOW_MS,
+    maxRecoveries: RecoveryCircuitBreaker.DEFAULT_RENDERER_RECOVERY_MAX_RECOVERIES
   })
   const launchFailureBackoff = createRendererLaunchFailureBackoff()
   const lowCommitOomGate = createLowCommitOomRecoveryGate()
@@ -187,7 +128,7 @@ export function installMainWindowFocusLifecycle(args: {
     }
   }
   // A live blank load emits no failure and no renderer death; only the watchdog detects this stall.
-  const recoveryReloadWatchdog = createRendererRecoveryReloadWatchdog({
+  const recoveryReloadWatchdog = createLazyRendererRecoveryReloadWatchdog({
     isRecoveryPending: () => rendererRecoveryTimer !== null,
     isWindowClosing,
     mainWindow,
@@ -195,6 +136,8 @@ export function installMainWindowFocusLifecycle(args: {
     reloadMainWindow,
     rendererWebContentsId
   })
+  let recoveryEpoch = 0
+  let disposed = false
   const scheduleRendererRecovery = (details: Electron.RenderProcessGoneDetails): void => {
     if (
       rendererRecoveryTimer ||
@@ -207,6 +150,9 @@ export function installMainWindowFocusLifecycle(args: {
     ) {
       return
     }
+    const epoch = ++recoveryEpoch
+    // Preload during the recovery delay so the watchdog is ready before the timer fires.
+    const watchdogReady = recoveryReloadWatchdog.load()
     const launchFailed = details.reason === 'launch-failed'
     const launchRetryDelayMs = launchFailed ? launchFailureBackoff.nextDelayMs() : null
     const goneAt = Date.now()
@@ -214,48 +160,56 @@ export function installMainWindowFocusLifecycle(args: {
     const lowCommit = lowCommitOomGate.assess(details, goneAt)
     rendererRecoveryTimer = setTimeout(() => {
       rendererRecoveryTimer = null
-      if (
-        isWindowClosing() ||
-        opts?.getIsQuitting?.() ||
-        opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) === false ||
-        mainWindow.isDestroyed()
-      ) {
-        return
-      }
-      lowCommitOomGate.recordRecoveredDeath(details, goneAt)
-      if (lowCommit) {
-        // Reload would OOM again on the starved host; the user must free commit.
-        recoveryReloadWatchdog.escalate(
-          {
-            details,
-            recentRecoveryCount: rendererRecoveryCircuitBreaker.recentRecoveryCount(Date.now())
-          },
-          'low-commit',
-          lowCommit
+      void watchdogReady
+        .then((watchdog) => {
+          if (
+            disposed ||
+            recoveryEpoch !== epoch ||
+            isWindowClosing() ||
+            opts?.getIsQuitting?.() ||
+            opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) === false ||
+            mainWindow.isDestroyed()
+          ) {
+            return
+          }
+          lowCommitOomGate.recordRecoveredDeath(details, goneAt)
+          if (lowCommit) {
+            // Reload would OOM again on the starved host; the user must free commit.
+            watchdog.escalate(
+              {
+                details,
+                recentRecoveryCount: rendererRecoveryCircuitBreaker.recentRecoveryCount(Date.now())
+              },
+              'low-commit',
+              lowCommit
+            )
+            return
+          }
+          // Spawn refusal needs its own bounded backoff, independent of crash-loop accounting.
+          if (launchFailed) {
+            const subject = { details, recentRecoveryCount: launchFailureBackoff.attempts() }
+            if (launchRetryDelayMs === null) {
+              watchdog.escalate(subject, 'launch-failed')
+            } else {
+              watchdog.issue(details, subject.recentRecoveryCount)
+            }
+            return
+          }
+          const recovery = rendererRecoveryCircuitBreaker.registerRecoveryAttempt(Date.now())
+          if (!recovery.allowed) {
+            // Stop repeated crashes through the one-prompt watchdog; it also watches manual retry so another stall cannot strand a blank window.
+            watchdog.escalate(
+              { details, recentRecoveryCount: recovery.recentRecoveryCount },
+              'crash-loop'
+            )
+            return
+          }
+          // Transient renderer/Network Service loss can blank Chromium; reload the document to recover.
+          watchdog.issue(details, recovery.recentRecoveryCount)
+        })
+        .catch((error: unknown) =>
+          console.error('[window] Failed to load renderer recovery watchdog:', error)
         )
-        return
-      }
-      // Spawn refusal needs its own bounded backoff, independent of crash-loop accounting.
-      if (launchFailed) {
-        const subject = { details, recentRecoveryCount: launchFailureBackoff.attempts() }
-        if (launchRetryDelayMs === null) {
-          recoveryReloadWatchdog.escalate(subject, 'launch-failed')
-        } else {
-          recoveryReloadWatchdog.issue(details, subject.recentRecoveryCount)
-        }
-        return
-      }
-      const recovery = rendererRecoveryCircuitBreaker.registerRecoveryAttempt(Date.now())
-      if (!recovery.allowed) {
-        // Stop repeated crashes through the one-prompt watchdog; it also watches manual retry so another stall cannot strand a blank window.
-        recoveryReloadWatchdog.escalate(
-          { details, recentRecoveryCount: recovery.recentRecoveryCount },
-          'crash-loop'
-        )
-        return
-      }
-      // Transient renderer/Network Service loss can blank Chromium; reload the document to recover.
-      recoveryReloadWatchdog.issue(details, recovery.recentRecoveryCount)
     }, launchRetryDelayMs ?? 250)
   }
   const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
@@ -264,10 +218,9 @@ export function installMainWindowFocusLifecycle(args: {
     rendererProcessGone = true
     retireBrowserClientPageRenderer(rendererWebContents)
     browserRouteWebContentsRegistry.retireRenderer(rendererWebContentsId)
-    resetMarkdownEditorFocus()
-    resetTerminalInputFocus()
-    resetFloatingTerminalInputFocus()
-    resetShortcutRecorderFocus()
+    resetAllFocus()
+    // Why: the dead renderer can no longer correct the count; the reload sends it again.
+    setUnreadDockBadgeCount(0)
     // macOS reports close teardown as renderer killed/SIGKILL; do not treat window-close noise as a crash.
     if (!isWindowClosing()) {
       // Let the recorder classify crashes so expected-teardown evidence remains reachable.
@@ -280,13 +233,11 @@ export function installMainWindowFocusLifecycle(args: {
   })
   rendererWebContents.on('destroyed', () => {
     retireBrowserClientPageRenderer(rendererWebContents)
-    resetMarkdownEditorFocus()
-    resetTerminalInputFocus()
-    resetFloatingTerminalInputFocus()
-    resetShortcutRecorderFocus()
+    resetAllFocus()
   })
   rendererWebContents.on('did-finish-load', () => {
     rendererProcessGone = false
+    recoveryEpoch += 1
     attachBrowserClientPageRenderer(rendererWebContents)
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
@@ -294,18 +245,16 @@ export function installMainWindowFocusLifecycle(args: {
   })
 
   const dispose = (): void => {
-    resetMarkdownEditorFocus()
-    resetTerminalInputFocus()
-    resetFloatingTerminalInputFocus()
-    resetShortcutRecorderFocus()
+    disposed = true
+    recoveryEpoch += 1
+    resetAllFocus()
     clearRendererRecoveryTimer()
     recoveryReloadWatchdog.clear()
+    editableContextMenu.dispose()
     ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
     ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
     ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
     ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
-    ipcMain.removeListener(richMarkdownContextMenuTargetChannel, onRichMarkdownContextMenuTarget)
-    ipcMain.removeListener(plainTextContextMenuTargetChannel, onPlainTextContextMenuTarget)
   }
   return {
     dispose,

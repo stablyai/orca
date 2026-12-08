@@ -50,6 +50,7 @@ export default function WorkspaceRunTargetCombobox({
    */
   onSelectOrcaCloud?: () => void
   onAddWslDistro?: (distro: WslHostDistro) => void
+  onManageHosts?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [connectingHosts, setConnectingHosts] = useState<ReadonlySet<ExecutionHostId>>(

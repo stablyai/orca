@@ -1,0 +1,275 @@
+import { tmpdir } from 'node:os'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
+import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
+import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
+import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+
+const SESSION = 'ses_opencode_wakeup'
+let cleanup = async () => {}
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await cleanup()
+  cleanup = async () => {}
+})
+
+describe('OpenCode reactive wakeups', () => {
+  it('opens, settles, notifies, and survives reopen history catch-up without phantom turns', async () => {
+    const spec = acpLaunchSpecFor('opencode')!
+    const agents: AcpScriptedAgent[] = []
+    const warnings: unknown[] = []
+    const completions: string[] = []
+    let onLoad = () => {}
+    let host: StructuredAgentSessionHost | undefined
+    const warn = (message: string, details?: Record<string, unknown>) =>
+      details?.scope === 'acp-history-catch-up' && warnings.push({ message, details })
+    const launch = async (providerHandle?: unknown) => ({
+      spec,
+      command: spec.command,
+      prefixArgs: [],
+      args: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: [],
+      fullAccess: false,
+      resume: providerHandle
+        ? {
+            sessionId: SESSION,
+            key: `acp:opencode:${SESSION}`,
+            mayBeUnsaved: async () => false,
+            lossKeys: []
+          }
+        : null
+    })
+    const adapter = new AcpStructuredSessionAdapter({
+      spec,
+      resolveLaunch: ({ identity }) => launch(identity.providerHandle),
+      readLaunch: (identity) => launch(identity.providerHandle),
+      dataDirectory: tmpdir(),
+      readProcessStartTime: async () => 1,
+      stopGraceMs: 1,
+      logger: { warn, error: warn },
+      connect: (input, options) => {
+        const current = new AcpScriptedAgent()
+        agents.push(current)
+        current.on('initialize', (req) =>
+          current.reply(req, { protocolVersion: 1, agentCapabilities: { loadSession: true } })
+        )
+        current.on('session/new', (req) => current.reply(req, { sessionId: SESSION }))
+        current.on('session/load', (req) => {
+          onLoad()
+          current.reply(req, {})
+        })
+        return new FakeAcpChild(input, options, current)
+      },
+      onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+      onEvent: (event) => host?.handleAdapterEvent(event)
+    })
+    const registry = new StructuredAgentRegistry([
+      { definition: acpStructuredAgentDefinition(spec), adapter }
+    ])
+    const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
+    const rig = await createQueuedMessageTestRig({
+      attach: {
+        provider: 'opencode',
+        agent: 'opencode',
+        providerHandle: undefined,
+        accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } }
+      },
+      hostDeps: { agents: registry, adapter: router }
+    })
+    host = rig.host
+    const unsubscribe = host.subscribeTurnCompletions({
+      id: 'test-completions',
+      emit: (e) => e.type === 'completion' && completions.push(e.completion.outcome)
+    })
+    cleanup = async () => {
+      unsubscribe()
+      await router.closeAll()
+      await rig.dispose()
+      agents.forEach((a) => a.close())
+    }
+
+    const agent = () => agents.at(-1)!
+    const send = (body: Record<string, unknown>) =>
+      agent().notify('session/update', { sessionId: SESSION, update: body })
+    const chunk = (kind: 'agent' | 'user', messageId: string, text: string) =>
+      send({ sessionUpdate: `${kind}_message_chunk`, messageId, content: { type: 'text', text } })
+    const emitBgShell = (status: string) => {
+      send({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_bg_shell',
+        title: 'shell',
+        kind: 'execute',
+        status,
+        rawInput: { command: 'gh run watch', background: true }
+      })
+      send({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_bg_shell',
+        status: 'completed',
+        rawOutput: { metadata: { status: 'running', shellID: 'sh_1' } }
+      })
+    }
+    const wakeup = (id: string, text: string, advanceMs: number) => {
+      if (!advanceMs) {
+        chunk('agent', id, text)
+        return
+      }
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        chunk('agent', id, text)
+        vi.advanceTimersByTime(advanceMs)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+    const sendPrompt = async (text: string, agentIndex = agents.length - 1) => {
+      expect(await rig.send(text).result).toMatchObject({ ok: true })
+      const frames = () =>
+        (agents[agentIndex]?.frames ?? []).filter((f) => f.method === 'session/prompt')
+      await vi.waitFor(() => expect(frames()).toHaveLength(1))
+      return frames()[0]!
+    }
+    const items = async () => {
+      const res = await host!.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      expect(res.ok).toBe(true)
+      return res.ok ? res.page.items : []
+    }
+    const turns = async () => (await items()).flatMap((i) => readAgentJournalTurn(i.body) ?? [])
+
+    const prompt1 = await sendPrompt('Watch the CI run in the background.', 0)
+    emitBgShell('in_progress')
+    chunk('agent', 'msg_initial', 'Watching CI in the background.')
+    agent().reply(prompt1, { stopReason: 'end_turn' })
+    await eventually(() => expect(completions).toEqual(['success']))
+
+    for (const body of [
+      { sessionUpdate: 'session_info_update' },
+      { sessionUpdate: 'usage_update', used: 1000, size: 100000 },
+      { sessionUpdate: 'available_commands_update', availableCommands: [] }
+    ]) {
+      send(body)
+    }
+    for (const status of ['running', 'completed']) {
+      agent().notify('opencode/session/child_update', {
+        rootSessionId: SESSION,
+        childSessionId: 'ses_child_1',
+        parentSessionId: SESSION,
+        type: 'status',
+        status
+      })
+    }
+    await eventually(async () => expect(await turns()).toHaveLength(1))
+    expect(completions).toHaveLength(1)
+
+    wakeup('msg_shell_wakeup', 'CI passed on main.', 0)
+    await eventually(async () =>
+      expect(
+        (await turns()).some((t) => t.turnId.includes('agent%3A') && t.state === 'running')
+      ).toBe(true)
+    )
+    wakeup('msg_shell_wakeup', ' All checks green.', 20_000)
+    await eventually(() => expect(completions).toEqual(['success', 'success']))
+
+    wakeup('msg_auto_reply', 'scheduled-turn-test', 20_000)
+    await eventually(() => expect(completions).toEqual(['success', 'success', 'success']))
+
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    onLoad = () => {
+      chunk('user', 'msg_u1', 'Watch the CI run in the background.')
+      emitBgShell('pending')
+      for (const [kind, id, text] of [
+        ['agent', 'msg_initial', 'Watching CI in the background.'],
+        ['agent', 'msg_shell_wakeup', 'CI passed on main. All checks green.'],
+        ['agent', 'msg_shell_wakeup_2', 'Offline background follow-up 2.'],
+        ['user', 'msg_auto_1', 'Reply with scheduled-turn-test'],
+        ['agent', 'msg_auto_reply', 'scheduled-turn-test'],
+        ['agent', 'msg_auto_reply_2', 'Offline scheduled follow-up 2.'],
+        ['user', 'msg_auto_2', 'Missed scheduled prompt'],
+        ['agent', 'msg_auto_2_reply', 'Missed scheduled reply']
+      ] as const) {
+        chunk(kind, id, text)
+      }
+    }
+
+    const prompt2 = await sendPrompt('Follow-up after reopen.', 1)
+    agent().reply(prompt2, { stopReason: 'end_turn' })
+    const messageTexts = async () =>
+      (await items()).flatMap((i) =>
+        i.body.kind === 'message'
+          ? i.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : []))
+          : []
+      )
+    await eventually(async () => {
+      const settled = await turns()
+      expect(settled).toHaveLength(7)
+      expect(settled.every((t) => t.state === 'completed')).toBe(true)
+      const texts = await messageTexts()
+      for (const text of [
+        'Watching CI in the background.',
+        'CI passed on main. All checks green.',
+        'Offline background follow-up 2.',
+        'scheduled-turn-test',
+        'Offline scheduled follow-up 2.',
+        'Missed scheduled prompt',
+        'Missed scheduled reply'
+      ]) {
+        expect(texts.filter((t) => t === text)).toHaveLength(1)
+      }
+    })
+    // Reopen catch-up must not fire spurious turn completion notifications.
+    expect(completions).toEqual(['success', 'success', 'success', 'success'])
+
+    // Second disconnect + another offline background reply on the same turn must still catch up idempotently.
+    await host.releaseIdleSession(HOST_TEST_SESSION, true)
+    onLoad = () => {
+      chunk('user', 'msg_u1', 'Watch the CI run in the background.')
+      emitBgShell('pending')
+      for (const [kind, id, text] of [
+        ['agent', 'msg_initial', 'Watching CI in the background.'],
+        ['agent', 'msg_shell_wakeup', 'CI passed on main. All checks green.'],
+        ['agent', 'msg_shell_wakeup_2', 'Offline background follow-up 2.'],
+        ['agent', 'msg_shell_wakeup_3', 'Offline background follow-up 3.'],
+        ['user', 'msg_auto_1', 'Reply with scheduled-turn-test'],
+        ['agent', 'msg_auto_reply', 'scheduled-turn-test'],
+        ['agent', 'msg_auto_reply_2', 'Offline scheduled follow-up 2.'],
+        ['user', 'msg_auto_2', 'Missed scheduled prompt'],
+        ['agent', 'msg_auto_2_reply', 'Missed scheduled reply'],
+        ['user', 'msg_u2', 'Follow-up after reopen.']
+      ] as const) {
+        chunk(kind, id, text)
+      }
+    }
+
+    const prompt3 = await sendPrompt('Third turn after second reopen.', 2)
+    agent().reply(prompt3, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      const settled = await turns()
+      expect(settled).toHaveLength(9)
+      expect(settled.every((t) => t.state === 'completed')).toBe(true)
+      const texts = await messageTexts()
+      for (const text of [
+        'CI passed on main. All checks green.',
+        'Offline background follow-up 2.',
+        'Offline background follow-up 3.',
+        'scheduled-turn-test',
+        'Offline scheduled follow-up 2.',
+        'Missed scheduled prompt',
+        'Missed scheduled reply'
+      ]) {
+        expect(texts.filter((t) => t === text)).toHaveLength(1)
+      }
+    })
+    expect(warnings).toEqual([])
+  })
+})

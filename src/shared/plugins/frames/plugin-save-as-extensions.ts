@@ -78,6 +78,12 @@ export const PLUGIN_SAVE_AS_BLOCKED_EXTENSIONS: ReadonlySet<string> = new Set([
   'pyc',
   'pyo',
   'pyw',
+  'pyz',
+  'pyzw',
+  'theme',
+  'themepack',
+  'deskthemepack',
+  'msu',
   // Disk images: mounting them drops the downloaded-file mark from everything inside
   'iso',
   'img',

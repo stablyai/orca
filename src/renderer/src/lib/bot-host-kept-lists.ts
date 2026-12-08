@@ -6,6 +6,10 @@ import type { BotGroup } from '../../../shared/bots/bot-group'
 import type { BotListWaits } from '../../../shared/bots/bot-list-waits'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import {
+  sharedFolderWorkspaceId,
+  shareIdOfSharedHostId
+} from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import type { BotHostConnectorStatus } from './bot-catalog-snapshot'
 
 // One key per server, so a write carries one server and two windows never overwrite each other's servers.
@@ -81,6 +85,26 @@ function storage(): Storage | null {
   }
 }
 
+function normalizeSharedKeptList(hostId: ExecutionHostId, list: KeptBotHostList): KeptBotHostList {
+  const shareId = shareIdOfSharedHostId(hostId)
+  if (!shareId) {
+    return list
+  }
+  const bots = list.bots.map((bot) => {
+    const scoped = bot.folderWorkspaceId
+      ? sharedFolderWorkspaceId(shareId, bot.folderWorkspaceId)
+      : bot.folderWorkspaceId
+    return scoped === bot.folderWorkspaceId ? bot : { ...bot, folderWorkspaceId: scoped }
+  })
+  const homes = list.homes.map((home) => {
+    const scoped = sharedFolderWorkspaceId(shareId, home.id)
+    return scoped === home.id ? home : { ...home, id: scoped }
+  })
+  return bots.some((b, i) => b !== list.bots[i]) || homes.some((h, i) => h !== list.homes[i])
+    ? { ...list, bots, homes }
+    : list
+}
+
 function keptHost(hostId: ExecutionHostId): KeptHost | null {
   const cached = kept.get(hostId)
   if (cached) {
@@ -98,7 +122,7 @@ function keptHost(hostId: ExecutionHostId): KeptHost | null {
   try {
     const parsed = keptListSchema.safeParse(JSON.parse(raw))
     if (parsed.success) {
-      const entry = { list: parsed.data, saved: raw }
+      const entry = { list: normalizeSharedKeptList(hostId, parsed.data), saved: raw }
       kept.set(hostId, entry)
       return entry
     }

@@ -16,7 +16,6 @@ import {
   type AgentApiKeySummary
 } from '../../shared/agent-api-keys/agent-api-key-catalog'
 import { registerRedactedSecretValue } from '../../shared/observability/redactor'
-import { BOT_AGENT_SUCCESSORS, isBotRetiredAgent } from '../../shared/bots/bot-retired-agents'
 
 type StoredAgentApiKey = AgentApiKeySummary & { ciphertext: string }
 
@@ -59,20 +58,6 @@ function isStoredKey(key: unknown): key is StoredAgentApiKey {
   )
 }
 
-/** A key saved for an agent Orca dropped moves to the agent that now reads it (gemini's GEMINI_API_KEY
- *  to antigravity), so it is not filtered out at load and lost on the next save. */
-function migrateRetiredKeyAgent(key: unknown): unknown {
-  if (
-    typeof key !== 'object' ||
-    key === null ||
-    !('agent' in key) ||
-    !isBotRetiredAgent(key.agent)
-  ) {
-    return key
-  }
-  return { ...key, agent: BOT_AGENT_SUCCESSORS[key.agent] }
-}
-
 function summaryOf({ ciphertext: _ciphertext, ...summary }: StoredAgentApiKey): AgentApiKeySummary {
   return summary
 }
@@ -107,7 +92,7 @@ export class AgentApiKeyStore {
       ) {
         return (this.cached = {
           ...empty,
-          keys: parsed.keys.map(migrateRetiredKeyAgent).filter(isStoredKey)
+          keys: parsed.keys.filter(isStoredKey)
         })
       }
     } catch (error) {

@@ -1,9 +1,9 @@
 // oxfmt-ignore
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../restoring-sessions/workspace-session-write-rollback'
-import { clearReplacedPaneBinding } from './replaced-pane-binding'
+import { clearReplacedPaneBinding, replacedPaneBindingState } from './replaced-pane-binding'
 
 import type { PtyBindingSourceExpectation } from '../store'
 
@@ -50,6 +50,10 @@ import type {
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { bumpPtyBindingGeneration } from './pty-binding-generations'
+import { isSessionDomainDurable } from '../profile-writing/primary-state-write-runtime'
+import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
+
+const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
 type PtyBindingPersistenceOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -58,6 +62,7 @@ type PtyBindingPersistenceOperationsRuntime = Pick<
   | 'pendingWrite'
   | 'quitFlushStarted'
   | 'dirtyProfileStateDomains'
+  | 'durableSessionDomains'
   | 'state'
   | 'writeGeneration'
   | 'writeTimer'
@@ -115,22 +120,22 @@ export class PtyBindingPersistenceOperations {
     }
     return runtime.runDurableMutation(() => {
       const session = sessions.getWorkspaceSession(resolved)
-      const currentId =
-        session.terminalLayoutsByTabId[binding.tabId]?.ptyIdsByLeafId?.[binding.leafId]
-      if (!currentId) {
-        return { value: true, persist: 'if-dirty', writtenHostIds: [] }
-      }
-      if (currentId !== binding.ptyId) {
-        return { value: false, persist: false, writtenHostIds: [] }
+      const state = replacedPaneBindingState(session, binding)
+      if (state === 'unbound') {
+        const sessionDomain =
+          resolved === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
+        return {
+          value: true,
+          persist: isSessionDomainDurable(runtime, sessionDomain) ? false : 'if-dirty',
+          writtenHostIds: []
+        }
       }
       if (
-        fence &&
-        session.terminalPtyIncarnationsByPaneKey?.[makePaneKey(binding.tabId, binding.leafId)] !==
-          fence.incarnationId
+        state === 'taken' ||
+        (fence &&
+          session.terminalPtyIncarnationsByPaneKey?.[makePaneKey(binding.tabId, binding.leafId)] !==
+            fence.incarnationId)
       ) {
-        return { value: false, persist: false, writtenHostIds: [] }
-      }
-      if (!session.tabsByWorktree[binding.worktreeId]?.some((tab) => tab.id === binding.tabId)) {
         return { value: false, persist: false, writtenHostIds: [] }
       }
       const retired = clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId })
@@ -181,18 +186,20 @@ export class PtyBindingPersistenceOperations {
         const bindingWorktreeId = args.expectedSourceBinding?.worktreeId ?? args.worktreeId
         const session = sessions.getWorkspaceSession(resolvedHostId)
         const partitions = sessions
-          .getWorkspaceSessionHostIds()
+          .getAllWorkspaceSessionPartitionIds()
           .map((hostId) => ({ hostId, session: sessions.getWorkspaceSession(hostId) }))
         if (ptyBindingIsRefused(args, session, bindingWorktreeId, paneKey, partitions)) {
           outcome = 'refused'
           return { value: false, persist: false, writtenHostIds: [] }
         }
         reportPtyBindingPlacement(span, args, session, bindingWorktreeId)
+        const sessionDomain =
+          resolvedHostId === LOCAL_EXECUTION_HOST_ID ? LOCAL_SESSION_DOMAIN : HOST_SESSION_DOMAIN
         const verdict = evaluatePtyBindingFastLane(
           args,
           session,
           bindingWorktreeId,
-          !runtime.quitFlushStarted && runtime.lastDurableWriteGeneration >= runtime.writeGeneration
+          isSessionDomainDurable(runtime, sessionDomain)
         )
         span.setEligibility(verdict)
         if (verdict.eligible) {

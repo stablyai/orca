@@ -71,7 +71,7 @@ export function TaskPageJiraBoard({
   statusDirection = 'asc',
   statusOrder,
   updatingIssueKeys
-}: TaskPageJiraBoardProps): React.JSX.Element {
+}: TaskPageJiraBoardProps): React.JSX.Element | null {
   const t = useTranslate()
   const [draggingIssueRefKey, setDraggingIssueRefKey] = useState<string | null>(null)
   const [dragOverSectionKey, setDragOverSectionKey] = useState<string | null>(null)
@@ -149,8 +149,13 @@ export function TaskPageJiraBoard({
     void onMoveIssue(issue, section)
   }
 
+  // With no lanes the min height would only add a blank block under the empty state.
+  if (sections.length === 0) {
+    return null
+  }
+
   return (
-    <div className="flex min-w-0 items-start gap-3 overflow-x-auto p-3 scrollbar-sleek">
+    <div className="flex min-h-40 min-w-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3 scrollbar-sleek scrollbar-sleek-persistent">
       {sections.map((section) => {
         return (
           <section
@@ -158,7 +163,7 @@ export function TaskPageJiraBoard({
             onDragOver={(event) => handleSectionDragOver(section, event)}
             onDrop={(event) => handleSectionDrop(section, event)}
             className={cn(
-              'w-72 shrink-0 rounded-md border border-border/50 bg-muted/20 transition-[border-color,box-shadow]',
+              'flex w-72 shrink-0 flex-col rounded-md border border-border/50 bg-muted/20 transition-[border-color,box-shadow]',
               (dragOverSectionKey === section.key || dragOverColumnKey === section.key) &&
                 'border-ring/70 ring-1 ring-ring/70',
               draggingColumnKey === section.key && 'opacity-50'
@@ -187,14 +192,14 @@ export function TaskPageJiraBoard({
                 event.preventDefault()
                 moveColumnBy(section.key, event.key === 'ArrowLeft' ? -1 : 1)
               }}
-              className="flex h-9 cursor-grab items-center justify-between border-b border-border/50 px-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing"
+              className="flex h-9 flex-none cursor-grab items-center justify-between border-b border-border/50 px-3 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring active:cursor-grabbing"
             >
               <Badge variant="secondary">
                 <span className="truncate">{section.label || '—'}</span>
               </Badge>
               <span className="text-2xs text-muted-foreground">{section.issues.length}</span>
             </div>
-            <div className="min-h-16 space-y-2 p-2">
+            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2 scrollbar-sleek">
               {section.issues.length === 0 ? (
                 <div className="flex h-12 items-center justify-center rounded-md border border-dashed border-border/50 text-2xs text-muted-foreground">
                   {t('auto.components.TaskPage.jiraBoardEmptyColumn', 'No issues')}

@@ -4,13 +4,15 @@ import {
   type AutomationRun
 } from './automations/history/automation-run'
 import type { Automation } from './automations/automation-definition'
+import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
 export type AutomationOnce = { by?: number }
 
-export const WAIT_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+export const WAIT_EXPIRY_MS = 7 * DAY_MS
 /** The furthest a wait's deadline may be from when it was made. */
-export const WAIT_MAX_DEADLINE_MS = WAIT_EXPIRY_MS * 12
+export const WAIT_MAX_DEADLINE_MS = 360 * DAY_MS
 
 /** When the tick takes it: its deadline, or its expiry without one. */
 export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): number | null {
@@ -62,13 +64,17 @@ export function onceRunEnding(
 /** Its waits still waiting (their one run not started), deadlines first, soonest first. */
 export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
   automations: readonly T[],
-  runs: readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
+  runs:
+    | readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
+    | ReadonlyMap<string, readonly Pick<AutomationRun, 'status' | 'trigger'>[]>
 ): T[] {
-  return automations
-    .filter(
-      (automation) =>
-        automation.once && !onceClaimed(runs.filter((run) => run.automationId === automation.id))
-    )
+  const waiting = automations.filter((automation) => automation.once)
+  if (waiting.length === 0) {
+    return waiting
+  }
+  const runsByAutomation = 'get' in runs ? runs : groupedBy(runs, (run) => run.automationId)
+  return waiting
+    .filter((automation) => !onceClaimed(runsByAutomation.get(automation.id) ?? []))
     .sort((a, b) => waitDueAt(a) - waitDueAt(b))
 }
 

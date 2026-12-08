@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
@@ -48,8 +48,18 @@ export function useFileExplorerAutoReveal({
 
   useEffect(() => cancelScrollFrame, [cancelScrollFrame])
 
+  // A scroll queued for one tree must not land on another tree's rows.
+  const scrollGenerationRef = useRef(0)
+  useLayoutEffect(() => {
+    scrollGenerationRef.current++
+    cancelScrollFrame()
+  }, [worktreePath, activeWorktreeId, displayRootPath, hasNameFilterQuery, cancelScrollFrame])
+
   useEffect(() => {
     const realTreeVisible = Boolean(worktreePath) && !hasNameFilterQuery
+    if (!realTreeVisible) {
+      cancelScrollFrame()
+    }
     // Why: a file handled among name-filter rows is revealed in the real tree once the filter clears.
     // A hidden tree leaves it unhandled, unless a kept name filter would be cleared by that reveal.
     const sameActiveFile = activeFileId === prevActiveFileIdRef.current
@@ -104,9 +114,12 @@ export function useFileExplorerAutoReveal({
       const targetIndex = rowProjection.getIndexByPath(filePath)
       if (targetIndex !== null) {
         cancelScrollFrame()
+        const scrollGeneration = scrollGenerationRef.current
         scrollFrameRef.current = requestAnimationFrame(() => {
           scrollFrameRef.current = null
-          virtualizer.scrollToIndex(targetIndex, { align: 'auto' })
+          if (scrollGenerationRef.current === scrollGeneration) {
+            virtualizer.scrollToIndex(targetIndex, { align: 'auto' })
+          }
         })
       }
     } else {

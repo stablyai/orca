@@ -62,5 +62,8 @@ export function handOverCoordinatorChatRuns(
   db.crewChanges.notify(
     Object.assign(new Set(['topology'] as const), { trafficAddresses: changed })
   )
+  for (const run of runs) {
+    db.runCoordinatorBoundListener?.(run.id)
+  }
   return true
 }
