@@ -18,6 +18,18 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
       ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
       ...translateSearchKeyword('auto.components.settings.terminal.search.6c4c85ba43', 'dimming')
     ]
+  },
+  {
+    title: translate('auto.components.settings.terminal.search.9ae234eae2', 'Divider thickness'),
+    description: translate(
+      'auto.components.settings.terminal.search.e58d4040d0',
+      'Thickness of the pane divider line.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.781f49d942', 'divider'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f637a7dee9', 'thickness')
+    ]
   }
 ])
 

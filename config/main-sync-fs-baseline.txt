@@ -30,7 +30,6 @@
 1 src/main/bots/bot-tool-secret-scrub.ts
 1 src/main/bots/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
 1 src/main/bots/bot-tools-claude.ts
-2 src/main/bots/bot-work-runtime.ts
 1 src/main/browser-passwords/browser-password-chromium-import.ts
 2 src/main/browser-passwords/browser-password-vault-file.ts
 2 src/main/browser/agent-browser/helper-process/agent-browser-binary.ts
@@ -44,10 +43,9 @@
 2 src/main/browser/cookies/chromium/chromium-cookie-path.ts
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts
-2 src/main/browser/cookies/sources/browser-cookie-detection.ts
-4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
+1 src/main/browser/cookies/sources/browser-cookie-detection.ts
 1 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
-5 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
+1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
 11 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 1 src/main/browser/downloads/browser-download-destination.ts
 2 src/main/browser/electron-fixtures/popup-identity-electron-probe.ts
@@ -136,7 +134,6 @@
 14 src/main/codex/history/bridges/codex-session-bridge.ts
 5 src/main/codex/history/index/codex-session-index-heal-state.ts
 2 src/main/codex/history/index/codex-state-db.ts
-2 src/main/codex/history/resume/codex-session-resume-home.ts
 1 src/main/codex/history/rollouts/codex-session-file-listing.ts
 2 src/main/codex/history/rollouts/codex-session-link.ts
 1 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
@@ -205,7 +202,6 @@
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 4 src/main/devin/hook-config-json.ts
-2 src/main/dsh/dsh-hook-packages.ts
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 7 src/main/emulator/android/scrcpy-server-download.ts
@@ -315,7 +311,7 @@
 1 src/main/orcad/host-runtime/orcad-host-adapters.ts
 2 src/main/orcad/instance-lock/orcad-data-root-locality.ts
 3 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
-3 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
+1 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
 16 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 4 src/main/orcad/instance-lock/orcad-instance-lock.ts
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
@@ -500,7 +496,6 @@
 1 src/main/window/desktop-integration/custom-app-icon.ts
 3 src/main/window/desktop-integration/macos-press-and-hold-default.ts
 1 src/main/windows/windows-administrator-restart.ts
-1 src/main/windows/windows-command-paths.ts
 1 src/main/windows/windows-process-table.ts
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts

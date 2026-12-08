@@ -1,6 +1,5 @@
-// A comment's files as file links, styled as chat's: their names in one wrapping line. A stored file
-// opens chat's preview; any other goes through the item view's link handler (popover, ⌘ / ⇧⌘ clicks).
-// A stored HTML file is a page, so it takes the link handler too, which opens HTML where http links do.
+// A comment's files as file links, styled as chat's: their names in one wrapping line. A click goes
+// through the item view's link handler (popover, ⌘ / ⇧⌘ clicks); chat's preview is only a fallback.
 import { useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
@@ -9,7 +8,7 @@ import {
   isChatAttachmentStorePath
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../native-chat/links/actions/native-chat-link-click-context'
-import { isHtmlFilePath } from '../../terminal-pane/links/files/local-html-file-destinations'
+import { handleChatAttachmentClick } from '../../native-chat/media/text/native-chat-attachment-click'
 import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
 
 export function BotItemCommentFiles({
@@ -30,11 +29,9 @@ export function BotItemCommentFiles({
           path,
           t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
-        // Where links can't open, HTML still shows as source in the preview rather than not at all.
-        const page = Boolean(onLinkClick) && isHtmlFilePath(path)
-        const preview =
-          openAttachment && !page && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
-            ? openAttachment
+        const openPreview =
+          openAttachment && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
+            ? () => openAttachment.open(path)
             : null
         const href = createNativeChatFileHref(path, 'literal')
         return (
@@ -45,13 +42,7 @@ export function BotItemCommentFiles({
             className="min-w-0 max-w-full truncate text-primary underline underline-offset-2 hover:text-primary/80"
             onClick={(event) => {
               event.preventDefault()
-              // A modified click keeps its own destination (Orca editor, system app).
-              const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
-              if (preview && !modified) {
-                preview.open(path)
-              } else {
-                onLinkClick?.(event, href)
-              }
+              handleChatAttachmentClick(event, { path, onLinkClick, openPreview })
             }}
           >
             {name}

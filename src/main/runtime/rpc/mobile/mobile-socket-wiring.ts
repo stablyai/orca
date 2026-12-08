@@ -69,7 +69,7 @@ type MobileSocketWiringOptions = {
   onText: (
     socket: AuthenticatedMobileSocket,
     plaintext: string,
-    reply: (response: string) => void,
+    reply: (response: string, method?: string) => void,
     sendBinary: RpcBinarySender
   ) => void
   onBinary: (socket: AuthenticatedMobileSocket, bytes: Uint8Array<ArrayBufferLike>) => void

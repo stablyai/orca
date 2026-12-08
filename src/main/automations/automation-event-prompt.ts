@@ -4,6 +4,7 @@ import type {
 } from '../../shared/automation-event-triggers'
 import { MAX_AUTOMATION_EVENT_TEXT_LENGTH } from '../../shared/automation-event-triggers'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { botMembersFrom, type BotMember } from '../../shared/bot-types'
 
 export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'], string> = {
@@ -115,7 +116,7 @@ export function automationRunPrompt(
     ...(asker ? [ASKER_LINES[asker]] : [])
   ].join('\n')
   // Anyone in the place may start a run, so the text says whose it is.
-  const text = event.text?.slice(0, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
+  const text = event.text && sliceAtCodeUnitLimit(event.text, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
   const authored = text && event.source !== 'webhook'
   const quoted = [
     !authored && event.actor && `From: ${event.actor}`,
@@ -139,14 +140,17 @@ export function automationRunPrompt(
   ].join('\n')
 }
 
-/** A wait's run at its deadline: no event came, and the bot is told so in Orca's words. */
+/** A wait's run at its deadline or 30-day expiry: no event came, and the bot is told so in Orca's words. */
 export function automationDeadlinePrompt(
   prompt: string,
   by: number,
-  waitedForEvent: boolean
+  waitedForEvent: boolean,
+  expired = false
 ): string {
-  const line = waitedForEvent
-    ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
-    : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
+  const line = expired
+    ? `[Orca: nothing you were waiting for came within 30 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
+    : waitedForEvent
+      ? `[Orca: the deadline ${new Date(by).toISOString()} came before the event you were waiting for. This is the wait's only run.]`
+      : `[Orca: it is ${new Date(by).toISOString()}, the time you were asked to act at. This is the only run.]`
   return [prompt, '', line].join('\n')
 }

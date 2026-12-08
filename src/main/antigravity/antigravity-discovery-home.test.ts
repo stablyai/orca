@@ -350,7 +350,7 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
     )
   ).toBe('signedOut')
 
-  // Orca-owned homes must not inherit config/config.json.
+  // Orca-owned homes do not inherit config/config.json by default, but personal Orca-home discovery opts in.
   const orca = join(host.root, 'antigravity-agy-chat')
   mkdirSync(join(orca, 'config'), { recursive: true })
   writeFileSync(
@@ -360,6 +360,34 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
   const folder = mkdtempSync(join(host.root, 'probe-orca-'))
   const [, discoveryHome] = await agyDiscoveryHomeArgs(folder, orca)
   expect(existsSync(join(discoveryHome!, 'config', 'config.json'))).toBe(false)
+
+  const orcaSpec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.specFor({
+    variable: 'GEMINI_HOME',
+    path: orca
+  })!
+  expect(orcaSpec.modelDiscovery.kind).toBe('session')
+  if (orcaSpec.modelDiscovery.kind !== 'session') {
+    throw new Error('expected session model discovery')
+  }
+  const personalFolder = mkdtempSync(join(host.root, 'probe-orca-personal-'))
+  const personalArgs = await orcaSpec.modelDiscovery.argsInSessionFolder!(
+    personalFolder,
+    ['acp'],
+    host.env,
+    { antigravityChatAuth: { method: 'oauth-personal' } }
+  )
+  const personalDiscovery = personalArgs[personalArgs.indexOf('--gemini-dir') + 1]!
+  expect(existsSync(join(personalDiscovery, 'config', 'config.json'))).toBe(true)
+
+  const keyFolder = mkdtempSync(join(host.root, 'probe-host-key-'))
+  const keyArgs = await ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery.argsInSessionFolder!(
+    keyFolder,
+    ['acp'],
+    host.env,
+    { antigravityChatAuth: { method: 'gemini-api-key' } }
+  )
+  const keyDiscovery = keyArgs[keyArgs.indexOf('--gemini-dir') + 1]!
+  expect(existsSync(join(keyDiscovery, 'config', 'config.json'))).toBe(false)
 
   // Oversized config/config.json (>1 MiB) fails staging instead of copying unbounded bytes.
   writeFileSync(join(host.home, 'config', 'config.json'), 'x'.repeat(1024 * 1024 + 16))

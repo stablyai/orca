@@ -16,6 +16,29 @@ const EXPIRED_ROWS_PER_STEP = 256
 // 4 MiB of 4 KiB pages: below this, the quit doesn't wait to return them.
 const RECLAIM_MIN_FREE_PAGES = 1024
 
+/** At the end of a clean quit: the checkpoint thread returns free pages of an incremental file. */
+export async function reclaimOrchestrationFreePagesAtQuit(
+  orchestrationDb: OrchestrationDb,
+  checkpoints: OrchestrationCheckpointThread | undefined
+): Promise<{ pages: number; ms: number } | null> {
+  const { db } = orchestrationDb
+  const free = (): number => Number(db.pragma('freelist_count', { simple: true }))
+  if (
+    !checkpoints ||
+    db.isTransaction ||
+    Number(db.pragma('auto_vacuum', { simple: true })) !== 2
+  ) {
+    return null
+  }
+  const before = free()
+  if (before < RECLAIM_MIN_FREE_PAGES) {
+    return null
+  }
+  const started = performance.now()
+  await checkpoints.reclaimFreePages()
+  return { pages: before - free(), ms: Math.round(performance.now() - started) }
+}
+
 /** Prunes settled internal history every hour, at a tenth of the thread; free pages return at quit. */
 export class OrchestrationDbMaintenance {
   private readonly stopped = new AbortController()
@@ -23,6 +46,7 @@ export class OrchestrationDbMaintenance {
   private startupShrinkTimer: NodeJS.Timeout | undefined
   private work = 0
   private checkpoints: OrchestrationCheckpointThread | undefined
+  private ownsCheckpoints = true
   private leftoversRemoved = false
   // This session's last prune, kept even when persisting it fails, so a failed write doesn't rescan every minute.
   private prunedAt = Number.NEGATIVE_INFINITY
@@ -31,11 +55,22 @@ export class OrchestrationDbMaintenance {
     private readonly orchestrationDb: OrchestrationDb,
     private readonly chatIsReadable: (dispatchId: string) => boolean,
     private readonly runPartyLiveness: RunPartyLiveness,
-    private readonly filename?: string
-  ) {}
+    private readonly filename?: string,
+    sharedCheckpoints?: OrchestrationCheckpointThread
+  ) {
+    if (sharedCheckpoints) {
+      this.checkpoints = sharedCheckpoints
+      this.ownsCheckpoints = false
+    }
+  }
 
   start(): void {
-    this.checkpoints ??= checkpointOffMainThread(this.orchestrationDb)
+    if (this.checkpoints) {
+      this.checkpoints.enableIdleWatch()
+    } else {
+      this.checkpoints = checkpointOffMainThread(this.orchestrationDb)
+      this.ownsCheckpoints = true
+    }
     if (!this.startupShrinkTimer && !this.stopped.signal.aborted) {
       this.startupShrinkTimer = setTimeout(() => {
         this.startupShrinkTimer = undefined
@@ -50,7 +85,9 @@ export class OrchestrationDbMaintenance {
 
   /** Resolves once the checkpoint thread, and its connection, are gone. */
   stop(): Promise<void> {
-    const exited = this.checkpoints?.stop() ?? Promise.resolve()
+    const exited = this.ownsCheckpoints
+      ? (this.checkpoints?.stop() ?? Promise.resolve())
+      : Promise.resolve()
     this.checkpoints = undefined
     this.stopped.abort()
     clearTimeout(this.startupShrinkTimer)
@@ -66,22 +103,7 @@ export class OrchestrationDbMaintenance {
     this.stopped.abort()
     clearTimeout(this.startupShrinkTimer)
     clearTimeout(this.timer)
-    const { db } = this.orchestrationDb
-    const free = (): number => Number(db.pragma('freelist_count', { simple: true }))
-    if (
-      !this.checkpoints ||
-      db.isTransaction ||
-      Number(db.pragma('auto_vacuum', { simple: true })) !== 2
-    ) {
-      return null
-    }
-    const before = free()
-    if (before < RECLAIM_MIN_FREE_PAGES) {
-      return null
-    }
-    const started = performance.now()
-    await this.checkpoints.reclaimFreePages()
-    return { pages: before - free(), ms: Math.round(performance.now() - started) }
+    return reclaimOrchestrationFreePagesAtQuit(this.orchestrationDb, this.checkpoints)
   }
 
   private arm(): void {

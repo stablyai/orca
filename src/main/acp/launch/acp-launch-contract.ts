@@ -27,9 +27,19 @@ import type {
   McpServer
 } from '../generated/acp-protocol.generated'
 
+/** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
+export type AcpSessionStoreLaunchFields = {
+  sessionId?: string
+  dataDirectory?: string
+  preparedDirectLoginRevision?: number
+  sessionStoreArgs?: readonly string[]
+  commitSessionMigration?: () => Promise<void>
+  discardSessionMigration?: () => Promise<void>
+}
+
 export type AcpConversationBackendLaunch = Pick<
   AcpStructuredLaunch,
-  'antigravityChatAuth' | 'mcpServers' | 'botScopedMcp'
+  'antigravityChatAuth' | 'mcpServers' | 'orcaMcpServerNames' | 'botScopedMcp'
 >
 
 export type AcpConversationBackendReplacementReason = 'backend-changed' | 'mcp-servers-changed'
@@ -66,6 +76,33 @@ export type AcpSharedServerRetireScope =
   | 'all'
   | { accountKey: string }
   | { exceptAccountKey: string }
+
+/** Whether a process login identity falls under a login-invalidation retirement scope. */
+export function matchesSharedServerRetireIdentity(
+  accountKey: string | undefined,
+  hasLoginRevision: boolean,
+  scope: AcpSharedServerRetireScope
+): boolean {
+  if (scope === 'direct') {
+    return hasLoginRevision
+  }
+  if (scope === 'all') {
+    return accountKey !== undefined || hasLoginRevision
+  }
+  if ('accountKey' in scope) {
+    return accountKey === scope.accountKey
+  }
+  return (accountKey !== undefined || hasLoginRevision) && accountKey !== scope.exceptAccountKey
+}
+
+export type AcpSharedServerArgsResolver = (input: {
+  command: string
+  prefixArgs: readonly string[]
+  args: readonly string[]
+  env: Readonly<Record<string, string>>
+  cwd?: string
+  signal?: AbortSignal
+}) => Promise<readonly string[]> | readonly string[]
 
 /** Opaque saved-account keys, where several share one login. A launch records the account its
  *  preparation left the login on (`AcpPreparedAccount`), else `current()` as it spawns. */
@@ -210,9 +247,10 @@ export type AcpLaunchSpec = {
   }): string[]
   /** Loads Orca's visuals skill and linked projects' skills; absent loads none. */
   skillRoots?: AcpSkillRootsLoader
-  /** The agent's own MCP servers, for an agent whose ACP mode connects only the client's; absent,
-   *  the agent loads its own. */
+  /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
+  /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
+  directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
@@ -228,7 +266,14 @@ export type AcpLaunchSpec = {
   sessionHistory: StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
    *  overlapping processes against the same conversation store. */
-  sharedServer?: true | { readonly stripArgs?: readonly string[] }
+  sharedServer?:
+    | true
+    | {
+        readonly stripArgs?: readonly string[]
+        readonly resolveArgs?: AcpSharedServerArgsResolver
+        /** Spawn the shared server in a dedicated empty subfolder of its private temp dir instead of `$HOME`. */
+        readonly isolatedCwd?: true
+      }
   /** Tools run in a process other chats share, which keeps the environment of the chat that
    *  started it, so no chat's process carries caller identity. Each session's tools get theirs from
    *  `publishSessionEnv`; without it, Orca's CLI there refuses to guess one. */
@@ -264,6 +309,39 @@ export type AcpLaunchSpec = {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
+   *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
+  prepareSessionStore?(input: {
+    sessionId: string
+    dataDirectory: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    resumeNativeId?: string
+    assertCurrent: () => void
+  }): Promise<
+    | {
+        args?: readonly string[]
+        commitMigration?: () => Promise<void>
+        discardMigration?: () => Promise<void>
+      }
+    | undefined
+  >
+  /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
+  prepareCopyStore?(input: {
+    dataDirectory: string
+    sourceSessionId: string
+    targetSessionId?: string
+    providerSessionId: string
+    accountHome?: AgentSessionAccountHome
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    assertCurrent: () => void
+  }): Promise<{
+    args: readonly string[]
+    finalize: (copiedSessionId: string) => Promise<void>
+    cleanup: () => Promise<void>
+  }>
 }
 
 export type AcpChildSessionObserver = {

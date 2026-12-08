@@ -14,7 +14,10 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { getUsageWindowSections } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import {
+  getUsageWindowSections,
+  hasUsageData
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-panel'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
@@ -48,6 +51,25 @@ export function providerPrimaryMaxUsed(p: ProviderRateLimits, _t?: Translate): n
   return max
 }
 
+function providerRosterSortRank(p: ProviderRateLimits): number {
+  const maxUsed = providerPrimaryMaxUsed(p)
+  if (maxUsed >= 0) {
+    return maxUsed
+  }
+  if (hasUsageData(p)) {
+    return -1
+  }
+  return p.usageMetadata?.ownerNotSetUp ? -3 : -2
+}
+
+/** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
+export function sortUsageRosterProviders(
+  providers: readonly ProviderRateLimits[]
+): ProviderRateLimits[] {
+  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
+  return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
+}
+
 export type ShortUsageLabelContext = {
   poolLabels?: PoolGroupLabelIndex
   bucketNames?: ReadonlySet<string>
@@ -79,7 +101,7 @@ export function shortUsageLabel(
     return section.label
   }
   return useRemainingDuration
-    ? formatRateLimitWindowChipLabel(section.window)
+    ? formatRateLimitWindowChipLabel(section.window, undefined, t)
     : formatWindowLabel(section.window.windowMinutes)
 }
 

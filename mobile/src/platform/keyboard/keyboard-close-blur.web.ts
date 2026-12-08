@@ -18,6 +18,14 @@ function reopenKeyboard(field: HTMLElement): void {
   }
 }
 
+// An empty field has no autocorrected word to tap, so a hide there is Back, even right after the focusing tap.
+function isEmptyTextField(field: HTMLElement): boolean {
+  return (
+    (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) &&
+    field.value === ''
+  )
+}
+
 // Android Back hides the IME without blurring; blur once it stays closed so the next terminal touch cannot reopen it.
 export function startBlurringOnKeyboardClose(): void {
   if (hostOs() !== 'android') {
@@ -57,6 +65,7 @@ export function startBlurringOnKeyboardClose(): void {
         field instanceof HTMLElement &&
         touch !== null &&
         field.contains(touch.target) &&
+        !isEmptyTextField(field) &&
         performance.now() - touch.at <= FIELD_TAP_HIDE_WINDOW_MS
       ) {
         setTimeout(() => reopenKeyboard(field), KEYBOARD_REOPEN_DELAY_MS)

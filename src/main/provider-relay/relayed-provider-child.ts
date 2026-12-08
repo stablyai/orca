@@ -8,7 +8,7 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
-import { sendRelayedProviderDetach } from './relayed-provider-detach'
+import { sendRelayedProviderDetach, type RelayedDetachPolicy } from './relayed-provider-detach'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
 import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
@@ -204,15 +204,13 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   /** Lets held output through, in order, once the consumer can route it. */
-  releaseOutput(): void {
-    void this.output.release().then(() => {
+  releaseOutput = (): void => void this.drainOutput()
+  drainOutput = (): Promise<void> =>
+    this.output.release().then(() => {
       const parked = this.parkedEnd
       this.parkedEnd = null
-      if (parked) {
-        this.end(parked.exit, parked.lost)
-      }
+      void (parked && this.end(parked.exit, parked.lost))
     })
-  }
 
   kill(signal?: NodeJS.Signals | number): boolean {
     // A chat that gives up before it was ready still hears the agent's end, after its output.
@@ -268,7 +266,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     // Nothing more is read first: a line read during the last ack would be saved but not acked.
     this.output.beginHandOff()
     await this.settle(true, waitMs)
-    const current = epoch === this.transportEpoch
+    await this.handOff(epoch === this.transportEpoch, policy)
+  }
+
+  private async handOff(current: boolean, policy: RelayedDetachPolicy): Promise<void> {
     this.markHandedOff()
     await sendRelayedProviderDetach(current, this.options, policy, () =>
       this.emit(RELAYED_CHILD_DAEMON_DETACHED)
@@ -283,7 +284,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     if (this.state !== 'attached' || this.handingOff) {
       return
     }
-    if (this.options.quitting?.()) {
+    const { policy, quitting } = this.options
+    if (quitting?.()) {
       return this.markHandedOff(true)
     }
     this.state = 'reattaching'
@@ -293,14 +295,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     const done = Promise.withResolvers<void>()
     this.reattached = done.promise
     try {
+      // Each retry dispatch rechecks quit and hand-off too: a quit mid-retry hands the agent off,
+      // but a removed relay's real exit still ends it (only a hand-off or newer transport loses it).
       const attached = await this.options.channel.reattach(
         this.relayId,
         () => this.output.restartAt(),
-        this.options.policy,
-        current
+        policy,
+        current,
+        quitting
       )
       if (!attached || !current()) {
-        return
+        // A quit mid-retry: a timed-out attempt may have installed an attach, so detach it first.
+        return current() && quitting?.() ? await this.handOff(true, policy) : undefined
       }
       this.output.deliveredPending.forgetSettled(attached.fromSeq, attached.result.pending)
       this.output.scheduleAck()
