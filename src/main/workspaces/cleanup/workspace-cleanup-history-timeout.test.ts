@@ -316,13 +316,17 @@ it('pauses a budgeted chat history sweep cleanly, resumes after the cursor, and 
 
     const summaries = infoSpy.mock.calls
       .filter(([label]) => label === '[workspace-cleanup] Chat history sweep summary:')
-      .map(
-        ([, payload]) => payload as { continued: boolean; listMs: number; transcriptsMs: number }
-      )
-    expect(summaries[0]).toMatchObject({ continued: true })
-    expect(summaries[0].listMs).toBeGreaterThanOrEqual(0)
-    expect(summaries[0].transcriptsMs).toBeGreaterThanOrEqual(0)
-    expect(summaries[1]).toMatchObject({ continued: false })
+      .map(([, payload]) => payload)
+    expect(summaries[0]).toMatchObject({
+      continued: true,
+      listMs: expect.any(Number),
+      transcriptsMs: expect.any(Number)
+    })
+    expect(summaries[1]).toMatchObject({
+      continued: false,
+      listMs: expect.any(Number),
+      transcriptsMs: expect.any(Number)
+    })
 
     // Cursor cleared on pass 2, so the next due cycle starts from the top and cleans gone-a.
     pass = 3

@@ -128,7 +128,9 @@ export async function sweepDeletedWorkspaceChatHistory(
   const listed = await readListedFolders(deps.store, deps.signal)
   if (!listed.complete) {
     console.info('[workspace-cleanup] Chat history sweep skipped: listed folders incomplete')
-    return { transcripts: result, orcaChats: result }
+    return deps.resumeAfter
+      ? { transcripts: result, orcaChats: result, resumeAfter: deps.resumeAfter }
+      : { transcripts: result, orcaChats: result }
   }
   const parents = await readWorkspaceParents(deps.store, listed, deps.signal)
   if (parents.ids.size === 0) {
