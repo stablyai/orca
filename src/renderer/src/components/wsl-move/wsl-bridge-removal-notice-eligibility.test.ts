@@ -74,18 +74,25 @@ describe('wslBridgeRemovalNotices', () => {
     ])
   })
 
-  it("hides the Move… notice while a move of a Don't ask again distro runs or has finished", () => {
+  it("hides the Move… notice only while a move of a Don't ask again distro runs", () => {
     const answer = { choice: 'not-asked' as const }
-    const states: WslMoveOrchestratorRecord['state'][] = [
+    const running: WslMoveOrchestratorRecord['state'][] = [
       { kind: 'moving' },
       { kind: 'deferred', blockers: [], rechecks: 0 },
-      { kind: 'waiting-for-host', migrationId: 'm' },
+      { kind: 'waiting-for-host', migrationId: 'm' }
+    ]
+    for (const state of running) {
+      const records = { ubuntu: { ...record(state), answer } }
+      expect(wslBridgeRemovalNotices(input({ records }))).toEqual([])
+    }
+    // No automatic trigger starts an answered distro, so these stay put: leftovers keep the notice.
+    const stuck: WslMoveOrchestratorRecord['state'][] = [
       { kind: 'backoff', nextAttemptAt: 1, reason: 'r' },
       { kind: 'done', migrationId: 'm' }
     ]
-    for (const state of states) {
+    for (const state of stuck) {
       const records = { ubuntu: { ...record(state), answer } }
-      expect(wslBridgeRemovalNotices(input({ records }))).toEqual([])
+      expect(wslBridgeRemovalNotices(input({ records }))).toEqual([notice('declined')])
     }
   })
 

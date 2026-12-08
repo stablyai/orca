@@ -58,8 +58,9 @@ function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): bool
   if (!record || !state) {
     return false
   }
-  // The saved answer outlives every state; while a move runs or has finished, Move… isn't the next step.
-  const settled = state.kind === 'idle' || state.kind === 'pending' || state.kind === 'parked'
+  // No automatic trigger starts an answered distro, so backoff and done stay put; a running move
+  // (moving, deferred, waiting-for-host) and the R38 states keep their own host-row copy.
+  const settled = ['idle', 'pending', 'parked', 'backoff', 'done'].includes(state.kind)
   if (settled && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked') {
     return true
   }
