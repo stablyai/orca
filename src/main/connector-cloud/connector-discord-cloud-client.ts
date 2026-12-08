@@ -1,6 +1,7 @@
 // Discord connector cloud routes for the signed-in Orca account.
 import { z } from 'zod'
 import {
+  BOT_DISCORD_GUILD_IN_USE,
   BOT_DISCORD_OFF,
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
@@ -73,11 +74,17 @@ export function discordCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { method: 'PUT' }
         )
       ),
-    disconnectDiscordGuild: async (guildId: string) =>
-      discordCloudAnswer(
-        await cloud.call(discordGuild(guildId), undefined, ConnectorDiscordDisconnectResponse, {
-          method: 'DELETE'
-        })
+    disconnectDiscordGuild: async (guildId: string) => {
+      const res = await cloud.call(
+        discordGuild(guildId),
+        undefined,
+        ConnectorDiscordDisconnectResponse,
+        { method: 'DELETE' }
       )
+      // Match strictly on HTTP 409, never the response body's error string.
+      return !res.ok && res.status === 409
+        ? { ok: false as const, error: BOT_DISCORD_GUILD_IN_USE }
+        : discordCloudAnswer(res)
+    }
   }
 }

@@ -2186,11 +2186,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nueva pestaña del navegador"
-            }
-          },
           "availability": {
             "desktopOnly": "Solo en la app de escritorio."
           }
@@ -4080,7 +4075,6 @@
         "0037b21794": "No guardar",
         "21295c6b8c": "Cambios no guardados",
         "5c1d2a32bb": "Cargando editor...",
-        "f0600556b3": "No se pudo crear el archivo Markdown sin título.",
         "37da0d736f": "Nueva pestaña del navegador",
         "a2a279b32a": "El guardado agotó el tiempo de espera o falló. Corrige los errores antes de cerrar.",
         "46e08bc5c8": "Este archivo tiene cambios no guardados.",
@@ -8514,8 +8508,6 @@
           "0c7f915b01": "Usar credenciales de Gemini CLI",
           "973741a871": "Mantén disponibles las sesiones existentes de Gemini CLI. Las credenciales de Gemini no sirven para iniciar sesión en Antigravity.",
           "0c64dc2a64": "Gemini CLI (heredado)",
-          "db209ee572": "Eliminar",
-          "8a0f870153": "Volver a autenticar",
           "3d245ef7d9": "Codex informó que este inicio de sesión no está actualizado",
           "589eba1eee": "Necesita volver a autenticarse",
           "e74831fb6b": "Activo",
@@ -14698,7 +14690,10 @@
           "samePublisher": "Más elementos incluidos como {{value0}}"
         },
         "DeepSeekAccountsSection": {
-          "usingEnvOnHostHelp": "Orca lee DEEPSEEK_API_KEY del entorno del host «{{host}}». Guarda una clave a continuación para usarla en su lugar."
+          "usingEnvOnHostHelp": "Orca lee DEEPSEEK_API_KEY del entorno del host «{{host}}». Guarda una clave a continuación para usarla en su lugar.",
+          "keyStoredOnHostHelpNoName": "La clave se guarda en el servidor remoto y desde allí se envía únicamente a api.deepseek.com para consultar el saldo. Tiene prioridad sobre DEEPSEEK_API_KEY.",
+          "usingEnvOnHostHelpNoName": "Orca lee DEEPSEEK_API_KEY del entorno del servidor remoto. Guarda una clave a continuación para usarla en su lugar.",
+          "notConfiguredOnHostHelpNoName": "Guarda una clave de API de DeepSeek a continuación o configura DEEPSEEK_API_KEY en el servidor remoto."
         }
       },
       "right": {
@@ -16898,8 +16893,7 @@
             "bbc177f98f": "Habilitar",
             "adc281394d": "Descartar",
             "8cf80db43b": "Configura la CLI de Orca y el skill de agente para que los agentes puedan coordinarse a través de Orca.",
-            "2a3c5ddf5e": "Habilitar orquestación",
-            "8b14ba6c17": "Nueva pestaña del navegador"
+            "2a3c5ddf5e": "Habilitar orquestación"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Mostrar espacio de trabajo flotante",
@@ -24263,7 +24257,6 @@
       "filesDropFailed": "No se pudieron soltar los archivos.",
       "filesUploadFailed": "No se pudieron subir los archivos.",
       "filesResolveDroppedFailed": "No se pudieron resolver los archivos soltados.",
-      "markdownCreateFailed": "No se pudo crear el archivo markdown sin título.",
       "markdownOpenFailed": "No se pudo abrir el archivo markdown.",
       "fileDuplicateFailed": "No se pudo duplicar '{{name}}'.",
       "fileCreateFailed": "No se pudo crear '{{name}}'.",
@@ -25587,12 +25580,6 @@
     },
     "rename": {
       "action": "Cambiar nombre",
-      "title": "Cambiar el nombre de la cuenta",
-      "description": "Solo cambia el nombre que muestra Orca. Déjalo vacío para mostrar {{email}}.",
-      "label": "Nombre visible",
-      "reset": "Restablecer al predeterminado",
-      "cancel": "Cancelar",
-      "save": "Guardar",
       "unsupportedHost": "Actualiza Orca en {{host}} para cambiar este ajuste allí."
     },
     "lastSignedInTooltip": "Último inicio de sesión: {{value0}}",
