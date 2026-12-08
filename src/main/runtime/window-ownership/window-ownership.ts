@@ -321,6 +321,10 @@ export class WindowOwnershipService {
     this.state.frozenForQuit = true
   }
 
+  isFrozenForQuit(): boolean {
+    return this.state.frozenForQuit
+  }
+
   resumeAfterQuitAborted(): void {
     if (!this.state.frozenForQuit) {
       return

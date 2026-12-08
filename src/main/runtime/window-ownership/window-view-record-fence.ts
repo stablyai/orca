@@ -22,6 +22,7 @@ import {
   addStoredTabsAndLeaves,
   collectPartitionedTabAndLeafIds
 } from './window-view-record-tab-leaf-partition'
+import type { SavedPartitionCacheOwner } from '../terminal/surface/saved-partition-layout-cache'
 
 export type WorkspaceOwnerLookup = (workspace: WorkspaceIdentity) => string
 
@@ -115,6 +116,10 @@ export function mergeOwnedRecord<T>(
   if (!hasOwnedIncoming && (stored === undefined || (omitIfUnchangedPatch && !hasOwnedStored))) {
     return undefined
   }
+  if (!hasOwnedIncoming && !hasOwnedStored && stored !== undefined) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every stored entry is foreign and preserved untouched, so identity avoids allocating an equal copy.
+    return stored as Record<string, T>
+  }
   return merged
 }
 
@@ -142,10 +147,20 @@ export function mergeOwnedWorkspaceMaps(
     incomingMap: Readonly<Record<string, unknown>> | undefined,
     isOwned: (key: string) => boolean
   ): void => {
-    if ((requireOwn && !Object.hasOwn(incoming, field)) || incomingMap === undefined) {
+    if (requireOwn) {
+      if (!Object.hasOwn(incoming, field) || incomingMap === undefined) {
+        return
+      }
+    } else if (incomingMap === undefined && storedMap === undefined) {
       return
     }
-    const merged = mergeOwnedRecord(storedMap, incomingMap, isOwned, onForeignRejected, requireOwn)
+    const merged = mergeOwnedRecord(
+      storedMap,
+      incomingMap ?? {},
+      isOwned,
+      onForeignRejected,
+      requireOwn
+    )
     if (merged === undefined) {
       Reflect.deleteProperty(next, field)
     } else {
@@ -183,7 +198,8 @@ export function fenceWindowViewRecordByWorkspace(
   hostId: string | null | undefined,
   senderWindowKey: string,
   ownerOf: WorkspaceOwnerLookup,
-  hasSecondaryClaims?: boolean
+  hasSecondaryClaims?: boolean,
+  cacheOwner?: SavedPartitionCacheOwner | null
 ): WindowViewRecord | undefined {
   if (!record) {
     return undefined
@@ -210,11 +226,18 @@ export function fenceWindowViewRecordByWorkspace(
       return record
     }
     const { ownedTabIds, foreignTabIds, ownedLeafIds, foreignLeafIds } =
-      collectPartitionedTabAndLeafIds(stored, record, ownsWorkspace, partition, {
-        foreignWorkspaces: foreignStored,
-        ownedWorkspaces,
-        allRecordWorkspacesOwned
-      })
+      collectPartitionedTabAndLeafIds(
+        stored,
+        record,
+        ownsWorkspace,
+        partition,
+        {
+          foreignWorkspaces: foreignStored,
+          ownedWorkspaces,
+          allRecordWorkspacesOwned
+        },
+        cacheOwner
+      )
     const allowWindowOnly = allRecordWorkspacesOwned && ownedWorkspaces.length > 0
     ownsTab = (tabId: string): boolean =>
       ownedTabIds.has(tabId) || (allowWindowOnly && !foreignTabIds.has(tabId))

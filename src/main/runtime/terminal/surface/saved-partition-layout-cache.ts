@@ -20,9 +20,10 @@ import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
 } from './layout-cache-oracle-gate'
-import { diffChangedWorkspaces } from './saved-partition-session-diff'
+import { diffChangedPartitionWorkspaces } from './saved-partition-session-diff'
 import {
   loadWholePartition,
+  MAX_RELOADED_WORKSPACES,
   reloadWorkspaces,
   type PartitionLoad
 } from './workspace-layout-partition-reload'
@@ -224,14 +225,31 @@ export function readSavedPartition(
   }
   const context = nameBasedLoadContext()
   if (previous && previous.load.refs) {
-    const written =
+    let written: ReadonlySet<string> | null = null
+    let viewOnlyKeys: readonly string[] | undefined
+    if (
       options?.written &&
       options.written !== 'whole' &&
-      options.expectedPreviousSession === previous.session
-        ? options.written
-        : diffChangedWorkspaces(previous.session, session, previous.load.refs)
+      options.expectedPreviousSession === previous.session &&
+      options.written.size <= MAX_RELOADED_WORKSPACES
+    ) {
+      written = options.written
+    } else {
+      const diff = diffChangedPartitionWorkspaces(previous.session, session, previous.load.refs)
+      if (diff) {
+        written = diff.written
+        viewOnlyKeys = diff.viewOnlyKeys
+      }
+    }
     if (written !== null) {
-      const reloaded = reloadWorkspaces(hostId, previous.load, session, written, context)
+      const reloaded = reloadWorkspaces(
+        hostId,
+        previous.load,
+        session,
+        written,
+        context,
+        viewOnlyKeys
+      )
       if (reloaded) {
         storeSessionRead(hostId, session, reloaded.load)
         hosts!.set(hostId, { session, load: reloaded.load })
@@ -255,6 +273,26 @@ export function readSavedPartition(
   storeSessionRead(hostId, session, whole)
   hosts?.set(hostId, { session, load: whole })
   return { load: whole, changedKeys: null, source: 'whole-load' }
+}
+
+/** Return an already-cached saved partition load without triggering a whole-partition load on miss. */
+export function peekSavedPartition(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  owner?: SavedPartitionCacheOwner | null
+): PartitionLoad | null {
+  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
+    return null
+  }
+  const previous = owner ? lastByOwner.get(owner)?.get(hostId) : undefined
+  if (previous && previous.session === session) {
+    return previous.load
+  }
+  const sessionGetter = bySession.get(session)?.get(hostId)
+  if (sessionGetter) {
+    return { loaded: sessionGetter() }
+  }
+  return null
 }
 
 /** Read-only saved partition layout, loaded once per session reference and incrementally updated across workspace-scoped writes when `owner` is supplied. */

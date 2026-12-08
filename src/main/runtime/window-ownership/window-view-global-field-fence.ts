@@ -146,10 +146,14 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   isPatch: boolean,
   onForeignRejected?: () => void
 ): void {
-  if (incomingMap === undefined) {
+  if (isPatch) {
+    if (incomingMap === undefined) {
+      return
+    }
+  } else if (incomingMap === undefined && storedMap === undefined) {
     return
   }
-  const merged = mergeOwnedRecord(storedMap, incomingMap, isOwned, onForeignRejected, isPatch)
+  const merged = mergeOwnedRecord(storedMap, incomingMap ?? {}, isOwned, onForeignRejected, isPatch)
   if (merged === undefined) {
     Reflect.deleteProperty(next, field)
   } else {

@@ -69,15 +69,67 @@ function diffMapKeys(
   return true
 }
 
+function hasOrphanBrowserTab(session: WorkspaceSessionState, key: string): boolean {
+  const browserTabs = session.browserTabsByWorktree?.[key]
+  if (!browserTabs || browserTabs.length === 0) {
+    return false
+  }
+  const unified = session.unifiedTabs?.[key]
+  if (!unified || unified.length === 0) {
+    return true
+  }
+  const seenIds = new Set<string>()
+  const placed = new Set<string>()
+  for (const tab of unified) {
+    if (seenIds.has(tab.id)) {
+      continue
+    }
+    seenIds.add(tab.id)
+    if (tab.contentType === 'browser') {
+      placed.add(tab.entityId)
+    }
+  }
+  return browserTabs.some((tab) => !placed.has(tab.id))
+}
+
+export type PartitionSessionDiff = {
+  written: Set<string>
+  viewOnlyKeys: string[]
+}
+
 /** Workspace keys whose records changed between two immutable sessions; null if any non-workspace/non-view field changed or too many workspaces differ. */
 export function diffChangedWorkspaces(
   previous: WorkspaceSessionState,
   next: WorkspaceSessionState,
   previousRefs: PartitionRefs
 ): Set<string> | null {
+  const diff = diffChangedPartitionWorkspaces(previous, next, previousRefs)
+  if (!diff) {
+    return null
+  }
+  if (diff.viewOnlyKeys.length === 0) {
+    return diff.written
+  }
+  if (diff.written.size + diff.viewOnlyKeys.length > MAX_DIFFED_WORKSPACES) {
+    return null
+  }
+  const combined = new Set(diff.written)
+  for (const key of diff.viewOnlyKeys) {
+    combined.add(key)
+  }
+  return combined
+}
+
+/** Separate layout-affecting workspace diffs from pure `activeGroupIdByWorktree` view-only changes (no orphan browser tabs). */
+export function diffChangedPartitionWorkspaces(
+  previous: WorkspaceSessionState,
+  next: WorkspaceSessionState,
+  previousRefs: PartitionRefs
+): PartitionSessionDiff | null {
   const prevRecord: Record<string, unknown> = previous
   const nextRecord: Record<string, unknown> = next
   const written = new Set<string>()
+  const viewOnlyKeys: string[] = []
   const changedLayoutTabIds: string[] = []
   const changedPaneKeys: string[] = []
   const fields = new Set([...Object.keys(prevRecord), ...Object.keys(nextRecord)])
@@ -128,8 +180,14 @@ export function diffChangedWorkspaces(
       return null
     }
     const ok = diffMapKeys(prevValue, nextValue, (key) => {
-      if (isWorkspaceView && !previousRefs.rank.has(key) && workspaceMembership(next, key) === 0) {
-        return true
+      if (isWorkspaceView) {
+        if (!previousRefs.rank.has(key) && workspaceMembership(next, key) === 0) {
+          return true
+        }
+        if (!hasOrphanBrowserTab(previous, key) && !hasOrphanBrowserTab(next, key)) {
+          viewOnlyKeys.push(key)
+          return true
+        }
       }
       written.add(key)
       return written.size <= MAX_DIFFED_WORKSPACES
@@ -180,5 +238,5 @@ export function diffChangedWorkspaces(
       return null
     }
   }
-  return written
+  return { written, viewOnlyKeys }
 }

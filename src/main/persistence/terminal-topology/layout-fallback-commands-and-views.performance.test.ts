@@ -462,7 +462,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
 
       resetLayoutFallbackCounters()
       windowViewPatchForMain(localSession, {}, LOCAL_EXECUTION_HOST_ID, overflowView)
-      expect(readLayoutFallbackCounter('window_view_save.whole_partition_load')).toBe(1)
+      expect(readLayoutFallbackCounter('window_view_save.whole_partition_load')).toBe(0)
 
       resetLayoutFallbackCounters()
       collectPartitionedTabAndLeafIds(

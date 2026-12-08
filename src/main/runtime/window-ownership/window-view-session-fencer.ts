@@ -14,6 +14,7 @@ import {
 } from './runtime-rehydration-barrier'
 import type { WorkspaceOwnerLookup } from './window-view-record-fence'
 import { fenceWindowViewRecord, type WorkspaceShareLookup } from './window-view-split-fence'
+import type { SavedPartitionCacheOwner } from '../terminal/surface/saved-partition-layout-cache'
 import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
 import {
   fenceWindowSessionPatch,
@@ -38,7 +39,8 @@ const SINGLE_WINDOW_OWNERSHIP: WindowSessionOwnershipAdapter = {
 
 /** Bound view-save fence helpers that also forward non-main selection updates to windowOwnership. */
 export function createWindowSessionFencer(
-  ownership: WindowSessionOwnershipAdapter = SINGLE_WINDOW_OWNERSHIP
+  ownership: WindowSessionOwnershipAdapter = SINGLE_WINDOW_OWNERSHIP,
+  cacheOwner?: SavedPartitionCacheOwner | null
 ) {
   const closeIntentProvenance = new CloseIntentProvenanceTracker()
   const apply = (key: string, update: FencedWindowViewUpdate | null): void => {
@@ -142,7 +144,8 @@ export function createWindowSessionFencer(
         key,
         ownerOf,
         hasSecondary(),
-        ownership.shareOf && ((windowKey, ws) => ownership.shareOf!(windowKey, ws))
+        ownership.shareOf && ((windowKey, ws) => ownership.shareOf!(windowKey, ws)),
+        cacheOwner
       )
   }
 }

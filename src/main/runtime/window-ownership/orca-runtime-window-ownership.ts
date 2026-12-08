@@ -26,6 +26,7 @@ import {
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
@@ -52,6 +53,13 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
   protected abstract getOwnershipLayoutStream(): WorkspaceLayouts.WorkspaceLayoutStream
   protected abstract getOwnershipWorkspaceRows(): WorkspaceRowsProducer | null
   protected abstract getOwnershipPairedServerRows(): PairedServerRowsProducer | null
+
+  protected override shouldRestoreHeadlessGraph(windowId: number): boolean {
+    return (
+      !(ORCA_LAYOUT_OWNER_IS_MAIN && this.windowOwnership.isFrozenForQuit()) &&
+      super.shouldRestoreHeadlessGraph(windowId)
+    )
+  }
 
   protected setOwnStoreInstallationId(id: string): void {
     if (this.ownStoreInstallationId === id) {
@@ -213,12 +221,13 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
 
   protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     const ws = this.resolveWorkspaceIdentity(pty.worktreeId, { connectionId: pty.connectionId })
-    if (this.windowOwnership.workspaceOfPty(pty.ptyId) !== ws) {
-      // Only a split workspace needs the tab (§7); the lookup stays off every other spawn.
-      const split = this.windowOwnership.groups.isSplitWorkspace(ws)
-      const tabId = split ? this.paneOfPty(pty).tabId : null
-      this.windowOwnership.bindPty(pty.ptyId, ws, tabId ?? undefined)
+    if (this.windowOwnership.workspaceOfPty(pty.ptyId) === ws) {
+      return
     }
+    const tabId = this.windowOwnership.groups.isSplitWorkspace(ws)
+      ? this.paneOfPty(pty).tabId
+      : null
+    this.windowOwnership.bindPty(pty.ptyId, ws, tabId ?? undefined)
   }
 
   /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
@@ -253,12 +262,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     const previous = this.layoutReadyWindowCounts.get(windowKey) ?? 0
     this.layoutReadyWindowCounts.set(windowKey, previous + 1)
     if (previous === 0) {
-      // Rebind PTYs whose workspace already belonged to this window before it opened (F9).
       this.windowOwnership.syncWindowPtyHolders(windowKey)
     }
-    for (const listener of this.layoutReadyListeners) {
-      listener(windowKey)
-    }
+    this.layoutReadyListeners.forEach((listener) => listener(windowKey))
   }
 
   noteWindowLayoutSubscriptionClosed(windowKey: string): void {
@@ -274,14 +280,13 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     readonly hostId: ExecutionHostId
     readonly workspaceKey: string
   }[] {
-    const result: { readonly hostId: ExecutionHostId; readonly workspaceKey: string }[] = []
-    for (const win of this.windowOwnership.listWindows().windows) {
-      if (win.windowKey === MAIN_WINDOW_KEY || !win.live || !win.view.activeWorkspace) {
-        continue
-      }
-      result.push(win.view.activeWorkspace)
-    }
-    return result
+    return this.windowOwnership
+      .listWindows()
+      .windows.flatMap((win) =>
+        win.windowKey !== MAIN_WINDOW_KEY && win.live && win.view.activeWorkspace
+          ? [win.view.activeWorkspace]
+          : []
+      )
   }
 
   getKnownWorktreeIdForPty(ptyId: string): string | null {

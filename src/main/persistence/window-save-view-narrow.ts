@@ -3,7 +3,12 @@
 // Loader's output instead of re-deriving stored views.
 
 import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
-import type { WindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
+import {
+  presentViewRecordMaps,
+  type WindowViewRecord
+} from '../../shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceLayoutModel } from '../../shared/workspace-layout/workspace-layout-model'
+import { workspaceMembership } from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -233,6 +238,16 @@ export function narrowWindowViewRecordFromLoaded(
   }
 }
 
+/** True when `record` carries at least one entry in any of its view or fact maps. */
+export function hasAnyViewMapEntries(record: WindowViewRecord): boolean {
+  for (const map of presentViewRecordMaps(record)) {
+    if (Object.keys(record[map] ?? {}).length > 0) {
+      return true
+    }
+  }
+  return false
+}
+
 export function hasAnyNewVisitedOwner(
   stored: WorkspaceSessionState,
   visited: Readonly<Record<string, number>> | undefined
@@ -247,4 +262,45 @@ export function hasAnyNewVisitedOwner(
     }
   }
   return false
+}
+
+/** Visited empty workspaces retain owner rows so recorded closes survive relaunch. */
+export function withVisitedRowOwners(
+  layout: WorkspaceLayoutModel,
+  visited: Readonly<Record<string, number>> | undefined
+): WorkspaceLayoutModel {
+  if (!visited) {
+    return layout
+  }
+  const added = Object.keys(layout.workspaces).filter(
+    (key) => Object.hasOwn(visited, key) && !layout.legacy.terminalRowOwners[key]
+  )
+  if (added.length === 0) {
+    return layout
+  }
+  const owners = { ...layout.legacy.terminalRowOwners }
+  for (const key of added) {
+    owners[key] = true
+  }
+  return { ...layout, legacy: { ...layout.legacy, terminalRowOwners: owners } }
+}
+
+/** Workspaces in `stored` that `visited` would add to `terminalRowOwners` (absent from `tabsByWorktree`). */
+export function missingVisitedRowOwners(
+  stored: WorkspaceSessionState,
+  visited: Readonly<Record<string, number>> | undefined
+): string[] {
+  if (!visited) {
+    return []
+  }
+  const missing: string[] = []
+  for (const key of Object.keys(visited)) {
+    if (
+      !Object.hasOwn(stored.tabsByWorktree ?? {}, key) &&
+      workspaceMembership(stored, key) !== 0
+    ) {
+      missing.push(key)
+    }
+  }
+  return missing
 }
