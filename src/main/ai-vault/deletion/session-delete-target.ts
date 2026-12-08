@@ -142,7 +142,10 @@ function sessionDeleteRemovals(args: {
 }): readonly AiVaultSessionDeleteRemoval[] | null {
   const { agent, resolvedPath, matchedRoot, roots } = args
 
-  if (AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent)) {
+  if (
+    AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS.has(agent) &&
+    (agent !== 'grok' || basename(resolvedPath) === 'summary.json')
+  ) {
     const sessionDir = dirname(resolvedPath)
     if (sessionDir === matchedRoot || !isPathInsideOrEqual(matchedRoot, sessionDir)) {
       return null

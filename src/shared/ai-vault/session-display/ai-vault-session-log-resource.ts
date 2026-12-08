@@ -58,7 +58,7 @@ const logFileResolvers = {
   grok: (filePath) =>
     getRuntimePathBasename(filePath) === 'summary.json'
       ? grokTranscriptPathForMetadata(filePath)
-      : null,
+      : jsonlLog(filePath),
   openclaw: jsonlLog,
   devin: jsonLog,
   droid: jsonlLog,

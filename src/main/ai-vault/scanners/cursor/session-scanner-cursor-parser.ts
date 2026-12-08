@@ -112,11 +112,12 @@ function unwrapCursorUserContent(content: unknown): unknown {
 
 export function createCursorSessionResumeState(
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'cursor' | 'grok' = 'cursor'
 ): ResumableSessionParseState {
   return accumulatorFoldResumeState(
     createAccumulator({
-      agent: 'cursor',
+      agent,
       file,
       sessionId: sessionIdFromFileName(file.path),
       messages
