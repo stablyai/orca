@@ -101,9 +101,24 @@ describe('terminal worker turn boundaries', () => {
       from: 'rest',
       to: 'working',
       at: 0,
-      transition: null
+      transition: 'prompt-submitted'
     })
     expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(readMaxMessageSequence(db))
+  })
+
+  it('keeps the stored turn when an approval prompt resumes the same turn', () => {
+    workingSince(0)
+    coordinatorMail('step 1')
+    createStops().observe({
+      kind: 'moved',
+      paneKey: PANE_KEY,
+      workspace: { worktreeId: 'repo::/w', sshHostId: null },
+      from: 'needs-you',
+      to: 'working',
+      at: 0,
+      transition: null
+    })
+    expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(0)
   })
 
   it('keeps the stored turn when a restored pane is seeded as working', () => {

@@ -104,8 +104,11 @@ export class TerminalWorkerTurnStops {
     ) {
       const resolved = this.resolve(change.paneKey)
       if (resolved) {
-        // A move into working starts a turn of its own; a seed keeps the stored turn.
-        const turn = change.kind === 'moved' ? ({ newTurn: true } as const) : {}
+        // A submitted prompt starts a turn of its own; an approval resume and a seeded pane keep it.
+        const turn =
+          change.kind === 'moved' && change.transition === 'prompt-submitted'
+            ? ({ newTurn: true } as const)
+            : {}
         observeWorker(resolved.db, resolved.target, { presence: 'working', ...turn }, this.deps)
       }
     }
