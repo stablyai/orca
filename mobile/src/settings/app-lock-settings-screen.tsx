@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import * as LocalAuthentication from 'expo-local-authentication'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
@@ -63,6 +64,26 @@ export function AppLockSettingsScreen({ onBack }: { onBack: () => void }) {
       disposed = true
     }
   }, [t])
+
+  // The phone can gain or lose its PIN while this screen is in the background, so re-check it.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || savingRef.current) {
+        return
+      }
+      void LocalAuthentication.getEnrolledLevelAsync()
+        .catch(() => LocalAuthentication.SecurityLevel.NONE)
+        .then((level) => setHasCredential(level !== LocalAuthentication.SecurityLevel.NONE))
+      void loadAppLockPrefs().then((loaded) => {
+        if (loaded === null) {
+          return
+        }
+        setPrefs(loaded)
+        setError(null)
+      })
+    })
+    return () => subscription.remove()
+  }, [])
 
   const setEnabled = useCallback(
     async (enabled: boolean) => {
