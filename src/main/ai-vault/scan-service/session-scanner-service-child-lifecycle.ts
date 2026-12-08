@@ -29,6 +29,11 @@ import {
   type AiVaultServiceScanListener
 } from './session-scanner-service-request-deadline'
 import { answerAiVaultServiceSessionSearchRoots } from './session-scanner-service-root-answer'
+import { disableNativeScanner, isNativeScannerNeedsNode } from './session-scanner-service-native'
+
+export function disposedError(): Error {
+  return new Error('AI Vault service client was disposed.')
+}
 
 export function settleAiVaultServiceReadyWaiter(
   waiter: AiVaultServiceReadyWaiter | null,
@@ -157,8 +162,14 @@ export function routeAiVaultServiceChildMessage(
     onInvalidated: (generation: number) => void
     onCallSettled: (lane: AiVaultServicePendingCall['lane']) => void
     onFault: (error: Error) => void
+    onNeedsNode: () => void
   }
 ): void {
+  if (isNativeScannerNeedsNode(message)) {
+    disableNativeScanner()
+    state.onNeedsNode()
+    return
+  }
   if (!isAiVaultServiceChildMessage(message) || message.type === 'trace') {
     state.onFault(new Error('AI Vault service sent a malformed message.'))
     return
@@ -188,6 +199,28 @@ export function routeAiVaultServiceChildMessage(
   if (call && answerAiVaultServiceCall(call, message)) {
     state.onCallSettled(call.lane)
   }
+}
+
+/** Not a fault: unanswered calls replay on the Node child. */
+export function requeueForNode(
+  sessionSearch: AiVaultServiceSessionSearchHold,
+  active: Map<AiVaultServicePendingCall['lane'], AiVaultServicePendingCall>,
+  queue: AiVaultServicePendingCall[],
+  invalidations: AiVaultServiceInvalidations
+): void {
+  sessionSearch.onFault()
+  for (const call of active.values()) {
+    if (call.timer) {
+      clearTimeout(call.timer)
+      call.timer = null
+    }
+    if (!call.cancelled) {
+      call.sent = false
+      queue.unshift(call)
+    }
+  }
+  active.clear()
+  invalidations.rejectAll(new Error('AI Vault service switched scanners.'))
 }
 
 export function faultAiVaultServiceChild(args: {

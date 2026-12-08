@@ -40,6 +40,35 @@ pub fn without_database_copies(files: &mut Vec<Transcript>, databases: &[PathBuf
     });
 }
 
+/// Node lists v1 `session` rows; this scanner does not, so their presence needs Node.
+pub fn has_v1_sessions(databases: &[PathBuf]) -> bool {
+    databases.iter().any(|path| {
+        let Ok(db) = db_open(path) else { return false };
+        let has = |table: &str, keys: &[&str]| {
+            columns(&db, table).is_ok_and(|fields| keys.iter().all(|key| fields.contains(*key)))
+        };
+        let times = ["time_created", "time_updated"];
+        if !has("session", &times) {
+            return false;
+        }
+        let mut filter = String::new();
+        for key in ["parent_id", "time_archived"] {
+            if has("session", &[key]) {
+                filter.push_str(&format!(" AND {key} IS NULL"));
+            }
+        }
+        if has("session_v2", &times) {
+            filter.push_str(" AND NOT EXISTS (SELECT 1 FROM session_v2 v WHERE v.id = session.id)");
+        }
+        db.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM session WHERE 1=1{filter})"),
+            [],
+            |row| row.get(0),
+        )
+        .unwrap_or(false)
+    })
+}
+
 fn read_json(path: &Path) -> io::Result<Value> {
     serde_json::from_reader(File::open(path)?.take(RECORD_LIMIT as u64)).map_err(io::Error::other)
 }
@@ -191,6 +220,11 @@ mod tests {
             revision: None,
         }];
         without_database_copies(&mut files, std::slice::from_ref(&path));
+        assert!(has_v1_sessions(std::slice::from_ref(&path)));
+        rusqlite::Connection::open(&path)?.execute_batch(
+            "CREATE TABLE session_v2(id TEXT,time_created INTEGER,time_updated INTEGER); INSERT INTO session_v2 VALUES('ses',1,2);",
+        )?;
+        assert!(!has_v1_sessions(std::slice::from_ref(&path)));
         fs::remove_file(path)?;
         assert_eq!(files.len(), 1);
         Ok(())

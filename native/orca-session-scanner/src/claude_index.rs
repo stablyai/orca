@@ -1,5 +1,5 @@
 use crate::claude_scan::{
-    available, candidate_order, provider_files, provider_roots, roots, text_task,
+    available, candidate_order, needs_node, provider_files, provider_roots, roots, text_task,
 };
 use crate::claude_text::{cut, token_boundary, trim};
 use crate::claude_transcript::{indexed_messages, parse, Transcript};
@@ -146,9 +146,13 @@ fn transcript_files(root: &Path) -> std::io::Result<Vec<(Transcript, Option<fs::
 
 impl ClaudeIndex {
     pub fn update_roots(&mut self, options: Value) {
-        if available(&options) {
+        if !options.is_null() {
             self.options = options;
         }
+    }
+
+    pub fn needs_node(&self) -> bool {
+        needs_node(&self.options)
     }
 
     pub fn reconcile(&mut self) -> SearchResult<()> {

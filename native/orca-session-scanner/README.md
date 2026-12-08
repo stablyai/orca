@@ -2,7 +2,7 @@
 
 Set `ORCA_USE_RUST_SCANNER=1` to select the native scanner on a supported macOS or Linux desktop. Node remains the default and handles Windows, WSL, remote hosts and unsupported source roots.
 
-The native scanner covers local Claude Code, Codex, Gemini, Pi, OMP, Antigravity, OpenCode 2 and the local Orca journal. It uses the existing scanner protocol and shares the SQLite search index format with Node.
+The native scanner covers local Claude Code, Codex, Gemini, Pi, OMP, Antigravity, OpenCode 2 and the local Orca journal. It uses the existing scanner protocol and shares the SQLite search index format with Node. When it meets a source it cannot read, such as OpenCode 1 database sessions, it asks the parent to switch to Node until restart.
 
 ## Verify parity
 

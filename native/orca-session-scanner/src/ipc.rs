@@ -1,5 +1,5 @@
 use crate::claude_index::{open, ClaudeIndex, SearchResult};
-use crate::claude_scan::{first_prompt, subagents, ClaudeScanner};
+use crate::claude_scan::{first_prompt, subagents, ClaudeScanner, UNSUPPORTED};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs::File;
@@ -7,7 +7,7 @@ use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::os::fd::{FromRawFd, OwnedFd, RawFd};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -43,12 +43,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     serve(
         BufReader::new(channel.try_clone()?),
         BufWriter::new(channel),
+        Arc::default(),
     )
 }
 
 fn serve(
     reader: impl BufRead + Send + 'static,
     writer: impl Write + Send + 'static,
+    scan_in_progress: Arc<Mutex<()>>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let (lines, incoming) = mpsc::sync_channel(16);
     let (roots_out, roots_in) = mpsc::sync_channel(2);
@@ -98,7 +100,6 @@ fn serve(
     });
     let mut initialized = false;
     let mut read_db: Option<rusqlite::Connection> = None;
-    let scan_in_progress = Arc::new(Mutex::new(()));
     let mut index_tx: Option<mpsc::Sender<IndexCmd>> = None;
     let last_status = Arc::new(Mutex::new(unavailable_search_status(false)));
     let mut search_epoch = 0;
@@ -287,7 +288,12 @@ fn serve(
                     match command {
                         Err(RecvTimeoutError::Timeout) => {
                             // Let the startup list read finish before the background index reads the same files.
-                            drop(scan_in_progress.lock().expect("active scan"));
+                            // Never block here: a queued searchReconcile would outlive the parent's deadline.
+                            if matches!(scan_in_progress.try_lock(), Err(TryLockError::WouldBlock))
+                            {
+                                interval = STARTUP_SCAN_GRACE;
+                                continue;
+                            }
                             {
                                 let mut s = status_ref.lock().expect("status");
                                 if let Some(obj) = s.as_object_mut() {
@@ -296,6 +302,10 @@ fn serve(
                             }
                             publish_search_state(&writer, &status_ref, epoch, false);
                             let _ = refresh_roots(&writer, &mut idx, &roots_in);
+                            if idx.needs_node() {
+                                let _ = send(&writer, &needs_node_message());
+                                continue;
+                            }
                             let _ = idx.reconcile();
                             if let Ok(s) = idx.status() {
                                 *status_ref.lock().expect("status") = s;
@@ -311,6 +321,12 @@ fn serve(
                             }
                             publish_search_state(&writer, &status_ref, epoch, false);
                             let _ = refresh_roots(&writer, &mut idx, &roots_in);
+                            if idx.needs_node() {
+                                // The parent replays the unanswered request on the Node scanner.
+                                let _ = send(&writer, &needs_node_message());
+                                let _ = done.send(Err(UNSUPPORTED.into()));
+                                continue;
+                            }
                             let res = idx.reconcile().map_err(|e| e.to_string());
                             if let Ok(s) = idx.status() {
                                 *status_ref.lock().expect("status") = s;
@@ -514,7 +530,14 @@ fn result(id: i64, operation: &Value, value: Value) -> Value {
     json!({"type": "result", "id": id, "operation": operation, "value": value})
 }
 
+fn needs_node_message() -> Value {
+    json!({"type": "needsNode"})
+}
+
 fn error(id: i64, message: &str) -> Value {
+    if message == UNSUPPORTED {
+        return needs_node_message();
+    }
     json!({"type": "error", "id": id, "message": message, "retryable": true})
 }
 
@@ -530,7 +553,9 @@ mod tests {
         let database = home.join("index.db");
         let (client, server) = UnixStream::pair().unwrap();
         let reader = BufReader::new(server.try_clone().unwrap());
-        let running = std::thread::spawn(move || serve(reader, server).map_err(|e| e.to_string()));
+        let running = std::thread::spawn(move || {
+            serve(reader, server, Arc::default()).map_err(|e| e.to_string())
+        });
         let mut answers = BufReader::new(client.try_clone().unwrap()).lines();
         let say = |message: Value| {
             writeln!(&client, "{message}").unwrap();
@@ -557,6 +582,55 @@ mod tests {
         say(json!({"type":"request","id":3,"operation":"searchClear"}));
         assert_eq!(next_result()["id"], 3);
         assert!(!database.exists());
+        say(json!({"type":"shutdown"}));
+        running.join().unwrap().unwrap();
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn indexer_stays_responsive_during_a_scan_and_hands_v1_stores_to_node() {
+        let home = std::env::temp_dir().join(format!("orca-ipc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).unwrap();
+        let v1 = home.join("opencode.db");
+        rusqlite::Connection::open(&v1)
+            .unwrap()
+            .execute_batch("CREATE TABLE session(id TEXT,time_created INTEGER,time_updated INTEGER); INSERT INTO session VALUES('ses',1,2);")
+            .unwrap();
+        let (client, server) = UnixStream::pair().unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let reader = BufReader::new(server.try_clone().unwrap());
+        let busy = Arc::new(Mutex::new(()));
+        let scan = busy.lock().unwrap();
+        let shared = Arc::clone(&busy);
+        let running =
+            std::thread::spawn(move || serve(reader, server, shared).map_err(|e| e.to_string()));
+        let mut answers = BufReader::new(client.try_clone().unwrap()).lines();
+        let say = |message: Value| writeln!(&client, "{message}").unwrap();
+        let mut next = |kind: &str| loop {
+            let message: Value = serde_json::from_str(&answers.next().unwrap().unwrap()).unwrap();
+            if message["type"] == kind {
+                return message;
+            }
+        };
+        let mut roots = json!({"claudeProjectsDir":home,"opencodeDbPaths":[]});
+        for (_, key, _) in crate::provider_transcript::FILE_PROVIDERS {
+            roots[key] = json!(home.join("none"));
+        }
+        say(json!({"type":"init","protocol":PROTOCOL,"sessionSearch":{
+            "databasePath":home.join("index.db"),"roots":roots,"settings":{"enabled":true}}}));
+        std::thread::sleep(STARTUP_SCAN_GRACE * 3);
+        say(json!({"type":"request","id":1,"operation":"searchReconcile"}));
+        assert_eq!(next("result")["id"], 1);
+        drop(scan);
+        roots["opencodeDbPaths"] = json!([v1]);
+        say(json!({"type":"request","id":2,"operation":"scan","options":roots}));
+        next("needsNode");
+        say(json!({"type":"request","id":3,"operation":"searchReconcile"}));
+        let asked = next("sessionSearchRoots")["id"].clone();
+        say(json!({"type":"sessionSearchRoots","id":asked,"roots":roots}));
+        next("needsNode");
         say(json!({"type":"shutdown"}));
         running.join().unwrap().unwrap();
         std::fs::remove_dir_all(home).unwrap();

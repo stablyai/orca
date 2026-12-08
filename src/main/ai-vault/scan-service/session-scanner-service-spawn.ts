@@ -31,9 +31,11 @@ import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-comp
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import { getAiVaultServiceEntryPath } from './session-scanner-service-entry-path'
 import {
-  getCachedNativeScanner,
+  getNativeScanner,
   nativeScannerChildren,
-  supportsNativeScannerRoots
+  prepareNativeScanner,
+  supportsNativeScannerRoots,
+  watchNativeScannerStart
 } from './session-scanner-service-native'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { lowerAiVaultServicePriority } from './session-scanner-service-priority'
@@ -80,37 +82,47 @@ export function aiVaultServiceExecArgv(options: {
   ]
 }
 
+function nativeScannerOptedIn(): boolean {
+  return process.env.ORCA_USE_RUST_SCANNER === '1' && hasAppEnvironment()
+}
+
+function prepareAiVaultServiceSpawn(): Promise<void> | null {
+  if (!nativeScannerOptedIn()) {
+    return null
+  }
+  const app = getAppEnvironment()
+  return prepareNativeScanner({
+    platform: process.platform,
+    arch: process.arch,
+    desktop: Boolean(process.versions.electron) && process.env.ELECTRON_RUN_AS_NODE !== '1',
+    packaged: app.isPackaged(),
+    appPath: app.getAppPath(),
+    resourcesPath: process.resourcesPath,
+    release: release(),
+    argv: process.argv,
+    env: process.env
+  })
+}
+
 export function spawnAiVaultServiceProcess(
   options: { afterOutOfMemory: boolean } = { afterOutOfMemory: false }
 ): ChildProcess {
-  if (process.env.ORCA_USE_RUST_SCANNER === '1' && hasAppEnvironment()) {
-    const app = getAppEnvironment()
-    const binary = supportsNativeScannerRoots({
-      devinAccountCliDirs: managedDevinCliDirectories()
-    })
-      ? getCachedNativeScanner({
-          platform: process.platform,
-          arch: process.arch,
-          desktop: Boolean(process.versions.electron) && process.env.ELECTRON_RUN_AS_NODE !== '1',
-          packaged: app.isPackaged(),
-          appPath: app.getAppPath(),
-          resourcesPath: process.resourcesPath,
-          release: release(),
-          argv: process.argv,
-          env: process.env
-        })
+  const binary =
+    nativeScannerOptedIn() &&
+    supportsNativeScannerRoots({ devinAccountCliDirs: managedDevinCliDirectories() })
+      ? getNativeScanner()
       : null
-    if (binary) {
-      const child = spawn(binary, [], {
-        cwd: dirname(process.execPath),
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: buildAiVaultServiceEnv()
-      })
-      nativeScannerChildren.add(child)
-      lowerAiVaultServicePriority(child.pid)
-      child.unref()
-      return child
-    }
+  if (binary) {
+    const child = spawn(binary, [], {
+      cwd: dirname(process.execPath),
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      env: buildAiVaultServiceEnv()
+    })
+    nativeScannerChildren.add(child)
+    watchNativeScannerStart(child)
+    lowerAiVaultServicePriority(child.pid)
+    child.unref()
+    return child
   }
   const entryPath = getAiVaultServiceEntryPath()
   if (!existsSync(entryPath)) {
@@ -139,6 +151,7 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
 function getSharedClient(): AiVaultScannerServiceClient {
   sharedClient ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
+    prepareSpawn: prepareAiVaultServiceSpawn,
     resolveSessionSearchRoots: localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: getSessionParseCachePersistenceOptions(),

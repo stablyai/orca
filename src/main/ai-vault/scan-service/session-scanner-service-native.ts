@@ -27,8 +27,55 @@ async function canExecute(path: string): Promise<boolean> {
   }
 }
 
+let nativeScannerDisabled = false
 let cachedNativeScanner: string | null | undefined
-let pendingNativeScanner: Promise<string | null> | null = null
+let pendingNativeScanner: Promise<void> | null = null
+
+/** Null once the lookup has answered; a child chosen earlier would miss the binary. */
+export function prepareNativeScanner(
+  host: NativeScannerHost,
+  executable?: (path: string) => Promise<boolean> | boolean
+): Promise<void> | null {
+  if (cachedNativeScanner !== undefined) {
+    return null
+  }
+  pendingNativeScanner ??= resolveNativeScanner(host, executable).then((path) => {
+    cachedNativeScanner = path
+  })
+  return pendingNativeScanner
+}
+
+export function getNativeScanner(): string | null {
+  return nativeScannerDisabled ? null : (cachedNativeScanner ?? null)
+}
+
+/** Stays on Node until restart once the native scanner cannot start or cannot serve a source. */
+export function disableNativeScanner(): void {
+  nativeScannerDisabled = true
+}
+
+export function isNativeScannerNeedsNode(message: unknown): boolean {
+  return (
+    typeof message === 'object' &&
+    message !== null &&
+    'type' in message &&
+    message.type === 'needsNode'
+  )
+}
+
+export function watchNativeScannerStart(child: ChildProcess): void {
+  let started = false
+  const failed = (): void => {
+    if (!started) {
+      disableNativeScanner()
+    }
+  }
+  child.once('message', () => {
+    started = true
+  })
+  // 'disconnect' can precede 'exit', and the client drops every listener on the first fault.
+  child.once('error', failed).once('disconnect', failed).once('exit', failed)
+}
 
 export async function resolveNativeScanner(
   host: NativeScannerHost,
@@ -81,18 +128,4 @@ export function supportsNativeScannerRoots(roots: NativeScannerRoots | null | un
     hasItems(roots.wslOpenCodeReaders) ||
     hasItems(roots.devinAccountCliDirs)
   )
-}
-
-export function getCachedNativeScanner(host: NativeScannerHost): string | null {
-  if (cachedNativeScanner !== undefined) {
-    return cachedNativeScanner
-  }
-  if (!pendingNativeScanner) {
-    pendingNativeScanner = resolveNativeScanner(host).then((resolved) => {
-      cachedNativeScanner = resolved
-      pendingNativeScanner = null
-      return resolved
-    })
-  }
-  return null
 }

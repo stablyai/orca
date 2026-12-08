@@ -450,12 +450,11 @@ async function run(binary, native, existingDatabase) {
         ['firstPrompt', { request: { agent: 'copilot', filePath: parent } }],
         ['subagents', { request: { agent: 'pi', parentFilePath: parent } }]
       ]) {
-        assert.deepEqual((await request(operation, body)).at(-1), {
-          type: 'error',
-          id: nextId,
-          message: 'This operation requires the Node scanner.',
-          retryable: true
-        })
+        const answered = await exchange(
+          { type: 'request', id: ++nextId, operation, ...body },
+          (message) => message.type === 'needsNode'
+        )
+        assert.deepEqual(answered.at(-1), { type: 'needsNode' })
       }
     }
 

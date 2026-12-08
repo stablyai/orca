@@ -1,6 +1,15 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { resolveNativeScanner, supportsNativeScannerRoots } from './session-scanner-service-native'
+import {
+  getNativeScanner,
+  prepareNativeScanner,
+  resolveNativeScanner,
+  supportsNativeScannerRoots,
+  watchNativeScannerStart
+} from './session-scanner-service-native'
+import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 
 const local = {
   platform: 'darwin' as const,
@@ -75,5 +84,69 @@ describe('native scanner selection', () => {
         devinAccountCliDirs: []
       })
     ).toBe(true)
+  })
+})
+
+// Order matters: the later tests turn the native scanner off for the rest of this file.
+describe('native scanner fallback', () => {
+  it('looks up the binary before the first child is chosen', async () => {
+    const chosen: (string | null)[] = []
+    const client = new AiVaultScannerServiceClient({
+      init: () => ({ sessionParseCache: null, sessionSearch: null }),
+      prepareSpawn: () => prepareNativeScanner(local, () => true),
+      processFactory: () => {
+        chosen.push(getNativeScanner())
+        throw new Error('stop')
+      }
+    })
+    await expect(
+      client.request({ type: 'request', operation: 'titles', requests: [] })
+    ).rejects.toThrow('stop')
+    expect(chosen[0]).toBe(join(local.resourcesPath, 'bin', 'orca-session-scanner'))
+    client.dispose()
+  })
+
+  it('replays a request on the next child when the native one needs Node', async () => {
+    const answers = [
+      { type: 'needsNode' },
+      { type: 'result', operation: 'titles', value: { titles: [] } }
+    ]
+    let spawned = 0
+    const client = new AiVaultScannerServiceClient({
+      init: () => ({ sessionParseCache: null, sessionSearch: null }),
+      processFactory: () => {
+        const answer = answers[spawned++]
+        const child = Object.assign(new EventEmitter(), {
+          connected: true,
+          kill: () => true,
+          unref: () => undefined,
+          send: (message: { type: string; id?: number }) => {
+            const reply =
+              message.type === 'init'
+                ? { type: 'ready', protocol: 2, pid: 1 }
+                : message.type === 'request' && { ...answer, id: message.id }
+            if (reply) {
+              queueMicrotask(() => child.emit('message', reply))
+            }
+            return true
+          }
+        })
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the client uses only these members.
+        return child as unknown as ChildProcess
+      }
+    })
+    await expect(
+      client.request({ type: 'request', operation: 'titles', requests: [] })
+    ).resolves.toEqual({ titles: [] })
+    expect(spawned).toBe(2)
+    expect(getNativeScanner()).toBeNull()
+    client.dispose()
+  })
+
+  it('stops selecting a binary that exits before it is ready', async () => {
+    const child = spawn(process.execPath, ['-e', 'process.exit(1)'])
+    watchNativeScannerStart(child)
+    await once(child, 'exit')
+    expect(getNativeScanner()).toBeNull()
   })
 })

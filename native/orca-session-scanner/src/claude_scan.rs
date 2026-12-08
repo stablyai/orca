@@ -15,7 +15,7 @@ use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use unicode_normalization::UnicodeNormalization;
 
-const UNSUPPORTED: &str = "This operation requires the Node scanner.";
+pub const UNSUPPORTED: &str = "This operation requires the Node scanner.";
 const CACHE_LIMIT: usize = 4096;
 const ISSUE_LIMIT: usize = 500;
 const PARSE_BATCH_SIZE: usize = 16;
@@ -61,6 +61,10 @@ pub fn available(options: &Value) -> bool {
         | "folderWorkspacePathsById" => true,
         _ => FILE_PROVIDERS.iter().any(|(_, root, _)| key == root),
     })
+}
+
+pub fn needs_node(options: &Value) -> bool {
+    !available(options) || crate::opencode::has_v1_sessions(&opencode2::db_paths(options))
 }
 
 fn local_path(value: &Value) -> Option<&Path> {
@@ -901,7 +905,7 @@ impl ClaudeScanner {
         cancelled: impl Fn() -> bool + Send + Sync,
         mut progress: impl FnMut(Value),
     ) -> Result<(Value, Vec<Value>), &'static str> {
-        if !available(options) {
+        if needs_node(options) {
             return Err(UNSUPPORTED);
         }
         let start = Instant::now();

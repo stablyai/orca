@@ -24,6 +24,7 @@ export const AI_VAULT_SERVICE_SHUTDOWN_TIMEOUT_MS = 2_000
 export type AiVaultServiceProcessFactory = (options: { afterOutOfMemory: boolean }) => ChildProcess
 export type AiVaultServiceClientOptions = {
   processFactory: AiVaultServiceProcessFactory
+  prepareSpawn?: () => Promise<void> | null
   /** Resolve current consent on every spawn. */
   init: () => Omit<AiVaultServiceInit, 'type' | 'protocol'>
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>
@@ -255,10 +256,6 @@ export function requeueOrRejectAiVaultServiceStart(
   }
   call.startRetried = true
   queue.unshift(call)
-}
-
-export function aiVaultServiceErrorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function clearAiVaultServiceCall(call: AiVaultServicePendingCall): void {

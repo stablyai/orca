@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { errorMessage } from '../../../shared/errors/error-message'
 import * as state from './session-scanner-service-client-state'
 import type { AiVaultServiceScanListener } from './session-scanner-service-request-deadline'
 import { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
@@ -172,20 +173,14 @@ export class AiVaultScannerServiceClient {
       return
     }
     void this.ensureChild().catch((error: unknown) => {
-      this.options.onStderr?.(
-        `session search child unavailable: ${state.aiVaultServiceErrorText(error)}`
-      )
+      this.options.onStderr?.(`session search child unavailable: ${errorMessage(error)}`)
     })
   }
 
   private ensureChild(): Promise<ChildProcess> {
-    const verdict = this.outOfMemory.pendingVerdict
-    if (verdict) {
-      return verdict.then(() =>
-        this.disposed
-          ? Promise.reject(new Error('AI Vault service client was disposed.'))
-          : this.ensureChild()
-      )
+    const blocker = this.outOfMemory.pendingVerdict ?? this.options.prepareSpawn?.()
+    if (blocker) {
+      return blocker.then(() => this.ensureChild())
     }
     if (this.child && !this.readyWaiter) {
       return Promise.resolve(this.child)
@@ -193,7 +188,7 @@ export class AiVaultScannerServiceClient {
     if (this.readyWaiter) {
       return this.readyWaiter.promise
     }
-    const startError = this.restartPolicy.startError()
+    const startError = this.disposed ? lifecycle.disposedError() : this.restartPolicy.startError()
     if (startError) {
       return Promise.reject(startError)
     }
@@ -251,7 +246,12 @@ export class AiVaultScannerServiceClient {
         this.active.delete(lane)
         this.pump()
       },
-      onFault: (error) => this.onFault(error)
+      onFault: (error) => this.onFault(error),
+      onNeedsNode: () => {
+        lifecycle.requeueForNode(this.sessionSearch, this.active, this.queue, this.invalidations)
+        this.retireChild()
+        this.pump()
+      }
     })
   }
 
