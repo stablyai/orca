@@ -27181,6 +27181,7 @@
       "removeHost": "移除主机…",
       "distroGone": "{{distro}} 已不再安装，因此移到其主机的项目无法打开。移除该主机即可将它们从 Orca 中移除，或重新安装 {{distro}} 以将它们移到新主机。",
       "distroReplaced": "你的项目移入后，{{distro}} 已被替换或还原。请将项目移到其主机，或从 Orca 中移除该主机。发行版中的内容不会被删除。",
+      "distroReplacedConnectFailed": "无法连接到 {{distro}} 主机：{{error}}",
       "distroReplacedUnreachable": "无法连接到 {{distro}}。请启动它，然后再次选择“移到主机”。",
       "deferred": "正在完成到 {{distro}} 主机的移动：部分终端仍在忙碌",
       "stuck": "之前一次到 {{distro}} 主机的移动尚未完全结束",

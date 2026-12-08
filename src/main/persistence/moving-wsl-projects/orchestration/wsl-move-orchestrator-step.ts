@@ -155,7 +155,7 @@ export async function runWslMoveOrchestratorStep(
       commit(
         release.kind === 'held'
           ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, now())
-          : applyWslMoveNewHostRefused(record, release.kind === 'unreachable', now())
+          : applyWslMoveNewHostRefused(record, newHostRefusal(release), now())
       )
       return
     }
@@ -206,4 +206,15 @@ export async function runWslMoveOrchestratorStep(
   if (!changedUnder(record)) {
     commit(apply(record, result), result)
   }
+}
+
+/** What the offer says after the user's Move could not use the new host. */
+function newHostRefusal(
+  release: WslMoveNewHostRelease
+): { unreachable: true } | { error: string } | null {
+  if (release.kind === 'unreachable') {
+    return { unreachable: true }
+  }
+  // Truncated: a connect error can carry a long remote detail.
+  return release.kind === 'connect-failed' ? { error: release.message.slice(0, 2_000) } : null
 }

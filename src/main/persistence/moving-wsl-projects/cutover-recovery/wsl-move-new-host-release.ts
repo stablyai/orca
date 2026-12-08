@@ -28,13 +28,15 @@ export type WslMoveNewHostRelease =
   | { kind: 'held'; distroGuid: string }
   /** The newest moves are dropped and the window reloaded: their projects can move again. */
   | { kind: 'released' }
-  /** The host could not be reached; nothing here starts the distro. */
+  /** The distro is not running; nothing here starts it. */
   | { kind: 'unreachable' }
+  /** The running distro's host would not connect; `message` says why. */
+  | { kind: 'connect-failed'; message: string }
   | { kind: 'failed'; detail: string }
 
 export type WslMoveNewHostReleasePorts = {
-  /** Connects the distro's host without booting it; null when it has none or is not running. */
-  readHost: () => Promise<{ environmentId: string; holding: WslMoveHostHolding } | null>
+  /** Connects the distro's host without booting it; throws when a running one won't connect. */
+  readHost: () => Promise<{ environmentId: string; holding: WslMoveHostHolding } | 'stopped' | null>
   readRegistrations: () => Promise<readonly WslDistroRegistration[] | null>
   /** Records the GUID on the host, so the re-take's journal and the next launch connect use it. */
   adoptDistroGuid: (environmentId: string, distroGuid: string) => Promise<void>
@@ -73,8 +75,16 @@ export async function releaseWslMovesForNewHost(
     listWslMoveCutoverChain(userDataPath, wslMoveJournalKey(distro)).filter(
       (move) => WSL_MOVE_CUTOVER_PHASES.indexOf(move.phase) >= COMMITTED_FROM
     )
-  const host = await ports.readHost().catch(() => null)
-  if (!host) {
+  let host: Awaited<ReturnType<WslMoveNewHostReleasePorts['readHost']>>
+  try {
+    host = await ports.readHost()
+  } catch (error) {
+    return {
+      kind: 'connect-failed',
+      message: error instanceof Error ? error.message : String(error)
+    }
+  }
+  if (!host || host === 'stopped') {
     return { kind: 'unreachable' }
   }
   const distroGuid = registeredGuid(await ports.readRegistrations(), distro)

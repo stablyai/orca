@@ -96,14 +96,10 @@ export function applyWslMoveNewHostAccepted(
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */
 export function applyWslMoveNewHostRefused(
   record: WslMoveOrchestratorRecord,
-  unreachable: boolean,
+  why: { unreachable: true } | { error: string } | null,
   now: number
 ): WslMoveOrchestratorRecord {
-  return keepingAnswer(
-    record,
-    { kind: 'distro-replaced', ...(unreachable ? { unreachable: true as const } : {}) },
-    now
-  )
+  return keepingAnswer(record, { kind: 'distro-replaced', ...why }, now)
 }
 
 /** The record after a user action. */

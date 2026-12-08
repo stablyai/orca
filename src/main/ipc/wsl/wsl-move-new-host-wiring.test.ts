@@ -1,0 +1,156 @@
+// R38 QA: Move to host only read a host that was already connected, so a running distro (restored
+// or fresh) read as "Couldn't reach" until the user pressed Connect by hand.
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import {
+  repo,
+  wslMoverPaths
+} from '../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
+import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import * as core from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
+import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { listWslMoveCutoverChain } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { resetWslMoveDesktopRewriteStoresForTests } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-stores'
+import {
+  planWslMove,
+  type WslMoveHostHolding
+} from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-delta-plan'
+import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
+import type { WslHostConnectRequest } from '../../wsl/host-lifecycle/wsl-host-connect-request'
+import {
+  ENVIRONMENT_ID,
+  NEW_GUID,
+  NEW_KEY,
+  OLD_KEY,
+  replacedDistroConnectRig,
+  seedOldDistroHost
+} from '../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support'
+import { releaseWslMovesForNewHostNow } from './wsl-move-new-host-wiring'
+
+const wiring = vi.hoisted((): { service: unknown } => ({ service: null }))
+vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', async () =>
+  (
+    await import('../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support')
+  ).inProcessWslHostStore()
+)
+vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
+  getWslHostService: () => wiring.service
+}))
+vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (actual) => ({
+  ...(await actual<object>()),
+  readWslDistroRegistrations: async () => [
+    { id: 'c0ffee00-1234-4abc-9def-0123456789ab', distro: 'Ubuntu', version: 2 }
+  ]
+}))
+vi.mock('../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
+  holdWslMoveWindowWrites: () => {},
+  reloadWslMoveWindowWithWritesHeld: (onReloaded: () => void) => onReloaded()
+}))
+
+/** The orchestrator's driver, which reads the host only once something connected it. */
+function driverReading(
+  connectHost: (
+    distro: string
+  ) => Promise<{ environmentId: string; readHolding: () => Promise<WslMoveHostHolding> } | null>
+): () => WslMoveDriverDeps {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the release reads only connectHost.
+  return () => ({ connectHost }) as unknown as WslMoveDriverDeps
+}
+
+const row = repo('repo-1', wslMoverPaths('source').at('/home/dev/repo-1'))
+const store: Parameters<typeof releaseWslMovesForNewHostNow>[0] = {
+  getRepos: () => [row],
+  getFolderWorkspaces: () => [],
+  listAutomations: () => [],
+  updateAutomations: () => [],
+  advanceAutomationNextRuns: () => 0,
+  flushPendingOrThrowAsync: async () => {}
+}
+
+describe('Move to host on a replaced distro that runs but is not connected', () => {
+  let userDataPath: string
+  beforeEach(() => {
+    userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-move-new-host-'))
+    seedOldDistroHost(userDataPath)
+    seedWslMoveCutover(userDataPath, wslMoveCutoverFixture('m0', 'retained'))
+  })
+  afterEach(async () => {
+    wiring.service = null
+    resetWslMoveDesktopRewriteStoresForTests()
+    await removeTempDirs([userDataPath])
+  })
+
+  const chain = () =>
+    listWslMoveCutoverChain(userDataPath, wslMoveJournalKey('Ubuntu')).map((m) => m.migrationId)
+
+  /** The real user Connect behind the host service; the driver reads only a connected host. */
+  function moveToHost(server: 'fresh' | 'restored', holding: WslMoveHostHolding) {
+    const rig = replacedDistroConnectRig(userDataPath, NEW_GUID, server)
+    wiring.service = {
+      connect: (_environmentId: string, request: WslHostConnectRequest) => rig.connect(request)
+    }
+    const driverDeps = driverReading(async (distro) =>
+      rig.manager.get(distro)
+        ? { environmentId: ENVIRONMENT_ID, readHolding: async () => holding }
+        : null
+    )
+    return {
+      rig,
+      result: releaseWslMovesForNewHostNow(store, userDataPath, 'Ubuntu', driverDeps)
+    }
+  }
+
+  it('connects a restored backup on its own pairing and accepts what it holds', async () => {
+    const holding = { repoIds: ['repo-1'], folderWorkspaceIds: [], highestGeneration: 1 }
+    const { rig, result } = moveToHost('restored', holding)
+    await expect(result).resolves.toEqual({ kind: 'held', distroGuid: NEW_GUID })
+    expect(rig.deploys).toHaveLength(1)
+    expect(chain()).toEqual(['m0'])
+    expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
+      distroId: NEW_GUID,
+      pairingPublicKeyB64: OLD_KEY
+    })
+  })
+
+  it('deploys and pairs a fresh distro’s new server, then frees the projects to move again', async () => {
+    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0 }
+    const { rig, result } = moveToHost('fresh', holding)
+    await expect(result).resolves.toEqual({ kind: 'released' })
+    expect(rig.deploys.map((options) => options.pairedOffer?.publicKeyB64 ?? null)).toEqual([
+      OLD_KEY,
+      null
+    ])
+    expect(core.findWslHostDeployment(userDataPath, ENVIRONMENT_ID)).toMatchObject({
+      distroId: NEW_GUID,
+      pairingPublicKeyB64: NEW_KEY
+    })
+    expect(chain()).toEqual([])
+    const state = { repos: [row], folderWorkspaces: [], projectGroups: [] }
+    expect(planWslMove(userDataPath, state, 'Ubuntu', holding)).toMatchObject({
+      outcome: 'ready',
+      plan: { repoIds: ['repo-1'] }
+    })
+  })
+
+  it('never boots a stopped distro: the Move reads it unreachable', async () => {
+    const holding = { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0 }
+    const rig = replacedDistroConnectRig(userDataPath, NEW_GUID, 'fresh')
+    rig.running.mockResolvedValue(false)
+    wiring.service = {
+      connect: (_id: string, request: WslHostConnectRequest) => rig.connect(request)
+    }
+    const driverDeps = driverReading(async () => ({
+      environmentId: ENVIRONMENT_ID,
+      readHolding: async () => holding
+    }))
+    await expect(
+      releaseWslMovesForNewHostNow(store, userDataPath, 'Ubuntu', driverDeps)
+    ).resolves.toEqual({ kind: 'unreachable' })
+    expect(rig.deploys).toEqual([])
+    expect(chain()).toEqual(['m0'])
+  })
+})

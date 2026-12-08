@@ -25,6 +25,7 @@ import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from './wsl-orc
 import type { WslOrcadConnectDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { resolveWslOrcadPairing } from './wsl-orcad-pairing-identity'
+import { wslConnectPairing } from './wsl-orcad-connect-pairing'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
@@ -40,6 +41,8 @@ export type WslOrcadConnectOptions = WslOrcadConnectDeployOptions & {
   status?: WslOrcadConnectStatus
   /** E9 no-boot reconnect: refuse unless this confirms the distro runs, right before any spawn. */
   requireRunning?: (distro: string) => Promise<boolean>
+  /** R38: the distro was replaced; its old pairing names a server that no longer exists. */
+  freshPairing?: boolean
 }
 
 type WslOrcadConnectStatus = { pending: WslOrcadConnectionStatus; ready: WslOrcadConnectionStatus }
@@ -70,7 +73,7 @@ export class WslOrcadConnectionManager {
     const key = wslDistroHolderKey(name)
     const pending = this.inFlight.get(key)
     if (pending) {
-      if (!options.intent && (!pending.noBoot || options.requireRunning)) {
+      if (!options.intent && !options.freshPairing && (!pending.noBoot || options.requireRunning)) {
         return joinUnlessRefused(pending.promise, options, () => this.ensure(distro, options))
       }
       // Update/Force needs its own deploy, and a connect that may boot can't ride on one that may
@@ -201,7 +204,7 @@ export class WslOrcadConnectionManager {
       label,
       intent: options.intent,
       pastLiveTerminals: options.pastLiveTerminals,
-      pairedOffer: await this.enrolledOffer(key, environmentId),
+      pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
       signal: options.signal,
       // Only a connect that showed "Connecting" says what it waits for and which step it is on.
       ...wslAddProgressReporter((pending) => {
@@ -218,13 +221,10 @@ export class WslOrcadConnectionManager {
       throw new WslOrcadConnectionSupersededError(distro)
     }
     const current = this.active.get(key)
-    const persisted = (await this.dependencies.getPairingOffer?.(environmentId)) ?? null
-    const paired = persisted ?? (await this.enrolledOffer(key, environmentId))
-    // Repair only persisted enrollment; an in-progress Add has no stored record to repair.
-    const recovery =
-      persisted && this.dependencies.pairingRecovery
-        ? { ...this.dependencies.pairingRecovery, environmentId }
-        : undefined
+    const { paired, recovery } = await wslConnectPairing(this.dependencies, environmentId, {
+      fresh: Boolean(options.freshPairing),
+      enrolled: () => this.enrolledOffer(key, environmentId)
+    })
     if (
       current &&
       current.connection.remotePort === launch.port &&

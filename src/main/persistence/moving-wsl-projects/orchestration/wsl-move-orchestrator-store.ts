@@ -81,7 +81,8 @@ const stateSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('distro-gone') }),
     z.object({
       kind: z.literal('distro-replaced'),
-      unreachable: z.literal(true).optional().catch(undefined)
+      unreachable: z.literal(true).optional().catch(undefined),
+      error: z.string().max(2_000).optional().catch(undefined)
     }),
     // Older builds' R38 Restore offer: the Restore is retired, so it offers the new host instead.
     z.object({ kind: z.literal('restore-offered') }).transform(() => ({

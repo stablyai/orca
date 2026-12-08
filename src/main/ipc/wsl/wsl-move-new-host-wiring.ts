@@ -11,6 +11,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
+import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
+import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
+import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   holdWslMoveWindowWrites,
@@ -77,8 +80,17 @@ export function releaseWslMovesForNewHostNow(
   driverDeps: () => WslMoveDriverDeps
 ): Promise<WslMoveNewHostRelease> {
   return releaseWslMovesForNewHost(userDataPath, distro, {
-    // The orchestrator's driver: its connect never boots a stopped distro.
+    // The user's Connect, without booting: on a replaced distro it deploys and pairs the new
+    // server. Then the orchestrator's driver reads the host, which never boots a distro either.
     readHost: async () => {
+      try {
+        await getWslHostService()?.connect(defaultWslOrcadEnvironmentId(distro), { noBoot: true })
+      } catch (error) {
+        if (isNoBootRefusal(error)) {
+          return 'stopped'
+        }
+        throw error
+      }
       const host = await driverDeps().connectHost(distro)
       return host ? { environmentId: host.environmentId, holding: await host.readHolding() } : null
     },

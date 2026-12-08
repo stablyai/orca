@@ -8,6 +8,8 @@ export type WslHostConnectRequest = {
   /** Update past live terminals, pinned to the build the user saw deferred. */
   pastLiveTerminals?: WslHostPastLiveTerminals
   withdrawPendingRemoval?: boolean
+  /** R38's Move to host: connects a running distro only; never boots one (main-process callers). */
+  noBoot?: boolean
 }
 
 /** What a renderer's `wslHosts:connect` asks of the service. */

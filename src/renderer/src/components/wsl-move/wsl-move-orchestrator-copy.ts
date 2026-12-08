@@ -40,6 +40,16 @@ export function wslMoveOrchestratorLine(
       )
     }
   }
+  if (state.kind === 'distro-replaced' && state.error) {
+    return {
+      kind: 'distro-replaced',
+      text: t(
+        'wslMove.orchestrator.distroReplacedConnectFailed',
+        "Couldn't connect to the {{distro}} host: {{error}}",
+        { distro: record.distro, error: state.error }
+      )
+    }
+  }
   if (state.kind === 'distro-replaced' && state.unreachable) {
     return {
       kind: 'distro-replaced',

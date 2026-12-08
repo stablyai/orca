@@ -187,7 +187,8 @@ export function createWslHostConnector(options: {
       // channel) and waited for it, which held a pane's first call about 1 s after ready. Never
       // join an Update/Force (its incumbent is on its way out) or, when booting, a no-boot one
       // (it may refuse, and nothing would arm).
-      if (pending && !pending.intent && !options.intent && (noBoot || !pending.noBoot)) {
+      const ownConnect = Boolean(options.intent || options.freshPairing)
+      if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
         // While the bridge connect runs, `get` names the server it replaces: wait for the new one.
         return manager.isConnecting(distro)
           ? manager.ensure(distro, options)
@@ -204,7 +205,7 @@ export function createWslHostConnector(options: {
       livenessConnects.set(key, {
         promise: connected,
         noBoot: Boolean(noBoot),
-        intent: Boolean(options.intent)
+        intent: ownConnect
       })
       return connected
     },

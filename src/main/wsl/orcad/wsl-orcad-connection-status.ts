@@ -96,6 +96,8 @@ export type WslOrcadConnectIntent = {
   requireRunning?: (distro: string) => Promise<boolean>
   /** Ends the connect's deploy and its wsl.exe calls (a migration trial's cap). */
   signal?: AbortSignal
+  /** R38: the distro was replaced (new registry GUID); pair with its new server as an Add does. */
+  freshPairing?: boolean
 }
 
 /** Retain failed-connect deferrals so Update/Force remains available when nothing serves. */

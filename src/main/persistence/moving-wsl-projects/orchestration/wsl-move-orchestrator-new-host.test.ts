@@ -96,7 +96,8 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
 
   /** A done Ubuntu the user answered "Don't ask again" for; `host` null is a stopped distro. */
   function start(options: {
-    host: WslMoveHostHolding | null
+    /** 'stopped': the distro is not running; an Error: the running distro's host won't connect. */
+    host: WslMoveHostHolding | 'stopped' | Error
     rows?: Repo[]
     automations?: { id: string; enabled: boolean }[]
   }): { ports: Fake; orchestrator: WslMoveOrchestrator; planned: () => unknown } {
@@ -135,8 +136,13 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
         wslMovedDistroVerdict(REGISTRATIONS, distro, move.distroGuid),
       releaseForNewHost: (distro) =>
         releaseWslMovesForNewHost(userDataPath, distro, {
-          readHost: async () =>
-            options.host ? { environmentId: ENVIRONMENT_ID, holding: options.host } : null,
+          readHost: async () => {
+            const host = options.host
+            if (host instanceof Error) {
+              throw host
+            }
+            return host === 'stopped' ? host : { environmentId: ENVIRONMENT_ID, holding: host }
+          },
           readRegistrations: async () => REGISTRATIONS,
           adoptDistroGuid: async (environmentId, guid) =>
             setWslHostDistroId(userDataPath, environmentId, guid),
@@ -156,7 +162,9 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
           reloadWindow: async () => {}
         }),
       preview: vi.fn(async (distro: string) => {
-        const planned = planWslMove(userDataPath, state, distro, options.host ?? nothingHeld)
+        const host = options.host
+        const holding = host === 'stopped' || host instanceof Error ? nothingHeld : host
+        const planned = planWslMove(userDataPath, state, distro, holding)
         lastPlan = planned
         return planned.outcome === 'ready'
           ? ready(distro)
@@ -246,11 +254,24 @@ describe('R38 Move to a replaced distro’s host, through the real plan and regi
 
   it('says the distro could not be reached and keeps the offer, starting nothing', async () => {
     seedWslMoveCutover(userDataPath, movedUnderOldGuid('m0', ['repo-1']))
-    const { ports, orchestrator } = start({ host: null })
+    const { ports, orchestrator } = start({ host: 'stopped' })
     await moveToHost(orchestrator)
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced', unreachable: true })
     expect(chain()).toEqual(['m0'])
     expect(hostGuid()).toBe(OLD_GUID)
+    expect(ports.preview).not.toHaveBeenCalled()
+  })
+
+  it('says why a running distro’s host would not connect, and keeps the offer', async () => {
+    seedWslMoveCutover(userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    const refusal = new Error('orcad_identity_mismatch: not this host’s Orca server')
+    const { ports, orchestrator } = start({ host: refusal })
+    await moveToHost(orchestrator)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
+      kind: 'distro-replaced',
+      error: refusal.message
+    })
+    expect(chain()).toEqual(['m0'])
     expect(ports.preview).not.toHaveBeenCalled()
   })
 
