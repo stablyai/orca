@@ -947,7 +947,8 @@
         "gitBlameKeywordAuthor": "Autor",
         "gitBlameKeywordCommit": "Commit",
         "gitBlameToggleDescription": "Autor und Alter der Zeile am Cursor anzeigen. Klicke darauf, um den Commit zu öffnen.",
-        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen."
+        "antigravityToggleDescription": "Nutzung des Antigravity-Abonnements für den aktiven Arbeitsbereich anzeigen.",
+        "copilotToggleDescription": "Verbleibendes KI-Guthaben für dein GitHub Copilot CLI-Konto anzeigen."
       },
       "menuBarIcon": {
         "description": "Eine Orca-Verknüpfung und eine Aktivitätsanzeige in der macOS-Menüleiste anzeigen.",
@@ -6250,7 +6251,8 @@
             "addAnotherAccount": "Weiteres Konto hinzufügen…",
             "windowWeeks": "{{value0}} Wo.",
             "museUsageMenu": "Muse-Nutzung",
-            "antigravityUsageMenu": "Antigravity-Nutzung"
+            "antigravityUsageMenu": "Antigravity-Nutzung",
+            "copilotUsageMenu": "Copilot-Nutzung"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -14216,7 +14218,14 @@
           "08db7947d8": "Eingebettete Bilder"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Der Anmeldestatus der Copilot CLI konnte nicht gelesen werden"
+          "statusLoadFailed": "Der Anmeldestatus der Copilot CLI konnte nicht gelesen werden",
+          "aicRemaining": "Verbleibendes KI-Guthaben",
+          "noAllowance": "Copilot hat für dieses Konto kein KI-Guthabenkontingent gemeldet.",
+          "refreshUsage": "Nutzung aktualisieren",
+          "resets": "Zurücksetzung: {{when}}",
+          "usageDescription": "Die Statusleiste zeigt dein verbleibendes KI-Guthaben. Chat und Completions findest du in den Nutzungsdetails.",
+          "usageLabel": "Nutzung",
+          "usageTitle": "KI-Guthaben"
         },
         "CursorAccountsSection": {
           "source": {

@@ -13365,7 +13365,14 @@
           "08db7947d8": "インライン画像"
         },
         "CopilotAccountsSection": {
-          "statusLoadFailed": "Copilot CLI のサインイン情報を読み取れませんでした"
+          "statusLoadFailed": "Copilot CLI のサインイン情報を読み取れませんでした",
+          "aicRemaining": "残りの AI クレジット",
+          "noAllowance": "Copilot からこのアカウントの AI クレジット枠が報告されていません。",
+          "refreshUsage": "使用量を更新",
+          "resets": "リセット：{{when}}",
+          "usageDescription": "ステータスバーに残りの AI クレジットが表示されます。Chat と Completions は使用量の詳細に表示されます。",
+          "usageLabel": "使用量",
+          "usageTitle": "AI クレジット"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor ダッシュボード",
