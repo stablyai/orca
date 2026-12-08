@@ -5,6 +5,9 @@ export const OPENCODE_MINIMUM_VERSIONS = ['1.18.31', '2.0.14'] as const
 
 export const OPENCODE2_MINIMUM_VERSIONS = ['2.0.14'] as const
 
-// Unified Grok 2.0.13 retains Cursor's ACP entrypoint, on its own release line.
-// Dated builds use the day before the first verified ACP build because their hash is a prerelease.
-export const CURSOR_MINIMUM_VERSIONS = ['2.0.13', '2026.10.21'] as const
+// Unified Grok 2.x retains Cursor's ACP entrypoint. Calendar versions, including 2025.x,
+// must never inherit that lower numeric floor. The dated floor precedes the first verified
+// ACP build by one day because its hash suffix is a prerelease.
+export function cursorMinimumVersion(version: string): string {
+  return Number(version.trim().replace(/^v/i, '').split('.')[0]) === 2 ? '2.0.13' : '2026.10.21'
+}
