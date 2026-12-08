@@ -166,6 +166,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       settings,
       isAgyHost: () => agyHost,
       stateKey,
+      launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
       usageRateLimits: () => this.accounts.usageRateLimits(),
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),

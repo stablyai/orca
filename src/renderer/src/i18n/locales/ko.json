@@ -13496,7 +13496,9 @@
           "resets": "초기화: {{when}}",
           "usageDescription": "상태 표시줄에 남은 AI 크레딧이 표시됩니다. 사용량 세부 정보에 Chat과 Completions가 표시됩니다.",
           "usageLabel": "사용량",
-          "usageTitle": "AI 크레딧"
+          "usageTitle": "AI 크레딧",
+          "ghMismatch": "GitHub CLI에 @{{ghLogin}} 계정으로 로그인되어 있습니다. @{{copilotLogin}} 계정의 Copilot CLI 캐시를 사용합니다.",
+          "staleUsage": "마지막으로 확인된 사용량입니다. 최신 새로 고침에 실패했습니다({{reason}})"
         },
         "CursorAccountsSection": {
           "dashboardLink": "Cursor 대시보드",
@@ -14506,7 +14508,10 @@
           "keyStoredOnHostHelpNoName": "키는 원격 서버에 저장되며, 잔액을 확인할 때 해당 서버에서 api.deepseek.com으로만 전송됩니다. 저장된 키는 DEEPSEEK_API_KEY보다 우선합니다.",
           "usingEnvOnHostHelpNoName": "Orca는 원격 서버의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다.",
           "notConfiguredOnHostHelpNoName": "아래에서 DeepSeek API 키를 저장하거나 원격 서버에서 DEEPSEEK_API_KEY를 설정하세요.",
-          "keyPlaceholder": "DeepSeek API 키 붙여넣기 (sk-...)"
+          "keyPlaceholder": "DeepSeek API 키 붙여넣기 (sk-...)",
+          "usingEnv": "환경 변수 DEEPSEEK_API_KEY 사용 중",
+          "notConfiguredHelp": "아래에서 DeepSeek API 키를 저장하거나 환경 변수 DEEPSEEK_API_KEY를 설정하세요.",
+          "usingEnvHelp": "Orca는 이 컴퓨터의 환경 변수 DEEPSEEK_API_KEY를 읽습니다. 아래에서 키를 저장하면 해당 키를 대신 사용합니다."
         }
       },
       "right": {
@@ -24589,25 +24594,7 @@
       "sectionTitle": "WSL 호스트로 이동됨 ({{count}})",
       "hide": "이 목록에서 숨기기",
       "hiddenToast": "{{name}}을(를) 이 목록에서 숨겼습니다",
-      "hiddenToastDescription": "‘이 컴퓨터에서 다시 사용’은 {{distro}} 호스트 아래 메뉴에 남아 있습니다.",
-      "useHere": "이 컴퓨터에서 다시 사용",
-      "useHereTitle": "{{name}}을(를) 이 컴퓨터에서 다시 사용할까요?",
-      "useHereDescription": "Orca가 이 프로젝트를 이동 전 상태 그대로 여기에서 엽니다. 코드에는 영향이 없습니다. 코드는 이동되지 않았습니다. 이동 후 {{distro}} 호스트에서 만든 새 탭이나 채팅 같은 변경 사항은 호스트에 남고 돌아오지 않습니다. 함께 이동한 프로젝트도 함께 돌아옵니다. 프로젝트는 {{distro}} 호스트에서 제거할 때까지 그곳에도 남아 있습니다. 이 창이 다시 로드됩니다.",
-      "useHereConfirm": "이 컴퓨터에서 사용",
-      "useHereSuperseded": "이후 {{distro}} 호스트로의 이동에 이 프로젝트가 포함되어 있습니다. 그 이동을 먼저 되돌리세요.",
-      "useHereRefusedTitle": "아직 여기에서 {{name}}을(를) 사용할 수 없습니다",
-      "useHereRefusedOk": "확인",
-      "useHereSupersededBy": "이 프로젝트 이후에 {{names}}이(가) {{distro}} 호스트로 이동했습니다. 먼저 해당 프로젝트를 이 컴퓨터에서 다시 사용한 다음 이 프로젝트를 되돌리세요.",
-      "useHereMoveRunning": "{{distro}} 호스트로의 이동이 아직 진행 중입니다. 끝난 후 다시 시도하세요.",
-      "useHereHostKeptForPeers": "{{project}}이(가) {{distro}} 호스트로 이동했으며, 해당 호스트는 다른 Orca를 위해 계속 실행 중입니다. 여기서 다시 사용하려면 호스트를 다시 추가하세요.",
-      "useHereHostUnreachable": "{{distro}} 호스트가 응답하지 않아 Orca가 이 프로젝트의 호스트 사본을 중지할 수 없으며, 그 에이전트가 아직 실행 중일 수 있습니다. 설정에서 호스트를 연결하거나 제거한 후 다시 시도하세요.",
-      "useHereHostStillRunning": "{{distro}} 호스트에 있는 이 프로젝트의 사본에서 아직 터미널이 실행 중이라 에이전트가 두 번 실행될 수 있습니다. 잠시 후 다시 시도하세요.",
-      "useHereHostTerminalsAsleep": "{{distro}} 호스트의 터미널을 절전 상태로 전환했습니다. 프로젝트를 열면 재개됩니다.",
-      "useHereFailed": "이 프로젝트를 이 컴퓨터로 되돌리지 못했습니다.",
-      "useHereHostRemovalPending": "{{distro}} 호스트가 아직 제거되는 중이므로 Orca가 그대로 둡니다. 설정에서 제거를 완료한 후 다시 시도하세요.",
-      "useHereHostAutomations": "Orca가 {{distro}} 호스트에서 이 프로젝트의 자동화를 끄지 못해 자동화가 두 번 실행될 수 있습니다. 설정에서 호스트를 연결한 후 다시 시도하세요.",
-      "useHereUnsavedTitle": "먼저 파일을 저장하세요",
-      "useHereUnsavedDescription": "{{name}}을(를) 다시 가져오면 이 창이 새로고침됩니다. 먼저 다음 파일을 저장하거나 닫으세요: {{files}}",
+      "hiddenToastStillOnHost": "{{distro}} 호스트 아래에 계속 표시됩니다.",
       "automationRunsOnHost": "{{distro}} 호스트에서 실행",
       "quitDuringMoveTitle": "프로젝트를 이동하는 중에 종료할까요?",
       "quitDuringMoveDescription": "프로젝트를 WSL 호스트로 옮기는 중입니다. 그래도 종료할까요? 이동은 다음 실행 시 취소됩니다.",
@@ -27033,6 +27020,32 @@
       "worktreeFolder": "이 프로젝트의 새 워크스페이스가 WSL 안에 생성되도록 설정되어 있습니다. 먼저 이 프로젝트의 설정에서 Windows 드라이브의 폴더를 선택하세요."
     }
   },
+  "wslDriveRuntimeAsk": {
+    "saveFailed": "선택을 저장하지 못했습니다. 다시 시도하세요.",
+    "notNow": "나중에",
+    "global": {
+      "title": "Windows를 기본 런타임으로 설정",
+      "why": "새 프로젝트는 기본적으로 WSL에서 실행됩니다. Orca는 Windows 드라이브의 프로젝트에서 WSL로 에이전트를 실행하는 지원을 종료하므로, 새 프로젝트는 Windows에서 실행해야 하며 에이전트는 다시 로그인해야 할 수 있습니다. 지금 WSL을 쓰는 프로젝트는 각각 선택할 때까지 WSL과 에이전트 로그인을 그대로 유지합니다.",
+      "useWindows": "Windows 사용",
+      "movedWorkspace": "{{from}}에 있는 {{name}} 작업 공간의 에이전트는 {{to}} 설정으로 시작됩니다. 터미널은 계속 {{from}}에서 시작됩니다.",
+      "movedWorkspaceFix": "원하지 않으면 먼저 설정에서 해당 프로젝트를 Windows 또는 자체 배포판으로 설정하세요."
+    },
+    "project": {
+      "title": "{{name}}을(를) Windows에서 실행",
+      "why": "{{name}}은(는) Windows 드라이브에 있지만 {{distro}}에서 실행됩니다. Orca는 이 지원을 종료하므로 Windows에서 실행하세요(권장). 에이전트는 Windows에서 다시 로그인해야 할 수 있습니다.",
+      "cloneOffer": "{{distro}}에서 계속 작업하려면 대신 저장소를 그곳에 클론하세요. 커밋하지 않은 변경 사항은 복사되지 않습니다.",
+      "cloneLater": "{{distro}}에서 계속 작업하려면 설정에서 WSL 호스트로 추가하고 그곳에 저장소를 클론하세요. 커밋하지 않은 변경 사항은 복사되지 않습니다.",
+      "review": "{{name}}의 새 터미널과 에이전트는 Windows에서 시작됩니다. 탭과 작업 공간은 그대로지만 WSL에서 시작한 채팅은 Windows에서 재개할 수 없습니다.",
+      "runOnWindows": "Windows에서 실행",
+      "clone": "{{distro}}에 클론",
+      "confirm": "Windows에서 실행",
+      "lineEndings": "이 저장소에 core.autocrlf=true도 저장하여 WSL 셸의 Git이 줄 끝 처리에서 Git for Windows와 일치하도록 합니다.",
+      "lineEndingsFailed": "이 저장소에 core.autocrlf를 설정하지 못했습니다.",
+      "otherDistro": "{{name}}의 작업 공간 하나가 {{otherDistro}} 안에 있습니다. 무엇을 선택하든 그 터미널은 계속 {{otherDistro}}에서 시작됩니다.",
+      "wslFolder": "{{name}}의 일부가 {{distro}} 안에 있어 프로젝트 전체를 Windows로 전환할 수 없습니다. Windows 드라이브의 저장소를 {{distro}}에 클론하거나, 먼저 프로젝트에서 WSL 폴더를 제거하세요.",
+      "repairOneWay": "복구는 되돌릴 수 없습니다. 이후 해당 작업 공간은 Git for Windows에서만 작동합니다."
+    }
+  },
   "wslDriveUnc": {
     "label": "위치",
     "description": "Orca가 이 프로젝트를 WSL을 통해 엽니다. 대신 {{drivePath}}에서 여세요. Git이 Windows에서 실행되어 훨씬 빠르고, 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",
@@ -27391,6 +27404,7 @@
     "preview": {
       "counts": "프로젝트: {{projects}} · 워크스페이스: {{workspaces}} · 터미널: {{terminals}} · 채팅: {{chats}}",
       "whatHappens": "파일은 현재 위치에 그대로 남습니다. 터미널은 같은 폴더에서 다시 시작되며, 출력, 셸 기록, 에이전트 대화는 유지됩니다.",
+      "whyHost": "작업이 파일 바로 옆의 Linux 안에서 실행되므로 터미널, Git, 파일 변경이 더 빠르고 안정적입니다. 프로젝트는 바뀌지 않습니다.",
       "projects": "{{distro}}의 프로젝트",
       "folderBadge": "폴더",
       "notMoving": "이동하지 않음",
@@ -27402,8 +27416,7 @@
       "changed": "이전에 이동된 후 이전 버전의 Orca가 여기에서 변경했습니다. 다시 이동하지 않습니다.",
       "chatsStay": "기존 채팅은 이 컴퓨터에 남습니다. 이 프로젝트의 새 채팅은 WSL 호스트에서 시작됩니다.",
       "browserLoginsConflict": "호스트의 브라우저 프로필이 이미 사용 중이므로 브라우저 로그인은 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요.",
-      "browserLoginsNotCarried": "브라우저 로그인은 이 호스트로 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요.",
-      "why": "작업이 파일과 같은 Linux 안에서 실행되므로 터미널, Git, 파일 변경이 더 빠르고 안정적입니다. 프로젝트는 바뀌지 않으며, 어떤 프로젝트든 \"이 컴퓨터에서 다시 사용\"으로 되돌릴 수 있습니다."
+      "browserLoginsNotCarried": "브라우저 로그인은 이 호스트로 옮겨지지 않습니다. 이동 후 호스트의 브라우저 탭에서 다시 로그인하세요."
     },
     "cancel": "취소",
     "progress": {
@@ -27428,7 +27441,6 @@
       "moved": "이 창을 다시 로드하면 {{distro}} 호스트 아래에 프로젝트가 표시됩니다. Orca는 다시 로드하기 전에 저장되지 않은 파일을 백업합니다.",
       "automationsPendingOne": "자동화 1개가 호스트에서 일시적으로 꺼져 있습니다. Orca가 호스트에 다시 켜도록 계속 요청합니다.",
       "automationsPendingMany": "자동화 {{n}}개가 호스트에서 일시적으로 꺼져 있습니다. Orca가 호스트에 다시 켜도록 계속 요청합니다.",
-      "undoHint": "마음이 바뀌었나요? 다시 로드한 후 사이드바에 이 프로젝트가 “{{distro}} 호스트로 이동됨”으로 표시됩니다. 거기에서 “이 컴퓨터에서 다시 사용”을 선택하면 이동 전 상태로 되돌릴 수 있습니다.",
       "reset": "이동이 중지되었고 모든 항목이 원래대로 되돌려졌습니다. 프로젝트는 이전처럼 이 컴퓨터에서 작동하며, 일시 중지된 터미널은 열면 다시 시작됩니다.",
       "resetReason": "중지된 이유: {{detail}}",
       "waiting": "이동이 {{distro}} 호스트에 도달했을 수 있지만 호스트가 응답하지 않습니다. 응답할 때까지 이 프로젝트는 여기에서 읽기 전용으로 유지됩니다. 설정에서 호스트를 연결한 다음 이 대화 상자를 다시 열고 이동을 시작하세요. Orca가 먼저 이 이동을 완료하거나 취소합니다.",
@@ -27525,6 +27537,24 @@
       "moveAgain": "다시 이동",
       "move": "이동",
       "checkAgain": "다시 확인",
+      "moveToHost": "호스트로 이동",
+      "removeHost": "호스트 제거…",
+      "distroGone": "{{distro}}이(가) 더 이상 설치되어 있지 않아 해당 호스트로 이동한 프로젝트를 열 수 없습니다. 호스트를 제거해 Orca에서 없애거나, {{distro}}을(를) 다시 설치해 새 호스트로 이동하세요.",
+      "distroReplaced": "프로젝트를 이동한 후 {{distro}}이(가) 교체되었거나 복원되었습니다. 프로젝트를 해당 호스트로 이동하거나 Orca에서 호스트를 제거하세요. 배포판 안의 내용은 삭제되지 않습니다.",
+      "distroReplacedConnectFailed": "{{distro}} 호스트에 연결할 수 없습니다: {{error}}",
+      "distroReplacedUnreachable": "{{distro}}에 연결할 수 없습니다. 배포판을 시작한 다음 '호스트로 이동'을 다시 선택하세요.",
+      "notFoundOne": "새 {{distro}}에서 프로젝트 1개를 찾을 수 없습니다: {{names}}",
+      "notFoundMany": "새 {{distro}}에서 프로젝트 {{n}}개를 찾을 수 없습니다: {{names}}",
+      "removeNotFound": "Orca에서 제거",
+      "notAddedOne": "프로젝트 1개가 {{distro}}에 있지만 호스트에 추가되지 않았습니다: {{names}}",
+      "notAddedMany": "프로젝트 {{n}}개가 {{distro}}에 있지만 호스트에 추가되지 않았습니다: {{names}}",
+      "addOnHost": "호스트에 추가",
+      "removeNotFoundTitle": "이 프로젝트를 Orca에서 제거할까요?",
+      "removeNotFoundBody": "{{names}}은(는) 더 이상 목록에 표시되지 않으며, 이 컴퓨터의 읽기 전용 채팅도 함께 숨겨집니다. {{distro}}나 디스크에서는 아무것도 삭제되지 않습니다.",
+      "cancel": "취소",
+      "distroReplacedFoldersUnreadable": "{{distro}}에 어떤 프로젝트 폴더가 있는지 확인하지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
+      "distroReplacedRegistryUnreadable": "Windows의 WSL 배포판 목록을 읽지 못해 아무것도 이동하지 않았습니다. 호스트로 이동을 다시 선택하세요.",
+      "distroReplacedMoveRunning": "{{distro}} 호스트로의 이동이 이미 진행 중입니다. 완료되면 호스트로 이동을 다시 선택하세요.",
       "deferred": "{{distro}} 호스트로의 이동을 마무리하는 중입니다. 일부 터미널이 아직 사용 중입니다.",
       "stuck": "{{distro}} 호스트로의 이전 이동이 아직 마무리되지 않았습니다.",
       "declined": "이 프로젝트를 이 컴퓨터로 되돌렸기 때문에 이동이 일시 중지되었습니다.",

@@ -26,6 +26,7 @@ import {
   readJournalSqlUsageLimitCutBounded,
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
+import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
@@ -174,6 +175,7 @@ function read(
       }
     }
     case 'usage-limit-cut':
+    case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
@@ -182,6 +184,9 @@ function read(
           kind: 'usage-limit-cut-bounded',
           ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
         }
+      }
+      if (operation.kind === 'usage-limit-sweep-cut') {
+        return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }

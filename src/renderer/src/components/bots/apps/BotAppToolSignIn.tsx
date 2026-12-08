@@ -157,7 +157,8 @@ export function ToolSignIn({
     )
   }
   const hostedUrl = hosted?.paste ? hosted.url : null
-  const routedUrl = hosted && !hosted.paste ? hosted.url : null
+  const regularUrl = hosted?.regularBrowser ? hosted.url : null
+  const routedUrl = hosted && !hosted.regularBrowser ? hosted.url : null
   return (
     <>
       <BotAppStepHeader onClose={onClose} />
@@ -172,8 +173,8 @@ export function ToolSignIn({
         }
         onClose={onClose}
         onOpenAgain={
-          hostedUrl
-            ? () => openBotToolSignInPage(hostedUrl)
+          regularUrl
+            ? () => openBotToolSignInPage(regularUrl)
             : routedUrl
               ? () => openBotHostPageOrSay(bot.hostId, routedUrl, { bot, local: 'system' })
               : (onOpenAgain ??

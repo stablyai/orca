@@ -25,6 +25,7 @@ import {
   getDeleteOrcaChatsSearchEntry
 } from './delete-agent-history-search'
 import { useCodexHistoryDiskUsage } from './use-codex-history-disk-usage'
+import { useOrcaChatHistoryDiskUsage } from './use-orca-chat-history-disk-usage'
 import { matchesSettingsSearch } from '../../search/settings-search'
 
 type HistorySettingProps = { hostScope: SettingsHostScope; settings: GlobalSettings }
@@ -43,14 +44,50 @@ export function DeleteAgentHistoryWithWorkspaceSetting(
 
 function DeleteOrcaChatsSwitch(props: HistorySettingProps): React.JSX.Element {
   const t = useTranslate()
+  const search = getDeleteOrcaChatsSearchEntry()
+  const hostLabel = useSettingsHostLabel(props.hostScope.target)
+  const query = useAppStateValue((state) => state.settingsSearchQuery)
+  const diskUsage = useOrcaChatHistoryDiskUsage(
+    props.hostScope.target,
+    matchesSettingsSearch(query, search)
+  )
+  const historySize = diskUsage && diskUsage.bytes > 0 ? formatBytes(diskUsage.bytes) : null
   return (
     <HistoryDeletionSwitch
       {...props}
       settingKey="deleteOrcaChatsWithWorkspace"
-      search={getDeleteOrcaChatsSearchEntry()}
+      search={search}
       // An older host has only the combined switch: keep it visible so it can still be turned off.
       whenUnsupported={<LegacyCombinedHistorySwitch {...props} />}
       badge={t('components.settings.agents.deleteHistoryWithWorkspace.recommended', 'Recommended')}
+      detail={
+        historySize ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {/* Focusable so keyboard users reach the explanation too. */}
+              <span
+                tabIndex={0}
+                className="ml-2 inline-flex rounded-full align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <SettingsBadge tone="muted" className="wrap-anywhere">
+                  {t(
+                    'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryBadge',
+                    'Chat history: {{size}}',
+                    { size: historySize }
+                  )}
+                </SettingsBadge>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="max-w-72">
+              {t(
+                'components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryTooltip',
+                'Space Orca uses for its chat history on {{host}}, including chats from workspaces you still have.',
+                { host: hostLabel }
+              )}
+            </TooltipContent>
+          </Tooltip>
+        ) : null
+      }
       confirmTitle={t(
         'components.settings.agents.deleteHistoryWithWorkspace.orcaConfirmTitle',
         'Delete Orca chats from deleted workspaces?'

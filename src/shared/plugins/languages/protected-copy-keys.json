@@ -1485,6 +1485,8 @@
     "components.settings.agents.deleteHistoryWithWorkspace.legacyConfirmTitle",
     "components.settings.agents.deleteHistoryWithWorkspace.legacyDescription",
     "components.settings.agents.deleteHistoryWithWorkspace.legacyTitle",
+    "components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryBadge",
+    "components.settings.agents.deleteHistoryWithWorkspace.orcaChatHistoryTooltip",
     "components.settings.agents.deleteHistoryWithWorkspace.orcaConfirmDescription",
     "components.settings.agents.deleteHistoryWithWorkspace.orcaConfirmTitle",
     "components.settings.agents.deleteHistoryWithWorkspace.orcaDescription",
@@ -2160,7 +2162,16 @@
     "worktree.setupTrust.branchDiffersBody",
     "worktree.setupTrust.branchDiffersTitle",
     "worktree.setupTrust.branchSetupScript",
-    "worktree.setupTrust.runOnce"
+    "worktree.setupTrust.runOnce",
+    "wslMove.orchestrator.addOnHost",
+    "wslMove.orchestrator.cancel",
+    "wslMove.orchestrator.notAddedMany",
+    "wslMove.orchestrator.notAddedOne",
+    "wslMove.orchestrator.notFoundMany",
+    "wslMove.orchestrator.notFoundOne",
+    "wslMove.orchestrator.removeNotFound",
+    "wslMove.orchestrator.removeNotFoundBody",
+    "wslMove.orchestrator.removeNotFoundTitle"
   ],
   "prefixes": [
     "bots.access."

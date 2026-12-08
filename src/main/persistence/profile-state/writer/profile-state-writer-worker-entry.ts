@@ -189,10 +189,10 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
         ) ?? null
       break
     case 'close':
-      if (request.refreshLegacyDocuments) {
+      if (request.compactOnClose) {
         compactLegacyProfileStateOnClose(authority.openDatabase)
       }
-      authority.close({ refreshLegacyDocuments: request.refreshLegacyDocuments })
+      authority.close()
       stopping = true
       break
   }

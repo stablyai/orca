@@ -25,6 +25,42 @@ export type RecoveryHistorySubject =
       model?: string
     }
 
+export type RecoveryTranscriptReader = (
+  record: AgentSessionRecord,
+  env: NodeJS.ProcessEnv,
+  assertCurrent: () => void
+) => Promise<string | undefined>
+
+export async function collectRecoveryHistorySubjects(
+  affected: readonly {
+    record?: AgentSessionRecord
+    subject?: { kind: 'terminal'; resumes: boolean; transcriptPath?: string; model?: string }
+    home: AgentSessionAccountHome
+  }[],
+  transcript: RecoveryTranscriptReader,
+  launchEnv: NodeJS.ProcessEnv,
+  assertCurrent: () => void
+): Promise<RecoveryHistorySubject[] | null> {
+  const subjects: RecoveryHistorySubject[] = []
+  for (const entry of affected) {
+    assertCurrent()
+    if (entry.record) {
+      const transcriptPath = await transcript(entry.record, launchEnv, assertCurrent)
+      if (!transcriptPath) {
+        return null
+      }
+      subjects.push({ record: entry.record, transcriptPath })
+    } else if (entry.subject?.kind === 'terminal' && entry.subject.resumes) {
+      subjects.push({
+        accountHome: entry.home,
+        transcriptPath: entry.subject.transcriptPath,
+        ...(entry.subject.model ? { model: entry.subject.model } : {})
+      })
+    }
+  }
+  return subjects
+}
+
 export async function readRecoveryHistory(
   provider: OrderedAccountProvider,
   chats: readonly RecoveryHistorySubject[],
