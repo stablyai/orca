@@ -36,6 +36,7 @@ import { useComposerHostedAddProject } from '../project-selection/use-composer-h
 import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
+  composerFolderTarget,
   composerLaunchWorkspace,
   quickWorkspacePickerInputs
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
@@ -370,7 +371,7 @@ function QuickTabBody({
           !composerAgentSetupAvailable({
             executionHostId: composerExecutionHostId,
             hostCapabilities: observation.hostCapabilities,
-            folderTarget: isFolderWorkspaceTarget || launchWorkspace.kind === 'folder',
+            folderTarget: composerFolderTarget(isFolderWorkspaceTarget, launchWorkspace.kind),
             hostOnline: observation.hostOnline
           })
         }

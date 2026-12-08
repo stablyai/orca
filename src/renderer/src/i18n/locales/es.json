@@ -2186,11 +2186,6 @@
       },
       "floating": {
         "workspace": {
-          "tab": {
-            "creation": {
-              "f3785eddc2": "Nueva pestaña del navegador"
-            }
-          },
           "availability": {
             "desktopOnly": "Solo en la app de escritorio."
           }
@@ -4080,7 +4075,6 @@
         "0037b21794": "No guardar",
         "21295c6b8c": "Cambios no guardados",
         "5c1d2a32bb": "Cargando editor...",
-        "f0600556b3": "No se pudo crear el archivo Markdown sin título.",
         "37da0d736f": "Nueva pestaña del navegador",
         "a2a279b32a": "El guardado agotó el tiempo de espera o falló. Corrige los errores antes de cerrar.",
         "46e08bc5c8": "Este archivo tiene cambios no guardados.",
@@ -16896,8 +16890,7 @@
             "bbc177f98f": "Habilitar",
             "adc281394d": "Descartar",
             "8cf80db43b": "Configura la CLI de Orca y el skill de agente para que los agentes puedan coordinarse a través de Orca.",
-            "2a3c5ddf5e": "Habilitar orquestación",
-            "8b14ba6c17": "Nueva pestaña del navegador"
+            "2a3c5ddf5e": "Habilitar orquestación"
           },
           "FloatingTerminalToggleButton": {
             "3b04b065b5": "Mostrar espacio de trabajo flotante",
@@ -24261,7 +24254,6 @@
       "filesDropFailed": "No se pudieron soltar los archivos.",
       "filesUploadFailed": "No se pudieron subir los archivos.",
       "filesResolveDroppedFailed": "No se pudieron resolver los archivos soltados.",
-      "markdownCreateFailed": "No se pudo crear el archivo markdown sin título.",
       "markdownOpenFailed": "No se pudo abrir el archivo markdown.",
       "fileDuplicateFailed": "No se pudo duplicar '{{name}}'.",
       "fileCreateFailed": "No se pudo crear '{{name}}'.",
