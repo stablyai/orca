@@ -180,14 +180,14 @@ async function openWorkspaceAndRerender() {
   })
   await page.getByRole('button', { name: 'Escape', disabled: true }).waitFor()
 
-  const terminalResubscribed = once(calls, 'terminal.subscribe', {
-    signal: AbortSignal.timeout(30_000)
-  })
+  const terminalResubscribed = once(calls, 'terminal.subscribe')
   await post({ type: 'state', connection: { ...connection, generation: 1 } })
   await terminalResubscribed
   await readyKey.waitFor()
 }
 
+// A page stuck in a loop answers no Playwright call, and those have no timeout of their own.
+setTimeout(() => fault.reject(new Error('timed out')), 60_000)
 try {
   await Promise.race([openWorkspaceAndRerender(), fault.promise])
   console.log('[check-mobile-web-session] OK')
@@ -196,5 +196,5 @@ try {
   console.error(pageLog.join('\n'))
   process.exitCode = 1
 }
-await browser.close()
+// Kills the browser too, where browser.close() can wait on a stuck page.
 process.exit()
