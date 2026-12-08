@@ -5975,7 +5975,8 @@
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
-            "openInNewTab": "Open in new tab"
+            "openInNewTab": "Open in new tab",
+            "openToSide": "Open to the side"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",
@@ -14083,7 +14084,12 @@
           "middleClickAriaLabel": "Middle click",
           "actionsLabel": "Actions",
           "openUrlLabel": "Open URL",
-          "leaveToTerminalLabel": "Leave to terminal"
+          "leaveToTerminalLabel": "Leave to terminal",
+          "fileLinkPlacementLabel": "File link placement",
+          "fileLinkPlacementDescription": "Choose whether clicking a file link in a terminal or chat opens beside it in a split or as a tab in the current group.",
+          "fileLinkPlacementAriaLabel": "File link placement",
+          "splitRightLabel": "Split right",
+          "currentGroupLabel": "Current group"
         },
         "PluginConsentDialog": {
           "reconsent": "Changed since you approved it",

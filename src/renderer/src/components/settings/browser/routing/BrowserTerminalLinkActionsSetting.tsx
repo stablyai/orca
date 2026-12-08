@@ -1,4 +1,8 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import {
+  normalizeFileLinkOpenPlacement,
+  type FileLinkOpenPlacement
+} from '../../../../../../shared/file-links/file-link-open-placement'
 import { useTranslate } from '@/i18n/use-translate'
 import { BROWSER_TERMINAL_LINK_ACTIONS_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -16,6 +20,7 @@ type BrowserTerminalLinkActionsSettingProps = {
     | 'terminalLinkActionPopoverEnabled'
     | 'terminalLinkClickBehavior'
     | 'terminalUrlMiddleClickBehavior'
+    | 'fileLinkOpenPlacement'
   >
   isMac: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
@@ -72,6 +77,26 @@ export function BrowserTerminalLinkActionsSetting({
     'auto.components.settings.BrowserTerminalLinkActionsSetting.leaveToTerminalLabel',
     'Leave to terminal'
   )
+  const fileLinkPlacementLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.fileLinkPlacementLabel',
+    'File link placement'
+  )
+  const fileLinkPlacementDescription = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.fileLinkPlacementDescription',
+    'Choose whether clicking a file link in a terminal or chat opens beside it in a split or as a tab in the current group.'
+  )
+  const fileLinkPlacementAriaLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.fileLinkPlacementAriaLabel',
+    'File link placement'
+  )
+  const splitRightLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.splitRightLabel',
+    'Split right'
+  )
+  const currentGroupLabel = t(
+    'auto.components.settings.BrowserTerminalLinkActionsSetting.currentGroupLabel',
+    'Current group'
+  )
 
   return (
     <SearchableSetting
@@ -112,6 +137,22 @@ export function BrowserTerminalLinkActionsSetting({
                 { value: 'actions', label: actionsLabel },
                 { value: 'open', label: openUrlLabel },
                 { value: 'none', label: leaveToTerminalLabel }
+              ]}
+            />
+          }
+        />
+        <SettingsRow
+          label={fileLinkPlacementLabel}
+          description={fileLinkPlacementDescription}
+          control={
+            <SettingsSegmentedControl<FileLinkOpenPlacement>
+              value={normalizeFileLinkOpenPlacement(settings.fileLinkOpenPlacement)}
+              onChange={(value) => updateSettings({ fileLinkOpenPlacement: value })}
+              ariaLabel={fileLinkPlacementAriaLabel}
+              size="sm"
+              options={[
+                { value: 'split', label: splitRightLabel },
+                { value: 'current-group', label: currentGroupLabel }
               ]}
             />
           }

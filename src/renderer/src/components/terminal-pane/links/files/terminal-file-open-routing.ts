@@ -64,7 +64,10 @@ export function openDetectedFilePath(
     useAppStore.getState(),
     deps.worktreeId,
     deps.sourceTabId,
-    { explicitSourceGroup: explicitGroupRequest }
+    {
+      explicitSourceGroup: explicitGroupRequest,
+      ...(deps.placement ? { placement: deps.placement } : {})
+    }
   )
   const refuseExplicitNonEditorRoute = (): boolean =>
     refuseOpenInGroupRequest(mappedFilePath, explicitGroupRequest, isCurrentRequest)
@@ -183,6 +186,7 @@ export function openDetectedFilePath(
       !clientLocal &&
       hostGrant === null &&
       !explicitGroupRequest &&
+      !deps.placement &&
       !explicitEditor &&
       isHtmlFilePath(mappedFilePath)
         ? explicitBrowser

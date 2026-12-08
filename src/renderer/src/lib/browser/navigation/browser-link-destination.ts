@@ -5,11 +5,10 @@ import {
   redactKagiSessionToken
 } from '../../../../../shared/browser/navigation/browser-url'
 import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
-import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
+import { resolveBrowserLinkTargetPlacement } from './http-link-browser-placement'
 import { isLiveLinkOpenGroup, liveLinkOpenGroupIds } from '../../links/placement/link-open-intent'
 import type { LinkOpenIntent } from '../../links/placement/link-open-intent'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
-import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
 import type {
@@ -268,43 +267,22 @@ export function selectBrowserLinkDestination(
     })
     matchingGroups.add(tab.groupId)
   }
-  let groupId = intent?.targetGroupId
-  const focusedGroupId = state.activeGroupIdByWorktree[worktreeId]
-  if (!groupId && matchesByTab.size > 0) {
-    groupId =
-      findVisibleBrowserLinkTarget(state, worktreeId, (tab) => matchesByTab.has(tab.id))
-        ?.targetGroupId ??
-      (focusedGroupId && matchingGroups.has(focusedGroupId) ? focusedGroupId : undefined) ??
-      [...liveGroups].find((id) => matchingGroups.has(id))
-  }
-  if (!groupId) {
-    groupId = findVisibleBrowserLinkTarget(
-      state,
-      worktreeId,
-      (tab) =>
-        matchesHost(tab.executionHostId) && workspaces.has(tabsById.get(tab.id)?.entityId ?? '')
-    )?.targetGroupId
-  }
-  if (!groupId) {
-    const source =
-      intent?.workspaceId === worktreeId && matchesHost(intent.hostId)
-        ? tabsById.get(intent.sourceTabId)
-        : undefined
-    const sourceGroupId =
-      source &&
-      (source.executionHostId ?? null) === intent?.hostId &&
-      liveGroups.has(source.groupId)
-        ? source.groupId
-        : focusedGroupId && liveGroups.has(focusedGroupId)
-          ? focusedGroupId
-          : [...liveGroups][0]
-    const placement = resolveLinkOpenSidePlacement({
-      layout: state.layoutByWorktree[worktreeId],
-      groups,
-      sourceGroupId
-    })
+  const placement = resolveBrowserLinkTargetPlacement({
+    state,
+    worktreeId,
+    intent,
+    resourceKind: destination.resource.kind,
+    matchesHost,
+    tabsById,
+    workspaces,
+    matchesByTab,
+    matchingGroups,
+    liveGroups
+  })
+  if (!placement.groupId) {
     return { status: 'ready', ...placement, match: null }
   }
+  const { groupId } = placement
   const group = groups.find((item) => item.id === groupId)
   for (const id of group ? [group.activeTabId, ...group.tabOrder] : []) {
     const match = id ? matchesByTab.get(id) : undefined

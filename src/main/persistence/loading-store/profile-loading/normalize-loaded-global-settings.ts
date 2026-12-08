@@ -35,6 +35,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
+import { normalizeFileLinkOpenPlacement } from '../../../../shared/file-links/file-link-open-placement'
 
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
@@ -101,6 +102,7 @@ export function normalizeLoadedGlobalSettings(
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
+    fileLinkOpenPlacement: normalizeFileLinkOpenPlacement(parsed.settings?.fileLinkOpenPlacement),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance

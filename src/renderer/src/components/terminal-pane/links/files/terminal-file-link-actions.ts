@@ -23,6 +23,7 @@ import {
 } from '@/lib/files/os-open/local-path-open-guard'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
+import { normalizeFileLinkOpenPlacement } from '../../../../../../shared/file-links/file-link-open-placement'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -41,8 +42,6 @@ export type TerminalFileLinkActionDeps = {
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null
-  /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
-  omitOpenInNewTab?: boolean
 }
 
 export type FileLinkActions = Pick<
@@ -95,11 +94,8 @@ export function buildFileLinkActions(
     deps.worktreePath,
     deps.runtimeEnvironmentId
   )
-  const worktreeRoot = resolveKnownWorktreeRootPathLink(
-    mappedPath,
-    useAppStore.getState(),
-    fileContext
-  )
+  const storeState = useAppStore.getState()
+  const worktreeRoot = resolveKnownWorktreeRootPathLink(mappedPath, storeState, fileContext)
   const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
@@ -176,13 +172,30 @@ export function buildFileLinkActions(
         run: () => revealInFileManager(mappedPath, revealOwner)
       }
     : null
+  const placementSetting = normalizeFileLinkOpenPlacement(
+    storeState.settings?.fileLinkOpenPlacement
+  )
   // Why: eligibility is unknown until the path resolves, so the row may still be refused then.
-  const openInGroupRow =
-    !deps.omitOpenInNewTab &&
+  const canOfferAlternatePlacement =
     !worktreeRoot &&
+    !looksLikeFolder &&
     fileContext.sourceHostResolved &&
-    canOpenLinkInSourceGroup(useAppStore.getState(), deps.worktreeId, deps.sourceTabId)
+    canOpenLinkInSourceGroup(storeState, deps.worktreeId, deps.sourceTabId)
+  const alternatePlacementRow = !canOfferAlternatePlacement
+    ? null
+    : placementSetting === 'current-group'
       ? {
+          label: t(
+            'auto.components.terminal.pane.TerminalLinkActionPopover.openToSide',
+            'Open to the side'
+          ),
+          run: () =>
+            openDetectedFilePath(filePath, line, column, {
+              ...deps,
+              placement: 'split'
+            })
+        }
+      : {
           label: t(
             'auto.components.terminal.pane.TerminalLinkActionPopover.openInNewTab',
             'Open in new tab'
@@ -193,8 +206,9 @@ export function buildFileLinkActions(
               openInSourceGroupSurface: 'internal'
             })
         }
-      : null
-  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const secondaryActions = [downloadRow, alternatePlacementRow, revealRow].filter(
+    (row) => row !== null
+  )
   const rows =
     !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
       ? buildHttpLinkActions(
