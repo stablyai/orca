@@ -116,7 +116,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   Record<
     | (typeof ZOD_LIGHT_WORKER_ENTRY_NAMES)[number]
-    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number],
+    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number]
+    | 'orca-profiles/profile-index-store',
     number
   >
 > = {
@@ -124,7 +125,8 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'bots-db-worker-entry': 2300 * 1024,
   'foreign-sqlite-reader-entry': 3800 * 1024,
   'journal-sql-worker-entry': 3800 * 1024,
-  'journal-sql-reader-entry': 3800 * 1024
+  'journal-sql-reader-entry': 3800 * 1024,
+  'orca-profiles/profile-index-store': 3000 * 1024
 }
 
 /**
