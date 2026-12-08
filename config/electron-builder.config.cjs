@@ -318,7 +318,7 @@ const macUsageDescriptions = {
 // Developer ID team that signs every release-channel mac build.
 const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 // Stably Electron fork tag (OS-compositor zero-CPU native loaders). Keep aligned with package.json's electron version.
-const STABLY_ELECTRON_RELEASE_TAG = 'v45.6.1-stably.2'
+const STABLY_ELECTRON_RELEASE_TAG = 'v45.6.1-stably.3'
 const rootElectronVersion = readPackage(join(__dirname, '..', 'package.json'))?.devDependencies
   ?.electron
 if (
