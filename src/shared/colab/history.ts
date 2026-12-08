@@ -1,6 +1,16 @@
+import { errnoCodeOrUnknown } from '../errors/errno-code'
 import { randomUUID } from 'node:crypto'
-import { renameSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, open, readFile, readdir, realpath, rm } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  writeFile
+} from 'node:fs/promises'
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import lockfile from 'proper-lockfile'
@@ -53,18 +63,22 @@ export function runLog(base: string, id: string) {
   const file = path.join(recordDir(base, id), 'output.log')
   let tail = ''
   let timer: ReturnType<typeof setTimeout> | undefined
+  let pending = Promise.resolve()
   function flush() {
     clearTimeout(timer)
     timer = undefined
-    const temporary = `${file}.tmp`
-    try {
-      writeFileSync(temporary, tail, { mode: 0o600 })
-      renameSync(temporary, file)
-    } catch {
-      process.stderr.write(
-        'Could not save the Colab log tail. Live terminal output is still available.\n'
-      )
-    }
+    pending = pending.then(async () => {
+      const temporary = `${file}.tmp`
+      try {
+        await writeFile(temporary, tail, { mode: 0o600 })
+        await rename(temporary, file)
+      } catch {
+        process.stderr.write(
+          'Could not save the Colab log tail. Live terminal output is still available.\n'
+        )
+      }
+    })
+    return pending
   }
   return {
     append(text: string) {
@@ -106,7 +120,7 @@ export async function listRuns(base: string, workspace?: string): Promise<ColabR
         runs.push(run)
       }
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (errnoCodeOrUnknown(e) !== 'ENOENT') {
         throw e
       }
     }
