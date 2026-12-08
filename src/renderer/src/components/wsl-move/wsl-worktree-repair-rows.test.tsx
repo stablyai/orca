@@ -27,7 +27,7 @@ const buttons = (container: HTMLElement): string[] =>
 describe('the move dialog’s Not moving list', () => {
   const preview: WslMovePreview = {
     outcome: 'refused',
-    code: 'wsl_move_nothing_movable',
+    code: 'wsl_move_nothing_new',
     refused: [
       ...REASONS.map((reason) => ({
         kind: 'repo' as const,

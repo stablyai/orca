@@ -48,3 +48,17 @@ export function reportWslWorktreeRepairThrew(t: Translate = translate): void {
     )
   )
 }
+
+/** One Repair click: marks the row busy until the repair (and its check again) settles. */
+export async function runWslWorktreeRepairClick(
+  repoId: string,
+  setRepairing: (repoId: string | null) => void,
+  onRepair: ((repoId: string) => Promise<void>) | undefined
+): Promise<void> {
+  setRepairing(repoId)
+  try {
+    await onRepair?.(repoId)
+  } finally {
+    setRepairing(null)
+  }
+}

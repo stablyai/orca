@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
 import { repairWslDriveProjectWorktrees } from './wsl-drive-project-worktree-repair'
 
-const repo = { id: 'r1', path: 'C:\\src\\app', displayName: 'app' } as Repo
-const project = { id: 'p1', sourceRepoIds: ['r1'] } as unknown as Project
+const repo = { id: 'r1', path: 'C:\\src\\app' }
+const project = { id: 'p1', sourceRepoIds: ['r1'] }
 
 /**
  * Git for Windows can't run here, so this stands in for its records: `links` is what

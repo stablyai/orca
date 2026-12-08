@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { runWslWorktreeRepairClick } from '../wsl-move/wsl-worktree-repair-feedback'
 import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
@@ -21,14 +22,8 @@ export function WslDriveProjectBlockers({
 }): React.JSX.Element {
   const t = useTranslate()
   const [repairing, setRepairing] = useState<string | null>(null)
-  const repair = async (repoId: string): Promise<void> => {
-    setRepairing(repoId)
-    try {
-      await onRepair(repoId)
-    } finally {
-      setRepairing(null)
-    }
-  }
+  const repair = (repoId: string): Promise<void> =>
+    runWslWorktreeRepairClick(repoId, setRepairing, onRepair)
   return (
     <div role="alert" className="space-y-1 text-xs text-muted-foreground">
       {blockers.map((blocker) => (

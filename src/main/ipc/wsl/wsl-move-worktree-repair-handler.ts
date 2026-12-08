@@ -32,7 +32,8 @@ function parseRequest(request: unknown): WslMoveWorktreeRepairRequest | null {
   if (typeof request !== 'object' || request === null) {
     return null
   }
-  const { distro, repoId } = request as Record<string, unknown>
+  const distro = 'distro' in request ? request.distro : undefined
+  const repoId = 'repoId' in request ? request.repoId : undefined
   return typeof distro === 'string' && distro && typeof repoId === 'string' && repoId
     ? { distro, repoId }
     : null

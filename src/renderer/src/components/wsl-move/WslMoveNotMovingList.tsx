@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { runWslWorktreeRepairClick } from './wsl-worktree-repair-feedback'
 
 export type WslMoveNotMovingLine = {
   name: string
@@ -22,14 +23,8 @@ export function WslMoveNotMovingList({
   if (lines.length === 0) {
     return null
   }
-  const repair = async (repoId: string): Promise<void> => {
-    setRepairing(repoId)
-    try {
-      await onRepair?.(repoId)
-    } finally {
-      setRepairing(null)
-    }
-  }
+  const repair = (repoId: string): Promise<void> =>
+    runWslWorktreeRepairClick(repoId, setRepairing, onRepair)
   return (
     <div className="space-y-1" data-testid="wsl-move-not-moving">
       <div className="text-xs font-medium text-muted-foreground">

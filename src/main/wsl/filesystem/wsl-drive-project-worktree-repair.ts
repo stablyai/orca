@@ -6,13 +6,19 @@
  */
 import { stat } from 'node:fs/promises'
 import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import type { Project } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { WslWorktreeRepairResult } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { wslAuthoredWorktreePaths, type WslDriveProjectDeps } from './wsl-drive-project-windows-git'
 
 export type WslDriveProjectRepairDeps = Pick<
   WslDriveProjectDeps,
-  'getProjects' | 'getRepos' | 'runWindowsGit' | 'readWorktreeLinks'
-> & { pathExists?: (path: string) => Promise<boolean> }
+  'runWindowsGit' | 'readWorktreeLinks'
+> & {
+  getProjects: () => readonly Pick<Project, 'id' | 'sourceRepoIds'>[]
+  getRepos: () => readonly Pick<Repo, 'id' | 'path'>[]
+  pathExists?: (path: string) => Promise<boolean>
+}
 
 const exists = (path: string): Promise<boolean> =>
   stat(path).then(
