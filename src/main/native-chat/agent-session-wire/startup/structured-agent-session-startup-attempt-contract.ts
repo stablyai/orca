@@ -30,6 +30,8 @@ export type StructuredAgentSessionStartupAttempt = {
   readonly launch: Pick<AgentSessionRecord, 'location' | 'accountHome' | 'launchDirectory'>
   /** Saved launch intent, never catalog guesses. */
   readonly options?: Readonly<Record<string, string>>
+  /** Pre-provider-default launch options fixed at acquisition, before adapter defaults like Claude fastMode. */
+  readonly launchedOptions?: Readonly<Record<string, string>>
   readonly permissionMode?: AgentChatPermissionChoice
   /** Provider events may begin before spawn returns. */
   readonly events?: StructuredAgentSessionEventSink

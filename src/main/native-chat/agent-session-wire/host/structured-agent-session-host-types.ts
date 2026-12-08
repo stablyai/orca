@@ -311,6 +311,10 @@ export type StructuredAgentSessionHostDeps = {
     outdated: (sessionId: string) => boolean
     /** The host-list servers the running chat got that Orca has since removed or changed. */
     hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
+    /** Records the fixed launch options of a newly published child generation. */
+    noteLaunched?: (
+      launched: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'location' | 'options'>
+    ) => void
   }
   conversationNaming?: StructuredAgentSessionConversationNaming
   /** What rides ahead of a person's words for this host; absent adds nothing. */

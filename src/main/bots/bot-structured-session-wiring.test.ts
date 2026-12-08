@@ -1,11 +1,26 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { claudeProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
 import { launchToolsRefreshDue } from '../native-chat/agent-session-wire/delivery/structured-agent-session-delivery-loop-deps'
+import {
+  HOST_TEST_LOCATION,
+  HOST_TEST_SESSION,
+  HOST_TEST_THREAD
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { retireOutgrownStructuredAgentSessionChild } from '../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
+import { composeStructuredLaunchRead } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { updateBot } from '../runtime/rpc/methods/bots-update'
 import { makeTestBot } from './bot.test-fixture'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
@@ -60,7 +75,78 @@ async function runRetirement(
   return stopped
 }
 
+function makeWiring(getBot: () => Bot) {
+  return botStructuredSessionWiring({
+    store: () => ({
+      getBots: () => [getBot()],
+      getRepos: () => [],
+      getProjects: () => [],
+      getProjectHostSetups: () => []
+    }),
+    bots: {
+      endFirstRun: async () => {},
+      memory: createBotMemoryRecord({
+        readText: async () => null,
+        replaceText: async () => false,
+        writeText: async () => true
+      })
+    },
+    chats: NO_BOT_CHAT_JOURNAL,
+    work: {
+      turnNote: async () => null,
+      handedOver: () => {},
+      turnEnded: () => {}
+    },
+    lookAround: {
+      botOfLook: () => null,
+      botOfTidyUp: () => null,
+      lookTurnIsQuiet: () => false
+    },
+    turnReplied: () => {}
+  })
+}
+
+function makeUpdateBotContext(
+  getBot: () => Bot,
+  setBot: (next: Bot) => void,
+  store: QueuedMessageTestRig['store']
+): Parameters<typeof updateBot>[1] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads only these runtime members.
+  return {
+    callerScope: { kind: 'desktop' },
+    runtime: {
+      bots: {
+        update: async (_id: string, edit: (saved: Bot) => { launch?: Bot['launch'] | null }) => {
+          const current = getBot()
+          const patch = edit(current)
+          const next: Bot = {
+            ...current,
+            launch: patch.launch ?? undefined
+          }
+          setBot(next)
+          return next
+        }
+      },
+      listWorkspaceStructuredSessions: async (worktreeId: string) => ({
+        sessionIds: store
+          .listRecords()
+          .filter((record) => record.location.workspaceId === worktreeId)
+          .map((record) => record.sessionId),
+        hasUnreadable: false
+      }),
+      openAgentSessionRecordStore: async () => store
+    }
+  } as unknown as Parameters<typeof updateBot>[1]
+}
+
 describe('botStructuredSessionWiring launch change retirement', () => {
+  let rig: QueuedMessageTestRig | undefined
+
+  afterEach(async () => {
+    await rig?.dispose()
+    rig = undefined
+  })
+
   it('marks a live session outgrown when bot.launch changes, and clears after relaunch', async () => {
     let bot = makeTestBot({
       id: 'bot-hb',
@@ -71,45 +157,18 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     const home = folderWorkspaceKey(bot.folderWorkspaceId)
     const sessionId = 'bot-home-session-1'
     const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
-    const record = {
-      ...base,
-      provider: 'antigravity' as const,
-      location: { ...base.location, workspaceId: home, workspaceKind: 'folder' as const }
-    }
+    const location = { ...base.location, workspaceId: home, workspaceKind: 'folder' as const }
 
-    const wiring = botStructuredSessionWiring({
-      store: () => ({
-        getBots: () => [bot],
-        getRepos: () => [],
-        getProjects: () => [],
-        getProjectHostSetups: () => []
-      }),
-      bots: {
-        endFirstRun: async () => {},
-        memory: createBotMemoryRecord({
-          readText: async () => null,
-          replaceText: async () => false,
-          writeText: async () => true
-        })
-      },
-      chats: NO_BOT_CHAT_JOURNAL,
-      work: {
-        turnNote: async () => null,
-        handedOver: () => {},
-        turnEnded: () => {}
-      },
-      lookAround: {
-        botOfLook: () => null,
-        botOfTidyUp: () => null,
-        lookTurnIsQuiet: () => false
-      },
-      turnReplied: () => {}
-    })
-
+    const wiring = makeWiring(() => bot)
     const refreshDue = launchToolsRefreshDue(wiring.launchTools, async () => false)!
 
-    // Initial launch captures the bot's current launch seed.
-    await wiring.prepareSessionLaunch(record, '/tmp/home-hb')
+    // Real child publish records the attempt's fixed launch options.
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'antigravity',
+      location,
+      options: { model: 'gemini-4-neon' }
+    })
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
     expect(await refreshDue(sessionId, 'm1')).toBe('not-due')
@@ -122,8 +181,13 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     expect(await refreshDue(sessionId, 'm2')).toBe('due')
     expect(await runRetirement(sessionId, () => wiring.launchTools.changed(sessionId))).toBe(true)
 
-    // Next turn relaunches the child, updating the snapshot so subsequent turns do not retire again.
-    await wiring.prepareSessionLaunch(record, '/tmp/home-hb')
+    // Next turn relaunches the child on the new options, clearing drift so subsequent turns stay warm.
+    wiring.launchTools.noteLaunched?.({
+      sessionId,
+      provider: 'antigravity',
+      location,
+      options: { model: 'gemini-4-hydrogen' }
+    })
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
     expect(await refreshDue(sessionId, 'm3')).toBe('not-due')
@@ -133,5 +197,188 @@ describe('botStructuredSessionWiring launch change retirement', () => {
     bot = { ...bot, agent: 'codex', launch: undefined }
     expect(wiring.launchTools.outdated(sessionId)).toBe(false)
     expect(await wiring.launchTools.changed(sessionId)).toBe(false)
+  })
+
+  it('keeps the warm launch snapshot intact across unsealed composeStructuredLaunchRead (copy/read) and swaps the child on the next turn', async () => {
+    let bot = makeTestBot({
+      id: 'bot-copy-read',
+      agent: 'claude',
+      folderWorkspaceId: 'home-copy-read',
+      launch: { model: 'claude-sonnet-4-5' }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const location = { ...HOST_TEST_LOCATION, workspaceId: home, workspaceKind: 'folder' as const }
+    const wiring = makeWiring(() => bot)
+
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      location,
+      attach: { options: { model: 'claude-sonnet-4-5', permissionMode: 'auto' } },
+      hostDeps: { launchTools: wiring.launchTools }
+    })
+    rig = current
+
+    // 1. Warm child A starts via real publishAttachedChild (Claude synthetic fastMode:'false' must not false-trigger).
+    const turn1Id = await current.workingSend()
+    await current.settleAccepted(turn1Id, 'turn1-done')
+    expect(current.starts).toHaveBeenCalledTimes(1)
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(false)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(false)
+
+    // 2. Owner saves bot launch A -> B; warm child A is now outdated.
+    await updateBot(
+      { botId: bot.id, updates: { launch: { model: 'claude-opus-4-6' } } },
+      makeUpdateBotContext(
+        () => bot,
+        (next) => {
+          bot = next
+        },
+        current.store
+      )
+    )
+    expect(current.store.getRecord(HOST_TEST_SESSION)?.options).toEqual({
+      model: 'claude-opus-4-6'
+    })
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(true)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
+
+    // 3. Unsealed composeStructuredLaunchRead (ACP conversation copy path) calls prepareSessionLaunch
+    //    with NO spawn/acquire -> MUST NOT overwrite the warm A snapshot with B!
+    const prepareLaunchSpy = vi.fn(wiring.prepareSessionLaunch)
+    const readLaunch = composeStructuredLaunchRead<{
+      options: Readonly<Record<string, string>> | undefined
+    }>(
+      CLAUDE_STRUCTURED_AGENT,
+      {
+        store: current.store,
+        resolveWorkspacePath: async () => '/tmp/home-copy-read',
+        resolveBaseEnvironment: async () => ({}),
+        resolveAgentEnvironment: async () => ({}),
+        prepareLaunch: prepareLaunchSpy
+      },
+      async (basis) => ({
+        launch: { options: basis.record.options },
+        env: {},
+        inheritedEnvToDelete: []
+      })
+    )
+    const readResult = await readLaunch({
+      sessionId: HOST_TEST_SESSION,
+      workspaceId: home,
+      hostId: location.executionHostId,
+      agent: 'claude',
+      providerHandle: claudeProviderHandle(HOST_TEST_THREAD, null)
+    })
+    expect(readResult.options).toEqual({ model: 'claude-opus-4-6' })
+    expect(prepareLaunchSpy).toHaveBeenCalledTimes(1)
+    expect(current.starts).toHaveBeenCalledTimes(1)
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(true)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
+
+    // 4. Next turn retires warm child A, starts child B, and clears drift for Turn 3.
+    const turn2 = current.send('Next turn picks up B')
+    expect(await turn2.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+    expect(current.starts).toHaveBeenCalledTimes(2)
+    expect(current.dispatch.mock.calls[1]?.[0].executionOptions).toMatchObject({
+      model: 'claude-opus-4-6'
+    })
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(false)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(false)
+    await current.settleAccepted(turn2.id, 'turn2-done')
+
+    // Turn 3 stays warm on child B with no extra restart.
+    const turn3 = current.send('Turn 3 stays warm on B')
+    expect(await turn3.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
+    expect(current.starts).toHaveBeenCalledTimes(2)
+    await current.settleAccepted(turn3.id, 'turn3-done')
+  })
+
+  it('does not refresh the launch snapshot when child acquisition fails before publish', async () => {
+    let bot = makeTestBot({
+      id: 'bot-failed-launch',
+      agent: 'claude',
+      folderWorkspaceId: 'home-failed-launch',
+      launch: { model: 'claude-sonnet-4-5' }
+    })
+    const home = folderWorkspaceKey(bot.folderWorkspaceId)
+    const location = { ...HOST_TEST_LOCATION, workspaceId: home, workspaceKind: 'folder' as const }
+    const wiring = makeWiring(() => bot)
+    let failNextAcquire = false
+    const prepareLaunchSpy = vi.fn(wiring.prepareSessionLaunch)
+
+    const current = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      location,
+      attach: { options: { model: 'claude-sonnet-4-5', permissionMode: 'auto' } },
+      wrapAdapter: (scripted) => ({
+        ...scripted,
+        acquire: async (input) => {
+          const record = rig?.store.getRecord(input.identity.sessionId)
+          if (record) {
+            await prepareLaunchSpy(record, '/tmp/home-failed-launch')
+          }
+          if (failNextAcquire) {
+            failNextAcquire = false
+            throw new Error('spawn_failed_before_publish')
+          }
+          return scripted.acquire(input)
+        }
+      }),
+      hostDeps: { launchTools: wiring.launchTools }
+    })
+    rig = current
+
+    // 1. Warm child A starts and settles Turn 1.
+    const turn1Id = await current.workingSend()
+    await current.settleAccepted(turn1Id, 'turn1-done')
+    expect(current.starts).toHaveBeenCalledTimes(1)
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(false)
+
+    // 2. Owner saves bot launch A -> B.
+    await updateBot(
+      { botId: bot.id, updates: { launch: { model: 'claude-opus-4-6' } } },
+      makeUpdateBotContext(
+        () => bot,
+        (next) => {
+          bot = next
+        },
+        current.store
+      )
+    )
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(true)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
+
+    // 3. Failed relaunch attempt (prepareSessionLaunch runs with record B, then acquire throws before publish)
+    //    MUST NOT overwrite the warm A snapshot with B.
+    failNextAcquire = true
+    const failedTurn = current.send('Turn 2 hits failed acquire')
+    await failedTurn.result
+    await eventually(() => {
+      expect(failNextAcquire).toBe(false)
+    })
+    expect(prepareLaunchSpy).toHaveBeenCalledTimes(1)
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(true)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(true)
+
+    // 4. Once launch succeeds, child B is published and snapshot updates cleanly to B.
+    const recoveredTurn = current.send('Turn 3 succeeds on B')
+    expect(await recoveredTurn.result).toMatchObject({ ok: true })
+    await eventually(() => {
+      const matches = current.dispatch.mock.calls.filter(
+        ([call]) => call.clientMessageId === recoveredTurn.id
+      )
+      expect(matches).toHaveLength(1)
+    })
+    const recoveredCall = current.dispatch.mock.calls.find(
+      ([call]) => call.clientMessageId === recoveredTurn.id
+    )![0]
+    expect(recoveredCall.executionOptions).toMatchObject({ model: 'claude-opus-4-6' })
+    expect(wiring.launchTools.outdated(HOST_TEST_SESSION)).toBe(false)
+    expect(await wiring.launchTools.changed(HOST_TEST_SESSION)).toBe(false)
+    await current.settleAccepted(recoveredTurn.id, 'turn3-done')
   })
 })

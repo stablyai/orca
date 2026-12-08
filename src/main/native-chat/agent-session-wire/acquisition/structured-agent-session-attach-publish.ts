@@ -131,6 +131,14 @@ export async function publishAttachedChild(
   context.runtimeState.adoptEventSink(sessionId, candidate.sink)
   attempt.committed = candidate.sink === input.attemptSink
   indexProviderChild(conversation, candidate.child)
+  if (owner === 'acquired' && attempt.startup) {
+    context.deps.launchTools?.noteLaunched?.({
+      sessionId,
+      provider: attempt.startup.identity.agent,
+      location: attempt.startup.launch.location,
+      options: attempt.startup.launchedOptions
+    })
+  }
   context.runtimeState.startFlights.published(sessionId, candidate.child)
   if (attempt.startup) {
     context.runtimeState.startupAttempts.published(

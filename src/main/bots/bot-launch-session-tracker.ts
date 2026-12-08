@@ -1,5 +1,5 @@
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../shared/bot-types'
+import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { botLaunchSeedOptions, sameBotLaunchSeed } from '../../shared/bots/bot-launch'
 import { BoundedMap } from '../../shared/collections/bounded-map'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
@@ -14,8 +14,27 @@ import type { StructuredAgentSessionHostDeps } from '../native-chat/agent-sessio
 type LaunchTools = NonNullable<StructuredAgentSessionHostDeps['launchTools']>
 type LaunchedToolsStore = ReturnType<typeof createSessionLaunchedToolsStore>
 
-/** Tracks the bot launch seed each session started with so a later launch change retires it on the next turn. */
-export function createBotLaunchSessionTracker(botById: (botId: string) => Bot | undefined) {
+/** On providers where unpicked fastMode defaults to 'false' (e.g. Claude), treat absent and 'false'
+ *  identically so synthesized send/startup defaults never cause an apples-to-oranges restart loop. */
+function normalizeLaunchSeedForProvider(
+  provider: string,
+  seed: Readonly<Record<string, string>> | undefined
+): Readonly<Record<string, string>> {
+  if (!seed) {
+    return {}
+  }
+  if (unpickedFastModeIsOff(provider) && seed.fastMode === 'false') {
+    const { fastMode: _fastMode, ...rest } = seed
+    return rest
+  }
+  return seed
+}
+
+/** Tracks the bot launch seed each session actually started with so a later launch change retires it on the next turn. */
+export function createBotLaunchSessionTracker(
+  botById: (botId: string) => Bot | undefined,
+  botByHome: (workspaceId: string) => Bot | null
+) {
   const launched = new BoundedMap<
     string,
     { botId: string; provider: string; seed: Readonly<Record<string, string>> }
@@ -30,25 +49,31 @@ export function createBotLaunchSessionTracker(botById: (botId: string) => Bot | 
     if (!bot || bot.agent !== entry.provider) {
       return false
     }
-    const currentSeed = botLaunchSeedOptions(bot.launch)
-    return currentSeed !== undefined && !sameBotLaunchSeed(entry.seed, currentSeed)
+    const rawSeed = botLaunchSeedOptions(bot.launch)
+    if (rawSeed === undefined) {
+      return false
+    }
+    const currentSeed = normalizeLaunchSeedForProvider(entry.provider, rawSeed)
+    return !sameBotLaunchSeed(entry.seed, currentSeed)
   }
 
   return {
-    record: (
-      bot: Pick<Bot, 'id' | 'launch'>,
-      record: Pick<AgentSessionRecord, 'sessionId' | 'provider'>
-    ) => {
-      launched.set(record.sessionId, {
-        botId: bot.id,
-        provider: record.provider,
-        seed: botLaunchSeedOptions(bot.launch) ?? {}
-      })
-    },
     launchTools: (
       launchedTools: LaunchedToolsStore,
       botKey: (id: string) => string | null | undefined
     ): LaunchTools => ({
+      noteLaunched: ({ sessionId, provider, location, options }) => {
+        const bot = botByHome(location.workspaceId)
+        if (!bot) {
+          launched.delete(sessionId)
+          return
+        }
+        launched.set(sessionId, {
+          botId: bot.id,
+          provider,
+          seed: normalizeLaunchSeedForProvider(provider, botLaunchSeedOptions({ options }))
+        })
+      },
       changed: async (id) => {
         if (changed(id)) {
           return true
