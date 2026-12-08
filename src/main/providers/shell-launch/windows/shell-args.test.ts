@@ -26,17 +26,22 @@ describe('resolveWindowsShellLaunchArgs', () => {
   )
 
   // Runs the pane's real `cd` step in /bin/sh against a stub `wslpath`; returns where it lands.
-  function startPaneIn(dir: string, wslpathScript: string): string {
+  function startPaneIn(dir: string, wslpathScript: string | null): string {
     mkdirSync(join(dir, 'bin'))
-    writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\n${wslpathScript}\n`)
-    chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
+    if (wslpathScript !== null) {
+      writeFileSync(join(dir, 'bin', 'wslpath'), `#!/bin/sh\n${wslpathScript}\n`)
+      chmodSync(join(dir, 'bin', 'wslpath'), 0o755)
+    }
     const { shellArgs } = resolveWindowsShellLaunchArgs('wsl.exe', 'C:\\src\\app', 'C:\\', {
       distro: 'Ubuntu'
     })
     const setup = shellArgs.at(-1)!
     const cdStep = setup.slice(0, setup.indexOf(' && export PATH='))
     return execFileSync('/bin/sh', ['-c', `${cdStep} && pwd`], {
-      env: { PATH: `${join(dir, 'bin')}:/usr/bin:/bin`, HOME: join(dir, 'home') },
+      env: {
+        PATH: `${join(dir, 'bin')}:/usr/bin:/bin`,
+        HOME: join(dir, 'home')
+      },
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore']
     }).trim()
@@ -56,17 +61,19 @@ describe('resolveWindowsShellLaunchArgs', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'still starts a WSL pane, in $HOME, when the distro cannot resolve the drive',
-    () => {
-      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
-      try {
-        // `[automount] enabled = false` or an old WSL: wslpath fails and /mnt/c is absent.
-        mkdirSync(join(dir, 'home'))
-        expect(startPaneIn(dir, 'exit 1')).toBe(join(dir, 'home'))
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
+  it.skipIf(process.platform === 'win32').each([
+    ['is missing', null],
+    ['fails', 'exit 1'],
+    ['prints nothing', 'exit 0'],
+    ['prints a relative path', "echo 'c/'"]
+  ])('still starts a WSL pane, in $HOME, when wslpath %s', (_case, wslpathScript) => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-cwd-')))
+    try {
+      // `[automount] enabled = false` or an old WSL, with no /mnt/c either.
+      mkdirSync(join(dir, 'home'))
+      expect(startPaneIn(dir, wslpathScript)).toBe(join(dir, 'home'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
-  )
+  })
 })
