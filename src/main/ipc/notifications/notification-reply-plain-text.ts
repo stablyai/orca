@@ -94,7 +94,7 @@ function notificationReplyMarks(text: string): string {
     text
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/`+/g, '')
-      // A `*` inside the span is a glob, not emphasis. `**/tmp/x**` still unwraps.
-      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      // A glob's `**` sits against `/`. A bold path such as `**/tmp/x**` does not.
+      .replace(/(?<![/*])\*\*([^*]+)\*\*(?![/*])/g, '$1')
   )
 }

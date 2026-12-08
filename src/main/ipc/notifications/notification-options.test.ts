@@ -135,6 +135,13 @@ describe('buildNotificationOptions', () => {
         agentLastAssistantMessage: 'Updated **/tmp/config.json**'
       }).body
     ).toBe('Updated /tmp/config.json')
+
+    expect(
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        agentLastAssistantMessage: 'Use src/**/file.ts and lib/**/file.js'
+      }).body
+    ).toBe('Use src/**/file.ts and lib/**/file.js')
   })
 
   it('keeps a tool line when the reply is absent', () => {
