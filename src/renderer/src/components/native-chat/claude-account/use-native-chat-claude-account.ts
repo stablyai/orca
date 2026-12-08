@@ -10,28 +10,11 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   readOwnerAccounts,
-  subscribeOwnerAccounts,
-  type OwnerAccountsState
+  subscribeOwnerAccounts
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
+import { remoteClaudeAccountsKey } from './native-chat-claude-account-remote-key'
 
 const noSubscription = (): (() => void) => () => {}
-
-/** What on a paired host can move a chat's account: its Claude roster, names and selection.
- *  Usage updates on the same stream leave it unchanged, so they cause no re-read. */
-function remoteAccountsKey(state: OwnerAccountsState | null): string {
-  if (!state?.snapshot) {
-    return state?.failure ?? 'pending'
-  }
-  const { accounts, activeAccountId, activeAccountIdsByRuntime, systemDefaultEmail } =
-    state.snapshot.claude
-  return JSON.stringify([
-    state.failure === 'unreachable',
-    activeAccountId,
-    activeAccountIdsByRuntime?.host ?? null,
-    systemDefaultEmail ?? null,
-    accounts.map((account) => [account.id, account.email, account.displayName ?? null])
-  ])
-}
 
 /** The Claude account a chat runs on and holds its history in, read as soon as the chat opens.
  *  Re-read after each turn, when the owning host's accounts change (this desktop's settings, or a
@@ -65,7 +48,7 @@ export function useNativeChatClaudeAccount(args: {
         environmentId ? subscribeOwnerAccounts(environmentId, listener) : noSubscription(),
       [environmentId]
     ),
-    () => (environmentId ? remoteAccountsKey(readOwnerAccounts(environmentId)) : '')
+    () => (environmentId ? remoteClaudeAccountsKey(readOwnerAccounts(environmentId)) : '')
   )
   // Out of touch with the host, the chip can't vouch for the account its next send would use.
   const unreachable =
