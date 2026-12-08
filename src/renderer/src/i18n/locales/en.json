@@ -24476,7 +24476,7 @@
           "noSizes": "No workspace sizes measured yet.",
           "noSizesDescription": "Sizes appear after disk usage has been measured.",
           "measureSizesTitle": "Scan workspace sizes",
-          "searchPlaceholder": "Search name, repo, branch, path, host",
+          "searchPlaceholder": "Filter name, repo, host…",
           "searchLabel": "Search workspaces",
           "filters": "Filters",
           "showingCount": "Showing {{value0}} of {{value1}}",
@@ -24656,7 +24656,11 @@
           "stopIgnoring": "Stop ignoring",
           "stopIgnoringNamed": "Stop ignoring {{value0}}",
           "sortAscending": "ascending",
-          "sortDescending": "descending"
+          "sortDescending": "descending",
+          "gitNotCheckedOffline": "Not checked (host offline)",
+          "sortedByOldestActivity": "Sorted by oldest activity",
+          "sortedByRecentActivity": "Sorted by recent activity",
+          "sortedBy": "Sorted by {{field}}"
         },
         "scan": {
           "progress": "Scanning workspaces ({{value0}}/{{value1}})",
@@ -24674,11 +24678,11 @@
           "pairedScanStreamClosed": "Workspace cleanup scan stream closed"
         },
         "relativeTime": {
-          "never": "Never",
           "justNow": "Just now",
           "minutesAgo": "{{value0}}m ago",
           "hoursAgo": "{{value0}}h ago",
-          "daysAgo": "{{value0}}d ago"
+          "daysAgo": "{{value0}}d ago",
+          "unknown": "Activity unknown"
         },
         "host": {
           "label": "Host: {{value0}}",
@@ -24717,10 +24721,14 @@
           "title": "Review workspaces",
           "refresh": "Refresh",
           "checking": "Checking for changes",
-          "updatesAvailable": "Updates available. Refresh"
+          "updatesAvailable": "Updates available. Refresh",
+          "scannedJustNow": "Scanned just now",
+          "scannedSecondsAgo": "Scanned {{count}}s ago",
+          "scannedMinutesAgo": "Scanned {{count}}m ago",
+          "scannedHoursAgo": "Scanned {{count}}h ago",
+          "scannedWithSelections": "{{freshness}} · selections kept"
         },
         "row": {
-          "sizeLabel": "Size",
           "reviewLabel": "Review",
           "statusLabel": "Status",
           "signalsLabel": "Signals",
@@ -24731,7 +24739,11 @@
           "mainCheckout": "Can't delete the project's main checkout.",
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
-          "couldntCheck": "Couldn't check for changes"
+          "couldntCheck": "Couldn't check for changes",
+          "lastActiveLabel": "Last active",
+          "activityUnknownShort": "Unknown",
+          "lastActiveUnknownUnreachable": "Unknown · Remote host {{host}} unreachable",
+          "lastActiveUnknownGitError": "Unknown · Git status unavailable"
         },
         "group": {
           "empty": "No workspaces here.",
@@ -24745,7 +24757,9 @@
           "delete_one": "Delete {{count}} workspace",
           "delete_other": "Delete {{count}} workspaces",
           "selected": "{{count}} selected",
-          "waitForDelete": "Wait for the current delete to finish."
+          "waitForDelete": "Wait for the current delete to finish.",
+          "clearSelection": "Clear",
+          "selectedWithSize": "{{count}} selected · {{size}}"
         },
         "selectAll": {
           "partial": "{{selected}} of {{total}} selected",
@@ -25259,9 +25273,6 @@
           "deleteDescription": "Delete removes the workspace and its folder.",
           "archive": "Archive",
           "delete": "Delete",
-          "matchesCount": "Matches {{count}} workspaces now",
-          "hideMatches": "Hide",
-          "showMatches": "Show",
           "merged": "Delete merged workspaces",
           "mergedDescription": "The pull request is merged and everything in the workspace is in it.",
           "unchanged": "Delete unchanged workspaces",
@@ -25274,12 +25285,25 @@
           "orchestrationWorkersDescription": "Workspaces an orchestration worker used, once the coordinator has released it.",
           "inactiveDescription_one": "No activity for 1 day.",
           "inactiveDescription_other": "No activity for {{count}} days.",
-          "matchesCount_one": "Matches 1 workspace now",
-          "matchesCount_other": "Matches {{count}} workspaces now",
           "checking": "Checking which workspaces match…",
           "checkFailed": "Couldn't check which workspaces match.",
           "botWorkspaces": "Delete finished bot workspaces",
-          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept."
+          "botWorkspacesDescription": "Removed once a bot finishes and its work is landed, or after 7 idle days. Uncommitted changes keep the workspace, and unmerged branches are kept.",
+          "previewRuleAria": "Preview {{rule}}",
+          "workspaceCountWithSize_one": "1 workspace · {{size}}",
+          "workspaceCountWithSize_other": "{{count}} workspaces · {{size}}",
+          "workspaceCount_one": "1 workspace",
+          "workspaceCount_other": "{{count}} workspaces",
+          "matchingNowWithSize": "{{count}} matching now · {{size}}",
+          "matchingNow": "{{count}} matching now",
+          "workspaceCountWithSizeHide_one": "1 workspace · {{size}} · Hide",
+          "workspaceCountWithSizeHide_other": "{{count}} workspaces · {{size}} · Hide",
+          "workspaceCountHide_one": "1 workspace · Hide",
+          "workspaceCountHide_other": "{{count}} workspaces · Hide",
+          "previewMatches": "Preview matches",
+          "previewEmpty": "No workspaces match this rule right now.",
+          "dryRunNote": "Dry run only. Nothing is deleted until you turn this rule on.",
+          "nextRunNote": "Will be removed on the next cleanup run."
         },
         "protection": {
           "title": "Protection",
@@ -25433,7 +25457,9 @@
         "pinAndKeep": {
           "description": "Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.",
           "named": "Pin and keep {{name}}",
-          "label": "Pin and keep"
+          "keptWithFolder": "Kept with folder",
+          "pinned": "Pinned",
+          "short": "Pin & keep"
         },
         "chatHistory": {
           "title": "Chat history"
@@ -25452,14 +25478,17 @@
           "off": "Off",
           "runningButton": "Running…",
           "runNow": "Run rules now"
+        },
+        "folderCluster": {
+          "label": "Folder workspace",
+          "wholeFolderKept": "Whole folder kept",
+          "deleteTogether": "All members delete together"
         }
       },
       "repository": {
         "workspaceCleanup": {
           "title": "Workspace cleanup",
           "description": "Rules for {{name}} only. Use global follows Settings / Workspace Cleanup.",
-          "usingGlobal": "Using global: {{rules}}",
-          "globalDefault": "Global default: {{rules}}",
           "useGlobal": "Use global",
           "off": "Off",
           "custom": "Custom",
@@ -25467,7 +25496,10 @@
           "rulesDescription": "Which workspace cleanup rules apply to this project.",
           "keywordCleanup": "cleanup",
           "keywordDelete": "delete",
-          "keywordMerged": "merged"
+          "keywordMerged": "merged",
+          "dialogRuleTitle": "cleanup rules for {{name}}",
+          "paused": "Automatic cleanup is paused for {{name}}.",
+          "followingGlobal": "Following Global rules: {{rules}}."
         }
       },
       "bitbucket": {

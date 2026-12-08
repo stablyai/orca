@@ -22544,11 +22544,11 @@
           "pairedScanStreamClosed": "ワークスペースのクリーンアップスキャンのストリームが閉じられました"
         },
         "relativeTime": {
-          "never": "一度もない",
           "justNow": "ちょうど今",
           "minutesAgo": "{{value0}}分前",
           "hoursAgo": "{{value0}}時間前",
-          "daysAgo": "{{value0}}日前"
+          "daysAgo": "{{value0}}日前",
+          "unknown": "アクティビティ不明"
         },
         "host": {
           "label": "ホスト: {{value0}}",
@@ -22585,7 +22585,6 @@
           "updatesAvailable": "更新があります。更新する"
         },
         "row": {
-          "sizeLabel": "サイズ",
           "reviewLabel": "レビュー",
           "statusLabel": "ステータス",
           "signalsLabel": "シグナル",
@@ -23165,9 +23164,6 @@
           "deleteDescription": "削除するとワークスペースとそのフォルダーを削除します。",
           "archive": "アーカイブ",
           "delete": "削除",
-          "matchesCount": "現在 {{count}} 個のワークスペースが一致",
-          "hideMatches": "非表示",
-          "showMatches": "表示",
           "merged": "マージ済みのワークスペースを削除",
           "mergedDescription": "PR がマージされ、ワークスペースのすべての内容がそれに含まれています。",
           "unchanged": "変更のないワークスペースを削除",
@@ -23179,7 +23175,6 @@
           "orchestrationWorkers": "解放されたオーケストレーションワーカーのワークスペースを削除",
           "orchestrationWorkersDescription": "オーケストレーションのワーカーが使用したワークスペース（コーディネーターが解放した後）。",
           "inactiveDescription_other": "{{count}} 日間アクティビティがありません。",
-          "matchesCount_other": "現在 {{count}} 個のワークスペースが一致",
           "checking": "一致するワークスペースを確認中…",
           "checkFailed": "一致するワークスペースを確認できませんでした。"
         },
@@ -23278,8 +23273,7 @@
         },
         "pinAndKeep": {
           "description": "確定すると、選択したワークスペースがピン留めされます。ピン留めしたワークスペースは、ピン留めを解除するまで自動クリーンアップの対象外になります。",
-          "named": "{{name}} をピン留めして保持",
-          "label": "ピン留めして保持"
+          "named": "{{name}} をピン留めして保持"
         },
         "chatHistory": {
           "title": "チャット履歴"
@@ -23343,8 +23337,6 @@
         "workspaceCleanup": {
           "title": "ワークスペースのクリーンアップ",
           "description": "{{name}} 専用のルールです。「グローバルを使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
-          "usingGlobal": "グローバルを使用中: {{rules}}",
-          "globalDefault": "グローバルのデフォルト: {{rules}}",
           "useGlobal": "グローバルを使用",
           "off": "オフ",
           "custom": "カスタム",

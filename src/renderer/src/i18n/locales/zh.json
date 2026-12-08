@@ -22467,11 +22467,11 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "relativeTime": {
-          "never": "从未",
           "justNow": "刚刚",
           "minutesAgo": "{{value0}} 分钟前",
           "hoursAgo": "{{value0}} 小时前",
-          "daysAgo": "{{value0}} 天前"
+          "daysAgo": "{{value0}} 天前",
+          "unknown": "活动未知"
         },
         "host": {
           "label": "主机：{{value0}}",
@@ -22508,7 +22508,6 @@
           "updatesAvailable": "有更新。刷新"
         },
         "row": {
-          "sizeLabel": "大小",
           "reviewLabel": "评审",
           "statusLabel": "状态",
           "signalsLabel": "信号",
@@ -23133,9 +23132,6 @@
           "deleteDescription": "删除会移除工作区及其文件夹",
           "archive": "归档",
           "delete": "删除",
-          "matchesCount": "当前匹配 {{count}} 个工作区",
-          "hideMatches": "隐藏",
-          "showMatches": "显示",
           "merged": "删除已合并的工作区",
           "mergedDescription": "拉取请求已合并，且工作区中的所有内容都已包含在其中",
           "unchanged": "删除无改动的工作区",
@@ -23147,7 +23143,6 @@
           "orchestrationWorkers": "删除已释放的编排工作者工作区",
           "orchestrationWorkersDescription": "编排工作者使用过的工作区，在协调者释放它之后删除",
           "inactiveDescription_other": "{{count}} 天没有活动",
-          "matchesCount_other": "当前匹配 {{count}} 个工作区",
           "checking": "正在检查匹配的工作区…",
           "checkFailed": "无法检查匹配的工作区"
         },
@@ -23285,8 +23280,7 @@
         },
         "pinAndKeep": {
           "description": "确认后会固定所选工作区，已固定的工作区在取消固定前不会被自动清理",
-          "named": "固定并保留 {{name}}",
-          "label": "固定并保留"
+          "named": "固定并保留 {{name}}"
         },
         "chatHistory": {
           "title": "聊天记录"
@@ -23311,8 +23305,6 @@
         "workspaceCleanup": {
           "title": "工作区清理",
           "description": "仅适用于 {{name}} 的规则，选择“使用全局设置”则跟随“设置 / 工作区清理”",
-          "usingGlobal": "正在使用全局设置：{{rules}}",
-          "globalDefault": "全局默认：{{rules}}",
           "useGlobal": "使用全局设置",
           "off": "关闭",
           "custom": "自定义",

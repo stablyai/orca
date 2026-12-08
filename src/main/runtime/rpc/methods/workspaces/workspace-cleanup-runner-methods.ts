@@ -61,7 +61,7 @@ export const WORKSPACE_CLEANUP_RUNNER_METHODS = [
     share: 'not-shared',
     params: WorkspaceCleanupPreviewParams,
     handler: async (params, { runtime }) =>
-      (await ensureWorkspaceCleanupRunner(runtime)).preview(params.rules)
+      (await ensureWorkspaceCleanupRunner(runtime)).preview(params.rules, params.repoOverride)
   }),
   defineMethod({
     name: 'workspaceCleanup.runNow',

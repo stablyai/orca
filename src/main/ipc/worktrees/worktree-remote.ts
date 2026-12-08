@@ -1628,10 +1628,13 @@ async function performLocalWorktreeCreate(
       ? { ...remoteTrackingBaseOption, suggestLocalBaseRefUpdate }
       : remoteTrackingBaseOption
   )
-  const newBranchOptions =
-    args.branchIntent === 'open-existing-v2'
+  const newBranchOptions: AddWorktreeOptions = {
+    ...(args.branchIntent === 'open-existing-v2'
       ? addProjectGitOptions(existingBranchOption)
-      : preparedWorktreeOptions
+      : preparedWorktreeOptions),
+    // pathIsAvailable only picks a path that does not exist and claims it.
+    pathProvenAbsent: true
+  }
   let addResult: AddWorktreeResult
   try {
     // The mutation's trailing invalidation keeps older detected scans from publishing pre-create catalogs.
