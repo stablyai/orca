@@ -56,6 +56,7 @@ export function MobileChatAttachmentRoute({ params }: { params: MobileFilePrevie
   // checked before decoding (AVIF) gets the no-preview state.
   return kind === 'text' ||
     kind === 'csv' ||
+    kind === 'markdown' ||
     filePreviewForPath(path)?.mimeType === 'image/svg+xml' ? (
     <MobileChatAttachmentPreview params={params} />
   ) : (

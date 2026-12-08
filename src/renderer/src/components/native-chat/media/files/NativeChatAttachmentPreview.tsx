@@ -43,9 +43,15 @@ type Props = {
 
 export function NativeChatAttachmentPreview({ path, text, target, onClose }: Props) {
   const kind = nativeChatAttachmentPreviewKind(path)
-  if (text !== undefined || kind === 'text') {
+  if (text !== undefined || kind === 'text' || kind === 'markdown') {
     return (
-      <NativeChatTextAttachmentPreview path={path} text={text} target={target} onClose={onClose} />
+      <NativeChatTextAttachmentPreview
+        path={path}
+        text={text}
+        target={target}
+        markdown={kind === 'markdown'}
+        onClose={onClose}
+      />
     )
   }
   return <FilePreviewDialog path={path} kind={kind} target={target} onClose={onClose} />
