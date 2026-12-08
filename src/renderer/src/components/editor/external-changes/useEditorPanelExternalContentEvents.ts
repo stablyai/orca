@@ -214,7 +214,9 @@ export function useEditorPanelExternalContentEvents({
         }
         // Why: given the disk text, a drafted tab needs no reread, and a failed one would replace its editor with an error.
         const draftShown =
-          savedContent !== undefined && useAppStore.getState().editorDrafts[fileId] !== undefined
+          savedContent !== undefined &&
+          (event.detail.keepBuffer === true ||
+            useAppStore.getState().editorDrafts[fileId] !== undefined)
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
         if (

@@ -7,6 +7,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { useEditorPanelContentState } from '../loading/useEditorPanelContentState'
 import { useEditorContentChangeHandler } from '../model-lifetime/buffer-text/use-editor-content-change-handler'
+import { registerPendingEditorFlush } from '../save/flush/editor-pending-flush'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { keepTabEditsOverExternalChange } from './ExternalFileChangeBanner'
 
@@ -93,7 +94,7 @@ describe('Keep My Edits on a dirty model', () => {
   const type = (id: string, text: string): void => {
     act(() => panel.result.current.onChange(stored(id), text))
   }
-  const changeOnDiskAndKeep = async (id: string): Promise<void> => {
+  const changeOnDisk = (id: string): void => {
     act(() => {
       disk.set(PATH, EXTERNAL)
       markFileChangedOnDisk(useAppStore.getState(), stored(id), {
@@ -103,10 +104,27 @@ describe('Keep My Edits on a dirty model', () => {
     })
     expect(stored(id).externalMutation).toBe('changed')
     readFile.mockClear()
+  }
+  const keepEdits = async (id: string): Promise<void> => {
     keepTabEditsOverExternalChange(stored(id))
     await waitFor(() =>
       expect(stored(id).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
     )
+  }
+  const changeOnDiskAndKeep = async (id: string): Promise<void> => {
+    changeOnDisk(id)
+    await keepEdits(id)
+  }
+  const holdNextRead = (): (() => void) => {
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    readFile.mockImplementationOnce(async ({ filePath }) => {
+      await gate
+      return { content: disk.get(filePath) ?? '', isBinary: false }
+    })
+    return release
   }
 
   beforeEach(async () => {
@@ -166,5 +184,88 @@ describe('Keep My Edits on a dirty model', () => {
     expect(stored(diff).isDirty).toBe(true)
     type(diff, EXTERNAL)
     expect(stored(diff).isDirty).toBe(false)
+  })
+
+  it('stays dirty when undo reaches the opened text before the Keep read finishes', async () => {
+    type(a, MINE)
+    changeOnDisk(a)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(a))
+    type(a, OPENED)
+    expect(stored(a).isDirty).toBe(false)
+
+    release()
+    await waitFor(() =>
+      expect(stored(a).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
+    )
+    await waitFor(() => expect(stored(a).isDirty).toBe(true))
+    expect(useAppStore.getState().editorDrafts[a]).toBe(OPENED)
+    expect(panel.result.current.fileContents[a]?.content).toBe(EXTERNAL)
+
+    type(a, EXTERNAL)
+    expect(stored(a).isDirty).toBe(false)
+  })
+
+  it('stays clean when undo reaches the opened text and the disk text is that text', async () => {
+    type(a, MINE)
+    changeOnDisk(a)
+    disk.set(PATH, OPENED)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(a))
+    type(a, OPENED)
+
+    release()
+    await waitFor(() =>
+      expect(stored(a).lastKnownDiskSignature).toBe(getDiskBaselineSignature(OPENED))
+    )
+    expect(stored(a).isDirty).toBe(false)
+    expect(useAppStore.getState().editorDrafts[a]).toBeUndefined()
+  })
+
+  it('moves the modified side of a diff tab undone before the Keep read finishes', async () => {
+    useAppStore.getState().openDiff('wt-1', PATH, 'a.txt', 'plaintext', false)
+    const diff = useAppStore.getState().openFiles.find((file) => file.mode === 'diff')?.id ?? ''
+    panel.rerender({ activeFileId: diff })
+    await waitFor(() => expect(stored(diff).lastKnownDiskSignature).toBeDefined())
+    type(diff, MINE)
+    changeOnDisk(diff)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(diff))
+    type(diff, OPENED)
+    expect(stored(diff).isDirty).toBe(false)
+
+    release()
+    await waitFor(() => expect(stored(diff).isDirty).toBe(true))
+    type(diff, EXTERNAL)
+    expect(stored(diff).isDirty).toBe(false)
+  })
+
+  it('commits typing a rich editor has not serialized before it moves the loaded text', async () => {
+    type(a, MINE)
+    changeOnDisk(a)
+    type(a, OPENED)
+    const release = holdNextRead()
+    keepTabEditsOverExternalChange(stored(a))
+
+    const TYPED = 'one\ntwo\ntyped while Keep read\n'
+    let pending: string | null = TYPED
+    const unregister = registerPendingEditorFlush(a, () => {
+      if (pending !== null) {
+        const text = pending
+        pending = null
+        panel.result.current.onChange(stored(a), text)
+      }
+    })
+    useAppStore.getState().markFileDirty(a, true)
+    release()
+    await waitFor(() =>
+      expect(stored(a).lastKnownDiskSignature).toBe(getDiskBaselineSignature(EXTERNAL))
+    )
+    unregister()
+
+    expect(pending).toBeNull()
+    expect(stored(a).isDirty).toBe(true)
+    expect(useAppStore.getState().editorDrafts[a]).toBe(TYPED)
+    expect(panel.result.current.fileContents[a]?.content).toBe(EXTERNAL)
   })
 })

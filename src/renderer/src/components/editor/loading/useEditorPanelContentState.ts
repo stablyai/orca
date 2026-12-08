@@ -11,6 +11,7 @@ import {
   useEditorPanelExternalContentEvents,
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
+import { useEditorKeepBufferOnCacheStale } from '../external-changes/useEditorKeepBufferOnCacheStale'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
@@ -230,6 +231,7 @@ export function useEditorPanelContentState({
     loadFileContent
   })
 
+  useEditorKeepBufferOnCacheStale({ openFilesRef, fileContentsRef, diffContentsRef })
   useEditorPanelExternalContentEvents({
     activeContentFileIdRef,
     invalidateContent,
