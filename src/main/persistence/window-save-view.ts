@@ -26,6 +26,7 @@ import {
 import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { ShutdownReconnectFacts } from '../runtime/terminal/recovery/shutdown-reconnect-facts'
 import {
+  presentViewRecordMaps,
   unkeptViewRecordEntries,
   windowViewRecordOf,
   withWindowViewRecord,
@@ -75,7 +76,7 @@ function storedWithViewRecord(
 ): { session: WorkspaceSessionState; joined: WorkspaceSessionState; sliced: boolean } {
   const saved = { ...stored, ...save }
   const context = nameBasedLoadContext()
-  const tied = tieWorkspaces([stored], record.workspaces, [])
+  const tied = tieWorkspaces([stored], record.workspaces, [], { adaptiveCap: true })
   const slice = tied ? loadTiedSlice(partition, stored, tied, context) : null
   const loaded = slice?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, context)
   // On a slice, keep the slice's narrow view fields so patching only diffs layout records (callers drop non-layout fields).
@@ -205,13 +206,16 @@ export function windowViewPatchForMain(
     ? storedWithViewRecord(partition, stored, own, record, touched)
     : null
   const result = written ? withMainLayoutFields(own, written.session, touched.keys()) : own
-  // What main kept, read back from the slice it saved, not the whole partition.
+  // What main kept, read back from the slice it saved (without evicting the refs cache on full saves).
+  const presentMaps = record ? presentViewRecordMaps(record) : []
   const unkept =
-    written && record && Object.keys(record).length > 1
+    written && record && presentMaps.length > 0
       ? unkeptViewRecordEntries(
           record,
           windowViewRecordOf(partition, written.joined, record.workspaces, null, {
-            alreadySliced: written.sliced
+            alreadySliced: written.sliced,
+            skipTie: !written.sliced,
+            maps: presentMaps
           })
         )
       : undefined

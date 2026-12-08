@@ -107,12 +107,16 @@ function pick<T>(
   const picked: Record<string, T> = {}
   for (const key of keys) {
     if (Object.hasOwn(record, key)) {
-      Object.defineProperty(picked, key, {
-        value: record[key],
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      if (key === '__proto__') {
+        Object.defineProperty(picked, key, {
+          value: record[key],
+          enumerable: true,
+          configurable: true,
+          writable: true
+        })
+      } else {
+        picked[key] = record[key]!
+      }
     }
   }
   return picked

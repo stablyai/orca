@@ -10,9 +10,11 @@ import {
   rowShareRef
 } from '../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import {
+  cachedSessionRefsForSession,
   loadTiedSlice,
   tieWorkspaces
 } from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { MAX_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -51,7 +53,12 @@ export function collectPartitionedTabAndLeafIds(
   stored: WorkspaceSessionState,
   record: WindowViewRecord,
   isOwned: (workspaceKey: string) => boolean,
-  partition: ExecutionHostId
+  partition: ExecutionHostId,
+  hints?: {
+    foreignWorkspaces: readonly string[]
+    ownedWorkspaces: readonly string[]
+    allRecordWorkspacesOwned: boolean
+  }
 ): {
   ownedTabIds: Set<string>
   foreignTabIds: Set<string>
@@ -72,7 +79,28 @@ export function collectPartitionedTabAndLeafIds(
   }
   const ctx = nameBasedLoadContext()
   const seedRefs = [...recordTabIds.map(rowShareRef), ...recordLeafIds.map(leafShareRef)]
-  const tied = tieWorkspaces([stored], record.workspaces, seedRefs)
+  let seedWorkspaces: readonly string[] | null = record.workspaces
+  if (record.workspaces.length > MAX_SLICED_WORKSPACES && hints) {
+    const cached = cachedSessionRefsForSession(stored)
+    const allLeavesIndexed =
+      cached !== null &&
+      recordLeafIds.every((leafId) => cached.refs.keysFor(leafShareRef(leafId)).size > 0)
+    const maxHintSeeds = MAX_SLICED_WORKSPACES / 2
+    if (
+      cached &&
+      hints.foreignWorkspaces.length <= maxHintSeeds &&
+      (hints.allRecordWorkspacesOwned || allLeavesIndexed)
+    ) {
+      seedWorkspaces = hints.foreignWorkspaces
+    } else if (cached && hints.ownedWorkspaces.length <= maxHintSeeds && allLeavesIndexed) {
+      seedWorkspaces = hints.ownedWorkspaces
+    } else {
+      seedWorkspaces = null
+    }
+  }
+  const tied = seedWorkspaces
+    ? tieWorkspaces([stored], seedWorkspaces, seedRefs, { adaptiveCap: true })
+    : null
   const sliced = tied ? loadTiedSlice(partition, stored, tied, ctx, { forRead: true }) : null
   const loaded = sliced?.loaded ?? loadWorkspaceLayoutWithoutReport(partition, stored, ctx)
   for (const [workspaceKey, workspace] of Object.entries(loaded.layout.workspaces)) {
