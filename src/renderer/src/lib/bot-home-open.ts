@@ -18,7 +18,11 @@ import {
 import { readHostBots } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, type BotRef } from './bot-hosts'
-import { rememberSharedBotOpen, type BotHomeOpenOptions } from './shared-bot-pending-open'
+import {
+  readSharedBotPendingOpen,
+  rememberSharedBotOpen,
+  type BotHomeOpenOptions
+} from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { activateAndRevealFolderWorkspace } from './workspace/activation/worktree-activation'
 
@@ -59,7 +63,8 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   const intent = watchChatOpenIntent()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   let callerCurrentActive = true
-  const callerCurrent = (): boolean => !callerCurrentActive || options?.current?.() !== false
+  const callerCurrent = (): boolean =>
+    callerCurrentActive ? options?.current?.() !== false : readSharedBotPendingOpen() === null
   const openHomeNow = (): boolean => {
     const before = callerCurrent()
     const opened = intent.navigate(() => openBotHome(bot))
@@ -75,7 +80,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
   let homeOpened = false
   let activatedSessionId: string | null = null
-  if (callerCurrent()) {
+  if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
     homeOpened = openHomeNow()
     const knownSessionId = bot.chatSessionId
     if (
