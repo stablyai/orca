@@ -146,6 +146,7 @@ export class StoreRuntimeState {
   profileMaintenancePending = false
   pendingProfileMaintenance: Promise<void> | null = null
   readonly pendingProfileFlushes = new Set<Promise<void>>()
+  quitPending = false
   quitFlushStarted = false
   quitFlushPromise: Promise<void> | null = null
   lastWrittenStateHash: string | null = null
