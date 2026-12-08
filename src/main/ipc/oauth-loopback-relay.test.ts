@@ -127,15 +127,13 @@ describe('createOauthLoopbackRelay', () => {
         )
       })
       socket.once('data', () => {
-        socket.destroy()
-        resolve()
+        socket.once('close', () => resolve())
+        socket.resetAndDestroy()
       })
       socket.once('error', reject)
     })
 
     expect(await waitPromise).toMatchObject({ status: 'received', query: 'code=c1&state=s-close' })
-    // Let the destroyed socket FIN/RST reach the server before finish() runs.
-    await new Promise((resolve) => setTimeout(resolve, 25))
     relay.finish(1, listenerId, { ok: true })
     expect(relay.activeCount()).toBe(0)
 

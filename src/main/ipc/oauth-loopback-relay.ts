@@ -2,11 +2,10 @@
 // localhost on the user's machine, holds the browser tab on "Finishing sign-in…" while the remote
 // host exchanges the code over RPC, and renders the final outcome page.
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
-  OauthLoopbackOpenArgs,
   OauthLoopbackOpened,
   OauthLoopbackOutcome,
   OauthLoopbackWaitResult
@@ -61,11 +60,7 @@ const clampedText = (max: number) =>
 const FinishArgs = lazyZodSchema(() =>
   z.object({
     listenerId: ListenerId(),
-    outcome: z.object({
-      ok: z.boolean(),
-      heading: clampedText(160),
-      line: clampedText(320)
-    })
+    outcome: z.object({ ok: z.boolean(), heading: clampedText(160), line: clampedText(320) })
   })
 )
 
@@ -147,7 +142,7 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
 
   const open = async (
     ownerId: number,
-    raw: OauthLoopbackOpenArgs,
+    raw: unknown,
     ownerSignal?: AbortSignal,
     onDispose?: () => void
   ): Promise<OauthLoopbackOpened | null> => {
@@ -276,32 +271,34 @@ export function createOauthLoopbackRelay(holdMs = HOLD_MS) {
     },
     wait: (ownerId: number, listenerId: string): Promise<OauthLoopbackWaitResult> =>
       owned(ownerId, listenerId)?.received.promise ?? Promise.resolve({ status: 'ended' }),
-    finish: (ownerId: number, listenerId: string, outcome: OauthLoopbackOutcome): void =>
-      finishOrCancel(ownerId, listenerId, outcome),
+    finish: finishOrCancel,
     cancel: (ownerId: number, listenerId: string): void => finishOrCancel(ownerId, listenerId),
     activeCount: (): number => entries.size
   }
 }
 
-const IPC_CHANNELS = [
-  'oauthLoopback:open',
-  'oauthLoopback:arm',
-  'oauthLoopback:wait',
-  'oauthLoopback:finish',
-  'oauthLoopback:cancel'
-] as const
-
 const relay = createOauthLoopbackRelay()
+
+export function handleOauthLoopbackOpen(
+  event: IpcMainInvokeEvent,
+  raw: unknown,
+  lifetime?: { signal: AbortSignal; dispose: () => void }
+): Promise<OauthLoopbackOpened | null> {
+  if (lifetime?.signal.aborted || event.sender.isDestroyed()) {
+    lifetime?.dispose()
+    return Promise.resolve(null)
+  }
+  const { signal, dispose } = lifetime ?? abortWhenRendererGone(event.sender)
+  return relay.open(event.sender.id, raw, signal, dispose)
+}
 
 export function registerOauthLoopbackHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {
-    IPC_CHANNELS.forEach((channel) => ipcMain.removeHandler(channel))
+    for (const action of ['open', 'arm', 'wait', 'finish', 'cancel']) {
+      ipcMain.removeHandler(`oauthLoopback:${action}`)
+    }
   }
-  ipc.handle('oauthLoopback:open', (event, raw: unknown) => {
-    const parsed = OpenArgs.parse(raw)
-    const { signal, dispose } = abortWhenRendererGone(event.sender)
-    return relay.open(event.sender.id, parsed, signal, dispose)
-  })
+  ipc.handle('oauthLoopback:open', (event, raw: unknown) => handleOauthLoopbackOpen(event, raw))
   ipc.handle('oauthLoopback:arm', (event, raw: unknown) => {
     const { listenerId, expectedState } = ArmArgs.parse(raw)
     return relay.arm(event.sender.id, listenerId, expectedState)
