@@ -69,7 +69,8 @@ function Picture({
     pickColor: setColor,
     outfit: null,
     pickOutfit: () => {},
-    beginIntake: () => () => {}
+    beginIntake: () => () => {},
+    uploads: () => 0
   }
   return (
     <div className="flex h-[380px] items-start gap-4 p-6">

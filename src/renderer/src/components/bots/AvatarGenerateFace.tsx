@@ -7,6 +7,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   MAX_AVATAR_DESCRIPTION_CHARS,
   type AvatarImageAgent
@@ -161,7 +162,11 @@ function DescriptionField({
     // Dialogs and popovers dismiss on a document capture listener, so this runs earlier, on
     // window, and marks the key handled.
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && event.target === ref.current) {
+      if (
+        event.key === 'Escape' &&
+        event.target === ref.current &&
+        !isImeOwnedKeyboardEvent(event)
+      ) {
         event.preventDefault()
         latestOnEscape.current()
       }

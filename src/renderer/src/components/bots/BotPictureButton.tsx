@@ -1,6 +1,6 @@
 // A bot's picture, edited where it shows: a click opens the picture picker in a popover. A picture being
 // generated keeps going with the popover closed, the avatar veiled with a spinner, and lands on its own.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
@@ -19,7 +19,7 @@ import { BOT_EDIT_HINT } from './bot-edit-hint'
 import { BOT_PICTURE_DROP_OUTLINE, BotPicturePicker, pictureTakesLook } from './BotPicturePicker'
 import { useGenerateFace } from './AvatarGenerateFace'
 import { useBotPictureGenerating } from './avatar-generation-requests'
-import { failedForToast } from './avatar-generation-request-apply'
+import { canCheckRevision, failedForToast } from './avatar-generation-request-apply'
 
 export function BotPictureButton({
   bot,
@@ -54,18 +54,35 @@ export function BotPictureButton({
           : t('settings.bots.avatarSlackNoteColor', 'Slack gets the picture, not the color.')}
       </p>
     ) : null
+  // Uploads counted when the last run was asked for: a picture taken in since wins.
+  const uploadsAtGenerate = useRef(0)
   // Above the popover, so a run outlives it. The picture made is uploaded by the request store, behind
-  // the host's revision check.
-  const face = useGenerateFace(() => {}, undefined, {
-    owner: () => ({ kind: 'bot', bot }),
-    background: true,
-    // With the picker closed its error can't be seen, so a toast says it; reopened, the picker shows it.
-    onFailed: () => {
+  // the host's revision check; a host without it gets the picture only while the picker is open.
+  const face = useGenerateFace(
+    (made) => {
+      if (canCheckRevision(bot)) {
+        return
+      }
       if (!open) {
         failedForToast(bot.name)
+      } else if (picture.uploads() === uploadsAtGenerate.current) {
+        picture.upload(made.png, -1)
+      }
+    },
+    () => {
+      uploadsAtGenerate.current = picture.uploads()
+    },
+    {
+      owner: () => ({ kind: 'bot', bot }),
+      background: true,
+      // With the picker closed its error can't be seen, so a toast says it; reopened, the picker shows it.
+      onFailed: () => {
+        if (!open) {
+          failedForToast(bot.name)
+        }
       }
     }
-  })
+  )
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip open={generating && tipOpen} onOpenChange={setTipOpen}>

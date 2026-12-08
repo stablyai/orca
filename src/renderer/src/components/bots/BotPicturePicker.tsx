@@ -126,6 +126,7 @@ export function BotPicturePicker({
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const generateRef = useRef<HTMLButtonElement>(null)
   const showingCustom = value.kind === 'custom' && custom !== null
   const mascotIndex = pictureMascotIndex(value, custom)
   // The description field shows in the swatches' place. Reopened while a run goes on, or after it
@@ -252,6 +253,7 @@ export function BotPicturePicker({
           type="button"
           variant="disclosure"
           size="xs"
+          ref={generateRef}
           aria-pressed={generating}
           onClick={() => {
             setGenerating(!generating)
@@ -323,7 +325,10 @@ export function BotPicturePicker({
           <BotPictureRowFold open={generating}>
             <GenerateField
               face={face}
-              onClose={() => setGenerating(false)}
+              onClose={() => {
+                setGenerating(false)
+                generateRef.current?.focus()
+              }}
               onOpenSignIn={onOpenSignIn}
             />
           </BotPictureRowFold>
