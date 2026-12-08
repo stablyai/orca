@@ -55,7 +55,7 @@ export class DeviceRegistryStore {
       current?.scope !== 'mobile' ||
       current.parentDeviceId !== undefined ||
       !(
-        /^(?:Mobile(?: Device)?|Orca Mobile|iPhone|iPad|Android)$/.test(current.name) ||
+        /^(?:Mobile(?: Device)?|Orca Mobile|iPhone|iPad|Android|Unknown)$/i.test(current.name) ||
         /^Mobile \p{N}[\p{N}\p{P}\p{Zs}\p{Cf}]*(?:\p{Zs}\p{L}{1,3}\.)?$/u.test(current.name)
       )
     ) {

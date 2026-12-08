@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { verifyDeviceProof } from '../../../src/shared/remote-runtime/pairing/device-key-proof'
+import { RegisterDeviceKeyParamsSchema } from '../../../src/shared/remote-runtime/pairing/device-key-registration-contract'
+import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
+import type { ConnectionState } from '../transport/connection/connection-state'
+import { watchHostDeviceKeyMigration } from './mobile-host-device-key-migration'
 import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
@@ -44,6 +48,7 @@ import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
 import { formatHostKeyFingerprint, resolvePairingPeerIdentity } from './pairing-peer-identity'
 import {
   activateHostDeviceKey,
+  readActiveHostDeviceKey,
   evictHostDeviceKeyCache
 } from '../host-credentials/host-device-key-store'
 import {
@@ -56,6 +61,74 @@ const TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x42).toString('base64')
 const OTHER_TRANSCRIPT_HASH_B64 = Buffer.alloc(32, 0x99).toString('base64')
 
 describe('mobile Ed25519 device key proofs and peer identity', () => {
+  it('finishes key migration after a connected notification overlaps an old session failure', async () => {
+    vi.useFakeTimers()
+    const hostId = 'host-cutover-migration'
+    evictHostDeviceKeyCache(hostId)
+    const previous = Promise.withResolvers<RpcResponse>()
+    let firstStatus = true
+    let connected: (state: ConnectionState) => void = () => {}
+    const stop = watchHostDeviceKeyMigration(hostId, {
+      getState: () => 'connected',
+      getTranscriptHashB64: () => TRANSCRIPT_HASH_B64,
+      onStateChange: (listener) => {
+        connected = listener
+        return () => {
+          connected = () => {}
+        }
+      },
+      sendRequest: async (method, params) => {
+        if (method === 'status.get') {
+          if (firstStatus) {
+            firstStatus = false
+            return previous.promise
+          }
+          return {
+            id: 'status',
+            ok: true,
+            result: { capabilities: [DEVICE_KEY_RUNTIME_CAPABILITY] }
+          }
+        }
+        if (method !== REGISTER_DEVICE_KEY_METHOD) {
+          throw new Error(`Unexpected method: ${method}`)
+        }
+        const registration = RegisterDeviceKeyParamsSchema.parse(params)
+        if (
+          !verifyDeviceProof({
+            ...registration,
+            purpose: 'register',
+            transcriptHashB64: TRANSCRIPT_HASH_B64
+          })
+        ) {
+          return {
+            id: 'register',
+            ok: false,
+            error: { code: 'bad_proof', message: 'Invalid proof' }
+          }
+        }
+        return {
+          id: 'register',
+          ok: true,
+          result: { deviceId: 'connected-phone', credentialRevision: 0 }
+        }
+      }
+    })
+    try {
+      connected('connected')
+      previous.reject(new Error('Previous session closed'))
+      await vi.waitFor(async () => {
+        expect(await readActiveHostDeviceKey(hostId)).toMatchObject({
+          state: 'active',
+          deviceId: 'connected-phone'
+        })
+      })
+    } finally {
+      stop()
+      evictHostDeviceKeyCache(hostId)
+      vi.useRealTimers()
+    }
+  })
+
   it('generates Ed25519 proofs accepted by desktop verifyDeviceProof and bound to purpose + transcript', () => {
     const pair = generateMobileDeviceKeyPair()
     const registerProof = signMobileDeviceProof(pair.secretKeyB64, 'register', TRANSCRIPT_HASH_B64)

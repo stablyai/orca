@@ -23,9 +23,14 @@ export function watchHostDeviceKeyMigration(
   let stopped = false
   let inFlight = false
   let settled = false
+  let reconnectPending = false
 
   const maybeMigrate = async (): Promise<void> => {
-    if (stopped || inFlight || settled) {
+    if (stopped || settled) {
+      return
+    }
+    if (inFlight) {
+      reconnectPending = true
       return
     }
     if (client.getState() !== 'connected') {
@@ -35,12 +40,13 @@ export function watchHostDeviceKeyMigration(
       return
     }
     inFlight = true
+    reconnectPending = false
     try {
       const status = await client.sendRequest('status.get', undefined, {
         timeoutMs: 8_000,
         failWhenDisconnected: true
       })
-      if (stopped || !status.ok) {
+      if (stopped || reconnectPending || !status.ok) {
         return
       }
       const capabilities = readCapabilitiesFromStatus(status.result)
@@ -50,8 +56,9 @@ export function watchHostDeviceKeyMigration(
         capabilities
       })
       if (
-        registered ||
-        (capabilities !== undefined && !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY))
+        !reconnectPending &&
+        (registered ||
+          (capabilities !== undefined && !capabilities.includes(DEVICE_KEY_RUNTIME_CAPABILITY)))
       ) {
         // Settle once registered or host explicitly lacks capability; keep transient registration failures retryable.
         settled = true
@@ -60,6 +67,9 @@ export function watchHostDeviceKeyMigration(
       // Transient transport error: leave unsettled so a later connect can retry cleanly.
     } finally {
       inFlight = false
+      if (reconnectPending) {
+        void maybeMigrate()
+      }
     }
   }
 
