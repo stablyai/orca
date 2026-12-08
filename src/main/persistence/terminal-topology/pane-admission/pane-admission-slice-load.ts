@@ -15,13 +15,16 @@ import {
   loadTiedSlice,
   pageShareRef,
   tabShareRef,
-  tieWorkspaces
+  tieWorkspaces,
+  tieWorkspacesWithRefs,
+  type TiedWorkspaces
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { verifyCachedSessionRefsIndex } from './sliced-command-load-oracle'
 
@@ -38,7 +41,7 @@ export type PaneCommandIds = {
 const named = (ids: readonly (string | undefined)[] | undefined): string[] =>
   (ids ?? []).filter((id) => id !== undefined)
 
-function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
+export function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
   const tabIds = named(ids.tabIds)
   const workspaces = [ids.workspace, ...(ids.extraWorkspaces ?? [])]
   const refs = [
@@ -58,18 +61,16 @@ function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): strin
   return refs
 }
 
-/** The sliced load for a batch of command targets, or null whenever only a whole-partition load is exact. */
-export function loadBatchCommandSlice(
+function finishTiedPaneSlice(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  items: readonly PaneCommandIds[],
+  tied: TiedWorkspaces | null,
   context: WorkspaceLayoutLoadContext
-): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const workspaces = [
-    ...new Set(items.flatMap((item) => [item.workspace, ...(item.extraWorkspaces ?? [])]))
-  ]
-  const refs = items.flatMap((item) => commandRefs(session, item))
-  const tied = tieWorkspaces([session], workspaces, refs, hostId)
+): {
+  loaded: LoadedWorkspaceLayout
+  slice: WorkspaceSessionState
+  tied: ReadonlySet<string>
+} | null {
   if (!tied) {
     return null
   }
@@ -81,7 +82,48 @@ export function loadBatchCommandSlice(
       tied.orderedKeys
     )
   }
-  return loadTiedSlice(hostId, session, tied, context)
+  const sliced = loadTiedSlice(hostId, session, tied, context)
+  return sliced ? { ...sliced, tied: tied.tied } : null
+}
+
+/** The sliced load for a batch of command targets, or null whenever only a whole-partition load is exact. */
+export function loadBatchCommandSlice(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  items: readonly PaneCommandIds[],
+  context: WorkspaceLayoutLoadContext
+): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
+  const workspaces = [
+    ...new Set(items.flatMap((item) => [item.workspace, ...(item.extraWorkspaces ?? [])]))
+  ]
+  const refs = items.flatMap((item) => commandRefs(session, item))
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspaces([session], workspaces, refs, hostId),
+    context
+  )
+}
+
+/** The sliced load using a caller-owned `SessionRefsIndex` (checked by the cache oracle in test/e2e). */
+export function loadPaneCommandSliceWithRefs(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  ids: PaneCommandIds,
+  refs: SessionRefsIndex,
+  resolveOrderedKeys: (() => readonly string[]) | null,
+  context: WorkspaceLayoutLoadContext
+): {
+  loaded: LoadedWorkspaceLayout
+  slice: WorkspaceSessionState
+  tied: ReadonlySet<string>
+} | null {
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspacesWithRefs(refs, resolveOrderedKeys, [ids.workspace], commandRefs(session, ids)),
+    context
+  )
 }
 
 /** The sliced load, or null whenever only a whole-partition load is exact. */

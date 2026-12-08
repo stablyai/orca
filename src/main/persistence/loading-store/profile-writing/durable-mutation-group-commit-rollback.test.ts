@@ -2,6 +2,10 @@
 // bounded group commit on PrimaryStateWriteOperations.runDurableMutation.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  buildFreshSessionRefsForSession,
+  cachedSessionRefsForSession
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import * as scrollbackMigration from '../../../pty/scrollback/terminal-scrollback-snapshot-async-migration'
 import { cloneWorkspaceSessionState } from '../../restoring-sessions/session-owner-fields'
 import { closeLeafOrTab } from '../../terminal-topology/terminal-topology-commit'
@@ -470,6 +474,109 @@ describe('durable mutation group commit rollback and bounds', () => {
       expect(
         after.tabsByWorktree[workspace]?.find((tab) => tab.id === tabId)?.generation
       ).toBeGreaterThan(0)
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+
+  it('rolls back applyChatTabBatch on shared group-commit write failure and commits it before a mid-batch throwing neighbour', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const localHost = PARTITIONS[0]!
+      const remoteHost = PARTITIONS[1]!
+      const localWs = WORKSPACES_BY_HOST.get(localHost)![0]!
+      const remoteWs = WORKSPACES_BY_HOST.get(remoteHost)![0]!
+      const chatStep = (workspace: string, tabId: string, sessionId: string) => ({
+        worktreeId: workspace,
+        initialIds: { workspace, tabIds: [tabId], leafIds: [] },
+        nextCommand: () => ({
+          type: 'openAgentSessionTab' as const,
+          workspace,
+          sessionId,
+          agent: 'claude' as const,
+          tabId,
+          createdAt: 10_000
+        })
+      })
+
+      // Case 1: applyChatTabBatch coalesces with a neighbour in one group-commit write that fails.
+      const harness = await createMultiPartitionStore()
+      const before = snapshotStore(harness)
+      const batchBefore = harness.authority.captures.length
+      harness.authority.setFailAllWrites(true)
+
+      const pChat = harness.store.applyChatTabBatch([
+        { hostId: localHost, steps: [chatStep(localWs, 'chat-gc-local', 'sess-gc-local')] },
+        { hostId: remoteHost, steps: [chatStep(remoteWs, 'chat-gc-remote', 'sess-gc-remote')] }
+      ])
+      const pNeighbour = harness.store.applyLayoutCommand(
+        {
+          type: 'createTerminalTab',
+          workspace: localWs,
+          tabId: 'neighbour-gc-tab',
+          leafId: deterministicUuid(9401)
+        },
+        [localHost]
+      )
+
+      const [chatRes, neighbourRes] = await Promise.allSettled([pChat, pNeighbour])
+      harness.authority.setFailAllWrites(false)
+      expect(chatRes.status).toBe('rejected')
+      expect(neighbourRes.status).toBe('rejected')
+      expect(harness.authority.captures.length - batchBefore).toBe(1)
+      expect(snapshotStore(harness)).toEqual(before)
+
+      // Refs cache must stay exact after rollback so re-opening the same chat tab ids succeeds.
+      for (const [hostId, workspace, tabId] of [
+        [localHost, localWs, 'chat-gc-local'],
+        [remoteHost, remoteWs, 'chat-gc-remote']
+      ] as const) {
+        const session = harness.store.getWorkspaceSession(hostId)
+        const cached = cachedSessionRefsForSession(session, hostId)
+        const fresh = buildFreshSessionRefsForSession(session)
+        expect(cached).not.toBeNull()
+        expect(fresh).not.toBeNull()
+        expect([...(cached!.refs.get(workspace) ?? [])].sort()).toEqual(
+          [...(fresh!.get(workspace) ?? [])].sort()
+        )
+        expect(cached!.refs.keysFor(`tab:${tabId}`).size).toBe(0)
+      }
+      const retry = await harness.store.applyChatTabBatch([
+        { hostId: localHost, steps: [chatStep(localWs, 'chat-gc-local', 'sess-gc-local')] },
+        { hostId: remoteHost, steps: [chatStep(remoteWs, 'chat-gc-remote', 'sess-gc-remote')] }
+      ])
+      expect(retry).toEqual({ refused: [], written: true })
+
+      // Case 2: mid-batch throwing neighbour after applyChatTabBatch commits the chat prefix first.
+      const throwHarness = await createMultiPartitionStore()
+      const throwGate = throwHarness.authority.pause()
+      const throwTrigger = throwHarness.store.applyLayoutCommand(
+        { type: 'renameTab', workspace: localWs, tabId: 'seed-tab-1', kind: 'custom', title: 't1' },
+        [localHost]
+      )
+      await throwGate.started.promise
+
+      const pPrefixChat = throwHarness.store.applyChatTabBatch([
+        { hostId: localHost, steps: [chatStep(localWs, 'chat-gc-prefix', 'sess-gc-prefix')] }
+      ])
+      const pThrowingNeighbour = throwHarness.store.runDurableMutation(
+        () => {
+          throw new Error('injected_chat_batch_neighbour_throw')
+        },
+        { batchable: true }
+      )
+      throwGate.finish.resolve()
+      await throwTrigger
+
+      const [prefixRes, throwRes] = await Promise.allSettled([pPrefixChat, pThrowingNeighbour])
+      expect(prefixRes).toEqual({ status: 'fulfilled', value: { refused: [], written: true } })
+      expect(throwRes.status).toBe('rejected')
+      if (throwRes.status === 'rejected') {
+        expect(String(throwRes.reason)).toContain('injected_chat_batch_neighbour_throw')
+      }
+      const persistedTabs =
+        throwHarness.readDiskState().workspaceSession.unifiedTabs?.[localWs] ?? []
+      expect(persistedTabs.some((t) => t.id === 'chat-gc-prefix')).toBe(true)
     } finally {
       errSpy.mockRestore()
     }
