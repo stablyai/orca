@@ -12,8 +12,12 @@ const ONE_SHOT_TIMER_GRACE_MS = 60_000
 const BACKGROUND_TASK_LINE =
   /^Tool is running as a background task with task id:\s*([^\s"'`,;)\]]+)/im
 const EXPLICIT_TASK_ID = /\btask(?:[\s_]+id)?:\s*"?([^\s"'`,;)\]]+)"?/i
-const WAKEUP_FINISHED_TASK =
-  /\bTask id "([^"]+)" (?:finished|failed|cancelled|canceled|killed|stopped|exited)\b/gi
+const SYSTEM_MESSAGE_OPEN = '<SYSTEM_MESSAGE>'
+const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
+const WAKEUP_MESSAGE_FINISHED_TASK =
+  /^\[Message\][^\n]*\bcontent=\s*Task id "([^"]+)" (?:finished|failed|cancelled|canceled|killed|stopped|exited)\b/gim
+const WAKEUP_BARE_FINISHED_TASK =
+  /^Task id "([^"]+)" (?:finished|failed|cancelled|canceled|killed|stopped|exited)\b/i
 const TERMINAL_TASK_STATUS =
   /^\s*Status:\s*(?:DONE|COMPLETED|FAILED|ERROR|KILLED|CANCELLED|CANCELED|STOPPED|EXITED)\b/im
 const RUNNING_TASK_STATUS = /^\s*Status:\s*RUNNING\b/im
@@ -48,21 +52,56 @@ const rawTaskOutputSchema = lazyZodSchema(() =>
     taskId: optionalId,
     TaskId: optionalId,
     task_id: optionalId,
-    background: z.boolean().optional()
+    background: z.boolean().optional(),
+    exitCode: z.number().int().safe().optional(),
+    exit_code: z.number().int().safe().optional()
   })
 )
+
+const rawOutputTextSchema = lazyZodSchema(() =>
+  z.looseObject({
+    combinedOutput: z.string().optional(),
+    combined_output: z.string().optional(),
+    stdout: z.string().optional(),
+    stderr: z.string().optional(),
+    output: z.string().optional(),
+    text: z.string().optional()
+  })
+)
+
+function readRawOutputText(rawOutput: unknown): string | undefined {
+  if (typeof rawOutput === 'string') {
+    return rawOutput.length > 0 ? rawOutput : undefined
+  }
+  const parsed = rawOutputTextSchema.safeParse(rawOutput).data
+  if (!parsed) {
+    return undefined
+  }
+  const combined = parsed.combinedOutput ?? parsed.combined_output
+  if (combined) {
+    return combined
+  }
+  const stream = [parsed.stdout, parsed.stderr].filter((part): part is string => Boolean(part))
+  if (stream.length > 0) {
+    return stream.join('\n')
+  }
+  return parsed.output || parsed.text || undefined
+}
 
 function readUpdateText(update: ToolCallUpdate, fallback?: string): string {
   const parts = update.content?.flatMap((block) =>
     block.type === 'content' && block.content.type === 'text' ? [block.content.text] : []
   )
-  if (parts?.length) {
-    return parts.join('\n')
+  const contentText = parts?.length ? parts.join('\n') : undefined
+  if (contentText) {
+    return contentText
   }
-  if (typeof update.rawOutput === 'string') {
-    return update.rawOutput
-  }
-  return fallback ?? ''
+  return readRawOutputText(update.rawOutput) ?? fallback ?? ''
+}
+
+function rawOutputExitCode(rawOutput: unknown): number | undefined {
+  const parsed = rawTaskOutputSchema.safeParse(rawOutput).data
+  return parsed?.exitCode ?? parsed?.exit_code
 }
 
 function structuredTaskId(rawOutput: unknown): string | undefined {
@@ -201,7 +240,8 @@ export function antigravityToolIdleWork(
   const text = readUpdateText(update, tool?.output?.head)
   // An execute call handed off mid-turn may settle its tool call with a background task id.
   if (!tool) {
-    if (update.status !== 'completed') {
+    const exitCode = rawOutputExitCode(update.rawOutput)
+    if (update.status !== 'completed' || (exitCode !== undefined && exitCode !== 0)) {
       return undefined
     }
     const bgId = extractBackgroundTaskId(text, update.rawOutput)
@@ -228,6 +268,18 @@ export function antigravityToolIdleWork(
   return undefined
 }
 
+function unwrapSystemMessage(text: string): string | undefined {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith(SYSTEM_MESSAGE_OPEN) || !trimmed.endsWith(SYSTEM_MESSAGE_CLOSE)) {
+    return undefined
+  }
+  const inner = trimmed.slice(SYSTEM_MESSAGE_OPEN.length, -SYSTEM_MESSAGE_CLOSE.length)
+  if (inner.includes(SYSTEM_MESSAGE_OPEN) || inner.includes(SYSTEM_MESSAGE_CLOSE)) {
+    return undefined
+  }
+  return inner.trim()
+}
+
 /** Settle tracked background tasks when Antigravity delivers a completion system wakeup. */
 export function antigravityNotificationIdleWork(
   update: SessionUpdate
@@ -235,9 +287,20 @@ export function antigravityNotificationIdleWork(
   if (update.sessionUpdate !== 'user_message_chunk' || update.content.type !== 'text') {
     return undefined
   }
+  const body = unwrapSystemMessage(update.content.text)
+  if (!body) {
+    return undefined
+  }
   const settled: string[] = []
-  for (const match of update.content.text.matchAll(WAKEUP_FINISHED_TASK)) {
-    const id = match[1]?.trim()
+  if (body.startsWith('[Message]')) {
+    for (const match of body.matchAll(WAKEUP_MESSAGE_FINISHED_TASK)) {
+      const id = match[1]?.trim()
+      if (id) {
+        settled.push(id)
+      }
+    }
+  } else {
+    const id = WAKEUP_BARE_FINISHED_TASK.exec(body)?.[1]?.trim()
     if (id) {
       settled.push(id)
     }

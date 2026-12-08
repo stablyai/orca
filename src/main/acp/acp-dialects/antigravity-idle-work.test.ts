@@ -227,4 +227,213 @@ describe('Antigravity idle work tracking', () => {
     )
     expect(translator.idleWork.hasActive(210_000)).toBe(false)
   })
+
+  it('reads structured rawOutput text and taskId on the mid-turn handoff path', () => {
+    const cases: { toolCallId: string; rawOutput: Record<string, unknown>; expectedId: string }[] =
+      [
+        {
+          toolCallId: 'cmd-combined-camel',
+          rawOutput: {
+            combinedOutput:
+              'Tool is running as a background task with task id: conv/task-combined-camel',
+            exitCode: 0
+          },
+          expectedId: 'conv/task-combined-camel'
+        },
+        {
+          toolCallId: 'cmd-combined-snake',
+          rawOutput: {
+            combined_output:
+              'Tool is running as a background task with task id: conv/task-combined-snake',
+            exit_code: 0
+          },
+          expectedId: 'conv/task-combined-snake'
+        },
+        {
+          toolCallId: 'cmd-stdout',
+          rawOutput: {
+            stdout: 'Tool is running as a background task with task id: conv/task-stdout',
+            exitCode: 0
+          },
+          expectedId: 'conv/task-stdout'
+        },
+        {
+          toolCallId: 'cmd-output',
+          rawOutput: {
+            output: 'Tool is running as a background task with task id: conv/task-output'
+          },
+          expectedId: 'conv/task-output'
+        },
+        {
+          toolCallId: 'cmd-structured-id',
+          rawOutput: {
+            taskId: 'conv/task-structured-id',
+            background: true,
+            exitCode: 0
+          },
+          expectedId: 'conv/task-structured-id'
+        }
+      ]
+
+    for (const testCase of cases) {
+      const { translator, notify } = createTranslator()
+      translator.openPrompt('m1', 100)
+      notify(
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: testCase.toolCallId,
+          name: 'run_command',
+          title: 'npm run build',
+          kind: 'execute',
+          status: 'in_progress',
+          rawInput: { CommandLine: 'npm run build', WaitMsBeforeAsync: 500 }
+        },
+        100
+      )
+      // Hand off mid-turn so the later completion reaches toolIdleWork without a journal tool item.
+      notify(
+        {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Build running in background.' }
+        },
+        200
+      )
+      notify(
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: testCase.toolCallId,
+          kind: 'execute',
+          status: 'completed',
+          rawOutput: testCase.rawOutput
+        },
+        300
+      )
+      translator.promptResult('m1', { stopReason: 'end_turn' }, 400)
+
+      expect(translator.backgroundTasks.runningIds).toEqual([])
+      expect(translator.idleWork.activeIds(500)).toEqual([testCase.expectedId])
+    }
+
+    // A handed-off command that exits non-zero must not open background work.
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 100)
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-failed',
+        name: 'run_command',
+        title: 'cat fixture.log',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'cat fixture.log', WaitMsBeforeAsync: 500 }
+      },
+      100
+    )
+    notify(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Checking fixture.' }
+      },
+      200
+    )
+    notify(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'cmd-failed',
+        kind: 'execute',
+        status: 'completed',
+        rawOutput: {
+          combinedOutput: 'Tool is running as a background task with task id: conv/task-fake',
+          exitCode: 1
+        }
+      },
+      300
+    )
+    translator.promptResult('m1', { stopReason: 'end_turn' }, 400)
+    expect(translator.idleWork.hasActive(500)).toBe(false)
+  })
+
+  it('settles background tasks only on Antigravity <SYSTEM_MESSAGE> wakeups and ignores ordinary user quotes', () => {
+    const { translator, notify } = createTranslator()
+    translator.openPrompt('m1', 100)
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-1',
+        name: 'run_command',
+        title: 'npm run build',
+        kind: 'execute',
+        status: 'completed',
+        rawInput: { CommandLine: 'npm run build', WaitMsBeforeAsync: 500 },
+        rawOutput: {
+          combinedOutput: 'Tool is running as a background task with task id: conv/task-99',
+          exitCode: 0
+        }
+      },
+      200
+    )
+    notify(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'cmd-2',
+        name: 'run_command',
+        title: 'npm test',
+        kind: 'execute',
+        status: 'completed',
+        rawInput: { CommandLine: 'npm test', WaitMsBeforeAsync: 500 },
+        rawOutput: {
+          combinedOutput: 'Tool is running as a background task with task id: conv/task-100',
+          exitCode: 0
+        }
+      },
+      250
+    )
+    translator.promptResult('m1', { stopReason: 'end_turn' }, 300)
+    expect(translator.idleWork.activeIds(350)).toEqual(['conv/task-99', 'conv/task-100'])
+
+    // Ordinary user prompts quoting completion text or wrapping <SYSTEM_MESSAGE> in prose must not settle tasks.
+    const ordinaryPrompts = [
+      'Why did the logs say Task id "conv/task-99" finished earlier?',
+      'Task id "conv/task-99" finished with result:\nCommand exited with code 0.',
+      'Here is what I saw:\n<SYSTEM_MESSAGE>\n[Message] sender=conv/task-99 content=Task id "conv/task-99" finished\n</SYSTEM_MESSAGE>',
+      '<SYSTEM_MESSAGE>\n[Message] sender=conv/task-99 content=Task id "conv/task-99" finished\n</SYSTEM_MESSAGE>\nPlease explain.',
+      '<SYSTEM_MESSAGE>a</SYSTEM_MESSAGE>\nwhy?\n<SYSTEM_MESSAGE>\n[Message] sender=conv/task-99 content=Task id "conv/task-99" finished\n</SYSTEM_MESSAGE>'
+    ]
+    for (const [index, text] of ordinaryPrompts.entries()) {
+      notify(
+        {
+          sessionUpdate: 'user_message_chunk',
+          content: { type: 'text', text }
+        },
+        400 + index * 10
+      )
+    }
+    expect(translator.idleWork.activeIds(500)).toEqual(['conv/task-99', 'conv/task-100'])
+
+    // A completion wakeup for task-100 whose output body quotes task-99 must settle only task-100.
+    notify(
+      {
+        sessionUpdate: 'user_message_chunk',
+        content: {
+          type: 'text',
+          text: '<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-08T00:00:00Z sender=conv/task-100 priority=MESSAGE_PRIORITY_HIGH content=Task id "conv/task-100" finished with result:\nTest log: Task id "conv/task-99" finished\n</SYSTEM_MESSAGE>'
+        }
+      },
+      550
+    )
+    expect(translator.idleWork.activeIds(600)).toEqual(['conv/task-99'])
+
+    // Real <SYSTEM_MESSAGE> completion wakeup settles task-99.
+    notify(
+      {
+        sessionUpdate: 'user_message_chunk',
+        content: {
+          type: 'text',
+          text: '<SYSTEM_MESSAGE>\n[Message] sender=conv/task-99 content=Task id "conv/task-99" finished with result:\nCommand exited with code 0.\n</SYSTEM_MESSAGE>'
+        }
+      },
+      650
+    )
+    expect(translator.idleWork.hasActive(700)).toBe(false)
+  })
 })

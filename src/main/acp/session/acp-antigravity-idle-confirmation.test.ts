@@ -158,6 +158,20 @@ describe('Antigravity ACP idle confirmation', () => {
     await tick()
     expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
 
+    // Ordinary user prompt quoting a finished-task line must not settle the active task.
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'user_message_chunk',
+        content: {
+          type: 'text',
+          text: 'Did Task id "conv-1/task-20" finished appear in the build log?'
+        }
+      }
+    })
+    await tick()
+    expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+
     // Completion wakeup settles the background task and allows idle eviction.
     chat.agent.notify('session/update', {
       sessionId: SESSION,
@@ -282,6 +296,59 @@ describe('Antigravity ACP idle confirmation', () => {
         content: [
           { type: 'content', content: { type: 'text', text: 'Killed task conv-1/task-42' } }
         ]
+      }
+    })
+    await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
+  })
+
+  it('keeps the agent busy when a mid-turn handed-off command reports its task id only in rawOutput.combinedOutput', async () => {
+    const chat = await openAntigravityChat()
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bg-handoff-raw',
+        name: 'run_command',
+        title: 'npm run build',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { CommandLine: 'npm run build', WaitMsBeforeAsync: 500 }
+      }
+    })
+    // Planner narration hands the running execute call off mid-turn.
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Started build in background.' }
+      }
+    })
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'bg-handoff-raw',
+        kind: 'execute',
+        status: 'completed',
+        rawOutput: {
+          combinedOutput:
+            'Tool is running as a background task with task id: conv-1/task-55\nTask logs are available at: file:///tmp/task-55.log',
+          exitCode: 0
+        }
+      }
+    })
+    await chat.finish()
+    expect(await chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBe('busy')
+    expect(chat.adapter.relayOpenWork(HOST_TEST_SESSION)?.task).toContainEqual(['conv-1/task-55'])
+
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'user_message_chunk',
+        content: {
+          type: 'text',
+          text: '<SYSTEM_MESSAGE>\n[Message] sender=conv-1/task-55 content=Task id "conv-1/task-55" finished with result:\nCommand exited with code 0.\n</SYSTEM_MESSAGE>'
+        }
       }
     })
     await vi.waitFor(() => expect(chat.adapter.confirmIdle(HOST_TEST_SESSION)).toBeUndefined())
