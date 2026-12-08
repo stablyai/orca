@@ -28,7 +28,10 @@ export function canToggleChangesModeForFile(file: OpenFile): boolean {
   }
   // Why: matches the render model's viewerLanguage — read-only tabs render as plaintext.
   const language = file.readOnly ? 'plaintext' : detectLanguage(file.filePath)
-  return getEditorToggleModes({ language, mode: file.mode, diffSource: file.diffSource }).includes(
-    'changes'
-  )
+  return getEditorToggleModes({
+    language,
+    mode: file.mode,
+    diffSource: file.diffSource,
+    conflict: file.conflict
+  }).includes('changes')
 }

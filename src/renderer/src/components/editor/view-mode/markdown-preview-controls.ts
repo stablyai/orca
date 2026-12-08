@@ -9,11 +9,17 @@ import {
   type MarkdownDefaultViewMode
 } from '../../../../../shared/editor/markdown/markdown-default-view-mode'
 
-type MarkdownPreviewTarget = Pick<OpenFile, 'mode' | 'diffSource'> & {
+type MarkdownPreviewTarget = Pick<OpenFile, 'mode' | 'diffSource' | 'conflict'> & {
   language: string
 }
 
-const MARKDOWN_EDIT_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
+const MARKDOWN_EDIT_VIEW_MODES = [
+  'source',
+  'rich',
+  'preview'
+] as const satisfies readonly MarkdownViewMode[]
+// Inline Markdown rendering is disabled for unresolved conflicts, so Monaco source stays the only edit view.
+const MARKDOWN_CONFLICT_VIEW_MODES = ['source'] as const satisfies readonly MarkdownViewMode[]
 const MARKDOWN_DIFF_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
 const MERMAID_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
 const SVG_VIEW_MODES = ['source', 'rich'] as const satisfies readonly MarkdownViewMode[]
@@ -39,10 +45,17 @@ export function getEditorToggleModes(target: MarkdownPreviewTarget): readonly Ed
   return CODE_EDIT_TOGGLE_MODES
 }
 
+function isUnresolvedConflict(target: MarkdownPreviewTarget): boolean {
+  return (
+    target.conflict?.conflictStatus === 'unresolved' ||
+    target.conflict?.kind === 'conflict-placeholder'
+  )
+}
+
 export function getMarkdownViewModes(target: MarkdownPreviewTarget): readonly MarkdownViewMode[] {
   if (target.language === 'markdown') {
     if (target.mode === 'edit') {
-      return MARKDOWN_EDIT_VIEW_MODES
+      return isUnresolvedConflict(target) ? MARKDOWN_CONFLICT_VIEW_MODES : MARKDOWN_EDIT_VIEW_MODES
     }
     if (
       target.mode === 'diff' &&
@@ -89,7 +102,9 @@ export function getDefaultMarkdownViewMode(
   }
   // Why: Mermaid/SVG/CSV/notebook "rich" slots are viewers unrelated to how the user reads Markdown.
   if (target.language === 'markdown' && target.mode === 'edit') {
-    return normalizeMarkdownDefaultViewMode(markdownDefaultViewMode)
+    return isUnresolvedConflict(target)
+      ? 'source'
+      : normalizeMarkdownDefaultViewMode(markdownDefaultViewMode)
   }
   const modes = getMarkdownViewModes(target)
   return modes.includes('rich') ? 'rich' : 'source'
