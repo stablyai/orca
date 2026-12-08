@@ -11,10 +11,7 @@ import { resolveWorkerStartReadinessTimeoutMs } from '../../../../../../shared/o
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
-import {
-  receivingSidePermission,
-  snapshotCoordinatorChatPermission
-} from './start/worker-chat-permission'
+import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 import {
   assertValidOriginAndHost,
@@ -61,7 +58,7 @@ export async function startWorker(
   const parentPermission =
     startParams.on || startParams.terminal
       ? undefined
-      : await snapshotCoordinatorChatPermission(orchestrationCaller, runtime, startParams)
+      : snapshotCoordinatorChatPermission(orchestrationCaller)
   const { checked, params: checkedParams } = await resolveCheckedStartParams(
     startParams,
     ctx,
@@ -110,7 +107,7 @@ export async function startWorker(
     existingTask,
     orchestrationMutation,
     mode,
-    parentPermission: receivingSidePermission(orchestrationCaller, chatLineage, parentPermission),
+    parentPermission,
     chatLineage,
     helperCreator,
     followUp,

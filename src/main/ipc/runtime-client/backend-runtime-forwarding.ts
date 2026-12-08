@@ -23,6 +23,7 @@ export type BackendRuntimeControlClient = {
 export type BackendRuntimeForwarder = {
   register(): void
   handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  trackSender(sender: WebContents): void
   activeStreamCount(): number
   dispose(): void
 }
@@ -42,13 +43,14 @@ export function createBackendRuntimeForwarder(
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   const activeStreams = new Map<string, ActiveStream>()
-  const senders = new DesktopRuntimeSenderLifecycle({
-    cleanupSubscriptionsForConnection: (connectionId) => {
+  const senders = new DesktopRuntimeSenderLifecycle(
+    { cleanupSubscriptionsForConnection: () => {} },
+    (connectionId, senderId) => {
       void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId })
+        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })
         .catch(() => {})
     }
-  })
+  )
 
   const releaseStream = (
     streamKey: string,
@@ -174,6 +176,10 @@ export function createBackendRuntimeForwarder(
       }
       activeStreams.get(`${parsed.connectionId}:${parsed.subscriptionId}`)?.deliver(parsed.response)
       return null
+    },
+
+    trackSender(sender: WebContents): void {
+      senders.connectionIdFor(sender)
     },
 
     activeStreamCount(): number {

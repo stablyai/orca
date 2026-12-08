@@ -165,6 +165,9 @@ export type ClaudeSession = {
   liveFullAccess?: ClaudeLiveFullAccess
   /** Fast was omitted from launch settings and must be applied before message input. */
   fastModeAtStart: boolean
+  /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
+   *  next root status, a result or idle. */
+  compacting?: boolean
   /** Rechecks this child's CLI support; absent where the launch had no flag support to ask. */
   cliFlag?: ClaudeCliFlagCheck
   /** Whether the CLI answers live effort and Fast changes; `unknown` ones are rechecked, then tried. */
