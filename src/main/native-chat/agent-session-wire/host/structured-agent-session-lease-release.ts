@@ -12,6 +12,10 @@ import type { AgentSessionRecordStore } from '../../../runtime/agent-session/rec
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import {
+  orchestrationMailNotice,
+  USER_MESSAGE_SOURCE
+} from '../../../../shared/agent-session/journal/agent-session-message-source'
 
 export type StructuredAgentSessionLeaseStore = Pick<
   AgentSessionRecordStore,
@@ -50,8 +54,19 @@ export async function releaseStoredStructuredAgentSessionOwnerAfterExit(input: {
   const evictedIdle =
     input.cleanIdleEvict &&
     journal &&
-    (await journal.queuedMessages.pauses().then(
-      (pauses) => !pauses.some((pause) => pause.reason === 'failed'),
+    (await Promise.all([
+      journal.queuedMessages.pauses(),
+      journal.queuedMessages.list(),
+      journal.reads.pendingSubmissions()
+    ]).then(
+      ([pauses, cards, pending]) =>
+        !pauses.some((pause) => pause.reason === 'failed') &&
+        !cards.some((card) => !orchestrationMailNotice(card.body.from)) &&
+        !pending.some(
+          (submission) =>
+            submission.source?.kind === USER_MESSAGE_SOURCE.kind ||
+            (submission.source === undefined && submission.origin === 'client')
+        ),
       () => false
     ))
   return releaseStoredAgentSessionOwnerAfterSurfaceClose(input.store, {

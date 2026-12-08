@@ -523,3 +523,52 @@ it('keeps non-worker, user-stopped, closed, mid-turn, crashed, failed, asleep, a
   expect(asleep.record().lease.deathEvidence?.evictedIdle).toBe(true)
   await assertRefusedAtLaunch(asleep)
 })
+
+it('does not set evictedIdle when a person-typed message is queued, edit-held, stopped-paused, or sent during quit', async () => {
+  // 1. Person-typed queued card held under an active edit hold when the idle worker evicts.
+  const editHeld = await startWorker()
+  const editDraft = editHeld.current.send('Person message held for editing', 'queue-if-active')
+  expect(await editDraft.result).toMatchObject({ ok: true })
+  const [queuedCard] = await editHeld.current.journal().queuedMessages.list()
+  expect(queuedCard).toBeDefined()
+  const hold = await editHeld.current.host.queuedMessageEditHold(
+    { callerKey: 'client-test' },
+    {
+      sessionId: SESSION,
+      action: 'acquire',
+      editId: 'edit-1',
+      messageId: queuedCard!.messageId,
+      expectedBodyFingerprint: queuedCard!.fingerprint
+    }
+  )
+  expect(hold).toMatchObject({ status: 'held' })
+  await editHeld.finishTurn('success')
+  await editHeld.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(editHeld.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(editHeld.readDock()?.state).toBe('unexpected')
+  expect(editHeld.project(false).worker.nextAction.kind).toBe('recover')
+
+  // 2. Person-typed queued card held behind a stopped-turn pause when the idle worker evicts.
+  const stoppedPaused = await startWorker()
+  const pausedDraft = stoppedPaused.current.send('Person message behind stop', 'queue-if-active')
+  expect(await pausedDraft.result).toMatchObject({ ok: true })
+  await stoppedPaused.current.stop()
+  await stoppedPaused.finishTurn('success')
+  await stoppedPaused.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(stoppedPaused.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(stoppedPaused.readDock()?.state).toBe('unexpected')
+  expect(stoppedPaused.project(false).worker.nextAction.kind).toBe('recover')
+
+  // 3. Person-typed direct send accepted during quit eviction.
+  const typedDuringQuit = await startWorker()
+  await typedDuringQuit.finishTurn('success')
+  const fence = typedDuringQuit.record().lease.runtimeFence
+  const [, sentDuringQuit] = await Promise.all([
+    typedDuringQuit.current.host.flushAllStreamedEvents({ trigger: 'quit' }),
+    typedDuringQuit.current.send('Person message typed during quit', undefined, { fence }).result
+  ])
+  expect(sentDuringQuit).toMatchObject({ ok: true })
+  expect(typedDuringQuit.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(typedDuringQuit.readDock()?.state).toBe('unexpected')
+  expect(typedDuringQuit.project(false).worker.nextAction.kind).toBe('recover')
+})
