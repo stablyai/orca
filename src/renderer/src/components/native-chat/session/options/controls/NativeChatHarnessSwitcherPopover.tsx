@@ -95,8 +95,16 @@ function HarnessSwitcherBody({
       ? effort.kind.currentValue
       : undefined
   const chatEntries = useMemo(
-    () => buildHarnessSwitcherChatEntries(entries, activeAgent, selectedAgent, effortLevel),
-    [entries, activeAgent, selectedAgent, effortLevel]
+    () =>
+      buildHarnessSwitcherChatEntries(
+        entries,
+        activeAgent,
+        selectedAgent,
+        effortLevel,
+        model,
+        effort
+      ),
+    [entries, activeAgent, selectedAgent, effortLevel, model, effort]
   )
   // The picker closes only once the pick it took is saved, so a refused one stays in view.
   const lastSwitch = useRef(Promise.resolve(true))
