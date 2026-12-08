@@ -8,6 +8,10 @@ import { resolveWslExecutablePath } from '../../../wsl/execution/wsl-executable-
 import { getCodexSessionBackfillStateDirPath } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
 import {
+  filterPendingCodexHealThreads,
+  type FilterPendingCodexHealOptions
+} from './codex-session-index-heal-filter'
+import {
   appendHealLedgerRecords,
   collectPendingHealThreads,
   isHealMarkerCurrent,
@@ -27,9 +31,8 @@ import {
 // Codex's SQLite backfill is one-shot; thread/read indexes rollouts hardlinked in later.
 
 // Bounded sessions and concurrency limit memory, stalled work and background I/O.
-const HEAL_READS_PER_SERVER_SESSION = 50
+const HEAL_READS_PER_SERVER_SESSION = 250
 const HEAL_READ_CONCURRENCY = 2
-const HEAL_INTER_BATCH_DELAY_MS = 500
 const HEAL_BATCH_TIMEOUT_BASE_MS = 15_000
 const HEAL_BATCH_TIMEOUT_PER_READ_MS = 2_000
 
@@ -41,9 +44,7 @@ export type CodexSessionIndexHealSummary = {
   failedThreads: number
 }
 
-export type CodexSessionIndexHealOptions = {
-  /** Polled between reads and batches; true stops promptly, progress is kept. */
-  shouldStop?: () => boolean
+export type CodexSessionIndexHealOptions = FilterPendingCodexHealOptions & {
   buildInvocation?: (codexHomePath: string, timeoutMs: number) => CodexAppServerInvocation
   runSession?: (
     invocation: CodexAppServerInvocation,
@@ -67,15 +68,23 @@ let backgroundHealTask: Promise<CodexSessionIndexHealSummary | null> | null = nu
 export function resolveCodexSessionIndexHealPaths(
   systemCodexHomePathOverride?: string
 ): CodexSessionIndexHealPaths {
-  const backfillPaths = resolveCodexSessionBackfillPaths(systemCodexHomePathOverride)
+  const { auditLogPath, systemSessionsRoot } = resolveCodexSessionBackfillPaths(
+    systemCodexHomePathOverride
+  )
   const stateDir = getCodexSessionBackfillStateDirPath()
   return {
-    auditLogPath: backfillPaths.auditLogPath,
-    systemSessionsRoot: backfillPaths.systemSessionsRoot,
+    auditLogPath,
+    systemSessionsRoot,
     healLedgerPath: join(stateDir, 'index-heal-ledger.jsonl'),
     healMarkerPath: join(stateDir, 'index-heal-complete.json')
   }
 }
+
+const HEAL_OUTCOME_FIELD = {
+  healed: 'healedThreads',
+  missing: 'missingThreads',
+  failed: 'failedThreads'
+} as const
 
 export function startCodexSessionIndexHealInBackground(
   options: CodexSessionIndexHealOptions = {},
@@ -100,48 +109,48 @@ export function startCodexSessionIndexHealInBackground(
   return task
 }
 
+function createHealSummary(
+  outcome: CodexSessionIndexHealSummary['outcome'],
+  pendingThreads = 0
+): CodexSessionIndexHealSummary {
+  return { outcome, pendingThreads, healedThreads: 0, missingThreads: 0, failedThreads: 0 }
+}
+
 export async function runCodexSessionIndexHeal(
   paths: CodexSessionIndexHealPaths,
   options: CodexSessionIndexHealOptions = {}
 ): Promise<CodexSessionIndexHealSummary> {
   const auditBytes = await readAuditLogSize(paths.auditLogPath)
   if (await isHealMarkerCurrent(paths, auditBytes)) {
-    return {
-      outcome: 'up-to-date',
-      pendingThreads: 0,
-      healedThreads: 0,
-      missingThreads: 0,
-      failedThreads: 0
-    }
+    return createHealSummary('up-to-date')
   }
 
   const pending = await collectPendingHealThreads(paths)
-  const summary: CodexSessionIndexHealSummary = {
-    outcome: 'completed',
-    pendingThreads: pending.length,
-    healedThreads: 0,
-    missingThreads: 0,
-    failedThreads: 0
+  const summary = createHealSummary('completed', pending.length)
+  const shouldStop = options.shouldStop ?? ((): boolean => false)
+  const codexHomePath = dirname(paths.systemSessionsRoot)
+  const filtered = await filterPendingCodexHealThreads(
+    codexHomePath,
+    pending.map((thread) => ({ ...thread, rolloutPaths: [thread.rolloutPath] })),
+    { ...options, shouldStop }
+  )
+  if (filtered.outcome !== 'ready') {
+    // Backfill in progress or stop requested: leave marker uncertified so a later pass checks again.
+    return { ...summary, outcome: 'stopped' }
   }
-  if (pending.length === 0) {
+  summary.pendingThreads = filtered.toHeal.length
+  if (filtered.toHeal.length === 0) {
     writeHealMarker(paths, auditBytes, summary)
     return summary
   }
 
-  const shouldStop = options.shouldStop ?? ((): boolean => false)
   const unrecorded: HealLedgerRecord[] = []
   let ledgerWriteFailed = false
   const outcome = await readCodexThreadsForIndexHeal(
-    dirname(paths.systemSessionsRoot),
-    pending,
+    codexHomePath,
+    filtered.toHeal,
     (thread, readOutcome) => {
-      if (readOutcome === 'healed') {
-        summary.healedThreads += 1
-      } else if (readOutcome === 'missing') {
-        summary.missingThreads += 1
-      } else {
-        summary.failedThreads += 1
-      }
+      summary[HEAL_OUTCOME_FIELD[readOutcome]] += 1
       unrecorded.push({
         threadId: thread.threadId,
         outcome: readOutcome,
@@ -161,22 +170,16 @@ export async function runCodexSessionIndexHeal(
   )
   if (ledgerWriteFailed) {
     // Certifying an unrecorded outcome would permanently suppress its retry.
-    summary.outcome = 'aborted'
-    return summary
+    return { ...summary, outcome: 'aborted' }
   }
   if (outcome === 'unsupported') {
     writeHealMarker(paths, auditBytes, summary, { unsupportedAt: Date.now() })
   }
   if (outcome !== 'completed' || shouldStop()) {
-    summary.outcome = outcome === 'completed' ? 'stopped' : outcome
-    return summary
+    return { ...summary, outcome: outcome === 'completed' ? 'stopped' : outcome }
   }
-  writeHealMarker(
-    paths,
-    auditBytes,
-    summary,
-    summary.failedThreads > 0 ? { retryableFailureAt: Date.now() } : undefined
-  )
+  const retry = summary.failedThreads > 0 ? { retryableFailureAt: Date.now() } : undefined
+  writeHealMarker(paths, auditBytes, summary, retry)
   return summary
 }
 
@@ -194,7 +197,7 @@ export async function readCodexThreadsForIndexHeal<T extends { threadId: string 
     HEAL_READS_PER_SERVER_SESSION
   )
   const readConcurrency = resolveHealWorkLimit(options.readConcurrency, HEAL_READ_CONCURRENCY)
-  const interBatchDelayMs = options.interBatchDelayMs ?? HEAL_INTER_BATCH_DELAY_MS
+  const interBatchDelayMs = options.interBatchDelayMs ?? 0
   const shouldStop = options.shouldStop ?? ((): boolean => false)
 
   for (let offset = 0; offset < threads.length; offset += readsPerServerSession) {
@@ -287,10 +290,9 @@ async function readOneThread(
 }
 
 function resolveHealWorkLimit(value: number | undefined, maximum: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return maximum
-  }
-  return Math.min(Math.floor(value), maximum)
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? Math.min(Math.floor(value), maximum)
+    : maximum
 }
 
 export function buildNativeHealInvocation(

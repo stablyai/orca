@@ -46,6 +46,8 @@ export type PendingHealThread = {
   rolloutStamp: string
   /** Publication event identity; null only for audit records written before event ids. */
   auditRecordId: string | null
+  /** Target rollout path inside systemSessionsRoot for session_meta head checks. */
+  rolloutPath: string
 }
 
 export type HealMarkerSummary = {
@@ -85,7 +87,12 @@ export async function collectPendingHealThreads(
       pendingByThreadId.delete(threadId)
       return
     }
-    pendingByThreadId.set(threadId, { threadId, rolloutStamp: rollout.rolloutStamp, auditRecordId })
+    pendingByThreadId.set(threadId, {
+      threadId,
+      rolloutStamp: rollout.rolloutStamp,
+      auditRecordId,
+      rolloutPath: target
+    })
   }
   const slots = [
     createFlatJsonFieldSlot('action'),

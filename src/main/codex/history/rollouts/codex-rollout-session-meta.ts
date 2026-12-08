@@ -1,3 +1,5 @@
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import { readCodexNonUserOrigin } from '../../../ai-vault/scanners/codex/session-scanner-codex-non-user-origin'
 import {
   openTranscriptReadStream,
   readTranscriptSlice
@@ -11,8 +13,7 @@ import type { WslTranscriptFsTaskPriority } from '../../../native-chat/transcrip
 
 const ROLLOUT_READ_LIMIT = 64 * 1024
 
-/** Interactive resume uses exact priority; bulk AI Vault scans must not starve it. */
-export async function readCodexRolloutSessionMetaId(
+async function readCodexRolloutFirstLine(
   filePath: string,
   signal?: AbortSignal,
   priority: WslTranscriptFsTaskPriority = 'exact'
@@ -34,6 +35,16 @@ export async function readCodexRolloutSessionMetaId(
     return null
   }
   const firstLine = head.toString('utf8').split(/\r?\n/, 1)[0]?.trim()
+  return firstLine || null
+}
+
+/** Interactive resume uses exact priority; bulk AI Vault scans must not starve it. */
+export async function readCodexRolloutSessionMetaId(
+  filePath: string,
+  signal?: AbortSignal,
+  priority: WslTranscriptFsTaskPriority = 'exact'
+): Promise<string | null> {
+  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
   if (!firstLine) {
     return null
   }
@@ -58,5 +69,28 @@ export async function readCodexRolloutSessionMetaId(
     return typeof id === 'string' && id.length > 0 ? id : null
   } catch {
     return null
+  }
+}
+
+/** True only when the rollout's session_meta classifies its source as `internal`. */
+export async function isCodexInternalSourceRollout(
+  filePath: string,
+  signal?: AbortSignal,
+  priority: WslTranscriptFsTaskPriority = 'scan'
+): Promise<boolean> {
+  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
+  if (!firstLine || (!firstLine.includes('"internal"') && !firstLine.includes('\\u'))) {
+    return false
+  }
+  try {
+    const parsed: unknown = JSON.parse(firstLine)
+    const record = asRecord(parsed)
+    if (record?.type !== 'session_meta') {
+      return false
+    }
+    const payload = asRecord(record.payload)
+    return payload !== null && readCodexNonUserOrigin(payload)?.source === 'internal'
+  } catch {
+    return false
   }
 }
