@@ -161,7 +161,8 @@ type NodePtyWindowsPane = pty.IPty & {
   usesSystemConpty?: boolean
 }
 
-// node-pty falls back to WinPTY below Windows build 18309, which never announces an input reader.
+// Orca's bundled-DLL gate enables ConPTY from build 17763; without the DLL, node-pty uses WinPTY below 18309.
+// Neither path announces an input reader, so startup verification must skip both fallbacks.
 export function runsOnWinpty(proc: pty.IPty): boolean {
   const pane: NodePtyWindowsPane = proc
   return pane._agent?._useConpty === false

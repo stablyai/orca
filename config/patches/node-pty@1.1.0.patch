@@ -406,6 +406,19 @@ index 1be15ca061370127d2e24e943067538ab395a566..f33b0538e7596fa3802de834496787a1
          if (!this._useConptyDll && this._isDisposed) {
              return;
 diff --git a/lib/windowsPtyAgent.js b/lib/windowsPtyAgent.js
+--- a/lib/windowsPtyAgent.js
++++ b/lib/windowsPtyAgent.js
+@@ -36,6 +36,8 @@
+         this._innerPid = 0;
++        // Orca: bundled conpty.dll works from build 17763, not only 18309.
+         if (this._useConpty === undefined || this._useConpty === true) {
+-            this._useConpty = this._getWindowsBuildNumber() >= 18309;
++            var build = this._getWindowsBuildNumber();
++            this._useConpty = build >= 18309 || (this._useConptyDll && build >= 17763);
+         }
+         if (this._useConpty) {
+             if (!conptyNative) {
+diff --git a/lib/windowsPtyAgent.js b/lib/windowsPtyAgent.js
 index a358ffb177357e177661033c1b092f9c9d0e5f5a..8cb91ef11df9d8a657508e5e02e2e6e0e9e7d256 100644
 --- a/lib/windowsPtyAgent.js
 +++ b/lib/windowsPtyAgent.js
@@ -2559,6 +2572,20 @@ index fa2d62de1b6e252b07892afb87e358fb446e7b7f..7f6fb8b41c607b551b81b0ecd61a641a
        switch (message) {
          case ConoutWorkerMessage.READY:
 diff --git a/src/windowsPtyAgent.ts b/src/windowsPtyAgent.ts
+--- a/src/windowsPtyAgent.ts
++++ b/src/windowsPtyAgent.ts
+@@ -59,7 +59,9 @@
+     conptyInheritCursor: boolean = false
+   ) {
++    // Orca: bundled conpty.dll works from build 17763, not only 18309.
+     if (this._useConpty === undefined || this._useConpty === true) {
+-      this._useConpty = this._getWindowsBuildNumber() >= 18309;
++      const build = this._getWindowsBuildNumber();
++      this._useConpty = build >= 18309 || (this._useConptyDll && build >= 17763);
+     }
+     if (this._useConpty) {
+       if (!conptyNative) {
+diff --git a/src/windowsPtyAgent.ts b/src/windowsPtyAgent.ts
 index d7054449516f0c9a62af351c2caa17331206d530..4a2a50a03c9f63395bdd47aac99fb1a52c7db380 100644
 --- a/src/windowsPtyAgent.ts
 +++ b/src/windowsPtyAgent.ts
@@ -2735,6 +2762,18 @@ index 79a4148dd6a18727c725b4980655643a04981177..2a40458f04b98f4b4019803774507623
    server.listen(getWorkerPipeName(conoutPipeName));
    if (!parentPort) {
      throw new Error('worker_threads parentPort is null');
+diff --git a/typings/node-pty.d.ts b/typings/node-pty.d.ts
+--- a/typings/node-pty.d.ts
++++ b/typings/node-pty.d.ts
+@@ -88,6 +88,7 @@
+   export interface IWindowsPtyForkOptions extends IBasePtyForkOptions {
+     /**
+      * Whether to use the ConPTY system on Windows. When this is not set, ConPTY will be used when
+-     * the Windows build number is >= 18309 (instead of winpty). Note that ConPTY is available from
++     * the Windows build number is >= 18309, or >= 17763 when useConptyDll is enabled (instead of
++     * winpty). Note that ConPTY is available from
+      * build 17134 but is too unstable to enable by default.
+      *
 diff --git a/typings/node-pty.d.ts b/typings/node-pty.d.ts
 index 6f050ff1d97b8d3477be7ee95d2af516bd9517b7..4b4705a1130e03e26f2e1f5a616ddef98def7cea 100644
 --- a/typings/node-pty.d.ts
