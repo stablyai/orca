@@ -13,6 +13,7 @@ import type { RpcContext } from '../core'
 import { BOT_LARK_METHODS } from './bots-lark'
 
 const APP_ID = 'cli_a1b2c3d4e5f60001'
+const APP_ID_QR = 'cli_a1b2c3d4e5f60002'
 const APP_SECRET = 'sec_never_leak_9999'
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 
@@ -37,7 +38,10 @@ function makeBot(larkApps: Bot['larkApps'] = []): Bot {
     avatar: null,
     paused: false,
     notifications: { needsInput: true, done: true },
-    members: [],
+    members: [
+      { source: 'lark', id: 'ou_daniel', workspaceId: APP_ID, label: 'Daniel Cho' },
+      { source: 'lark', id: 'ou_priya', workspaceId: APP_ID_QR, label: 'Priya Nair' }
+    ],
     slack: null,
     linear: null,
     github: null,
@@ -45,6 +49,13 @@ function makeBot(larkApps: Bot['larkApps'] = []): Bot {
     chatSessionId: null,
     createdAt: 1_700_000_000_000
   } as unknown as Bot
+}
+
+function jsonResponse(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  })
 }
 
 describe('BOT_LARK_METHODS', () => {
@@ -66,7 +77,7 @@ describe('BOT_LARK_METHODS', () => {
       decryptString: (ciphertext) => ciphertext.toString('utf-8')
     })
     store = new LarkCredentialStore(join(tmpDir, 'lark-apps.enc'))
-    stateStore = new LarkStateStore(join(tmpDir, 'lark-state.sqlite'))
+    stateStore = new LarkStateStore(join(tmpDir, 'lark-state.json'))
     bots = [makeBot()]
     host = new LarkHostService({
       userDataPath: tmpDir,
@@ -74,7 +85,8 @@ describe('BOT_LARK_METHODS', () => {
       stateStore,
       getBots: () => bots,
       seam: () => null,
-      host: () => ({})
+      host: () => ({}),
+      connectRetryBaseMs: 25
     })
     vi.spyOn(host.wsManager, 'connectApp').mockResolvedValue(true)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RpcContext carrying runtime.bots and runtime.larkHost
@@ -100,17 +112,148 @@ describe('BOT_LARK_METHODS', () => {
       Reflect.deleteProperty(globalThis, SECRET_STORE_SLOT)
     }
     vi.restoreAllMocks()
-    await host.stop()
+    host.stop()
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
-  it('returns BOT_LARK_OFF for every method when the switch is off', async () => {
-    const res = await callMethod('bots.lark.state', null, ctx)
-    expect(res).toEqual({ ok: false, error: BOT_LARK_OFF })
+  it('returns BOT_LARK_OFF for all 10 methods when the switch is off', async () => {
+    const sampleParams: Record<string, unknown> = {
+      'bots.lark.state': null,
+      'bots.lark.startQr': { botId: 'bot-scout', region: 'feishu' },
+      'bots.lark.pollQr': { sessionId: 'sess-1' },
+      'bots.lark.cancelQr': { sessionId: 'sess-1' },
+      'bots.lark.connectManual': {
+        botId: 'bot-scout',
+        region: 'feishu',
+        appId: APP_ID,
+        appSecret: APP_SECRET
+      },
+      'bots.lark.completePairing': { appId: APP_ID },
+      'bots.lark.checkApproval': { appId: APP_ID },
+      'bots.lark.people': { appId: APP_ID, query: '' },
+      'bots.lark.disconnect': { botId: 'bot-scout', appId: APP_ID },
+      'bots.lark.exportDiagnostics': { appId: APP_ID }
+    }
+    expect(BOT_LARK_METHODS).toHaveLength(10)
+    for (const method of BOT_LARK_METHODS) {
+      const res = await callMethod(method.name, sampleParams[method.name], ctx)
+      expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
+    }
   })
 
-  it('connects manually, supports approval check, people lookup, redacted diagnostics, and disconnect', async () => {
+  it('runs startQr, pollQr (pending -> domain_switched -> save retry -> connected) and cancelQr', async () => {
     process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+    let pollCalls = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const form = new URLSearchParams(String(init?.body ?? ''))
+      const action = form.get('action')
+      if (action === 'init') {
+        return jsonResponse({ ok: true })
+      }
+      if (action === 'begin') {
+        return jsonResponse({
+          device_code: 'dev_qr_001',
+          verification_uri_complete: 'https://accounts.feishu.cn/app/reg?code=dev_qr_001',
+          interval: 2,
+          expires_in: 600
+        })
+      }
+      if (action === 'poll') {
+        pollCalls += 1
+        if (pollCalls === 1) {
+          return jsonResponse({ error: 'authorization_pending' }, 400)
+        }
+        if (pollCalls === 2) {
+          return jsonResponse({
+            error: 'authorization_pending',
+            user_info: { tenant_brand: 'lark' }
+          })
+        }
+        return jsonResponse({
+          client_id: APP_ID_QR,
+          client_secret: APP_SECRET,
+          user_info: {
+            open_id: 'ou_owner_maya',
+            name: 'Maya Lin',
+            tenant_brand: 'lark',
+            tenant_name: 'Northstar Labs'
+          }
+        })
+      }
+      return jsonResponse({}, 404)
+    })
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+      status: 'connected',
+      groupMsgStatus: 'active',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout'
+    })
+
+    const started = await callMethod<{
+      ok: boolean
+      value?: { sessionId: string; region: string }
+    }>('bots.lark.startQr', { botId: 'bot-scout', region: 'feishu' }, ctx)
+    expect(started.ok).toBe(true)
+    const sessionId = started.value!.sessionId
+
+    expect(await callMethod('bots.lark.pollQr', { sessionId }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'pending', region: 'feishu', nextIntervalSec: 2 }
+    })
+    expect(await callMethod('bots.lark.pollQr', { sessionId }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'domain_switched', region: 'lark', nextIntervalSec: 2 }
+    })
+
+    // Save failure must preserve the QR session and completed credentials for retry (A1).
+    vi.spyOn(store, 'saveApp').mockRejectedValueOnce(new Error('disk_busy'))
+    const failedSave = await callMethod('bots.lark.pollQr', { sessionId }, ctx)
+    expect(failedSave).toEqual({ ok: false, error: 'disk_busy' })
+
+    // Next poll retries saveAndConnect without re-polling Feishu/Lark registration.
+    const completed = await callMethod('bots.lark.pollQr', { sessionId }, ctx)
+    expect(pollCalls).toBe(3)
+    expect(completed).toMatchObject({
+      ok: true,
+      value: {
+        status: 'connected',
+        app: {
+          appId: APP_ID_QR,
+          region: 'lark',
+          ownerOpenId: 'ou_owner_maya',
+          ownerName: 'Maya Lin',
+          tenantName: 'Northstar Labs'
+        }
+      }
+    })
+    expect(bots[0]?.larkApps).toEqual([
+      expect.objectContaining({
+        appId: APP_ID_QR,
+        ownerName: 'Maya Lin',
+        tenantName: 'Northstar Labs'
+      })
+    ])
+
+    // cancelQr drops a pending session so subsequent pollQr returns expired.
+    const started2 = await callMethod<{ ok: boolean; value?: { sessionId: string } }>(
+      'bots.lark.startQr',
+      { botId: 'bot-scout', region: 'lark' },
+      ctx
+    )
+    const sessionId2 = started2.value!.sessionId
+    expect(await callMethod('bots.lark.cancelQr', { sessionId: sessionId2 }, ctx)).toEqual({
+      ok: true,
+      value: undefined
+    })
+    expect(await callMethod('bots.lark.pollQr', { sessionId: sessionId2 }, ctx)).toEqual({
+      ok: true,
+      value: { status: 'expired' }
+    })
+  })
+
+  it('connects manually with owner/org names, retries failed WS connect, protects auth_error approval, and scopes disconnect', async () => {
+    process.env.ORCA_TEST_LARK_CONNECTOR = '1'
+    await host.start()
 
     vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
       status: 'pending_admin',
@@ -121,6 +264,20 @@ describe('BOT_LARK_METHODS', () => {
     vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue({
       creatorId: 'ou_owner_maya'
     })
+    vi.spyOn(LarkRestClient.prototype, 'authedGet').mockImplementation(async (path) => {
+      if (path.includes('/tenant/v2/tenant/query')) {
+        return { data: { tenant: { name: 'Northstar Labs' } } }
+      }
+      if (path.includes('/contact/v3/users/ou_owner_maya')) {
+        return { data: { user: { name: 'Maya Lin' } } }
+      }
+      return {}
+    })
+
+    // A3: initial WS connect error does not abort setup and retries with backoff.
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const wsSpy = vi.spyOn(host.wsManager, 'connectApp')
+    wsSpy.mockRejectedValueOnce(new Error('ws_blip')).mockResolvedValue(true)
 
     const connectRes = await callMethod(
       'bots.lark.connectManual',
@@ -131,10 +288,16 @@ describe('BOT_LARK_METHODS', () => {
       ok: true,
       value: {
         status: 'pending_admin',
-        app: { appId: APP_ID, region: 'feishu', ownerOpenId: 'ou_owner_maya' }
+        app: {
+          appId: APP_ID,
+          region: 'feishu',
+          ownerOpenId: 'ou_owner_maya',
+          ownerName: 'Maya Lin',
+          tenantName: 'Northstar Labs'
+        }
       }
     })
-    expect(bots[0]?.larkApps).toHaveLength(1)
+    await vi.waitFor(() => expect(wsSpy).toHaveBeenCalledTimes(2))
 
     stateStore.recordSeenPerson(APP_ID, 'ou_daniel', 'Daniel Cho', 1_700_000_000_000)
     vi.spyOn(LarkRestClient.prototype, 'listChats').mockResolvedValue({ items: [], hasMore: false })
@@ -144,14 +307,21 @@ describe('BOT_LARK_METHODS', () => {
       value: { people: [{ openId: 'ou_daniel', name: 'Daniel Cho' }] }
     })
 
-    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValue({
+    // checkApproval does not overwrite groupMsgStatus on auth_error.
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
+      status: 'auth_error',
+      groupMsgStatus: 'unknown'
+    })
+    await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)
+    expect((await store.getApp(APP_ID))?.groupMsgStatus).toBe('pending_admin')
+
+    vi.spyOn(LarkRestClient.prototype, 'probeAccess').mockResolvedValueOnce({
       status: 'connected',
       groupMsgStatus: 'active',
       botOpenId: 'ou_bot_scout',
       botName: 'Scout'
     })
-    const approvalRes = await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)
-    expect(approvalRes).toEqual({
+    expect(await callMethod('bots.lark.checkApproval', { appId: APP_ID }, ctx)).toEqual({
       ok: true,
       value: { status: 'connected', groupMsgStatus: 'active' }
     })
@@ -161,19 +331,22 @@ describe('BOT_LARK_METHODS', () => {
       { appId: APP_ID },
       ctx
     )
-    expect(diagRes.ok).toBe(true)
     const json = diagRes.value?.json ?? ''
     expect(json).toContain('cli_****0001')
     expect(json).not.toContain(APP_SECRET)
     expect(json).not.toContain(APP_ID)
 
-    const disconnectRes = await callMethod(
-      'bots.lark.disconnect',
-      { botId: 'bot-scout', appId: APP_ID },
-      ctx
-    )
-    expect(disconnectRes).toEqual({ ok: true, value: undefined })
+    // disconnect rejects another botId and removes only this app's lark members on the right botId.
+    expect(
+      await callMethod('bots.lark.disconnect', { botId: 'bot-other', appId: APP_ID }, ctx)
+    ).toEqual({ ok: false, error: 'app_not_found' })
+    expect(
+      await callMethod('bots.lark.disconnect', { botId: 'bot-scout', appId: APP_ID }, ctx)
+    ).toEqual({ ok: true, value: undefined })
     expect(await store.getApp(APP_ID)).toBeNull()
     expect(bots[0]?.larkApps).toEqual([])
+    expect(bots[0]?.members).toEqual([
+      { source: 'lark', id: 'ou_priya', workspaceId: APP_ID_QR, label: 'Priya Nair' }
+    ])
   })
 })

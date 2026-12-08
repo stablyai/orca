@@ -106,6 +106,9 @@ export class LarkRestClient {
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
+  authedGet(path: string): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path)
+  }
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')
@@ -262,10 +265,8 @@ export class LarkRestClient {
       { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },
       options.pageToken
     )
-    const res = await this.transport.authedJson(
-      'GET',
-      `/open-apis/im/v1/chats/${enc(chatId)}/members?${q}`
-    )
+    const path = `/open-apis/im/v1/chats/${enc(chatId)}/members?${q}`
+    const res = await this.transport.authedJson('GET', path)
     return mapPageItems(asLarkRecord(res.data), (rec) => {
       const openId = asLarkString(rec.member_id)
       return openId ? { openId, name: asLarkString(rec.name) ?? openId } : null
@@ -276,11 +277,10 @@ export class LarkRestClient {
     appId: string = this.appId
   ): Promise<{ creatorId?: string; appName?: string } | null> {
     try {
-      const res = await this.transport.authedJson(
-        'GET',
-        `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`
+      const path = `/open-apis/application/v6/applications/${enc(appId)}?lang=en_us`
+      const app = asLarkRecord(
+        asLarkRecord((await this.transport.authedJson('GET', path)).data)?.app
       )
-      const app = asLarkRecord(asLarkRecord(res.data)?.app)
       return app
         ? { creatorId: asLarkString(app.creator_id), appName: asLarkString(app.app_name) }
         : null

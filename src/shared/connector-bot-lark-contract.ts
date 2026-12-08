@@ -109,6 +109,7 @@ export type ConnectorLarkQrStartResult = {
   verificationUriComplete: string
   intervalSec: number
   expiresAt: number
+  expiresInSec?: number
   region: LarkRegion
 }
 

@@ -1,5 +1,4 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
-import { randomUUID } from 'node:crypto'
 import {
   BOT_LARK_OFF,
   type ConnectorLarkCheckApprovalResult,
@@ -20,23 +19,20 @@ import {
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
 import { larkConnectorOn } from '../../../lark/lark-switch'
-import {
-  beginLarkRegistration,
-  pollLarkRegistration,
-  type LarkRegistrationSession
-} from '../../../lark/lark-register-client'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import {
+  cancelLarkQrSession,
   clearLarkPairingCode,
   listLarkCandidatePeople,
+  pollLarkQrSession,
   saveAndConnectLarkApp,
+  startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
 import type { RpcContext } from '../core'
 import { defineMethod } from '../core'
 
-const qrSessions = new Map<string, { botId: string; session: LarkRegistrationSession }>()
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
 
@@ -67,23 +63,7 @@ export const BOT_LARK_METHODS = [
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       withHost(ctx, async () => {
         const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
-        if (!bot) {
-          return fail('bot_not_found')
-        }
-        try {
-          const session = await beginLarkRegistration({ region, botName: bot.name })
-          const sessionId = randomUUID()
-          qrSessions.set(sessionId, { botId, session })
-          return ok({
-            sessionId,
-            verificationUriComplete: session.verificationUriComplete,
-            intervalSec: session.intervalSec,
-            expiresAt: session.expiresAt,
-            region: session.region
-          })
-        } catch (error) {
-          return fail(error instanceof Error ? error.message : 'registration_failed')
-        }
+        return bot ? startLarkQrSession(botId, bot.name, region) : fail('bot_not_found')
       })
   }),
   defineMethod({
@@ -92,37 +72,9 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkQrSession,
     handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> =>
-      withHost<ConnectorLarkQrPollResult>(ctx, async (host) => {
-        const pending = qrSessions.get(sessionId)
-        if (!pending) {
-          return ok({ status: 'expired' })
-        }
-        const polled = await pollLarkRegistration(pending.session)
-        if (polled.status === 'domain_switched') {
-          pending.session = { ...pending.session, region: polled.region }
-          return ok(polled)
-        }
-        if (polled.status === 'pending') {
-          return ok(polled)
-        }
-        qrSessions.delete(sessionId)
-        if (polled.status !== 'completed') {
-          return ok(polled)
-        }
-        const res = await saveAndConnectLarkApp(host, (id, u) => ctx.runtime.bots.update(id, u), {
-          botId: pending.botId,
-          appId: polled.clientId,
-          appSecret: polled.clientSecret,
-          region: polled.region,
-          ownerOpenId: polled.ownerOpenId
-        })
-        return res.status === 'auth_error'
-          ? ok({ status: 'error', error: res.error })
-          : ok({
-              status: res.status === 'pending_admin' ? 'pending_admin' : 'connected',
-              app: res.app
-            })
-      })
+      withHost(ctx, (host) =>
+        pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId)
+      )
   }),
   defineMethod({
     name: 'bots.lark.cancelQr',
@@ -131,7 +83,7 @@ export const BOT_LARK_METHODS = [
     params: BotLarkQrSession,
     handler: ({ sessionId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
       withHost(ctx, async () => {
-        qrSessions.delete(sessionId)
+        cancelLarkQrSession(sessionId)
         return ok(undefined)
       })
   }),
@@ -195,7 +147,9 @@ export const BOT_LARK_METHODS = [
           host.getRestClient(appId) ??
           new LarkRestClient({ appId: cred.appId, appSecret: cred.appSecret, region: cred.region })
         const probe = await client.probeAccess()
-        await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
+        if (probe.status !== 'auth_error') {
+          await host.credentialStore.updateApp(appId, { groupMsgStatus: probe.groupMsgStatus })
+        }
         return ok({ status: probe.status, groupMsgStatus: probe.groupMsgStatus })
       })
   }),
@@ -216,11 +170,16 @@ export const BOT_LARK_METHODS = [
     params: BotLarkDisconnect,
     handler: ({ botId, appId }, ctx): Promise<ConnectorLarkResult<undefined>> =>
       withHost(ctx, async (host) => {
+        const cred = await host.credentialStore.getApp(appId)
+        if (cred && cred.botId !== botId) {
+          return fail('app_not_found')
+        }
         clearLarkPairingCode(appId)
         await host.disconnectApp(appId, { deleteCredentials: true })
         await ctx.runtime.bots
           .update(botId, (saved) => ({
-            larkApps: (saved.larkApps ?? []).filter((entry) => entry.appId !== appId)
+            larkApps: (saved.larkApps ?? []).filter((entry) => entry.appId !== appId),
+            members: saved.members.filter((m) => !(m.source === 'lark' && m.workspaceId === appId))
           }))
           .catch(() => undefined)
         return ok(undefined)
