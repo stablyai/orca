@@ -92,10 +92,10 @@ function copyFor(notice: PerfNotice): Copy {
       }
     case 'orca-chat-history':
       return {
-        title: translate('perfNotices.orcaChatHistory.title', 'Free up space from chat history'),
+        title: translate('perfNotices.orcaChatHistory.title', 'Free up space from old chats'),
         description: translate(
           'perfNotices.orcaChatHistory.description',
-          'Orca chat history is using {{size}}. Delete chats with deleted workspaces to keep it smaller.',
+          'Your saved chats use {{size}}. Delete chats from deleted workspaces to free space.',
           { size: formatBytes(notice.bytes) }
         ),
         action: {

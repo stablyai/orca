@@ -9,6 +9,7 @@ import {
 } from '@/attention/agent-auto-ack-presence'
 import { isResourceManagerOpen } from '../status-bar/resources/resource-manager-open-request'
 import {
+  isOrcaChatHistoryNoticeEligible,
   isPerfNoticeOff,
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
@@ -41,7 +42,7 @@ function stillApplies(notice: PerfNotice): boolean {
     return settings?.browserGuestWorktreeRetentionBudget === false
   }
   if (notice.id === 'orca-chat-history') {
-    return settings?.deleteOrcaChatsWithWorkspace !== true
+    return isOrcaChatHistoryNoticeEligible(settings)
   }
   return true
 }
@@ -82,7 +83,7 @@ async function nextNotice(
     }
   }
   if (
-    useAppStore.getState().settings?.deleteOrcaChatsWithWorkspace === true ||
+    !isOrcaChatHistoryNoticeEligible(useAppStore.getState().settings) ||
     now - tracking.chatHistoryCheckedAt < CHAT_HISTORY_RECHECK_MS ||
     !mayShow('orca-chat-history', now)
   ) {

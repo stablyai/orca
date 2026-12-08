@@ -33122,8 +33122,8 @@
     },
     "dontShowAgain": "Don't show again",
     "orcaChatHistory": {
-      "title": "Free up space from chat history",
-      "description": "Orca chat history is using {{size}}. Delete chats with deleted workspaces to keep it smaller.",
+      "title": "Free up space from old chats",
+      "description": "Your saved chats use {{size}}. Delete chats from deleted workspaces to free space.",
       "review": "Review setting"
     }
   },
