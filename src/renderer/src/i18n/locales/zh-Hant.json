@@ -20757,7 +20757,10 @@
         "resumedOne": "已恢復 {{name}}",
         "resumedMany_other": "已恢復 {{count}} 個代理程式",
         "needYou_other": "{{count}} 個需要你",
-        "resumedCount_other": "已恢復 {{count}} 個"
+        "resumedCount_other": "已恢復 {{count}} 個",
+        "groupNeedsYou_other": "需要你 · {{count}}",
+        "groupResuming_other": "正在恢復 · {{count}}",
+        "groupStopped_other": "已停止 · {{count}}"
       },
       "RunTargetCombobox": {
         "noWslDistros": "找不到 WSL 發行版",
