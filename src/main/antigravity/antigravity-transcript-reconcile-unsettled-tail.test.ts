@@ -463,3 +463,45 @@ it('updates trailing imported-only turns on assistant drift while never classify
     'assistant:Updated imported answer'
   ])
 })
+
+it('keeps a steered message agy never read, and the same message sent again after it', async () => {
+  const sessionId = 'session-unread-steer'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  const stopped = await seedCancelledNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Tell a story',
+    turnIndex: 1
+  })
+  await live.appendItem(
+    { provider: 'orca', clientMessageId: 'steer' },
+    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Try again' }] },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: stopped.turnItem.itemId } }
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-2',
+    prompt: 'Try again',
+    reply: 'Once upon a time.',
+    turnIndex: 2
+  })
+  await live.close()
+  await harness.writeTranscript([
+    agyUserLine(0, 'Tell a story', 1),
+    agyUserLine(1, 'Try again', 2),
+    agyReplyLine(2, 'Once upon a time.', 3)
+  ])
+
+  const opened = await harness.openAtRest()
+
+  const messages = summarizeConversation(await harness.readItems(opened.journal)).filter(
+    (row) => row.startsWith('user:') || row.startsWith('assistant:')
+  )
+  expect(messages).toEqual([
+    'user:Tell a story',
+    'user:Try again',
+    'user:Try again',
+    'assistant:Once upon a time.'
+  ])
+})

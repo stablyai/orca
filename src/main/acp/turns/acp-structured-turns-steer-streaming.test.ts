@@ -286,8 +286,8 @@ describe('a message sent while agy is replying', () => {
         ).toEqual(['m1', 'm2'])
         const released = reached > 5
         // Only an answer shows the agent read the message; a Stop may come first.
-        const { answeredInTurn } = h.settlements[1] as { answeredInTurn?: unknown }
-        expect(answeredInTurn !== undefined, label).toBe(ending === 'answered' && !released)
+        const joined = 'answeredInTurn' in h.settlements[1]! && h.settlements[1].answeredInTurn
+        expect(Boolean(joined), label).toBe(ending === 'answered' && !released)
         const ended = h.endedTurns()
         if (ending !== 'torn down') {
           expect(ended, label).toEqual(released || ending === 'unreadable' ? ['m1', 'm2'] : ['m1'])
