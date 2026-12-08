@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   parseWslUncPath,
+  toLinuxPath,
+  toWindowsWslDrivePath,
   toWindowsWslPath,
   toWindowsWslUncPath,
   wslUncDrivePathToWindows
@@ -47,4 +49,10 @@ describe('Linux names with characters a Windows path cannot hold', () => {
       }
     }
   )
+
+  it('reads a drvfs Windows path back as the same Linux path', () => {
+    const windowsPath = toWindowsWslDrivePath('/mnt/c/work/a\\b c:d')
+    expect(windowsPath).toBe('C:\\work\\a\uF05Cb c\uF03Ad')
+    expect(toLinuxPath(windowsPath!)).toBe('/mnt/c/work/a\\b c:d')
+  })
 })

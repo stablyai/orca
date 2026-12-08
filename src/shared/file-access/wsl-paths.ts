@@ -34,7 +34,7 @@ export function parseWslUncPath(path: string): WslUncPathInfo | null {
 const WINDOWS_WSL_NAME_CHAR_STAND_INS = /[\uF05C\uF03A\uF02A\uF03F\uF022\uF03C\uF03E\uF07C]/g
 
 /** Inverse of toWindowsWslNameChars, so a Linux path survives the trip through its Windows form. */
-function fromWindowsWslNameChars(windowsTail: string): string {
+export function fromWindowsWslNameChars(windowsTail: string): string {
   return windowsTail.replace(WINDOWS_WSL_NAME_CHAR_STAND_INS, (char) =>
     String.fromCharCode(char.charCodeAt(0) - 0xf000)
   )
@@ -65,7 +65,7 @@ export function toLinuxPath(windowsPath: string): string {
   }
 
   const driveLetter = driveMatch[1].toLowerCase()
-  const rest = driveMatch[2].replace(/\\/g, '/')
+  const rest = fromWindowsWslNameChars(driveMatch[2].replace(/\\/g, '/'))
   return `/mnt/${driveLetter}/${rest}`
 }
 
