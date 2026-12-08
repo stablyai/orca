@@ -10151,7 +10151,7 @@
           "workerAutoReleaseKeywordRelease": "serbest bırak",
           "coordinatorApprovalsTitle": "Koordinatörlerin çalışanların izin istemlerini onaylamasına izin ver",
           "coordinatorApprovalsDescription": "Bir koordinatör ajan, gerekçe belirterek bir çalışanın izin istemini onaylayabilir. İzin ver ve Reddet seçeneklerini görmeye devam edersiniz; ilk yanıt geçerli olur.",
-          "coordinatorApprovalsDescriptionOnHost": "Bir koordinatör ajan, gerekçe belirterek bir çalışanın izin istemini onaylayabilir. İzin ver ve Reddet seçeneklerini görmeye devam edersiniz; ilk yanıt geçerli olur. {{host}} üzerinde çalıştırılan çalışanlar için geçerlidir.",
+          "coordinatorApprovalsDescriptionOnHost": "Bir koordinatör ajan, gerekçe belirterek bir çalışanın izin istemini onaylayabilir. İzin ver ve Reddet seçeneklerini görmeye devam edersiniz; ilk yanıt geçerli olur. {{host}} tarafından çalıştırılan veya başlatılan çalışanlar için geçerlidir.",
           "coordinatorApprovalsKeywordApprove": "onayla",
           "coordinatorApprovalsKeywordPermission": "izin",
           "8a94078d05": "Ajan Orkestrasyonu"
