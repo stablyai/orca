@@ -123,6 +123,26 @@ describe('persistGithubCache routine saves', () => {
     expect(openGitHubCacheRowsMock).not.toHaveBeenCalled()
   })
 
+  it('keeps draining until a failed writer has exited', async () => {
+    const exited = deferred()
+    writer.mockRejectedValue(new GitHubCacheWriteError('GitHub cache write timed out', false))
+    _internals.setOffMainWriterForTests(writer, () => exited.promise)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r = runtime()
+
+    persistGithubCache(r, 'routine')
+    let drained = false
+    const drain = drainGithubCacheWrites(r).then(() => {
+      drained = true
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(drained).toBe(false)
+
+    exited.resolve()
+    await drain
+    expect(drained).toBe(true)
+  })
+
   it('does not re-arm after a save that ends inside maintenance', async () => {
     const pending = deferred()
     writer.mockReturnValue(pending.promise)

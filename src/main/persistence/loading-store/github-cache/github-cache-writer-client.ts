@@ -68,3 +68,8 @@ export async function writeGitHubCacheRowsOffMain(
     throw new GitHubCacheWriteError(response.error, response.busy)
   }
 }
+
+/** Resolves once a terminated writer has exited: a timed-out commit may hold the file until then. */
+export async function githubCacheWriterRetired(): Promise<void> {
+  await queue?.retired().catch(() => {})
+}

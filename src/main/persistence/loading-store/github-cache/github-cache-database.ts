@@ -4,6 +4,7 @@ import {
   KeyedJsonRowCache,
   type KeyedJsonRow
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
+import type { KeyedJsonRowCacheOptions } from '../../../sqlite/row-cache/keyed-json-row-plan'
 import { getGithubCacheFile } from '../user-data-path'
 
 type GitHubCache = PersistedState['githubCache']
@@ -25,14 +26,18 @@ export function getGithubCacheDatabaseFile(dataFile: string): string {
 /**
  * Next-launch copy of the PR/issue caches, one row per entry, so a save rewrites only entries
  * whose content changed. Disposable: a corrupt or mismatched database rebuilds empty and the
- * next poll refills it. The writer keeps its connection between routine saves; its owner closes
- * it before maintenance, freeze or quit can move the profile (Windows).
+ * next poll refills it. Main keeps a barrier connection until maintenance, freeze or quit closes
+ * it (Windows moves); the off-main writer passes `connection` to close after every save.
  */
-export function openGitHubCacheRows(dataFile: string): KeyedJsonRowCache {
+export function openGitHubCacheRows(
+  dataFile: string,
+  connection: Pick<KeyedJsonRowCacheOptions, 'holdConnection' | 'walCheckpoints'> = {}
+): KeyedJsonRowCache {
   return new KeyedJsonRowCache(getGithubCacheDatabaseFile(dataFile), {
     schemaVersion: GITHUB_CACHE_SCHEMA_VERSION,
     busyTimeoutMs: GITHUB_CACHE_ROUTINE_BUSY_TIMEOUT_MS,
-    legacyPath: getGithubCacheFile(dataFile)
+    legacyPath: getGithubCacheFile(dataFile),
+    ...connection
   })
 }
 

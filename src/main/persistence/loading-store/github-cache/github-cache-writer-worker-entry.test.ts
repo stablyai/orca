@@ -1,9 +1,18 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as GitHubCacheDatabase from './github-cache-database'
 import { readGitHubCacheDatabase } from './github-cache-database'
 import { writeGitHubCacheRowsInWorker } from './github-cache-writer-worker-entry'
+
+const { openSpy } = vi.hoisted(() => ({ openSpy: vi.fn() }))
+
+vi.mock('./github-cache-database', async (importOriginal) => {
+  const actual = await importOriginal<typeof GitHubCacheDatabase>()
+  openSpy.mockImplementation(actual.openGitHubCacheRows)
+  return { ...actual, openGitHubCacheRows: openSpy }
+})
 
 const directories: string[] = []
 afterEach(() => {
@@ -35,6 +44,22 @@ describe('writeGitHubCacheRowsInWorker', () => {
       pr: { 'o/r#1': { fetchedAt: 1 } },
       issue: {}
     })
+  })
+
+  it('opens a per-save connection with no checkpoint thread to outlive the answer', () => {
+    const file = dataFile()
+
+    writeGitHubCacheRowsInWorker({
+      id: 9,
+      dataFile: file,
+      rows: [],
+      busyTimeoutMs: 25,
+      importedLegacyFileHash: null
+    })
+
+    const [, connection] = openSpy.mock.lastCall ?? []
+    expect(connection.holdConnection).toBe(false)
+    expect(connection.walCheckpoints.available(file)).toBe(false)
   })
 
   it('answers a failed save instead of throwing out of the worker', () => {

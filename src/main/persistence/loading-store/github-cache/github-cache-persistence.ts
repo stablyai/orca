@@ -6,7 +6,11 @@ import {
   openGitHubCacheRows,
   writeGitHubCacheDatabase
 } from './github-cache-database'
-import { GitHubCacheWriteError, writeGitHubCacheRowsOffMain } from './github-cache-writer-client'
+import {
+  GitHubCacheWriteError,
+  githubCacheWriterRetired,
+  writeGitHubCacheRowsOffMain
+} from './github-cache-writer-client'
 import {
   classifyRowCacheFailure,
   nextRetryDelayMs
@@ -39,6 +43,7 @@ const GITHUB_CACHE_FIRST_RETRY_MS = 5_000
 // Routine saves commit on a worker thread: opening the cache (its WAL pragma) and committing can
 // stall main for seconds on a loaded disk (#60825). One save per runtime is in flight at a time.
 let writeRowsOffMain = writeGitHubCacheRowsOffMain
+let writerRetired = githubCacheWriterRetired
 // Keyed by the store runtime that owns the save.
 type GitHubCacheWriteOwner = Pick<StoreRuntimeState, 'githubCacheRows'>
 const inFlightWrites = new WeakMap<GitHubCacheWriteOwner, Promise<void>>()
@@ -157,6 +162,8 @@ function writeGithubCacheOffMain(runtime: GitHubCachePersistenceRuntime): void {
         if (!(error instanceof GitHubCacheWriteError && error.busy)) {
           console.warn('[persistence] Failed to write github cache snapshot:', error)
         }
+        // A timed-out or crashed writer may still hold the file; drains wait until it exits.
+        return writerRetired()
       }
     )
     .finally(() => {
@@ -214,7 +221,11 @@ function writeGithubCacheNow(runtime: GitHubCachePersistenceRuntime): void {
 }
 
 export const _internals = {
-  setOffMainWriterForTests(writer: typeof writeGitHubCacheRowsOffMain | null): void {
+  setOffMainWriterForTests(
+    writer: typeof writeGitHubCacheRowsOffMain | null,
+    retired: typeof githubCacheWriterRetired = githubCacheWriterRetired
+  ): void {
     writeRowsOffMain = writer ?? writeGitHubCacheRowsOffMain
+    writerRetired = retired
   }
 }
