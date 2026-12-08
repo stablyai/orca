@@ -5,15 +5,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import * as core from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
-import { resolveEnvironmentPairingOffer } from '../../../shared/remote-runtime/host-store/runtime-environment-store-operations'
+import {
+  addEnvironmentFromPairingCode,
+  resolveEnvironmentPairingOffer
+} from '../../../shared/remote-runtime/host-store/runtime-environment-store-operations'
+import {
+  encodePairingOffer,
+  parsePairingCode
+} from '../../../shared/remote-runtime/pairing/pairing'
 import {
   ENVIRONMENT_ID,
   NEW_GUID,
   NEW_KEY,
   OLD_GUID,
   OLD_KEY,
+  offer,
   replacedDistroConnectRig,
   seedOldDistroHost,
   type ReplacedDistroRig
@@ -38,6 +45,16 @@ vi.mock(
     }
   }
 )
+// Add's SSH-conflict check lists the saved servers from the same in-process store.
+vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', async (actual) => {
+  const ops =
+    await import('../../../shared/remote-runtime/host-store/runtime-environment-store-operations')
+  return {
+    ...(await actual<object>()),
+    listEnvironments: async (...args: Parameters<typeof ops.listEnvironments>) =>
+      ops.listEnvironments(...args)
+  }
+})
 // #49180's account search reads the distro; here it finds no other account holding the key.
 vi.mock('./wsl-host-account-migration', () => ({
   findPairedWslAccount: vi.fn(async () => null),
@@ -124,6 +141,20 @@ describe('Connect on a distro the registry shows replaced', () => {
     const { connected, deploys } = connectWith({ registry: NEW_GUID, server, unanswered: [check] })
     await expect(connected).rejects.toThrow(/couldn't confirm.*Nothing was changed/)
     expect(triedKeys(deploys)).toEqual(tried)
+    unchanged()
+  })
+
+  it('refuses, as an Add does, a distro whose new server another Orca reaches over SSH', async () => {
+    seedOldDistroHost(userDataPath)
+    addEnvironmentFromPairingCode(userDataPath, {
+      name: 'Build box (SSH)',
+      pairingCode: encodePairingOffer(offer(NEW_KEY, 7100, 'ssh-token'))
+    })
+    const built = replacedDistroConnectRig(userDataPath, fresh)
+    await expect(built.connect({ noBoot: true, acceptReplacedDistro: true })).rejects.toThrow(
+      /Build box/
+    )
+    expect(triedKeys(built.deploys)).toEqual([OLD_KEY])
     unchanged()
   })
 

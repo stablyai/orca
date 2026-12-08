@@ -1,8 +1,8 @@
 /**
  * R38: the user's Connect (or Move to host) on a local WSL host whose distro the registry shows
  * replaced. The saved pairing is tried first, so a restored backup keeps its grant; an unpinned
- * host then searches its accounts (#49180); only after both refuse does the new server pair from
- * its startup offer, as an Add's does. Every attempt must verify the server's identity: nothing,
+ * host then searches its accounts (#49180); only after both refuse, and only when no SSH host
+ * shares the distro's server (Add's check), does the new server pair from its startup offer. Every attempt must verify the server's identity: nothing,
  * neither key nor GUID, is saved on an unanswered check.
  */
 import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
@@ -18,6 +18,7 @@ import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { connectAsPairedWslAccount, findPairedWslAccount } from './wsl-host-account-migration'
 import { saveWslHostConnection } from './wsl-host-connection-record'
+import { wslHostSshManagedRefusal } from './wsl-host-ssh-orcad-conflict'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 
 /** The registry's GUID when it differs from the recorded one; unknown either way is no change. */
@@ -46,7 +47,7 @@ function refusedOldPairing(error: unknown): boolean {
 export async function connectReplacedWslDistro(
   port: {
     deps: Pick<WslHostServiceDependencies, 'userDataPath' | 'pairingChanged'>
-    connector: Pick<WslHostConnector, 'get' | 'forgetPairingFailures'>
+    connector: Pick<WslHostConnector, 'get' | 'forgetPairingFailures' | 'readOrcadPublicKey'>
   },
   record: WslHostDeploymentRecord,
   replacedGuid: string,
@@ -66,6 +67,15 @@ export async function connectReplacedWslDistro(
       error instanceof WslHostAccountChangedError || error instanceof OrcadManagedIdentityError
     const found =
       mismatch && !record.linuxUser ? await findPairedWslAccount(userDataPath, record) : null
+    // As an Add would: a server another Orca reaches over SSH is never taken over as a WSL host.
+    const sharing = found
+      ? null
+      : await wslHostSshManagedRefusal(record.distro, userDataPath, (distro) =>
+          port.connector.readOrcadPublicKey(distro)
+        )
+    if (sharing) {
+      throw new Error(sharing.message)
+    }
     port.connector.forgetPairingFailures?.(environmentId)
     await (found
       ? connectAsPairedWslAccount(userDataPath, record, found, (signal) => verified(signal))

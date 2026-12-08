@@ -144,8 +144,13 @@ export function replacedDistroConnectRig(userDataPath: string, rig: ReplacedDist
     connect: (distro, { noBoot, ...options } = {}) =>
       manager.ensure(distro, noBoot ? { ...options, requireRunning: running } : options),
     forgetPairingFailures: () => {},
-    get: (distro) => manager.get(distro)
-  } as Pick<WslHostConnector, 'connect' | 'forgetPairingFailures' | 'get'> as WslHostConnector
+    get: (distro) => manager.get(distro),
+    // The key the server in the distro holds now, as Add's SSH-conflict check reads it.
+    readOrcadPublicKey: async () => serverKey
+  } as Pick<
+    WslHostConnector,
+    'connect' | 'forgetPairingFailures' | 'get' | 'readOrcadPublicKey'
+  > as WslHostConnector
   const pairingChanged = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the user connect reads only these.
   const deps = {

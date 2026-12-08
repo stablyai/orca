@@ -50,6 +50,16 @@ vi.mock(
     }
   }
 )
+// Add's SSH-conflict check lists the saved servers from the same in-process store.
+vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', async (actual) => {
+  const ops =
+    await import('../../../shared/remote-runtime/host-store/runtime-environment-store-operations')
+  return {
+    ...(await actual<object>()),
+    listEnvironments: async (...args: Parameters<typeof ops.listEnvironments>) =>
+      ops.listEnvironments(...args)
+  }
+})
 vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
   getWslHostService: () => wiring.service
 }))
