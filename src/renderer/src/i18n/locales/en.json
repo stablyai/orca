@@ -3957,6 +3957,8 @@
         "runtimePlatformWithheld": "The Orca server has not reported its operating system yet. Reconnect to it and try again.",
         "runtimePlatformUpdate": "This Orca server does not report its operating system. Update the server to launch agents on it.",
         "hostUnresolvedWithheld": "Orca cannot tell which host owns this workspace yet.",
+        "relayedWslHostMachine": "the computer it runs on",
+        "relayedWslHostMachineOffline": "Orca on {{machine}} isn’t connected. Reconnect to it, then try again.",
         "relayedWslHostNeedsUpdate": "Update Orca in this WSL host on {{machine}} to launch agents on it from here.",
         "relayedWslHostStopped": "This WSL host is stopped. Start it in Orca on {{machine}}, then try again.",
         "relayedWslHostUnreachable": "{{machine}} cannot reach this WSL host right now. Reconnect to {{machine}} and try again."

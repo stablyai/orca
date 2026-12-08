@@ -44,16 +44,19 @@ export function relayedWslHostRefusal(
     }
   }
   const snapshot = getRuntimeEnvironmentStatusSnapshot(pairedEnvironmentId)
+  const verified = snapshot?.verification === 'verified' && !snapshot.retired
   const relays =
-    snapshot?.verification === 'verified' &&
-    !snapshot.retired &&
-    snapshot.status?.capabilities?.includes(RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY) === true
-  return relays
-    ? null
-    : {
-        code: 'remote_runtime_unavailable',
-        message: 'The computer this WSL host runs on needs an Orca update to open it from here.'
-      }
+    snapshot?.status?.capabilities?.includes(RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY) === true
+  if (verified && relays) {
+    return null
+  }
+  // Only a machine that answered without the relay is too old; one not answering is just offline.
+  return {
+    code: 'remote_runtime_unavailable',
+    message: verified
+      ? 'The computer this WSL host runs on needs an Orca update to open it from here.'
+      : 'The computer this WSL host runs on isn’t connected. Reconnect to it, then try again.'
+  }
 }
 
 // The team update policy gates a host's updates in the window that owns that host; this one

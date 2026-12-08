@@ -4,6 +4,7 @@ import { WINDOWS_GIT_BASH_SHELL } from '../../../../../shared/shell/launch/windo
 import { setLocalRuntimeCapabilitiesForTests } from '../capabilities/local-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { runtimeHostPlatform } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
 import {
@@ -75,11 +76,21 @@ describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL 
     pairedEnvironmentId: 'windows-pc',
     hostEnvironmentId: 'wsl-ubuntu'
   })
+  const machineStatus: RuntimeStatus = {
+    runtimeId: 'windows-runtime',
+    rendererGraphEpoch: 1,
+    graphStatus: 'ready',
+    authoritativeWindowId: null,
+    liveTabCount: 0,
+    liveLeafCount: 0
+  }
+  // Its paired machine, connected: a relayed host is reachable only while that machine is.
+  const machineLive = () => new Map([['windows-pc', { status: machineStatus, checkedAt: 1 }]])
 
   it('knows the host runs Linux although its paired machine relays no status for it', () => {
     const fact = resolveRepoExecutionHostPlatform(
       state,
-      new Map(),
+      machineLive(),
       {
         executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId),
         path: '/home/me/project'
@@ -108,7 +119,7 @@ describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL 
     ])
     const fact = resolveRepoExecutionHostPlatform(
       state,
-      new Map(),
+      machineLive(),
       { executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId), path: '/home/me' },
       () => undefined
     )
@@ -117,6 +128,32 @@ describe('resolveRepoExecutionHostPlatform for a paired machine’s relayed WSL 
       recovery,
       reason: expect.stringMatching(reason)
     })
+  })
+
+  it('says to reconnect when the machine is offline, though its last list said ready', () => {
+    setRelayedWslHosts([
+      {
+        environmentId: relayedEnvironmentId,
+        pairedEnvironmentId: 'windows-pc',
+        pairedName: 'Windows PC',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready'
+      }
+    ])
+    const offline = new Map([['windows-pc', { status: null, checkedAt: 1 }]])
+    const fact = resolveRepoExecutionHostPlatform(
+      state,
+      offline,
+      { executionHostId: toRuntimeExecutionHostId(relayedEnvironmentId), path: '/home/me' },
+      () => undefined
+    )
+    expect(fact).toMatchObject({
+      kind: 'withheld',
+      recovery: 'reconnectServer',
+      reason: expect.stringMatching(/Orca on Windows PC isn’t connected/)
+    })
+    expect(fact).not.toHaveProperty('pending')
   })
 
   it('still withholds the OS of a paired server that has not reported one', () => {

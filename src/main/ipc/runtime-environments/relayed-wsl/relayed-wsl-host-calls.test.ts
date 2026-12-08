@@ -74,15 +74,28 @@ beforeEach(() => {
 
 describe('relayed WSL host calls', () => {
   it.each([
-    ['no status yet', undefined],
-    ['an unverified status', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'checking')],
-    ['an older machine', relaying([])]
-  ])('refuses without sending on %s', async (_case, snapshot) => {
+    ['no status yet', undefined, /isn’t connected/],
+    [
+      'an unverified status',
+      relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'checking'),
+      /isn’t connected/
+    ],
+    // Its Orca quit: the last answer still names the relay, but nothing answers now.
+    [
+      'an offline machine',
+      relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY], 'unavailable'),
+      /isn’t connected/
+    ],
+    ['an older machine', relaying([]), /needs an Orca update/]
+  ])('refuses without sending on %s', async (_case, snapshot, message) => {
     if (snapshot) {
       snapshots.set('windows', snapshot)
     }
     const response = await callRelayedWslHost('/data', target, { method: 'repo.list' })
-    expect(response).toMatchObject({ ok: false, error: { code: 'remote_runtime_unavailable' } })
+    expect(response).toMatchObject({
+      ok: false,
+      error: { code: 'remote_runtime_unavailable', message: expect.stringMatching(message) }
+    })
     expect(sent).toEqual([])
   })
 

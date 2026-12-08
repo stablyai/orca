@@ -39,7 +39,7 @@ export function runtimeHostPlatformFact(
   workspacePath: string | null | undefined
 ): ExecutionHostPlatformFact {
   const status = lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, environmentId))
-  const relayed = relayedWslHostPlatformFact(environmentId, status)
+  const relayed = relayedWslHostPlatformFact(environmentId, status, statuses)
   if (relayed) {
     return relayed
   }
