@@ -3,6 +3,8 @@ import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { activateTabNumberShortcut } from './tab-number-shortcuts'
 
 afterEach(() => {
@@ -30,8 +32,10 @@ function tab(
 }
 
 function measure(otherWorkspaces: number, index: number) {
+  useAppStore.setState(useAppStore.getInitialState(), true)
   const target = 'wt-target'
-  const ids = [target, ...Array.from({ length: otherWorkspaces }, (_, i) => `wt-${i}`)]
+  // The target is last, so any walk of every workspace or file grows with the count.
+  const ids = [...Array.from({ length: otherWorkspaces }, (_, i) => `wt-${i}`), target]
   const unified = Object.fromEntries(
     ids.map((id) => [
       id,
@@ -39,16 +43,36 @@ function measure(otherWorkspaces: number, index: number) {
     ])
   )
   let fileVisits = 0
-  const openFiles = new Proxy(
-    ids.map((id) => ({ id: `${id}/a.md`, worktreeId: id })),
-    {
-      get(target, key, receiver) {
-        if (typeof key === 'string' && /^\d+$/.test(key)) {
-          fileVisits++
+  const openFiles: OpenFile[] = ids.map((id) => ({
+    get id() {
+      fileVisits++
+      return `${id}/a.md`
+    },
+    filePath: `/${id}/a.md`,
+    relativePath: 'a.md',
+    worktreeId: id,
+    language: 'markdown',
+    isDirty: false,
+    mode: 'edit'
+  }))
+  const browserTabsByWorktree: Record<string, BrowserWorkspace[]> = Object.fromEntries(
+    ids.map((id) => [
+      id,
+      [
+        {
+          id: `${id}-web`,
+          worktreeId: id,
+          url: 'about:blank',
+          title: 'Blank',
+          loading: false,
+          faviconUrl: null,
+          canGoBack: false,
+          canGoForward: false,
+          loadError: null,
+          createdAt: 0
         }
-        return Reflect.get(target, key, receiver)
-      }
-    }
+      ]
+    ])
   )
   useAppStore.setState({
     activeView: 'terminal',
@@ -68,13 +92,11 @@ function measure(otherWorkspaces: number, index: number) {
       ])
     ),
     activeGroupIdByWorktree: Object.fromEntries(ids.map((id) => [id, `${id}-group`])),
-    browserTabsByWorktree: Object.fromEntries(
-      ids.map((id) => [id, [{ id: `${id}-web`, worktreeId: id, activePageId: null }]])
-    ) as never,
-    openFiles: openFiles as never
+    browserTabsByWorktree,
+    openFiles
   })
   // Tab rendering builds the shared id index; the shortcut itself must not walk the list.
-  openFileIndex(openFiles as never)
+  openFileIndex(openFiles)
   fileVisits = 0
   const activateTab = useAppStore.getState().activateTab
   let activations = 0
@@ -97,7 +119,8 @@ it.each([
   (index, expected) => {
     const small = measure(10, index)
     const large = measure(100, index)
-    expect(small).toEqual({ activations: 1, fileVisits: 0, active: expected })
+    expect(small).toMatchObject({ activations: 1, active: expected })
+    expect(small.fileVisits).toBeLessThanOrEqual(1)
     expect(large).toEqual(small)
   }
 )
