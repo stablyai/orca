@@ -22,7 +22,8 @@ export function recordWorkspaceTabSwitch(
   const to = { kind: 'workspace-tab' as const, worktreeId, tabId: toTabId }
   store.setState((s) => {
     if (s.worktreeNavHistory[s.worktreeNavHistoryIndex] !== worktreeId) {
-      return appendHistoryEntry(s, to)
+      // Why: after an unrecorded tab close the cursor may sit on another tab; keep the one left as a step.
+      return appendHistoryEntry(appendHistoryEntry(s, from), to)
     }
     // Why: the plain workspace entry would reopen on whichever tab is active then, not the one left.
     const history = s.worktreeNavHistory.slice()
