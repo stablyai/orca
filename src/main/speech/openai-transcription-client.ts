@@ -1,6 +1,8 @@
 import { getMainHttpClient } from '../network/http-client'
 import { resampleToRate } from './stt-audio-resample'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
+import { encodePcm16Wav } from './cloud-transcription-wav'
+import { transcribeWithGemini } from './gemini-transcription-client'
 import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE,
   MAX_CLOUD_TRANSCRIPTION_SECONDS,
@@ -28,42 +30,6 @@ export function sanitizeOpenAiTranscriptionErrorMessage(message: string, apiKey 
     .trim()
 
   return sanitized || 'Transcription request failed'
-}
-
-function writePcm16Samples(view: DataView, samples: Float32Array, offset: number): void {
-  for (let i = 0; i < samples.length; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]))
-    const value = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff
-    view.setInt16(offset + i * 2, Math.round(value), true)
-  }
-}
-
-function encodePcm16Wav(chunks: Float32Array[], sampleRate: number): Buffer<ArrayBuffer> {
-  const dataBytes = chunks.reduce((sum, chunk) => sum + chunk.length, 0) * 2
-  const buffer = Buffer.alloc(44 + dataBytes)
-
-  buffer.write('RIFF', 0)
-  buffer.writeUInt32LE(36 + dataBytes, 4)
-  buffer.write('WAVE', 8)
-  buffer.write('fmt ', 12)
-  buffer.writeUInt32LE(16, 16)
-  buffer.writeUInt16LE(1, 20)
-  buffer.writeUInt16LE(1, 22)
-  buffer.writeUInt32LE(sampleRate, 24)
-  buffer.writeUInt32LE(sampleRate * 2, 28)
-  buffer.writeUInt16LE(2, 32)
-  buffer.writeUInt16LE(16, 34)
-  buffer.write('data', 36)
-  buffer.writeUInt32LE(dataBytes, 40)
-
-  const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
-  let offset = 44
-  for (const samples of chunks) {
-    writePcm16Samples(view, samples, offset)
-    offset += samples.length * 2
-  }
-
-  return buffer
 }
 
 /** The one request both transcription and the key check send; the main HTTP client follows the app's proxy. */
@@ -135,19 +101,12 @@ export class OpenAiTranscriptionSession {
     const target = await this.readTarget()
     const chunks = this.chunks
     this.chunks = []
-    const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
-    // No response_format: JSON is the default everywhere, and not every provider accepts the field.
-    const form = new FormData()
-    form.append('model', target.model)
-    if (this.language) {
-      form.append(languageField(target.model), this.language)
-    }
-    // A named WAV blob satisfies multipart uploads without temporary files.
-    form.append('file', new Blob([wav], { type: 'audio/wav' }), 'dictation.wav')
-
     const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
+    const signal = AbortSignal.any([this.abortController.signal, timeout])
     try {
-      return await upload(target, form, AbortSignal.any([this.abortController.signal, timeout]))
+      return target.protocol === 'gemini'
+        ? await transcribeWithGemini(target, chunks, this.language, signal)
+        : await upload(target, openAiTranscriptionForm(target.model, chunks, this.language), signal)
     } catch (error) {
       if (timeout.aborted && !this.abortController.signal.aborted) {
         throw new Error(
@@ -157,6 +116,23 @@ export class OpenAiTranscriptionSession {
       throw error
     }
   }
+}
+
+function openAiTranscriptionForm(
+  model: string,
+  chunks: Float32Array[],
+  language: string | undefined
+): FormData {
+  // No response_format: JSON is the default everywhere, and not every provider accepts the field.
+  const form = new FormData()
+  form.append('model', model)
+  if (language) {
+    form.append(languageField(model), language)
+  }
+  // A named WAV blob satisfies multipart uploads without temporary files.
+  const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
+  form.append('file', new Blob([wav], { type: 'audio/wav' }), 'dictation.wav')
+  return form
 }
 
 async function upload(

@@ -1,4 +1,11 @@
 import { saveOpenAiSpeechApiKey } from './openai-api-key-store'
+import { saveGeminiSpeechApiKey } from './gemini-speech-api-key-store'
+import {
+  GEMINI_MODELS_URL,
+  readGeminiErrorMessage,
+  requestGemini,
+  type GeminiResponse
+} from './gemini-transcription-client'
 import { OPENAI_TRANSCRIPTION_URL } from './cloud-transcription-target'
 import {
   resolveOpenAiCompatibleSpeechProviderInput,
@@ -13,6 +20,7 @@ import {
 } from './openai-transcription-client'
 
 const KEY_CHECK_TIMEOUT_MS = 10_000
+const GEMINI_KEY_CHECK_MODEL = 'gemini-3.5-transcribe'
 
 /** Refuses keys OpenAI rejects for transcription; offline or other failures still save, as before. */
 export async function saveVerifiedOpenAiSpeechApiKey(apiKey: string): Promise<void> {
@@ -31,6 +39,34 @@ export async function saveVerifiedOpenAiCompatibleSpeechProvider(
   const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
   await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
   await saveOpenAiCompatibleSpeechProvider(provider)
+}
+
+/** Looks the transcription model up with the key; Google refuses a bad key with 400, 401 or 403. */
+export async function saveVerifiedGeminiSpeechApiKey(apiKey: string): Promise<void> {
+  const trimmed = apiKey.trim()
+  if (trimmed) {
+    await rejectUnauthorizedGeminiKey(trimmed)
+  }
+  await saveGeminiSpeechApiKey(apiKey)
+}
+
+async function rejectUnauthorizedGeminiKey(apiKey: string): Promise<void> {
+  let response: Response
+  try {
+    response = await requestGemini(
+      `${GEMINI_MODELS_URL}/${GEMINI_KEY_CHECK_MODEL}`,
+      apiKey,
+      AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS)
+    )
+  } catch {
+    return
+  }
+  if (![400, 401, 403].includes(response.status)) {
+    void response.body?.cancel().catch(() => undefined)
+    return
+  }
+  const data: GeminiResponse = await response.json().catch(() => ({}))
+  throw new Error(readGeminiErrorMessage(data, apiKey) ?? 'Gemini rejected this API key.')
 }
 
 async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<void> {

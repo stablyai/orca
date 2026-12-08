@@ -9,6 +9,11 @@ import { useAppStore } from '@/store/index'
 import { OpenAiTranscriptionKeyDialog } from './OpenAiTranscriptionKeyDialog'
 import { OpenAiCompatibleProviderDialog } from './OpenAiCompatibleProviderDialog'
 import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
+import { useGeminiTranscriptionKey } from './use-gemini-transcription-key'
+import {
+  GeminiTranscriptionKeyDialog,
+  GeminiTranscriptionKeyRow
+} from './GeminiTranscriptionKeySettings'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
@@ -137,6 +142,11 @@ export function VoicePane({
   }
 
   const selectedModel = catalog.find((m) => m.id === voiceSettings.sttModel)
+  const gemini = useGeminiTranscriptionKey({
+    selectedProvider: selectedModel?.provider,
+    updateVoiceSettings,
+    refreshModelStates
+  })
 
   const compatibleModel = catalog.find((m) => m.provider === 'openai-compatible')
   const compatibleConfigured =
@@ -155,8 +165,11 @@ export function VoicePane({
   }
 
   const openCloudSetup = (modelId: string): void => {
-    if (catalog.find((m) => m.id === modelId)?.provider === 'openai-compatible') {
+    const provider = catalog.find((m) => m.id === modelId)?.provider
+    if (provider === 'openai-compatible') {
       openCompatibleDialog(modelId)
+    } else if (provider === 'gemini') {
+      gemini.open(modelId)
     } else {
       openOpenAiDialog(modelId)
     }
@@ -319,6 +332,7 @@ export function VoicePane({
                   />
                 </>
               ) : null}
+              <GeminiTranscriptionKeyRow gemini={gemini} />
               {compatibleConfigured ? (
                 <OpenAiTranscriptionSettingsRow
                   variant="compatible"
@@ -368,6 +382,8 @@ export function VoicePane({
         onOpenChange={setCompatibleDialogOpen}
         onSaved={handleCompatibleSaved}
       />
+
+      <GeminiTranscriptionKeyDialog gemini={gemini} />
 
       <OpenAiTranscriptionKeyDialog
         open={openAiDialogOpen}
