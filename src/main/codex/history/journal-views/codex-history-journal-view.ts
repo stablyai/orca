@@ -16,6 +16,7 @@ import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal
 import { isSubagentBlock } from '../../../../shared/native-chat/native-chat-types'
 import { normalizeSubagentState } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { helperView } from './codex-history-helper-view'
+import { isUnfinishedImportedTurn } from './codex-history-item-keys'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
@@ -43,6 +44,8 @@ export type CodexHistoryJournalView = {
   hasRows: boolean
   /** Proven transcript origin, independent of subsequently imported provider identities. */
   importedAt: number | null
+  /** Original rollout turns whose import captured a start but no end. */
+  unfinishedImports?: ReadonlySet<string>
   covered?: ReadonlySet<string>
   /** Settled turns are told by Codex's order, not the journal's (a helper's rows are in arrival order). */
   newestOpen?: boolean
@@ -77,6 +80,7 @@ export async function readCodexHistoryJournalView(
     const nativePromptKeys = new Set<string>()
     const lifecycles = new Set<string>()
     const assistants = new Set<string>()
+    const unfinishedImports = new Set<string>()
     /** Running tool rows' turn rows (a command's own key names its item, its scope its turn). */
     const openScopes = new Set<string>()
     const refreshTurns = new Set<string>()
@@ -173,6 +177,9 @@ export async function readCodexHistoryJournalView(
             }
             if (body.kind === 'turn') {
               turnOfRow.set(itemId, turnId)
+              if (isUnfinishedImportedTurn(threadId, itemId, body)) {
+                unfinishedImports.add(turnId)
+              }
             }
             const turn = readAgentJournalTurn(body)
             if (turn && turn.state !== 'running' && turn.state !== 'unverifiable') {
@@ -255,6 +262,7 @@ export async function readCodexHistoryJournalView(
       latestPosition,
       hasRows,
       importedAt,
+      unfinishedImports: importedAt === null ? undefined : unfinishedImports,
       unresolvedOrigin: (hasLegacy || rawOrigin !== null) && importedAt === null && !copy
     }
   })
@@ -296,6 +304,8 @@ export function sameCodexHistoryJournalView(
     JSON.stringify([...(a.unresolvedIds ?? [])]) === JSON.stringify([...(b.unresolvedIds ?? [])]) &&
     a.unresolvedOrigin === b.unresolvedOrigin &&
     a.importedAt === b.importedAt &&
+    JSON.stringify([...(a.unfinishedImports ?? [])]) ===
+      JSON.stringify([...(b.unfinishedImports ?? [])]) &&
     a.hasRows === b.hasRows &&
     a.latest === b.latest &&
     JSON.stringify(a.latestPosition) === JSON.stringify(b.latestPosition) &&

@@ -22,7 +22,7 @@ import type { CodexSubagentExecutions } from '../background-work/codex-subagent-
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
-import { openCodexThread } from '../threads/codex-structured-thread-open'
+import { openCodexThread, hasUnfinishedImport } from '../threads/codex-structured-thread-open'
 import { codexOpenCatchUps } from '../threads/codex-structured-thread-catch-up'
 import { withCodexSkillRootsThreadConfig } from '../launch/codex-structured-skill-roots'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
@@ -122,7 +122,8 @@ export async function openCodexStructuredSession(
       { ...threadLaunch, commandEnv },
       // Long rollout/MCP setup relies on the host ceiling and cancellation unless a timeout is supplied.
       deps.requestTimeoutMs ?? null,
-      openInput.signal
+      openInput.signal,
+      (threadId) => hasUnfinishedImport(input.events, threadId, openInput.signal)
     ),
     openInput.signal
   )

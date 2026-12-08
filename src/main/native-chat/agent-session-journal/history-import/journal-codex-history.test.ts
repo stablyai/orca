@@ -5,7 +5,11 @@ import { codexCommandPresentation } from '../../../codex/history/rollouts/codex-
 import { codexRolloutItem } from '../../../codex/history/rollouts/codex-rollout-item-projection'
 import { projectCodexHistoryItem } from '../../../codex/history/journal-views/codex-history-projection'
 import { recordedCodexRollout } from '../../../codex/__fixtures__/codex-rollout-recordings'
-import { chat } from '../../../codex/structured/threads/codex-thread-catch-up-contract-test-fixture'
+import { hasUnfinishedImport } from '../../../codex/structured/threads/codex-structured-thread-open'
+import {
+  chat,
+  turn
+} from '../../../codex/structured/threads/codex-thread-catch-up-contract-test-fixture'
 import { projectStructuredItemsToNativeChat } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { nativeChatToolLineLabel } from '../../../../shared/native-chat/tools/native-chat-tool-line-label'
 import { nativeChatToolRunOutcome } from '../../../../shared/native-chat/tools/native-chat-tool-run-outcome'
@@ -45,6 +49,99 @@ function request(filePath: string) {
     }
   }
 }
+
+it.each([
+  ['completed', false, 'success'],
+  ['completed', true, 'success'],
+  ['interrupted', true, 'cancellation']
+] as const)(
+  'finishes a mid-turn import in the same journal (%s, final already saved: %s)',
+  async (status, finalSaved, outcome) => {
+    const startedAt = 1_700_000_100
+    const c = await chat({ now: startedAt * 1000 + 500 }, CHILD)
+    const items = [
+      { type: 'userMessage', id: 'prompt', content: [{ type: 'text', text: 'question' }] },
+      { type: 'agentMessage', id: 'progress', phase: 'commentary', text: 'working' },
+      { type: 'agentMessage', id: 'final', phase: 'final_answer', text: 'finished' }
+    ]
+    const records = [
+      { type: 'session_meta', payload: { id: CHILD, history_mode: 'paginated' } },
+      {
+        type: 'event_msg',
+        payload: { type: 'task_started', turn_id: 'turn-1', started_at: startedAt }
+      },
+      ...items.slice(0, finalSaved ? 3 : 2).map((item) => ({
+        type: 'event_msg',
+        payload: {
+          type: 'item_completed',
+          thread_id: CHILD,
+          turn_id: 'turn-1',
+          item:
+            item.type === 'userMessage'
+              ? { ...item, type: 'UserMessage' }
+              : { ...item, type: 'AgentMessage', content: [{ type: 'Text', text: item.text }] }
+        }
+      }))
+    ]
+    const filePath = join(root, `rollout-2026-10-27T00-00-00-${CHILD}.jsonl`)
+    await writeFile(
+      filePath,
+      records
+        .map((row, ordinal) =>
+          JSON.stringify({
+            ...row,
+            ordinal,
+            timestamp: new Date(startedAt * 1000 + ordinal).toISOString()
+          })
+        )
+        .join('\n')
+    )
+    const result = await importLegacyTranscriptIntoJournal({
+      ...request(filePath),
+      journal: c.journal,
+      fence: 1
+    })
+    expect(result.ok).toBe(true)
+    const originalTurn = (await readTestJournalItems(c.journal)).find(
+      (row) => row.body.kind === 'turn'
+    )!
+    const completed = { ...turn(1), status, items }
+    const turns = [turn(0), completed, turn(2)]
+    await c.reopen()
+    const signal = new AbortController().signal
+    await c.open([{ ...completed, status: 'inProgress', items: items.slice(0, 2) }])
+    expect(await hasUnfinishedImport(c.deferred.sink, CHILD, signal)).toBe(true)
+    await c.open(turns, { returnedTurns: [completed] })
+    const rows = await readTestJournalItems(c.journal)
+    expect((await c.texts()).filter((line) => !line.startsWith('('))).toEqual([
+      'user:question',
+      'assistant:working',
+      'assistant:finished',
+      'user:ask 2',
+      'assistant:answer 2'
+    ])
+    expect(
+      rows.filter((row) => row.body.kind === 'turn' && row.body.turnId === 'turn-1')
+    ).toMatchObject([
+      {
+        itemId: originalTurn.itemId,
+        body: { outcome, completedAt: (startedAt + 50) * 1000 }
+      }
+    ])
+    expect(
+      rows.filter(
+        (row) =>
+          row.turnScope?.kind === 'turn' &&
+          row.turnScope.turnItemId === originalTurn.itemId &&
+          row.body.kind === 'message'
+      )
+    ).toHaveLength(3)
+    await c.reopen()
+    expect(await hasUnfinishedImport(c.deferred.sink, CHILD, signal)).toBe(false)
+    await c.open(turns)
+    expect(await readTestJournalItems(c.journal)).toEqual(rows)
+  }
+)
 
 it.each(['active', 'archive', 'compressed'] as const)(
   'imports %s ancestor prefixes oldest first and excludes later turns',
