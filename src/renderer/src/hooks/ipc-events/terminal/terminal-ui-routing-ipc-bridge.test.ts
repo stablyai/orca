@@ -9,7 +9,12 @@ import {
 } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
 import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
 import { localStructuredSessionVersionByWorktree } from '@/runtime/local-structured-session-tabs-sync/inventory-generation-fence'
-import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import {
+  peekWebSessionFocusIntent,
+  resolveWebSessionVisibleTabId
+} from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
+import { FRAME_CHAT_FOCUS_INTENT_TTL_MS } from '@/store/slices/tabs/frame-chat-focus-selection'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -337,5 +342,32 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-owned layout frames', () => {
     await frameLists(['side', 'new-home'])
     expect(shown()).toBe('new-home')
     expect(useAppStore.getState()).toMatchObject(homeShown)
+    expect(
+      peekWebSessionFocusIntent({ environmentId: LOCAL_STRUCTURED_SESSION_OWNER }, HOME)
+    ).toBeNull()
+  })
+
+  it('expires an unfulfilled focus intent after its short bound so it cannot fire later', async () => {
+    let now = 1_000_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      useAppStore.setState(homeShown)
+      await frameLists(['side'])
+      pick('side')
+
+      focusInPlace('new-home')
+      expect(
+        peekWebSessionFocusIntent({ environmentId: LOCAL_STRUCTURED_SESSION_OWNER }, HOME)
+      ).not.toBeNull()
+
+      now += FRAME_CHAT_FOCUS_INTENT_TTL_MS + 1
+      await frameLists(['side', 'new-home'])
+      expect(shown()).toBe('side')
+      expect(
+        peekWebSessionFocusIntent({ environmentId: LOCAL_STRUCTURED_SESSION_OWNER }, HOME)
+      ).toBeNull()
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 })

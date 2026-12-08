@@ -10,7 +10,11 @@ import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverEditorFileId, serverEditorViewFile } from './server-layout-editor-ids'
-import { reownedDiffEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import {
+  ownedEditorFileId,
+  parseOwnedEditorFileId,
+  reownedDiffEditorFileId
+} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import {
   areDesktopOwnBrowserEntries,
   isDesktopOwnBrowserTab,
@@ -33,6 +37,7 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'movePaneToNewTab',
   'setDefaultTabsApplied',
   'openEditorTab',
+  'clearEditorFileUntitled',
   'openBrowserTab',
   'openBrowserPage',
   'closeBrowserPage',
@@ -117,6 +122,15 @@ export function serverLayoutApplyFor(
   if (command.type === 'openEditorTab') {
     // A new tab has no server id yet: editor tab ids are kept, so the proposed one is the server's.
     return { route, command: serverEditorOpen(worktreeId, command) }
+  }
+  if (command.type === 'clearEditorFileUntitled') {
+    // Translate desktop's server-owned file id to the server's own (unowned) file id.
+    const parsed = parseOwnedEditorFileId(command.fileId)
+    const fileId =
+      parsed && parsed.worktreeId === worktreeId && parsed.runtimeKey === environmentId
+        ? ownedEditorFileId(parsed.filePath, worktreeId, undefined)
+        : command.fileId
+    return { route, command: { ...command, fileId } }
   }
   if (command.type === 'closeTabs') {
     // A tab the server's frames never held is this desktop's alone to close.

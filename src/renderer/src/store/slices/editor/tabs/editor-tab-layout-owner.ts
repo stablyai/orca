@@ -1,5 +1,6 @@
 // Layout-owner editor opens/closes/promotions/moves/renames reach main before drawing (editor-tab-*-through-layout-owner, restored-editor-move-through-layout-owner).
 
+import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { LayoutEditorFile } from '../../../../../../shared/workspace-layout/workspace-layout-model'
 import type { AppState } from '../../../types'
@@ -35,8 +36,10 @@ export function restorableEditorFile(file: OpenFile): LayoutEditorFile {
     ...(file.externalSshTargetId ? { externalSshTargetId: file.externalSshTargetId } : {}),
     ...(file.readOnly === true ? { readOnly: true } : {}),
     ...(file.readOnly === true && file.liveTail === true ? { liveTail: true } : {}),
-    ...(file.isUntitled === true ? { isUntitled: true } : {}),
-    ...(file.isUntitled === true && file.deleteUntouchedOnClose !== undefined
+    ...(ORCA_LAYOUT_OWNER_IS_MAIN && file.isUntitled === true ? { isUntitled: true } : {}),
+    ...(ORCA_LAYOUT_OWNER_IS_MAIN &&
+    file.isUntitled === true &&
+    file.deleteUntouchedOnClose !== undefined
       ? { deleteUntouchedOnClose: file.deleteUntouchedOnClose }
       : {})
   }
