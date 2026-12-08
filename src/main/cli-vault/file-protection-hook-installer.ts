@@ -100,6 +100,30 @@ async function restoreRegistryLocked(
   }
 }
 
+async function restoreHooksBundleSafely(
+  hooksJsonPath: string,
+  previousBundle: unknown
+): Promise<void> {
+  await inCredentialFileOrder(hooksJsonPath, async () => {
+    const release = await acquireRegistryLockWithRetry(`${hooksJsonPath}.lock`).catch(() => null)
+    try {
+      const { config: currentConfig, raw: currentRaw } = readHooksJsonWithRaw(hooksJsonPath)
+      if (!currentConfig) {
+        return
+      }
+      const restored: Record<string, unknown> = { ...currentConfig }
+      if (previousBundle !== undefined) {
+        restored[ANTIGRAVITY_HOOK_BUNDLE_KEY] = previousBundle
+      } else {
+        delete restored[ANTIGRAVITY_HOOK_BUNDLE_KEY]
+      }
+      await writeHooksJsonAsync(hooksJsonPath, restored, { expectedRaw: currentRaw })
+    } finally {
+      await release?.()
+    }
+  }).catch(() => {})
+}
+
 async function buildNextProfilesRegistry(
   settingsPath: string,
   softScrubEnabled: boolean,
@@ -210,11 +234,11 @@ export async function syncFileProtectionHooks(
           try {
             await writePrivateSecretStoreFile(registryPath, nextRegistry.raw)
           } catch (error) {
-            await (
-              expectedRaw !== null
-                ? writeHooksJsonAsync(hooksJsonPath, existingConfig, { serialized: expectedRaw })
-                : fs.rm(hooksJsonPath, { force: true })
-            ).catch(() => {})
+            await restoreRegistryLocked(registryPath, previousRegistry)
+            await restoreHooksBundleSafely(
+              hooksJsonPath,
+              existingConfig[ANTIGRAVITY_HOOK_BUNDLE_KEY]
+            )
             throw error
           }
         }
