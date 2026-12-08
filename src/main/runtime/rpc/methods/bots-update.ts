@@ -32,9 +32,9 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   const bot = await context.runtime.bots.update(params.botId, (current) => {
-    // Taking GitHub off and on again drops the bot's chosen repositories, and so widens them; checked on
-    // the bot as saved, in the host's update queue, so it can't race the owner choosing them.
-    if (params.updates.github !== undefined && current.github?.repos) {
+    // Only taking GitHub off drops the bot's chosen repositories (an org write keeps them), so a reconnect
+    // would widen them; checked on the bot as saved, in the host's update queue, so it can't race the owner.
+    if (params.updates.github === null && current.github?.repos) {
       ownerDevicesOnly(context, GITHUB_CHOICE_OWNER_ONLY)
     }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)

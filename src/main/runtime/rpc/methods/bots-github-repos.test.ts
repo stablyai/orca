@@ -26,7 +26,11 @@ function host(caller: Pick<RpcContext, 'caller' | 'callerScope'>, listed?: Bot) 
       getConnectorCloud: () => null
     }
   } as unknown as RpcContext
-  return { context, repos: () => bot.github?.repos?.map((repo) => repo.fullName) ?? null }
+  return {
+    context,
+    repos: () => bot.github?.repos?.map((repo) => repo.fullName) ?? null,
+    removedOrgs: () => bot.github?.removedInstallationIds
+  }
 }
 
 const setRepos = BOT_GITHUB_METHODS.find((method) => method.name === 'bots.github.setRepos')!
@@ -58,6 +62,30 @@ describe("a bot's chosen GitHub repositories", () => {
 
     const owner = host(OWNER)
     await setRepos.handler({ botId: 'bot-1', repos: null }, owner.context)
+    expect(owner.repos()).toBeNull()
+  })
+
+  it('lets a teammate change its GitHub orgs, which keeps the choice, but only its owner take GitHub off', async () => {
+    const shared = host(TEAMMATE)
+    await updateBot(
+      { botId: 'bot-1', updates: { github: { removedInstallationIds: ['7'] } } },
+      shared.context
+    )
+    expect(shared.removedOrgs()).toEqual(['7'])
+    expect(shared.repos()).toEqual(['acme/web'])
+    await expect(
+      updateBot({ botId: 'bot-1', updates: { github: null } }, shared.context)
+    ).rejects.toThrow()
+    expect(shared.repos()).toEqual(['acme/web'])
+
+    const owner = host(OWNER)
+    await updateBot(
+      { botId: 'bot-1', updates: { github: { removedInstallationIds: ['7'] } } },
+      owner.context
+    )
+    expect(owner.removedOrgs()).toEqual(['7'])
+    expect(owner.repos()).toEqual(['acme/web'])
+    await updateBot({ botId: 'bot-1', updates: { github: null } }, owner.context)
     expect(owner.repos()).toBeNull()
   })
 
