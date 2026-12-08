@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
@@ -36,6 +37,8 @@ export const runtimeEnvironmentsApi = {
     ipcRenderer.invoke('runtimeEnvironments:desktopCreatedChatIds'),
   getStatusSnapshots: (): Promise<RuntimeHostStatusSnapshot[]> =>
     ipcRenderer.invoke('runtimeEnvironments:getStatusSnapshots'),
+  listRelayedWslHosts: (): Promise<RelayedWslHostMachine[]> =>
+    ipcRenderer.invoke('runtimeEnvironments:listRelayedWslHosts'),
   onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

@@ -270,11 +270,11 @@ export class MetadataLineageOperations {
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
-  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): void {
+  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
     const state = this[metadataLineageOperationsContext].runtime.state
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
-      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId)
+      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
     const canonicalChanged = migrateWorktreeMetadataLocator(
       state,
       target.id,
@@ -331,11 +331,11 @@ export function ownsRawIdBucket(
 export function removeWorkspaceLineageForRemovedFolder(
   owner: MetadataLineageOperations,
   folderWorkspaceId: string
-): WorkspaceKey[] {
+): void {
   const folderKey = folderWorkspaceKey(folderWorkspaceId)
   // A cross-store record moves or drops with its child only.
   delete owner[metadataLineageOperationsContext].runtime.state.crossStoreLineageByChildKey?.[
     folderKey
   ]
-  return owner.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)
+  owner.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)
 }

@@ -1,4 +1,4 @@
-import { botSharePersonName } from '../../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
 import type { WebSocket } from 'ws'
 import type { TerminalStreamFrame } from '../../../../shared/terminal/stream/terminal-stream-protocol'
@@ -45,6 +45,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     }
     this.lastClientRequestAt = Date.now()
     const connectionId = this.mobileSocketWiring?.getConnectionId(ws)
+    // A paired client's relayed channel goes to its own host link, never to a stream here.
+    if (connectionId && this.mobileDesktopRelay?.binaryLanes.route(connectionId, bytes)) {
+      return
+    }
     const routed =
       connectionId !== undefined &&
       this.binaryChannels.route(connectionId, bytes, (channelConnectionId, payload) =>
@@ -173,7 +177,7 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
         // Off, no teammate's device signs in or acts; its row stays stored.
         (grant) => teamSharingOn() && botSharedWithAccount(this.runtime.bots.list(), grant),
         (grant) =>
-          botSharePersonName(
+          botShareGivenName(
             this.runtime.bots.list().find((bot) => bot.id === grant.botId) ?? {},
             grant.accountId
           )

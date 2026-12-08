@@ -223,6 +223,24 @@ export function setWslHostPendingStop(
   writeWslHostDeployment(userDataPath, environmentId, pendingStop ? { ...rest, pendingStop } : rest)
 }
 
+/** #49559: on (the default) drops the key; only an opt-out is stored. */
+export function setWslHostConnectOnLaunch(
+  userDataPath: string,
+  environmentId: string,
+  enabled: boolean
+): void {
+  const record = findWslHostDeployment(userDataPath, environmentId)
+  if (!record) {
+    throw new RuntimeEnvironmentStoreError('invalid_argument', 'This server is not a WSL host.')
+  }
+  const { connectOnLaunch: _previous, ...rest } = record
+  writeWslHostDeployment(
+    userDataPath,
+    environmentId,
+    enabled ? rest : { ...rest, connectOnLaunch: false }
+  )
+}
+
 /** Environment first: a crash between the writes leaves an ownerless record, never a bare server. */
 export function removeWslHostEnvironment(userDataPath: string, environmentId: string): void {
   const store = readPersistedEnvironmentStore(userDataPath)

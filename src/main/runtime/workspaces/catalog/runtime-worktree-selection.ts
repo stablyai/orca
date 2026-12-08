@@ -7,9 +7,8 @@ import {
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 
 export function worktreeRemovalTargetHost(
   target: RuntimeWorktreeRemovalTarget,
@@ -44,12 +43,14 @@ export type RemoveManagedWorktreeOptions = {
   /** Waives a FAILED archive hook (#19334). Never implied by `force`, never by `runHooks`. */
   allowFailedArchiveHook?: boolean
   hostId?: string
-  /** The guard resolved this target on the same host before admitting removal. */
+  /** Target already resolved on the same host before queuing or entering removal. */
   resolvedTarget?: RuntimeWorktreeRemovalTarget
   /** Reply with the finished delete's result; otherwise a background delete replies on acceptance. */
   waitForBackgroundRemoval?: boolean
   /** Archive marks the row after every refusal, before Git deletes the checkout; purge then keeps it. */
   archive?: { markArchived: (worktree: GitWorktreeInfo) => Promise<void> }
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -61,6 +62,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'allowFailedArchiveHook'
     | 'deleteBranch'
     | 'archive'
+    | 'requireMissingCheckout'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -74,7 +76,8 @@ export function getRuntimeWorktreeRemovalOptionsKey(
       : options.deleteBranch
         ? 'delete-branch'
         : 'keep-branch'
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}`
+  const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }

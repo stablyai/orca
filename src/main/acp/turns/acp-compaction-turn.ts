@@ -88,10 +88,11 @@ export function absorbAcpCompactionFrame(
   if (!compaction) {
     return false
   }
-  if (dialect.compactionUsageIsStale && update?.sessionUpdate === 'usage_update') {
-    return true
-  }
-  if (extension?.usage?.used || update?.sessionUpdate === 'usage_update') {
+  if (dialect.compactionUsageIsStale) {
+    if (update?.sessionUpdate === 'usage_update') {
+      return true
+    }
+  } else if (extension?.usage?.used || update?.sessionUpdate === 'usage_update') {
     compaction.usageReported = true
   }
   const failure = extension?.failure ?? extension?.end
@@ -127,11 +128,11 @@ export function acpCompactionEnd(
   const { compaction, turn, stopReason } = input
   // The host's command turn has no provider key.
   const join = { thread: input.thread }
-  const end = (outcome: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
+  const end = (outcome?: 'success' | 'failure' | 'cancellation'): ProviderTimelineEvent => ({
     type: 'turn.end',
     at: input.at,
-    state: outcome === 'cancellation' ? 'interrupted' : 'completed',
-    outcome,
+    state: outcome === 'cancellation' || outcome === undefined ? 'interrupted' : 'completed',
+    ...(outcome === undefined ? {} : { outcome }),
     ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs })
   })
   const reply =
@@ -174,7 +175,7 @@ export function acpCompactionEnd(
     failed: detail ? { detail } : {}
   })
   if (verdict.outcome === 'cancellation') {
-    return [end('cancellation')]
+    return [end(input.cancel === 'close' ? undefined : 'cancellation')]
   }
   const failure = verdict.failure
   const tokens = input.dialect.compactionReplyTokens?.(compaction.reply)

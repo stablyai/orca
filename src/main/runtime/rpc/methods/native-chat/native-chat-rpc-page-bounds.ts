@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/native-chat/native-chat-types'
 import { agentSessionHostStatusBody } from '../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { NativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 
 function oversizedRow(message: NativeChatMessage): NativeChatMessage {
@@ -39,10 +40,16 @@ function rowGroups(messages: readonly NativeChatMessage[]): NativeChatMessage[][
   return groups
 }
 
+/** Outside mobile stream frames only OpenCode's database pages are bounded; JSONL tails are windowed by row count. */
+export function openCodeHistoryBudget(agent: NativeChatTranscriptAgent | null): number | undefined {
+  return agent === 'opencode' ? HISTORY_PAGE_CONTENT_BUDGET_BYTES : undefined
+}
+
 export function boundNativeChatRpcPageByBytes(
   messages: readonly NativeChatMessage[],
   hasMore: boolean,
-  beforeOffset: number
+  beforeOffset: number,
+  budgetBytes: number
 ): { messages: NativeChatMessage[]; hasMore: boolean; beforeOffset: number } {
   const groups = rowGroups(messages)
   const kept: NativeChatMessage[][] = []
@@ -50,12 +57,11 @@ export function boundNativeChatRpcPageByBytes(
   let retained = 0
   for (const group of groups.toReversed()) {
     const size = groupBytes(group)
-    if (kept.length === 0 && size > HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
-      kept.push([oversizedRow(group[0])])
-      retained += group.length
-      break
-    }
-    if (bytes + size > HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
+    if (bytes + size > budgetBytes) {
+      if (kept.length === 0) {
+        kept.push([oversizedRow(group[0])])
+        retained += group.length
+      }
       break
     }
     kept.push(group)
@@ -64,7 +70,8 @@ export function boundNativeChatRpcPageByBytes(
   }
   const selected = kept.toReversed().flat()
   const dropped = retained < messages.length
-  const cursor = selected[0]?.transcriptOffset
+  // Database readers set transcriptOffset; JSONL readers set transcriptOrder only as the record's byte start.
+  const cursor = selected[0]?.transcriptOffset ?? selected[0]?.transcriptOrder
   // A legacy projection has no row cursor: explicitly omit the page rather than skip unseen history.
   if (dropped && cursor === undefined) {
     return { messages: messages.length ? [oversizedRow(messages[0])] : [], hasMore, beforeOffset }
@@ -77,16 +84,17 @@ export function boundNativeChatRpcPageByBytes(
 }
 
 export function nativeChatRpcAppendBatches(
-  messages: readonly NativeChatMessage[]
+  messages: readonly NativeChatMessage[],
+  budgetBytes: number
 ): NativeChatMessage[][] {
   const batches: NativeChatMessage[][] = []
   let batch: NativeChatMessage[] = []
   let bytes = 2
   for (const group of rowGroups(messages)) {
-    const bounded =
-      groupBytes(group) > HISTORY_PAGE_CONTENT_BUDGET_BYTES ? [oversizedRow(group[0])] : group
-    const size = groupBytes(bounded)
-    if (batch.length > 0 && bytes + size > HISTORY_PAGE_CONTENT_BUDGET_BYTES) {
+    const whole = groupBytes(group)
+    const bounded = 2 + whole > budgetBytes ? [oversizedRow(group[0])] : group
+    const size = bounded === group ? whole : groupBytes(bounded)
+    if (batch.length > 0 && bytes + size > budgetBytes) {
       batches.push(batch)
       batch = []
       bytes = 2

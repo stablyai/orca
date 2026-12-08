@@ -1,16 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
+import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import {
   assertParentContainedInRoot,
+  canSafelyOverwriteForRollback,
   copyFileNoFollow,
   filesHaveSameBytes,
-  hashDiskAsGitBlob,
-  isEmptyDirectoryTree,
-  matchesExpectedCheckoutBytes,
   pathStatFingerprint,
-  resolveContainedHostTarget
+  resolveContainedHostTarget,
+  snapshotDirectoryTree,
+  snapshotPolicyFilesForPath
 } from './git-checkpoint-file-identity'
+
+export type ApprovedDirectorySnapshot = {
+  rootIdentity: string
+  treeSnapshot: string
+  policySnapshot: string
+  gitInfoExcludePath?: string | null
+  extraPolicyFiles?: readonly string[]
+}
 
 type EntryLocation = {
   baseDir: string
@@ -19,30 +28,15 @@ type EntryLocation = {
   hostPath: string
   wslDistro?: string | null
   commitOid?: string
+  expectedBlobOid?: string
+  blockingAncestor?: boolean
 }
 
 type BackupEntry =
-  | (EntryLocation & { kind: 'absent'; expectedBlobOid?: string })
-  | (EntryLocation & {
-      kind: 'file'
-      backupPath: string
-      mode: number
-      preFingerprint: string
-      expectedBlobOid?: string
-      blockingAncestor?: boolean
-    })
-  | (EntryLocation & { kind: 'moved'; backupPath: string; expectedBlobOid?: string })
-  | (EntryLocation & {
-      kind: 'symlink'
-      target: string
-      preFingerprint: string
-      expectedBlobOid?: string
-      blockingAncestor?: boolean
-    })
-
-function errorCode(error: unknown): unknown {
-  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-}
+  | (EntryLocation & { kind: 'absent' })
+  | (EntryLocation & { kind: 'file'; backupPath: string; mode: number; preFingerprint: string })
+  | (EntryLocation & { kind: 'moved'; backupPath: string })
+  | (EntryLocation & { kind: 'symlink'; target: string; preFingerprint: string })
 
 /**
  * Byte-for-byte working-tree backup taken right before files are overwritten or cleaned.
@@ -51,19 +45,20 @@ function errorCode(error: unknown): unknown {
 export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
-  private readonly startedAtNs: bigint
   private counter = 0
 
-  private constructor(readonly backupDir: string) {
-    // Round up 1 ms so sub-millisecond filesystem mtimeNs from before create() never compares newer.
-    this.startedAtNs = BigInt(Date.now() + 1) * 1_000_000n
-  }
+  private constructor(
+    readonly backupDir: string,
+    private readonly startedAtNs: bigint
+  ) {}
 
   static async create(parentDir: string, operationId: string): Promise<RawWorkspaceBackup> {
     const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
     const dir = path.join(parentDir, `orca-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
     await mkdir(dir, { recursive: true })
-    return new RawWorkspaceBackup(dir)
+    // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
+    // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
+    return new RawWorkspaceBackup(dir, (await lstat(dir, { bigint: true })).mtimeNs)
   }
 
   /** Record a file/symlink/directory (or blocking ancestor) before `git restore` overwrites it. */
@@ -73,10 +68,14 @@ export class RawWorkspaceBackup {
     wslDistro?: string | null,
     expectedBlobOid?: string,
     commitOid?: string,
-    blockingAncestor = false
+    blockingAncestor = false,
+    approvedDirectories?: ReadonlyMap<string, ApprovedDirectorySnapshot>
   ): Promise<void> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
-    if (!resolved || this.entries.has(resolved.hostPath)) {
+    if (!resolved) {
+      throw new Error(`Unsafe or out-of-workspace path during restore backup: ${relPath}`)
+    }
+    if (this.entries.has(resolved.hostPath)) {
       return
     }
     const { hostBaseDir, hostPath } = resolved
@@ -87,6 +86,10 @@ export class RawWorkspaceBackup {
       hostPath,
       wslDistro,
       ...(commitOid ? { commitOid } : {})
+    }
+    const extra = {
+      ...(expectedBlobOid ? { expectedBlobOid } : {}),
+      ...(blockingAncestor ? { blockingAncestor: true } : {})
     }
     if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath, wslDistro))) {
       this.entries.set(hostPath, {
@@ -100,8 +103,7 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      const code = errorCode(error)
-      if (code === 'ENOTDIR' || code === 'ENOENT') {
+      if (isAbsentFsError(error)) {
         await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       }
       this.entries.set(hostPath, {
@@ -114,18 +116,22 @@ export class RawWorkspaceBackup {
     const preFingerprint = `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
     if (info.isSymbolicLink()) {
       const target = await readlink(hostPath)
-      this.entries.set(hostPath, {
-        ...loc,
-        kind: 'symlink',
-        target,
-        preFingerprint,
-        ...(expectedBlobOid ? { expectedBlobOid } : {}),
-        ...(blockingAncestor ? { blockingAncestor: true } : {})
-      })
+      this.entries.set(hostPath, { ...loc, kind: 'symlink', target, preFingerprint, ...extra })
       return
     }
     if (info.isDirectory()) {
-      const moved = await this.moveOutPath(baseDir, relPath, wslDistro, expectedBlobOid, commitOid)
+      const approved = approvedDirectories?.get(hostPath)
+      if (!approved || approved.rootIdentity !== `${info.dev}:${info.ino}`) {
+        throw new Error(`Refused to replace unverified directory during restore: ${relPath}`)
+      }
+      const moved = await this.moveOutPath(
+        baseDir,
+        relPath,
+        wslDistro,
+        expectedBlobOid,
+        commitOid,
+        approved
+      )
       if (moved !== 'moved') {
         throw new Error(`Could not move directory before restore: ${relPath}`)
       }
@@ -135,14 +141,14 @@ export class RawWorkspaceBackup {
       await assertParentContainedInRoot(hostBaseDir, hostPath)
       const backupPath = path.join(this.backupDir, `blob-${++this.counter}`)
       await copyFileNoFollow(hostPath, backupPath)
+      const mode = Number(info.mode & 0o7777n)
       this.entries.set(hostPath, {
         ...loc,
         kind: 'file',
         backupPath,
-        mode: Number(info.mode & 0o7777n),
+        mode,
         preFingerprint,
-        ...(expectedBlobOid ? { expectedBlobOid } : {}),
-        ...(blockingAncestor ? { blockingAncestor: true } : {})
+        ...extra
       })
       return
     }
@@ -160,7 +166,7 @@ export class RawWorkspaceBackup {
       current = current ? `${current}/${segments[i]}` : segments[i]!
       const ancestor = resolveContainedHostTarget(baseDir, current, wslDistro)
       if (!ancestor) {
-        continue
+        throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
       try {
         const info = await lstat(ancestor.hostPath)
@@ -181,7 +187,8 @@ export class RawWorkspaceBackup {
     relPath: string,
     wslDistro?: string | null,
     expectedBlobOid?: string,
-    commitOid?: string
+    commitOid?: string,
+    approvedDir?: ApprovedDirectorySnapshot
   ): Promise<'moved' | 'missing' | 'invalid'> {
     const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
     if (!resolved) {
@@ -194,25 +201,57 @@ export class RawWorkspaceBackup {
     } catch {
       return 'missing'
     }
+    if (
+      approvedDir &&
+      (!info.isDirectory() || `${info.dev}:${info.ino}` !== approvedDir.rootIdentity)
+    ) {
+      throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
+    }
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.startedAtNs) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
     }
     await assertParentContainedInRoot(hostBaseDir, hostPath)
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
-    if (!this.entries.has(hostPath)) {
+    const recordMoved = () => {
+      if (this.entries.has(hostPath)) {
+        return
+      }
       this.entries.set(hostPath, {
         baseDir,
         hostBaseDir,
         relPath,
         hostPath,
         wslDistro,
-        ...(commitOid ? { commitOid } : {}),
         kind: 'moved',
         backupPath,
+        ...(commitOid ? { commitOid } : {}),
         ...(expectedBlobOid ? { expectedBlobOid } : {})
       })
     }
+    if (approvedDir) {
+      const { gitInfoExcludePath, extraPolicyFiles } = approvedDir
+      const [movedSnapshot, currentPolicy] = await Promise.all([
+        snapshotDirectoryTree(backupPath),
+        snapshotPolicyFilesForPath(hostBaseDir, relPath, gitInfoExcludePath, extraPolicyFiles)
+      ])
+      if (
+        currentPolicy !== approvedDir.policySnapshot ||
+        !movedSnapshot ||
+        movedSnapshot.hasBareGitRepo ||
+        movedSnapshot.digest !== approvedDir.treeSnapshot
+      ) {
+        const occupied = await lstat(hostPath).then(
+          () => true,
+          () => false
+        )
+        await (occupied
+          ? Promise.resolve(recordMoved())
+          : rename(backupPath, hostPath).catch(recordMoved))
+        throw new Error(`Refused to replace concurrently modified directory: ${relPath}`)
+      }
+    }
+    recordMoved()
     return 'moved'
   }
 
@@ -237,51 +276,12 @@ export class RawWorkspaceBackup {
     }
   }
 
-  private async canSafelyOverwriteForRollback(
-    entry: BackupEntry
-  ): Promise<'overwrite' | 'already-original' | 'conflict'> {
-    const currentFingerprint = await pathStatFingerprint(entry.hostPath)
-    if (entry.kind === 'moved' && !entry.expectedBlobOid) {
-      return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
-    }
-    if ('blockingAncestor' in entry && entry.blockingAncestor) {
-      if (currentFingerprint === entry.preFingerprint) {
-        return 'already-original'
-      }
-      return (await isEmptyDirectoryTree(entry.hostPath)) ? 'overwrite' : 'conflict'
-    }
-    if (
-      (entry.kind === 'file' || entry.kind === 'symlink') &&
-      currentFingerprint === entry.preFingerprint &&
-      (entry.kind !== 'file' || (await filesHaveSameBytes(entry.hostPath, entry.backupPath)))
-    ) {
-      return 'already-original'
-    }
-    if (entry.kind === 'absent' && currentFingerprint === 'absent') {
-      return 'already-original'
-    }
-    if (entry.kind === 'moved' && currentFingerprint === 'absent') {
-      return 'overwrite'
-    }
-    if (!entry.expectedBlobOid) {
-      return 'conflict'
-    }
-    const diskOid = await hashDiskAsGitBlob(entry, entry.expectedBlobOid.length)
-    if (diskOid === entry.expectedBlobOid) {
-      return 'overwrite'
-    }
-    return entry.commitOid &&
-      (await matchesExpectedCheckoutBytes({ ...entry, commitOid: entry.commitOid }))
-      ? 'overwrite'
-      : 'conflict'
-  }
-
   /** Best-effort per-entry rollback (LIFO); enforces workspace containment and byte-exact ownership. */
   async rollback(): Promise<{ failed: number; errors: unknown[] }> {
     const errors: unknown[] = []
     for (const entry of [...this.entries.values()].toReversed()) {
       try {
-        const verdict = await this.canSafelyOverwriteForRollback(entry)
+        const verdict = await canSafelyOverwriteForRollback(entry)
         if (verdict === 'already-original') {
           continue
         }

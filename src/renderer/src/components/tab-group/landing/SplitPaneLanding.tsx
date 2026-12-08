@@ -33,6 +33,8 @@ import {
 import { LandingAgentResults, LandingDefaultAgentItem } from './split-pane-landing-agents'
 import { LandingFileResults } from './split-pane-landing-files'
 import { LandingItemShortcut, landingQueryMatches } from './split-pane-landing-item'
+import { PaneCard } from '../panel/PaneCard'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 
 /** Fills an empty split pane so the user picks what opens there; each action creates into this group. */
 export function SplitPaneLanding({
@@ -199,16 +201,19 @@ export function SplitPaneLanding({
   }
 
   return (
-    <div
-      className="absolute inset-0 flex flex-col bg-background"
-      onKeyDown={(event) => {
-        // cmdk changes selection after the Command key handler, before this event bubbles here.
-        if (
-          movesLandingHighlight(event) &&
-          event.target instanceof Element &&
-          event.target.closest('[data-slot="command"]')
-        ) {
-          recordHighlightMove()
+    <PaneCard
+      className="absolute inset-0"
+      surfaceClassName="bg-background"
+      cardProps={{
+        onKeyDown: (event) => {
+          // cmdk changes selection after the Command key handler, before this event bubbles here.
+          if (
+            movesLandingHighlight(event) &&
+            event.target instanceof Element &&
+            event.target.closest('[data-slot="command"]')
+          ) {
+            recordHighlightMove()
+          }
         }
       }}
     >
@@ -311,6 +316,8 @@ export function SplitPaneLanding({
                 variant="ghost-muted-inset"
                 size="icon-xs"
                 aria-label={closePaneLabel}
+                // Why: focusing this pane first would hand focus to its sibling, not the pane the user was in.
+                {...keepFocusPressProps}
                 onClick={onClosePane}
                 // Why: guard IME composition and key repeats so Enter/Space closes once.
                 onKeyDown={(event) => {
@@ -336,7 +343,7 @@ export function SplitPaneLanding({
           </Tooltip>
         </div>
       ) : null}
-    </div>
+    </PaneCard>
   )
 }
 

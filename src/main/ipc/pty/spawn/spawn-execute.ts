@@ -240,6 +240,11 @@ export async function executePtySpawn(
     if (ctx.result.providerSequence) {
       const runtimeSequenceBeforeReconcile =
         ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
+      const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
+        ctx.result.id,
+        ctx.result.providerSequence,
+        sequenceBeforeProviderSpawn
+      )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
         ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
@@ -248,10 +253,11 @@ export async function executePtySpawn(
           sequenceBeforeProviderSpawn
         ) ?? null
       ctx.provedSnapshotSeq =
-        runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
+        continuedSnapshotSeq ??
+        (runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
         typeof ctx.result.snapshotKittyKeyboardFlags === 'number'
           ? (translatedSnapshotSeq ?? undefined)
-          : undefined
+          : undefined)
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =

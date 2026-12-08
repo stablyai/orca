@@ -5,8 +5,12 @@ import {
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX,
+  SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
-  UNPACKED_MAIN_ENTRY_NAMES
+  UNPACKED_MAIN_ENTRY_NAMES,
+  ZOD_FREE_WORKER_ENTRY_NAMES,
+  ZOD_ISOLATED_WORKER_ENTRY_NAMES,
+  ZOD_LIGHT_WORKER_ENTRY_NAMES
 } from './main-chunk-groups'
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
@@ -59,9 +63,14 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
     return
   }
   const inputNames = new Set(Object.keys(input))
-  const missing = [...UNPACKED_MAIN_ENTRY_NAMES, ...LIGHTWEIGHT_WORKER_ENTRY_NAMES].filter(
-    (name) => !inputNames.has(name)
-  )
+  const missing = [
+    ...UNPACKED_MAIN_ENTRY_NAMES,
+    ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+    ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
+    ...ZOD_FREE_WORKER_ENTRY_NAMES,
+    ...ZOD_LIGHT_WORKER_ENTRY_NAMES,
+    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES
+  ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
       `[main-chunk-budget-guard] guarded entry ${missing.map((n) => `"${n}"`).join(', ')} ` +
@@ -79,10 +88,45 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-send-ledger': 64 * 1024,
   'worker-threads/worker-thread-entry-path': 64 * 1024,
   'worker-threads/worker-thread-spawn': 64 * 1024,
+  'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 256 * 1024,
+  'worktree-stat-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'warp-theme-parser-worker': 256 * 1024
+}
+
+const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
+  Record<
+    | (typeof SESSION_SCANNER_WORKER_ENTRY_NAMES)[number]
+    | (typeof ZOD_FREE_WORKER_ENTRY_NAMES)[number],
+    number
+  >
+> = {
+  'session-scanner-service-entry': 1024 * 1024,
+  'session-search-worker-entry': 1024 * 1024,
+  'agent-identity-worker-entry': 1024 * 1024,
+  'orchestration-reader-entry': 1024 * 1024,
+  'main-thread-hang-watchdog-entry': 1024 * 1024,
+  'worktree-catalog-worker-entry': 1024 * 1024,
+  'profile-state-writer-worker-entry': 1024 * 1024,
+  'codex-project-trust-worker-entry': 1024 * 1024
+}
+
+const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
+  Record<
+    | (typeof ZOD_LIGHT_WORKER_ENTRY_NAMES)[number]
+    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number]
+    | 'orca-profiles/profile-index-store',
+    number
+  >
+> = {
+  'runtime-environment-store-worker-entry': 2300 * 1024,
+  'bots-db-worker-entry': 2300 * 1024,
+  'foreign-sqlite-reader-entry': 3800 * 1024,
+  'journal-sql-worker-entry': 3800 * 1024,
+  'journal-sql-reader-entry': 3800 * 1024,
+  'orca-profiles/profile-index-store': 3000 * 1024
 }
 
 /**
@@ -186,20 +230,45 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
       }
 
+      // Isolated Zod-free workers must stay Zod-free to avoid ~12-20 MB V8/RSS bloat per isolate.
+      for (const scannerEntryName of [
+        ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
+        ...ZOD_FREE_WORKER_ENTRY_NAMES
+      ]) {
+        const scannerEntry = entryByName.get(scannerEntryName)
+        if (!scannerEntry) {
+          continue
+        }
+        for (const chunk of collectChunkClosure(scannerEntry, byFileName, true)) {
+          const zodModule = Object.keys(chunk.modules).find((id) =>
+            id.replaceAll('\\', '/').includes('/node_modules/zod/')
+          )
+          if (zodModule) {
+            throw new Error(
+              `[main-chunk-budget-guard] "${scannerEntryName}" reaches Zod via "${chunk.fileName}" ` +
+                `(${zodModule}). Keep isolated Zod-free worker graphs free of Zod.`
+            )
+          }
+        }
+      }
+
       if (options.minify !== 'dce-only') {
-        for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
+        for (const [workerName, budgetBytes] of [
+          ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
+          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS)
+        ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {
             continue
           }
-          const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
           const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
             (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
             0
           )
           if (workerBytes > budgetBytes) {
             throw new Error(
-              `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
+              `[main-chunk-budget-guard] worker "${workerName}" static closure is ` +
                 `${workerBytes} bytes (budget ${budgetBytes})`
             )
           }

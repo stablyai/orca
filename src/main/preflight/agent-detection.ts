@@ -70,6 +70,7 @@ export type PreflightStatus = {
     authenticated: boolean
     account: string | null
     baseUrl: string | null
+    baseUrlFromEnv?: boolean
     tokenConfigured: boolean
   }
 }

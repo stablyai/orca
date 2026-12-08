@@ -51,3 +51,16 @@ it('adds no final newline to a note that had none', () => {
 
   expect(changes).toEqual(['# Title\n\nFirst line, edited'])
 })
+
+it('emits empty string when clearing an LF-terminated note, and preserves LF on re-typing', () => {
+  const { changes } = open('# Title\n\nFirst line\n')
+  const editor = document.getElementById('editor')!
+
+  editor.innerHTML = '<p><br></p>'
+  editor.dispatchEvent(new Event('input'))
+
+  editor.querySelector('p')!.textContent = 'Fresh line'
+  editor.dispatchEvent(new Event('input'))
+
+  expect(changes).toEqual(['', 'Fresh line\n'])
+})
