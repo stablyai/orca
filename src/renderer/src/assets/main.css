@@ -1754,9 +1754,10 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* The card paints its own fill: a stacking context here would trap pane overlays below the
+   client-hosted page webviews, which live on document.body. */
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
-  isolation: isolate;
   border: 1px solid var(--sidebar-border);
   border-top: none;
   border-radius: var(--shell-card-radius);
@@ -1786,14 +1787,9 @@ body[data-modal-overlay-open]
 }
 
 /* Paint the full rounded card behind pages and panes; translucent window material clears it below. */
-[data-shell-card] [data-workspace-shell-content]::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
+[data-shell-card] [data-workspace-shell-content] {
   background-color: var(--background);
-  pointer-events: none;
+  background-clip: padding-box;
 }
 
 /* Tab group strips sit on the pane surface (--tab-active-base = --background for built-in themes). */
@@ -1838,7 +1834,7 @@ body[data-modal-overlay-open]
   border-radius: 0;
 }
 
-[data-shell-card] [data-workspace-shell-content][data-shell-card-settings]::before {
+[data-shell-card] [data-workspace-shell-content][data-shell-card-settings] {
   background-color: transparent;
 }
 
@@ -1885,7 +1881,7 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content]::before {
+  [data-workspace-shell-content] {
   background-color: transparent;
 }
 
