@@ -60,7 +60,9 @@ export function claimTaskForStart(
         db,
         `Task ${task.id} failed repeatedly on its paired server, so Orca will not retry it again (last error: ${remotePrior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
         task,
-        start.retryOf
+        start.retryOf,
+        undefined,
+        'circuit_broken'
       )
     }
     // The Task's latest attempt ran on a paired server: a retry here follows it by the same rule.

@@ -23,7 +23,8 @@ export function taskNotStartableError(
   message: string,
   task: TaskRow,
   retryOf?: string,
-  failureCount?: number
+  failureCount?: number,
+  reason?: 'circuit_broken'
 ): OrchestrationError {
   return toError(
     taskNotStartableRefusal(message, {
@@ -31,7 +32,8 @@ export function taskNotStartableError(
       status: task.status,
       unmetDependencies: unmetTaskDependencies(db, task),
       ...(retryOf ? { retryOf } : {}),
-      ...(failureCount !== undefined ? { failureCount } : {})
+      ...(failureCount !== undefined ? { failureCount } : {}),
+      ...(reason ? { reason } : {})
     })
   )
 }

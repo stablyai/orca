@@ -123,9 +123,14 @@ describe('claimTaskForStart (remote circuit_broken retry fencing)', () => {
       caught = error
     }
     expect(caught).toBeInstanceOf(OrchestrationError)
-    expect((caught as OrchestrationError).code).toBe('task_not_startable')
-    expect((caught as OrchestrationError).message).toContain('will not retry it again')
-    expect((caught as OrchestrationError).message).toContain('Repeated build error')
+    const orchestrationError = caught as OrchestrationError
+    expect(orchestrationError.code).toBe('task_not_startable')
+    expect(orchestrationError.message).toContain('will not retry it again')
+    expect(orchestrationError.message).toContain('Repeated build error')
+    const nextSteps = (orchestrationError.data?.nextSteps as string[] | undefined) ?? []
+    expect(nextSteps[0]).toContain('Do not retry this Task')
+    expect(nextSteps[0]).toContain('Report the failure to the user')
+    expect(nextSteps.join(' ')).not.toContain('--retry-of must name the latest settled Dispatch')
   })
 
   it('still allows a local retry after an ordinary failed remote dispatch', () => {
