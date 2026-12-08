@@ -98,7 +98,11 @@ export function projectCodexHistoryItem(
     return null
   }
   body = preserveSavedHistoryPayload(item, body, saved)
-  if (body.kind === 'message' && item.type === 'agentMessage' && unfinishedImport && !saved) {
+  if (
+    body.kind === 'message' &&
+    item.type === 'agentMessage' &&
+    (saved ? saved.body.kind === 'message' && saved.body.recoveredTurnReply : unfinishedImport)
+  ) {
     body.recoveredTurnReply = true
   }
   if (body.kind === 'tool-call' && (interrupted || body.endedAs === 'interrupted')) {

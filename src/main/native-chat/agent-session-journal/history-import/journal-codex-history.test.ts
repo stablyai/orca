@@ -55,6 +55,7 @@ function request(filePath: string) {
 it.each([
   ['completed', false, 'success', 'new'],
   ['completed', false, 'success', 'saved'],
+  ['completed', false, 'success', 'saved before revision'],
   ['completed', false, 'success', 'imported'],
   ['completed', true, 'success', 'saved'],
   ['interrupted', true, 'cancellation', 'saved']
@@ -99,6 +100,21 @@ it.each([
     const saved = await readTestJournalItems(c.journal)
     if (secondTurn !== 'new') {
       expect(await c.texts()).toContain('assistant:answer 2')
+    }
+    if (secondTurn === 'saved before revision') {
+      // Conflicting start times let catch-up recover the reply before it can settle the turn.
+      await c.open([
+        {
+          ...completed,
+          startedAt: startedAt + 1,
+          items: items.map((item) =>
+            item.id === 'final' ? { ...item, text: 'first draft' } : item
+          )
+        },
+        turn(2)
+      ])
+      expect(await c.texts()).toContain('assistant:first draft')
+      expect(await hasUnfinishedImport(c.deferred.sink, CHILD, signal)).toBe(true)
     }
     await c.open(turns, { returnedTurns: [completed] })
     const rows = await readTestJournalItems(c.journal)
