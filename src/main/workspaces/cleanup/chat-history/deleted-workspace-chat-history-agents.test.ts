@@ -32,7 +32,7 @@ import {
 import { buildSplitTranscriptResult } from './chat-history-cleanup-telemetry-builder'
 
 const tempDirs: string[] = []
-const NOW = Date.now()
+const NOW = Date.parse('2026-02-01T12:00:00.000Z')
 const OLD_MS = NOW - 3 * 3600_000
 const OLD_DATE = new Date(OLD_MS)
 const OLD_ISO = OLD_DATE.toISOString()
@@ -253,8 +253,8 @@ describe('deleted-workspace chat history sweep for every deletable agent', () =>
       getRepos: () => [
         { id: 'r1', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 }
       ],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep only reads worktree IDs.
       getAllWorktreeMeta: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sweep only reads worktree IDs.
         ({ [liveWorktreeId]: { displayName: 'ws-live' } }) as ReturnType<
           ReturnType<typeof partialRuntimeStore>['getAllWorktreeMeta']
         >,
