@@ -48,6 +48,9 @@ export async function spawnPtyFromRuntimeController(
       if (!ctx.result.isReattach) {
         Object.assign(ctx.result, {
           ...(ctx.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
+          ...(ctx.antigravityAccountNotice
+            ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
+            : {}),
           launchConfig: ctx.args.launchConfig,
           launchAgent: ctx.args.launchAgent,
           launchToken: ctx.args.launchToken,

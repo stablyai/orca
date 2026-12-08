@@ -27,6 +27,15 @@ export const AntigravityAccountReorderParams = lazyZodSchema(() =>
   })
 )
 
+// Blank clears the name; the service enforces the length limit with a readable error.
+export const AntigravityAccountRenameParams = lazyZodSchema(() =>
+  z.strictObject({
+    target: AntigravityAccountTargetParams,
+    accountId: z.string().min(1).max(128),
+    displayName: z.string().nullable()
+  })
+)
+
 export const AntigravityAccountSelectParams = lazyZodSchema(() =>
   z
     .object({

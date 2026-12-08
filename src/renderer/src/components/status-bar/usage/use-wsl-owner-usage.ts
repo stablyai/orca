@@ -89,7 +89,10 @@ export function useWslOwnerUsage(
   options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
-  refresh: (displayedAccounts?: readonly RuntimeTargetUsageProvider[]) => Promise<void>
+  refresh: (
+    displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+    refreshProvider?: ProviderRateLimits['provider']
+  ) => Promise<void>
 } {
   const t = useTranslate()
   // Why: a switch changes these, so the distro re-reads without any switcher calling in.
@@ -201,29 +204,39 @@ export function useWslOwnerUsage(
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
   const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
-    async (displayedAccounts: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex']) => {
+    async (
+      displayedAccounts: readonly RuntimeTargetUsageProvider[] = ['claude', 'codex'],
+      refreshProvider?: ProviderRateLimits['provider']
+    ) => {
       if (!distro) {
         return
       }
+      const all = refreshProvider === undefined
       // Why: a live provider refreshes through the desktop's own poller; the rest re-read the distro.
-      const showClaude = displayedAccounts.includes('claude')
-      const showCodex = displayedAccounts.includes('codex')
+      const showClaude = all ? displayedAccounts.includes('claude') : refreshProvider === 'claude'
+      const showCodex = all ? displayedAccounts.includes('codex') : refreshProvider === 'codex'
       // Antigravity runs on its own slow CLI lane; never block Claude/Codex/GLM refresh behind it.
-      refreshAntigravity()
+      if (all || refreshProvider === 'antigravity') {
+        refreshAntigravity()
+      }
       await Promise.all([
-        requestWslOwnerUsage(
-          distro,
-          {
-            ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
-            ...(showCodex && codexKey ? { codex: codexAccount } : {})
-          },
-          true
-        ),
+        (showClaude && claudeKey) || (showCodex && codexKey)
+          ? requestWslOwnerUsage(
+              distro,
+              {
+                ...(showClaude && claudeKey ? { claude: claudeAccount } : {}),
+                ...(showCodex && codexKey ? { codex: codexAccount } : {})
+              },
+              true
+            )
+          : null,
         claudeLive && showClaude
           ? window.api.rateLimits.refreshClaudeForTarget(claudeTarget)
           : null,
         codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
-        refreshGlm ? window.api.rateLimits.refreshZcode() : null
+        (all || refreshProvider === 'zcode') && refreshGlm
+          ? window.api.rateLimits.refreshZcode()
+          : null
       ])
     },
     [

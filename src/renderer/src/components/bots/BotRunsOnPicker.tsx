@@ -49,7 +49,8 @@ export function BotRunsOnPicker({
   onManageHosts,
   showSubmitFeedback = false,
   chatDefault,
-  agentAsked
+  agentAsked,
+  disabled = false
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
@@ -70,6 +71,7 @@ export function BotRunsOnPicker({
   /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
    *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
   agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const computerErrorId = useId()
@@ -123,6 +125,7 @@ export function BotRunsOnPicker({
             onAddHost={onAddHost}
             onManageHosts={onManageHosts}
             errorId={computerError ? computerErrorId : undefined}
+            disabled={disabled}
           />
         </div>
         {computerHint ? (

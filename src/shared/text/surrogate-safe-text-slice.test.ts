@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   clipAtWord,
   sliceAtCodeUnitLimit,
+  sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart,
   sliceTailAtCodeUnitLimit
 } from './surrogate-safe-text-slice'
@@ -29,6 +30,21 @@ describe('surrogate-safe slices', () => {
     expect(sliceFromCodeUnitStart('a🟢b', 1)).toBe('🟢b')
     expect(sliceTailAtCodeUnitLimit('a🟢b', 2)).toBe('b')
     expect(sliceTailAtCodeUnitLimit('a🟢b', 3)).toBe('🟢b')
+  })
+
+  it('slices on grapheme-cluster boundaries within the UTF-16 code-unit limit', () => {
+    expect(sliceAtGraphemeCodeUnitLimit('a👨‍👩‍👧‍👦b', 5)).toBe('a')
+    expect(sliceAtGraphemeCodeUnitLimit('a👨‍👩‍👧‍👦b', 12)).toBe('a👨‍👩‍👧‍👦')
+    expect(sliceAtGraphemeCodeUnitLimit('a🇺🇸b', 3)).toBe('a')
+    expect(sliceAtGraphemeCodeUnitLimit('a🇺🇸b', 5)).toBe('a🇺🇸')
+    expect(sliceAtGraphemeCodeUnitLimit('a👍🏽b', 3)).toBe('a')
+    expect(sliceAtGraphemeCodeUnitLimit('ae\u0301b', 2)).toBe('a')
+    expect(sliceAtGraphemeCodeUnitLimit('ae\u0301b', 3)).toBe('ae\u0301')
+  })
+
+  it('falls back to a surrogate-safe cut when the first grapheme cluster exceeds the limit', () => {
+    expect(sliceAtGraphemeCodeUnitLimit(`e${'\u0301'.repeat(10)}b`, 4)).toBe('e\u0301\u0301\u0301')
+    expect(sliceAtGraphemeCodeUnitLimit('👨‍👩‍👧‍👦b', 3)).toBe('👨\u200d')
   })
 })
 

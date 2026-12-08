@@ -61,7 +61,7 @@ function WorkerStartIcon({ agent }: { agent: unknown }): React.JSX.Element {
       : undefined
   return (
     <span
-      className="flex h-[18px] w-5 shrink-0 items-center justify-center bg-sidebar group-hover/worker-start:bg-transparent"
+      className="flex h-[18px] w-5 shrink-0 items-center justify-center self-center bg-sidebar group-hover/worker-start:bg-transparent"
       role={name ? 'img' : undefined}
       title={name}
       aria-label={name}
