@@ -12,7 +12,6 @@ import {
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import {
   indexOfRepoSearchText,
-  isRepoSearchQueryTooLarge,
   toRepoSearchQuery,
   type RepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
@@ -21,6 +20,7 @@ import {
   projectFilterEntrySelection,
   type ProjectFilterEntry
 } from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
+import { searchProjectEntries } from './project-filter-search'
 
 // cmdk calls the filter once per row with the same search; prepare the query once per search string.
 let lastSearch: { search: string; query: RepoSearchQuery } | null = null
@@ -50,24 +50,6 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
   }
 
   return 0
-}
-
-export function searchProjectEntries(
-  entries: readonly ProjectFilterEntry[],
-  rawQuery: string
-): readonly ProjectFilterEntry[] {
-  if (isRepoSearchQueryTooLarge(rawQuery)) {
-    return []
-  }
-  const query = toRepoSearchQuery(rawQuery)
-  if (!query.lower) {
-    return entries
-  }
-  return entries.filter(
-    (entry) =>
-      indexOfRepoSearchText(entry.label, query) !== -1 ||
-      indexOfRepoSearchText(entry.repo.path, query) !== -1
-  )
 }
 
 type SidebarProjectFilterPanelProps = {
