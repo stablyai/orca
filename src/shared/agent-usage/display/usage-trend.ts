@@ -13,21 +13,16 @@ import {
   type UsageTrendSample,
   type UsageWindowTrend
 } from './usage-details-view'
-export type {
-  UsagePaceBucket,
-  UsageRefillInfo,
-  UsageTrendAccountInput,
-  UsageTrendSample,
-  UsageWindowTrend
-} from './usage-details-view'
+export type * from './usage-details-view'
 
 const MIN_MS = 60_000
 const DAY_ONE_THRESHOLD_SHARE = 0.05
 const TREND_SAMPLES = 24
 
 function toDisplayValue(usedPercent: number, display: UsagePercentageDisplay): number {
-  const clamped = clampUsedPercent(usedPercent)
-  return display === 'remaining' ? 100 - clamped : clamped
+  return display === 'remaining'
+    ? 100 - clampUsedPercent(usedPercent)
+    : clampUsedPercent(usedPercent)
 }
 
 function evenPaceAt(
@@ -170,7 +165,7 @@ export function buildUsageWindowTrend(input: {
     }))
     const meanUsed =
       accountSeries.length > 0
-        ? accountSeries.reduce((sum, { all }) => sum + interpolateUsedAt(all, tMs), 0) /
+        ? accountSeries.reduce((s, { all }) => s + interpolateUsedAt(all, tMs), 0) /
           accountSeries.length
         : 0
     return {
@@ -182,19 +177,19 @@ export function buildUsageWindowTrend(input: {
       perAccount
     }
   }
-
+  const startVal = display === 'remaining' ? 100 : 0
   const dottedOrigin: UsageTrendSample | null =
     isDayOne && accountSeries.length > 0
       ? {
           tMs: startMs,
-          pooled: display === 'remaining' ? 100 : 0,
-          evenPace: display === 'remaining' ? 100 : 0,
+          pooled: startVal,
+          evenPace: startVal,
           projected: false,
           recorded: false,
           perAccount: accountSeries.map(({ account }) => ({
             id: account.id,
             label: account.label,
-            value: display === 'remaining' ? 100 : 0
+            value: startVal
           }))
         }
       : null
@@ -266,15 +261,16 @@ export function buildUsageWindowTrend(input: {
     const future = bStart > nowMs
     const sinceMs = recordedSinceMs
     const recorded = !future && sinceMs !== null && bEnd > sinceMs
-    const perAccount = accountSeries.map(({ account, all }) => {
-      if (!recorded || sinceMs === null) {
-        return { id: account.id, label: account.label, burn: 0 }
-      }
-      const fromMs = Math.max(bStart, sinceMs)
-      const toMs = Math.min(bEnd, nowMs)
-      const delta = computeBucketBurn(all, fromMs, toMs)
-      return { id: account.id, label: account.label, burn: +(delta / denom).toFixed(1) }
-    })
+    const perAccount = accountSeries.map(({ account, all }) => ({
+      id: account.id,
+      label: account.label,
+      burn:
+        recorded && sinceMs !== null
+          ? +(
+              computeBucketBurn(all, Math.max(bStart, sinceMs), Math.min(bEnd, nowMs)) / denom
+            ).toFixed(1)
+          : 0
+    }))
     const pooledBurn = +perAccount.reduce((sum, item) => sum + item.burn, 0).toFixed(1)
     paceBuckets.push({
       index: i,
