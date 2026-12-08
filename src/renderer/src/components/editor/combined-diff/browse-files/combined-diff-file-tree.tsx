@@ -47,6 +47,7 @@ type CombinedDiffFileTreeState = {
   query: string
   excludedExtensions: Set<string>
   includeViewed: boolean
+  hideTestFiles: boolean
 }
 
 export function CombinedDiffFileTree(props: CombinedDiffFileTreeProps): React.JSX.Element | null {
@@ -54,7 +55,8 @@ export function CombinedDiffFileTree(props: CombinedDiffFileTreeProps): React.JS
     collapsedDirectoryKeys: new Set(),
     query: '',
     excludedExtensions: new Set(),
-    includeViewed: true
+    includeViewed: true,
+    hideTestFiles: false
   }))
 
   return (
@@ -81,7 +83,8 @@ function CombinedDiffFileTreePanel({
   setTreeState: React.Dispatch<React.SetStateAction<CombinedDiffFileTreeState>>
 }): React.JSX.Element {
   const t = useTranslate()
-  const { collapsedDirectoryKeys, query, excludedExtensions, includeViewed } = treeState
+  const { collapsedDirectoryKeys, query, excludedExtensions, includeViewed, hideTestFiles } =
+    treeState
   // Use state so virtualized lists receive the scroller on their first mount.
   const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
   const { handleResizeKeyDown, handleResizeStart, maxWidth, minWidth, treeRef, width } =
@@ -111,9 +114,10 @@ function CombinedDiffFileTreePanel({
       getCombinedDiffFileTreeEntriesMatchingStaticFilters({
         entries,
         query,
-        excludedExtensions
+        excludedExtensions,
+        hideTestFiles
       }),
-    [entries, excludedExtensions, query]
+    [entries, excludedExtensions, hideTestFiles, query]
   )
   const toggleExtension = React.useCallback(
     (extension: string) => {
@@ -132,11 +136,15 @@ function CombinedDiffFileTreePanel({
       ...prev,
       query: '',
       excludedExtensions: new Set(),
-      includeViewed: true
+      includeViewed: true,
+      hideTestFiles: false
     }))
   }, [setTreeState])
   const activeFilterCount =
-    excludedExtensions.size + (includeViewed ? 0 : 1) + (query.trim().length > 0 ? 1 : 0)
+    excludedExtensions.size +
+    (includeViewed ? 0 : 1) +
+    (hideTestFiles ? 1 : 0) +
+    (query.trim().length > 0 ? 1 : 0)
 
   const uncommittedTreeGroups = React.useMemo(
     () =>
@@ -271,6 +279,21 @@ function CombinedDiffFileTreePanel({
                   />
                   <span className="min-w-0 flex-1 truncate">
                     {t('auto.components.editor.CombinedDiffFileTree.be119cb9d1', 'Viewed files')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent hover:text-accent-foreground"
+                  aria-pressed={!hideTestFiles}
+                  onClick={() =>
+                    setTreeState((prev) => ({ ...prev, hideTestFiles: !prev.hideTestFiles }))
+                  }
+                >
+                  <Check
+                    className={cn('size-3.5 shrink-0', hideTestFiles ? 'opacity-0' : 'opacity-100')}
+                  />
+                  <span className="min-w-0 flex-1 truncate">
+                    {t('auto.components.editor.CombinedDiffFileTree.testFiles', 'Test files')}
                   </span>
                 </button>
                 {activeFilterCount > 0 && (

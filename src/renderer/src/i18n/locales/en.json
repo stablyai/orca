@@ -19368,7 +19368,8 @@
           "21783df79f": "Collapse file tree",
           "481e63ca52": "Files",
           "resizeFileTree": "Resize file tree",
-          "39b6b9e4e4": "Committed"
+          "39b6b9e4e4": "Committed",
+          "testFiles": "Test files"
         },
         "CombinedDiffViewer": {
           "948a5fd6c8": "Clear Notes",
