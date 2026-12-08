@@ -1,4 +1,7 @@
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { scheduleOverflowDeletedWorkspaceEviction } from '@/components/sidebar/workspace-actions/deletion/deleted-workspaces-actions'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   Select,
   SelectContent,
@@ -40,9 +43,25 @@ export function WorkspaceCleanupDeletedSection({
             <Select
               value={String(limit)}
               onValueChange={(value) => {
-                void updateSettings({
-                  deletedWorkspacesLimit: resolveDeletedWorkspacesLimit(Number(value))
-                })
+                const nextLimit = resolveDeletedWorkspacesLimit(Number(value))
+                if (nextLimit === limit) {
+                  return
+                }
+                void Promise.resolve(updateSettings({ deletedWorkspacesLimit: nextLimit }))
+                  .then(() => {
+                    if (nextLimit < limit) {
+                      void scheduleOverflowDeletedWorkspaceEviction()
+                    }
+                  })
+                  .catch((error: unknown) => {
+                    toast.error(
+                      t(
+                        'components.settings.workspaceCleanup.recentlyDeleted.saveFailed',
+                        'Failed to save retention limit'
+                      ),
+                      { description: errorMessage(error) }
+                    )
+                  })
               }}
             >
               <SelectTrigger className="w-36" aria-label={search.recentlyDeleted.title}>

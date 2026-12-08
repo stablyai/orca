@@ -1,18 +1,18 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
-import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  toWorktreeRemovalTarget,
+  type WorktreeRemovalTarget
+} from '../../../../../../shared/worktree/removal/removal'
 import { sleepWorktreesReportingFailures } from '../sleep/sleep-worktree-flow'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
+import { handoffFocusAfterSoftDelete, softDeleteIdentityKey } from './soft-delete-focus-handoff'
 import {
   restoreDeletedWorkspaces,
   scheduleOverflowDeletedWorkspaceEviction,
@@ -21,78 +21,6 @@ import {
 } from './deleted-workspaces-actions'
 
 const inFlightSoftDeleteKeys = new Set<string>()
-
-function softDeleteIdentityKey(id: string, hostId?: ExecutionHostId | null): string {
-  return `${hostId ?? 'local'}|${id}`
-}
-
-function selectNextVisibleWorkspaceAfterSoftDelete(removedKeys: ReadonlySet<string>): {
-  id: string
-  hostId?: ExecutionHostId
-} | null {
-  const state = useAppStore.getState()
-  const activeId = state.activeWorktreeId
-  if (
-    !activeId ||
-    !removedKeys.has(softDeleteIdentityKey(activeId, state.activeWorkspaceExecutionHostId))
-  ) {
-    return null
-  }
-  const allWorktrees = getIndexedAllWorktrees(selectWorktreesByRepo(state))
-  const removedWorktree = allWorktrees.find(
-    (w) =>
-      w.id === activeId &&
-      (!state.activeWorkspaceExecutionHostId || w.hostId === state.activeWorkspaceExecutionHostId)
-  )
-  const candidates = allWorktrees.filter(
-    (w) =>
-      !removedKeys.has(softDeleteIdentityKey(w.id, w.hostId)) &&
-      !w.isArchived &&
-      (!removedWorktree || w.repoId === removedWorktree.repoId)
-  )
-  if (candidates.length > 0) {
-    return { id: candidates[0].id, hostId: candidates[0].hostId }
-  }
-  const anyVisible = allWorktrees.find(
-    (w) => !removedKeys.has(softDeleteIdentityKey(w.id, w.hostId)) && !w.isArchived
-  )
-  if (anyVisible) {
-    return { id: anyVisible.id, hostId: anyVisible.hostId }
-  }
-  const visibleFolder = selectFolderWorkspaces(state).find(
-    (folder) =>
-      !folder.isArchived &&
-      !removedKeys.has(softDeleteIdentityKey(folderWorkspaceKey(folder.id), folder.executionHostId))
-  )
-  if (visibleFolder) {
-    return {
-      id: folderWorkspaceKey(visibleFolder.id),
-      hostId: visibleFolder.executionHostId ?? undefined
-    }
-  }
-  return null
-}
-
-function handoffFocusAfterSoftDelete(removedKeys: ReadonlySet<string>): void {
-  const state = useAppStore.getState()
-  if (
-    !state.activeWorktreeId ||
-    !removedKeys.has(
-      softDeleteIdentityKey(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
-    )
-  ) {
-    return
-  }
-  const next = selectNextVisibleWorkspaceAfterSoftDelete(removedKeys)
-  if (next) {
-    activateAndRevealWorktree(next.id, {
-      navigationIntent: 'user-open',
-      ...(next.hostId ? { executionHostId: next.hostId } : {})
-    })
-  } else {
-    state.setActiveWorktree(null)
-  }
-}
 
 function showSoftDeletedToast(restorable: readonly RestorableWorkspaceRef[]): void {
   const title =
@@ -118,15 +46,16 @@ function showSoftDeletedToast(restorable: readonly RestorableWorkspaceRef[]): vo
   })
 }
 
-export async function softDeleteWorktrees(targets: readonly Worktree[]): Promise<boolean> {
-  const deletable = targets.filter((target) => {
-    if (target.isMainWorktree) {
-      return false
-    }
-    return !inFlightSoftDeleteKeys.has(softDeleteIdentityKey(target.id, target.hostId))
-  })
+export async function softDeleteWorktrees(
+  targets: readonly Worktree[]
+): Promise<WorktreeRemovalTarget[]> {
+  const deletable = targets.filter(
+    (target) =>
+      !target.isMainWorktree &&
+      !inFlightSoftDeleteKeys.has(softDeleteIdentityKey(target.id, target.hostId))
+  )
   if (deletable.length === 0) {
-    return false
+    return []
   }
   const claimedKeys = deletable.map((target) => softDeleteIdentityKey(target.id, target.hostId))
   for (const key of claimedKeys) {
@@ -144,11 +73,11 @@ export async function softDeleteWorktrees(targets: readonly Worktree[]): Promise
         unsavedLabel
       )
     ) {
-      return false
+      return []
     }
 
     const sleepOutcome = await sleepWorktreesReportingFailures(
-      deletable.map((target) => target.id),
+      deletable.map((target) => ({ worktreeId: target.id, hostId: target.hostId })),
       { markChatsAsleep: true }
     )
     const failedSleepIds = new Set(sleepOutcome.failedWorktreeIds)
@@ -164,15 +93,26 @@ export async function softDeleteWorktrees(targets: readonly Worktree[]): Promise
 
     const ready = deletable.filter((target) => !failedSleepIds.has(target.id))
     if (ready.length === 0) {
-      return false
+      return []
     }
 
     const state = useAppStore.getState()
     const baseTime = Date.now()
     const moved: RestorableWorkspaceRef[] = []
+    const movedTargets: WorktreeRemovalTarget[] = []
 
     for (let index = 0; index < ready.length; index += 1) {
       const target = ready[index]
+      const displayName = target.displayName || target.branch || target.path
+      if (
+        blockRemovalForUnsavedFiles(
+          useAppStore.getState,
+          [{ id: target.id, hostId: target.hostId }],
+          displayName
+        )
+      ) {
+        continue
+      }
       const hostOptions = target.hostId ? { executionHostId: target.hostId } : undefined
       const result = await state.updateWorktreeMeta(
         target.id,
@@ -184,8 +124,9 @@ export async function softDeleteWorktrees(targets: readonly Worktree[]): Promise
           kind: 'worktree',
           id: target.id,
           ...(target.hostId ? { hostId: target.hostId } : {}),
-          displayName: target.displayName || target.branch || target.path
+          displayName
         })
+        movedTargets.push(toWorktreeRemovalTarget(target))
       } else {
         toast.error(
           translate(
@@ -198,7 +139,7 @@ export async function softDeleteWorktrees(targets: readonly Worktree[]): Promise
     }
 
     if (moved.length === 0) {
-      return false
+      return []
     }
 
     handoffFocusAfterSoftDelete(
@@ -206,7 +147,7 @@ export async function softDeleteWorktrees(targets: readonly Worktree[]): Promise
     )
     showSoftDeletedToast(moved)
     void scheduleOverflowDeletedWorkspaceEviction()
-    return true
+    return movedTargets
   } finally {
     for (const key of claimedKeys) {
       inFlightSoftDeleteKeys.delete(key)
@@ -245,9 +186,10 @@ export async function softDeleteFolderWorkspace(
       return false
     }
 
-    const sleepOutcome = await sleepWorktreesReportingFailures([workspaceKey], {
-      markChatsAsleep: true
-    })
+    const sleepOutcome = await sleepWorktreesReportingFailures(
+      [{ worktreeId: workspaceKey, hostId: ownerHostId }],
+      { markChatsAsleep: true }
+    )
     if (sleepOutcome.failedWorktreeIds.includes(workspaceKey)) {
       toast.error(
         translate(
@@ -256,6 +198,15 @@ export async function softDeleteFolderWorkspace(
         ),
         { description: sleepOutcome.errors.join('\n') }
       )
+      return false
+    }
+    if (
+      blockRemovalForUnsavedFiles(
+        useAppStore.getState,
+        [{ id: workspaceKey, hostId: ownerHostId }],
+        folder.name
+      )
+    ) {
       return false
     }
 

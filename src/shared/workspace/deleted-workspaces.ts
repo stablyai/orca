@@ -3,6 +3,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import { isFolderRepo } from '../repository/repo-kind'
@@ -74,7 +75,14 @@ export function collectDeletedWorkspaceEntries(args: {
       repoById.set(repo.id, repo)
     }
   }
-  const groupById = new Map(args.projectGroups.map((group) => [group.id, group]))
+  const groupByHostAndId = new Map<string, ProjectGroup>()
+  const groupById = new Map<string, ProjectGroup>()
+  for (const group of args.projectGroups) {
+    groupByHostAndId.set(`${getRepoExecutionHostId(group)}|${group.id}`, group)
+    if (!groupById.has(group.id)) {
+      groupById.set(group.id, group)
+    }
+  }
   const seen = new Set<string>()
   const entries: DeletedWorkspaceEntry[] = []
 
@@ -115,7 +123,10 @@ export function collectDeletedWorkspaceEntries(args: {
       continue
     }
     seen.add(dedupeKey)
-    const group = groupById.get(folder.projectGroupId)
+    const folderHostId = getFolderWorkspaceHostId(folder, args.projectGroups)
+    const group =
+      groupByHostAndId.get(`${folderHostId}|${folder.projectGroupId}`) ??
+      groupById.get(folder.projectGroupId)
     entries.push({
       kind: 'folder',
       id,

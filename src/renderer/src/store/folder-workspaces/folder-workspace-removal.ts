@@ -139,6 +139,7 @@ export function createFolderWorkspaceDeleteAction(
             const { deleteFolderWorkspaceUnlessUnsaved } =
               await import('@/components/sidebar/workspace-actions/deletion/folder-workspace-delete')
             await deleteFolderWorkspaceUnlessUnsaved(get, folderWorkspaceId, ownerHostId, {
+              permanent: true,
               allowFailedArchiveHook: true
             })
           },

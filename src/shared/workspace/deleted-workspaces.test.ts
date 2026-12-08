@@ -128,4 +128,37 @@ describe('deleted-workspaces', () => {
       selectOverflowDeletedWorkspaces(entries.slice(0, DEFAULT_DELETED_WORKSPACES_LIMIT))
     ).toEqual([])
   })
+
+  it('qualifies folder project-group lookups by host when local and remote groups share an id', () => {
+    const projectGroups = [
+      { id: 'group-1', name: 'Local Group', executionHostId: 'local' } as ProjectGroup,
+      { id: 'group-1', name: 'Remote Group', executionHostId: 'runtime:env-1' } as ProjectGroup
+    ]
+    const entries = collectDeletedWorkspaceEntries({
+      repos: [],
+      projectGroups,
+      worktrees: [],
+      folderWorkspaces: [
+        makeFolderWorkspace({
+          id: 'f-local',
+          projectGroupId: 'group-1',
+          executionHostId: 'local',
+          isArchived: true,
+          deletedAt: 2000
+        }),
+        makeFolderWorkspace({
+          id: 'f-remote',
+          projectGroupId: 'group-1',
+          executionHostId: 'runtime:env-1',
+          isArchived: true,
+          deletedAt: 1000
+        })
+      ]
+    })
+
+    expect(entries).toMatchObject([
+      { kind: 'folder', folderWorkspaceId: 'f-local', projectName: 'Local Group' },
+      { kind: 'folder', folderWorkspaceId: 'f-remote', projectName: 'Remote Group' }
+    ])
+  })
 })

@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from 'react'
-import { Folder, GitBranch, Loader2, RotateCcw, Trash2 } from 'lucide-react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Loader2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -9,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -18,28 +17,14 @@ import {
   type DeletedWorkspaceEntry
 } from '../../../../../../shared/workspace/deleted-workspaces'
 import { useDeletedWorkspaces } from './use-deleted-workspaces'
+import { RecentlyDeletedWorkspaceRow } from './RecentlyDeletedWorkspaceRow'
 import {
   emptyDeletedWorkspacesTrash,
   permanentlyDeleteTrashedWorkspace,
   restoreDeletedWorkspaces
 } from './deleted-workspaces-actions'
 
-function formatDeletedAge(deletedAt: number, now: number): string {
-  const diffMs = Math.max(0, now - deletedAt)
-  const minutes = Math.floor(diffMs / 60_000)
-  if (minutes < 1) {
-    return 'just now'
-  }
-  if (minutes < 60) {
-    return `${minutes}m ago`
-  }
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) {
-    return `${hours}h ago`
-  }
-  const days = Math.floor(hours / 24)
-  return `${days}d ago`
-}
+const entryKey = (entry: DeletedWorkspaceEntry): string => `${entry.hostId ?? 'local'}|${entry.id}`
 
 const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorkspacesDialog() {
   const t = useTranslate()
@@ -50,30 +35,76 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
     resolveDeletedWorkspacesLimit(s.settings?.deletedWorkspacesLimit)
   )
   const entries = useDeletedWorkspaces()
-  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [pendingActions, setPendingActions] = useState<ReadonlyMap<string, 'restore' | 'delete'>>(
+    () => new Map()
+  )
   const [confirmEmpty, setConfirmEmpty] = useState(false)
   const [emptying, setEmptying] = useState(false)
   const isOpen = activeModal === 'recently-deleted-workspaces'
+  const openSessionIdRef = useRef(0)
+  const restoredWorkspaceRef = useRef(false)
+  const openerRef = useRef<HTMLElement | null>(null)
   const now = Date.now()
 
-  const entryKey = (entry: DeletedWorkspaceEntry): string =>
-    `${entry.hostId ?? 'local'}|${entry.id}`
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      return
+    }
+    openSessionIdRef.current += 1
+    const active = document.activeElement
+    if (active instanceof HTMLElement && !active.closest('[role="dialog"]')) {
+      openerRef.current = active
+    }
+  }, [isOpen])
+
+  const setPendingAction = useCallback((key: string, action: 'restore' | 'delete' | null) => {
+    setPendingActions((prev) => {
+      const next = new Map(prev)
+      if (action) {
+        next.set(key, action)
+      } else {
+        next.delete(key)
+      }
+      return next
+    })
+  }, [])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
         setConfirmEmpty(false)
-        closeModal()
+        if (useAppStore.getState().activeModal === 'recently-deleted-workspaces') {
+          closeModal()
+        }
       }
     },
     [closeModal]
   )
 
+  const handleCloseAutoFocus = useCallback((event: Event) => {
+    if (restoredWorkspaceRef.current) {
+      restoredWorkspaceRef.current = false
+      return
+    }
+    event.preventDefault()
+    const opener = openerRef.current
+    openerRef.current = null
+    if (opener && opener.isConnected && !opener.matches(':disabled')) {
+      opener.focus()
+      return
+    }
+    const fallback =
+      document.querySelector<HTMLElement>('[data-testid="sidebar-recently-deleted-trigger"]') ??
+      document.querySelector<HTMLElement>('aside button:not(:disabled), [tabindex="0"]')
+    fallback?.focus()
+  }, [])
+
   const handleRestore = useCallback(
     async (entry: DeletedWorkspaceEntry) => {
       const key = entryKey(entry)
+      const restoreSessionId = openSessionIdRef.current
       setConfirmEmpty(false)
-      setBusyKey(key)
+      setPendingAction(key, 'restore')
       try {
         const ref =
           entry.kind === 'folder'
@@ -91,26 +122,34 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
                 displayName: entry.displayName
               }
         const restored = await restoreDeletedWorkspaces([ref], { openFirst: true })
-        if (restored) {
+        if (
+          restored &&
+          openSessionIdRef.current === restoreSessionId &&
+          useAppStore.getState().activeModal === 'recently-deleted-workspaces'
+        ) {
+          restoredWorkspaceRef.current = true
           closeModal()
         }
       } finally {
-        setBusyKey((current) => (current === key ? null : current))
+        setPendingAction(key, null)
       }
     },
-    [closeModal]
+    [closeModal, setPendingAction]
   )
 
-  const handlePermanentDelete = useCallback(async (entry: DeletedWorkspaceEntry) => {
-    const key = entryKey(entry)
-    setConfirmEmpty(false)
-    setBusyKey(key)
-    try {
-      await permanentlyDeleteTrashedWorkspace(entry)
-    } finally {
-      setBusyKey((current) => (current === key ? null : current))
-    }
-  }, [])
+  const handlePermanentDelete = useCallback(
+    async (entry: DeletedWorkspaceEntry) => {
+      const key = entryKey(entry)
+      setConfirmEmpty(false)
+      setPendingAction(key, 'delete')
+      try {
+        await permanentlyDeleteTrashedWorkspace(entry)
+      } finally {
+        setPendingAction(key, null)
+      }
+    },
+    [setPendingAction]
+  )
 
   const handleEmptyTrash = useCallback(async () => {
     if (!confirmEmpty) {
@@ -128,7 +167,10 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[75vh] max-w-lg flex-col gap-4">
+      <DialogContent
+        className="flex max-h-[75vh] max-w-lg flex-col gap-4"
+        onCloseAutoFocus={handleCloseAutoFocus}
+      >
         <DialogHeader>
           <div className="flex items-center justify-between gap-2 pr-6">
             <DialogTitle>
@@ -165,79 +207,16 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
             <ul className="divide-y divide-border rounded-md border border-border">
               {entries.map((entry) => {
                 const key = entryKey(entry)
-                const isRowBusy = busyKey === key || emptying
-                const shortBranch = !entry.isFolder
-                  ? entry.branch.replace(/^refs\/heads\//, '')
-                  : ''
-                const metaParts = [
-                  entry.projectName,
-                  shortBranch && shortBranch !== entry.displayName ? shortBranch : '',
-                  formatDeletedAge(entry.deletedAt, now)
-                ].filter(Boolean)
-
                 return (
-                  <li
+                  <RecentlyDeletedWorkspaceRow
                     key={key}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-accent/50"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                      {entry.isFolder ? (
-                        <Folder className="size-4 shrink-0 text-muted-foreground" />
-                      ) : (
-                        <GitBranch className="size-4 shrink-0 text-muted-foreground" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-foreground">
-                          {entry.displayName}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {metaParts.join(' · ')}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={isRowBusy}
-                        onClick={() => void handleRestore(entry)}
-                      >
-                        {busyKey === key ? (
-                          <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
-                        ) : (
-                          <RotateCcw className="size-3.5" />
-                        )}
-                        {t('auto.components.sidebar.deletedWorkspaces.restore', 'Restore')}
-                      </Button>
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={isRowBusy}
-                            aria-label={t(
-                              'auto.components.sidebar.deletedWorkspaces.deletePermanently',
-                              'Delete permanently'
-                            )}
-                            className="text-muted-foreground hover:text-destructive"
-                            onClick={() => void handlePermanentDelete(entry)}
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent side="top" sideOffset={4}>
-                          {t(
-                            'auto.components.sidebar.deletedWorkspaces.deletePermanently',
-                            'Delete permanently'
-                          )}
-                        </TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </li>
+                    entry={entry}
+                    now={now}
+                    pendingAction={pendingActions.get(key)}
+                    emptying={emptying}
+                    onRestore={(target) => void handleRestore(target)}
+                    onPermanentDelete={(target) => void handlePermanentDelete(target)}
+                  />
                 )
               })}
             </ul>
@@ -252,7 +231,7 @@ const RecentlyDeletedWorkspacesDialog = React.memo(function RecentlyDeletedWorks
                   type="button"
                   variant={confirmEmpty ? 'destructive' : 'ghost'}
                   size="sm"
-                  disabled={emptying || busyKey !== null}
+                  disabled={emptying || pendingActions.size > 0}
                   className={
                     confirmEmpty ? undefined : 'text-muted-foreground hover:text-destructive'
                   }

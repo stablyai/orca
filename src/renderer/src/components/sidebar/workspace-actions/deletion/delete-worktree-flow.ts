@@ -151,9 +151,9 @@ export function runWorktreeBatchDelete(
   }
 
   if (!options.permanent && !options.forceConfirm) {
-    void softDeleteWorktrees(targets).then((moved) => {
-      if (moved) {
-        options.onDeleted?.(targets.map((target) => toWorktreeRemovalTarget(target)))
+    void softDeleteWorktrees(targets).then((movedTargets) => {
+      if (movedTargets.length > 0) {
+        options.onDeleted?.(movedTargets)
       }
     })
     return true
