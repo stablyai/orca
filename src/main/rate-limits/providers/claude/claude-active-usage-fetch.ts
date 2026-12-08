@@ -87,6 +87,7 @@ async function readActiveClaudeRateLimits(
       : null
   const rejection = hold?.byHome.get(hold.home)
   if (
+    !options?.ignoreRejectedTokenHold &&
     hold &&
     rejection?.fingerprint === hold.fingerprint &&
     Date.now() - rejection.rejectedAt < REJECTED_TOKEN_RETRY_MS

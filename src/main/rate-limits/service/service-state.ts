@@ -184,8 +184,19 @@ export abstract class RateLimitServiceState {
   protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
+  protected claudeResetInFlight = false
   protected inactiveClaudeFetching = new Set<string>()
-  protected inactiveClaudeFetchInFlight = false
+  protected inactiveClaudeActivePass: {
+    promise: Promise<void>
+    forced: boolean
+    generation: number
+    nativeChatPreview: boolean
+    isAborted: () => boolean
+  } | null = null
+  protected inactiveClaudeQueuedForce: {
+    nativeChatPreview: boolean
+    deferred: PromiseWithResolvers<void>
+  } | null = null
   protected inactiveClaudeRejectedTokens = new Map<string, ClaudeRejectedToken>()
   protected inactiveCodexFetching = new Set<string>()
   protected inactiveCodexFetchInFlight = false
