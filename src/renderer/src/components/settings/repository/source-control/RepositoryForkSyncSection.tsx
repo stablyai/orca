@@ -240,6 +240,8 @@ export function RepositoryForkSyncSection({
       <SettingsSegmentedControl<ForkSyncMode>
         value={mode}
         onChange={updateMode}
+        // Safe auto can push to the fork.
+        activation="explicit"
         ariaLabel={t(
           'auto.components.settings.RepositoryForkSyncSection.modeLabel',
           'Fork sync mode'

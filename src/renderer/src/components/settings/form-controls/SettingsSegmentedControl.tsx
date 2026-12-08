@@ -22,6 +22,7 @@ type SettingsSegmentedControlProps<T extends string | number> = {
   equalWidth?: boolean
   wrap?: boolean
   overlayTooltip?: boolean
+  activation?: 'select' | 'explicit'
 }
 
 function findNextEnabledIndex<T extends string | number>(
@@ -63,7 +64,8 @@ export function SettingsSegmentedControl<T extends string | number>({
   size = 'md',
   equalWidth = false,
   wrap = false,
-  overlayTooltip = false
+  overlayTooltip = false,
+  activation = 'select'
 }: SettingsSegmentedControlProps<T>): React.JSX.Element {
   const buttonRefs = useRef<(HTMLButtonElement | null)[]>([])
   const activeIndex = options.findIndex((opt) => opt.value === value && !opt.disabled)
@@ -73,7 +75,7 @@ export function SettingsSegmentedControl<T extends string | number>({
   const moveSelection = (startIndex: number, step: 1 | -1 | 'first' | 'last'): void => {
     const nextIndex = findNextEnabledIndex(options, startIndex, step)
     if (nextIndex !== -1) {
-      if (options[nextIndex].value !== value) {
+      if (activation === 'select' && options[nextIndex].value !== value) {
         onChange(options[nextIndex].value)
       }
       buttonRefs.current[nextIndex]?.focus()
