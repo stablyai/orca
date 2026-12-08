@@ -1,11 +1,8 @@
 import { expect, it } from 'vitest'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { normalizePersistedBots } from '../../../../shared/bot-types'
-import {
-  applyBotUpdates,
-  BotUpdate,
-  type BotHostUpdates
-} from '../../../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, BotUpdate } from '../../../../shared/rpc-contract/bots-params'
+import type { BotEdit } from '../../../bots/bot-controller-store'
 import type { RpcContext } from '../core'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import { BOT_METHODS } from './bots'
@@ -38,8 +35,10 @@ it('lets only the owner turn it on, and only where the cloud marks a reply that 
       runtime: {
         getConnectorCloud: () => ({ cloudFeatures: () => features }),
         bots: {
-          update: async (_id: string, updates: BotHostUpdates) => {
-            saved = applyBotUpdates(saved, updates)
+          // Like the host's queue: a function edit reads the bot as saved, an object applies as is.
+          update: async (_id: string, edit: BotEdit) => {
+            const updates = typeof edit === 'function' ? edit(saved) : edit
+            saved = updates ? applyBotUpdates(saved, updates) : saved
             return saved
           }
         }
