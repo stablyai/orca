@@ -165,6 +165,13 @@ export function buildProviderExec({
   }
   const source = join(root, SOURCE)
   if (toolchain === 'xcrun-clang') {
+    // The macOS 12 SDK lacks macOS 13+ symbols (proc_signal_with_audittoken); provider-exec.c
+    // weak-imports them with runtime NULL checks, so opt-in macOS 12 builds defer resolution to
+    // load time. Stock builds add no flags, keeping the link command and output unchanged.
+    const macOsTwelveCompatFlags =
+      MACOS_BUILD_DEPLOYMENT_TARGET === MACOS_DEPLOYMENT_TARGET
+        ? []
+        : ['-Wl,-undefined,dynamic_lookup']
     invoke('xcrun', [
       'clang',
       '-arch',
@@ -172,9 +179,7 @@ export function buildProviderExec({
       `-mmacosx-version-min=${MACOS_BUILD_DEPLOYMENT_TARGET}`,
       ...WARNINGS,
       '-fstack-protector-strong',
-      // The macOS 12 SDK lacks macOS 13+ symbols (proc_signal_with_audittoken); provider-exec.c
-      // weak-imports them with runtime NULL checks, so defer resolution to load time.
-      '-Wl,-undefined,dynamic_lookup',
+      ...macOsTwelveCompatFlags,
       source,
       '-o',
       output
