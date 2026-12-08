@@ -72,6 +72,7 @@ export type RuntimeStore = {
   onStateWritten?: Store['onStateWritten']
   onWorktreeMetaWritten?: Store['onWorktreeMetaWritten']
   setWorkspaceSession?: Store['setWorkspaceSession']
+  patchWorkspaceSession?: Store['patchWorkspaceSession']
   retireSleepingAgentSession?: Store['retireSleepingAgentSession']
   getRemoteLayoutSnapshots?: Store['getRemoteLayoutSnapshots']
   readTerminalScrollbackSnapshotAsync?: Store['readTerminalScrollbackSnapshotAsync']
