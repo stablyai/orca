@@ -1,8 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  GitLabMRUpdate,
-  GitLabProjectRef
-} from '../../../../../../shared/gitlab/gitlab-types'
+import type { GitLabMRUpdate, GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 
@@ -25,7 +22,12 @@ export function markGitLabHostedReviewReadyForReview(args: {
   mrNumber: number
   projectRef?: GitLabProjectRef | null
 }): ReturnType<typeof window.api.gl.updateMR> {
-  return updateGitLabHostedReview(args.repo, args.mrNumber, { readyForReview: true }, args.projectRef)
+  return updateGitLabHostedReview(
+    args.repo,
+    args.mrNumber,
+    { readyForReview: true },
+    args.projectRef
+  )
 }
 
 export function setGitLabHostedReviewApproval(args: {
