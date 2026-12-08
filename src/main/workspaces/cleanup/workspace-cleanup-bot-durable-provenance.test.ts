@@ -9,8 +9,7 @@ import { getDefaultPersistedState } from '../../../shared/orca-profiles/constant
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   evaluateWorkspaceCleanup,
-  WORKSPACE_CLEANUP_RULE_GRACE_MS,
-  type WorkspaceCleanupEvaluationInput
+  WORKSPACE_CLEANUP_RULE_GRACE_MS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -23,12 +22,10 @@ import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtim
 import { BotItemsStore } from '../../bots/bot-items-store'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
-import {
-  partialRuntimeStore,
-  type PartialRuntimeStore
-} from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { deleteRetiredRun } from '../../runtime/orchestration/db/maintenance/settled-run-retirement'
+import { retireSettledRun } from '../../runtime/orchestration/db/maintenance/settled-run-retirement'
+import { retireSettledRunWithHolds } from '../../runtime/orchestration/db/maintenance/settled-run-retirement-holds'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   buildBotAutomationIndex,
@@ -38,17 +35,23 @@ import {
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-const NOW = 1_800_000_000_000
+const [DAY, NOW, INST] = [86_400_000, 1_800_000_000_000, 'inst-local']
+const LOCAL = LOCAL_EXECUTION_HOST_ID
 const OLD = NOW - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
-const INST = 'inst-local'
+const D8 = OLD + 8 * DAY
 const CREATED: WorkspaceBotOwner = { installationId: INST, botId: 'bot-del', how: 'created' }
 const HANDED: WorkspaceBotOwner = { installationId: INST, botId: 'bot-1', how: 'handed-over' }
 const UNMATCHED = { action: 'keep', cause: 'no-rule-matched' }
-const DEL_BOT = { action: 'delete', reason: 'bot-workspace' }
-const keepBot = (cause: string) => ({ action: 'keep', cause, reason: 'bot-workspace' })
+const DEL = { action: 'delete', reason: 'bot-workspace' }
+const keep = (cause: string, reason = 'bot-workspace') => ({ action: 'keep', cause, reason })
+const [HOLD, PIN] = [keep('bot-work-active'), { action: 'keep', cause: 'pinned' }]
 const fx = (id: string, extra?: Record<string, unknown>) =>
   JSON.stringify([{ kind: 'worktree', action: 'created_child', id, ...extra }])
+const openDb = () => {
+  const db = new OrchestrationDb(':memory:')
+  closers.push(() => db.close())
+  return db
+}
 const REPO: Repo = {
   id: 'repo-1',
   path: '/tmp/repo-1',
@@ -56,10 +59,7 @@ const REPO: Repo = {
   badgeColor: '#000',
   addedAt: 0
 }
-const ENV: NodeJS.ProcessEnv = Object.fromEntries(
-  Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))
-)
-const tempDirs: string[] = []
+const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
 const closers: (() => void)[] = []
 
 const git = (cwd: string, ...args: string[]) =>
@@ -69,16 +69,16 @@ const git = (cwd: string, ...args: string[]) =>
     env: ENV
   }).trim()
 
-function createWt(branch: string, commitFeature = false) {
+function createWt(branch: string, commit = false) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bot-prov-')))
-  tempDirs.push(root)
+  closers.push(() => rmSync(root, { recursive: true, force: true }))
   const [repoPath, wtPath] = [join(root, 'repo'), join(root, 'wt')]
   execFileSync('git', ['init', '-b', 'main', repoPath], { env: ENV })
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, 'add', '.')
   git(repoPath, 'commit', '-m', 'init')
   git(repoPath, 'worktree', 'add', '-b', branch, wtPath, 'main')
-  if (commitFeature) {
+  if (commit) {
     writeFileSync(join(wtPath, 'f.txt'), 'bot\n')
     git(wtPath, 'add', 'f.txt')
     git(wtPath, 'commit', '-m', 'bot')
@@ -88,15 +88,15 @@ function createWt(branch: string, commitFeature = false) {
 }
 
 const mkSummary = (
-  id: string,
+  worktreeId: string,
   path: string,
   branch: string,
-  extra: Partial<RuntimeWorktreePsSummary> = {}
+  extra?: Partial<RuntimeWorktreePsSummary>
 ) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture supplies cleanup summary fields.
   ({
     workspaceKind: 'git',
-    worktreeId: id,
+    worktreeId,
     repoId: 'repo-1',
     path,
     displayName: 'wt',
@@ -112,43 +112,45 @@ const mkSummary = (
     ...extra
   }) as unknown as RuntimeWorktreePsSummary
 
-const mkMeta = (extra: Partial<WorktreeMeta> = {}): WorktreeMeta => ({
-  displayName: 'wt',
-  comment: '',
-  linkedIssue: null,
-  linkedPR: null,
-  linkedLinearIssue: null,
-  isArchived: false,
-  isUnread: false,
-  isPinned: false,
-  sortOrder: 0,
-  lastActivityAt: OLD,
-  ...extra
-})
+const mkMeta = (extra?: Partial<WorktreeMeta>): WorktreeMeta =>
+  mergeWorktreeMetaForWrite(undefined, { lastActivityAt: OLD, ...extra })
 
-const mkPR = (extra: Partial<PRInfo> = {}): PRInfo => ({
-  number: 42,
-  title: 'PR',
-  state: 'merged',
-  url: 'https://github.com/org/repo-1/pull/42',
-  checksStatus: 'success',
-  updatedAt: '',
-  mergeable: 'UNKNOWN',
-  ...extra
-})
-
-function mkItemsHost(items: BotItemsStore): BotItemsHost {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture only exercises BotItemsHost reads.
-  const host = new BotItemsHost({
-    db: {
-      items: () =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup only calls activeCleanupHolds.
-        ({ activeCleanupHolds: async (q) => items.activeCleanupHolds(q) }) as BotItemsRemote
+const prOf = (branch: string, extra?: Partial<PRInfo>) => ({
+  [`repo-1::${branch}`]: {
+    data: {
+      number: 42,
+      title: 'PR',
+      state: 'merged' as const,
+      url: 'https://github.com/org/repo-1/pull/42',
+      checksStatus: 'success' as const,
+      updatedAt: '',
+      mergeable: 'UNKNOWN' as const,
+      ...extra
     },
-    workRuntime: {}
-  } as unknown as BotItemsHostDeps)
+    fetchedAt: NOW
+  }
+})
+
+const manualEdge = (worktreeId: string) => ({
+  worktreeId,
+  worktreeInstanceId: 'w1',
+  parentWorktreeId: 'repo-1::/tmp/human',
+  parentWorktreeInstanceId: 'p1',
+  origin: 'manual' as const,
+  capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
+  createdAt: 0
+})
+
+function openItems() {
+  const items = BotItemsStore.open(':memory:')
+  closers.push(() => items.dispose())
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture only exercises activeCleanupHolds.
+  const remote = { activeCleanupHolds: async (q) => items.activeCleanupHolds(q) } as BotItemsRemote
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture only exercises BotItemsHost reads.
+  const deps = { db: { items: () => remote }, workRuntime: {} } as unknown as BotItemsHostDeps
+  const host = new BotItemsHost(deps)
   host.store(false)
-  return host
+  return { items, host }
 }
 
 const addItem = (items: BotItemsStore, kind: 'pr' | 'dispatch', ref: string) =>
@@ -164,416 +166,359 @@ const addItem = (items: BotItemsStore, kind: 'pr' | 'dispatch', ref: string) =>
     { kind: 'bot', botId: 'bot-1', chatId: 'c1' }
   )
 
-async function runPass(args: {
-  wt: ReturnType<typeof createWt>
-  branch: string
+const closeAndMail = (items: BotItemsStore, uid: string) => {
+  items.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
+  items.owedMail(0).mails.forEach((m) => items.markMailSent(m.changes.map((c) => c.event.id)))
+}
+
+type PrCache = Record<string, { data: PRInfo; fetchedAt: number }>
+
+const CLEAN_INPUT = {
+  reasons: [],
+  blockers: [],
+  lastActivityAt: OLD,
+  git: {
+    checkedAt: NOW,
+    clean: true,
+    upstreamAhead: 0,
+    upstreamBehind: 0,
+    merge: { aheadOfDefault: 0, headInDefaultBranch: true }
+  }
+}
+
+const evalBot = (
+  store: ReturnType<typeof partialRuntimeStore>,
+  summary: RuntimeWorktreePsSummary,
+  prCache: PrCache = {},
+  orch: ReturnType<typeof readBotOrchestrationSnapshot> = { status: 'absent' }
+) =>
+  evaluateBotWorkspaceEvidence({
+    summary,
+    repo: REPO,
+    store,
+    input: CLEAN_INPUT,
+    prCache,
+    botHomeKeys: new Set(),
+    automationIndex: buildBotAutomationIndex(store),
+    orchestrationSnapshot: orch,
+    botItemsHolds: { status: 'absent' },
+    heldFileWorktreeIds: new Set(),
+    isSharedFolderMember: false,
+    ownInstallationId: INST,
+    now: NOW
+  })
+
+type PassOpts = {
   meta?: WorktreeMeta
   db?: OrchestrationDb | null
   now?: number
   lastActivityAt?: number
   instId?: string
   rules?: ReturnType<typeof getDefaultWorkspaceCleanupRules>
-  prCache?: Record<string, { data: PRInfo; fetchedAt: number }>
+  prCache?: PrCache
   summaryExtra?: Partial<RuntimeWorktreePsSummary>
-  wtLineage?: ReturnType<NonNullable<PartialRuntimeStore['getAllWorktreeLineage']>>
+  wtLineage?: Record<string, ReturnType<typeof manualEdge>>
   botItems?: BotItemsHost
   onBackfill?: (ids: readonly string[]) => void
-}) {
-  const now = args.now ?? NOW
+}
+
+async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassOpts = {}) {
+  const now = a.now ?? NOW
   const store = partialRuntimeStore({
-    getRepos: () => [args.wt.repo],
+    getRepos: () => [wt.repo],
     getBots: () => [],
-    getWorktreeMeta: (id) => (id === args.wt.id ? args.meta : undefined),
-    getAllWorktreeLineage: () => args.wtLineage ?? {},
-    getGitHubCache: () => ({ pr: args.prCache ?? {}, issue: {} })
+    getWorktreeMeta: (id) => (id === wt.id ? a.meta : undefined),
+    getAllWorktreeLineage: () => a.wtLineage ?? {},
+    getGitHubCache: () => ({ pr: a.prCache ?? {}, issue: {} })
   })
+  const { onBackfill } = a
+  const hostPRCache = onBackfill
+    ? {
+        record: () => {},
+        backfill: async (o?: { worktreeIds?: readonly string[] }) =>
+          onBackfill(o?.worktreeIds ?? [])
+      }
+    : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
+  const runtime = {
+    readStoreInstallationId: async () => a.instId ?? INST,
+    getWorktreePs: async () => ({
+      truncated: false,
+      worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
+    }),
+    getExistingOrchestrationDb: () => a.db ?? null,
+    ...(a.botItems ? { botItems: a.botItems } : {}),
+    ...(hostPRCache ? { hostPRCache } : {})
+  } as unknown as OrcaRuntimeService
   const [ws] = await collectWorkspaceCleanupWorkspaces({
     store,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
-    runtime: {
-      readStoreInstallationId: async () => args.instId ?? INST,
-      getWorktreePs: async () => ({
-        truncated: false,
-        worktrees: [mkSummary(args.wt.id, args.wt.wtPath, args.branch, args.summaryExtra)]
-      }),
-      getExistingOrchestrationDb: () => args.db ?? null,
-      ...(args.botItems ? { botItems: args.botItems } : {}),
-      ...(args.onBackfill
-        ? {
-            hostPRCache: {
-              record: () => {},
-              backfill: async (o?: { worktreeIds?: readonly string[] }) =>
-                args.onBackfill?.(o?.worktreeIds ?? [])
-            }
-          }
-        : {})
-    } as unknown as OrcaRuntimeService,
-    globalRules: args.rules ?? getDefaultWorkspaceCleanupRules(),
+    runtime,
+    globalRules: a.rules ?? getDefaultWorkspaceCleanupRules(),
     now,
     readPairedFolderChildren: async () => ({ complete: true, children: [] })
   })
   return evaluateWorkspaceCleanup(
-    { ...ws!.input, lastActivityAt: args.lastActivityAt ?? OLD },
+    { ...ws!.input, lastActivityAt: a.lastActivityAt ?? OLD },
     ws!.policy,
     now
   )
 }
 
-afterEach(() => {
-  while (closers.length) {
-    closers.pop()!()
-  }
-  while (tempDirs.length) {
-    rmSync(tempDirs.pop()!, { recursive: true, force: true })
-  }
-})
+afterEach(() =>
+  closers
+    .splice(0)
+    .toReversed()
+    .forEach((fn) => fn())
+)
 
 describe('bot durable provenance, paired-server fail-closed, host-scoped meta, and terminal-less workers', () => {
-  it('qualifies local pruned/deleted-bot worktrees via botOwner while blocking handed-over, client-automation, and manual reparents', async () => {
-    const wt = createWt('bot/pruned', true)
-    const db = new OrchestrationDb(':memory:')
-    closers.push(() => db.close())
-    const merged = { 'repo-1::bot/pruned': { data: mkPR({ headSha: wt.headOid }), fetchedAt: NOW } }
-    const check = (
-      meta: WorktreeMeta,
-      now: number,
-      extra: Partial<Parameters<typeof runPass>[0]> = {}
-    ) => runPass({ wt, branch: 'refs/heads/bot/pruned', meta, db, now, ...extra })
-
-    expect(await check(mkMeta({ botOwner: CREATED }), OLD + 6 * DAY_MS)).toEqual(UNMATCHED)
-    expect(await check(mkMeta({ botOwner: CREATED }), OLD + 8 * DAY_MS)).toEqual(DEL_BOT)
-    expect(await check(mkMeta({ botOwner: CREATED }), NOW, { prCache: merged })).toEqual(DEL_BOT)
-    expect(
-      await check(mkMeta({ botOwner: HANDED }), OLD + 8 * DAY_MS, { prCache: merged })
-    ).toEqual(UNMATCHED)
-    const manualEdge = {
-      worktreeId: wt.id,
-      worktreeInstanceId: 'w1',
-      parentWorktreeId: 'repo-1::/tmp/human',
-      parentWorktreeInstanceId: 'p1',
-      origin: 'manual' as const,
-      capture: { source: 'manual-action' as const, confidence: 'explicit' as const },
-      createdAt: 0
-    }
-    expect(
-      await check(mkMeta({ botOwner: CREATED }), OLD + 8 * DAY_MS, {
-        wtLineage: { [wt.id]: manualEdge }
-      })
-    ).toEqual(UNMATCHED)
-    const clientAuto = {
-      kind: 'created-by-automation' as const,
-      origin: 'client' as const,
+  it('qualifies local pruned/deleted-bot and direct-create worktrees while enforcing all safety holds', async () => {
+    const [wt, db] = [createWt('bot/pruned', true), openDb()]
+    const merged = prOf('bot/pruned', { headSha: wt.headOid })
+    const clientAuto: NonNullable<WorktreeMeta['automationProvenance']> = {
+      kind: 'created-by-automation',
+      origin: 'client',
       automationId: 'a1',
       automationRunId: 'r1',
       automationNameSnapshot: 'A',
       automationRunTitleSnapshot: 'R',
-      executionTargetType: 'local' as const,
-      executionTargetId: LOCAL_EXECUTION_HOST_ID,
+      executionTargetType: 'local',
+      executionTargetId: LOCAL,
       projectId: 'repo-1',
       createdAt: OLD
     }
-    expect(
-      await check(mkMeta({ botOwner: CREATED, automationProvenance: clientAuto }), OLD + 8 * DAY_MS)
-    ).toEqual(keepBot('bot-storage-unverified'))
-  })
+    const base = { db, meta: mkMeta({ botOwner: CREATED }) }
+    const check = (o: PassOpts) => runPass(wt, 'refs/heads/bot/pruned', { ...base, ...o })
+    expect(await check({ now: OLD + 6 * DAY })).toEqual(UNMATCHED)
+    expect(await check({ now: D8 })).toEqual(DEL)
+    expect(await check({ prCache: merged })).toEqual(DEL)
+    const handed = mkMeta({ botOwner: HANDED })
+    expect(await check({ meta: handed, now: D8, prCache: merged })).toEqual(UNMATCHED)
+    expect(await check({ now: D8, wtLineage: { [wt.id]: manualEdge(wt.id) } })).toEqual(UNMATCHED)
+    const autoMeta = mkMeta({ botOwner: CREATED, automationProvenance: clientAuto })
+    expect(await check({ meta: autoMeta, now: D8 })).toEqual(keep('bot-storage-unverified'))
 
-  it('admits direct local bot creates into bot-only PR backfill and enforces open-pr, bot-items, dirty, pinned, and 1h grace holds', async () => {
-    const wt = createWt('bot/direct')
-    const items = BotItemsStore.open(':memory:')
-    closers.push(() => items.dispose())
-    const itemHost = mkItemsHost(items)
+    const direct = createWt('bot/direct')
+    const { items, host } = openItems()
     const backfilled: string[] = []
-    const run = (extra: Partial<Parameters<typeof runPass>[0]> = {}) =>
-      runPass({
-        wt,
-        branch: 'refs/heads/bot/direct',
-        meta: mkMeta({ botOwner: CREATED }),
-        onBackfill: (ids) => backfilled.push(...ids),
-        ...extra
-      })
-
-    expect(await run()).toEqual(DEL_BOT)
-    expect(backfilled).toContain(wt.id)
-    expect(await run({ lastActivityAt: NOW - 5 * 60_000 })).toEqual(keepBot('recently-active'))
-    expect(await run({ summaryExtra: { isPinned: true } })).toEqual({
-      action: 'keep',
-      cause: 'pinned'
-    })
-    expect(
-      await run({
-        prCache: { 'repo-1::bot/direct': { data: mkPR({ state: 'open' }), fetchedAt: NOW } }
-      })
-    ).toEqual(keepBot('open-pr'))
+    const onBackfill = (ids: readonly string[]) => backfilled.push(...ids)
+    const dMeta = mkMeta({ botOwner: CREATED })
+    const runD = (o?: PassOpts) =>
+      runPass(direct, 'refs/heads/bot/direct', { meta: dMeta, onBackfill, ...o })
+    expect(await runD()).toEqual(DEL)
+    expect(backfilled).toContain(direct.id)
+    expect(await runD({ lastActivityAt: NOW - 300_000 })).toEqual(keep('recently-active'))
+    expect(await runD({ summaryExtra: { isPinned: true } })).toEqual(PIN)
+    expect(await runD({ prCache: prOf('bot/direct', { state: 'open' }) })).toEqual(keep('open-pr'))
     addItem(items, 'pr', 'org/repo-1#42')
-    expect(
-      await run({
-        botItems: itemHost,
-        prCache: { 'repo-1::bot/direct': { data: mkPR(), fetchedAt: NOW } }
-      })
-    ).toEqual(keepBot('bot-work-active'))
-    writeFileSync(join(wt.wtPath, 'wip.txt'), 'wip\n')
-    expect(await run()).toEqual(UNMATCHED)
+    expect(await runD({ botItems: host, prCache: prOf('bot/direct') })).toEqual(HOLD)
+    writeFileSync(join(direct.wtPath, 'wip.txt'), 'wip\n')
+    expect(await runD()).toEqual(UNMATCHED)
   })
 
-  it('fails closed for foreign-installation botOwner on paired servers while enforcing remote orchestration and open-pr holds', async () => {
-    const wt = createWt('bot/remote', true)
-    const db = new OrchestrationDb(':memory:')
-    closers.push(() => db.close())
+  it('fails closed for foreign-installation botOwner on paired servers while enforcing remote holds', async () => {
+    const [wt, db] = [createWt('bot/remote', true), openDb()]
     const foreign: WorkspaceBotOwner = {
       installationId: 'remote-home',
-      botId: 'rbot-1',
+      botId: 'rbot',
       how: 'created'
     }
-    const mergedRules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
-    const merged = { 'repo-1::bot/remote': { data: mkPR({ headSha: wt.headOid }), fetchedAt: NOW } }
-    const open = {
-      'repo-1::bot/remote': { data: mkPR({ state: 'open', headSha: wt.headOid }), fetchedAt: NOW }
-    }
-    const onOrcad = (extra: Partial<Parameters<typeof runPass>[0]> = {}) =>
-      runPass({
-        wt,
-        branch: 'refs/heads/bot/remote',
-        meta: mkMeta({ botOwner: foreign }),
-        instId: 'orcad-inst',
-        db,
-        ...extra
-      })
-
-    db.db
-      .prepare(
-        `INSERT INTO remote_dispatch_attachments(dispatch_id,task_id,home_peer_fingerprint,runtime_epoch,state,stage,worktree_id,terminal_handle) VALUES('rd1','rt1','fp','ep','ready','ready',?,'tr1')`
-      )
-      .run(wt.id)
-    db.db
-      .prepare(
-        `INSERT INTO worker_terminal_resources(id,origin_dispatch_id,owner_dispatch_id,worktree_id,terminal_handle,ownership_state,release_state) VALUES('rr1','rd1','rd1',?,'tr1','owned','retained')`
-      )
-      .run(wt.id)
-    const heldMerged = { action: 'keep', cause: 'bot-work-active', reason: 'merged' }
-    expect(await onOrcad({ rules: mergedRules, prCache: merged })).toEqual(heldMerged)
-    db.db.exec(
-      `UPDATE remote_dispatch_attachments SET state='succeeded'; UPDATE worker_terminal_resources SET ownership_state='released',release_state='released'; INSERT INTO remote_questions(message_id,dispatch_id,status) VALUES('rq1','rd1','pending');`
-    )
-    expect(await onOrcad({ rules: mergedRules, prCache: merged })).toEqual(heldMerged)
-    db.db.exec(
-      `UPDATE remote_questions SET status='answered'; INSERT INTO federation_relay_items(dispatch_id,direction,sequence,message_id,kind,payload,byte_count) VALUES('rd1','to_home',1,'rel1','worker_done','{}',2);`
-    )
-    expect(await onOrcad({ rules: mergedRules, prCache: merged })).toEqual(heldMerged)
-    db.db.exec(`UPDATE federation_relay_items SET acked_at=datetime('now');`)
-    const inactiveRules = {
-      ...mergedRules,
+    const fMeta = mkMeta({ botOwner: foreign })
+    const mRules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
+    const iRules = {
+      ...mRules,
       inactive: { enabled: true, afterDays: 1, action: 'delete' as const }
     }
-    expect(await onOrcad({ rules: inactiveRules, prCache: open, now: OLD + 2 * DAY_MS })).toEqual({
-      action: 'keep',
-      cause: 'open-pr',
-      reason: 'inactive'
-    })
+    const merged = prOf('bot/remote', { headSha: wt.headOid })
+    const open = prOf('bot/remote', { state: 'open', headSha: wt.headOid })
+    const onOrcad = (o?: PassOpts) =>
+      runPass(wt, 'refs/heads/bot/remote', { meta: fMeta, instId: 'orcad-inst', db, ...o })
+
+    const insAtt = `INSERT INTO remote_dispatch_attachments(dispatch_id,task_id,home_peer_fingerprint,runtime_epoch,state,stage,worktree_id,terminal_handle) VALUES('rd1','rt1','fp','ep','ready','ready',?,'tr1')`
+    const insRes = `INSERT INTO worker_terminal_resources(id,origin_dispatch_id,owner_dispatch_id,worktree_id,terminal_handle,ownership_state,release_state) VALUES('rr1','rd1','rd1',?,'tr1','owned','retained')`
+    db.db.prepare(insAtt).run(wt.id)
+    db.db.prepare(insRes).run(wt.id)
+    const mHold = keep('bot-work-active', 'merged')
+    const steps = [
+      '',
+      `UPDATE remote_dispatch_attachments SET state='succeeded'; UPDATE worker_terminal_resources SET ownership_state='released',release_state='released'; INSERT INTO remote_questions(message_id,dispatch_id,status) VALUES('rq1','rd1','pending');`,
+      `UPDATE remote_questions SET status='answered'; INSERT INTO federation_relay_items(dispatch_id,direction,sequence,message_id,kind,payload,byte_count) VALUES('rd1','to_home',1,'rel1','worker_done','{}',2);`
+    ]
+    for (const sql of steps) {
+      if (sql) {
+        db.db.exec(sql)
+      }
+      expect(await onOrcad({ rules: mRules, prCache: merged })).toEqual(mHold)
+    }
+    db.db.exec(`UPDATE federation_relay_items SET acked_at=datetime('now');`)
+    const openHold = keep('open-pr', 'inactive')
+    expect(await onOrcad({ rules: iRules, prCache: open, now: OLD + 2 * DAY })).toEqual(openHold)
     expect(await onOrcad({ prCache: merged })).toEqual(UNMATCHED)
-    db.db.exec(
-      `DELETE FROM federation_relay_items; DELETE FROM remote_questions; DELETE FROM worker_terminal_resources; DELETE FROM remote_dispatch_attachments;`
-    )
-    expect(await onOrcad({ prCache: merged, now: OLD + 8 * DAY_MS })).toEqual(UNMATCHED)
+    const clearSql = `DELETE FROM federation_relay_items; DELETE FROM remote_questions; DELETE FROM worker_terminal_resources; DELETE FROM remote_dispatch_attachments;`
+    db.db.exec(clearSql)
+    expect(await onOrcad({ prCache: merged, now: D8 })).toEqual(UNMATCHED)
   })
 
-  it('isolates same-ID host metadata and excludes federated_dispatches from local bot provenance', () => {
+  it('isolates host meta, excludes federated_dispatches, clears stale botOwner, and enforces manual-reparent + paged retirement holds', async () => {
     const wtId = 'repo-1::/tmp/shared-twin'
     const summary = mkSummary(wtId, '/tmp/shared-twin', 'refs/heads/feat/twin')
-    const baseInput: WorkspaceCleanupEvaluationInput = {
-      reasons: [],
-      blockers: [],
-      lastActivityAt: OLD,
-      git: {
-        checkedAt: NOW,
-        clean: true,
-        upstreamAhead: 0,
-        upstreamBehind: 0,
-        merge: { aheadOfDefault: 0, headInDefaultBranch: true }
-      }
-    }
-    const evalTwin = (
-      localMeta: WorktreeMeta,
-      remoteMeta: WorktreeMeta,
-      prCache: Record<string, { data: PRInfo; fetchedAt: number }> = {}
-    ) => {
+    const evalTwin = (localMeta: WorktreeMeta, remoteMeta: WorktreeMeta, prCache?: PrCache) => {
       const state = getDefaultPersistedState(REPO.path)
-      const localKey = canonicalWorktreeIdentity({
+      const k = canonicalWorktreeIdentity({
         worktreeId: wtId,
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        executionHostId: LOCAL,
         instanceId: 'l-1'
       })
       state.worktreeMeta[wtId] = { ...remoteMeta, hostId: 'ssh:box', instanceId: 'r-1' }
-      state.worktreeMetaByIdentity = {
-        [localKey]: { ...localMeta, hostId: LOCAL_EXECUTION_HOST_ID, instanceId: 'l-1' }
-      }
-      state.worktreeIdentityAliases = {
-        [composeWorktreeHostIdentity(LOCAL_EXECUTION_HOST_ID, wtId)]: [localKey]
-      }
-      const holder = { state }
+      state.worktreeMetaByIdentity = { [k]: { ...localMeta, hostId: LOCAL, instanceId: 'l-1' } }
+      state.worktreeIdentityAliases = { [composeWorktreeHostIdentity(LOCAL, wtId)]: [k] }
       const store = partialRuntimeStore({
         getRepos: () => [REPO],
         getWorktreeMeta: (id) => state.worktreeMeta[id],
-        peekWorktreeMetaForHost: (id, h) => peekWorktreeMetaForHost(holder, id, h)
+        peekWorktreeMetaForHost: (id, h) => peekWorktreeMetaForHost({ state }, id, h)
       })
-      const automationIndex = buildBotAutomationIndex(store)
-      const shared = {
+      const pArgs = {
         summary,
         store,
         botHomeKeys: new Set<string>(),
-        automationIndex,
+        automationIndex: buildBotAutomationIndex(store)
+      }
+      const potential = isPotentialBotSummary({
+        ...pArgs,
+        orchestrationByWorktreeId: null,
+        orchestrationUnverified: false,
         ownInstallationId: INST
-      }
-      return {
-        potential: isPotentialBotSummary({
-          ...shared,
-          orchestrationByWorktreeId: null,
-          orchestrationUnverified: false
-        }),
-        ev: evaluateBotWorkspaceEvidence({
-          ...shared,
-          repo: REPO,
-          input: baseInput,
-          prCache,
-          orchestrationSnapshot: { status: 'absent' },
-          botItemsHolds: { status: 'absent' },
-          heldFileWorktreeIds: new Set(),
-          isSharedFolderMember: false,
-          now: NOW
-        })
-      }
+      })
+      return { potential, ev: evalBot(store, summary, prCache) }
     }
-
     const human = evalTwin(mkMeta(), mkMeta({ botOwner: CREATED }))
     expect([human.potential, human.ev.qualifiesForBotWorkspace]).toEqual([false, false])
-    const open = evalTwin(mkMeta({ botOwner: CREATED, linkedPR: 99 }), mkMeta(), {
-      'repo-1::feat/twin': { data: mkPR({ number: 99, state: 'open' }), fetchedAt: NOW }
-    })
+    const pr99 = (state: 'open' | 'merged') => prOf('feat/twin', { number: 99, state })
+    const open = evalTwin(mkMeta({ botOwner: CREATED, linkedPR: 99 }), mkMeta(), pr99('open'))
     expect([open.potential, open.ev.blockers.includes('open-pr')]).toEqual([true, true])
-    const merged = evalTwin(mkMeta({ botOwner: CREATED, linkedPR: 99 }), mkMeta(), {
-      'repo-1::feat/twin': { data: mkPR({ number: 99, state: 'merged' }), fetchedAt: NOW }
-    })
+    const merged = evalTwin(mkMeta({ botOwner: CREATED, linkedPR: 99 }), mkMeta(), pr99('merged'))
     expect([merged.ev.blockers.includes('open-pr'), merged.ev.qualifiesForBotWorkspace]).toEqual([
       false,
       true
     ])
 
-    const db = new OrchestrationDb(':memory:')
-    closers.push(() => db.close())
-    db.db.exec(
-      `INSERT INTO runs(id,objective) VALUES('rf','b'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,origin_ref) VALUES('df','rf','tf','completed','bot-item:1'); INSERT INTO federated_dispatches(dispatch_id,environment_id,environment_name,peer_fingerprint) VALUES('df','e1','orcad','fp');`
-    )
-    db.db
-      .prepare(
-        `INSERT INTO worker_dispatches(dispatch_id,state,stage,worktree_id,effects) VALUES('df','succeeded','released',?,?)`
-      )
-      .run(wtId, fx(wtId, { createdAt: OLD, hostScope: '{"kind":"local","hostId":"local"}' }))
-    const snap = readBotOrchestrationSnapshot({
-      getOrchestrationDb: () => db,
-      worktreeIds: [wtId],
-      bots: [],
-      records: null
-    })
-    expect(snap.status === 'ok' && snap.byWorktreeId.get(wtId)).toBeUndefined()
-  })
+    const cli = { kind: 'created-by-cli' as const, createdAt: OLD }
+    const prev = mkMeta({ instanceId: 'bot-i1', botOwner: CREATED, cliProvenance: cli })
+    const mWrite = (patch: Partial<WorktreeMeta>, instanceId: string) =>
+      mergeWorktreeMetaForWrite(prev, patch, { instanceId, hostId: LOCAL })
+    expect(mWrite({ comment: 'x' }, 'bot-i1').botOwner).toEqual(CREATED)
+    const next = mWrite({ displayName: 'h' }, 'human-i2')
+    expect([next.botOwner, next.cliProvenance]).toEqual([undefined, undefined])
 
-  it('clears stale botOwner on instance rotation, falls back for terminal-less failures, and preserves bot-item dispatch holds across Run retirement', async () => {
-    const prev = mkMeta({
-      instanceId: 'bot-i1',
-      botOwner: CREATED,
-      cliProvenance: { kind: 'created-by-cli', createdAt: OLD }
-    })
-    const same = mergeWorktreeMetaForWrite(
-      prev,
-      { comment: 'x' },
-      { instanceId: 'bot-i1', hostId: LOCAL_EXECUTION_HOST_ID }
-    )
-    const replaced = mergeWorktreeMetaForWrite(
-      prev,
-      { displayName: 'h' },
-      { instanceId: 'human-i2', hostId: LOCAL_EXECUTION_HOST_ID }
-    )
-    expect([same.botOwner, replaced.botOwner, replaced.cliProvenance]).toEqual([
-      CREATED,
-      undefined,
-      undefined
-    ])
-
-    const db = new OrchestrationDb(':memory:')
-    closers.push(() => db.close())
+    const db = openDb()
     const [wtFx, wtLeg, wtSsh] = ['repo-1::/tmp/fx', 'repo-1::/tmp/leg', 'repo-1::/tmp/ssh']
     const fxAt = Date.parse('2026-10-01T00:00:00Z')
     db.db.exec(
-      `INSERT INTO runs(id,objective) VALUES('rfail','b'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,origin_ref,created_at,completed_at,host_scope) VALUES('dfx','rfail','t1','failed','bot-item:1','2026-10-01 00:00:00','2026-10-01 00:00:05',NULL),('dleg','rfail','t2','failed','bot-item:2','2026-10-02 00:00:00','2026-10-02 00:00:08',NULL),('dssh','rfail','t3','failed','bot-item:3','2026-10-03 00:00:00','2026-10-03 00:00:05','{"kind":"ssh","targetId":"b"}');`
+      `INSERT INTO runs(id,objective) VALUES('rf','b'),('rfail','b'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,origin_ref,created_at,completed_at,host_scope) VALUES('df','rf','tf','completed','bot-item:1','2026-10-01 00:00:00','2026-10-01 00:00:05',NULL),('dfx','rfail','t1','failed','bot-item:1','2026-10-01 00:00:00','2026-10-01 00:00:05',NULL),('dleg','rfail','t2','failed','bot-item:2','2026-10-02 00:00:00','2026-10-02 00:00:08',NULL),('dssh','rfail','t3','failed','bot-item:3','2026-10-03 00:00:00','2026-10-03 00:00:05','{"kind":"ssh","targetId":"b"}'); INSERT INTO federated_dispatches(dispatch_id,environment_id,environment_name,peer_fingerprint) VALUES('df','e1','orcad','fp');`
     )
-    db.db
-      .prepare(
-        `INSERT INTO worker_dispatches(dispatch_id,state,stage,worktree_id,effects,created_at) VALUES('dfx','failed','worktree_created',?,?,'2026-10-01 00:00:00'),('dleg','failed','released',?,?,'2026-10-02 00:00:00'),('dssh','failed','released',?,?,'2026-10-03 00:00:00')`
-      )
-      .run(wtFx, fx(wtFx, { createdAt: fxAt }), wtLeg, fx(wtLeg), wtSsh, fx(wtSsh))
+    const insWd = `INSERT INTO worker_dispatches(dispatch_id,state,stage,worktree_id,effects,created_at) VALUES('df','succeeded','released',?,?,'2026-10-01 00:00:00'),('dfx','failed','worktree_created',?,?,'2026-10-01 00:00:00'),('dleg','failed','released',?,?,'2026-10-02 00:00:00'),('dssh','failed','released',?,?,'2026-10-03 00:00:00')`
+    const fedFx = fx(wtId, { createdAt: OLD, hostScope: '{"kind":"local","hostId":"local"}' })
+    const [fFx, fLeg, fSsh] = [fx(wtFx, { createdAt: fxAt }), fx(wtLeg), fx(wtSsh)]
+    db.db.prepare(insWd).run(wtId, fedFx, wtFx, fFx, wtLeg, fLeg, wtSsh, fSsh)
+    const ids = [wtId, wtFx, wtLeg, wtSsh]
     const snap = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => db,
-        worktreeIds: [wtFx, wtLeg, wtSsh],
+        worktreeIds: ids,
         bots: [],
         records: null
       })
     const s1 = snap()
-    expect(s1.status === 'ok' && s1.byWorktreeId.get(wtFx)).toMatchObject({
-      createdWorkerStartedAt: fxAt,
-      botOwnedDispatch: true,
-      hasActiveOrRetainedWorker: true,
-      settled: false
-    })
-    expect(s1.status === 'ok' && s1.byWorktreeId.get(wtLeg)).toMatchObject({
-      createdWorkerStartedAt: Date.parse('2026-10-02T00:00:08Z'),
-      botOwnedDispatch: true,
-      settled: true
-    })
-    expect(s1.status === 'ok' && s1.byWorktreeId.get(wtSsh)?.createdWorkerStartedAt).toBeNull()
+    expect(s1.status).toBe('ok')
+    const m1 = s1.status === 'ok' ? s1.byWorktreeId : new Map()
+    expect(m1.get(wtId)).toBeUndefined()
+    const [rFx, rLeg] = [m1.get(wtFx), m1.get(wtLeg)]
+    const fxRow = [
+      rFx?.createdWorkerStartedAt,
+      rFx?.botOwnedDispatch,
+      rFx?.hasActiveOrRetainedWorker,
+      rFx?.settled
+    ]
+    expect(fxRow).toEqual([fxAt, true, true, false])
+    const legAt = Date.parse('2026-10-02T00:00:08Z')
+    expect([rLeg?.createdWorkerStartedAt, rLeg?.botOwnedDispatch, rLeg?.settled]).toEqual([
+      legAt,
+      true,
+      true
+    ])
+    expect(m1.get(wtSsh)?.createdWorkerStartedAt).toBeNull()
     db.db.exec(`UPDATE worker_dispatches SET stage='released' WHERE dispatch_id='dfx';`)
     const s2 = snap()
     expect(s2.status === 'ok' && s2.byWorktreeId.get(wtFx)?.settled).toBe(true)
+    const rStore = partialRuntimeStore({
+      getRepos: () => [REPO],
+      getAllWorktreeLineage: () => ({ [wtFx]: manualEdge(wtFx) })
+    })
+    const fxSum = mkSummary(wtFx, '/tmp/fx', 'refs/heads/bot/fx', { createdAt: fxAt })
+    expect(evalBot(rStore, fxSum, {}, s2).qualifiesForBotWorkspace).toBe(false)
 
+    // Paged post-scan hold checks (<=64/page) + revision revalidation on unrelated vs same-run bot-item writes.
     const wtHeld = createWt('bot/item-held')
-    const items = BotItemsStore.open(':memory:')
-    closers.push(() => items.dispose())
-    const itemHost = mkItemsHost(items)
-    const oldTs = '2020-01-01 00:00:00'
+    const { items, host } = openItems()
+    const ts = '2020-01-01 00:00:00'
     db.db.exec(
-      `INSERT INTO runs(id,objective,created_at,updated_at) VALUES('rheld','b','${oldTs}','${oldTs}'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,origin_ref,created_at,completed_at) VALUES('dheld','rheld','th','completed','bot-item:h','${oldTs}','${oldTs}');`
+      `INSERT INTO runs(id,objective,created_at,updated_at) VALUES('ractive','b','${ts}','${ts}'),('rheld','b','${ts}','${ts}'); INSERT INTO dispatch_contexts(id,run_id,task_id,status,created_at,completed_at) VALUES('dactive','ractive','ta','dispatched','${ts}',NULL);`
     )
-    db.db
-      .prepare(
-        `INSERT INTO worker_dispatches(dispatch_id,state,stage,worktree_id,effects,created_at,updated_at) VALUES('dheld','succeeded','released',?,?,'${oldTs}','${oldTs}')`
-      )
-      .run(wtHeld.id, fx(wtHeld.id))
-    const item = addItem(items, 'dispatch', 'dheld')
-    const tryRetire = () =>
-      deleteRetiredRun(db, 'rheld', {
-        isLiveHandle: () => false,
-        isLivePane: () => false,
-        waitedMailboxes: () => [],
-        isHeldDispatch: (id) =>
-          items
-            .activeCleanupHolds({ dispatches: [id], prs: [], automations: [] })
-            .dispatches.includes(id)
-      })
-    expect(tryRetire()).toBe(false)
-    const evalHeld = () =>
-      runPass({
-        wt: wtHeld,
-        branch: 'refs/heads/bot/item-held',
-        meta: mkMeta({ botOwner: CREATED }),
-        db,
-        botItems: itemHost
-      })
-    expect(await evalHeld()).toEqual(keepBot('bot-work-active'))
-    items.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
-    expect(tryRetire()).toBe(false)
-    for (const mail of items.owedMail(0).mails) {
-      items.markMailSent(mail.changes.map((c) => c.event.id))
+    const insPad = db.db.prepare(
+      `INSERT INTO dispatch_contexts(id,run_id,task_id,status,created_at,completed_at) VALUES(?,'rheld',?,'completed','${ts}','${ts}')`
+    )
+    Array.from({ length: 65 }, (_, i) => insPad.run(`dpad-${i}`, `tpad-${i}`))
+    db.db.exec(
+      `INSERT INTO dispatch_contexts(id,run_id,task_id,status,origin_ref,created_at,completed_at) VALUES('dheld','rheld','th','completed','bot-item:h','${ts}','${ts}');`
+    )
+    const insHeld = `INSERT INTO worker_dispatches(dispatch_id,state,stage,worktree_id,effects,created_at,updated_at) VALUES('dheld','succeeded','released',?,?,'${ts}','${ts}')`
+    db.db.prepare(insHeld).run(wtHeld.id, fx(wtHeld.id))
+    let rev = 1
+    const batches: number[] = []
+    const no = () => false
+    const liveness = { isLiveHandle: no, isLivePane: no, waitedMailboxes: () => [] }
+    const holds = {
+      writeRevision: () => rev,
+      readHeldDispatches: async (dispatches: readonly string[]) => {
+        batches.push(dispatches.length)
+        return new Set(
+          items.activeCleanupHolds({ dispatches, prs: [], automations: [] }).dispatches
+        )
+      }
     }
-    expect(tryRetire()).toBe(true)
-    expect(await evalHeld()).toEqual(DEL_BOT)
+    const retire = (runId: string, onStep8?: () => void) => {
+      let [n, fired] = [0, false]
+      const slice = async <T>(fn: () => T) => {
+        if (++n === 8 && onStep8 && !fired) {
+          fired = true
+          onStep8()
+        }
+        return fn()
+      }
+      const startSteps = (l: Parameters<typeof retireSettledRun>[2]) =>
+        retireSettledRun(db, runId, l)
+      const isStopped = no
+      return retireSettledRunWithHolds({ db, runId, liveness, startSteps, holds, slice, isStopped })
+    }
+    expect(await retire('ractive')).toBe('skipped')
+    expect(batches).toEqual([])
+    const item = addItem(items, 'dispatch', 'dheld')
+    expect(await retire('rheld')).toBe('skipped')
+    expect(batches).toEqual([64, 2])
+    const heldOpts = { meta: mkMeta({ botOwner: CREATED }), db, botItems: host }
+    const evalHeld = () => runPass(wtHeld, 'refs/heads/bot/item-held', heldOpts)
+    expect(await evalHeld()).toEqual(HOLD)
+    items.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
+    expect(await retire('rheld')).toBe('skipped')
+    closeAndMail(items, item.uid)
+    let reheld: ReturnType<typeof addItem> | undefined
+    const addMid = () => {
+      reheld = addItem(items, 'dispatch', 'dheld')
+      rev++
+    }
+    expect(await retire('rheld', addMid)).toBe('skipped')
+    closeAndMail(items, reheld!.uid)
+    expect(await retire('rheld', () => rev++)).toBe('retired')
+    expect(await evalHeld()).toEqual(DEL)
   })
 })

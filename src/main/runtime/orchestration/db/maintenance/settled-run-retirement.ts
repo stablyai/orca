@@ -108,9 +108,7 @@ export type RunPartyLiveness = {
   isLivePane(paneKey: string): boolean
   /** Mailboxes a reader is blocked on, in memory, so every page can ask; there are few at a time. */
   waitedMailboxes(): Iterable<string>
-  /** True when another store (e.g. open/owed bot items) still holds this dispatch. */
-  isHeldDispatch?: (dispatchId: string) => boolean
-  /** True when external hold state changed mid-retirement, aborting the Run cleanly. */
+  /** True when external hold state changed mid-retirement, revalidating before deleting. */
   hasExternalHoldChange?: () => boolean
 }
 
@@ -129,18 +127,20 @@ function isLiveRunParty(party: string, liveness: RunPartyLiveness): boolean {
  * and before the Run row, and before every page by the write watch, which sees a write in place as
  * well as a new row. A step interrupted by a quit or crash leaves only fewer settled rows.
  */
+export type RetireSettledRunStep = void | 'before-delete'
+
 export function* retireSettledRun(
   orchestrationDb: OrchestrationDb,
   runId: string,
   liveness: RunPartyLiveness
-): Generator<void, boolean> {
+): Generator<RetireSettledRunStep, boolean> {
   const { db } = orchestrationDb
   if (!isRunShellRetired(db, runId)) {
     return false
   }
   watchRetiringRun(orchestrationDb, runId)
   try {
-    const parties = yield* scanRetiredRunParties(orchestrationDb, runId, liveness.isHeldDispatch)
+    const parties = yield* scanRetiredRunParties(orchestrationDb, runId)
     if (!parties) {
       return false
     }
@@ -160,15 +160,14 @@ export function* retireSettledRun(
       return false
     }
     for (let next = 0; next < RUN_CHILD_PAGES.length;) {
-      yield
+      yield 'before-delete'
       const from = next
       const step = runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
-        if (
-          anyPartySeenLive() ||
-          isRetiringRunWritten(orchestrationDb) ||
-          liveness.hasExternalHoldChange?.()
-        ) {
+        if (anyPartySeenLive() || isRetiringRunWritten(orchestrationDb)) {
           return undefined
+        }
+        if (liveness.hasExternalHoldChange?.()) {
+          return 'revalidate' as const
         }
         const watermark = readRemovedWorkWatermark(db)
         // Tables with nothing left cost one indexed lookup, so a step moves on until one deletes.
@@ -199,6 +198,9 @@ export function* retireSettledRun(
         forgetRetiringRunWrites(orchestrationDb)
         return { next: index, deletedDispatchIds }
       })
+      if (step === 'revalidate') {
+        continue
+      }
       if (!step) {
         return false
       }
@@ -208,43 +210,45 @@ export function* retireSettledRun(
       }
       next = step.next
     }
-    yield
-    const remainingDispatchIds = runLifecycleWriteTransaction(
-      db,
-      'orchestration_run_retention',
-      () => {
+    const commitRun = () =>
+      runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
         // Liveness was read before the lock; a party added since keeps the Run.
         if (
           anyPartyLive() ||
           anyPartySeenLive() ||
           isRetiringRunWritten(orchestrationDb) ||
-          liveness.hasExternalHoldChange?.() ||
           !isRetiredRun(db, runId) ||
           runParties(orchestrationDb, runId).some((party) => !parties.has(party))
         ) {
           return undefined
         }
+        if (liveness.hasExternalHoldChange?.()) {
+          return 'revalidate' as const
+        }
         const dispatchIds = db
           .prepare(DISPATCH_IDS)
           .all(runId)
           .map((row) => String(row.id))
-        if (dispatchIds.some((id) => liveness.isHeldDispatch?.(id))) {
-          return undefined
-        }
         const watermark = readRemovedWorkWatermark(db)
         for (const statement of RUN_DELETES) {
           db.prepare(statement).run(runId)
         }
         forgetUnownedRemovedWork(orchestrationDb, watermark)
         return dispatchIds
+      })
+    for (;;) {
+      yield 'before-delete'
+      const remainingDispatchIds = commitRun()
+      if (remainingDispatchIds === 'revalidate') {
+        continue
       }
-    )
-    if (remainingDispatchIds) {
-      orchestrationDb.hasAnyDispatchContextsCache = undefined
-      orchestrationDb.workerDockSources.forgetRun(runId, remainingDispatchIds)
-      return true
+      if (remainingDispatchIds) {
+        orchestrationDb.hasAnyDispatchContextsCache = undefined
+        orchestrationDb.workerDockSources.forgetRun(runId, remainingDispatchIds)
+        return true
+      }
+      return false
     }
-    return false
   } finally {
     unwatchRetiringRun(orchestrationDb)
   }

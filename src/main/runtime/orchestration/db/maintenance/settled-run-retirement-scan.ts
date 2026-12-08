@@ -39,7 +39,7 @@ const TASK_RETIREMENT_PAGE = `SELECT t.status, t.rowid AS cursor, t.created_by_p
   ORDER BY t.status, t.rowid
   LIMIT ?5`
 
-const DISPATCH_RETIREMENT_PAGE = `SELECT d.rowid AS cursor, d.id, d.creator_pane_key,
+const DISPATCH_RETIREMENT_PAGE = `SELECT d.rowid AS cursor, d.creator_pane_key,
     res.terminal_handle AS worker_terminal_handle,
     res.pane_key AS worker_pane_key,
     (${RETIRED_DISPATCH_BLOCKER_SQL}) AS blocked
@@ -103,8 +103,7 @@ export function isRetiredRun(db: OrchestrationDb['db'], runId: string): boolean 
  */
 export function* scanRetiredRunParties(
   orchestrationDb: OrchestrationDb,
-  runId: string,
-  isHeldDispatch?: (dispatchId: string) => boolean
+  runId: string
 ): Generator<void, Set<string> | null> {
   const { db } = orchestrationDb
   const parties = new Set(partyKeys(db.prepare(RUN_HEADER_PARTIES).all(runId)))
@@ -142,7 +141,7 @@ export function* scanRetiredRunParties(
       .prepare(DISPATCH_RETIREMENT_PAGE)
       .all(RETENTION_AGE, runId, afterRowid, DISPATCHES_PER_STEP)
     for (const row of page) {
-      if (row.blocked || isHeldDispatch?.(String(row.id))) {
+      if (row.blocked) {
         return null
       }
       if (row.creator_pane_key !== null) {

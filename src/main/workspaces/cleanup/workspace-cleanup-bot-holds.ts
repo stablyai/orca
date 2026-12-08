@@ -248,8 +248,7 @@ export function evaluateBotWorkspaceEvidence(args: {
   const createdByBotOwner =
     hasLocalBotOwnerCreated &&
     !orch?.hasRemoteCoordinatorDispatch &&
-    !orch?.hasActiveOrRetainedWorker &&
-    !hasManualNonBotParent(summary, store, underBotHome)
+    !orch?.hasActiveOrRetainedWorker
   const createdByLocalBotWorker =
     orch !== undefined &&
     !orch.hasRemoteCoordinatorDispatch &&
@@ -264,6 +263,7 @@ export function evaluateBotWorkspaceEvidence(args: {
     !args.isSharedFolderMember &&
     !handedOver &&
     !hasCrossStoreNonBotParent &&
+    !hasManualNonBotParent(summary, store, underBotHome) &&
     (createdByBotOwner || createdByLocalBotWorker || finishedDedicatedBotAutomation)
 
   return {
