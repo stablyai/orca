@@ -15,6 +15,7 @@ import { handleTerminalHttpLink } from './http/terminal-url-link-hit-testing'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
 import { handleTerminalFileLink } from './files/terminal-file-link-actions'
+import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
 
 type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
   Partial<
@@ -40,6 +41,7 @@ export function handleOscLink(
         'runtimeEnvironmentId' | 'startupCwd' | 'terminalHomePath' | 'wslDistro' | 'sourceTabId'
       >
     > & {
+      terminalHandle?: string | null
       sourceOwner?: HttpLinkSourceOwner
       requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
       linkActionContext?: TerminalLinkActionContext | null
@@ -114,7 +116,10 @@ export function handleOscLink(
       file.line,
       file.column,
       mouseEvent,
-      deps,
+      {
+        ...deps,
+        onOpenFailure: (failure) => showFileLinkOpenFailureToast(file.absolutePath, failure)
+      },
       deps.linkActionContext,
       rawText
     )

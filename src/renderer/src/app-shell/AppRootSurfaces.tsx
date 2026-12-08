@@ -142,8 +142,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   const hasSshCredentialRequest = useAppStore((s) => s.sshCredentialQueue.length > 0)
   const remoteServerUpdateDialogOpen = useAppStore((s) => s.remoteServerUpdateDialogOpen)
 
-  const renderPetOverlay = shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible })
-
   return (
     <>
       {floatingWorkspace.shouldMountPanel ? (
@@ -284,7 +282,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </Suspense>
       )}
       {/* Wait for UI hydration so default visibility cannot flash a saved-hidden pet. */}
-      {renderPetOverlay ? (
+      {shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible }) ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
             <PetOverlay />
