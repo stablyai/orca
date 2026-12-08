@@ -46,6 +46,7 @@ import {
   structuredConversationTabNamer,
   type SavedTabs
 } from '../chat/structured-conversation-tab-namer'
+import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import { projectTabsWithBotHomePins } from '../../session-lifecycle/projection/bot-home-pinned-projection'
 import { withTeammateTabListChangedAt } from '../../../persistence/loading-store/workspace-sessions/teammate-tab-list-stamp'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -167,7 +168,8 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
    *  list (the owner's), or a teammate's own (theirs, its chats named as their Home). */
   protected titledSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot,
-    savedTabs: SavedTabs = () => undefined
+    savedTabs: SavedTabs = () => undefined,
+    projectionHost?: RuntimeMobileSessionProjectionHost
   ): RuntimeMobileSessionTabsResult {
     const { home, reader: of } = readerOfTabList(snapshot.worktree)
     const namer = structuredConversationTabNamer(home, savedTabs)
@@ -183,7 +185,7 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
     const pinned = projectTabsWithBotHomePins(
       this.store,
       titled,
-      this.getMobileSessionProjectionHost(),
+      projectionHost ?? this.getMobileSessionProjectionHost(),
       {
         home,
         of

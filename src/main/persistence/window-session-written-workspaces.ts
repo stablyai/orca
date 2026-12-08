@@ -1,5 +1,6 @@
 // The workspaces a window save changes in a main-owned layout. Its layout fields are main's own merge, which already names the keys it wrote; of the window's other fields only one is read per workspace.
 
+import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import {
   rowShareRef,
@@ -191,6 +192,98 @@ export function windowWrittenWorkspaces(
       }
       const values = [recordOf(savedFields[field], key), recordOf(storedFields[field], key)]
       if (!addKey(written, kind, key, values)) {
+        return undefined
+      }
+    }
+  }
+  return written
+}
+
+function isEmptyOptionalRecord(value: unknown): boolean {
+  return value === undefined || (isWorkspaceSessionRecord(value) && Object.keys(value).length === 0)
+}
+
+function collectRecordDiffKeys(
+  prevRecord: Record<string, unknown> | undefined,
+  nextRecord: Record<string, unknown> | undefined,
+  checkValues: boolean
+): string[] {
+  const keys: string[] = []
+  if (nextRecord) {
+    for (const key of Object.keys(nextRecord)) {
+      if (
+        !prevRecord ||
+        !Object.hasOwn(prevRecord, key) ||
+        (checkValues && !structuralValuesEqual(prevRecord[key], nextRecord[key]))
+      ) {
+        keys.push(key)
+      }
+    }
+  }
+  if (prevRecord) {
+    for (const key of Object.keys(prevRecord)) {
+      if (!nextRecord || !Object.hasOwn(nextRecord, key)) {
+        keys.push(key)
+      }
+    }
+  }
+  return keys
+}
+
+/**
+ * Exact `windowWrittenWorkspaces` scope for a full window save (e.g. `stageWorkspaceSessionBeforeUnload`)
+ * carrying no `entries` patch: layout fields come from `touched`, non-layout keyed fields are diffed
+ * against `stored`, and any whole-partition field change falls back to `undefined` (unscoped).
+ */
+export function windowWrittenWorkspacesForFullSave(
+  stored: WorkspaceSessionState,
+  saved: WorkspaceSessionState,
+  touched: TouchedSessionRecords
+): WrittenWorkspaceScope | undefined {
+  const written = { workspaces: new Set<string>(), refs: new Set<string>() }
+  const storedFields: Readonly<Record<string, unknown>> = stored
+  const savedFields: Readonly<Record<string, unknown>> = saved
+  for (const field of new Set([...Object.keys(storedFields), ...Object.keys(savedFields)])) {
+    const kind = keyedBy(field)
+    if (kind === 'none') {
+      continue
+    }
+    const prevValue = storedFields[field]
+    const nextValue = savedFields[field]
+    if (!isLayoutField(field) && prevValue === nextValue) {
+      continue
+    }
+    if (!isLayoutField(field) && kind === 'whole') {
+      if (
+        !(isEmptyOptionalRecord(prevValue) && isEmptyOptionalRecord(nextValue)) &&
+        !structuralValuesEqual(prevValue, nextValue)
+      ) {
+        return undefined
+      }
+      continue
+    }
+    let keys: Iterable<string> | null
+    if (isLayoutField(field)) {
+      keys = touched.has(field) ? touched.get(field)! : []
+    } else {
+      const prevRecord = isWorkspaceSessionRecord(prevValue) ? prevValue : undefined
+      const nextRecord = isWorkspaceSessionRecord(nextValue) ? nextValue : undefined
+      if ((prevValue !== undefined && !prevRecord) || (nextValue !== undefined && !nextRecord)) {
+        return undefined
+      }
+      keys = collectRecordDiffKeys(prevRecord, nextRecord, kind !== 'workspace-claim')
+    }
+    if (keys === null) {
+      return undefined
+    }
+    for (const key of keys) {
+      if (kind === 'workspace-claim') {
+        if (hasOwnRecordKey(prevValue, key) !== hasOwnRecordKey(nextValue, key)) {
+          written.workspaces.add(key)
+        }
+        continue
+      }
+      if (!addKey(written, kind, key, [recordOf(nextValue, key), recordOf(prevValue, key)])) {
         return undefined
       }
     }

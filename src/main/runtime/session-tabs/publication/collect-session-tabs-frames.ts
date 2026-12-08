@@ -12,6 +12,8 @@ export type SlicedFrameCollectionDeps = {
   readFreshnessToken: (worktreeId: string) => unknown
   readChangeSequence: () => number
   projectFrame: (snapshot: RuntimeMobileSessionTabsSnapshot) => RuntimeMobileSessionTabsResult
+  /** Invoked at the start of each synchronous projection slice and sync tail so batch caches stay fresh across yields. */
+  beginSlice?: () => void
   finalize: (frames: RuntimeMobileSessionTabsResult[]) => RuntimeMobileSessionTabsResult[]
   waitBeforeCollect?: () => Promise<unknown>
   withSyncTail: <T>(consume: () => T extends PromiseLike<unknown> ? never : T) => Promise<T> | T
@@ -64,6 +66,7 @@ export async function collectSlicedMobileSessionTabsFrames(
       frame: RuntimeMobileSessionTabsResult
     }
   >()
+  deps.beginSlice?.()
   let sliceStart = performance.now()
   for (let index = 0; index < snapshotList.length; index += 1) {
     const snapshot = snapshotList[index]
@@ -84,6 +87,7 @@ export async function collectSlicedMobileSessionTabsFrames(
     ) {
       await yieldToEventLoop()
       assertActive(deps.signal)
+      deps.beginSlice?.()
       sliceStart = performance.now()
     }
   }
@@ -97,6 +101,9 @@ export async function collectSlicedMobileSessionTabsFrames(
       deps.signal?.removeEventListener('abort', releaseProjected)
       assertActive(deps.signal)
       const didRedo = Boolean(deps.redoOnChange) && deps.readChangeSequence() !== startSequence
+      if (didRedo) {
+        deps.beginSlice?.()
+      }
       const baseFrames = didRedo
         ? [...deps.readSnapshots()].map((snapshot) => {
             const cached = projectedByWorktree.get(snapshot.worktree)

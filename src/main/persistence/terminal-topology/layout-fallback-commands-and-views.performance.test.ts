@@ -15,6 +15,7 @@ import {
 } from '../../../shared/workspace-layout/layout-fallback-counters'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { windowViewRecordOf } from '../../../shared/workspace-layout/persistence/window-view-record'
+import { MAX_ADAPTIVE_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { MAX_SLICED_WORKSPACES } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { LayoutCommand } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -206,12 +207,12 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       const tabId = 'tab-local-0'
       const leafId = 'leaf-local-0'
 
-      // 1. Unsliced command type (e.g. setDefaultTabsApplied) -> 1 command_load.unsliced_command
+      // 1. setDefaultTabsApplied is now sliced -> 0 command_load.unsliced_command
       applyCommandToSession(LOCAL_EXECUTION_HOST_ID, localSession, {
         type: 'setDefaultTabsApplied',
         workspace: ws
       })
-      expect(readLayoutFallbackCounter('command_load.unsliced_command')).toBe(1)
+      expect(readLayoutFallbackCounter('command_load.unsliced_command')).toBe(0)
       expect(readLayoutFallbackCounter('command_load.slice_fallback')).toBe(0)
 
       // 2. Sliced command type on legacy tombstone session -> 1 command_load.slice_fallback
@@ -261,7 +262,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       ])
       expect(readLayoutFallbackCounter('batch_rename.whole_partition_load')).toBe(1)
 
-      // 5. moveTabAcrossPartitions -> 1 cross_partition_move.whole_partition_load
+      // 5. moveTabAcrossPartitions -> 0 on clean sessions (sliced), 1 on tombstone fallback
       resetLayoutFallbackCounters()
       moveTabAcrossPartitions(
         { hostId: LOCAL_EXECUTION_HOST_ID, session: localSession },
@@ -274,12 +275,36 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
           groupId: 'grp-ssh_target-1-0'
         }
       )
+      expect(readLayoutFallbackCounter('cross_partition_move.whole_partition_load')).toBe(0)
+      moveTabAcrossPartitions(
+        { hostId: LOCAL_EXECUTION_HOST_ID, session: tombstoneSession },
+        { hostId: 'ssh:target-1', session: ssh1Session },
+        {
+          type: 'moveTabToWorkspace',
+          workspace: ws,
+          toWorkspace: ssh1Wts[0]!,
+          tabs: [{ tabId, newTabId: 'tab-moved-2', newEntityId: 'tab-moved-2' }],
+          groupId: 'grp-ssh_target-1-0'
+        }
+      )
       expect(readLayoutFallbackCounter('cross_partition_move.whole_partition_load')).toBe(1)
 
-      // 6. resolveWindowPaneDetach -> 1 window_pane_detach.whole_partition_load
+      // 6. resolveWindowPaneDetach -> 0 on clean session (sliced), 1 on tombstone fallback
       resetLayoutFallbackCounters()
       resolveWindowPaneDetach(
         [{ hostId: LOCAL_EXECUTION_HOST_ID, session: localSession }],
+        [LOCAL_EXECUTION_HOST_ID],
+        {
+          type: 'movePaneToNewTab',
+          workspace: ws,
+          tabId,
+          leafId,
+          windowDetach: { ptyId: null }
+        }
+      )
+      expect(readLayoutFallbackCounter('window_pane_detach.whole_partition_load')).toBe(0)
+      resolveWindowPaneDetach(
+        [{ hostId: LOCAL_EXECUTION_HOST_ID, session: tombstoneSession }],
         [LOCAL_EXECUTION_HOST_ID],
         {
           type: 'movePaneToNewTab',
@@ -391,9 +416,31 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       expect(readLayoutFallbackCounter('window_view_fence.partition_ids_whole_load')).toBe(0)
       expect(readLayoutFallbackCounter('window_view_fence.split_whole_load')).toBe(0)
 
-      // 2. Legitimate > MAX_SLICED_WORKSPACES (65 workspaces) triggers bounded whole loads (1 each)
+      // 2. 65 workspaces (> MAX_SLICED_WORKSPACES) stays sliced under adaptive cap for view record/save/fence,
+      //    while > MAX_ADAPTIVE_SLICED_WORKSPACES (513) triggers bounded whole loads (1 each).
       resetLayoutFallbackCounters()
-      const overflowWorkspaces = localWts.slice(0, MAX_SLICED_WORKSPACES + 1)
+      const adaptiveWorkspaces = localWts.slice(0, MAX_SLICED_WORKSPACES + 1)
+      const adaptiveView = windowViewRecordOf(
+        LOCAL_EXECUTION_HOST_ID,
+        localSession,
+        adaptiveWorkspaces
+      )
+      windowViewPatchForMain(localSession, {}, LOCAL_EXECUTION_HOST_ID, adaptiveView)
+      collectPartitionedTabAndLeafIds(
+        localSession,
+        {
+          workspaces: adaptiveWorkspaces,
+          panes: { [tabId]: { activeLeafId: 'leaf-local-0', expandedLeafId: null } }
+        },
+        (key) => key === ws,
+        LOCAL_EXECUTION_HOST_ID
+      )
+      expect(readLayoutFallbackCounter('window_view_record.whole_loader_load')).toBe(0)
+      expect(readLayoutFallbackCounter('window_view_save.whole_partition_load')).toBe(0)
+      expect(readLayoutFallbackCounter('window_view_fence.partition_ids_whole_load')).toBe(0)
+
+      resetLayoutFallbackCounters()
+      const overflowWorkspaces = localWts.slice(0, MAX_ADAPTIVE_SLICED_WORKSPACES + 1)
       const overflowView = windowViewRecordOf(
         LOCAL_EXECUTION_HOST_ID,
         localSession,
@@ -420,7 +467,7 @@ describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)(
       resetLayoutFallbackCounters()
       fenceSplitWorkspaceViews(
         localSession,
-        overflowView,
+        adaptiveView,
         { workspaces: [] },
         LOCAL_EXECUTION_HOST_ID,
         'window-popout-1',

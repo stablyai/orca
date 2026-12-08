@@ -25,8 +25,9 @@ import type { WorkspaceSessionState } from '../../workspace-session/workspace-se
 
 export const tabShareRef = (tabId: string): string => `tab:${tabId}`
 export const groupShareRef = (groupId: string): string => `group:${groupId}`
+export const pageShareRef = (pageId: string): string => `page:${pageId}`
 
-/** Loader refs plus the tab and group ids commands check across workspaces. */
+/** Loader refs plus the tab, group and browser page ids commands check across workspaces. */
 function workspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
   const stored = storedShareRefs(session, key)
   if (!stored) {
@@ -38,6 +39,12 @@ function workspaceRefs(session: WorkspaceSessionState, key: string): Set<string>
   }
   for (const group of session.tabGroups?.[key] ?? []) {
     stored.refs.add(groupShareRef(group.id))
+  }
+  for (const browserTab of session.browserTabsByWorktree?.[key] ?? []) {
+    stored.refs.add(tabShareRef(browserTab.id))
+    for (const pageId of browserTab.pageIds ?? []) {
+      stored.refs.add(pageShareRef(pageId))
+    }
   }
   return stored.refs
 }
@@ -143,13 +150,23 @@ export type TiedWorkspaces = {
  * copies, e.g. main's and a window's). Null past the cap, with legacy surface tombstones, or for a row saved
  * before pane layouts, whose pane id comes from partition-wide records.
  */
+/** Adaptive slice cap for window-view writes: up to 512 workspaces when at most 1/4 of a large partition. */
+export const MAX_ADAPTIVE_SLICED_WORKSPACES = 512
+
 /** Tie seed workspaces and refs using a caller-owned `SessionRefsIndex` (e.g. a batch working index). */
 export function tieWorkspacesWithRefs(
   refs: SessionRefsIndex,
   resolveOrderedKeys: (() => readonly string[]) | null,
   seedKeys: readonly string[],
-  seedRefs: readonly string[]
+  seedRefs: readonly string[],
+  options?: { adaptiveCap?: boolean }
 ): TiedWorkspaces | null {
+  const maxWorkspaces = options?.adaptiveCap
+    ? Math.max(
+        MAX_SLICED_WORKSPACES,
+        Math.min(MAX_ADAPTIVE_SLICED_WORKSPACES, Math.floor(refs.size / 4))
+      )
+    : MAX_SLICED_WORKSPACES
   const tied = new Set<string>()
   const queue = [...seedRefs]
   const seen = new Set(queue)
@@ -157,7 +174,7 @@ export function tieWorkspacesWithRefs(
     if (tied.has(key)) {
       return true
     }
-    if (tied.size === MAX_SLICED_WORKSPACES) {
+    if (tied.size === maxWorkspaces) {
       return false
     }
     tied.add(key)
@@ -196,7 +213,8 @@ export function tieWorkspacesWithRefs(
 export function tieWorkspaces(
   sessions: readonly WorkspaceSessionState[],
   seedKeys: readonly string[],
-  seedRefs: readonly string[]
+  seedRefs: readonly string[],
+  options?: { adaptiveCap?: boolean }
 ): TiedWorkspaces | null {
   const single =
     sessions.length === 1
@@ -208,7 +226,7 @@ export function tieWorkspaces(
   if (!refs) {
     return null
   }
-  return tieWorkspacesWithRefs(refs, single ? single.keys : null, seedKeys, seedRefs)
+  return tieWorkspacesWithRefs(refs, single ? single.keys : null, seedKeys, seedRefs, options)
 }
 
 /** Load the tied workspaces of one session; null when a minted pane id or newly resolved worktree id ties one the slice left out. */
