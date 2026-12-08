@@ -25,8 +25,6 @@ export type PendingWorkspaceChanges = {
   rebuild: boolean
   /** Terminal entity id → the tab as the store last showed it, for tabs whose live titles changed. */
   titled: Map<string, PublishedTab>
-  /** Whether any pane's binding changed. */
-  rebound: boolean
 }
 
 export function pendingWorkspaceChanges(
@@ -35,7 +33,7 @@ export function pendingWorkspaceChanges(
 ): PendingWorkspaceChanges {
   let changes = pending.get(key)
   if (!changes) {
-    changes = { rebuild: false, titled: new Map(), rebound: false }
+    changes = { rebuild: false, titled: new Map() }
     pending.set(key, changes)
   }
   return changes
@@ -96,9 +94,7 @@ function notePendingRecordChange(
     ...(change.bindings?.set ?? []).map((binding) => binding.leafId),
     ...(change.bindings?.removed ?? [])
   ]) {
-    if (holdsLeaf([after, before], leafId)) {
-      pending.rebound = true
-    } else {
+    if (!holdsLeaf([after, before], leafId)) {
       pending.rebuild = true
     }
   }
@@ -255,9 +251,8 @@ export function classifyFlushWorkspaces(
       workspaceBuilt.push(key)
     } else if (changes) {
       titleUpdates.push(...liveTitleUpdates(changes.titled, layout, activeLeafIdOf))
-      if (changes.rebound) {
-        rebound.push(key)
-      }
+      // Reconcile pane bindings and activeLeafId on title-only flushes too: a pane's local bind can beat main's frame.
+      rebound.push(key)
     }
   }
   pending.clear()

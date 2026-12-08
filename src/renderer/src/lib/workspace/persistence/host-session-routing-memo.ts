@@ -9,6 +9,27 @@ import {
   createReposSessionOwnershipProjection,
   createWorktreesSessionOwnershipProjection
 } from '../ownership/worktree-catalog-ownership-equality'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { workspaceSessionPartitionHostId } from '../../../../../shared/workspace-session/workspace-session-partition-owner'
+import {
+  parseWorkspaceKey,
+  normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
+} from '../../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import {
+  catalogReattributedAwayFrom,
+  indexWorktreeHostClaims
+} from './workspace-session-host-contention'
+import {
+  contestedPartitionHosts,
+  pickPrimaryHostForClaims
+} from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
+import { indexWorkspaceRuntimeHostOwnership } from '../ownership/workspace-runtime-host-ownership'
 import type { HostPersistenceState, HostSessionRouting } from './workspace-session-host-persistence'
 
 /** Everything routing reads; the memo holds only these, never the whole store state. */
@@ -71,4 +92,114 @@ export function memoizedHostSessionRouting(
   const routing = build(inputs)
   last = { inputs, routing }
   return routing
+}
+
+function getRestoredRuntimeHostId(
+  owners: Record<string, ExecutionHostId> | undefined,
+  key: string
+): ExecutionHostId | null {
+  const hostId = owners?.[key]
+  return hostId && parseExecutionHostId(hostId)?.kind === 'runtime' ? hostId : null
+}
+
+function getFolderWorkspacePartitionHostId(state: HostRoutingState, key: string): ExecutionHostId {
+  const scope = parseWorkspaceKey(key)
+  if (scope?.type !== 'folder') {
+    return LOCAL_EXECUTION_HOST_ID
+  }
+  const workspace = selectFolderWorkspaces(state)?.find(
+    (entry) => entry.id === scope.folderWorkspaceId
+  )
+  const group = workspace
+    ? state.projectGroups?.find((entry) => entry.id === workspace.projectGroupId)
+    : null
+  const parsed = parseExecutionHostId(workspace?.executionHostId ?? group?.executionHostId)
+  if (parsed) {
+    // Why: every non-local kind owns its own partition, matching main's getPreferredHostId (#12723).
+    return parsed.id
+  }
+  if (workspace && group) {
+    // Once folder/group catalogs hydrate, absent runtime ownership means authoritative local/SSH, not a startup gap.
+    return LOCAL_EXECUTION_HOST_ID
+  }
+  // Read source outranks runtime-only maps: SSH folder rows must not spill local before catalog hydration.
+  const restoredHostId =
+    state.contestedPrimaryHostBySessionKey?.[key] ??
+    getRestoredRuntimeHostId(state.restoredRuntimeHostIdByWorkspaceSessionKey, key)
+  return restoredHostId ?? LOCAL_EXECUTION_HOST_ID
+}
+
+function buildRepoHostById(
+  repos: HostPersistenceState['repos']
+): Map<string, ExecutionHostId | null> {
+  const repoHostById = new Map<string, ExecutionHostId | null>()
+  for (const repo of repos) {
+    const hostId = getRepoExecutionHostId(repo)
+    const existing = repoHostById.get(repo.id)
+    // Repo IDs can collide across hosts; ambiguous repo-only owners must not let runtime placeholders take local sessions.
+    repoHostById.set(repo.id, existing === undefined ? hostId : existing === hostId ? hostId : null)
+  }
+  return repoHostById
+}
+
+/** Route all nonlocal hosts to their own partitions, matching main; local-only SSH writes created split ownership/read-as-absence (#12721/#12723). Contested IDs retain one primary plus parked co-claimants. */
+export function buildHostSessionRoutingFresh(state: HostRoutingState): HostSessionRouting {
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const repoHostById = buildRepoHostById(state.repos)
+  const claims = indexWorktreeHostClaims(worktreesByRepo, repoHostById)
+  const restoredPrimaryByWorktreeId = new Map<string, ExecutionHostId>()
+  for (const [key, hostId] of Object.entries(state.contestedPrimaryHostBySessionKey ?? {})) {
+    restoredPrimaryByWorktreeId.set(normalizeWorkspaceSessionKeyToWorktreeId(key), hostId)
+  }
+  const { repoIdByWorktreeId, runtimeHostIdByWorktreeId } =
+    indexWorkspaceRuntimeHostOwnership(worktreesByRepo)
+
+  const resolveHostId = (worktreeId: string): ExecutionHostId => {
+    const workspaceScope = parseWorkspaceKey(worktreeId)
+    if (workspaceScope?.type === 'folder') {
+      return getFolderWorkspacePartitionHostId(state, worktreeId)
+    }
+    const rawWorktreeId =
+      workspaceScope?.type === 'worktree' ? workspaceScope.worktreeId : worktreeId
+    const restoredPrimary =
+      state.contestedPrimaryHostBySessionKey?.[worktreeId] ??
+      restoredPrimaryByWorktreeId.get(rawWorktreeId)
+    if (restoredPrimary && !catalogReattributedAwayFrom(claims, rawWorktreeId, restoredPrimary)) {
+      // Honor the read source first; recomputing can move rows between hosts’ partitions.
+      return restoredPrimary
+    }
+    const claimed = claims.get(rawWorktreeId)
+    if (claimed && claimed.size > 1) {
+      // Use separable storage partitions, not claimant count: collapsed claimants sharing local/SSH blob keep normal routing.
+      const partitions = contestedPartitionHosts(claimed)
+      if (partitions.length > 1) {
+        return pickPrimaryHostForClaims(partitions)
+      }
+    }
+    const worktreeHostId = runtimeHostIdByWorktreeId.get(rawWorktreeId)
+    if (runtimeHostIdByWorktreeId.has(rawWorktreeId) && !worktreeHostId) {
+      // Why: a bare worktree id whose claimants the catalog cannot name apart stays local.
+      return LOCAL_EXECUTION_HOST_ID
+    }
+    if (worktreeHostId) {
+      return worktreeHostId
+    }
+    const repoId = repoIdByWorktreeId.get(rawWorktreeId) ?? getRepoIdFromWorktreeId(rawWorktreeId)
+    const repoHostId = repoId ? repoHostById.get(repoId) : undefined
+    if (!repoHostId) {
+      return LOCAL_EXECUTION_HOST_ID
+    }
+    return workspaceSessionPartitionHostId(repoHostId)
+  }
+  // Routing reads only the captured state, and many tab and pane keys share a workspace: resolve each once.
+  const hostByWorktreeId = new Map<string, ExecutionHostId>()
+  const hostIdByWorktreeId = (worktreeId: string): ExecutionHostId => {
+    let hostId = hostByWorktreeId.get(worktreeId)
+    if (hostId === undefined) {
+      hostId = resolveHostId(worktreeId)
+      hostByWorktreeId.set(worktreeId, hostId)
+    }
+    return hostId
+  }
+  return { hostIdByWorktreeId, claims }
 }
