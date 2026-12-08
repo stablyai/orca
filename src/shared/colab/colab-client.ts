@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawnProcess } from '@orca/process-host'
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
@@ -68,7 +68,9 @@ export async function withColab<T>(
     const cli: Colab = (args, { capture = false, input, onOutput, signal } = {}) =>
       new Promise((resolve, reject) => {
         signal?.throwIfAborted()
-        const child = spawn('colab', ['--auth', 'adc', '--config', config, ...args], {
+        const child = spawnProcess({
+          program: 'colab',
+          args: ['--auth', 'adc', '--config', config, ...args],
           env: { ...process.env, GOOGLE_APPLICATION_CREDENTIALS: snapshot, PYTHONUNBUFFERED: '1' },
           stdio: [
             input === undefined ? 'ignore' : 'pipe',
