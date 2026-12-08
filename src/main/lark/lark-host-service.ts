@@ -54,23 +54,22 @@ export class LarkHostService {
   readonly bridge: LarkBridge
   private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
-  private readonly connectRetryBaseMs: number
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private unwatchSwitch: (() => void) | null = null
+  private stateLoaded = false
   private started = false
   private closed = false
 
   constructor(deps: LarkHostServiceDeps) {
     this.deps = deps
     this.isEnabled = deps.isEnabled ?? larkConnectorOn
-    this.connectRetryBaseMs = deps.connectRetryBaseMs ?? CONNECT_RETRY_BASE_MS
     this.credentialStore =
       deps.credentialStore ?? new LarkCredentialStore(defaultLarkCredentialStorePath())
     this.stateStore =
-      deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.sqlite'))
+      deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -98,14 +97,16 @@ export class LarkHostService {
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       onAuthorizedMessage: (routed) => this.bridge.dispatchInbound(routed),
       sendUnauthorizedNotice: async (app, event, text) => {
+        const content = JSON.stringify({ text })
+        const reply = {
+          messageId: event.messageId,
+          msgType: 'text' as const,
+          content,
+          replyInThread: false
+        }
         await this.clients
           .get(app.appId)
-          ?.replyMessage({
-            messageId: event.messageId,
-            msgType: 'text',
-            content: JSON.stringify({ text }),
-            replyInThread: false
-          })
+          ?.replyMessage(reply)
           .catch(() => undefined)
       },
       onOwnerPaired: async (app, ownerOpenId, chatId) => {
@@ -114,14 +115,16 @@ export class LarkHostService {
           this.appsCache.set(app.appId, updated)
         }
         await this.deps.onOwnerPaired?.(app.botId, app.appId, ownerOpenId)
+        const content = JSON.stringify({ text: 'Owner linked. You can message me here anytime.' })
+        const msg = {
+          receiveIdType: 'chat_id' as const,
+          receiveId: chatId,
+          msgType: 'text' as const,
+          content
+        }
         await this.clients
           .get(app.appId)
-          ?.sendMessage({
-            receiveIdType: 'chat_id',
-            receiveId: chatId,
-            msgType: 'text',
-            content: JSON.stringify({ text: 'Owner linked. You can message me here anytime.' })
-          })
+          ?.sendMessage(msg)
           .catch(() => undefined)
       },
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -147,9 +150,7 @@ export class LarkHostService {
     this.started = true
     this.unwatchSwitch = onLarkConnectorSwitched((on) => {
       if (on) {
-        void this.syncSavedApps().catch((e: unknown) =>
-          console.warn('[lark] switch-on start failed', e)
-        )
+        void this.syncSavedApps().catch((e: unknown) => console.warn('[lark] start failed', e))
       } else {
         this.pauseAll()
       }
@@ -181,16 +182,33 @@ export class LarkHostService {
     if (!this.isEnabled()) {
       return
     }
+    if (!this.stateLoaded) {
+      this.stateLoaded = true
+      await this.stateStore.load()
+    }
     const apps = await this.credentialStore.listApps()
     const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
     for (const app of apps) {
       if (!validBotIds.has(app.botId)) {
         continue
       }
-      await this.connectApp(app).catch((error: unknown) => {
-        console.warn('[lark] failed to connect app; scheduling retry', { appId: app.appId, error })
-        this.scheduleConnectRetry(app)
+      await this.connectAppWithRetry(app)
+    }
+  }
+
+  async connectAppWithRetry(credential: LarkAppCredential): Promise<boolean> {
+    if (!this.isEnabled()) {
+      return false
+    }
+    try {
+      return await this.connectApp(credential)
+    } catch (error: unknown) {
+      console.warn('[lark] failed to connect app; scheduling retry', {
+        appId: credential.appId,
+        error
       })
+      this.scheduleConnectRetry(credential)
+      return false
     }
   }
 
@@ -198,30 +216,23 @@ export class LarkHostService {
     if (!this.isEnabled()) {
       return false
     }
-    const timer = this.connectRetryTimers.get(credential.appId)
-    if (timer) {
-      clearTimeout(timer)
-      this.connectRetryTimers.delete(credential.appId)
-    }
-    this.appsCache.set(credential.appId, credential)
+    const { appId, appSecret, region } = credential
+    this.clearRetryTimer(appId)
+    this.appsCache.set(appId, credential)
+    const baseUrl = this.deps.domainOverride
     this.clients.set(
-      credential.appId,
-      new LarkRestClient({
-        appId: credential.appId,
-        appSecret: credential.appSecret,
-        region: credential.region,
-        ...(this.deps.domainOverride ? { baseUrl: this.deps.domainOverride } : {})
-      })
+      appId,
+      new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     )
     this.bridge.startWatching()
     const started = await this.wsManager.connectApp({
-      appId: credential.appId,
-      appSecret: credential.appSecret,
-      region: credential.region,
-      domainOverride: this.deps.domainOverride
+      appId,
+      appSecret,
+      region,
+      domainOverride: baseUrl
     })
-    this.connectAttempts.delete(credential.appId)
-    void this.bridge.drainReplies(credential.appId)
+    this.connectAttempts.delete(appId)
+    void this.bridge.drainReplies(appId)
     return started
   }
 
@@ -238,9 +249,7 @@ export class LarkHostService {
     const activeIds = [...this.appsCache.values()]
       .filter((entry) => entry.botId === botId)
       .map((entry) => entry.appId)
-    for (const appId of activeIds) {
-      this.teardownAppMemory(appId)
-    }
+    activeIds.forEach((appId) => this.teardownAppMemory(appId))
     let storedIds: string[] = []
     try {
       storedIds = await this.credentialStore.deleteAppsForBot(botId)
@@ -269,12 +278,13 @@ export class LarkHostService {
     }))
   }
 
+  private clearRetryTimer(appId: string): void {
+    clearTimeout(this.connectRetryTimers.get(appId))
+    this.connectRetryTimers.delete(appId)
+  }
+
   private teardownAppMemory(appId: string): void {
-    const timer = this.connectRetryTimers.get(appId)
-    if (timer) {
-      clearTimeout(timer)
-      this.connectRetryTimers.delete(appId)
-    }
+    this.clearRetryTimer(appId)
     this.connectAttempts.delete(appId)
     this.wsManager.disconnectApp(appId)
     this.appsCache.delete(appId)
@@ -284,20 +294,15 @@ export class LarkHostService {
   }
 
   private scheduleConnectRetry(app: LarkAppCredential): void {
-    const existing = this.connectRetryTimers.get(app.appId)
-    if (existing) {
-      clearTimeout(existing)
-    }
+    this.clearRetryTimer(app.appId)
     const attempt = this.connectAttempts.get(app.appId) ?? 0
     this.connectAttempts.set(app.appId, attempt + 1)
-    const delayMs = Math.min(CONNECT_RETRY_MAX_MS, this.connectRetryBaseMs * 2 ** attempt)
+    const baseMs = this.deps.connectRetryBaseMs ?? CONNECT_RETRY_BASE_MS
+    const delayMs = Math.min(CONNECT_RETRY_MAX_MS, baseMs * 2 ** attempt)
     const timer = setTimeout(() => {
       this.connectRetryTimers.delete(app.appId)
       if (this.started && this.isEnabled() && this.appsCache.has(app.appId)) {
-        void this.connectApp(app).catch((error: unknown) => {
-          console.warn('[lark] retry connect failed', { appId: app.appId, error })
-          this.scheduleConnectRetry(app)
-        })
+        void this.connectAppWithRetry(app)
       }
     }, delayMs)
     timer.unref?.()
@@ -305,9 +310,7 @@ export class LarkHostService {
   }
 
   private pauseAll(): void {
-    for (const timer of this.connectRetryTimers.values()) {
-      clearTimeout(timer)
-    }
+    this.connectRetryTimers.forEach((timer) => clearTimeout(timer))
     this.connectRetryTimers.clear()
     this.connectAttempts.clear()
     this.wsManager.disconnectAll()

@@ -1,5 +1,4 @@
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -8,10 +7,12 @@ import type {
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
+  buildConnectorAsker,
   deliverLarkAnswer,
   deliverLarkMessage,
   openLarkGroupThread,
   postLarkPromptCard,
+  releaseTurnSlot,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
 import { buildResolvedPromptCard, buildStatusCard } from './lark-cards'
@@ -37,22 +38,6 @@ export type LarkBridgeDeps = {
   now?: () => number
   patchThrottleMs?: number
   outboxRetryBaseMs?: number
-}
-
-function buildConnectorAsker(routed: LarkRoutedMessage): ConnectorAsker {
-  return {
-    userId: routed.event.senderOpenId,
-    ...(routed.senderName ? { name: routed.senderName } : {}),
-    role: routed.role,
-    text: routed.text,
-    place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
-    context: routed.teammateContext.map((line) => ({
-      kind: 'no_access' as const,
-      userId: line.userId,
-      ...(line.name ? { name: line.name } : {}),
-      text: line.text
-    }))
-  }
 }
 
 export class LarkBridge {
@@ -193,15 +178,27 @@ export class LarkBridge {
     const reply = { account: larkReplyAccount(routed.app.appId) }
     const key = { source: 'lark' as const, externalId }
     const host = this.deps.host()
-    await (seam.linkedChat(key, routed.bot.id)
+    const sendPromise = seam.linkedChat(key, routed.bot.id)
       ? seam.send(host, key, routed.event.messageId, { text: routed.text, asker, reply })
-      : seam.start(host, key, routed.event.messageId, {
-          agent: routed.bot.agent,
-          target: { kind: routed.isGroup ? 'bot' : 'bot-chat', botId: routed.bot.id },
-          prompt: routed.text,
-          asker,
-          reply
-        }))
+      : seam
+          .start(host, key, routed.event.messageId, {
+            agent: routed.bot.agent,
+            target: { kind: routed.isGroup ? 'bot' : 'bot-chat', botId: routed.bot.id },
+            prompt: routed.text,
+            asker,
+            reply
+          })
+          .then((s) => s.initial)
+    let delivery
+    try {
+      delivery = await sendPromise
+    } catch (error) {
+      await releaseTurnSlot(this.turns, client, externalId, turn, false)
+      throw error
+    }
+    if (delivery.outcome !== 'accepted' || delivery.inTurn) {
+      await releaseTurnSlot(this.turns, client, externalId, turn, delivery.outcome === 'accepted')
+    }
   }
 
   async answerPrompt(

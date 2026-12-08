@@ -39,6 +39,7 @@ describe('installLarkHost (switch OFF dark & free)', () => {
     expect(ensured).toBeNull()
     expect(loadService).not.toHaveBeenCalled()
     expect(instances).toEqual([])
+    expect(existsSync(join(dir, 'lark-state.json'))).toBe(false)
     expect(existsSync(join(dir, 'lark-state.sqlite'))).toBe(false)
     expect(
       Object.keys(requireFromHere.cache).some((id) => id.includes('@larksuiteoapi/node-sdk'))

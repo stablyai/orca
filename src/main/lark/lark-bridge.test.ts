@@ -12,6 +12,7 @@ import type {
   ConversationEvent,
   ConversationWatchListener
 } from '../external-conversations/external-conversation-events'
+import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-bridge'
@@ -46,6 +47,8 @@ function makeFakeSeam() {
   }[] = []
   const answers: { externalId: string; promptId: string; answer: unknown }[] = []
   const cancels: { externalId: string }[] = []
+  let nextStartOutcome: Delivery | null = null
+  let nextSendOutcome: Delivery | null = null
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements only the seam methods LarkBridge calls.
   const seam = {
@@ -66,7 +69,11 @@ function makeFakeSeam() {
         asker?: { role: string; context: { kind: string }[] }
       }
     ) => {
-      linked.add(key.externalId)
+      const initial = nextStartOutcome ?? ({ outcome: 'accepted' } as const)
+      nextStartOutcome = null
+      if (initial.outcome === 'accepted') {
+        linked.add(key.externalId)
+      }
       starts.push({
         externalId: key.externalId,
         botId: input.target.botId,
@@ -75,7 +82,7 @@ function makeFakeSeam() {
         replyAccount: input.reply?.account,
         noAccessCount: input.asker?.context.filter((c) => c.kind === 'no_access').length ?? 0
       })
-      return { conversation: key, initial: { outcome: 'accepted' as const } }
+      return { conversation: key, initial }
     },
     send: async (
       _host: unknown,
@@ -83,13 +90,15 @@ function makeFakeSeam() {
       _deliveryId: string,
       msg: { text: string; reply?: { account: string }; asker?: { context: { kind: string }[] } }
     ) => {
+      const outcome = nextSendOutcome ?? ({ outcome: 'accepted' } as const)
+      nextSendOutcome = null
       sends.push({
         externalId: key.externalId,
         text: msg.text,
         replyAccount: msg.reply?.account,
         noAccessCount: msg.asker?.context.filter((c) => c.kind === 'no_access').length ?? 0
       })
-      return { outcome: 'accepted' as const }
+      return outcome
     },
     answer: async (
       _host: unknown,
@@ -112,7 +121,20 @@ function makeFakeSeam() {
     }
   }
 
-  return { seam, starts, sends, answers, cancels, emit }
+  return {
+    seam,
+    starts,
+    sends,
+    answers,
+    cancels,
+    emit,
+    setNextStartOutcome: (d: Delivery | null) => {
+      nextStartOutcome = d
+    },
+    setNextSendOutcome: (d: Delivery | null) => {
+      nextSendOutcome = d
+    }
+  }
 }
 
 function makeFakeReplyJournal() {
@@ -710,5 +732,108 @@ describe('LarkHostService + LarkBridge', () => {
       expect(service.wsManager.getConnectionState(APP_SCOUT)).toBe('connected')
     )
     expect(scheduledDelays.slice(0, 3)).toEqual([20, 40, 80])
+  })
+
+  it('drops turn slots on refused sends and merges inTurn messages so no stale slots remain', async () => {
+    const { server, fake } = await createHarness()
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_slots')
+
+    // 1) Refused start immediately recalls its status card and drops the slot.
+    fake.setNextStartOutcome({ outcome: 'refused', reason: 'agent_not_reachable' })
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_refused',
+        chat_id: 'oc_dm_slots',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'hello while offline' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(1))
+    const refusedCard = server.ops.find(
+      (op) =>
+        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+    )!
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'delete' && op.messageId === refusedCard.messageId)
+      ).toBe(true)
+    )
+
+    // 2) First accepted DM + second DM joining the running turn (inTurn: true) share one turn-ended.
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_dm_1',
+        chat_id: 'oc_dm_slots',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'first turn' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(2))
+
+    fake.setNextSendOutcome({ outcome: 'accepted', inTurn: true })
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_dm_2',
+        chat_id: 'oc_dm_slots',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'joined running turn' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.sends).toHaveLength(1))
+
+    const secondCard = server.ops.findLast(
+      (op) =>
+        op.kind === 'send' && op.targetId === 'oc_dm_slots' && op.content?.includes('Thinking')
+    )!
+    fake.emit({
+      kind: 'turn-ended',
+      conversation: { source: 'lark', externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:1',
+      turnId: 1,
+      stopReason: 'success',
+      stateOnly: true,
+      at: 1_700_000_010_000
+    })
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some((op) => op.kind === 'delete' && op.messageId === secondCard.messageId)
+      ).toBe(true)
+    )
+
+    // No stale slot remains: a prompt emitted after that single turn-ended must not post.
+    fake.emit({
+      kind: 'prompt',
+      conversation: { source: 'lark', externalId },
+      worktreeId: 'folder:scout',
+      paneKey: 'pane:1',
+      prompt: {
+        promptId: 'prompt_stale',
+        kind: 'approval',
+        tool: 'Bash',
+        summary: 'stale-slot-leak',
+        options: [{ id: 'allow', label: 'Allow' }],
+        raisedBy: 'conversation'
+      }
+    })
+    // Drain the event loop with a sentinel message on another chat.
+    await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_sentinel',
+        chat_id: 'oc_dm_other',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'sentinel' })
+      }
+    })
+    await vi.waitFor(() => expect(fake.starts).toHaveLength(3))
+    expect(server.ops.some((op) => op.content?.includes('stale-slot-leak'))).toBe(false)
   })
 })
