@@ -8,11 +8,28 @@ import {
 import { sendRemoteRuntimeRequestOnSocket } from '../requests/remote-runtime-request-socket'
 
 const EXCHANGE_TIMEOUT_MS = 10_000
+const MAX_PENDING_PROPOSALS = 32
+const pendingProposals = new Map<string, string>()
 
 function randomHexToken(): string {
   const bytes = new Uint8Array(24)
   globalThis.crypto.getRandomValues(bytes)
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function pendingProposalKey(offer: PairingOffer): string {
+  return `${offer.publicKeyB64}\0${offer.deviceToken}`
+}
+
+function rememberPendingProposal(key: string, deviceToken: string): void {
+  pendingProposals.delete(key)
+  pendingProposals.set(key, deviceToken)
+  if (pendingProposals.size > MAX_PENDING_PROPOSALS) {
+    const oldest = pendingProposals.keys().next().value
+    if (oldest !== undefined) {
+      pendingProposals.delete(oldest)
+    }
+  }
 }
 
 export type RemotePairingTicketExchange = {
@@ -41,7 +58,11 @@ export async function exchangeRemotePairingTicket(args: {
   if (!args.hostCapabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
     return unchanged(args.pairingCode)
   }
-  const deviceToken = randomHexToken()
+  const proposalKey = pendingProposalKey(args.offer)
+  // Reuse an unconfirmed proposal so a retry after a lost reply or failed local save hits the
+  // host's idempotent path instead of falling back on ticket_exchange_pending.
+  const deviceToken = pendingProposals.get(proposalKey) ?? randomHexToken()
+  rememberPendingProposal(proposalKey, deviceToken)
   const send = args.send ?? sendRemoteRuntimeRequestOnSocket
   try {
     const response = await send(
@@ -66,6 +87,7 @@ export async function exchangeRemotePairingTicket(args: {
       // before this client's first later use would not know the new token. The host already stored
       // it, so a failure here still leaves the new token working.
       confirm: async () => {
+        pendingProposals.delete(proposalKey)
         await send(
           pairedRuntimeConnectionFromOffer(exchanged),
           'status.get',

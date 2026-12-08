@@ -13,7 +13,10 @@ import {
   environmentStoreRunsInline,
   useInlineEnvironmentStoreForCli
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-execution'
-import { PAIRING_OFFER_VERSION } from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import {
+  PAIRING_OFFER_VERSION,
+  type PairingOffer
+} from '../../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import {
   encodePairingOffer,
   parsePairingCode
@@ -186,28 +189,40 @@ describe('pairing ticket preservation on save failure', () => {
     expect(registry.validateToken(link.token)?.deviceId).toBe(link.deviceId)
   })
 
-  it('defers retiring the original pairing link until confirm() runs after save', async () => {
+  it('reuses an unconfirmed proposal on retry and retires the original link only on confirm()', async () => {
     const registry = new DeviceRegistry(hostDir)
     const link = registry.getOrCreatePendingDevice('Runtime', 'runtime')
     registry.updateLastSeen(link.deviceId)
     wireRegistryTransport(registry)
+    const offer: PairingOffer = {
+      v: PAIRING_OFFER_VERSION,
+      endpoint: 'wss://remote.example/runtime',
+      deviceToken: link.token,
+      publicKeyB64: HOST_B_KEY,
+      scope: 'runtime'
+    }
+    const rawPairingCode = makePairingCode(HOST_B_KEY, link.token)
 
-    const exchange = await exchangeRemotePairingTicket({
-      pairingCode: makePairingCode(HOST_B_KEY, link.token),
-      offer: {
-        v: PAIRING_OFFER_VERSION,
-        endpoint: 'wss://remote.example/runtime',
-        deviceToken: link.token,
-        publicKeyB64: HOST_B_KEY,
-        scope: 'runtime'
-      },
+    // First attempt succeeds at exchange, but local save fails before confirm().
+    const first = await exchangeRemotePairingTicket({
+      pairingCode: rawPairingCode,
+      offer,
       hostCapabilities: [PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY]
     })
     expect(registry.validateToken(link.token)?.deviceId).toBe(link.deviceId)
 
-    await exchange.confirm()
+    // Retry must reuse the pending proposal so the host accepts idempotently and confirm() retires the link.
+    const retry = await exchangeRemotePairingTicket({
+      pairingCode: rawPairingCode,
+      offer,
+      hostCapabilities: [PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY]
+    })
+    expect(retry.pairingCode).toBe(first.pairingCode)
+
+    await retry.confirm()
     expect(registry.validateToken(link.token)).toBeNull()
-    const savedToken = parsePairingCode(exchange.pairingCode)!.deviceToken
+    const savedToken = parsePairingCode(retry.pairingCode)!.deviceToken
+    expect(savedToken).not.toBe(link.token)
     expect(registry.validateToken(savedToken)?.deviceId).toBe(link.deviceId)
   })
 })
