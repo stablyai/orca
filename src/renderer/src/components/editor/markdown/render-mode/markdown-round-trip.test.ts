@@ -509,7 +509,17 @@ describe('fenced code after prose in a list item', () => {
     ['10. lazy line', '10. a\n    - [ ] one\n    continuation', true],
     ['2) lazy line', '2) a\n   - [ ] one\n   continuation', true],
     ['lazy line after two tasks', '1. a\n   - [ ] one\n   - [x] two\n   continuation', true],
+    [
+      'lazy line after a blank line between tasks',
+      '1. a\n   - [ ] one\n\n   - [ ] two\n   continuation',
+      true
+    ],
     ['1. after a blank line', '1. a\n   - [ ] one\n\n   continuation', false],
+    [
+      'after a blank line following two tasks',
+      '1. a\n   - [ ] one\n   - [ ] two\n\n   continuation',
+      false
+    ],
     ['10. after a blank line', '10. a\n    - [ ] one\n\n    continuation', false]
   ])(
     'puts text after a task of %s in the right block over two saves',
