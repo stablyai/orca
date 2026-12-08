@@ -122,6 +122,19 @@ type InactiveAccountState = {
   isFetching: boolean
 }
 
+function hasReadableWindows(limits: ProviderRateLimits | null): boolean {
+  if (!limits) {
+    return false
+  }
+  return Boolean(
+    limits.session ||
+    limits.weekly ||
+    limits.fableWeekly ||
+    limits.monthly ||
+    (limits.buckets && limits.buckets.length > 0)
+  )
+}
+
 export function buildUsageDetailsSubmenuData(params: {
   providers: readonly ProviderRateLimits[]
   ownerUsage: OwnerUsageRateLimits
@@ -169,7 +182,9 @@ export function buildUsageDetailsSubmenuData(params: {
         const signedOut = target.active
           ? provider.status === 'error' && isCodexUsageSignInRequired(provider)
           : Boolean(liveLimits?.status === 'error' && isCodexUsageSignInRequired(liveLimits))
-        const limits = liveLimits ?? fallback('codex', target.id ?? 'system', signedOut)
+        const limits = hasReadableWindows(liveLimits)
+          ? liveLimits
+          : (fallback('codex', uid ?? 'system', signedOut) ?? liveLimits)
         const rawFetching = target.active
           ? provider.status === 'fetching'
           : Boolean(inactive?.isFetching)
@@ -182,7 +197,7 @@ export function buildUsageDetailsSubmenuData(params: {
           sub: formatPlanLabel(limits?.planType, 'codex') ?? target.detail ?? null,
           active: target.active,
           limits,
-          isFetching: rawFetching && limits === null,
+          isFetching: rawFetching && !hasReadableWindows(limits),
           signedOut,
           now,
           t
@@ -197,13 +212,14 @@ export function buildUsageDetailsSubmenuData(params: {
       claudeInfo.group?.targets.length
     ) {
       const rows = claudeInfo.group.targets.map((target) => {
-        const inactive = claudeInfo.inactiveAccounts.find(
-          (a) => a.accountId === claudeRowUsageId(target)
-        )
+        const claudeUsageId = claudeRowUsageId(target)
+        const inactive = claudeInfo.inactiveAccounts.find((a) => a.accountId === claudeUsageId)
         const signedOut = Boolean(target.needsSignIn && !target.usableAccountId)
         const liveLimits =
           target.active && !target.needsSignIn ? provider : (inactive?.rateLimits ?? null)
-        const limits = liveLimits ?? fallback('claude', target.id ?? 'system', signedOut)
+        const limits = hasReadableWindows(liveLimits)
+          ? liveLimits
+          : (fallback('claude', claudeUsageId, signedOut) ?? liveLimits)
         const rawFetching =
           target.active && !target.needsSignIn
             ? provider.status === 'fetching'
@@ -211,7 +227,7 @@ export function buildUsageDetailsSubmenuData(params: {
         if (rawFetching) {
           anyUpdating = true
         }
-        const isFetching = rawFetching && limits === null
+        const isFetching = rawFetching && !hasReadableWindows(limits)
         return buildAccountRowFromLimits({
           id: target.id ?? 'system',
           label: target.label,
@@ -235,12 +251,14 @@ export function buildUsageDetailsSubmenuData(params: {
         const rows = stream.map((account) => {
           const showsLive = account.active && (liveId === null || liveId === account.accountId)
           const liveLimits = showsLive ? provider : account.rateLimits
-          const limits = liveLimits ?? fallback('antigravity', account.accountId, false)
+          const limits = hasReadableWindows(liveLimits)
+            ? liveLimits
+            : (fallback('antigravity', account.accountId, false) ?? liveLimits)
           const rawFetching = showsLive && provider.status === 'fetching'
           if (rawFetching) {
             anyUpdating = true
           }
-          const isFetching = rawFetching && limits === null
+          const isFetching = rawFetching && !hasReadableWindows(limits)
           const label = getOptionalEmailAccountPrimaryLabel(account, savedAgLabel)
           return buildAccountRowFromLimits({
             id: account.accountId,

@@ -64,6 +64,12 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     accounts.forEach(({ id }) => this.inactiveClaudeFetching.add(id))
     this.pushToRenderer()
 
+    const batchResults = new Map<
+      string,
+      { fresh: ProviderRateLimits; before: ProviderRateLimits | null; startedAt: number }
+    >()
+    const batchEvictions = new Set<string>()
+
     try {
       const { fetchInactiveClaudeAccountUsage } =
         await import('../providers/claude/claude-managed-account-usage')
@@ -73,8 +79,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         isCancelled,
         async (account) => {
           if (!this.isCurrentInactiveClaudeAccount(account.id)) {
-            this.inactiveClaudeFetching.delete(account.id)
-            this.inactiveClaudeCache.delete(account.id)
+            batchEvictions.add(account.id)
             return
           }
           try {
@@ -91,22 +96,30 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
               return
             }
             if (this.isCurrentInactiveClaudeAccount(account.id)) {
-              const current = this.inactiveClaudeCache.get(account.id) ?? null
-              const applied = this.mergeInactiveClaudeFetch(fresh, before, current, startedAt)
-              this.inactiveClaudeCache.set(account.id, applied)
-              this.recordUsageReading(applied, account.id)
+              batchResults.set(account.id, { fresh, before, startedAt })
             } else {
-              this.inactiveClaudeCache.delete(account.id)
+              batchEvictions.add(account.id)
             }
           } catch {
             // Isolate each account's Keychain/network failure so siblings continue.
-          } finally {
-            this.inactiveClaudeFetching.delete(account.id)
           }
         }
       )
 
       if (!isCancelled()) {
+        for (const id of batchEvictions) {
+          this.inactiveClaudeCache.delete(id)
+        }
+        for (const [id, { fresh, before, startedAt }] of batchResults) {
+          if (this.isCurrentInactiveClaudeAccount(id)) {
+            const current = this.inactiveClaudeCache.get(id) ?? null
+            const applied = this.mergeInactiveClaudeFetch(fresh, before, current, startedAt)
+            this.inactiveClaudeCache.set(id, applied)
+            this.recordUsageReading(applied, id)
+          } else {
+            this.inactiveClaudeCache.delete(id)
+          }
+        }
         this.lastInactiveClaudeFetchAt = Date.now()
       }
     } finally {
@@ -144,6 +157,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     accounts.forEach(({ id }) => this.inactiveCodexFetching.add(id))
     this.pushToRenderer()
 
+    const batchResults = new Map<string, ProviderRateLimits>()
+    const batchEvictions = new Set<string>()
+
     try {
       const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
       await runBoundedConcurrency(
@@ -152,8 +168,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
         isCancelled,
         async (account) => {
           if (!this.isCurrentInactiveCodexAccount(account.id)) {
-            this.inactiveCodexCache.delete(account.id)
-            this.inactiveCodexFetching.delete(account.id)
+            batchEvictions.add(account.id)
             return
           }
           try {
@@ -164,21 +179,35 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             if (home.kind === 'skip' || !this.isCurrentInactiveCodexAccount(account.id)) {
               return
             }
-            await this.readInactiveCodexAccount(
+            const fresh = await this.readInactiveCodexAccount(
               account,
               home,
               fetchCodexRateLimits,
               isCancelled,
               signal
             )
+            if (fresh) {
+              batchResults.set(account.id, fresh)
+            }
           } catch {
             // Isolate per-account resolveHome/fetch failures so siblings continue.
-          } finally {
-            this.inactiveCodexFetching.delete(account.id)
           }
         }
       )
       if (!isCancelled()) {
+        for (const id of batchEvictions) {
+          this.inactiveCodexCache.delete(id)
+        }
+        for (const [id, fresh] of batchResults) {
+          if (this.isCurrentInactiveCodexAccount(id)) {
+            const cached = this.inactiveCodexCache.get(id) ?? null
+            const applied = this.applyStalePolicy(fresh, cached)
+            this.inactiveCodexCache.set(id, applied)
+            this.recordUsageReading(applied, id)
+          } else {
+            this.inactiveCodexCache.delete(id)
+          }
+        }
         this.lastInactiveCodexFetchAt = Date.now()
       }
     } finally {
@@ -195,7 +224,7 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     fetchCodexRateLimits: typeof FetchCodexRateLimitsFn,
     isCancelled: () => boolean,
     signal: AbortSignal
-  ): Promise<void> {
+  ): Promise<ProviderRateLimits | null> {
     // Read the managed home directly; do not materialize credentials in the shared runtime.
     const fresh = await fetchCodexRateLimits({
       codexHomePath: home.managedHomePath,
@@ -204,17 +233,10 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal
     })
-    if (isCancelled()) {
-      return
+    if (isCancelled() || !this.isCurrentInactiveCodexAccount(account.id)) {
+      return null
     }
-    if (!this.isCurrentInactiveCodexAccount(account.id)) {
-      this.inactiveCodexCache.delete(account.id)
-      return
-    }
-    const cached = this.inactiveCodexCache.get(account.id) ?? null
-    const applied = this.applyStalePolicy(fresh, cached)
-    this.inactiveCodexCache.set(account.id, applied)
-    this.recordUsageReading(applied, account.id)
+    return fresh
   }
 
   evictInactiveClaudeCache(accountId: string): void {

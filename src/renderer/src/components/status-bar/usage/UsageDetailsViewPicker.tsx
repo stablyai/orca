@@ -305,7 +305,7 @@ export function UsageDetailsWindowCell({
           <span className="text-[11px] tabular-nums text-muted-foreground">
             {t(
               'auto.components.status.bar.UsageDetails.nextRefill',
-              '↻ +{{percent}}% in {{time}}',
+              'Next reset in {{time}} · +{{percent}}% back',
               {
                 percent: trend.nextRefill.gainPercent,
                 time: formatRefillDuration(trend.nextRefill.inMs)

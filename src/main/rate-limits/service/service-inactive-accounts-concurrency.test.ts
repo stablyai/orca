@@ -77,13 +77,18 @@ describe('RateLimitServiceInactiveAccounts concurrency and batching', () => {
       // Only the initial batch-start push has fired.
       expect(pushCount).toBe(1)
 
-      // Release wave 1; wave 2 should start up to the same cap without pushing per account.
+      // Release wave 1; wave 2 should start up to the same cap without pushing or exposing partial results.
       pending.splice(0).forEach((fn) => fn())
       await vi.waitFor(() => {
         expect(pending).toHaveLength(INACTIVE_ACCOUNT_FETCH_CONCURRENCY)
       })
       expect(peak).toBe(INACTIVE_ACCOUNT_FETCH_CONCURRENCY)
       expect(pushCount).toBe(1)
+      expect(
+        (await service.getState()).inactiveCodexAccounts.every(
+          (a) => a.isFetching && a.rateLimits === null
+        )
+      ).toBe(true)
 
       pending.splice(0).forEach((fn) => fn())
       await run

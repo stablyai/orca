@@ -7134,7 +7134,7 @@
             "viewTrend": "Trend",
             "viewPace": "Pace",
             "viewPickerAria": "Chart view",
-            "nextRefill": "↻ +{{percent}}% in {{time}}",
+            "nextRefill": "Next reset in {{time}} · +{{percent}}% back",
             "leftSuffix": "left",
             "usedSuffix": "used",
             "axisNow": "Now",
