@@ -54,12 +54,20 @@ export function NativeChatClaudeAccountChip({
   const runsOn = accountNames(account.runsOn, t)
   const history = account.history ? accountNames(account.history, t) : null
   const shown = account.mismatch && history ? history : runsOn
+  const names = { history: history?.full ?? '', account: runsOn.full }
+  // A pinned chat ignores the host selection, so switching accounts in Settings can't continue it.
   const description = account.mismatch
-    ? t(
-        'components.native-chat.claudeAccount.mismatch',
-        "This chat's history is in {{history}}, but it would start on {{account}}. Switch back to {{history}} to continue it.",
-        { history: history?.full ?? '', account: runsOn.full }
-      )
+    ? account.pinned
+      ? t(
+          'components.native-chat.claudeAccount.mismatchPinned',
+          "This chat's history is in {{history}}, but the chat is pinned to {{account}}, so switching accounts won't continue it. Start a new chat, or change the bot's Claude account if a bot pins it.",
+          names
+        )
+      : t(
+          'components.native-chat.claudeAccount.mismatch',
+          "This chat's history is in {{history}}, but it would start on {{account}}. Switch back to {{history}} to continue it.",
+          names
+        )
     : history
       ? t('components.native-chat.claudeAccount.runsOn', 'This chat runs on {{account}}.', {
           account: runsOn.full
