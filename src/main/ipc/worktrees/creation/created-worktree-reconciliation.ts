@@ -23,27 +23,46 @@ export function findCreatedWorktree<T extends { path: string; branch?: string }>
   return worktrees.find((worktree) => worktree.branch === `refs/heads/${branchName}`)
 }
 
+/** A realpath on a hung mount cannot be cancelled, so the whole fallback runs on a budget. */
+const PHYSICAL_PATH_LOOKUP_MS = 1_000
+
+function within<T>(promise: Promise<T>, timeoutMs: number): Promise<T | undefined> {
+  if (timeoutMs <= 0) {
+    return Promise.resolve(undefined)
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), timeoutMs)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
 /** Git lists the physical checkout; the create request may keep the symlinked spelling. */
 export async function findCreatedWorktreeByPhysicalPath<T extends { path: string }>(
   worktrees: readonly T[],
   requestedPath: string,
   platform = process.platform,
-  resolveRealpath: (path: string) => Promise<string> = realpath
+  resolveRealpath: (path: string) => Promise<string> = realpath,
+  timeoutMs = PHYSICAL_PATH_LOOKUP_MS
 ): Promise<T | undefined> {
-  let physicalRequested: string
+  const deadline = Date.now() + timeoutMs
+  const remaining = (): number => deadline - Date.now()
+  let physicalRequested: string | undefined
   try {
-    physicalRequested = await resolveRealpath(requestedPath)
+    physicalRequested = await within(resolveRealpath(requestedPath), remaining())
   } catch {
     return undefined
   }
-  if (physicalRequested === requestedPath) {
+  if (!physicalRequested || physicalRequested === requestedPath) {
     return undefined
   }
   for (const worktree of worktrees) {
+    if (remaining() <= 0) {
+      return undefined
+    }
     try {
-      if (
-        areWorktreePathsEqual(await resolveRealpath(worktree.path), physicalRequested, platform)
-      ) {
+      const physical = await within(resolveRealpath(worktree.path), remaining())
+      if (physical && areWorktreePathsEqual(physical, physicalRequested, platform)) {
         return worktree
       }
     } catch {

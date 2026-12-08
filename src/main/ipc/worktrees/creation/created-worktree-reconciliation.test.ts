@@ -38,3 +38,10 @@ it('keeps the direct and branch fallbacks', () => {
   )
   expect(findCreatedWorktree(worktrees, '/nowhere', 'feature', 'linux')).toBe(worktrees[1])
 })
+
+it('does not wait on a realpath that never settles', async () => {
+  const never = (): Promise<string> => new Promise(() => {})
+  expect(
+    await findCreatedWorktreeByPhysicalPath(worktrees, '/sym/repo/wt-feature', 'linux', never, 0)
+  ).toBeUndefined()
+})
