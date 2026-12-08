@@ -7,6 +7,7 @@ import type { DocsReadView, DocsWriteView } from '../../shared/google/google-fil
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
+import { prepareDocTextReplacement } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
   documentTexts,
@@ -201,7 +202,12 @@ export async function replaceInDoc(
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
-  const texts = documentTexts(doc)
+  let texts = documentTexts(doc).map((text) => text.text)
+  // Bound the local preview, while allowing an already larger document to shrink.
+  const previewBudget = Math.max(
+    2_000_000,
+    texts.reduce((total, text) => total + text.length, 0)
+  )
   const problems: string[] = []
   for (const [index, pair] of args.pairs.entries()) {
     const label =
@@ -210,13 +216,21 @@ export async function replaceInDoc(
       problems.push(`${label} spans a line break; replace one paragraph at a time.`)
       continue
     }
-    const count = findInDocument(texts, pair.old, args.matchCase === true).length
+    const replacement = prepareDocTextReplacement(
+      texts,
+      pair.old,
+      pair.new,
+      args.matchCase === true
+    )
+    const { count } = replacement
     if (count === 0) {
       problems.push(`${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`)
     } else if (count > 1 && !args.all) {
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
       )
+    } else if (index < args.pairs.length - 1) {
+      texts = replacement.preview(previewBudget)
     }
   }
   if (problems.length > 0) {
