@@ -1,6 +1,9 @@
 import { SHARE_ENV, Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { WorkerThreadChildProcessHost } from '../../../worker-thread-child-process/worker-thread-child-process'
+import {
+  WorkerThreadChildProcess,
+  WorkerThreadChildProcessHost
+} from '../../../worker-thread-child-process/worker-thread-child-process'
 import { applyWorkerGitEnvRecipe } from '../../../worker-thread-child-process/worker-thread-git-env'
 import { createWorkerThreadChildProcessTestEntry } from '../../../worker-thread-child-process/worker-thread-child-process-worker.test-fixtures'
 import {
@@ -118,18 +121,14 @@ describe('worker-composed Git env recipe', () => {
       wslMode: 'login-shell'
     })
     const streamSpawn = await import('../git-stream-child-spawn')
-    const { EventEmitter } = await import('node:events')
-    const fakeChild = Object.assign(new EventEmitter(), {
-      pid: 123,
-      stdout: new EventEmitter(),
-      stderr: new EventEmitter(),
-      kill: () => true
-    })
     vi.spyOn(streamSpawn, 'spawnGitStreamChild').mockImplementation(() => {
-      queueMicrotask(() => fakeChild.emit('close', 0, null))
+      const fakeChild = new WorkerThreadChildProcess(1, () => true)
+      queueMicrotask(() => {
+        fakeChild.receive({ type: 'spawn', id: 1, pid: 123 })
+        fakeChild.receive({ type: 'close', id: 1, code: 0, signal: null })
+      })
       return {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- minimal stand-in for close event
-        child: fakeChild as never,
+        child: fakeChild,
         ownedGroupChild: null,
         ownedWorkerGroupChild: null
       }
@@ -194,7 +193,7 @@ describe('worker-composed Git env recipe', () => {
     })
     expect(code).toBe(0)
 
-    const observed = JSON.parse(stdout) as Record<string, string | undefined>
+    const observed: unknown = JSON.parse(stdout)
     expect(observed).toEqual({
       GIT_OPTIONAL_LOCKS: expected.GIT_OPTIONAL_LOCKS,
       GIT_TERMINAL_PROMPT: expected.GIT_TERMINAL_PROMPT,
