@@ -1,12 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type HostInstance
-} from 'react-native'
+import type { HostInstance } from 'react-native'
 import {
   CircleCheck,
   CircleDashed,
@@ -19,19 +12,16 @@ import {
   RotateCw,
   type LucideIcon
 } from 'lucide-react-native'
-import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MobileLoadErrorState } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { PrSidebarData } from './mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from './mobile-pr-sidebar-state'
 import { prSidebarRenderBranch } from './mobile-pr-sidebar-presentation'
-import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../../components/list/ListGroup'
 import { MiddleEllipsisText } from '../../../components/text/MiddleEllipsisText'
 import { useNow } from '../../../hooks/use-now'
 import { commentRelativeTime } from './comments/pr-comment-relative-time'
 import { prStateBadge } from './checks/pr-checks-presentation'
-import { statusColor } from '../status/pr-sidebar-status-color'
-import { PrStateIcon } from '../status/PrStateIcon'
+import { prStateTone } from '../status/pr-status-tone'
 import { PrTabEmptyState } from './overview/PrTabEmptyState'
 import { PrChangesValue, PrDescription, prChangesSummary } from './overview/PrTabOverviewCards'
 import { PrTabBottomAction } from './actions/PrTabBottomAction'
@@ -46,14 +36,26 @@ import {
 } from './use-mobile-pr-tab'
 import { usePrTabMenuGroups } from './actions/use-pr-tab-menu'
 import { openExternalLink as openMobilePrUrl } from '../../../platform/external-links/external-link'
-import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../../components/nav-bar/PullDownMenu'
 import { useBackClaim } from '../../../navigation/use-back-claim'
-import { prTabStylesSheet } from './pr-tab-styles'
-import { mobilePrSidebarStylesSheet } from './mobile-pr-sidebar-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { cn, ScrollView, styled, View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { StatusBadge } from '../../../ui/components/Badge'
+import { Button } from '../../../ui/components/Button'
+import { IconButton } from '../../../ui/components/IconButton'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { Menu } from '../../../ui/components/Menu'
+import { Spinner } from '../../../ui/components/Progress'
+import { Icon } from '../../../ui/icon'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+
+// The refs line keeps MiddleEllipsisText's middle cut, styled through className.
+const RefsText = styled(MiddleEllipsisText)
 
 type BranchCompare = { commitsAhead?: number; baseRef: string } | null
+
+// Room under the description.
+const PAGE_END_SPACE = 16
 
 type BodyProps = {
   tab: MobilePrTab
@@ -78,16 +80,15 @@ export function MobilePrTabBody({
   footer = null,
   grouped = false
 }: BodyProps) {
-  const styles = useThemedStyles(prTabStylesSheet)
-  const sidebarStyles = useThemedStyles(mobilePrSidebarStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { state, actions } = tab
   const branch = prSidebarRenderBranch(state)
 
   if (branch === 'loading') {
     return (
-      <MobileStateView loading title={t('components.prSidebar.loading', 'Loading pull request…')} />
+      <View className="flex-1 items-center justify-center">
+        <Spinner label={t('components.prSidebar.loading', 'Loading pull request…')} />
+      </View>
     )
   }
   if (branch === 'error') {
@@ -109,44 +110,41 @@ export function MobilePrTabBody({
             'Not permitted — your GitHub account is not connected.'
           ))
     return (
-      <View style={styles.stateArea}>
-        <Text style={styles.blockedText}>{message}</Text>
+      <View className="flex-1 justify-center p-4">
+        <Text variant="body" tone="muted" className="text-center">
+          {message}
+        </Text>
       </View>
     )
   }
   // A failed refresh keeps the accepted result; its line sits above the content so nothing below remounts.
   const refreshFailed =
     (state.kind === 'ready' || state.kind === 'none') && state.refreshFailed === true ? (
-      <View style={sidebarStyles.refreshFailedRow}>
-        <Text style={sidebarStyles.refreshFailedText}>
+      <View className="flex-row items-center gap-3 px-4 pt-3">
+        <Text variant="subhead" tone="muted" className="flex-1">
           {t('session.prActionsEngine.refreshFailed', 'Failed to refresh pull request.')}
         </Text>
-        <Pressable
-          style={sidebarStyles.retryButton}
+        <Button
+          label={t('common.retry', 'Retry')}
+          icon={RotateCw}
+          variant="secondary"
+          size="sm"
           onPress={onRetry}
-          accessibilityRole="button"
           accessibilityLabel={t('components.prSidebar.retryLoading', 'Retry loading pull request')}
-        >
-          <RotateCw size={14} color={colors.textPrimary} strokeWidth={2.2} />
-          <Text style={sidebarStyles.retryText}>{t('common.retry', 'Retry')}</Text>
-        </Pressable>
+        />
       </View>
     ) : null
-  const container = [styles.container, grouped && styles.containerGrouped]
+  const container = cn('flex-1', grouped ? 'bg-background-grouped' : 'bg-background')
   if (branch === 'none') {
     return (
-      <View style={container}>
+      <View className={container}>
         <ScrollView
-          style={styles.scroll}
           // The empty state centres in the room left above the Link row.
-          contentContainerStyle={[
-            styles.content,
-            styles.contentFill,
-            !footer && { paddingBottom: bottomInset }
-          ]}
+          contentContainerClassName="grow"
+          contentContainerStyle={{ paddingBottom: footer ? 0 : bottomInset }}
         >
           {refreshFailed}
-          <PrTabEmptyState tab={tab} branchCompare={branchCompare} />
+          <PrTabEmptyState tab={tab} branchCompare={branchCompare} grouped={grouped} />
         </ScrollView>
         {footer}
       </View>
@@ -156,14 +154,18 @@ export function MobilePrTabBody({
     return null
   }
   return (
-    <View style={container}>
+    <View className={container}>
       <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, !footer && { paddingBottom: bottomInset }]}
+        contentContainerStyle={{ paddingBottom: (footer ? 0 : bottomInset) + PAGE_END_SPACE }}
         showsVerticalScrollIndicator={false}
       >
         {refreshFailed}
-        <PrTabSections tab={tab} data={state.data} onOpenChanges={onOpenChanges} />
+        <PrTabSections
+          tab={tab}
+          data={state.data}
+          onOpenChanges={onOpenChanges}
+          grouped={grouped}
+        />
       </ScrollView>
       {footer}
     </View>
@@ -173,14 +175,15 @@ export function MobilePrTabBody({
 function PrTabSections({
   tab,
   data,
-  onOpenChanges
+  onOpenChanges,
+  grouped
 }: {
   tab: MobilePrTab
   data: PrSidebarData
   onOpenChanges?: () => void
+  grouped: boolean
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const pr = data.pr
   const changes = prChangesSummary(data, t)
   const gates = useMemo(
@@ -212,7 +215,7 @@ function PrTabSections({
   return (
     <>
       <PrTabHeader data={data} />
-      <ListGroup separatorInset={LIST_LEADING_INSET}>
+      <ListSection variant={grouped ? 'grouped' : 'plain'} first>
         {gates.map((row) => {
           const onPress = openGate(row)
           return (
@@ -220,9 +223,9 @@ function PrTabSections({
               key={row.key}
               title={row.title}
               subtitle={row.subtitle ?? undefined}
-              leading={<GateIcon row={row} />}
-              navigates={row.target === 'checks' || row.target === 'comments'}
-              picker={row.target === 'reviewers'}
+              leading={{ kind: 'custom', node: <GateIcon row={row} />, width: 24 }}
+              // A gate that opens a screen, or the reviewers picker.
+              navigates={row.target !== null}
               onPress={onPress}
             />
           )
@@ -232,28 +235,25 @@ function PrTabSections({
             key="changes"
             title={changes.title}
             subtitle={changes.meta}
-            leading={<FileDiff size={20} color={colors.textSecondary} strokeWidth={2} />}
-            accessory={<PrChangesValue summary={changes} />}
+            leading={{ kind: 'custom', node: <GateGlyph icon={FileDiff} />, width: 24 }}
+            trailing={<PrChangesValue summary={changes} />}
             navigates={onOpenChanges !== undefined}
             onPress={onOpenChanges}
             accessibilityLabel={`${changes.title}, +${changes.additions} −${changes.deletions}, ${changes.meta}`}
           />
         ) : null}
-      </ListGroup>
-      <PrDescription tab={tab} data={data} />
+      </ListSection>
+      <PrDescription tab={tab} data={data} grouped={grouped} />
     </>
   )
 }
 
 function PrTabHeader({ data }: { data: PrSidebarData }) {
-  const styles = useThemedStyles(prTabStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000)
   const { pr, details } = data
   const item = details && !isPrSidebarDetailsPlaceholder(details) ? details.item : null
   const badge = prStateBadge(pr.state, t)
-  const badgeColor = statusColor(badge.token, colors)
   const author = item?.author ?? null
   const updatedAt = item?.updatedAt || pr.updatedAt
   const meta = [
@@ -268,26 +268,29 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
     .join(' · ')
   const headRef = item?.branchName ?? pr.headRefName ?? null
   const baseRef = item?.baseRefName ?? pr.baseRefName ?? null
+  // Paper's Detail header: title 20/25 over a muted subhead, 16 above and 8 below.
   return (
-    <View style={styles.header}>
-      <View style={styles.metaRow}>
-        <View style={[styles.badge, { borderColor: badgeColor }]}>
-          <PrStateIcon state={pr.state} size={12} color={badgeColor} strokeWidth={2.2} />
-          <Text style={[styles.badgeText, { color: badgeColor }]}>{badge.label}</Text>
-        </View>
-        <Text style={styles.number}>#{pr.number}</Text>
+    <View className="gap-0.5 px-4 pt-4 pb-2">
+      <View className="flex-row flex-wrap items-center gap-2 pb-1">
+        <StatusBadge label={badge.label} tone={prStateTone(pr.state)} />
+        <Text variant="footnote" weight="semibold">
+          #{pr.number}
+        </Text>
         {meta ? (
-          <Text style={styles.meta} numberOfLines={1}>
+          <Text variant="footnote" tone="muted" numberOfLines={1} className="shrink">
             {meta}
           </Text>
         ) : null}
       </View>
-      <Text style={styles.title} accessibilityRole="header">
+      <Text variant="title" accessibilityRole="header">
         {item?.title ?? pr.title}
       </Text>
       {headRef && baseRef ? (
         // A long branch loses its middle, so where it goes stays in view (the page measures to cut it).
-        <MiddleEllipsisText style={styles.refs} text={`${headRef} → ${baseRef}`} />
+        <RefsText
+          className="font-mono text-footnote text-muted-foreground"
+          text={`${headRef} → ${baseRef}`}
+        />
       ) : null}
     </View>
   )
@@ -300,26 +303,41 @@ const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
   idle: CircleMinus
 }
 
+// A 20 gate icon centred in the row's 24 leading slot.
+function GateGlyph({ icon, color }: { icon: LucideIcon; color?: string }) {
+  const colors = useUiColors()
+  return (
+    <View className="w-6 items-center">
+      <Icon icon={icon} size={20} color={color ?? colors.mutedForeground} />
+    </View>
+  )
+}
+
 function GateIcon({ row }: { row: PrGateRow }) {
-  const colors = useMobileColors()
+  const colors = useUiColors()
   if (row.tone === 'loading') {
-    return <ActivityIndicator size="small" color={colors.textSecondary} />
+    return (
+      <View className="w-6 items-center">
+        <Spinner />
+      </View>
+    )
   }
-  const Icon =
+  const glyph =
     row.tone === 'waiting' && row.key === 'threads'
       ? MessageCircle
       : row.tone === 'waiting' && row.key === 'checks'
         ? LoaderCircle
         : GATE_ICON[row.tone]
+  // Paper's icon + grey text: the icon carries the status colour, the row's words stay grey.
   const color =
     row.tone === 'passed'
-      ? colors.statusGreen
+      ? colors.successText
       : row.tone === 'blocking'
-        ? colors.statusRed
+        ? colors.dangerText
         : row.tone === 'waiting'
-          ? colors.statusAmber
-          : colors.textMuted
-  return <Icon size={20} color={color} strokeWidth={2} />
+          ? colors.warningText
+          : colors.mutedForeground
+  return <GateGlyph icon={glyph} color={color} />
 }
 
 type SidebarProps = Omit<Parameters<typeof useMobilePrTab>[0], 'onOpenScreen'> & {
@@ -329,7 +347,6 @@ type SidebarProps = Omit<Parameters<typeof useMobilePrTab>[0], 'onOpenScreen'> &
 
 /** The PR tab outside the Source Control hub (the diff review dock), with its own screens, menu and sheets. */
 export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarProps) {
-  const styles = useThemedStyles(prTabStylesSheet)
   const t = useMobileTranslation()
   const [screen, setScreen] = useState<PrTabScreen | null>(null)
   const { refetch } = input
@@ -379,20 +396,21 @@ export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarP
       : null
   )
   return (
-    <View style={styles.container}>
+    <View className="flex-1 bg-background">
       {screen ? (
         <PrTabScreenView screen={screen} tab={tab} onBack={close} bottomInset={bottomInset} />
       ) : (
         <>
-          <View style={styles.dockBar}>
-            <NavBarButton
-              ref={moreRef}
-              icon={MoreHorizontal}
-              onPress={() => setMenuOpen(true)}
-              active={menuOpen}
-              accessibilityLabel={t('pullRequest.tab.moreActions', 'More pull request actions')}
-            />
-            <PullDownMenu
+          <View className="flex-row justify-end px-1">
+            {/* The menu anchors to a host view; IconButton takes no ref. */}
+            <View ref={moreRef} collapsable={false}>
+              <IconButton
+                icon={MoreHorizontal}
+                onPress={() => setMenuOpen(true)}
+                accessibilityLabel={t('pullRequest.tab.moreActions', 'More pull request actions')}
+              />
+            </View>
+            <Menu
               visible={menuOpen}
               anchorRef={moreRef}
               groups={menuGroups}

@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react'
 import { GitPullRequest, Link2 } from 'lucide-react-native'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { normalizeHostedReviewHeadRef } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { fetchWorktreeGitHubPRLink } from '../../creation/mobile-pr-link'
-import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import { EmptyState } from '../../../../ui/components/EmptyState'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 
 type Props = {
   tab: MobilePrTab
   branchCompare: { commitsAhead?: number; baseRef: string } | null
+  /** On the hub's grouped page the Link row sits in a card. */
+  grouped?: boolean
 }
 
 // No PR yet: say what is ready to go; the bottom action creates, linking stays the quiet way out.
-export function PrTabEmptyState({ tab, branchCompare }: Props) {
-  const colors = useMobileColors()
+export function PrTabEmptyState({ tab, branchCompare, grouped = false }: Props) {
   const t = useMobileTranslation()
   const { client, worktreeId } = tab
   const gitBranch = tab.gitBranch ? normalizeHostedReviewHeadRef(tab.gitBranch) : null
@@ -74,7 +75,7 @@ export function PrTabEmptyState({ tab, branchCompare }: Props) {
           )
   return (
     <>
-      <MobileStateView
+      <EmptyState
         icon={GitPullRequest}
         title={
           orphanLinkedPR
@@ -85,20 +86,21 @@ export function PrTabEmptyState({ tab, branchCompare }: Props) {
               )
             : t('pullRequest.emptyState.title', 'No pull request yet')
         }
-        message={body}
+        body={body}
+        className="py-12"
       />
-      <ListGroup>
+      <ListSection variant={grouped ? 'grouped' : 'plain'} className="pb-4">
         <ListRow
           key="link"
           title={t(
             'pullRequest.prSidebarCreateEmptyState.linkExistingPullRequest',
             'Link pull request'
           )}
-          leading={<Link2 size={18} color={colors.textSecondary} strokeWidth={2} />}
+          leading={{ kind: 'icon', icon: Link2 }}
           disabled={!client}
           onPress={tab.openLinkPrSheet}
         />
-      </ListGroup>
+      </ListSection>
     </>
   )
 }

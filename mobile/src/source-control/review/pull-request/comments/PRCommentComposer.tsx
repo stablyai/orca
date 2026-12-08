@@ -1,13 +1,10 @@
 import { useRef, useState } from 'react'
-import { Pressable } from 'react-native'
 import { X } from 'lucide-react-native'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isSubmittableCommentBody } from './pr-comment-actions'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { useDurableDraftField } from '../../../../drafts/durable-draft-fields'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { IconButton } from '../../../../ui/components/IconButton'
 
 type Props = {
   // Share plain-text composer across root comment, reply and edit.
@@ -36,8 +33,6 @@ export function PRCommentComposer({
   autoFocus,
   inline
 }: Props) {
-  const colors = useMobileColors()
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const t = useMobileTranslation()
   const [edited, setEdited] = useState(initialBody ?? '')
   const [kept, setKept] = useDurableDraftField(draftKey, 'body')
@@ -77,18 +72,12 @@ export function PRCommentComposer({
       sendAccessibilityLabel={submitLabel}
       leading={
         onCancel ? (
-          <Pressable
-            style={({ pressed }) => [
-              composerInputStyles.ghostButton,
-              pressed && composerInputStyles.pressed
-            ]}
+          <IconButton
+            icon={X}
             onPress={onCancel}
             disabled={submitting}
-            accessibilityRole="button"
             accessibilityLabel={t('common.cancel', 'Cancel')}
-          >
-            <X size={19} color={colors.textSecondary} strokeWidth={2} />
-          </Pressable>
+          />
         ) : undefined
       }
     />

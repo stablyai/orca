@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { Platform, StyleSheet, type TextStyle, type ViewStyle } from 'react-native'
 import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -7,10 +7,14 @@ import type { DiffComment } from '../../../../../src/shared/file-review/diff-com
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import { mobileDiffLineNumber, mobileDiffLinePrefix } from '../diff-state/mobile-diff-format'
-import { spacing, type } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import type { MobilePalette } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
+import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
+import { cn, MotionSurface, Pressable, Text, View } from '../../../ui/primitives'
+import { Icon } from '../../../ui/icon'
+import { pressScaleStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 
 // Each pickable line row carries this id, so a drag finds the row under the finger in the page itself.
 export const DIFF_LINE_ID_PREFIX = 'orca-review-diff-line-'
@@ -71,20 +75,27 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
   onEditNote,
   variant = 'diff'
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const colors = useMobileColors()
+  const domain = diffDomainStyles(useMobileColors())
+  const ui = useUiColors()
+  const reduceMotion = useReduceMotion()
   const lineNumber = mobileDiffLineNumber(line)
   const canComment = onSelectLine !== undefined && canCommentOnLine(line)
-  const ground = [
-    line.kind === 'add' && styles.addedRow,
-    line.kind === 'delete' && styles.deletedRow,
-    selected && styles.selectedRow
-  ]
+  const changed = line.kind === 'add' || line.kind === 'delete'
+  // A picked line takes brand-subtle; otherwise added and deleted rows keep GitHub's grounds.
+  const groundClass = selected ? 'bg-brand-subtle' : undefined
+  const groundStyle = selected
+    ? undefined
+    : line.kind === 'add'
+      ? domain.addedRow
+      : line.kind === 'delete'
+        ? domain.deletedRow
+        : undefined
 
   return (
     <View
-      style={[styles.row, ...ground]}
+      className={cn('flex-row items-stretch', groundClass)}
+      style={groundStyle}
       accessible
       accessibilityLabel={accessibilityLabelForLine(line, t, variant)}
       {...(canComment && line.newLineNumber !== undefined
@@ -92,25 +103,38 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
         : {})}
     >
       {/* Pinned while the file scrolls sideways, so it repaints the row's tint over an opaque ground. */}
-      <View style={[styles.pinned, styles.pinnedLeft]}>
-        <View style={[styles.gutter, ...ground]}>
+      <View className="left-0 bg-background" style={WEB_PINNED}>
+        {/* A hairline marks where the pinned column ends and the sliding code begins. */}
+        <View
+          className={cn('flex-1 flex-row border-separator', groundClass)}
+          style={groundStyle ? [groundStyle, GUTTER_EDGE] : GUTTER_EDGE}
+        >
           <Text
+            className={cn(
+              'pr-1.5 text-right font-mono text-footnote',
+              changed && 'text-foreground'
+            )}
             style={[
-              styles.lineNumber,
               { width: numberWidth },
-              line.kind === 'add' && styles.addedNumber,
-              line.kind === 'delete' && styles.deletedNumber
+              line.kind === 'add'
+                ? domain.addedNumber
+                : line.kind === 'delete'
+                  ? domain.deletedNumber
+                  : domain.lineNumber
             ]}
           >
             {lineNumber ? String(lineNumber) : ''}
           </Text>
           {variant === 'diff' ? (
             <Text
-              style={[
-                styles.sign,
-                line.kind === 'add' && styles.addedSign,
-                line.kind === 'delete' && styles.deletedSign
-              ]}
+              className="w-3.5 text-center font-mono text-footnote"
+              style={
+                line.kind === 'add'
+                  ? domain.addedSign
+                  : line.kind === 'delete'
+                    ? domain.deletedSign
+                    : domain.lineNumber
+              }
             >
               {mobileDiffLinePrefix(line.kind)}
             </Text>
@@ -118,7 +142,7 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
         </View>
       </View>
       <Pressable
-        style={({ pressed }) => [styles.code, pressed && canComment && styles.codePressed]}
+        className="min-w-0 flex-1"
         disabled={!canComment}
         onPress={() => {
           if (canComment && line.newLineNumber !== undefined) {
@@ -135,17 +159,31 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
             : accessibilityLabelForLine(line, t, variant)
         }
       >
-        <Text style={styles.codeText} selectable={variant === 'file'}>
-          <MobileSyntaxSegments segments={line.segments} />
-        </Text>
+        {({ pressed }) => (
+          <View
+            className="flex-1 pr-2.5 pl-1"
+            style={pressed && canComment ? { backgroundColor: ui.fillPressed } : undefined}
+          >
+            <Text
+              className="font-mono text-footnote text-foreground"
+              style={CODE_TEXT}
+              selectable={variant === 'file'}
+            >
+              <MobileSyntaxSegments segments={line.segments} />
+            </Text>
+          </View>
+        )}
       </Pressable>
       {comments.length > 0 ? (
-        <View style={[styles.pinned, styles.pinnedRight]}>
-          <View style={[styles.notes, ...ground]}>
+        <View className="right-0 bg-background" style={WEB_PINNED}>
+          <View
+            className={cn('w-10 flex-1 items-center justify-center gap-0.5', groundClass)}
+            style={groundStyle}
+          >
             {comments.map((comment) => (
               <Pressable
                 key={comment.id}
-                style={({ pressed }) => [styles.noteButton, pressed && styles.noteButtonPressed]}
+                className="min-h-7 min-w-8 items-center justify-center"
                 onPress={() => onEditNote(comment)}
                 accessibilityRole="button"
                 accessibilityLabel={t(
@@ -156,13 +194,15 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
                   }
                 )}
               >
-                <MessageSquare
-                  size={13}
-                  color={
-                    staleCommentIds.has(comment.id) ? colors.statusAmber : colors.textSecondary
-                  }
-                  strokeWidth={2}
-                />
+                {({ pressed }) => (
+                  <MotionSurface style={pressScaleStyle(pressed, reduceMotion)}>
+                    <Icon
+                      icon={MessageSquare}
+                      size={16}
+                      color={staleCommentIds.has(comment.id) ? ui.warningText : ui.mutedForeground}
+                    />
+                  </MotionSurface>
+                )}
               </Pressable>
             ))}
           </View>
@@ -178,11 +218,11 @@ export function MobileDiffReviewCharWidthProbe({
 }: {
   onCharWidth: (width: number) => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   return (
     <Text
       aria-hidden
-      style={[styles.codeText, styles.probe]}
+      className="absolute font-mono text-footnote opacity-0"
+      style={CODE_TEXT}
       onLayout={(event) => onCharWidth(event.nativeEvent.layout.width / PROBE_TEXT.length)}
     >
       {PROBE_TEXT}
@@ -195,7 +235,7 @@ const SIGN_WIDTH = 14
 // Room either side of the line number.
 const NUMBER_PADDING = 12
 // The code starts clear of the pinned gutter's edge, so a sideways scroll never slides it under the numbers.
-const CODE_START_PADDING = spacing.xs
+const CODE_START_PADDING = 4
 const CODE_END_PADDING = 10
 // The page's default tab-size, so a tabbed line's width matches what it draws.
 const TAB_COLUMNS = 8
@@ -225,7 +265,7 @@ export function mobileDiffReviewNumberWidth(digits: number, charWidth: number): 
 }
 
 // The page lets long lines run and the file scroll sideways under pinned cells (Kelvin's choice over wrapping).
-const webPinned: ViewStyle =
+const WEB_PINNED: ViewStyle =
   Platform.OS === 'web'
     ? {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
@@ -234,97 +274,33 @@ const webPinned: ViewStyle =
       }
     : {}
 
-// Use 18px lineHeight alone without padding/minHeight to match desktop diff density (STA-1239).
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'stretch'
-  },
-  addedRow: {
-    backgroundColor: colors.diffAddedBg
-  },
-  deletedRow: {
-    backgroundColor: colors.diffDeletedBg
-  },
-  // The same blue tint the composer gives a picked skill.
-  selectedRow: {
-    backgroundColor: colors.skillTokenSurface
-  },
-  pinned: {
-    ...webPinned,
-    backgroundColor: colors.bgBase
-  },
-  pinnedLeft: {
-    left: 0
-  },
-  pinnedRight: {
-    right: 0
-  },
-  // A hairline marks where the pinned column ends and the sliding code begins.
-  gutter: {
-    flex: 1,
-    flexDirection: 'row',
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: colors.separator
-  },
-  lineNumber: {
-    paddingRight: 6,
-    textAlign: 'right',
-    color: colors.diffLineNumber,
-    ...type.codeDense
-  },
-  addedNumber: {
-    color: colors.textPrimary,
-    backgroundColor: colors.diffAddedGutter
-  },
-  deletedNumber: {
-    color: colors.textPrimary,
-    backgroundColor: colors.diffDeletedGutter
-  },
-  sign: {
-    width: SIGN_WIDTH,
-    textAlign: 'center',
-    color: colors.diffLineNumber,
-    ...type.codeDense
-  },
-  addedSign: {
-    color: colors.diffAddedSign
-  },
-  deletedSign: {
-    color: colors.diffDeletedSign
-  },
-  code: {
-    flex: 1,
-    minWidth: 0,
-    paddingLeft: CODE_START_PADDING,
-    paddingRight: CODE_END_PADDING
-  },
-  codePressed: {
-    backgroundColor: colors.translucentFill
-  },
-  codeText: {
-    ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
-    ...type.codeDense,
-    color: colors.textPrimary
-  },
-  probe: {
-    position: 'absolute',
-    opacity: 0
-  },
-  notes: {
-    flex: 1,
-    width: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2
-  },
-  noteButton: {
-    minWidth: 32,
-    minHeight: 28,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  noteButtonPressed: {
-    opacity: 0.72
+// Long lines run on one line on the page; native Text never wraps a row narrower than its code.
+const CODE_TEXT: TextStyle | undefined =
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web reads CSS white-space; this branch never reaches native.
+  Platform.OS === 'web' ? ({ whiteSpace: 'pre' } as TextStyle) : undefined
+
+const GUTTER_EDGE: ViewStyle = { borderRightWidth: StyleSheet.hairlineWidth }
+
+// GitHub's diff palette (domain colours Paper doesn't cover), built once per scheme.
+const DOMAIN_STYLES = new WeakMap<MobilePalette, ReturnType<typeof buildDiffDomainStyles>>()
+
+function buildDiffDomainStyles(colors: MobilePalette) {
+  return {
+    addedRow: { backgroundColor: colors.diffAddedBg },
+    deletedRow: { backgroundColor: colors.diffDeletedBg },
+    lineNumber: { color: colors.diffLineNumber },
+    addedNumber: { backgroundColor: colors.diffAddedGutter },
+    deletedNumber: { backgroundColor: colors.diffDeletedGutter },
+    addedSign: { color: colors.diffAddedSign },
+    deletedSign: { color: colors.diffDeletedSign }
+  } satisfies Record<string, ViewStyle | TextStyle>
+}
+
+function diffDomainStyles(colors: MobilePalette) {
+  let built = DOMAIN_STYLES.get(colors)
+  if (built === undefined) {
+    built = buildDiffDomainStyles(colors)
+    DOMAIN_STYLES.set(colors, built)
   }
-}))
+  return built
+}

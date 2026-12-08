@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { createdSetupNeedsNewerHostLine } from '../../host-new-worktree-session-route'
 import type { Repo } from '../../../../src/shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import { Dialog } from '../../ui/components/Dialog'
 import { NewWorktreeModalController } from '../../new-workspace/creation/modal/NewWorktreeModalController'
 import type { MobileWorkspaceRepo } from '../../new-workspace/creation/forms/new-worktree-modal-types'
-import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
+import { Toast, useToast } from '../../ui/components/Toast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
@@ -62,7 +62,7 @@ export function useFolderCreateFlow(args: {
   const { hostId, folderWorktreeId, executionHost, members, observing, refetch } = args
   const t = useMobileTranslation()
   const { client: desktopClient } = useHostClient(hostId)
-  const { message, showToast } = useTransientToast()
+  const { toast, showToast, dismiss: dismissToast } = useToast()
   const [composer, setComposer] = useState<ComposerLaunch | null>(null)
   const [setupChoice, setSetupChoice] = useState<SetupChoice | null>(null)
   // The one form on screen, composer or setup choice. Set as forms open and close, not after render, so
@@ -257,7 +257,7 @@ export function useFolderCreateFlow(args: {
     }
   }, [choice, closeChoice, createsVersion])
   const setupChoiceElement = (
-    <ConfirmModal
+    <Dialog
       visible={setupChoice !== null}
       title={t('sourceControl.folder.setupChoiceTitle', 'Retry without setup?')}
       message={t(
@@ -265,6 +265,7 @@ export function useFolderCreateFlow(args: {
         "Orca couldn't confirm the last create in {{repo}}. Retrying it needs a setup choice; it will be created without running the repository's setup.",
         { repo: choice?.repo.displayName ?? '' }
       )}
+      cancelLabel={t('common.cancel', 'Cancel')}
       confirmLabel={t('sourceControl.folder.setupChoiceSkip', 'Retry without setup')}
       onConfirm={() => {
         if (choice && openRef.current === choice) {
@@ -272,10 +273,12 @@ export function useFolderCreateFlow(args: {
           void onCreate(choice.repo, choice.target, choice.client, choice.name, choice.hold)
         }
       }}
-      onCancel={() => closeChoice(choice)}
+      onClose={() => closeChoice(choice)}
     />
   )
-  const toastElement = <TransientToast message={message} bottomInset={args.bottomInset} />
+  const toastElement = (
+    <Toast toast={toast} bottomInset={args.bottomInset} onDismiss={dismissToast} />
+  )
   return {
     onCreate,
     /** A form covers the screen: the list under it waits. */

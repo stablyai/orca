@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
-import { KeyboardAvoidingView, View } from 'react-native'
+import { KeyboardAvoidingView } from 'react-native'
 import { Copy, Plus, Send } from 'lucide-react-native'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { sendSheetMessage } from './mobile-diff-review-send-copy'
@@ -12,13 +12,13 @@ import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-botto
 import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
 import { reviewSheetKey, type ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
-import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
-import { TextField } from '../../../components/composer-input/TextField'
-import { ListGroup, ListRow } from '../../../components/list/ListGroup'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
-import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { Button } from '../../../ui/components/Button'
+import { ListRow } from '../../../ui/components/ListRow'
+import { ListSection } from '../../../ui/components/ListSection'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { ReviewNoteField } from './ReviewNoteField'
 import { hostOs } from '../../../platform/host-os'
 import { MobileDiffReviewFilesSheet } from './MobileDiffReviewFilesSheet'
 import { MobileDiffReviewRangeSheet } from './MobileDiffReviewRangeSheet'
@@ -181,8 +181,6 @@ function useSendActions(
 }
 
 function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
-  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
-  const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
   const run = (action: () => Promise<void>) => {
@@ -195,49 +193,49 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
   return (
     <KeyboardAvoidingView behavior={hostOs() === 'ios' ? 'padding' : undefined}>
       <SheetHeader
+        kind="form"
         title={
           composer.mode === 'edit'
             ? t('components.diffReviewDrawers.editNote', 'Edit note')
             : t('components.diffReviewDrawers.fileNote', 'File note')
         }
-        {...(controller.currentItem
-          ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
-          : {})}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: controller.closeComposer }}
-        trailing={{
+        cancel={{ label: t('common.cancel', 'Cancel'), onPress: controller.closeComposer }}
+        confirm={{
           label: t('common.save', 'Save'),
           onPress: () => run(controller.saveComposer),
-          busy,
-          disabled: !controller.composerBody.trim()
+          // Dimmed while it saves.
+          disabled: busy || !controller.composerBody.trim()
         }}
       />
-      <View style={prSheetStyles.body}>
-        <TextField
+      {controller.currentItem ? (
+        <Text variant="mono" tone="muted" numberOfLines={1} className="px-4 text-center">
+          {getRuntimePathBasename(controller.currentItem.filePath)}
+        </Text>
+      ) : null}
+      <View className="px-4 pt-4 pb-4">
+        <ReviewNoteField
           value={controller.composerBody}
           onChangeText={controller.setComposerBody}
-          autoFocus
-          multiline
           placeholder={t('components.diffReviewDrawers.reviewNote', 'Review note')}
           accessibilityLabel={t('components.diffReviewDrawers.reviewNote', 'Review note')}
-          style={styles.rangeField}
         />
-        {composer.mode === 'edit' ? (
-          <ListGroup>
-            <ListRow
-              title={t('components.diffReviewDrawers.deleteNote', 'Delete note')}
-              destructive
-              disabled={busy}
-              onPress={() => run(controller.deleteComment)}
-            />
-          </ListGroup>
-        ) : null}
       </View>
+      {composer.mode === 'edit' ? (
+        // Destructive, alone in the last section.
+        <ListSection variant="plain" className="pb-4">
+          <ListRow
+            title={t('components.diffReviewDrawers.deleteNote', 'Delete note')}
+            tone="destructive"
+            disabled={busy}
+            onPress={() => run(controller.deleteComment)}
+          />
+        </ListSection>
+      ) : null}
     </KeyboardAvoidingView>
   )
 }
 
 function CompletionContent({ controller }: Props) {
-  const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const t = useMobileTranslation()
   const fileCount = controller.filteredQueue.length
   const count = controller.screenState.kind === 'ready' ? controller.screenState.comments.length : 0
@@ -254,17 +252,23 @@ function CompletionContent({ controller }: Props) {
       ? t('components.diffReviewDrawers.notes_one', '{{count}} note', { count })
       : t('components.diffReviewDrawers.notes_other', '{{count}} notes', { count })
   return (
-    <>
-      <SheetHeader
-        title={t('components.diffReviewDrawers.allViewedTitle', 'All files viewed')}
-        subtitle={`${files} · ${notes}`}
-      />
+    <View className="pb-4">
+      {/* A sheet with nothing to cancel or confirm: Paper's sheet title, the counts under it. */}
+      <View className="h-11 justify-center px-4">
+        <Text variant="headline" accessibilityRole="header" className="text-center">
+          {t('components.diffReviewDrawers.allViewedTitle', 'All files viewed')}
+        </Text>
+      </View>
+      <Text variant="footnote" tone="muted" className="px-4 text-center">
+        {`${files} · ${notes}`}
+      </Text>
       {/* With every note sent there is nothing to send, so no button. */}
       {controller.unsentComments.length > 0 ? (
-        <View style={styles.drawerButtonRow}>
-          <SheetPrimaryButton
+        <View className="px-4 pt-6">
+          <Button
             label={t('components.diffReviewDrawers.sendNotes', 'Send Notes')}
             icon={Send}
+            size="lg"
             accessibilityLabel={t(
               'components.diffReviewDrawers.sendNotesLabel',
               'Send notes to agent'
@@ -273,6 +277,6 @@ function CompletionContent({ controller }: Props) {
           />
         </View>
       ) : null}
-    </>
+    </View>
   )
 }

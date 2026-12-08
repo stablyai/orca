@@ -1,9 +1,11 @@
-import { Pressable, StyleSheet, Text } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { isResolvedPRCommentGroup } from '../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { Icon } from '../../../ui/icon'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import {
@@ -26,8 +28,7 @@ export function MobileDiffReviewThreadRow({
   now: number
   onOpenThread: (focusReply: boolean) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   if (!isResolvedPRCommentGroup(thread)) {
     return (
@@ -44,37 +45,33 @@ export function MobileDiffReviewThreadRow({
   const author = prCommentAuthorName(thread.root.author)
   const count = thread.replies.length + 1
   return (
-    <Pressable
-      style={({ pressed }) => [styles.resolved, pressed && styles.pressed]}
-      onPress={() => onOpenThread(false)}
-      accessibilityRole="button"
-    >
-      <Check size={14} color={colors.textMuted} strokeWidth={2.2} />
-      <Text style={styles.resolvedText} numberOfLines={1}>
-        {count === 1
-          ? t('pullRequest.commentsSection.resolvedThreadSingle', 'Resolved thread by {{author}}', {
-              author
-            })
-          : t(
-              'pullRequest.commentsSection.resolvedThreadCount',
-              'Resolved thread by {{author}} ({{count}})',
-              { author, count }
-            )}
-      </Text>
+    <Pressable onPress={() => onOpenThread(false)} accessibilityRole="button">
+      {({ pressed }) => (
+        <MotionSurface
+          className="min-h-11 flex-row items-center gap-2 px-4"
+          style={pressFillStyle(pressed, colors.fillPressed)}
+        >
+          <Icon icon={Check} size={16} color={colors.mutedForeground} />
+          <Text variant="footnote" tone="muted" numberOfLines={1} className="flex-1">
+            {count === 1
+              ? t(
+                  'pullRequest.commentsSection.resolvedThreadSingle',
+                  'Resolved thread by {{author}}',
+                  { author }
+                )
+              : t(
+                  'pullRequest.commentsSection.resolvedThreadCount',
+                  'Resolved thread by {{author}} ({{count}})',
+                  { author, count }
+                )}
+          </Text>
+          <View
+            pointerEvents="none"
+            className="absolute right-0 bottom-0 left-0 bg-separator"
+            style={{ height: StyleSheet.hairlineWidth }}
+          />
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  resolved: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  pressed: { backgroundColor: colors.translucentFill },
-  resolvedText: { flex: 1, color: colors.textSecondary, fontSize: 13 }
-}))

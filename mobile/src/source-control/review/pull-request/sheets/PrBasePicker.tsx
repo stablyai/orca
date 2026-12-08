@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { searchMobilePrBaseRefs } from '../../creation/mobile-pr-create-draft'
-import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
-import { prSheetStylesSheet } from '../pr-tab-styles'
-import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MotionSurface, Pressable, View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+import { ListRow } from '../../../../ui/components/ListRow'
+import { ListSection } from '../../../../ui/components/ListSection'
+import { SearchField } from '../../../../ui/components/SearchField'
+import { SheetHeader } from '../../../../ui/components/sheet-header'
+import { SheetField } from '../../../../ui/components/sheet-form'
+import { ChevronRightGlyph } from '../../../../ui/glyphs'
+import { Icon } from '../../../../ui/icon'
+import { pressFillStyle } from '../../../../ui/press'
+import { useUiColors } from '../../../../ui/theme/use-ui-colors'
 import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
@@ -22,7 +27,6 @@ export function PrBasePicker({
   onPick: (base: string) => void
   onBack: () => void
 }) {
-  const sheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
@@ -62,41 +66,89 @@ export function PrBasePicker({
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
+      {/* Paper's picker sheet: ✕ goes back to the form without a change; a pick closes it. */}
       <SheetHeader
+        kind="picker"
         title={t('pullRequest.createSheet.base', 'Base')}
-        leading={{ label: t('common.back', 'Back'), onPress: onBack }}
+        onClose={onBack}
+        closeLabel={t('common.back', 'Back')}
       />
-      <View style={sheetStyles.body}>
-        <MobileSearchField
+      <View className="px-4 pt-2">
+        <SearchField
           value={query}
           onChangeText={setQuery}
           placeholder={t('pullRequest.createSheet.searchBranches', 'Search branches')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
           autoFocus
         />
-        {failed ? (
-          <Text style={sheetStyles.error}>
-            {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
-          </Text>
-        ) : options.length === 0 ? (
-          <Text style={sheetStyles.note}>
-            {t('pullRequest.createSheet.noBranches', 'No matching branches')}
-          </Text>
-        ) : (
-          <ListGroup>
-            {options.map((ref) => {
-              const branch = hostedReviewBaseLabel(ref)
-              return (
-                <ListRow
-                  key={ref}
-                  title={branch}
-                  selected={branch === currentBranch}
-                  onPress={() => onPick(ref)}
-                />
-              )
-            })}
-          </ListGroup>
-        )}
       </View>
+      {failed ? (
+        <Text variant="footnote" tone="danger" className="px-4 pt-4">
+          {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
+        </Text>
+      ) : options.length === 0 ? (
+        <Text variant="footnote" tone="muted" className="px-4 pt-4">
+          {t('pullRequest.createSheet.noBranches', 'No matching branches')}
+        </Text>
+      ) : (
+        <ListSection variant="plain" className="pt-2 pb-4">
+          {options.map((ref) => {
+            const branch = hostedReviewBaseLabel(ref)
+            return (
+              <ListRow
+                key={ref}
+                title={branch}
+                selected={branch === currentBranch}
+                onPress={() => onPick(ref)}
+              />
+            )
+          })}
+        </ListSection>
+      )}
     </View>
+  )
+}
+
+// The Create sheet's Base: Paper's picker-style field (value, then a faint chevron) that opens the picker.
+export function PrBaseField({
+  base,
+  disabled,
+  onPress
+}: {
+  base: string
+  disabled: boolean
+  onPress: () => void
+}) {
+  const colors = useUiColors()
+  const t = useMobileTranslation()
+  const label = t('pullRequest.createSheet.base', 'Base')
+  const value = hostedReviewBaseLabel(base)
+  return (
+    <SheetField label={label}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label}, ${value}`}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+      >
+        {({ pressed }) => (
+          <MotionSurface
+            className="h-11 flex-row items-center gap-3 rounded-md px-3"
+            style={pressFillStyle(pressed, colors.fillPressed, colors.fill)}
+          >
+            <Text
+              variant="mono"
+              tone={disabled ? 'faint' : 'foreground'}
+              numberOfLines={1}
+              className="min-w-0 flex-1"
+            >
+              {value}
+            </Text>
+            <Icon icon={ChevronRightGlyph} size={20} color={colors.faintForeground} />
+          </MotionSurface>
+        )}
+      </Pressable>
+    </SheetField>
   )
 }

@@ -1,44 +1,40 @@
-import { Text, View } from 'react-native'
 import type { DiffHunkLine } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { View } from '../../../../ui/primitives'
+import { Text } from '../../../../ui/components/Text'
+
 // The lines a thread is about, as GitHub anchored them, tinted like the diff they came from.
 export function PrThreadCode({ lines }: { lines: DiffHunkLine[] }) {
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   if (lines.length === 0) {
     return null
   }
   return (
-    <View style={styles.code}>
+    <View className="overflow-hidden rounded-sm bg-fill">
       {lines.map((line) => (
         <Text
           key={line.index}
-          style={[
-            styles.line,
-            line.sign === '+' && styles.added,
-            line.sign === '-' && styles.removed
-          ]}
+          variant="mono"
           numberOfLines={1}
+          className="px-2"
+          // Added and removed lines keep the diff's own grounds.
+          style={
+            line.sign === '+'
+              ? { backgroundColor: colors.diffAddedBg }
+              : line.sign === '-'
+                ? { backgroundColor: colors.diffDeletedBg }
+                : undefined
+          }
         >
-          <Text style={styles.muted}>{line.number ?? ' '} </Text>
-          <Text style={styles.muted}>{line.sign}</Text> {line.text}
+          <Text variant="mono" tone="faint">
+            {line.number ?? ' '}{' '}
+          </Text>
+          <Text variant="mono" tone="faint">
+            {line.sign}
+          </Text>{' '}
+          {line.text}
         </Text>
       ))}
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  code: { borderRadius: radii.mark, overflow: 'hidden' },
-  line: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    lineHeight: 20,
-    paddingHorizontal: spacing.sm,
-    backgroundColor: colors.bgPanel
-  },
-  added: { backgroundColor: colors.diffAddedBg },
-  removed: { backgroundColor: colors.diffDeletedBg },
-  muted: { color: colors.textMuted }
-}))

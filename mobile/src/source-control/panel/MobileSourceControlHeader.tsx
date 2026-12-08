@@ -4,8 +4,9 @@ import { ChevronLeft, ExternalLink, MoreHorizontal, RefreshCw, X } from 'lucide-
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
-import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
+import { IconButton } from '../../ui/components/IconButton'
+import { Menu } from '../../ui/components/Menu'
+import { View } from '../../ui/primitives'
 import { useRefreshHint } from '../../query/refresh-hint'
 
 type Props = {
@@ -79,7 +80,7 @@ export function MobileSourceControlHeader({
       : [])
   ]
   const closeButton = (
-    <NavBarButton
+    <IconButton
       icon={X}
       onPress={onClose}
       accessibilityLabel={t('sourceControl.header.close', 'Close source control')}
@@ -92,7 +93,7 @@ export function MobileSourceControlHeader({
         // Dock dismissal and route Back have distinct semantics.
         leading={
           backInPlace ? (
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               onPress={backInPlace.onPress}
               accessibilityLabel={backInPlace.label}
@@ -100,7 +101,7 @@ export function MobileSourceControlHeader({
           ) : embedded ? (
             closeButton
           ) : (
-            <NavBarButton
+            <IconButton
               icon={ChevronLeft}
               onPress={onBack}
               accessibilityLabel={t('sourceControl.header.backToSession', 'Back to session')}
@@ -114,20 +115,21 @@ export function MobileSourceControlHeader({
         trailing={
           <>
             {backInPlace && embedded ? closeButton : null}
-            <NavBarButton
-              ref={moreRef}
-              icon={MoreHorizontal}
-              onPress={() => setMenuOpen(true)}
-              active={menuOpen}
-              accessibilityLabel={t(
-                'sourceControl.header.moreActions',
-                'More source control actions'
-              )}
-            />
+            {/* The menu anchors to a host view; IconButton takes no ref. */}
+            <View ref={moreRef} collapsable={false}>
+              <IconButton
+                icon={MoreHorizontal}
+                onPress={() => setMenuOpen(true)}
+                accessibilityLabel={t(
+                  'sourceControl.header.moreActions',
+                  'More source control actions'
+                )}
+              />
+            </View>
           </>
         }
       />
-      <PullDownMenu
+      <Menu
         visible={menuOpen}
         anchorRef={moreRef}
         groups={menuGroups ?? [actions]}

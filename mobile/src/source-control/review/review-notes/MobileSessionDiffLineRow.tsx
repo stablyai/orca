@@ -1,15 +1,19 @@
-import { View, Text, Pressable } from 'react-native'
 import { MessageSquare, Plus, X } from 'lucide-react-native'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
 import { MessageBox } from '../../../components/composer-input/MessageBox'
-import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
-import { pressedStyle } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { stylesSheet } from '../../../session/mobile-session-styles'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { RenderableDiffLine } from './mobile-review-comment-state'
-import { useThemedStyles } from '../../../theme/themed-styles'
+import { cn, MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { IconButton } from '../../../ui/components/IconButton'
+import { Icon } from '../../../ui/icon'
+import { pressFillStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+
+// The 24 note buttons on a code line grow to a 44 touch box.
+const SMALL_HIT_SLOP = 10
 
 export function DiffLineRow({
   line,
@@ -38,28 +42,38 @@ export function DiffLineRow({
   onSubmitComment: (lineNumber: number) => void
   onDeleteComment: (commentId: string) => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
+  const domain = useMobileColors()
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const commentLine = line.newLineNumber
   const isCommenting = commentLine !== undefined && activeCommentLine === commentLine
   const canComment = commentLine !== undefined
   // Why: review notes anchor to the modified side, so show that line number in the single mobile gutter.
   const gutterLineNumber = line.newLineNumber ?? line.oldLineNumber ?? ''
+  // Added and deleted lines keep GitHub's grounds and git decoration edges (domain colours).
+  const changedLine =
+    line.kind === 'add'
+      ? { backgroundColor: domain.diffAddedBg, borderLeftColor: domain.gitDecorationAdded }
+      : line.kind === 'delete'
+        ? { backgroundColor: domain.diffDeletedBg, borderLeftColor: domain.gitDecorationDeleted }
+        : undefined
   return (
-    <View style={styles.diffLineBlock}>
+    <View className="mb-1">
       <View
-        style={[
-          styles.diffLine,
-          line.kind === 'add' && styles.diffLineAdded,
-          line.kind === 'delete' && styles.diffLineDeleted
-        ]}
+        className={cn(
+          'flex-row items-start border-l-2 pr-2',
+          changedLine === undefined && 'border-background'
+        )}
+        style={changedLine}
       >
-        <Text style={styles.diffGutter}>{gutterLineNumber}</Text>
+        {/* Not in Paper: the gutter keeps its 42, so notes line up under the code at 44. */}
+        <Text variant="mono" tone="muted" className="w-[42px] pr-2 text-right">
+          {gutterLineNumber}
+        </Text>
         <Text
+          variant="mono"
           selectable
-          style={styles.diffText}
+          className="flex-1"
           accessibilityLabel={t(
             'session.diffLineRow.diffLineLabel',
             '{{title}} diff line {{line}}',
@@ -70,11 +84,15 @@ export function DiffLineRow({
           )}
         >
           <Text
-            style={[
-              styles.diffPrefix,
-              line.kind === 'add' && styles.diffPrefixAdded,
-              line.kind === 'delete' && styles.diffPrefixDeleted
-            ]}
+            variant="mono"
+            tone={line.kind === 'add' || line.kind === 'delete' ? 'inherit' : 'muted'}
+            style={
+              line.kind === 'add'
+                ? { color: domain.gitDecorationAdded }
+                : line.kind === 'delete'
+                  ? { color: domain.gitDecorationDeleted }
+                  : undefined
+            }
           >
             {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
           </Text>
@@ -82,12 +100,8 @@ export function DiffLineRow({
         </Text>
         {canComment ? (
           <Pressable
-            style={({ pressed }) => [
-              styles.diffCommentAddButton,
-              pressed && styles.diffCommentAddButtonPressed,
-              commentsBusy && styles.diffCommentButtonDisabled
-            ]}
             disabled={commentsBusy}
+            hitSlop={SMALL_HIT_SLOP}
             onPress={() => {
               if (commentLine !== undefined) {
                 onStartComment(commentLine)
@@ -97,24 +111,35 @@ export function DiffLineRow({
               line: commentLine
             })}
           >
-            <Plus size={12} color={colors.textSecondary} strokeWidth={2.3} />
+            {({ pressed }) => (
+              <MotionSurface
+                className="size-6 items-center justify-center rounded-sm"
+                style={pressFillStyle(pressed, colors.fillPressed)}
+              >
+                <Icon
+                  icon={Plus}
+                  size={16}
+                  color={commentsBusy ? colors.faintForeground : colors.mutedForeground}
+                />
+              </MotionSurface>
+            )}
           </Pressable>
         ) : null}
       </View>
       {comments.length > 0 ? (
-        <View style={styles.diffCommentList}>
+        <View className="mt-1 mr-2 ml-11 gap-1">
           {comments.map((comment) => (
-            <View key={comment.id} style={styles.diffCommentCard}>
-              <View style={styles.diffCommentHeader}>
-                <MessageSquare size={12} color={colors.textMuted} strokeWidth={2.2} />
-                <Text style={styles.diffCommentMeta}>
+            <View key={comment.id} className="rounded-md bg-fill px-2 py-1">
+              <View className="mb-0.5 flex-row items-center gap-1">
+                <Icon icon={MessageSquare} size={16} color={colors.mutedForeground} />
+                <Text variant="footnote" tone="muted" className="flex-1">
                   {t('session.diffLineRow.lineNumber', 'Line {{line}}', {
                     line: comment.lineNumber
                   })}
                 </Text>
                 <Pressable
-                  style={({ pressed }) => [styles.diffCommentDeleteButton, pressed && pressedStyle]}
                   disabled={commentsBusy}
+                  hitSlop={SMALL_HIT_SLOP}
                   onPress={() => onDeleteComment(comment.id)}
                   accessibilityLabel={t(
                     'session.diffLineRow.deleteNoteLabel',
@@ -124,44 +149,46 @@ export function DiffLineRow({
                     }
                   )}
                 >
-                  <X size={12} color={colors.textMuted} strokeWidth={2.2} />
+                  {({ pressed }) => (
+                    <MotionSurface
+                      className="size-6 items-center justify-center rounded-sm"
+                      style={pressFillStyle(pressed, colors.fillPressed)}
+                    >
+                      <Icon icon={X} size={16} color={colors.mutedForeground} />
+                    </MotionSurface>
+                  )}
                 </Pressable>
               </View>
-              <Text style={styles.diffCommentBody}>{comment.body}</Text>
+              <Text variant="footnote">{comment.body}</Text>
             </View>
           ))}
         </View>
       ) : null}
       {isCommenting ? (
-        <MessageBox
-          style={styles.diffCommentComposer}
-          value={commentDraft}
-          onChangeText={onDraftChange}
-          placeholder={t('session.diffLineRow.notePlaceholder', 'Add review note')}
-          editable={!commentsBusy}
-          autoFocus
-          onSend={() => {
-            if (commentLine !== undefined) {
-              onSubmitComment(commentLine)
+        <View className="mt-1 mr-2 ml-11">
+          <MessageBox
+            value={commentDraft}
+            onChangeText={onDraftChange}
+            placeholder={t('session.diffLineRow.notePlaceholder', 'Add review note')}
+            editable={!commentsBusy}
+            autoFocus
+            onSend={() => {
+              if (commentLine !== undefined) {
+                onSubmitComment(commentLine)
+              }
+            }}
+            canSend={commentDraft.trim().length > 0 && !commentsBusy}
+            sendAccessibilityLabel={t('session.diffLineRow.saveNote', 'Save note')}
+            leading={
+              <IconButton
+                icon={X}
+                disabled={commentsBusy}
+                onPress={onCancelComment}
+                accessibilityLabel={t('common.cancel', 'Cancel')}
+              />
             }
-          }}
-          canSend={commentDraft.trim().length > 0 && !commentsBusy}
-          sendAccessibilityLabel={t('session.diffLineRow.saveNote', 'Save note')}
-          leading={
-            <Pressable
-              style={({ pressed }) => [
-                composerInputStyles.ghostButton,
-                pressed && composerInputStyles.pressed
-              ]}
-              disabled={commentsBusy}
-              onPress={onCancelComment}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.cancel', 'Cancel')}
-            >
-              <X size={19} color={colors.textSecondary} strokeWidth={2} />
-            </Pressable>
-          }
-        />
+          />
+        </View>
       ) : null}
     </View>
   )

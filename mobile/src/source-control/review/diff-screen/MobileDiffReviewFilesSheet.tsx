@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check, ChevronDown, MessageSquare, Search } from 'lucide-react-native'
+import { FlatList, StyleSheet } from 'react-native'
+import { ChevronDown, MessageSquare, Search } from 'lucide-react-native'
 import {
   buildSourceControlTree,
   compactSourceControlTree,
@@ -13,15 +13,18 @@ import {
   mobileDiffReviewItemSubtitle,
   type MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
-import { statusColor } from '../../changes/mobile-git-status'
-import { pressedStyle, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
-import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
-import { MobileSearchField } from '../../../components/controls/MobileSearchField'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import { MobileStateView } from '../../../components/feedback/MobileStateView'
-import { MiddleCutFileName } from '../../../components/text/MiddleCutFileName'
+import { MotionSurface, Pressable, View } from '../../../ui/primitives'
+import { Text } from '../../../ui/components/Text'
+import { EmptyState } from '../../../ui/components/EmptyState'
+import { SearchField } from '../../../ui/components/SearchField'
+import { SheetHeader } from '../../../ui/components/sheet-header'
+import { CheckGlyph } from '../../../ui/glyphs'
+import { Icon } from '../../../ui/icon'
+import { pressScaleStyle } from '../../../ui/press'
+import { useUiColors } from '../../../ui/theme/use-ui-colors'
+import { MiddleCutName } from '../../changes/MiddleCutName'
+import { gitFileStatusTone, toneTextTone } from '../status/pr-status-tone'
 import {
   canMarkMobileDiffReviewItemViewed,
   MobileDiffLineStats,
@@ -40,8 +43,9 @@ type Props = {
 }
 
 const TREE_AREA = 'files'
-const INDENT = spacing.lg
-const LETTER_WIDTH = 14
+// The 16 row inset, then 16 more per folder level.
+const ROW_INSET = 16
+const INDENT = 16
 
 /** Jump to file: the screen's queue as desktop's compact folder tree, with search and viewed boxes. */
 export function MobileDiffReviewFilesSheet({
@@ -52,7 +56,6 @@ export function MobileDiffReviewFilesSheet({
   onToggleViewed,
   onClose
 }: Props) {
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [query, setQuery] = useState('')
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
@@ -83,18 +86,25 @@ export function MobileDiffReviewFilesSheet({
     })
 
   return (
-    <View style={styles.sheet}>
+    <View className="min-h-0 flex-1">
+      {/* Paper's picker sheet: ✕ closes, a pick closes; the file on screen has the brand check. */}
       <SheetHeader
+        kind="picker"
         title={t('components.diffReviewFilesSheet.title', 'Files')}
-        subtitle={subtitle}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        onClose={onClose}
+        closeLabel={t('common.done', 'Done')}
       />
-      <MobileSearchField
-        value={query}
-        onChangeText={setQuery}
-        placeholder={t('components.diffReviewFilesSheet.search', 'Jump to file')}
-        style={styles.search}
-      />
+      <Text variant="footnote" tone="muted" numberOfLines={1} className="px-4 text-center">
+        {subtitle}
+      </Text>
+      <View className="px-4 py-2">
+        <SearchField
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('components.diffReviewFilesSheet.search', 'Jump to file')}
+          clearAccessibilityLabel={t('components.searchField.clearSearch', 'Clear search')}
+        />
+      </View>
       <FlatList
         data={rows}
         // A path can be both staged and unstaged in the all-files queue; the queue key tells them apart.
@@ -119,9 +129,10 @@ export function MobileDiffReviewFilesSheet({
           )
         }
         ListEmptyComponent={
-          <MobileStateView
+          <EmptyState
             icon={Search}
             title={t('components.diffReviewFilesSheet.noMatches', 'No files match')}
+            className="py-12"
           />
         }
       />
@@ -138,26 +149,31 @@ function FolderRow({
   expanded: boolean
   onPress: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ expanded }}
-      style={({ pressed }) => [
-        styles.folderRow,
-        { paddingLeft: spacing.lg + node.depth * INDENT },
-        pressed && pressedStyle
-      ]}
-    >
-      <DisclosureChevron expanded={expanded} collapsedDeg={-90} expandedDeg={0}>
-        <ChevronDown size={13} color={colors.textMuted} strokeWidth={2.2} />
-      </DisclosureChevron>
-      <Text style={styles.folderName} numberOfLines={1}>
-        {node.name}
-      </Text>
-      {node.type === 'directory' ? <Text style={styles.count}>{node.fileCount}</Text> : null}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ expanded }}>
+      {({ pressed }) => (
+        <MotionSurface
+          className="min-h-9 flex-row items-center gap-1 pr-4"
+          style={[
+            { paddingLeft: ROW_INSET + node.depth * INDENT },
+            // A dense tree row: the press is the opacity alone.
+            pressScaleStyle(pressed, true)
+          ]}
+        >
+          <DisclosureChevron expanded={expanded} collapsedDeg={-90} expandedDeg={0}>
+            <Icon icon={ChevronDown} size={16} color={colors.faintForeground} />
+          </DisclosureChevron>
+          <Text variant="footnote" tone="muted" numberOfLines={1} className="min-w-0 flex-1">
+            {node.name}
+          </Text>
+          {node.type === 'directory' ? (
+            <Text variant="footnote" tone="muted">
+              {node.fileCount}
+            </Text>
+          ) : null}
+        </MotionSurface>
+      )}
     </Pressable>
   )
 }
@@ -177,38 +193,56 @@ function FileRow({
   onPress: () => void
   onToggleViewed: () => void
 }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useUiColors()
   const t = useMobileTranslation()
   const deleted = item.status === 'deleted'
   return (
-    <View style={[styles.fileRow, { paddingLeft: spacing.lg + depth * INDENT }]}>
+    <View
+      className="min-h-11 flex-row items-center gap-3 pr-4"
+      style={{ paddingLeft: ROW_INSET + depth * INDENT }}
+    >
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
         // One path can be both staged and unstaged, so the label names which one this row opens.
         accessibilityLabel={`${item.filePath}, ${mobileDiffReviewItemSubtitle(item.scope, t)}`}
         accessibilityState={{ selected: current }}
-        style={({ pressed }) => [styles.fileMain, pressed && pressedStyle]}
+        className="min-w-0 flex-1"
       >
-        <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>
-          {STATUS_LABELS[item.status]}
-        </Text>
-        <View style={styles.fileName}>
-          <MiddleCutFileName
-            name={name}
-            style={[styles.fileNameText, deleted && styles.deletedName]}
-          />
-        </View>
-        {item.noteCount > 0 ? (
-          <View style={styles.notes}>
-            <MessageSquare size={12} color={colors.textMuted} strokeWidth={2} />
-            <Text style={styles.count}>{item.noteCount}</Text>
-          </View>
-        ) : null}
-        <MobileDiffLineStats added={item.added} removed={item.removed} />
-        {/* The file on screen, marked as a pick is everywhere else. */}
-        {current ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
+        {({ pressed }) => (
+          <MotionSurface
+            className="min-h-11 flex-row items-center gap-2"
+            // A dense tree row: the press is the opacity alone.
+            style={pressScaleStyle(pressed, true)}
+          >
+            <Text
+              variant="mono"
+              weight="semibold"
+              tone={toneTextTone(gitFileStatusTone(item.status))}
+              className="w-3.5"
+            >
+              {STATUS_LABELS[item.status]}
+            </Text>
+            <View className="min-w-0 flex-1">
+              <MiddleCutName
+                name={name}
+                tone={deleted ? 'muted' : 'foreground'}
+                className={deleted ? 'line-through' : undefined}
+              />
+            </View>
+            {item.noteCount > 0 ? (
+              <View className="flex-row items-center gap-0.5">
+                <Icon icon={MessageSquare} size={16} color={colors.mutedForeground} />
+                <Text variant="footnote" tone="muted">
+                  {item.noteCount}
+                </Text>
+              </View>
+            ) : null}
+            <MobileDiffLineStats added={item.added} removed={item.removed} />
+            {/* The file on screen: Paper's selected check. */}
+            {current ? <Icon icon={CheckGlyph} size={20} color={colors.brandText} /> : null}
+          </MotionSurface>
+        )}
       </Pressable>
       {canMarkMobileDiffReviewItemViewed(item) ? (
         <ViewedCheckbox
@@ -219,74 +253,11 @@ function FileRow({
           })}
         />
       ) : null}
+      <View
+        pointerEvents="none"
+        className="absolute right-0 bottom-0 bg-separator"
+        style={{ left: ROW_INSET + depth * INDENT, height: StyleSheet.hairlineWidth }}
+      />
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  sheet: {
-    flex: 1,
-    minHeight: 0
-  },
-  // On the sheet's own edge, where the rows' hairlines start and end.
-  search: {
-    marginBottom: spacing.sm
-  },
-  folderRow: {
-    minHeight: 36,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingRight: spacing.lg
-  },
-  folderName: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
-  count: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
-  },
-  fileRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingRight: spacing.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  fileMain: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
-  status: {
-    width: LETTER_WIDTH,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  },
-  fileName: {
-    flex: 1,
-    minWidth: 0
-  },
-  fileNameText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize
-  },
-  deletedName: {
-    color: colors.textMuted,
-    textDecorationLine: 'line-through'
-  },
-  notes: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2
-  }
-}))
