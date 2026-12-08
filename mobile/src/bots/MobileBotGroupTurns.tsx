@@ -38,6 +38,7 @@ import {
   nativeChatTurnFoldRow
 } from '../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { isAgentSessionReplyBoundary } from '../../../src/shared/agent-session/journal/agent-session-reply-boundary'
+import { isTaskListControlFrameMessage } from '../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
 import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
@@ -250,7 +251,8 @@ export function MobileBotGroupTurn({
           (message, index) =>
             !fold.foldedRows.has(index) &&
             !undrawn.has(index) &&
-            !isAgentSessionReplyBoundary(message)
+            !isAgentSessionReplyBoundary(message) &&
+            !isTaskListControlFrameMessage(message)
         ),
         { operationId: turn.operationId, answer: turn.answer, reply: turn.reply },
         messages
