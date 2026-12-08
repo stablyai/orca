@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Targets creation and paste at the displayed directory while keeping workspace operations rooted at the worktree. */
@@ -71,7 +72,9 @@ export function FileExplorerBackgroundMenu({
           <DropdownMenuItem onSelect={onPaste}>
             <ClipboardPaste />
             {t('auto.components.right.sidebar.FileExplorerBackgroundMenu.paste', 'Paste')}
-            <DropdownMenuShortcut>{pasteShortcutLabel}</DropdownMenuShortcut>
+            {!isUnassignedShortcutLabel(pasteShortcutLabel) ? (
+              <DropdownMenuShortcut>{pasteShortcutLabel}</DropdownMenuShortcut>
+            ) : null}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
