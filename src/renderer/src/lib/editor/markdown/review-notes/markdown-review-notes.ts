@@ -94,14 +94,14 @@ function forEachMarkdownReviewLine(
 ): void {
   let lineStart = 0
   let lineNumber = 1
+  const lineEndings = /\r\n|\r|\n/g
   while (lineStart <= content.length) {
-    const newline = content.indexOf('\n', lineStart)
-    const index = newline === -1 ? content.length : newline
-    const lineEnd = index > lineStart && content.charCodeAt(index - 1) === 13 ? index - 1 : index
-    if (visit(content.slice(lineStart, lineEnd), lineNumber) === false) {
+    const newline = lineEndings.exec(content)
+    const index = newline?.index ?? content.length
+    if (visit(content.slice(lineStart, index), lineNumber) === false) {
       return
     }
-    lineStart = index + 1
+    lineStart = index + (newline?.[0].length ?? 1)
     lineNumber += 1
   }
 }
