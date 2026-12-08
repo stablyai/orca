@@ -4,8 +4,11 @@ import type { AppState } from '../../types'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { makeFolderWorkspace } from '../../folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '../worktrees/worktree.test-fixture'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   appendHistoryEntry,
+  canGoBackWorktreeHistory,
+  canGoForwardWorktreeHistory,
   rewindHistoryIndexPastView,
   setWorktreeNavActivator,
   setWorktreeNavViewActivator,
@@ -16,6 +19,42 @@ const REPO = 'repo-1'
 const WT = `${REPO}::/tmp/wt`
 const BOT = 'folder:bot-home'
 const OTHER = 'folder:other'
+
+function makeTab(
+  worktreeId: string,
+  id: string,
+  contentType: Tab['contentType'] = 'terminal'
+): Tab {
+  return {
+    id,
+    entityId: id,
+    groupId: `g:${worktreeId}`,
+    worktreeId,
+    contentType,
+    label: id,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
+function setWorkspaceTabs(
+  store: ReturnType<typeof createTestStore>,
+  worktreeId: string,
+  tabs: Tab[],
+  activeTabId: string | null
+) {
+  const groupId = `g:${worktreeId}`
+  store.setState((s) => ({
+    activeGroupIdByWorktree: { ...s.activeGroupIdByWorktree, [worktreeId]: groupId },
+    groupsByWorktree: {
+      ...s.groupsByWorktree,
+      [worktreeId]: [{ id: groupId, worktreeId, activeTabId, tabOrder: tabs.map((t) => t.id) }]
+    },
+    unifiedTabsByWorktree: { ...s.unifiedTabsByWorktree, [worktreeId]: tabs }
+  }))
+}
 
 function historyStore(entries: WorktreeNavHistoryEntry[] = [], stubActivateTab = true) {
   const activateTab = vi.fn<AppState['activateTab']>()
@@ -82,5 +121,37 @@ describe('app navigation history', () => {
     store.getState().goForwardWorktree()
     expect(activateView).toHaveBeenLastCalledWith({ kind: 'settings', sectionId: 'appearance' })
     expect(store.getState().worktreeNavHistoryIndex).toBe(4)
+  })
+
+  it('skips same-workspace closed-tab entries while in terminal view, while keeping cross-workspace fallback', () => {
+    const { store } = historyStore(
+      [
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'tab-1' },
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'tab-2' },
+        { kind: 'workspace-tab', worktreeId: WT, tabId: 'tab-3' }
+      ],
+      false
+    )
+    const tab1 = makeTab(WT, 'tab-1')
+    const tab3 = makeTab(WT, 'tab-3')
+    store.setState({ activeView: 'terminal', activeWorktreeId: WT })
+    setWorkspaceTabs(store, WT, [tab1, tab3], 'tab-3')
+    const activate = vi.fn(() => true)
+    setWorktreeNavActivator(activate)
+
+    // tab-2 is closed in the active workspace, so Back skips straight to tab-1.
+    store.getState().goBackWorktree()
+    expect(store.getState().worktreeNavHistoryIndex).toBe(0)
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.activeTabId).toBe('tab-1')
+
+    // Forward skips closed tab-2 straight back to tab-3.
+    expect(canGoForwardWorktreeHistory(store.getState())).toBe(true)
+    store.getState().goForwardWorktree()
+    expect(store.getState().worktreeNavHistoryIndex).toBe(2)
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.activeTabId).toBe('tab-3')
+
+    // When tab-1 is also closed, no live same-workspace step remains.
+    setWorkspaceTabs(store, WT, [tab3], 'tab-3')
+    expect(canGoBackWorktreeHistory(store.getState())).toBe(false)
   })
 })

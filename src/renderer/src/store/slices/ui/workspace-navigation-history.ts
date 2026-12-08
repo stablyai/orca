@@ -195,9 +195,23 @@ export function findLastVisitedLiveWorkspaceId(
   return null
 }
 
+// Why: a closed tab of the workspace on screen is no longer a place to go back to.
+function isNavigableHistoryEntry(entry: WorktreeNavHistoryEntry, state: AppState): boolean {
+  if (
+    typeof entry !== 'object' ||
+    entry.kind !== 'workspace-tab' ||
+    state.activeView !== 'terminal' ||
+    entry.worktreeId !== state.activeWorktreeId
+  ) {
+    return isLiveEntry(entry, state)
+  }
+  const tabs = state.unifiedTabsByWorktree[entry.worktreeId]
+  return !tabs || tabs.some((tab) => tab.id === entry.tabId)
+}
+
 export function findPrevLiveWorktreeHistoryIndex(state: AppState): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isNavigableHistoryEntry(state.worktreeNavHistory[i], state)) {
       return i
     }
   }
@@ -207,7 +221,7 @@ export function findPrevLiveWorktreeHistoryIndex(state: AppState): number | null
 export function findPrevLiveNonTaskStackHistoryIndex(state: AppState): number | null {
   for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
     const entry = state.worktreeNavHistory[i]
-    if (!isTaskStackEntry(entry) && isLiveEntry(entry, state)) {
+    if (!isTaskStackEntry(entry) && isNavigableHistoryEntry(entry, state)) {
       return i
     }
   }
@@ -216,7 +230,7 @@ export function findPrevLiveNonTaskStackHistoryIndex(state: AppState): number | 
 
 export function findNextLiveWorktreeHistoryIndex(state: AppState): number | null {
   for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
-    if (isLiveEntry(state.worktreeNavHistory[i], state)) {
+    if (isNavigableHistoryEntry(state.worktreeNavHistory[i], state)) {
       return i
     }
   }
