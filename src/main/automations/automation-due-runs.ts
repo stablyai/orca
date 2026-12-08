@@ -112,7 +112,7 @@ function sameScheduledRefusalSkip(
 }
 
 /**
- * A wait at its deadline, or a bot wait at its 30-day expiry, runs once; a non-bot wait with no
+ * A wait at its deadline, or a bot wait at its 7-day expiry, runs once; a non-bot wait with no
  * deadline expires unrun. Claimed in the automation's lane, so an event admitted there first wins
  * and this starts nothing.
  */

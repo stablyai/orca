@@ -16,7 +16,7 @@ export function offeredSurface(
   return surface && entry.surfaces.includes(surface) ? surface : entry.defaultSurface
 }
 
-/** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and keeps the picker open. */
+/** Where the agent opens: a Chat / Terminal switch that takes the pane's setup and closes the picker. */
 export function AgentLaunchOpenIn({
   entry,
   surface,
@@ -58,9 +58,10 @@ export function AgentLaunchOpenIn({
           value={entry.surfaces.includes(surface) ? surface : ''}
           disabled={disabled}
           onValueChange={(next) => {
-            // Radix reports a press on the shown surface as empty; nothing changes then.
-            if (next === 'chat' || next === 'terminal') {
-              onChoose(next)
+            // Re-clicking the active surface passes empty string; still confirm and close with it.
+            const chosen = next === 'chat' || next === 'terminal' ? next : surface
+            if (entry.surfaces.includes(chosen)) {
+              onChoose(chosen)
             }
           }}
         >
