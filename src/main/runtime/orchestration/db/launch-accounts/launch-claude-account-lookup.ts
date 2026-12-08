@@ -20,12 +20,14 @@ export function launchClaudeAccountOf(
 }
 
 /** Creates of a chat id in progress on this host: the account they bind (null for none), how many
- *  are running, whether one recorded a binding, and whether one committed the chat. */
+ *  are running, whether one recorded a binding, whether one committed the chat, and whether one
+ *  ended without saying if it did. */
 type CreateInProgress = {
   accountId: string | null
   count: number
   recorded: boolean
   committed: boolean
+  uncertain: boolean
 }
 const creating = new Map<string, CreateInProgress>()
 
@@ -34,20 +36,38 @@ function chatExists(sessionId: string): boolean {
   return Boolean(record && record.kind !== 'missing')
 }
 
-/** Runs `create` for chat `sessionId` started on `accountId` (or on none). `create` calls `bind`
- *  once its session host is installed, inside its own refusal handling: a new chat is then bound
- *  before it first launches, so its first launch and every relaunch run there, and a chat that
- *  already exists keeps its account. While a create of the id is in progress, one naming another
- *  account is refused, so a launch never reads an account its own create did not ask for; a retry
- *  naming the same account joins it. When the last create of the id ends, a binding it recorded is
- *  removed unless one committed the chat: always after a refusal, which proves this create made
- *  nothing, and after a throw only when no chat exists. A create naming no account clears a
- *  binding a crash left behind. With no `db` the create only takes part in the refusal. */
+/** A refusal that leaves open whether the chat was made: the create committed, then its tab
+ *  could not be confirmed. */
+function outcomeUnknown(result: { ok: boolean }): boolean {
+  const refusal: unknown = 'refusal' in result ? result.refusal : undefined
+  return (
+    typeof refusal === 'object' &&
+    refusal !== null &&
+    'code' in refusal &&
+    refusal.code === 'agent_session_operation_unknown'
+  )
+}
+
+const UNBOUND_MESSAGE = 'The chat could not be started on its Claude account. Try again.'
+
+/** Runs `create` for chat `sessionId` started on `accountId` (or on none). The session host is
+ *  installed first, and a new chat is bound before `create` resolves its account home or launches,
+ *  so the chat is founded, launched and relaunched on that account; a chat that already exists
+ *  keeps its own. A host or store failure binds nothing, and `create` then refuses through its own
+ *  refusal handling when it calls `assertBound`. While a create of the id is in progress, one
+ *  naming another account is refused, so a launch never reads an account its own create did not
+ *  ask for; a retry naming the same account joins it. A caller with no `db` binds nothing and only
+ *  takes part in that refusal; it may still reach a chat that already exists, which no launch can
+ *  rebind. When the last create of the id ends, a binding it recorded is removed unless one
+ *  committed the chat, and, when one ended without saying whether it did, only if no chat exists.
+ *  A create naming no account clears a binding a crash left behind. */
 export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(input: {
   db: Pick<LaunchAccountStore, 'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'> | null
   sessionId: string
   accountId: string | undefined
-  create: (bind: () => void) => Promise<T>
+  /** Installs the session host, whose store says whether the chat already exists. */
+  ensureHost: () => Promise<unknown>
+  create: (assertBound: () => void) => Promise<T>
   exists?: (sessionId: string) => boolean
 }): Promise<T> {
   const { db, sessionId } = input
@@ -55,33 +75,61 @@ export async function createWithLaunchClaudeAccount<T extends { ok: boolean }>(i
   const exists = input.exists ?? chatExists
   const running = creating.get(sessionId)
   if (running && running.accountId !== accountId) {
+    if (
+      !db &&
+      (await input.ensureHost().then(
+        () => exists(sessionId),
+        () => false
+      ))
+    ) {
+      return input.create(() => {})
+    }
     throw new AgentLaunchSessionAlreadyExistsError()
   }
-  const entry = running ?? { accountId, count: 0, recorded: false, committed: false }
+  const entry = running ?? {
+    accountId,
+    count: 0,
+    recorded: false,
+    committed: false,
+    uncertain: false
+  }
   entry.count += 1
   creating.set(sessionId, entry)
-  const bind = (): void => {
-    if (!db || exists(sessionId)) {
-      return
-    }
-    if (accountId) {
-      db.recordLaunchClaudeAccount(sessionId, accountId)
-      entry.recorded = true
-    } else if (!running) {
-      db.deleteLaunchClaudeAccount(sessionId)
-    }
-  }
-  let refused = false
   try {
-    const result = await input.create(bind)
+    let bound = !accountId
+    if (db) {
+      try {
+        await input.ensureHost()
+        if (!exists(sessionId)) {
+          if (accountId) {
+            db.recordLaunchClaudeAccount(sessionId, accountId)
+            entry.recorded = true
+          } else if (!running) {
+            db.deleteLaunchClaudeAccount(sessionId)
+          }
+        }
+        bound = true
+      } catch {
+        // The create installs the host again and refuses with its own reason.
+      }
+    }
+    const result = await input.create(() => {
+      if (!bound) {
+        throw new Error(UNBOUND_MESSAGE)
+      }
+    })
     entry.committed ||= result.ok
-    refused = !result.ok
+    entry.uncertain ||= outcomeUnknown(result)
     return result
+  } catch (error) {
+    entry.uncertain = true
+    throw error
   } finally {
     entry.count -= 1
     if (entry.count === 0) {
       creating.delete(sessionId)
-      if (db && entry.recorded && !entry.committed && (refused || !exists(sessionId))) {
+      const gone = !entry.committed && (!entry.uncertain || !exists(sessionId))
+      if (db && entry.recorded && gone) {
         db.deleteLaunchClaudeAccount(sessionId)
       }
     }
@@ -93,6 +141,7 @@ type LaunchAccountRuntime = {
     LaunchAccountStore,
     'recordLaunchClaudeAccount' | 'deleteLaunchClaudeAccount'
   >
+  ensureStructuredAgentSessionHost(): Promise<unknown>
 }
 
 /** `create` through createWithLaunchClaudeAccount when it names an account or a caller-named id;
@@ -101,7 +150,7 @@ export function withLaunchAccount<T extends { ok: boolean }>(
   runtime: LaunchAccountRuntime,
   sessionId: string,
   accountId: string | undefined,
-  create: (bind: () => void) => Promise<T>,
+  create: (assertBound: () => void) => Promise<T>,
   callerNamed = false
 ): Promise<T> {
   if (!accountId && !callerNamed) {
@@ -111,6 +160,7 @@ export function withLaunchAccount<T extends { ok: boolean }>(
     db: runtime.getOrchestrationDb(),
     sessionId,
     accountId,
+    ensureHost: () => runtime.ensureStructuredAgentSessionHost(),
     create
   })
 }

@@ -6,12 +6,14 @@ import type * as Gate from './structured-agent-session-gate'
 
 vi.mock('./structured-agent-session-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof Gate>()),
-  requireStructuredAgentAudience: vi.fn()
+  requireStructuredAgentAudience: vi.fn(),
+  // The host holds no chat yet.
+  ensureStructuredHostInstalled: vi.fn(async () => {})
 }))
 
 type CreateParams = Parameters<typeof handleStructuredAgentSessionCreate>[0]
 
-it('refuses a create of an id an --account launch is still creating, before it touches the host', async () => {
+it('refuses a create of an id an --account launch is still creating, while no chat exists', async () => {
   let finish = (): void => {}
   const recorded: string[] = []
   const launch = createWithLaunchClaudeAccount({
@@ -22,16 +24,17 @@ it('refuses a create of an id an --account launch is still creating, before it t
     },
     sessionId: 'session-1',
     accountId: 'work',
+    ensureHost: async () => {},
     exists: () => false,
-    create: async (bind) => {
-      bind()
+    create: async (assertBound) => {
+      assertBound()
       await new Promise<void>((done) => {
         finish = done
       })
       return { ok: true }
     }
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal comes before the handler reads any of the context.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refusal comes before the handler reads the context; the host install is mocked.
   const ctx = { caller: { kind: 'desktop' }, runtime: {} } as unknown as RpcContext
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worktree create's fields; the refusal reads only the envelope.
   const params = {
