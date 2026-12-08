@@ -145,7 +145,6 @@ export function useAddRepoLocalFolderFlow({
               if (
                 gen !== localAddGenRef.current ||
                 mode === 'batch' ||
-                progressScan.selectedPathKind !== 'non_git_folder' ||
                 progressScan.repos.length === 0
               ) {
                 return
@@ -169,7 +168,7 @@ export function useAddRepoLocalFolderFlow({
           if (scan?.selectedPathKind === 'non_git_folder' && mode === 'batch') {
             return { status: 'skipped' }
           }
-          if (scan?.selectedPathKind === 'non_git_folder' && scan.repos.length > 0) {
+          if (scan && scan.repos.length > 0 && mode !== 'batch') {
             // Why: a single-folder decision point cannot queue competing batch review states.
             // Review actions stay disabled until this final show, so it is the one that reports.
             const projectAdded = new Promise<PausedLocalPathAdd | null>((reportProject) =>

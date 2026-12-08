@@ -14,6 +14,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type {
   Project,
   ProjectMember,
@@ -89,6 +90,7 @@ export function ProjectMembersSection({
         members
           .map((m) => m.sourcePath ?? (m.repoId ? repoById.get(m.repoId)?.path : undefined))
           .filter((p): p is string => Boolean(p))
+          .map(normalizeRuntimePathForComparison)
       ),
     [members, repoById]
   )
@@ -102,7 +104,7 @@ export function ProjectMembersSection({
         (candidate) =>
           getRepoExecutionHostId(candidate) === repoHostId &&
           !linkedRepoIds.has(candidate.id) &&
-          !linkedPaths.has(candidate.path)
+          !linkedPaths.has(normalizeRuntimePathForComparison(candidate.path))
       ),
     [repos, repoHostId, linkedRepoIds, linkedPaths]
   )
@@ -138,12 +140,18 @@ export function ProjectMembersSection({
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
-        if (!pickedPath || linkedPaths.has(pickedPath)) {
+        if (!pickedPath || linkedPaths.has(normalizeRuntimePathForComparison(pickedPath))) {
           return
         }
         const probed = await window.api.projects.probeMemberPath({ path: pickedPath })
+        const normalizedProbedPath = normalizeRuntimePathForComparison(probed.path)
+        if (linkedPaths.has(normalizedProbedPath)) {
+          return
+        }
         const matchingRepo = repos.find(
-          (r) => getRepoExecutionHostId(r) === repoHostId && r.path === probed.path
+          (r) =>
+            getRepoExecutionHostId(r) === repoHostId &&
+            normalizeRuntimePathForComparison(r.path) === normalizedProbedPath
         )
         const resolvedRemote = matchingRepo?.gitRemoteIdentity ?? probed.gitRemoteIdentity
         const nextMember: ProjectMember = {
@@ -177,7 +185,17 @@ export function ProjectMembersSection({
     void window.api.projectGroups
       .scanNested({ path: repo.path })
       .then(async (scan) => {
-        const discovered = scan.repos.filter((entry) => !linkedPaths.has(entry.path))
+        const normalizedAnchorPath = normalizeRuntimePathForComparison(repo.path)
+        const seenPaths = new Set(linkedPaths)
+        seenPaths.add(normalizedAnchorPath)
+        const discovered = scan.repos.filter((entry) => {
+          const normalizedEntryPath = normalizeRuntimePathForComparison(entry.path)
+          if (seenPaths.has(normalizedEntryPath)) {
+            return false
+          }
+          seenPaths.add(normalizedEntryPath)
+          return true
+        })
         if (discovered.length === 0) {
           toast.info(
             t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
@@ -187,8 +205,11 @@ export function ProjectMembersSection({
         }
         const addedMembers: ProjectMember[] = []
         for (const entry of discovered) {
+          const normalizedEntryPath = normalizeRuntimePathForComparison(entry.path)
           const matchingRepo = repos.find(
-            (r) => getRepoExecutionHostId(r) === repoHostId && r.path === entry.path
+            (r) =>
+              getRepoExecutionHostId(r) === repoHostId &&
+              normalizeRuntimePathForComparison(r.path) === normalizedEntryPath
           )
           const probed = matchingRepo
             ? null
@@ -204,13 +225,15 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        await persistMembers([...members, ...addedMembers])
-        toast.success(
-          t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-            count: addedMembers.length,
-            defaultValue_one: 'Added {{count}} repository from folder'
-          })
-        )
+        const saved = await persistMembers([...members, ...addedMembers])
+        if (saved) {
+          toast.success(
+            t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
+              count: addedMembers.length,
+              defaultValue_one: 'Added {{count}} repository from folder'
+            })
+          )
+        }
       })
       .catch((error: unknown) => {
         setErrorText(error instanceof Error ? error.message : String(error))
@@ -273,7 +296,7 @@ export function ProjectMembersSection({
                   )}
                 </DropdownMenuItem>
               ) : null}
-              {isLocalHost && isFolderRepo(repo) ? (
+              {isLocalHost ? (
                 <DropdownMenuItem onSelect={() => handleRefreshFolderRepositories()}>
                   <RefreshCw className="size-4" />
                   {t(

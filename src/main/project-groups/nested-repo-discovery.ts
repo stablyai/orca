@@ -156,15 +156,14 @@ export async function scanNestedRepos(args: {
     stopped = true
     return true
   }
+  const selectedPathKind: NestedRepoScanResult['selectedPathKind'] =
+    (await filesystem.isSelectedPathGitRepo(args.path)) ? 'git_repo' : 'non_git_folder'
   const emitProgress = (): void => {
-    args.onProgress?.(buildResult('non_git_folder'))
+    args.onProgress?.(buildResult(selectedPathKind))
   }
 
-  if (await filesystem.isSelectedPathGitRepo(args.path)) {
-    return buildResult('git_repo')
-  }
   if (noteAbort()) {
-    return buildResult('non_git_folder')
+    return buildResult(selectedPathKind)
   }
 
   const foldersToTraverse: (TraversalFolder | undefined)[] = [
@@ -204,15 +203,18 @@ export async function scanNestedRepos(args: {
     if (noteAbort()) {
       break
     }
-    const currentIgnoreRules = [
-      ...currentFolder.ignoreRules,
-      ...(await readNestedRepoGitignoreRules({
-        folderPath: currentFolder.path,
-        entries,
-        filesystem,
-        baseSegments: currentFolder.segments
-      }))
-    ]
+    const currentIgnoreRules =
+      selectedPathKind === 'git_repo' && currentFolder.depth === 0
+        ? currentFolder.ignoreRules
+        : [
+            ...currentFolder.ignoreRules,
+            ...(await readNestedRepoGitignoreRules({
+              folderPath: currentFolder.path,
+              entries,
+              filesystem,
+              baseSegments: currentFolder.segments
+            }))
+          ]
 
     const dirs = entries
       .filter((entry) => entry.isDirectory && !entry.isSymlink)
@@ -266,5 +268,5 @@ export async function scanNestedRepos(args: {
     }
   }
 
-  return buildResult('non_git_folder')
+  return buildResult(selectedPathKind)
 }

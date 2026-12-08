@@ -16,6 +16,7 @@ import {
   type GitRemoteIdentity
 } from '../../shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
+import { inspectGitRepoForRegistrationAsync } from '../git/repositories/discovery/repo-detection'
 import { getRepoName } from '../git/repositories/repository-name'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
@@ -34,7 +35,7 @@ type NestedMultiRepoImportStore = Pick<Store, 'getRepos' | 'addRepo'> &
   Partial<Pick<Store, 'getProjectHostSetups' | 'getProjects' | 'updateProject'>>
 
 /**
- * Imports a parent folder containing nested Git repositories as a single plain-folder-rooted
+ * Imports a parent folder or Git repo containing nested Git repositories as a single
  * Multi-Repo Project, attaching each selected child Git repository as a Project member.
  */
 export async function importNestedAsMultiRepoProject(args: {
@@ -44,11 +45,20 @@ export async function importNestedAsMultiRepoProject(args: {
   selectedPaths: readonly string[]
   rejectedPaths: readonly string[]
   connectionId?: string
+  rootKind?: 'git' | 'folder'
 }): Promise<{
   result: ProjectGroupImportResult
   addedRepos: Repo[]
 }> {
-  const { store, parentPath, projectName, selectedPaths, rejectedPaths, connectionId } = args
+  const {
+    store,
+    parentPath,
+    projectName,
+    selectedPaths,
+    rejectedPaths,
+    connectionId,
+    rootKind = 'folder'
+  } = args
   const results: ProjectGroupImportResult['projects'] = rejectedPaths.map((repoPath) => ({
     path: repoPath,
     status: 'failed',
@@ -147,30 +157,69 @@ export async function importNestedAsMultiRepoProject(args: {
     }
   }
 
-  const normalizedParent = normalizeRuntimePathForComparison(parentPath)
+  let anchorKind: 'git' | 'folder' = 'folder'
+  let anchorPath = parentPath
+  if (rootKind === 'git') {
+    await awaitWindowsHostGitEnvironmentReady({ cwd: parentPath })
+    const gitInfo = await inspectGitRepoForRegistrationAsync(parentPath)
+    if (gitInfo.isRepo) {
+      const normalizedParent = normalizeRuntimePathForComparison(parentPath)
+      const normalizedGitRoot = normalizeRuntimePathForComparison(gitInfo.rootPath)
+      let matchesParent = normalizedGitRoot === normalizedParent
+      if (!matchesParent) {
+        const [parentReal, gitRootReal] = await Promise.all([
+          realpath(parentPath)
+            .then(normalizeRuntimePathForComparison)
+            .catch(() => null),
+          realpath(gitInfo.rootPath)
+            .then(normalizeRuntimePathForComparison)
+            .catch(() => null)
+        ])
+        matchesParent =
+          (parentReal !== null &&
+            (parentReal === normalizedGitRoot ||
+              (gitRootReal !== null && parentReal === gitRootReal))) ||
+          (gitRootReal !== null && gitRootReal === normalizedParent)
+      }
+      if (matchesParent) {
+        anchorKind = 'git'
+        anchorPath = await importTargetResolver.resolveLocal(gitInfo.rootPath)
+      }
+    }
+  }
+
+  const normalizedAnchorPath = normalizeRuntimePathForComparison(anchorPath)
+  const anchorRealPathKey = await realpath(anchorPath)
+    .then(normalizeRuntimePathForComparison)
+    .catch(() => null)
   const existingAnchor = store
     .getRepos()
     .find(
       (candidate) =>
         getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-        normalizeRuntimePathForComparison(candidate.path) === normalizedParent
+        (normalizeRuntimePathForComparison(candidate.path) === normalizedAnchorPath ||
+          (anchorRealPathKey !== null &&
+            normalizeRuntimePathForComparison(candidate.path) === anchorRealPathKey))
     )
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
+    const anchorRemoteIdentity =
+      anchorKind === 'git' ? await readOriginIdentity(anchorPath) : undefined
     const detected = await detectRepoLocalMetadata({
-      repoPath: parentPath,
-      kind: 'folder',
+      repoPath: anchorPath,
+      kind: anchorKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     anchorRepo = {
       id: randomUUID(),
-      path: parentPath,
-      displayName: projectName.trim() || getRepoName(parentPath),
+      path: anchorPath,
+      displayName: projectName.trim() || getRepoName(anchorPath),
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...detected,
+      ...(anchorRemoteIdentity ? { gitRemoteIdentity: anchorRemoteIdentity } : {}),
       addedAt: Date.now(),
-      kind: 'folder',
+      kind: anchorKind,
       externalWorktreeVisibilityLegacy: false,
       projectHostSetupMethod: 'imported-existing-folder'
     }
@@ -184,28 +233,45 @@ export async function importNestedAsMultiRepoProject(args: {
     : undefined
   if (project) {
     const existingMembers = project.members ?? []
+    const existingRepoIds = new Set(
+      existingMembers
+        .map((member) => member.repoId)
+        .filter((value): value is string => Boolean(value))
+    )
     const existingPaths = new Set(
       existingMembers
         .map((member) => member.sourcePath)
         .filter((value): value is string => Boolean(value))
         .map(normalizeRuntimePathForComparison)
     )
+    existingPaths.add(normalizeRuntimePathForComparison(anchorRepo.path))
+    if (anchorRealPathKey !== null) {
+      existingPaths.add(anchorRealPathKey)
+    }
     const nextMembers: ProjectMember[] = [...existingMembers]
-    if (!nextMembers.some((member) => member.repoId === anchorRepo.id)) {
+    if (!existingRepoIds.has(anchorRepo.id)) {
+      existingRepoIds.add(anchorRepo.id)
       nextMembers.unshift({
         id: `member_${anchorRepo.id}`,
         displayName: anchorRepo.displayName,
         kind: isFolderRepo(anchorRepo) ? 'folder' : 'git',
         repoId: anchorRepo.id,
-        sourcePath: anchorRepo.path
+        sourcePath: anchorRepo.path,
+        ...(anchorRepo.gitRemoteIdentity ? { gitRemoteIdentity: anchorRepo.gitRemoteIdentity } : {})
       })
     }
     for (const entry of validatedMembers) {
       const normalizedMember = normalizeRuntimePathForComparison(entry.repoPath)
-      if (existingPaths.has(normalizedMember)) {
+      if (
+        existingPaths.has(normalizedMember) ||
+        (entry.existingRepoId && existingRepoIds.has(entry.existingRepoId))
+      ) {
         continue
       }
       existingPaths.add(normalizedMember)
+      if (entry.existingRepoId) {
+        existingRepoIds.add(entry.existingRepoId)
+      }
       nextMembers.push({
         id: entry.existingRepoId ? `member_${entry.existingRepoId}` : `member_${randomUUID()}`,
         displayName: entry.displayName,

@@ -9,7 +9,6 @@ import {
   shouldEmitNestedRepoImportSubmitTelemetry,
   type NestedRepoTelemetryRuntimeKind
 } from '../../../../../../shared/telemetry/nested-repo-telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type {
   NestedRepoScanResult,
   ProjectGroupImportResult
@@ -17,12 +16,15 @@ import type {
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import type { RepoSlice } from '@/store/repos/repo-state'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
-import { completeNestedFolderOpen } from './complete-nested-folder-open'
+import {
+  completeNestedFolderOpen,
+  resolveNestedFolderDisplayName,
+  resolveNestedGitRepoAddSource
+} from './complete-nested-folder-open'
 import {
   toastNoNestedRepositoriesImported,
   toastSomeNestedRepositoriesFailed
 } from './nested-import-result-toasts'
-import { defaultProjectGroupNameForPath } from '../dialog/add-repo-dialog-types'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
 import type { NestedProjectReporter } from './useAddRepoNestedReviewState'
 import { reportAfterGitRepoReady } from './report-after-git-repo-ready'
@@ -118,12 +120,7 @@ export function useAddRepoNestedImportFlow({
       const runtimeKind = nestedRuntimeKind ?? getNestedRepoRuntimeKind(nestedConnectionId)
       const gen = ++nestedImportGenRef.current
       setIsAdding(true)
-      const action =
-        mode === 'project'
-          ? 'import_project'
-          : mode === 'group'
-            ? 'import_group'
-            : 'import_separate'
+      const action = `import_${mode}` as const
       track(
         'add_repo_nested_import_action',
         buildNestedRepoImportActionTelemetry({
@@ -200,11 +197,10 @@ export function useAddRepoNestedImportFlow({
               closeModal()
               reporter?.({ repo })
             } else if (repo) {
-              const source: AddRepoExistingWorkspaceSource = nestedConnectionId
-                ? 'ssh_remote_path'
-                : activeRuntimeEnvironmentId?.trim()
-                  ? 'runtime_server_path'
-                  : 'local_folder_picker'
+              const source = resolveNestedGitRepoAddSource(
+                nestedConnectionId,
+                activeRuntimeEnvironmentId
+              )
               // Why: the close inside onGitRepoReady resets review, so take the reporter first and
               // report after, letting the move open once the dialog closed, as for a plain repo add.
               await reportAfterGitRepoReady(
@@ -262,12 +258,7 @@ export function useAddRepoNestedImportFlow({
       return Promise.resolve()
     }
     const generation = ++nestedImportGenRef.current
-    // Only edited names override host defaults, such as an SSH label for its home directory.
-    const enteredName = nestedGroupName.trim()
-    const displayName =
-      enteredName && enteredName !== defaultProjectGroupNameForPath(nestedScan.selectedPath)
-        ? enteredName
-        : undefined
+    const displayName = resolveNestedFolderDisplayName(nestedGroupName, nestedScan.selectedPath)
     return completeNestedFolderOpen({
       scan: nestedScan,
       generation,
@@ -278,13 +269,18 @@ export function useAddRepoNestedImportFlow({
       selectedCount: nestedSelectedPaths.size,
       getRuntimeKind: getNestedRepoRuntimeKind,
       owner: nestedRuntimeEnvironmentId,
+      activeRuntimeEnvironmentId,
       ...(displayName ? { displayName } : {}),
       closeModal,
-      reportProject: (repo) => takeNestedProjectReporter()?.({ repo }),
+      fetchWorktrees,
+      onGitRepoReady,
+      takeProjectReporter: takeNestedProjectReporter,
       setIsAdding
     })
   }, [
+    activeRuntimeEnvironmentId,
     closeModal,
+    fetchWorktrees,
     getNestedRepoRuntimeKind,
     nestedAttemptId,
     nestedConnectionId,
@@ -293,6 +289,7 @@ export function useAddRepoNestedImportFlow({
     nestedRuntimeEnvironmentId,
     nestedScan,
     nestedSelectedPaths.size,
+    onGitRepoReady,
     setIsAdding,
     takeNestedProjectReporter
   ])
