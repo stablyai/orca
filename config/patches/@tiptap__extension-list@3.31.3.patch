@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..76bb7961fcb56455411e9a060eea9556ce71bb6d 100644
+index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..a0d2db18b201944d178a54bec61cee410361821d 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -245,10 +245,9 @@ const ROMAN_NUMERALS = [
@@ -26,6 +26,15 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..76bb7961fcb56455411e9a060eea9556
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
+@@ -840,7 +841,7 @@ function collectOrderedListItems(lines) {
+ 				nextLineIndex += 1;
+ 			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+ 				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++				const contentIndent = indentLevel + marker.length + 2;
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
+ 				nextLineIndex += 1;
 @@ -897,6 +898,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
@@ -102,7 +111,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..76bb7961fcb56455411e9a060eea9556
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/index.js b/dist/index.js
-index 1fa29e72a755ce527b1840765bbe44e80df38c3d..652a087926d8e8074b0d25a06e252996f131cc46 100644
+index 1fa29e72a755ce527b1840765bbe44e80df38c3d..41cf0d2b3c412bcb77d5008de971abd0b2bd916b 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -129,6 +138,15 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..652a087926d8e8074b0d25a06e252996
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
+@@ -828,7 +829,7 @@ function collectOrderedListItems(lines) {
+ 				nextLineIndex += 1;
+ 			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+ 				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++				const contentIndent = indentLevel + marker.length + 2;
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
+ 				nextLineIndex += 1;
 @@ -885,6 +886,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
@@ -235,7 +253,7 @@ index 5d9fdc2674d8da66d895e843565c48c3ea61d62a..37f3cc98cab285b79adef2d26d6e39a7
  			}
  			return "- ";
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..b6bc6ef2593d88cb40a6281f5883d458d01a0efb 100644
+index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..c4198e6553761a899cf30cadf04992d399a3bc68 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -233,10 +233,9 @@ const ROMAN_NUMERALS = [
@@ -262,6 +280,15 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..b6bc6ef2593d88cb40a6281f5883d458
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
+@@ -782,7 +783,7 @@ function collectOrderedListItems(lines) {
+ 				nextLineIndex += 1;
+ 			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+ 				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++				const contentIndent = indentLevel + marker.length + 2;
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
+ 				nextLineIndex += 1;
 @@ -839,6 +840,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
@@ -338,7 +365,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..b6bc6ef2593d88cb40a6281f5883d458
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c118b7c785ce12701097a64fef50e07e1d110f98 100644
+index ee2b2a9114cb40daa6061340ccd80d128c2981ba..9804342091a8577efbc9c702e4241803b16f7e89 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -232,10 +232,9 @@ const ROMAN_NUMERALS = [
@@ -365,6 +392,15 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c118b7c785ce12701097a64fef50e07e
  				return getListMarker((_context$meta2 = context.meta) === null || _context$meta2 === void 0 || (_context$meta2 = _context$meta2.parentAttrs) === null || _context$meta2 === void 0 ? void 0 : _context$meta2.type, start - 1 + (context.index || 0), ". ");
  			}
  			return "- ";
+@@ -781,7 +782,7 @@ function collectOrderedListItems(lines) {
+ 				nextLineIndex += 1;
+ 			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+ 				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++				const contentIndent = indentLevel + marker.length + 2;
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
+ 				nextLineIndex += 1;
 @@ -838,6 +839,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
@@ -441,7 +477,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..c118b7c785ce12701097a64fef50e07e
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index 9373d830293b67e463c9764cec5bacd8c189b473..60c3943810b18818a5fe3c4d00abab9a16016297 100644
+index 9373d830293b67e463c9764cec5bacd8c189b473..12bcf73844ccb26dafc5b4b1c94c6527415b50e8 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
 @@ -19,10 +19,9 @@ const ROMAN_NUMERALS = [
@@ -457,6 +493,15 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..60c3943810b18818a5fe3c4d00abab9a
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
+@@ -276,7 +275,7 @@ function collectOrderedListItems(lines) {
+ 				nextLineIndex += 1;
+ 			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+ 				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++				const contentIndent = indentLevel + marker.length + 2;
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
+ 				nextLineIndex += 1;
 @@ -333,6 +332,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
@@ -533,7 +578,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..60c3943810b18818a5fe3c4d00abab9a
  				items,
  				raw: lines.slice(0, consumed).join("\n")
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ace73267067e8c785e080cbf5bc6655a0527aa36..1bfdab5406cf8a34b109ba5a511794c478b56d20 100644
+index ace73267067e8c785e080cbf5bc6655a0527aa36..c35b46c3bd6258ac970dc547fa46438c3fcc9dcd 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
 @@ -18,10 +18,9 @@ const ROMAN_NUMERALS = [
@@ -549,6 +594,15 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..1bfdab5406cf8a34b109ba5a511794c4
  /**
  * Convert a number to lowercase roman numerals.
  * @example toRoman(1) // 'i'
+@@ -275,7 +274,7 @@ function collectOrderedListItems(lines) {
+ 				nextLineIndex += 1;
+ 			} else if (nextLine.match(INDENTED_LINE_REGEX)) {
+ 				const leadingWhitespace = nextLine.length - nextLine.trimStart().length;
+-				const contentIndent = indentLevel + marker.length + 1;
++				const contentIndent = indentLevel + marker.length + 2;
+ 				itemLines.push(nextLine);
+ 				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
+ 				nextLineIndex += 1;
 @@ -332,6 +331,26 @@ function parsePlainTextOrderedListPaste(text) {
  	};
  }
