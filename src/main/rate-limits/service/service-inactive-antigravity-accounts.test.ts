@@ -30,7 +30,8 @@ vi.mock('../providers/antigravity/antigravity-usage-host-program', () => ({
 }))
 vi.mock('../providers/antigravity/antigravity-inactive-account-usage', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  fetchInactiveAntigravityAccountUsage: vi.fn()
+  fetchInactiveAntigravityAccountUsage: vi.fn(),
+  sweepStaleInactiveAntigravityHomes: vi.fn(async () => {})
 }))
 vi.mock('../../minimax/minimax-cookie-store', () => ({
   hasMiniMaxSessionCookie: async () => false
@@ -107,9 +108,11 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
     accounts: structuredClone(accounts)
   }
   let current = activeCredential
+  let writeCount = 0
   const store: AntigravityAccountStore = {
     read: async () => structuredClone(vault),
     write: async (next) => {
+      writeCount += 1
       vault = structuredClone(next)
     }
   }
@@ -131,6 +134,7 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
   return {
     rateLimits,
     getVault: () => vault,
+    getWriteCount: () => writeCount,
     setActiveCredential: (next: string | null) => {
       current = next
     }
@@ -187,6 +191,7 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
       await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
       expect(order).toEqual(['bob', 'carol'])
       expect(maxConcurrent).toBe(1)
+      expect(harness.getWriteCount()).toBe(1)
 
       const state = await harness.rateLimits.getState()
       expect(
@@ -317,5 +322,45 @@ describe('RateLimitService.fetchInactiveAntigravityAccountsOnOpen', () => {
 
     await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen(true)
     expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+  })
+
+  it('aborts in-flight inactive pass on account switch and skips agy older than 1.5.16', async () => {
+    const active = makeAccount('active')
+    const bob = makeAccount('bob')
+    const carol = makeAccount('carol')
+    const harness = createHarness([active, bob, carol], active.credentials)
+
+    // Older agy without AGY_CLI_FORCE_FILE_TOKEN_STORAGE is skipped.
+    dummyRunner.verifyVersion.mockResolvedValueOnce({ supported: true, version: '1.5.15' })
+    await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    expect(fetchInactiveAntigravityAccountUsage).not.toHaveBeenCalled()
+
+    // Account switch aborts in-flight probe and prevents probing newly-active carol.
+    let probeAborted = false
+    let releaseBob!: () => void
+    const probed: string[] = []
+    vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(
+      async (account, _r, opts) => {
+        probed.push(account.id)
+        opts?.signal?.addEventListener('abort', () => {
+          probeAborted = true
+          releaseBob()
+        })
+        await new Promise<void>((resolve) => {
+          releaseBob = resolve
+        })
+        return { kind: 'skipped' }
+      }
+    )
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(5))
+
+    const inactiveRun = harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+    await vi.waitFor(() => expect(probed).toEqual(['bob']))
+    harness.setActiveCredential(carol.credentials)
+    await harness.rateLimits.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })
+    await inactiveRun
+
+    expect(probeAborted).toBe(true)
+    expect(probed).toEqual(['bob'])
   })
 })

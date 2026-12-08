@@ -63,63 +63,65 @@ export type InactiveAntigravityUsageRecordInput = {
   now?: number
 }
 
-/** Persists an inactive account's usage reading and CAS-writes a refreshed token while still inactive. */
-export async function recordInactiveAntigravityUsageReading(
+/** Persists a batch of inactive readings and CAS-writes refreshed tokens in one vault transaction. */
+export async function recordInactiveAntigravityUsageReadings(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
-  input: InactiveAntigravityUsageRecordInput,
-  signal?: AbortSignal
+  inputs: readonly InactiveAntigravityUsageRecordInput[]
 ): Promise<AntigravityAccountUsage[] | null> {
-  if (signal?.aborted) {
+  if (inputs.length === 0) {
     return null
   }
   const runWrite = deps.withVaultWrite ?? ((op: () => Promise<AntigravityAccountVault>) => op())
   let activeAccountId: string | null = null
   const vault = await runWrite(async () => {
     const latest = await deps.store.read()
-    const resolved = await resolvePromptFreeLogin(deps, latest, false, signal)
+    const resolved = await resolvePromptFreeLogin(deps, latest, false)
     activeAccountId = resolved.activeAccountId
-    if (signal?.aborted) {
-      return latest
-    }
-    const saved = latest.accounts.find((entry) => entry.id === input.accountId)
-    if (!saved || saved.credentials !== input.originalCredentials) {
-      return latest
-    }
+    const effectiveActiveId =
+      resolved.activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)
+    const accountsById = new Map(latest.accounts.map((entry) => [entry.id, entry]))
     let mutated = false
-    if (input.limits?.status === 'ok') {
-      const existing = storedAntigravityReading(saved, target)
-      if (!existing || existing.updatedAt < input.limits.updatedAt) {
-        delete saved.signedOutAt
-        saved.usage = withStoredAntigravityReading(saved, target, {
-          ...input.limits,
-          usageMetadata: {
-            ...input.limits.usageMetadata,
-            account: { id: saved.id, email: saved.email }
-          }
-        })
-        mutated = true
+
+    for (const input of inputs) {
+      const saved = accountsById.get(input.accountId)
+      if (!saved || saved.credentials !== input.originalCredentials) {
+        continue
       }
-    }
-    if (
-      input.refreshedCredentials &&
-      input.refreshedCredentials !== input.originalCredentials &&
-      activeAccountId !== input.accountId
-    ) {
-      try {
-        const original = deps.parseCredential(input.originalCredentials)
-        const refreshed = deps.parseCredential(input.refreshedCredentials)
-        if (
-          original.refreshToken !== null &&
-          refreshed.refreshToken === original.refreshToken &&
-          refreshed.authMethod === original.authMethod
-        ) {
-          saved.credentials = input.refreshedCredentials
-          saved.updatedAt = input.now ?? Date.now()
+      if (input.limits?.status === 'ok') {
+        const existing = storedAntigravityReading(saved, target)
+        if (!existing || existing.updatedAt < input.limits.updatedAt) {
+          delete saved.signedOutAt
+          saved.usage = withStoredAntigravityReading(saved, target, {
+            ...input.limits,
+            usageMetadata: {
+              ...input.limits.usageMetadata,
+              account: { id: saved.id, email: saved.email }
+            }
+          })
           mutated = true
         }
-      } catch {
-        // Drop malformed refreshed tokens rather than corrupting the vault.
+      }
+      if (
+        input.refreshedCredentials &&
+        input.refreshedCredentials !== input.originalCredentials &&
+        effectiveActiveId !== input.accountId
+      ) {
+        try {
+          const original = deps.parseCredential(input.originalCredentials)
+          const refreshed = deps.parseCredential(input.refreshedCredentials)
+          if (
+            original.refreshToken !== null &&
+            refreshed.refreshToken === original.refreshToken &&
+            refreshed.authMethod === original.authMethod
+          ) {
+            saved.credentials = input.refreshedCredentials
+            saved.updatedAt = input.now ?? Date.now()
+            mutated = true
+          }
+        } catch {
+          // Drop malformed refreshed tokens rather than corrupting the vault.
+        }
       }
     }
     if (mutated) {
@@ -127,5 +129,5 @@ export async function recordInactiveAntigravityUsageReading(
     }
     return latest
   })
-  return signal?.aborted ? null : buildAntigravityAccountUsageList(vault, target, activeAccountId)
+  return buildAntigravityAccountUsageList(vault, target, activeAccountId)
 }

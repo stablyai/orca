@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -22,7 +22,8 @@ import {
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 
-export const ANTIGRAVITY_INACTIVE_SSH_CONNECTION = '127.0.0.1 0 127.0.0.1 0'
+// AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
+export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
 const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_TOKEN_FILE = 'antigravity-oauth-token'
@@ -32,29 +33,17 @@ const MAX_REFRESHED_TOKEN_BYTES = 64 * 1024
 
 const GOOGLE_OAUTH_AUTH_METHODS = new Set(['', 'consumer', 'oauth-personal', 'oauth-business'])
 
-const SCRUBBED_ENV_KEYS = new Set([
-  'AGY_ADC_AUTH',
-  'GEMINI_API_KEY',
-  'GOOGLE_API_KEY',
-  'GOOGLE_APPLICATION_CREDENTIALS',
-  'GOOGLE_CLOUD_PROJECT',
-  'GOOGLE_CLOUD_LOCATION',
-  'GOOGLE_CLOUD_QUOTA_PROJECT',
-  'GOOGLE_GENAI_USE_VERTEXAI',
-  'GCLOUD_PROJECT',
-  'CLOUDSDK_CORE_PROJECT',
-  'AGY_ACP_CCPA_PROJECT',
-  'AGY_ACP_ENABLE_OAUTH',
-  'GEMINI_HOME',
-  'AGY_ACP_FORCE_FILE_STORAGE',
-  'AGY_CLI_DISABLE_AUTO_UPDATE',
-  'BROWSER',
-  'PYTHONUNBUFFERED',
-  'ELECTRON_RUN_AS_NODE',
-  'CHROME_CRASHPAD_PIPE_NAME',
-  'HOME',
-  'USERPROFILE'
-])
+const SCRUBBED_ENV_KEYS = new Set(
+  [
+    'AGY_ADC_AUTH GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS',
+    'GOOGLE_CLOUD_PROJECT GOOGLE_CLOUD_LOCATION GOOGLE_CLOUD_QUOTA_PROJECT GOOGLE_GENAI_USE_VERTEXAI',
+    'GCLOUD_PROJECT CLOUDSDK_CORE_PROJECT AGY_ACP_CCPA_PROJECT AGY_ACP_ENABLE_OAUTH GEMINI_HOME',
+    'AGY_ACP_FORCE_FILE_STORAGE AGY_CLI_FORCE_FILE_TOKEN_STORAGE AGY_CLI_DISABLE_AUTO_UPDATE',
+    'BROWSER PYTHONUNBUFFERED ELECTRON_RUN_AS_NODE CHROME_CRASHPAD_PIPE_NAME HOME USERPROFILE'
+  ]
+    .join(' ')
+    .split(' ')
+)
 
 export type InactiveAntigravityReadResult =
   | { kind: 'ok'; limits: ProviderRateLimits; refreshedCredentials: string | null }
@@ -88,9 +77,36 @@ export function buildInactiveAntigravityProbeEnv(
     ...env,
     HOME: privateHome,
     USERPROFILE: privateHome,
-    SSH_CONNECTION: baseEnv.SSH_CONNECTION || ANTIGRAVITY_INACTIVE_SSH_CONNECTION,
-    AGY_ACP_FORCE_FILE_STORAGE: '1',
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
     ...ANTIGRAVITY_PROBE_ENV
+  }
+}
+
+function resolveUsageRoot(usageRootDir?: string): string {
+  return (
+    usageRootDir ?? join(getAppEnvironment().getPath('userData'), ANTIGRAVITY_INACTIVE_USAGE_DIR)
+  )
+}
+
+/** Removes any private homes left behind by an interrupted process before starting a new pass. */
+export async function sweepStaleInactiveAntigravityHomes(usageRootDir?: string): Promise<void> {
+  const root = resolveUsageRoot(usageRootDir)
+  const entries = await readdir(root).catch(() => [])
+  await Promise.all(
+    entries.map((name) => rm(join(root, name), { recursive: true, force: true }).catch(() => {}))
+  )
+}
+
+async function readBoundedFile(path: string, maxBytes: number): Promise<Buffer | null> {
+  try {
+    const info = await lstat(path)
+    if (!info.isFile() || info.size === 0 || info.size > maxBytes) {
+      return null
+    }
+    const bytes = await readFile(path)
+    return bytes.byteLength > 0 && bytes.byteLength <= maxBytes ? bytes : null
+  } catch {
+    return null
   }
 }
 
@@ -100,15 +116,11 @@ async function copyInstallationId(realHomePath: string, cliDir: string): Promise
     ...ANTIGRAVITY_CLI_DATA_SUBPATH,
     ANTIGRAVITY_INSTALLATION_ID_FILE
   )
+  const bytes = await readBoundedFile(source, MAX_INSTALLATION_ID_BYTES)
+  if (!bytes) {
+    return
+  }
   try {
-    const info = await lstat(source)
-    if (!info.isFile() || info.size === 0 || info.size > MAX_INSTALLATION_ID_BYTES) {
-      return
-    }
-    const bytes = await readFile(source)
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_INSTALLATION_ID_BYTES) {
-      return
-    }
     const destination = join(cliDir, ANTIGRAVITY_INSTALLATION_ID_FILE)
     await writeFile(destination, bytes, { mode: 0o600 })
     await chmod(destination, 0o600)
@@ -121,15 +133,11 @@ async function readRefreshedTokenFile(
   tokenPath: string,
   originalCredentials: string
 ): Promise<string | null> {
+  const bytes = await readBoundedFile(tokenPath, MAX_REFRESHED_TOKEN_BYTES)
+  if (!bytes) {
+    return null
+  }
   try {
-    const info = await lstat(tokenPath)
-    if (!info.isFile() || info.size === 0 || info.size > MAX_REFRESHED_TOKEN_BYTES) {
-      return null
-    }
-    const bytes = await readFile(tokenPath)
-    if (bytes.byteLength === 0 || bytes.byteLength > MAX_REFRESHED_TOKEN_BYTES) {
-      return null
-    }
     const text = bytes.toString('utf8')
     if (!Buffer.from(text, 'utf8').equals(bytes) || text === originalCredentials) {
       return null
@@ -162,9 +170,7 @@ export async function fetchInactiveAntigravityAccountUsage(
   }
 
   const now = options.now ?? Date.now
-  const root =
-    options.usageRootDir ??
-    join(getAppEnvironment().getPath('userData'), ANTIGRAVITY_INACTIVE_USAGE_DIR)
+  const root = resolveUsageRoot(options.usageRootDir)
   const safeId = createHash('sha256').update(account.id).digest('hex').slice(0, 16)
   const privateHome = join(root, `${safeId}-${randomUUID()}`)
   const cliDir = join(privateHome, ...ANTIGRAVITY_CLI_DATA_SUBPATH)

@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  ANTIGRAVITY_INACTIVE_SSH_CONNECTION,
   buildInactiveAntigravityProbeEnv,
   fetchInactiveAntigravityAccountUsage,
-  isEligibleInactiveAntigravityCredential
+  isEligibleInactiveAntigravityCredential,
+  sweepStaleInactiveAntigravityHomes
 } from './antigravity-inactive-account-usage'
 import { ANTIGRAVITY_USAGE_ARGS } from './antigravity-usage-command'
 import type { HostAntigravityRunner } from './antigravity-usage-host-program'
@@ -114,8 +114,9 @@ describe('antigravity-inactive-account-usage', () => {
     expect(observedPrivateHome).not.toBe(realHome)
     expect(observedPrivateHome.startsWith(usageRoot)).toBe(true)
     expect(observedEnv.USERPROFILE).toBe(observedPrivateHome)
-    expect(observedEnv.SSH_CONNECTION).toBe(ANTIGRAVITY_INACTIVE_SSH_CONNECTION)
-    expect(observedEnv.AGY_ACP_FORCE_FILE_STORAGE).toBe('1')
+    expect(observedEnv.SSH_CONNECTION).toBeUndefined()
+    expect(observedEnv.AGY_ACP_FORCE_FILE_STORAGE).toBeUndefined()
+    expect(observedEnv.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
     expect(observedEnv.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
     expect(observedEnv.AGY_ADC_AUTH).toBeUndefined()
     expect(observedEnv.GEMINI_API_KEY).toBeUndefined()
@@ -226,13 +227,21 @@ describe('antigravity-inactive-account-usage', () => {
     expect(winSpy).not.toHaveBeenCalled()
   })
 
-  it('preserves existing SSH_CONNECTION when present', () => {
+  it('sets AGY_CLI_FORCE_FILE_TOKEN_STORAGE without faking SSH_CONNECTION and sweeps stale homes', async () => {
     const env = buildInactiveAntigravityProbeEnv(
-      { SSH_CONNECTION: '10.0.0.1 1234 10.0.0.2 22', AGY_ADC_AUTH: '1' },
+      { AGY_ADC_AUTH: '1', AGY_ACP_FORCE_FILE_STORAGE: '1' },
       '/tmp/priv'
     )
-    expect(env.SSH_CONNECTION).toBe('10.0.0.1 1234 10.0.0.2 22')
+    expect(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
+    expect(env.SSH_CONNECTION).toBeUndefined()
+    expect(env.AGY_ACP_FORCE_FILE_STORAGE).toBeUndefined()
     expect(env.AGY_ADC_AUTH).toBeUndefined()
+
+    const orphan = join(usageRoot, 'orphan-crash-home')
+    await mkdir(orphan, { recursive: true, mode: 0o700 })
+    await writeFile(join(orphan, 'leftover'), 'x', { mode: 0o600 })
+    await sweepStaleInactiveAntigravityHomes(usageRoot)
+    await expect(lstat(orphan)).rejects.toThrow()
   })
 
   it('obeys R2: latches runtime when a billed model turn is observed', async () => {

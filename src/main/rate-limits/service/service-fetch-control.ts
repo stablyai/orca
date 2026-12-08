@@ -120,6 +120,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
     this.inactiveAntigravityQueue.forceQueued = false
+    this.inactiveAntigravityQueue.signInHolds.clear()
+    this.inactiveAntigravityQueue.lastReadAt.clear()
   }
 
   protected clearSharedQueuedFetches(): void {
@@ -145,13 +147,20 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       recorder: () => this.antigravityAccountUsageRecorder,
       beginCycle: () => {
         const controller = this.beginFetchCycle()
-        return { controller, signal: providerSignal(controller.signal) }
+        return {
+          controller,
+          signal: AbortSignal.any([
+            providerSignal(controller.signal),
+            this.antigravityUsageAbortController.signal
+          ])
+        }
       },
       finishCycle: (c) => this.finishFetchCycle(c),
       isEnabled,
       isStopped: () => this.publicationStopped,
       isActiveLaneFetching: () => this.isAntigravityFetching,
       waitForActiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
+      antigravityGeneration: () => this.antigravityFetchGeneration,
       networkProxySettings: () => this.networkProxySettingsResolver?.(),
       publishAccounts
     }

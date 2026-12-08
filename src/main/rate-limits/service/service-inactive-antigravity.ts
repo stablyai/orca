@@ -1,14 +1,18 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type {
   AntigravityAccountUsage,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
+  ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION,
   fetchInactiveAntigravityAccountUsage,
-  isEligibleInactiveAntigravityCredential
+  isEligibleInactiveAntigravityCredential,
+  sweepStaleInactiveAntigravityHomes
 } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { antigravityCommandName } from '../providers/antigravity/antigravity-usage-command'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
@@ -32,6 +36,7 @@ export type InactiveAntigravityQueueHost = {
   isStopped: () => boolean
   isActiveLaneFetching: () => boolean
   waitForActiveLaneIdle: () => Promise<void>
+  antigravityGeneration: () => number
   networkProxySettings: () => NetworkProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
 }
@@ -47,7 +52,7 @@ export function startInactiveAntigravityFetch(
     host.target().runtime !== 'host' ||
     !host.isEnabled() ||
     !recorder?.readInactiveCandidates ||
-    !recorder?.recordInactiveReading
+    !recorder?.recordInactiveReadings
   ) {
     return Promise.resolve()
   }
@@ -63,22 +68,7 @@ export function startInactiveAntigravityFetch(
       if (!currentRecorder) {
         break
       }
-      await runInactiveAntigravityPass({
-        target: host.target(),
-        recorder: currentRecorder,
-        force: runForce,
-        signInHolds: host.state.signInHolds,
-        lastReadAt: host.state.lastReadAt,
-        beginCycle: host.beginCycle,
-        finishCycle: host.finishCycle,
-        isEnabled: host.isEnabled,
-        isStopped: host.isStopped,
-        isActiveLaneFetching: host.isActiveLaneFetching,
-        waitForActiveLaneIdle: host.waitForActiveLaneIdle,
-        currentTargetKey: () => localAccountRuntimeTargetKey(host.target()),
-        networkProxySettings: host.networkProxySettings,
-        publishAccounts: host.publishAccounts
-      })
+      await runInactiveAntigravityPass(host, currentRecorder, runForce)
       if (!host.state.forceQueued) {
         break
       }
@@ -94,63 +84,58 @@ export function startInactiveAntigravityFetch(
   return run
 }
 
-export type InactiveAntigravityPassContext = {
-  target: RateLimitRuntimeTarget
-  recorder: AntigravityAccountUsageRecorder
-  force: boolean
-  signInHolds: Map<string, string>
-  lastReadAt: Map<string, number>
-  beginCycle: () => { controller: AbortController; signal: AbortSignal }
-  finishCycle: (controller: AbortController) => void
-  isEnabled: () => boolean
-  isStopped: () => boolean
-  isActiveLaneFetching: () => boolean
-  waitForActiveLaneIdle: () => Promise<void>
-  currentTargetKey: () => string
-  networkProxySettings: () => NetworkProxySettings | undefined
-  publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
+function pruneMapKeys(map: Map<string, unknown>, keep: ReadonlySet<string>): void {
+  for (const key of map.keys()) {
+    if (!keep.has(key)) {
+      map.delete(key)
+    }
+  }
 }
 
-export async function runInactiveAntigravityPass(
-  ctx: InactiveAntigravityPassContext
+async function runInactiveAntigravityPass(
+  host: InactiveAntigravityQueueHost,
+  recorder: AntigravityAccountUsageRecorder,
+  force: boolean
 ): Promise<void> {
+  const target = host.target()
   if (
-    ctx.target.runtime !== 'host' ||
-    !ctx.isEnabled() ||
-    !ctx.recorder.readInactiveCandidates ||
-    !ctx.recorder.recordInactiveReading
+    target.runtime !== 'host' ||
+    !host.isEnabled() ||
+    !recorder.readInactiveCandidates ||
+    !recorder.recordInactiveReadings
   ) {
     return
   }
-  const targetKey = localAccountRuntimeTargetKey(ctx.target)
+  const targetKey = localAccountRuntimeTargetKey(target)
   if (isAntigravityUsageRuntimeUnsupported(targetKey)) {
     return
   }
-  const { controller, signal } = ctx.beginCycle()
+  const startGeneration = host.antigravityGeneration()
+  const { controller, signal } = host.beginCycle()
   const isCancelled = (): boolean =>
-    signal.aborted || ctx.isStopped() || !ctx.isEnabled() || ctx.currentTargetKey() !== targetKey
+    signal.aborted ||
+    host.isStopped() ||
+    !host.isEnabled() ||
+    host.antigravityGeneration() !== startGeneration ||
+    localAccountRuntimeTargetKey(host.target()) !== targetKey
 
+  const pendingUpdates: InactiveAntigravityUsageRecordInput[] = []
   try {
-    while (ctx.isActiveLaneFetching() && !isCancelled()) {
-      await ctx.waitForActiveLaneIdle()
+    while (host.isActiveLaneFetching() && !isCancelled()) {
+      await host.waitForActiveLaneIdle()
     }
     if (isCancelled()) {
       return
     }
-    const snapshot = await ctx.recorder.readInactiveCandidates(ctx.target, signal)
-    if (isCancelled() || snapshot.accounts.length === 0) {
+    const snapshot = await recorder.readInactiveCandidates(target, signal)
+    if (isCancelled()) {
       return
     }
     const currentIds = new Set(snapshot.accounts.map((account) => account.id))
-    for (const id of ctx.signInHolds.keys()) {
-      if (!currentIds.has(id)) {
-        ctx.signInHolds.delete(id)
-      }
-    }
-    for (const id of ctx.lastReadAt.keys()) {
-      if (!currentIds.has(id)) {
-        ctx.lastReadAt.delete(id)
-      }
+    pruneMapKeys(host.state.signInHolds, currentIds)
+    pruneMapKeys(host.state.lastReadAt, currentIds)
+    if (snapshot.accounts.length === 0) {
+      return
     }
 
     const now = Date.now()
@@ -163,20 +148,19 @@ export async function runInactiveAntigravityPass(
       if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
         return false
       }
-      if (ctx.force) {
-        ctx.signInHolds.delete(account.id)
+      if (force) {
         return true
       }
-      const heldCredentials = ctx.signInHolds.get(account.id)
+      const heldCredentials = host.state.signInHolds.get(account.id)
       if (heldCredentials === account.credentials) {
         return false
       }
       if (heldCredentials !== undefined) {
-        ctx.signInHolds.delete(account.id)
+        host.state.signInHolds.delete(account.id)
       }
       const lastReadAt = Math.max(
         account.storedReadingUpdatedAt ?? Number.NEGATIVE_INFINITY,
-        ctx.lastReadAt.get(account.id) ?? Number.NEGATIVE_INFINITY
+        host.state.lastReadAt.get(account.id) ?? Number.NEGATIVE_INFINITY
       )
       const elapsed = now - lastReadAt
       return elapsed < 0 || elapsed >= MIN_REFETCH_MS
@@ -186,23 +170,28 @@ export async function runInactiveAntigravityPass(
     }
 
     const runner = await prepareHostAntigravityRunner(antigravityCommandName(), {
-      networkProxySettings: ctx.networkProxySettings(),
+      networkProxySettings: host.networkProxySettings(),
       signal
     })
     if (!runner || isCancelled()) {
       return
     }
     const version = await runner.verifyVersion()
-    if (!version.supported || isCancelled()) {
+    if (
+      !version.supported ||
+      !hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION) ||
+      isCancelled()
+    ) {
       return
     }
+    await sweepStaleInactiveAntigravityHomes()
 
     for (const account of eligible) {
       if (isCancelled()) {
         break
       }
-      while (ctx.isActiveLaneFetching() && !isCancelled()) {
-        await ctx.waitForActiveLaneIdle()
+      while (host.isActiveLaneFetching() && !isCancelled()) {
+        await host.waitForActiveLaneIdle()
       }
       if (isCancelled()) {
         break
@@ -218,32 +207,35 @@ export async function runInactiveAntigravityPass(
         if (outcome.kind === 'skipped') {
           continue
         }
-        ctx.lastReadAt.set(account.id, Date.now())
+        host.state.lastReadAt.set(account.id, Date.now())
         if (outcome.kind === 'sign-in-hold') {
-          ctx.signInHolds.set(account.id, account.credentials)
+          host.state.signInHolds.set(account.id, account.credentials)
         } else if (outcome.kind === 'ok') {
-          ctx.signInHolds.delete(account.id)
+          host.state.signInHolds.delete(account.id)
         }
         if (outcome.kind === 'ok' || outcome.refreshedCredentials) {
-          const updated = await ctx.recorder.recordInactiveReading(
-            ctx.target,
-            {
-              accountId: account.id,
-              originalCredentials: account.credentials,
-              refreshedCredentials: outcome.refreshedCredentials,
-              limits: outcome.kind === 'ok' ? outcome.limits : null
-            },
-            signal
-          )
-          if (updated && !isCancelled()) {
-            ctx.publishAccounts(updated, targetKey)
-          }
+          pendingUpdates.push({
+            accountId: account.id,
+            originalCredentials: account.credentials,
+            refreshedCredentials: outcome.refreshedCredentials,
+            limits: outcome.kind === 'ok' ? outcome.limits : null
+          })
         }
       } catch {
         // Isolate each account's failure so sibling accounts continue.
       }
     }
   } finally {
-    ctx.finishCycle(controller)
+    if (pendingUpdates.length > 0) {
+      try {
+        const updated = await recorder.recordInactiveReadings(target, pendingUpdates)
+        if (updated && !isCancelled()) {
+          host.publishAccounts(updated, targetKey)
+        }
+      } catch {
+        // Best-effort flush; next open retries if vault write failed.
+      }
+    }
+    host.finishCycle(controller)
   }
 }

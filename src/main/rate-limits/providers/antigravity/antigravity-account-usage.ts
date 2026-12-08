@@ -18,7 +18,7 @@ import {
 } from '../../../antigravity/native-account-usage-reading'
 import {
   readInactiveAntigravityAccounts,
-  recordInactiveAntigravityUsageReading,
+  recordInactiveAntigravityUsageReadings,
   type InactiveAntigravityCandidatesSnapshot,
   type InactiveAntigravityUsageRecordInput
 } from '../../../antigravity/native-account-inactive-usage'
@@ -48,10 +48,9 @@ export type AntigravityAccountUsageRecorder = {
     target: RateLimitRuntimeTarget,
     signal?: AbortSignal
   ): Promise<InactiveAntigravityCandidatesSnapshot>
-  recordInactiveReading?(
+  recordInactiveReadings?(
     target: RateLimitRuntimeTarget,
-    input: InactiveAntigravityUsageRecordInput,
-    signal?: AbortSignal
+    inputs: readonly InactiveAntigravityUsageRecordInput[]
   ): Promise<AntigravityAccountUsage[] | null>
 }
 
@@ -111,11 +110,10 @@ export function createAntigravityAccountUsageRecorderForService(
         'parallel',
         signal
       )) ?? { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] },
-    recordInactiveReading: async (target, input, signal) =>
+    recordInactiveReadings: async (target, inputs) =>
       (await service.runPromptFreeUsageOp(
-        (deps) => recordInactiveAntigravityUsageReading(deps, target, input, signal),
-        'skip',
-        signal
+        (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
+        'skip'
       )) ?? null
   }
 }
@@ -191,19 +189,15 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         signal
       )
     },
-    async recordInactiveReading(target, input, signal) {
-      if (signal?.aborted) {
-        return null
-      }
+    async recordInactiveReadings(target, inputs) {
       const resolved = await resolveVaultTarget(target)
-      if (signal?.aborted || !resolved || !(await credentialFileExists(resolved.vaultPath))) {
+      if (!resolved || !(await credentialFileExists(resolved.vaultPath))) {
         return null
       }
       const service = await getAntigravityAccountService(resolved.serviceTarget)
-      return createAntigravityAccountUsageRecorderForService(service).recordInactiveReading!(
+      return createAntigravityAccountUsageRecorderForService(service).recordInactiveReadings!(
         resolved.serviceTarget,
-        input,
-        signal
+        inputs
       )
     }
   }

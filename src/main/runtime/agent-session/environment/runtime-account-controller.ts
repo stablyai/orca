@@ -193,8 +193,7 @@ export class RuntimeAccountController {
     await Promise.allSettled([
       rateLimits.refreshIfStale(),
       rateLimits.fetchInactiveClaudeAccountsOnOpen(),
-      rateLimits.fetchInactiveCodexAccountsOnOpen(),
-      rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+      rateLimits.fetchInactiveCodexAccountsOnOpen()
     ])
   }
 
