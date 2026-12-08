@@ -13,6 +13,7 @@ const THREAD_ID = '01a2120a-2e07-7000-ac8c-1611ab34fa49'
 const ROOT_PAGE = `/home/me/.codex/sessions/2026/11/25/rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl`
 const NEXT_PAGE = `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T13-03-29-${THREAD_ID}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`
 const LATEST_PAGE = `/home/me/.codex/sessions/2026/12/07/rollout-2026-12-07T14-33-05-${THREAD_ID}_01a24f34-b902-7b40-8dd4-1b544fa779a2.jsonl`
+const ZST_ROOT_PAGE = `/home/me/.codex/sessions/2026/11/25/rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl.zst`
 const WSL_ROOT_PAGE = `\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex\\sessions\\2026\\11\\25\\rollout-2026-11-25T17-29-46-${THREAD_ID}.jsonl`
 const WSL_NEXT_PAGE = `\\\\wsl.localhost\\Ubuntu\\home\\me\\.codex\\sessions\\2026\\12\\04\\rollout-2026-12-04T13-03-29-${THREAD_ID}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`
 
@@ -134,6 +135,24 @@ test('marks a preview truncated when the scan starts mid-thread', () => {
 
   expect(merged.sessions[0]?.filePath).toBe(LATEST_PAGE)
   expect(merged.sessions[0]?.previewMessagesTruncated).toBe(true)
+})
+
+test('anchors an archived .jsonl.zst root rollout', () => {
+  const root = codexPage(ZST_ROOT_PAGE, '2026-12-04T05:03:27.783Z', 332)
+  const next = codexPage(NEXT_PAGE, '2026-12-04T08:38:43.193Z', 25)
+
+  const merged = mergeCodexPaginatedSessionRows(resultWith([next, root]))
+
+  expect(merged.sessions).toEqual([
+    expect.objectContaining({
+      id: root.id,
+      filePath: ZST_ROOT_PAGE,
+      createdAt: root.createdAt,
+      updatedAt: next.updatedAt,
+      messageCount: 357
+    })
+  ])
+  expect(merged.hiddenRowCount).toBe(1)
 })
 
 test('keeps native and WSL rollouts of one thread apart', () => {
