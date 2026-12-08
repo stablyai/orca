@@ -7,45 +7,27 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 import { readPromptSuggestionText } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-prompt-suggestion-text'
 import {
   claudeCurrentTurnIdentity,
+  claudeTurnEndResolution,
   claudeTurnLifecycleItem,
   type ClaudeCurrentTurn,
   type ClaudeTurnEnd
 } from './claude-turn-lifecycle-item'
 import type { ClaudeCommandTurn } from './claude-command-turn'
-import { createClaudeTurnOpener, type ClaudeTurnSource } from './claude-turn-opening'
 import {
-  claudeQuotaTurnEndResolution,
-  refineClaudeQuotaTurnEnd
-} from '../journal/claude-terminal-failure'
+  observeClaudeOpenerOutput,
+  type ClaudeOpenerOutput,
+  createClaudeTurnOpener,
+  type ClaudeTurnSource
+} from './claude-turn-opening'
+import { refineClaudeQuotaTurnEnd } from '../journal/claude-terminal-failure'
 import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop-readings'
-import {
-  agentJournalTurnRowReservedBytes,
-  writeAgentJournalTurnRow
-} from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
-import type { JournalTimelineItemResolution } from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
+import { writeAgentJournalTurnRow } from '../../../native-chat/agent-session-timeline/agent-journal-turn-row-revision'
 import type { ClaudeUsageLimitEvidence } from '../journal/claude-usage-limits'
 import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 /** The ending a person's Stop at the write position would record instead. */
 export type ClaudeStoppedTurnEnd = { check: ClaudeStopCheck; end: ClaudeTurnEnd }
-
-function claudeTurnEndResolution(
-  turn: ClaudeCurrentTurn,
-  end: ClaudeTurnEnd,
-  contextUsage: AgentSessionContextUsage | undefined,
-  quotaEnd: boolean
-): { resolution: JournalTimelineItemResolution; reservedBytes: number } {
-  const item = claudeTurnLifecycleItem(turn, end)
-  const write = { lifecycle: item.body, ...(contextUsage ? { contextUsage } : {}) }
-  const target = { identity: item.identity }
-  return {
-    resolution: quotaEnd
-      ? claudeQuotaTurnEndResolution(item.identity, write)
-      : { kind: 'turn-row', target, write },
-    reservedBytes: agentJournalTurnRowReservedBytes(target, write)
-  }
-}
 
 export type ClaudeOpenTurnDeps = {
   sink: StructuredAgentSessionEventSink
@@ -69,6 +51,7 @@ export class ClaudeOpenTurn {
   /** Track root work since cycle init; background output may open a turn before that init. */
   private cycleWorkObserved = false
   private cycleTurn: ClaudeCurrentTurn | null = null
+  private cycleOutput: ClaudeOpenerOutput | null = null
   /** Input choices follow actual work; correlation also includes API errors. */
   inputChoiceWorkObserved = false
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
@@ -139,6 +122,19 @@ export class ClaudeOpenTurn {
     this.cycleTurn = this.current
   }
 
+  get outputInputUuid(): string | null {
+    return this.cycleOutput?.inputUuid ?? null
+  }
+
+  anchorStartedSend(userItemId: string, requestedAt: number | null): void {
+    if (this.current) {
+      this.current.userItemId = userItemId
+      this.current.requestedAt ??= requestedAt ?? undefined
+      // A kept agent resumes from this row even if it hasn't sent a result yet.
+      this.publish(this.current)
+    }
+  }
+
   /** Reset per frame so send ownership cannot leak into later frames. */
   observeStartedSend(send: ClaudeStartedSend | null): void {
     this.startedSend = send
@@ -152,11 +148,15 @@ export class ClaudeOpenTurn {
   observeProviderCycleStart(): void {
     this.steerHandoffEnd = null
     this.cycleTurn = null
+    this.cycleOutput = null
     this.cycleWorkObserved = this.inputChoiceWorkObserved = this.reopenSuppressed = false
   }
 
-  observeProviderCycleWork(): void {
+  observeProviderCycleWork(output?: Record<string, unknown>): void {
     this.cycleWorkObserved = true
+    if (output) {
+      this.cycleOutput = observeClaudeOpenerOutput(this.cycleOutput, output)
+    }
   }
 
   /** Supersede the previous turn before opening another; a missing result must not leave old work live. */
@@ -190,6 +190,7 @@ export class ClaudeOpenTurn {
     this.usageLimitEvidence = null
     this.deps.onOpen?.()
     if (this.current) {
+      this.cycleOutput = null
       this.deps.turnSuperseded()
       this.deps.endOpenWork(this.current.sessionId, observedAt)
       this.publish(this.current, {
@@ -251,6 +252,7 @@ export class ClaudeOpenTurn {
     this.suppressReopenOnFailure(readings.ran || readings.stopped)
     this.cycleWorkObserved = false
     this.cycleTurn = null
+    this.cycleOutput = null
     this.inputChoiceWorkObserved = false
     this.usageLimitEvidence = null
     // End suppressed work even when no turn is open, at the real settle time.

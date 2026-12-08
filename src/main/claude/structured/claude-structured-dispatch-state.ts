@@ -8,7 +8,7 @@ export type ClaudeLateDispatchOutcome =
   | {
       clientMessageId: string
       providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
+      /** The running turn it opened or joined. */
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
     }
   /** `unrun`: the CLI reported it removed the send without running it. */
@@ -27,6 +27,10 @@ export type ClaudeDispatchWaiter = {
   dispatchSequence: number
   /** Host submission instant owned by this exact dispatch. */
   requestedAt: number | null
+  /** A turn already open at handoff cannot have been opened by this send. */
+  priorTurnId: string | null
+  /** Delivery is proven, but the provider has not disambiguated the opener. */
+  echoUuid?: string
   /** Set when the provider replay settled this waiter before send returned. */
   settledUuid?: string
   /** Sent with priority `now`: the step it interrupts hands its open turn to this send. */

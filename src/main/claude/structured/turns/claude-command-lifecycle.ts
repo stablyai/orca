@@ -1,3 +1,4 @@
+import { settleClaudeDispatchWaiter } from '../dispatch/claude-structured-dispatch-waiters'
 // Lifecycle frames can reject only unstarted sends; completed alone leaves delivery uncertain.
 
 import {
@@ -10,13 +11,15 @@ import {
 } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import {
   rejectClaudeDispatchWaiters,
-  releaseClaudeDispatchWaitersInDoubt
+  releaseClaudeDispatchWaitersInDoubt,
+  settleCancelledClaudeDispatchWaiters
 } from '../dispatch/claude-structured-dispatch'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
 import { claudeText } from '../journal/claude-structured-item-translation'
-import { isRootClaudeFrame } from './claude-turn-opening'
+import { claudeFrameInputUuid, isRootClaudeFrame } from './claude-turn-opening'
+import { claudeReplayOpener, hasClaudeReplayOpenerContender } from './claude-replay-opener'
 import type { ClaudeLateDispatchSettlement } from './claude-replay-turn-resolution'
-import type { ClaudeStartedSend } from '../claude-structured-dispatch-state'
+import type { ClaudeDispatchWaiter, ClaudeStartedSend } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 
 const UNSTARTED_VERDICT = {
@@ -35,7 +38,6 @@ export function observeClaudeCommandLifecycle(
   onSettledLate?: ClaudeLateDispatchSettlement
 ): void {
   const commandUuid = readClaudeFrameString(message, 'command_uuid')
-  // Echoed sends leave both lists and cannot be rejected here.
   const waiter = [...session.dispatchWaiters, ...session.retiredDispatchWaiters].find(
     (candidate) => candidate.sentUuid === commandUuid
   )
@@ -46,13 +48,20 @@ export function observeClaudeCommandLifecycle(
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state
-  } else if (isTerminalState(state) && waiter.commandLifecycle === 'started') {
-    releaseClaudeDispatchWaitersInDoubt(
-      session,
-      [waiter],
-      DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
-      onSettledLate
-    )
+    return
+  }
+  if (waiter.echoUuid) {
+    return
+  }
+  if (isTerminalState(state) && waiter.commandLifecycle === 'started') {
+    if (!waiter.retired) {
+      releaseClaudeDispatchWaitersInDoubt(
+        session,
+        [waiter],
+        DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
+        onSettledLate
+      )
+    }
   } else if (isTerminalState(state)) {
     rejectClaudeDispatchWaiters(
       session,
@@ -70,17 +79,42 @@ export function observeClaudeCommandLifecycle(
   }
 }
 
-/** Local commands such as `/goal` can output before their echo; bind them to the started send. */
+/** Local commands such as `/goal` can output before their echo. */
 export function claudeStartedUnechoedSend(session: ClaudeSession): ClaudeStartedSend | null {
-  const waiter = session.dispatchWaiters.find(
-    (candidate) => candidate.commandLifecycle === 'started' && candidate.clientMessageId !== null
+  return claudeSendFact(
+    session.dispatchWaiters.find(
+      (waiter) =>
+        waiter.clientMessageId && !waiter.echoUuid && waiter.commandLifecycle === 'started'
+    )
   )
+}
+
+function claudeSendFact(waiter: ClaudeDispatchWaiter | undefined): ClaudeStartedSend | null {
   return waiter?.clientMessageId
     ? {
         clientMessageId: waiter.clientMessageId,
         ...(waiter.requestedAt === null ? {} : { requestedAt: waiter.requestedAt })
       }
     : null
+}
+
+function claudeRootOutputSend(
+  session: ClaudeSession,
+  inputUuid: string | null
+): ClaudeStartedSend | null {
+  const waiter = session.dispatchWaiters.find((candidate) =>
+    inputUuid === null
+      ? candidate.clientMessageId !== null &&
+        candidate.commandLifecycle === 'started' &&
+        !candidate.steers
+      : candidate.sentUuid === inputUuid &&
+        (!candidate.steers ||
+          candidate.echoUuid !== undefined ||
+          candidate.commandLifecycle === 'started')
+  )
+  return inputUuid === null && waiter && hasClaudeReplayOpenerContender(session, waiter)
+    ? null
+    : claudeSendFact(waiter)
 }
 
 /** Claude also announces resume replays, hook titles and Orca's own renames; only a title inside the
@@ -113,7 +147,16 @@ export function claudeFrameSendFacts(
   message: Record<string, unknown>,
   startsTurn: boolean
 ): ClaudeFrameSendFacts {
-  const startedSend = !startsTurn && session ? claudeStartedUnechoedSend(session) : null
+  const rootOutput =
+    isRootClaudeFrame(message) && (message.type === 'assistant' || message.type === 'stream_event')
+  const startedSend =
+    !startsTurn && session
+      ? rootOutput
+        ? message.session_id === session.providerSessionId
+          ? claudeRootOutputSend(session, claudeFrameInputUuid(message))
+          : null
+        : claudeStartedUnechoedSend(session)
+      : null
   const renamedTo = claudeUserRenamedSession(session, message)
   if (!startedSend && !renamedTo) {
     return NO_SEND_FACTS
@@ -131,7 +174,11 @@ export function claudeHeldSends(session: ClaudeSession): ReadonlySet<string> {
 
 /** Pending lifecycle-tracked sends must keep the idle sweep from resting the child. */
 export function claudeHoldsDispatch(session: ClaudeSession | undefined): boolean {
-  return session?.dispatchWaiters.some((waiter) => waiter.commandLifecycle !== undefined) ?? false
+  return (
+    session?.dispatchWaiters.some(
+      (waiter) => waiter.echoUuid || waiter.commandLifecycle !== undefined
+    ) ?? false
+  )
 }
 
 /** Idle can precede queued work starting; release only started, unanswered sends as uncertain. */
@@ -141,4 +188,37 @@ export function releaseClaudeDispatchesUnansweredAtIdle(
 ): void {
   const started = session.dispatchWaiters.filter((waiter) => waiter.commandLifecycle === 'started')
   releaseClaudeDispatchWaitersInDoubt(session, started, DISPATCH_DOUBT_PROVIDER_IDLE, onSettledLate)
+}
+
+export function settleInterruptedClaudeInput(
+  session: ClaudeSession,
+  waiter: ClaudeDispatchWaiter,
+  receiptUuid: string,
+  namedStopTarget: boolean,
+  onSettledLate?: ClaudeLateDispatchSettlement
+): void {
+  // Stop may confirm delivery, but never establishes ownership or folded membership.
+  const opener = claudeReplayOpener(session, waiter)
+  if (namedStopTarget && !opener && !waiter.echoUuid) {
+    if (waiter.commandLifecycle === 'started') {
+      releaseClaudeDispatchWaitersInDoubt(
+        session,
+        [waiter],
+        DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
+        onSettledLate
+      )
+      return
+    }
+    if (!waiter.acceptsResult) {
+      settleCancelledClaudeDispatchWaiters(session, [waiter.sentUuid], onSettledLate)
+      return
+    }
+  }
+  settleClaudeDispatchWaiter(
+    session,
+    waiter,
+    receiptUuid,
+    onSettledLate,
+    opener === 'ambiguous' ? undefined : opener
+  )
 }

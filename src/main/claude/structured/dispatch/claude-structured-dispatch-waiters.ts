@@ -1,5 +1,43 @@
+import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
+
+export function settleClaudeDispatchWaiter(
+  session: ClaudeSession,
+  waiter: ClaudeDispatchWaiter,
+  uuid: string,
+  report?: ClaudeLateDispatchSettlement,
+  answeredInTurn?: AgentJournalAnsweredTurnIdentity
+): void {
+  forgetWaiter(session, waiter)
+  const receiptUuid = waiter.echoUuid ?? uuid
+  waiter.settledUuid = receiptUuid
+  waiter.resolve(receiptUuid)
+  if (waiter.clientMessageId) {
+    report?.({
+      clientMessageId: waiter.clientMessageId,
+      providerIdentity: {
+        provider: 'claude',
+        sessionId: session.providerSessionId,
+        uuid: receiptUuid
+      },
+      ...(answeredInTurn ? { answeredInTurn } : {})
+    })
+  }
+}
+
+export function flushClaudeDispatchEchoes(
+  session: ClaudeSession,
+  report?: ClaudeLateDispatchSettlement,
+  attribution?: (waiter: ClaudeDispatchWaiter) => AgentJournalAnsweredTurnIdentity | undefined
+): void {
+  for (const waiter of session.dispatchWaiters.slice()) {
+    if (waiter.echoUuid) {
+      settleClaudeDispatchWaiter(session, waiter, waiter.echoUuid, report, attribution?.(waiter))
+    }
+  }
+}
 
 const MAX_RETIRED_DISPATCH_WAITERS = 64
 
@@ -27,6 +65,7 @@ export function waitForReplay(
       sentUuid,
       dispatchSequence: session.dispatchSequence,
       requestedAt,
+      priorTurnId: session.translator?.currentTurnId ?? null,
       replayContentKey,
       resolve
     }
