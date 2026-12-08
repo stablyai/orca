@@ -9,15 +9,19 @@ import {
   resolveHostEntry
 } from './file-explorer-host-mode'
 
-const { browseRuntimeDir, callRuntimeRpc, hostAbsentRefusal } = vi.hoisted(() => ({
+const { browseRuntimeDir, realBrowse, callRuntimeRpc, hostAbsentRefusal } = vi.hoisted(() => ({
   browseRuntimeDir: vi.fn(),
+  realBrowse: vi.fn(),
   callRuntimeRpc: vi.fn(),
   hostAbsentRefusal: vi.fn()
 }))
 vi.mock('../../../terminal-pane/host-files/host-file-refusal', () => ({ hostAbsentRefusal }))
-vi.mock('@/runtime/files/reads/runtime-server-directory-browser', () => ({
-  browseRuntimeServerDirectory: browseRuntimeDir
-}))
+vi.mock('@/runtime/files/reads/runtime-server-directory-browser', async (importOriginal) => {
+  realBrowse.mockImplementation(
+    (await importOriginal<typeof DirectoryBrowserModule>()).browseRuntimeServerDirectory
+  )
+  return { browseRuntimeServerDirectory: browseRuntimeDir }
+})
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
 
 const browseHostDir = vi.fn()
@@ -93,11 +97,8 @@ describe('Host paging over files.browseServerDir', () => {
     hasMore: true
   }
 
-  beforeEach(async () => {
-    const actual = await vi.importActual<typeof DirectoryBrowserModule>(
-      '@/runtime/files/reads/runtime-server-directory-browser'
-    )
-    browseRuntimeDir.mockImplementation(actual.browseRuntimeServerDirectory)
+  beforeEach(() => {
+    browseRuntimeDir.mockImplementation(realBrowse)
   })
 
   it('treats an older host’s whole reply as complete, even mid-scroll, and filters it locally', async () => {

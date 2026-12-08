@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useLayoutEffect, useMemo, useState } from 'react'
 import { ChevronsDown, CornerLeftUp, Folder, Link } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
 import { getFileTypeIcon } from '@/lib/file-icons/file-type-icons'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
@@ -32,6 +33,7 @@ export function FileExplorerHostList({
   showDotfiles: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const counts = uiNumberFormat({}, useIntlLocale())
   const { browser, filterQuery } = hostMode
   const deferredQuery = useDeferredValue(filterQuery)
   const listingEntries = browser.listing?.entries
@@ -112,8 +114,8 @@ export function FileExplorerHostList({
           <span className="truncate">{t('fileExplorer.host.loadMore', 'Load more')}</span>
           <span className="ml-auto shrink-0 text-muted-foreground">
             {t('fileExplorer.host.loadedOfTotal', '{{loaded}} of {{total}}', {
-              loaded: browser.listing.entries.length.toLocaleString(),
-              total: (browser.listing.total ?? 0).toLocaleString()
+              loaded: counts.format(browser.listing.entries.length),
+              total: counts.format(browser.listing.total ?? 0)
             })}
           </span>
         </button>
