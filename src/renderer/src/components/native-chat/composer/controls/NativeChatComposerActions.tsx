@@ -21,10 +21,7 @@ import { NativeChatSessionOptionPickers } from '../../session/options/controls/N
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
-import {
-  DISABLED_CLASSES,
-  NativeChatComposerPrimaryButton
-} from './NativeChatComposerPrimaryButton'
+import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
@@ -171,10 +168,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const sendButton = editSession ? (
     <Button
       type="button"
+      variant="composer-primary"
       size="sm"
       aria-label={t('components.native-chat.queuedMessages.save', 'Save')}
       aria-describedby={saveReason ? saveReasonId : undefined}
-      className={`group-data-[terminal=true]/toolbar:size-8 pointer-coarse:group-data-[terminal=true]/toolbar:size-10 ${DISABLED_CLASSES}`}
+      className="group-data-[terminal=true]/toolbar:size-8 pointer-coarse:group-data-[terminal=true]/toolbar:size-10"
       disabled={sendDisabled}
       onMouseDown={(event) => event.preventDefault()}
       onClick={handleCriticalAction}
@@ -199,7 +197,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       }
       disabled={sendDisabled || (stops && isStopping)}
       onClick={handleCriticalAction}
-      variant={stops ? 'secondary' : 'default'}
+      variant={stops ? 'composer-secondary' : 'composer-primary'}
     >
       {stops ? (
         <Square className="size-3.5 fill-current" />
